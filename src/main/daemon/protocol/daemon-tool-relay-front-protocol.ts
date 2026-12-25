@@ -5,11 +5,15 @@
 export type ToolRelayFrontOpenRequest = { id: string; type: 'toolRelayFrontOpen' }
 export type ToolRelayFrontOpenResult = { port: number; daemonInstance: string }
 
-/** A kept agent's relay grant: the token its tools carry, and the folders it reaches. */
+/**
+ * A kept agent's relay grant: the token its tools carry, the folders it reaches, and the identity
+ * key its commands carry (absent from daemons and apps before it existed).
+ */
 export type ToolRelayFrontGrant = {
   owner: string
   token: string
   folders: { bot?: string; host?: string }
+  identity?: string
 }
 
 /** A kept agent's shared-tool caller: the token its tools send, and the chat identity it names. */

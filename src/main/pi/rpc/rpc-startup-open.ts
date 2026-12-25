@@ -24,9 +24,12 @@ export async function resolvePiStartLaunch(
   signal: AbortSignal
 ) {
   let launch: Awaited<ReturnType<PiRpcSessionAdapterDeps['resolveLaunch']>>
+  const resolving = deps.resolveLaunch({ identity, spawnToken })
   try {
-    launch = await waitForPromiseWithSignal(deps.resolveLaunch({ identity, spawnToken }), signal)
+    launch = await waitForPromiseWithSignal(resolving, signal)
   } catch (error) {
+    // A launch that resolves after its start was withdrawn holds nothing: only a start writes its handoff.
+    void resolving.catch(() => {})
     // A start withdrawn while resolving is a close, not a failed preparation.
     throw signal.aborted ? new AgentSessionPreSpawnError(error) : launchPreparationFailure(error)
   }
@@ -43,6 +46,7 @@ export function watchPiStartExit(
   const sessionId = session.input.identity.sessionId
   endings.admit(sessionId, session.generation)
   session.connection.onExit((requested) => {
+    void session.resolvedLaunch.release?.().catch(() => {})
     if (!requested) {
       input.events?.observeRootExit?.()
       const exited = withProviderSpawnAbsence(
@@ -61,13 +65,14 @@ export async function openPiStart(
   endings: AgentSessionStartEndings,
   input: StructuredAgentSessionProviderOpenInput
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['open']>> {
-  const session = sessions.get(input.sessionId)
+  const current = sessions.get(input.sessionId)
+  // Only this start's own session is opened, or lets go of what it holds.
+  const session =
+    current?.input.fence === input.fence && current.generation === input.acquisitionGeneration
+      ? current
+      : undefined
   try {
-    if (
-      !session ||
-      session.input.fence !== input.fence ||
-      session.generation !== input.acquisitionGeneration
-    ) {
+    if (!session) {
       throw (
         endings.get(input.sessionId, input.acquisitionGeneration) ??
         new Error('Pi child changed before it opened')
@@ -86,6 +91,9 @@ export async function openPiStart(
       error,
       session?.connection.rootVerdict === 'exited' && !session.requestedClose
     )
+  } finally {
+    // Opened or not, the start is over: Pi read its bot tools handoff at load, or never will.
+    await session?.resolvedLaunch.release?.().catch(() => {})
   }
 }
 

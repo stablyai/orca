@@ -144,13 +144,17 @@ export async function mcpServerConnection(
     ) {
       throw notForCaller('This bot no longer uses this host’s MCP servers.')
     }
+    // Any command can call this, so a bot gets a key to the host list only, never its relay key.
     const { origin, token } = await relay.grant(
       latest.relayOwner,
       {
         ...(latest.botFolder ? { bot: latest.botFolder } : {}),
         host: folder
       },
-      hostGen === undefined ? {} : { hostRevocationGeneration: hostGen }
+      {
+        ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen }),
+        ...(latest.botFolder ? { hostOnly: true } : {})
+      }
     )
     return {
       on: true as const,

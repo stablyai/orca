@@ -22,6 +22,8 @@ import {
   type ClaudeCliFlagSupport,
   type ClaudeCliLaunch
 } from '../../cli-capabilities/claude-cli-flag-support'
+import { forgetSessionHostMcpDelivered } from '../../../mcp-servers/session-host-mcp-delivery'
+import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 
 const THINKING_DISPLAY_ARGS: Readonly<Record<string, string>> = { 'thinking-display': 'summarized' }
 
@@ -49,6 +51,60 @@ export async function claudeMcpServersDelivery(
     false
   )
   return fact === 'supported' ? 'initialize' : 'argv'
+}
+
+/**
+ * A launch's servers and how they reach Claude. A bot's relay key never goes to env for a version
+ * that isn't known: its CLI's version is waited for, and while still unknown the servers that carry
+ * the key are left out of this start. Only a CLI known to need argv names the key in env.
+ */
+export async function claudeLaunchServersFor(
+  tools: SessionMcpTools,
+  delivery: ClaudeMcpServersDelivery,
+  check: ClaudeCliFlagCheck
+): Promise<{ tools: SessionMcpTools; mcpServersDelivery: ClaudeMcpServersDelivery }> {
+  if (delivery === 'initialize' || !tools.carriesRelayKey) {
+    return { tools, mcpServersDelivery: delivery }
+  }
+  const fact = await check(
+    CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
+    CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
+    true
+  )
+  if (fact === 'supported') {
+    return { tools, mcpServersDelivery: 'initialize' }
+  }
+  if (fact === 'unsupported') {
+    return { tools: tools.namingRelayKeyInEnv(), mcpServersDelivery: 'argv' }
+  }
+  console.warn(
+    "[claude] Claude Code's version is unknown, so this bot chat starts without its tools that go through Orca's relay."
+  )
+  return { tools: tools.withoutRelayKey(), mcpServersDelivery: delivery }
+}
+
+/** A chat's `claudeLaunchServersFor`, and its flags with how they're sent. */
+export async function claudeSentServers(
+  sessionId: string,
+  tools: SessionMcpTools,
+  flags: ClaudeLaunchFlags,
+  check: ClaudeCliFlagCheck
+): Promise<{ delivered: SessionMcpTools; sent: ClaudeLaunchFlags }> {
+  // Managed settings refuse the servers, so the launch passes none.
+  if (flags.refused.mcpConfig) {
+    return { delivered: tools, sent: flags }
+  }
+  const { tools: delivered, mcpServersDelivery } = await claudeLaunchServersFor(
+    tools,
+    flags.mcpServersDelivery,
+    check
+  )
+  // A host server left out for an unknown CLI isn't the session's.
+  forgetSessionHostMcpDelivered(
+    sessionId,
+    [...tools.hostNames].filter((name) => !delivered.hostNames.has(name))
+  )
+  return { delivered, sent: { ...flags, mcpServersDelivery } }
 }
 
 /** The CLI a stream-json launch starts, as flag checks key it. */

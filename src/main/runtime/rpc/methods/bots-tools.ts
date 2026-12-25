@@ -139,7 +139,7 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
     .catch(warn("[bots] signing out a deleted bot's tools failed:"))
   // Whether or not its CLI could run, the bot's token and saved values go with it.
   await botToolRelay
-    .revoke(bot.id)
+    .deleted(bot.id)
     .catch(warn("[bots] a deleted bot's kept tool grant could not be removed:"))
   revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
