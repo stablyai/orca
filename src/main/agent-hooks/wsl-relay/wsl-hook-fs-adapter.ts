@@ -17,12 +17,6 @@ import {
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
-export function wslPolytokenSettingsKey(settings: ManagedHookDetectionSettings): string | null {
-  return settings && isAgentStatusHooksEnabledForAgent(settings, 'polytoken')
-    ? JSON.stringify(polytokenLaunchRoots(settings))
-    : null
-}
-
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
   guestHome: string
@@ -100,6 +94,12 @@ export async function installWslGuestHooks(options: {
       `[agent-hooks] WSL hook install for '${distro}': ${failed}/${results.length} agents failed`
     )
   }
+}
+
+export function wslPolytokenSettingsKey(settings: ManagedHookDetectionSettings): string | null {
+  return settings && isAgentStatusHooksEnabledForAgent(settings, 'polytoken')
+    ? JSON.stringify(polytokenLaunchRoots(settings))
+    : null
 }
 
 type SftpCallback<T = void> = (err: Error | null, value?: T) => void
