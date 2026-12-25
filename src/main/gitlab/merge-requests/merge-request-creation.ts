@@ -24,7 +24,9 @@ import { findOpenMRByHeadBase, parseMergeRequestPayload } from './merge-request-
 function execErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     const maybeExec = error as Error & { stderr?: unknown; stdout?: unknown }
-    return [maybeExec.stderr, maybeExec.stdout, error.message]
+    // "Command failed:" repeats the title and description, then stderr.
+    const reason = error.message.startsWith('Command failed:') ? '' : error.message
+    return [maybeExec.stderr, maybeExec.stdout, reason]
       .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
       .join('\n')
       .trim()
