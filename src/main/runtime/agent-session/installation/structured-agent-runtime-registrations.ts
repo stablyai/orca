@@ -1,4 +1,5 @@
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
+import { freshCatalogListsModel } from '../model-catalog/fresh-model-listing'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
 import { codexStructuredLaunchPart } from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
@@ -186,6 +187,7 @@ function createClaudeAdapter(
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       host()?.publishChildWorkEvidence(sessionId, evidence, producer),
     onDispatchSettledLate: followUps.onDispatchSettledLate,
+    onHeldSendsChanged: ({ sessionId }) => host()?.publishWorkChanged(sessionId),
     onUserRenamed: nameChatFromClaudeRename({
       naming: deps.conversationNaming,
       logger: deps.logger
@@ -253,6 +255,12 @@ function createAcpAdapter(
         }
       },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
+      freshlyListsModel: (sessionId, model) =>
+        freshCatalogListsModel(context.host()?.deps.modelCatalog, {
+          agent: spec.agent,
+          sessionId,
+          model
+        }),
       hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
       ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
@@ -292,13 +300,3 @@ function registrationWithAdapter(
 
 export const STRUCTURED_AGENT_RUNTIME_REGISTRATIONS: readonly StructuredAgentRuntimeRegistration[] =
   STRUCTURED_AGENT_RUNTIME_CATALOG.map(registrationWithAdapter)
-
-/** The registration of `agent`; null for an agent this runtime does not drive. */
-export function structuredAgentRuntimeRegistration(
-  agent: string
-): StructuredAgentRuntimeRegistration | null {
-  return (
-    STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.find(({ definition }) => definition.agent === agent) ??
-    null
-  )
-}

@@ -6,10 +6,7 @@ import { createNativeVerbServer } from '../native-capabilities/bridge-host-nativ
 import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
-import {
-  BRIDGE_PROTOCOL_VERSION,
-  BRIDGE_SHELL_GRANTS
-} from '../bridge/protocol/bridge-frame-fields'
+import { BRIDGE_PROTOCOL_VERSION, bridgeShellGrants } from '../bridge/protocol/bridge-frame-fields'
 import {
   readBridgeClientMessage,
   type BridgeClientMessage
@@ -23,14 +20,13 @@ import { createBridgeHostConnectorReturn } from './bridge-host-connector-return'
 import { createBridgeHostTerminalKeyRail } from './bridge-host-terminal-key-rail'
 import { createBridgeNotifyForwarder } from '../host-streams/bridge-host-notify'
 import { createBridgeHostRoute } from './bridge-host-route'
-import { pageStorageForReader } from '../page-storage/page-storage-keys'
 import { createBridgeVerdictHold, isDesktopBound } from './bridge-host-verdict-hold'
 import type { BridgeHost, BridgeHostOptions } from './bridge-host-contract'
 
 // Bind the host structurally to one RPC client; the protocol lets pages name no other host. Native origin checks reject expired sessions, and init caps are enforced here.
 export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const { client, buildId, sessionId, pageRoutes, host, readHostStatus, bypassesVerdict } = options
-  const granted: readonly string[] = [...BRIDGE_SHELL_GRANTS, ...options.routeGrants]
+  const granted: readonly string[] = [...bridgeShellGrants(options), ...options.routeGrants]
   // Validate manifest pairs like the route: a pair refused by the page would invalidate the entire init.
   const parsedRouteGrants =
     options.pageRouteGrants === undefined
@@ -93,7 +89,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const snapshot = (state?: ConnectionState) => verdict.snapshot(client, state)
 
   /**
-   * Posts `init`, and answers nothing (ruling 34).
+   * Posts `init`, and answers nothing.
    *
    * Sent every time it is asked for, with the keys read every time it is sent. A page that saw a
    * `state` older than the one it holds recovers by asking again rather than by living with a
@@ -140,7 +136,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
           host,
           ownsHostArea: options.ownsHostArea === true,
           hostStatus: options.readHostStatus?.() ?? null,
-          ...pageStorageForReader(options.readStorage(), pageReaders.storageKeys),
+          ...pageReaders.storageForInit(options.readStorage(), refreshTerminalShortcuts),
           refreshTerminalShortcuts
         })
       )
@@ -229,9 +225,10 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       connectorReturn.readReady()
       // Dropped like the Back claim: a page still showing a terminal claims again on this `init`.
       terminalKeyRail.readClaim(false)
+      options.onChatDismissZone?.(null)
       // Every time it is asked, not once: the page re-asks on a backoff, and each ask is answered
       // with the route the shell holds now. That is the whole repair path for a frame that never
-      // arrived (ruling 34) — nothing here waits on one, and nothing retries one.
+      // arrived — nothing here waits on one, and nothing retries one.
       sendInit()
       options.onPageReady()
       return
@@ -271,6 +268,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         streamFrames.ack(message.id, message.seq)
         return
       case 'notify':
+        pageReaders.noteStorageWrite(message)
         forwardNotify(message)
         return
       case 'close':
@@ -280,6 +278,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         back.drop()
         connectorReturn.drop()
         terminalKeyRail.readClaim(false)
+        options.onChatDismissZone?.(null)
         return
     }
   }

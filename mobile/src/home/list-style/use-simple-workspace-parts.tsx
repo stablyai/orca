@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAgentSpinnerActive } from '../../agents/presentation/agent-spinner-visibility'
-import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
-import type { FoldPhase } from '../../host-screen/workspace-list/host-list-fold'
+import { FOLD_ANIMATED_ROWS, foldHoldMs, type FoldPhase } from '../../components/list/section-fold'
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -30,7 +29,8 @@ export function useInactiveFolds(
   sections: readonly Section[],
   enabled: boolean,
   /** A row the fold must leave shown, e.g. a collapsed parent whose child needs you. */
-  held?: (item: WorkspaceListItem) => boolean
+  held?: (item: WorkspaceListItem) => boolean,
+  reduced = false
 ) {
   const t = useMobileTranslation()
   const active = useAgentSpinnerActive()
@@ -50,8 +50,8 @@ export function useInactiveFolds(
     hasPendingThreshold
   )
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
-  // A section just opened: its older rows ease in at the end of the project.
-  const [opening, setOpening] = useState<string | null>(null)
+  // The section just tapped: its older rows ease open, or shut, at the end of the project.
+  const [moving, setMoving] = useState<{ key: string; opens: boolean } | null>(null)
   const toggle = useCallback(
     (key: string) => {
       const next = new Set(unfolded)
@@ -60,17 +60,18 @@ export function useInactiveFolds(
         next.add(key)
       }
       setUnfolded(next)
-      setOpening(opens ? key : null)
+      setMoving({ key, opens })
     },
     [unfolded]
   )
   useEffect(() => {
-    if (opening === null) {
+    if (moving === null) {
       return
     }
-    const timer = setTimeout(() => setOpening(null), CONTENT_RESIZE_MS)
+    const timer = setTimeout(() => setMoving(null), foldHoldMs(reduced))
     return () => clearTimeout(timer)
-  }, [opening])
+  }, [moving, reduced])
+  const closingKey = moving && !moving.opens ? moving.key : null
   const { folded, counts, shownCounts } = useMemo((): {
     folded: Section[]
     counts: Map<string, number>
@@ -89,10 +90,15 @@ export function useInactiveFolds(
       counts.set(section.key, hidden.length)
       shownCounts.set(section.key, shown.length)
       // Opened rows go after the rest, where the eye already is, not back in their sorted places.
-      return { ...section, data: unfolded.has(section.key) ? [...shown, ...hidden] : shown }
+      const older = unfolded.has(section.key)
+        ? hidden
+        : closingKey === section.key
+          ? hidden.slice(0, FOLD_ANIMATED_ROWS)
+          : []
+      return { ...section, data: [...shown, ...older] }
     })
     return { folded, counts, shownCounts }
-  }, [enabled, sections, cutoff, unfolded, held])
+  }, [enabled, sections, cutoff, unfolded, held, closingKey])
   const renderFooter = useCallback(
     (section: Section) => {
       const count = counts.get(section.key)
@@ -109,10 +115,12 @@ export function useInactiveFolds(
   )
   const phaseOf = useCallback(
     (section: Section, index: number): FoldPhase =>
-      opening === section.key && index >= (shownCounts.get(section.key) ?? Infinity)
-        ? 'unfolding'
+      moving?.key === section.key && index >= (shownCounts.get(section.key) ?? Infinity)
+        ? moving.opens
+          ? 'unfolding'
+          : 'folding'
         : 'shown',
-    [opening, shownCounts]
+    [moving, shownCounts]
   )
   return useMemo(
     () => ({ sections: folded, renderFooter, phaseOf }),

@@ -1,3 +1,4 @@
+import { readCodexReplies } from './journal-domain-codex-replies'
 import { readJournalDomainCodexHistory } from './journal-domain-codex-history'
 import { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import { readClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
@@ -45,6 +46,7 @@ import {
   readJournalDomainAcpHistoryItems,
   readJournalDomainAcpHistoryRows
 } from './journal-domain-acp-history'
+import { readJournalDomainAcpBackgroundTasks } from './journal-domain-acp-background-tasks'
 
 export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
@@ -147,6 +149,8 @@ function read(
     case 'fork-marker-group':
     case 'projected-stop-notes':
       return readJournalDomainPublication(scope, operation)
+    case 'codex-replies':
+      return { kind: operation.kind, order: readCodexReplies(scope, operation.input) }
     case 'codex-history':
       return { kind: operation.kind, history: readJournalDomainCodexHistory(scope, operation) }
     case 'pi-history':
@@ -167,6 +171,11 @@ function read(
       return {
         kind: 'acp-history-items',
         ...readJournalDomainAcpHistoryItems(scope, operation.itemIds)
+      }
+    case 'acp-background-tasks':
+      return {
+        kind: 'acp-background-tasks',
+        items: readJournalDomainAcpBackgroundTasks(scope, operation)
       }
     case 'generation':
       return { kind: 'generation', generation: readJournalGeneration(scope, operation.input) }
@@ -261,6 +270,7 @@ function read(
     case 'saved-item-ids':
     case 'item':
     case 'item-detail':
+    case 'item-launch-account':
     case 'submission':
     case 'submission-body':
     case 'acceptance':

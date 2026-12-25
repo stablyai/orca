@@ -8,8 +8,9 @@ import {
   wireRefusalIsTransientStartFailure
 } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { AutomationRetryableStartError } from '../automations/launch/automation-launch'
-import type { BotAutomationSessions } from '../automations/bot-automation-launch'
+import type { BotAutomationSessions, BotRunReconcile } from '../automations/bot-automation-launch'
 import type { BotRunSend } from './bot-run-turn-watch'
+import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredSessionTurnOutcome } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { runtimeBotChats, startBotSession, type botChatSessions } from './bot-chat-session'
@@ -47,19 +48,15 @@ export type BotAutomationSessionDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
   /** The session running one of the bot's chats that takes mail; null when it is gone. */
   chatTakingMail: (bot: Bot, chatId: string) => Promise<{ sessionId: string } | null>
-  /** A new conversation in the bot's home, named `title` and started by the message; resolves to
-   *  its session id. */
+  /** A new conversation in the bot's home, named `title` and started by the message. */
   startSession: (
     bot: Bot,
     title: string,
     message: { text: string; clientMessageId: string; run?: BotRunFields },
     actsFor: BotConversationActsFor,
-    sessionId?: string,
-    gates?: {
-      beforeFirstMessage?: () => void | Promise<void>
-      beforeDelivery?: () => boolean
-    }
-  ) => Promise<string>
+    sessionId: string,
+    gates: Pick<InProcessCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'>
+  ) => Promise<unknown>
   homeOf: BotAutomationSessions['homeOf']
   /** A run in a group room the bot is a member of, by its member session there. */
   sendToGroupRoom: (
@@ -145,22 +142,31 @@ export function botAutomationSessions(
   return {
     startConversation: async (
       bot,
-      { text, title, sessionId: named, run, actsFor, beforeFirstMessage, beforeDelivery }
+      { text, title, sessionId = randomUUID(), run, actsFor, beforeFirstMessage, beforeDelivery }
     ) => {
       const clientMessageId = run?.messageId ?? randomUUID()
-      const sessionId = await deps.startSession(
-        bot,
-        title,
-        { text, clientMessageId, ...(run ? { run } : {}) },
-        actsFor,
-        named,
-        ...(beforeFirstMessage || beforeDelivery ? [{ beforeFirstMessage, beforeDelivery }] : [])
-      )
-      return {
+      const send: BotRunSend = {
         sessionId,
         clientMessageId,
         fingerprint: agentSessionSendBodyFingerprint(sessionId, botMessageBody(text))
       }
+      // The chat registers right after a yes with nothing awaited, so its agent has the prompt then.
+      const delivering = (): boolean => {
+        const kept = beforeDelivery?.() ?? true
+        if (kept) {
+          run?.admitted?.(send)
+        }
+        return kept
+      }
+      await deps.startSession(
+        bot,
+        title,
+        { text, clientMessageId, ...(run ? { run } : {}) },
+        actsFor,
+        sessionId,
+        { beforeFirstMessage, beforeDelivery: delivering }
+      )
+      return send
     },
     sendToBotChat: async (bot, chatId, text, run, homeIfGone) => {
       if (isBotGroupMemberSession(chatId)) {
@@ -201,7 +207,7 @@ export function runtimeBotAutomationSessions(
         userConversationName: title,
         actsFor,
         ...gates,
-        ...(sessionId ? { sessionId } : {}),
+        sessionId,
         ...options
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
@@ -228,12 +234,7 @@ async function reconcileLimitedBackgroundRuns(
   runtime: OrcaRuntimeService,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string,
-  {
-    automationId,
-    bot,
-    scheduledFor,
-    succeeded
-  }: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
+  { automationId, bot, scheduledFor, rerun, succeeded }: BotRunReconcile
 ): Promise<void> {
   if (!succeeded) {
     if (!host.deps.store.isSessionInBackground(sessionId)) {
@@ -277,7 +278,8 @@ async function reconcileLimitedBackgroundRuns(
   const eligible: string[] = []
   const stale: string[] = []
   for (const [failedId, failedAt] of tracked.entries()) {
-    if (failedId === sessionId || failedAt >= scheduledFor) {
+    const superseded = rerun ? failedAt <= scheduledFor : failedAt < scheduledFor
+    if (failedId === sessionId || !superseded) {
       continue
     }
     const root = rootOf(failedId)

@@ -12,17 +12,13 @@ import {
   BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey
-} from '../bot-connector-page'
+} from '../connectors/bot-connector-page'
 import { BotLarkCard } from './BotLarkCard'
 
 vi.mock('@/lib/bot-catalog', () => ({
   readBots: () => [],
   refreshBotHost: vi.fn().mockResolvedValue(undefined),
   useBots: () => []
-}))
-
-vi.mock('@/lib/connector-setup-open', () => ({
-  useConnectorSetupOpen: () => undefined
 }))
 
 vi.mock('../use-bot-host-label', () => ({

@@ -2,7 +2,8 @@ import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger
 import { readBrowserGuestCurrentFormData } from './manager/registration/browser-page-state-form-data'
 import {
   noteBrowserGuestFormData,
-  readBrowserGuestDiscardProtection
+  readBrowserGuestDiscardProtection,
+  refreshBrowserGuestDiscardProtection
 } from './manager/registration/browser-guest-discard-protection'
 
 /** The guest's own state allows freeing it; page-memory pages also check their claims. */
@@ -26,4 +27,21 @@ export function browserGuestShowsFormPost(guest: Electron.WebContents): boolean 
   } catch {
     return true
   }
+}
+
+/**
+ * Copying history blocks main. The first check spares refused pages the copy; the second catches
+ * edits and navigations the page made during it, which closing would otherwise lose.
+ */
+export async function captureFreeableBrowserGuest(
+  guest: Electron.WebContents,
+  signal: AbortSignal,
+  capture: () => boolean
+): Promise<boolean> {
+  return (
+    (await refreshBrowserGuestDiscardProtection(guest, signal)) &&
+    !signal.aborted &&
+    capture() &&
+    refreshBrowserGuestDiscardProtection(guest, signal)
+  )
 }

@@ -92,7 +92,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
 
   const { projects, bots, threads } = controls
   const rows = [
-    { id: 'projects', ...projects, label: t('dashboard.sidebar.projects', 'Projects') },
+    { id: 'projects', ...projects },
     // A description means Bots are turned off, so there is nothing to choose.
     ...(bots.description ? [] : [{ id: 'bots', ...bots }]),
     { id: 'threads', ...threads }
