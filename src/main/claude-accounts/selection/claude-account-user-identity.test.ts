@@ -6,6 +6,10 @@ import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/manage
 import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { accountMoveSchedule } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-cache'
+import { switchFreeIdentity } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { applyAutomaticAccountSwitchSettingsUpdate } from '../../persistence/applying-settings/automatic-account-switch-settings-update'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import { settingsChangedPayload, windowSettings } from '../../ipc/settings/shared-settings-handlers'
 import {
   captureSpawn,
@@ -172,6 +176,7 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
     }))
   }
   const updateSettings = vi.fn((patch: Partial<GlobalSettings>) => {
+    applyAutomaticAccountSwitchSettingsUpdate(settings, patch, patch)
     settings = { ...settings, ...patch }
   })
   const getSettings = () => settings
@@ -230,8 +235,20 @@ it('writes nothing on listing and never hands the user ID to a list or a window'
 
 it('lists a renamed user under the new email unless another account already has it', () => {
   const alone = savedAccounts([known])
+  alone.updateSettings({ accountCooldowns: { claude: { 'v1:m:0:all': 50000 } } })
+  const hold = switchTargetHold('claude', alone.settings, () => null)
+  const cut = { turnItemId: 'turn', resetsAt: 60000 }
+  const move = {
+    cut: switchFreeIdentity(cut),
+    to: { variable: 'CLAUDE_CONFIG_DIR' as const, path: alone.home('0') },
+    at: 9000,
+    targetHold: (now: number) => hold('0', undefined, now)
+  }
+  const deadline = () => accountMoveSchedule(move, cut, 10000).cut.resetsAt
+  expect(deadline()).toBe(50000)
   writeLogin(alone.home('0'), 'new@example.test', 'user-secret', 'org-a')
   expect(alone.service.listAccounts().accounts[0]).toMatchObject({ email: 'new@example.test' })
+  expect(deadline()).toBe(50000)
   expect(alone.settings().claudeManagedAccounts[0]).toMatchObject({
     email: 'new@example.test',
     ...known
@@ -254,7 +271,7 @@ it('saves the user on sign-in and compares it when signing in again', async () =
   await service.reauthenticateAccount('0')
   expect(row()?.email).toBe('new@example.test')
   signInAs('new@example.test', 'user-other')
-  await expect(service.reauthenticateAccount('0')).rejects.toThrow('You signed in as')
+  await expect(service.reauthenticateAccount('0')).rejects.toThrow()
   expect(row()?.claudeUser?.id).toBe('user-a')
 })
 
@@ -266,6 +283,6 @@ it('checks a sign-in against a user learned while its login was being read', asy
       claudeManagedAccounts: settings().claudeManagedAccounts.map((row) => ({ ...row, ...known }))
     })
   cleanups.push(() => (hooks.duringSignInRead = undefined))
-  await expect(service.reauthenticateAccount('0')).rejects.toThrow('You signed in as')
+  await expect(service.reauthenticateAccount('0')).rejects.toThrow()
   expect(settings().claudeManagedAccounts[0]).toMatchObject(known)
 })

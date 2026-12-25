@@ -174,6 +174,9 @@ export class ClaudeAccountRegistration {
           )
         })
         invalidateClaudeLoginRenewalChecks()
+        if (describeLogin(login) === describeLogin(saved)) {
+          throw new Error(notSignedInMessage)
+        }
         if (duplicate) {
           throw new Error(
             `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`

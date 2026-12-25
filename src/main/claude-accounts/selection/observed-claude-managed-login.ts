@@ -18,23 +18,15 @@ export function isClaudeFolderLoginForAccount(
   if (!isSameClaudeLogin(account, login)) {
     return false
   }
-  if (login.organizationUuid) {
-    const key = claudeAccountIdentityKey({
-      email: login.email,
-      organizationUuid: login.organizationUuid,
-      managedAuthRuntime: account.managedAuthRuntime ?? 'host',
-      wslDistro: account.wslDistro ?? null
-    })
-    // The login fills in or changes what this row is listed as; another row may already be that.
-    if (
-      key &&
-      key !== claudeAccountIdentityKey(account) &&
-      accounts.some((other) => other.id !== account.id && claudeAccountIdentityKey(other) === key)
-    ) {
-      return false
-    }
+  if (!login.organizationUuid || (account.organizationUuid && account.email === login.email)) {
+    return true
   }
-  return true
+  const key = claudeAccountIdentityKey({ ...account, ...login })
+  return (
+    !key ||
+    key === claudeAccountIdentityKey(account) ||
+    !accounts.some((other) => other.id !== account.id && claudeAccountIdentityKey(other) === key)
+  )
 }
 
 /** Resolve a host account summary from its observed folder login without overwriting mismatches. */
