@@ -8,6 +8,9 @@ import { readHostAgentProcess } from './windows-hook-agent-process'
 import type { EndedProcessReconciliationOptions } from './server-cleanup'
 import { paneCacheKeyMatchesTab } from './server-status-identity'
 import { AgentHookServerTabCleanup } from './server-tab-cleanup'
+import type { EnrichedAgentHookEventPayload } from './server-types'
+import { admitLegacyAgentStatus } from '../../../shared/agent-hook-listener/listener-state'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE as CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
 
 type MarkedAgent = { presence: AgentProcessPresence; process: AgentProcessIdentity }
 
@@ -48,6 +51,29 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
       }
     }
     return result
+  }
+
+  /** A late proof also takes back the resume the exit's saved row kept. */
+  override noteUserEndedAgent(
+    paneKey: string,
+    commandStartedAt?: number,
+    options?: { explicitQuit?: boolean }
+  ): boolean {
+    if (!super.noteUserEndedAgent(paneKey, commandStartedAt, options)) {
+      return false
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
+    const row = this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey)) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    if (row?.agentPresence?.resumeKept) {
+      const { resumeKept: _kept, ...presence } = row.agentPresence
+      const retired = { ...row, agentPresence: presence }
+      admitLegacyAgentStatus(this.state, 'main-status-cleanup', retired, CURRENT_PRODUCER_MODE)
+      this.commitStatusRowMutation(row, retired)
+      this.scheduleStatusPersist()
+    }
+    return true
   }
 
   override retireProcessAuthority(
@@ -103,18 +129,20 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
     }
     this.aliveAfterMark.delete(resolved)
     // A newer live agent owns the pane, even one that reported no process: this end is not its news.
-    const now = this.state.lastStatusByPaneKey.get(resolved)?.agentPresence
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    const now = row?.agentPresence
     if (now && !now.ended && !(now.process && isSameAgentProcess(now.process, marked.process))) {
       return
     }
-    if (verdict === 'exited') {
+    if (verdict !== 'exited') {
+      // Alive, stopped (which reads as unverifiable) or unread: not proven gone.
+      this.aliveAfterMark.set(resolved, marked)
+    } else if (now || !row || row.providerSessionOnly) {
+      // Else the row is a successor's that names no presence (OSC 7501), and stays.
       this.reconcileEndedProcessForPaneKeys([resolved], {
         preserveResumeIdentity: true,
         endedPresence: { ...marked.presence, ended: true }
       })
-    } else {
-      // Alive, stopped (which reads as unverifiable) or unread: not proven gone.
-      this.aliveAfterMark.set(resolved, marked)
     }
   }
 }

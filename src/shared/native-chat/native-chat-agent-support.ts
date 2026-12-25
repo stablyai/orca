@@ -1,6 +1,13 @@
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 
-export type NativeChatTranscriptAgent = 'claude' | 'codex' | 'copilot' | 'grok' | 'omp' | 'opencode'
+export type NativeChatTranscriptAgent =
+  | 'claude'
+  | 'codex'
+  | 'copilot'
+  | 'grok'
+  | 'muse'
+  | 'omp'
+  | 'opencode'
 
 /** Agents whose transcripts the native chat view can parse and render. */
 export const NATIVE_CHAT_SUPPORTED_AGENT_LIST: readonly TuiAgent[] = [
@@ -8,6 +15,7 @@ export const NATIVE_CHAT_SUPPORTED_AGENT_LIST: readonly TuiAgent[] = [
   'openclaude',
   'codex',
   'grok',
+  'muse',
   'omp',
   'opencode',
   'opencode2',
@@ -29,6 +37,7 @@ export function nativeChatRequiresLocalTranscript(agent: string | null | undefin
   return (
     transcriptAgent === 'copilot' ||
     transcriptAgent === 'grok' ||
+    transcriptAgent === 'muse' ||
     transcriptAgent === 'omp' ||
     transcriptAgent === 'opencode'
   )
@@ -38,7 +47,10 @@ export function nativeChatRequiresLocalTranscript(agent: string | null | undefin
 export function shouldStepNativeChatAskAnswer(agent: string | null | undefined): boolean {
   const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
   return (
-    transcriptAgent === 'claude' || transcriptAgent === 'codex' || transcriptAgent === 'opencode'
+    transcriptAgent === 'claude' ||
+    transcriptAgent === 'codex' ||
+    transcriptAgent === 'muse' ||
+    transcriptAgent === 'opencode'
   )
 }
 
@@ -62,7 +74,13 @@ export function resolveNativeChatTranscriptAgent(
   if (agent === 'opencode' || agent === 'opencode2' || agent === 'zcode') {
     return 'opencode'
   }
-  if (agent === 'codex' || agent === 'copilot' || agent === 'grok' || agent === 'omp') {
+  if (
+    agent === 'codex' ||
+    agent === 'copilot' ||
+    agent === 'grok' ||
+    agent === 'muse' ||
+    agent === 'omp'
+  ) {
     return agent
   }
   return null

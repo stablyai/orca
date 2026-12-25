@@ -123,6 +123,22 @@ export declare function tcpClientOwnerAsync(
   serverPort: number
 ): Promise<TcpClientOwner | null>
 
+/**
+ * The share behind each drive letter in `letters` (such as `QR`), as this logon maps it; a local path for
+ * a disk; '' when this logon has nothing connected there; null when Windows won't name it. Follows
+ * `subst`. Never opens a drive.
+ */
+export declare function driveConnectionsAsync(letters: string): Promise<(string | null)[]>
+
+/**
+ * Decrypts a current-user DPAPI blob (no entropy, never prompts). Returns null when DPAPI refuses
+ * it (wrong user or machine, corruption). Replaces a PowerShell Add-Type path that Constrained
+ * Language Mode blocks.
+ */
+export declare function dpapiUnprotectData(blob: Uint8Array): Uint8Array | null
+/** Encrypts under the current user with DPAPI (no entropy); throws on failure. Used to seed tests. */
+export declare function dpapiProtectData(data: Uint8Array): Uint8Array
+
 /** Whether the resolved binary exports `name`; loads it, but calls nothing else. */
 export declare function hasNativeExport(name: string): boolean
 

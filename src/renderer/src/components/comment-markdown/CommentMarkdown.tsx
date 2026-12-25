@@ -3,7 +3,8 @@ import type { MarkdownFadeHold } from './comment-markdown-word-fade'
 import React from 'react'
 import {
   CommentMarkdownMermaidContext,
-  CommentMarkdownMermaidSourceContext
+  CommentMarkdownMermaidSourceContext,
+  type MermaidDrawnSourceRenderer
 } from './comment-markdown-mermaid-policy'
 import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import {
@@ -18,8 +19,8 @@ import {
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
+import { remarkPlainParagraph } from './remark-plain-paragraph'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
-import remend from 'remend'
 import { cn } from '@/lib/class-names'
 import {
   selectCommentMarkdownComponents,
@@ -62,9 +63,10 @@ const commentMarkdownFileUriUrlTransform: UrlTransform = (value, key, node) => {
 
 function remarkNativeChatFileLinks(
   exists: FileLinkExists,
-  windowsHost: boolean
+  windowsHost: boolean,
+  rootName: string | undefined
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
-  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost)
+  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost, rootName)
 }
 
 export function remarkGitHubReferences(
@@ -81,6 +83,8 @@ const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeT
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
   remarkPlugins: RemarkPlugins
+  /** Run on the sanitized HTML tree, raw HTML included. */
+  rehypePlugins?: MarkdownPlugins
   /** Extra flow syntax requires one of these markers; omitted means unknown grammar. */
   extraFlowSyntaxMarkers?: readonly string[]
   sanitizeAttributes: Record<string, readonly string[]>
@@ -103,6 +107,7 @@ function extensionRehypePlugins(
   return [
     rehypeRaw,
     [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    ...(extension?.rehypePlugins ?? []),
     rehypeTaskCheckboxGap
   ]
 }
@@ -120,10 +125,13 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   fileLinkExists?: FileLinkExists
   /** Detected file paths are read as Windows paths; POSIX when unset. */
   fileLinkWindowsHost?: boolean
+  /** The folder name detected relative paths resolve from. */
+  fileLinkRootName?: string
   expandImages?: boolean
   renderCodeBlock?: DocumentCodeBlockRenderer
   renderMermaid?: boolean
-  keepMermaidSourceWhilePending?: boolean
+  /** Keeps a fence's source until its diagram is drawn, then draws this under the diagram. */
+  renderDrawnMermaidSource?: MermaidDrawnSourceRenderer
   /** The content is still being appended to: render it block by block, so each
    *  append re-renders only the last block, and close markup its end leaves open.
    *  The block-by-block render stays on once seen. */
@@ -157,10 +165,11 @@ const CommentMarkdown = React.memo(
       allowFileUriLinks = false,
       fileLinkExists,
       fileLinkWindowsHost = false,
+      fileLinkRootName,
       expandImages = false,
       renderCodeBlock,
       renderMermaid = true,
-      keepMermaidSourceWhilePending = false,
+      renderDrawnMermaidSource,
       growing = false,
       fadeFrom,
       fadeHold,
@@ -211,23 +220,35 @@ const CommentMarkdown = React.memo(
           : rehypePlugins,
       [extension, trackCodeFences]
     )
-    const activeRemarkPlugins = React.useMemo(() => {
+    const activeRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
         : [...htmlPlugins, doubleTildeStrikethrough]
       const plugins = fileLinkExists
-        ? [...basePlugins, remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost)]
+        ? [
+            ...basePlugins,
+            remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost, fileLinkRootName)
+          ]
         : basePlugins
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
       const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
       const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
-      return githubRepo || linkQualifiedGitHubReferences
-        ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
-        : withExtension
+      const withReferences =
+        githubRepo || linkQualifiedGitHubReferences
+          ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+          : withExtension
+      if (extension?.remarkPlugins.length && !extension.extraFlowSyntaxMarkers) {
+        return withReferences
+      }
+      return [
+        ...withReferences,
+        [remarkPlainParagraph, { markers: extension?.extraFlowSyntaxMarkers }]
+      ]
     }, [
       extension,
       fileLinkExists,
+      fileLinkRootName,
       fileLinkWindowsHost,
       githubRepo,
       linkQualifiedGitHubReferences,
@@ -236,7 +257,7 @@ const CommentMarkdown = React.memo(
       singleTildeStrikethrough,
       unknownHtmlAsText
     ])
-    const blocks = useMarkdownBlocks(
+    const { blocks, repaired } = useMarkdownBlocks(
       content,
       growing,
       math,
@@ -255,7 +276,7 @@ const CommentMarkdown = React.memo(
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
         <CommentMarkdownMermaidContext.Provider value={renderMermaid}>
-          <CommentMarkdownMermaidSourceContext.Provider value={keepMermaidSourceWhilePending}>
+          <CommentMarkdownMermaidSourceContext.Provider value={renderDrawnMermaidSource ?? null}>
             <div
               ref={ref}
               className={cn(
@@ -283,11 +304,11 @@ const CommentMarkdown = React.memo(
                   fadeFrom !== undefined && (fadeFrom < blockEnd || held)
                     ? Math.min(block.text.length, Math.max(0, fadeFrom - block.start))
                     : undefined
-                const authored = markdownBlockContent(block)
+                const displayed = repaired && index === blocks.length - 1 ? repaired : block
                 return (
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
-                      block={block.tree ? block : undefined}
+                      block={displayed.tree ? displayed : undefined}
                       remarkPlugins={activeRemarkPlugins}
                       rehypePlugins={activeRehypePlugins}
                       math={math}
@@ -308,12 +329,7 @@ const CommentMarkdown = React.memo(
                           : commentMarkdownUrlTransform
                       }
                     >
-                      {growing && index === blocks.length - 1 && !block.literalMath
-                        ? remend(authored, {
-                            linkMode: 'text-only',
-                            ...(math ? { katex: false, inlineKatex: false } : {})
-                          })
-                        : authored}
+                      {markdownBlockContent(displayed)}
                     </MemoizedMarkdown>
                   </CommentMarkdownBlockLineContext.Provider>
                 )

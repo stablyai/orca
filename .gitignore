@@ -31,6 +31,8 @@ native/windows-agent-hook/target/
 # node-gyp output for the Windows native addons; generated per host and ABI.
 native/windows-notifications/build/
 native/windows-notifications/bin/
+native/windows-power/build/
+native/windows-power/bin/
 native/windows-registry/build/
 native/windows-registry/bin/
 native/windows-security/build/
@@ -63,6 +65,7 @@ desktop.ini
 /.cache/vite/
 /.cache/vite.lock/
 /.cache/typecheck/
+/cloud/.cache/typecheck/
 /.cache/fixtures/
 /.cache/check-changed.json
 
@@ -101,12 +104,15 @@ docs/**
 !docs/bug-reproductions/
 !docs/bug-reproductions/**
 !docs/STYLEGUIDE.md
+!docs/ARCHITECTURE.md
 !docs/development.md
 !docs/styleguide/
 !docs/styleguide/**
 !docs/agents-md-refs/
 !docs/agents-md-refs/**
 !docs/mobile-terminal-shortcut-bar.md
+!docs/connectors/
+!docs/connectors/**
 
 .stably/*
 !.stably/docs/

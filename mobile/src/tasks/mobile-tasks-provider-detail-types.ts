@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
 import type { ProviderCheckSummary } from '../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../src/shared/github/repositories/repository-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -14,6 +15,7 @@ export type RepoSummary = {
   executionHostId?: ExecutionHostId | null
   issueSourcePreference?: IssueSourcePreference
   upstream?: { owner: string; repo: string; host?: string } | null
+  gitRemoteIdentity?: GitRemoteIdentity | null
   hiddenAt?: number
 }
 
@@ -75,11 +77,8 @@ export type GitHubPRReviewerRow = {
 export type GitHubRepoSources = {
   issues: GitHubOwnerRepo | null
   prs: GitHubOwnerRepo | null
+  originCandidate?: GitHubOwnerRepo | null
   upstreamCandidate: GitHubOwnerRepo | null
-}
-
-export type TaskRuntimeStatus = {
-  capabilities?: string[]
 }
 
 export type TasksSupportState =
@@ -95,6 +94,7 @@ export type GitLabWorkItem = {
   state: 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
   url: string
   labels: string[]
+  createdAt?: string
   updatedAt: string
   author: string | null
   branchName?: string
@@ -183,6 +183,8 @@ export type DetailComment = {
   startLine?: number
   threadId?: string
   isResolved?: boolean
+  /** GitHub's reason for hiding it; absent from older hosts. */
+  hiddenReason?: string
 }
 
 // Unknown viewed states must reach equality checks unchanged; status stays closed because it round-trips to host validation.
@@ -218,6 +220,7 @@ export type DetailPayload =
       provider: 'github'
       targetKey?: string
       body: string
+      bodyUnavailable?: boolean
       comments: DetailComment[]
       labels: string[]
       assignees: string[]
@@ -265,6 +268,8 @@ export type DetailPayload =
       issueTypeName: string
       priorityName?: string
     }
+
+export type GitHubDetailPayload = Extract<DetailPayload, { provider: 'github' }>
 
 export function detailPayloadBody(payload: DetailPayload): string {
   return payload.provider === 'linear' || payload.provider === 'jira'

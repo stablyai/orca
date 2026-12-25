@@ -53,6 +53,7 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
+  'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
@@ -98,6 +99,8 @@ const RATCHET_INPUTS = {
   'check-whole-hot-map-selector-ratchet.mjs': [
     'src/renderer/src/',
     'config/oxlint-plugins/app-store-performance.mjs',
+    'config/oxlint-plugins/app-store-hot-map-rule.mjs',
+    'config/oxlint-plugins/app-store-key-hooks-rules.mjs',
     'config/oxlint-whole-hot-map-ratchet.json'
   ],
   'check-zod-prefer-lazy-ratchet.mjs': [
@@ -139,6 +142,8 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/skills/bundle-generation/generate-bundled-skill-guides.mjs', '--check'],
     inputs: [
       'skills/',
+      'src/cli/skills/guides/',
+      'src/cli/skills/stubs/',
       'config/scripts/skill-stub-composition',
       'config/scripts/skills/bundle-generation/skill-stub-composition'
     ]
@@ -181,6 +186,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'startup and worktree localization coverage',
+    runtime: 'bun',
     args: [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check',
@@ -204,6 +210,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'mobile localization',
+    runtime: 'bun',
     args: ['config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'],
     inputs: [
       'mobile/app/',
@@ -225,6 +232,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'mobile localization coverage',
+    runtime: 'bun',
     args: [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check',
@@ -295,7 +303,14 @@ export const VERIFY_CHECKS = [
   {
     name: 'readme local links',
     args: ['config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs'],
-    inputs: ['README.md', 'docs/readme/']
+    // A code move can orphan a path the guides name.
+    inputs: [
+      ...SOURCE_ROOTS,
+      'README.md',
+      'docs/readme/',
+      'docs/ARCHITECTURE.md',
+      '.github/CONTRIBUTING.md'
+    ]
   },
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.

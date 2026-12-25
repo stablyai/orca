@@ -1,8 +1,10 @@
 // A bot row's second line on the phone: the desktop's pick (`selectBotRowLine`), read from the bot
 // home's agent rows as the phone's list reports them.
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   botRowLineText,
+  botRowPreviewPaneKey,
   botWaitTimeFormat,
   selectBotRowLine,
   type BotRowLine,
@@ -22,7 +24,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
 import { botOthersWorkScope, type BotOthersWork } from '../../../src/shared/bots/bot-others-work'
-import { mobileUsageLimitStopText } from './mobile-usage-limit-copy'
+import { mobileUsageLimitStopText } from './core/mobile-usage-limit-copy'
 
 const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => ({
   paneKey: (row) => row.paneKey,
@@ -65,11 +67,30 @@ export function mobileBotRowNeedsYou(
   now: number,
   othersWork?: BotOthersWork
 ): number {
-  const asking = readersRows(rows, othersWork).filter((row) => {
-    const dot = agentDotState(row, now)
-    return dot === 'blocked' || dot === 'waiting'
-  }).length
+  const asking = waitingRows(rows, othersWork, now).length
   return botNeedsYouCount(asking + (line.workers?.permission ?? 0), line.itemsNeedingYou ?? 0)
+}
+
+/** The bot's own chats and runs still asking its reader, newest first. */
+export function waitingRows(
+  rows: readonly RuntimeWorktreeAgentRow[],
+  othersWork: BotOthersWork | undefined,
+  now: number
+): RuntimeWorktreeAgentRow[] {
+  return readersRows(rows, othersWork)
+    .filter((row) => {
+      const dot = agentDotState(row, now)
+      return dot === 'blocked' || dot === 'waiting'
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** The pane to open for one of a bot's chats; none for its Home Chat, where its home opens anyway. */
+export function sideChatPaneKey(
+  row: Pick<RuntimeWorktreeAgentRow, 'paneKey'>,
+  chatSessionId: string | null | undefined
+): string | undefined {
+  return chatSessionId && row.paneKey === chatPaneKey(chatSessionId) ? undefined : row.paneKey
 }
 
 /** The Home's agent rows its reader's status counts: other people's chats and workers left out. */
@@ -116,6 +137,7 @@ export function mobileBotRowLimitText(
     dot: BotRowStatus | null
     workers?: MobileBotRowFacts['line']['workers']
     chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
   },
   now: number,
   t: Translate,
@@ -127,7 +149,7 @@ export function mobileBotRowLimitText(
     dot === 'permission' ||
     (workers?.working ?? 0) > 0 ||
     (workers?.permission ?? 0) > 0
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, bot, t)
   if (!limit) {
     return null
   }
@@ -135,6 +157,43 @@ export function mobileBotRowLimitText(
   return [place, mobileUsageLimitStopText(limit.stop, now, t, intlLocale)]
     .filter(Boolean)
     .join(' · ')
+}
+
+/** The usage-limit line (if any) and the non-Home chat pane a tap on the row should open, kept in
+ *  sync so whatever chat the row previews is the one tapping opens. */
+export function mobileBotRowLimitAndPane(
+  stop: (NamedUsageLimitStop & { workspaceId: string }) | null,
+  line: BotRowLine | null,
+  bot: {
+    dot: BotRowStatus | null
+    workers?: MobileBotRowFacts['line']['workers']
+    chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
+  },
+  now: number,
+  t: Translate,
+  intlLocale: string,
+  options?: { down?: boolean; asking?: boolean; homeWorktreeId?: string }
+): { limitText: string | null; previewPaneKey: string | undefined } {
+  const limitText = mobileBotRowLimitText(stop, line, bot, now, t, intlLocale)
+  if (options?.down) {
+    return { limitText, previewPaneKey: undefined }
+  }
+  if (limitText !== null) {
+    const inHome =
+      options?.homeWorktreeId === undefined || stop?.workspaceId === options.homeWorktreeId
+    return {
+      limitText,
+      previewPaneKey:
+        stop && inHome && stop.sessionId !== bot.chatSessionId
+          ? chatPaneKey(stop.sessionId)
+          : undefined
+    }
+  }
+  return {
+    limitText,
+    previewPaneKey: options?.asking ? undefined : botRowPreviewPaneKey(line, bot.chatSessionId)
+  }
 }
 
 /** A room's row line, the same on Home and a computer's page: its newest post, else how many are in it

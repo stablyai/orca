@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -42,6 +43,7 @@ function resolveAgyStoreContext(
       : join(userHome, '.gemini')
   return {
     userHome,
+    env: resolveProviderChildEnv({ env }, process.env),
     isOrcaOwnedHome,
     geminiDir,
     canonicalAppDataDir: antigravityCanonicalAppDataDir(geminiDir, isOrcaOwnedHome),
@@ -59,6 +61,7 @@ export async function prepareAntigravityCopySlot(input: {
   geminiDir: string
   isOrcaOwnedHome: boolean
   userHome: string
+  env?: NodeJS.ProcessEnv
   isGoogleLogin: boolean
   clearOverrideAuthState: boolean
   assertCurrent?: () => void
@@ -153,6 +156,7 @@ export async function prepareAntigravityCopySlot(input: {
       canonicalAppDataDir: canonical,
       isOrcaOwnedHome: input.isOrcaOwnedHome,
       userHome: input.userHome,
+      env: input.env,
       isGoogleLogin: input.isGoogleLogin,
       clearOverrideAuthState: input.clearOverrideAuthState,
       resumeNativeId: input.providerSessionId,

@@ -41,14 +41,14 @@ export function CombinedSearchResults({
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onFocusLost
 }: CombinedSearchResultsState & {
   scopeLabel?: string
   query: string
   rowActions: NameMatchRowActions
   toNode: ToNode
   workspaceId: string | null
-  onMenuClosed: () => void
+  onFocusLost: () => void
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<HTMLDivElement>({
@@ -122,11 +122,12 @@ export function CombinedSearchResults({
                   active={item.index === activeIndex}
                   onActivate={activate}
                   scopeLabel={scopeLabel}
-                  query={row.type === 'search-text' ? query : ''}
+                  // Only rows that read the query get it, so a keystroke leaves the others' memo intact.
+                  query={row.type === 'search-text' || row.type === 'name' ? query : ''}
                   rowActions={rowActions}
                   toNode={toNode}
                   workspaceId={workspaceId}
-                  onMenuClosed={onMenuClosed}
+                  onFocusLost={onFocusLost}
                 />
               </div>
             )

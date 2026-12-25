@@ -1,6 +1,6 @@
 // Drive per-user oneClick NSIS /S install/update/uninstall. Discover Orca.exe under Programs with case tolerance; install directory casing varies.
 
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -89,14 +89,14 @@ export function silentInstall(
     const found = locateInstalledExe(installDir)
     throw new Error(
       `Installed ${EXE_NAME} exists at ${found} but its version ` +
-        `(${getExeVersion(found)}) never matched the installer's (${targetVersion}) within ${timeoutMs}ms`
+        `(${getInstalledAppVersion(found)}) never matched the installer's (${targetVersion}) within ${timeoutMs}ms`
     )
   }
   if (!exePath) {
     const where = installDir ?? programsRoot()
     throw new Error(`Installed ${EXE_NAME} did not appear under ${where} within ${timeoutMs}ms`)
   }
-  return { exePath, version: getExeVersion(exePath) }
+  return { exePath, version: getInstalledAppVersion(exePath) }
 }
 
 // Compare numeric major.minor.patch: setup full semver and installed four-part versions never compare equal as strings (runs 28898246592/28981670571).
@@ -112,7 +112,7 @@ function waitForInstalledExe(timeoutMs, installDir = null, expectedVersion = nul
   while (Date.now() < deadline) {
     const exe = locateInstalledExe(installDir)
     // Skip unparseable version gates rather than wait forever; retain presence check.
-    if (exe && (!expected || normalizeExeVersion(getExeVersion(exe)) === expected)) {
+    if (exe && (!expected || normalizeExeVersion(getInstalledAppVersion(exe)) === expected)) {
       return exe
     }
     sleepSync(1000)
@@ -143,6 +143,29 @@ export function locateInstalledExe(installDir = null) {
 export function getExeVersion(exePath) {
   const { stdout } = runCommandSync(`(Get-Item '${exePath}').VersionInfo.ProductVersion`)
   return stdout.trim() || null
+}
+
+/**
+ * Read the full installed app version from the unpacked CLI package metadata (which carries the
+ * exact patch version even when Orca.exe's PE FileVersion/ProductVersion is pinned to major.minor).
+ */
+export function getInstalledAppVersion(exePath) {
+  const metadataPath = path.join(
+    path.dirname(exePath),
+    'resources',
+    'app.asar.unpacked',
+    'out',
+    'package.json'
+  )
+  try {
+    const parsed = JSON.parse(readFileSync(metadataPath, 'utf8'))
+    if (typeof parsed?.version === 'string' && parsed.version.trim().length > 0) {
+      return parsed.version.trim()
+    }
+  } catch {
+    // Fall back to the PE version resource for older installs without unpacked metadata.
+  }
+  return getExeVersion(exePath)
 }
 
 /**

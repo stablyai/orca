@@ -21,6 +21,7 @@ export async function tearDownFailedWorkerStart(args: {
       args.error.code === 'dispatch_preamble_undelivered'
     ) {
       const stopped = await closeStructuredAgentSessionChild(structuredSession.identity.sessionId, {
+        evictedBy: 'worker-start-failed',
         runtime,
         surface: null
       })

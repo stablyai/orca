@@ -1,8 +1,10 @@
 import { Agent, type ClientRequestArgs } from 'node:http'
+import type { LookupFunction } from 'node:net'
 import type { Duplex } from 'node:stream'
 import WebSocket, { type ClientOptions } from 'ws'
 import {
-  normalizeProxyBypassRules,
+  firstNonEmptyEnv,
+  normalizeNoProxyRules,
   normalizeProxyUrl,
   withDefaultHttpProxyScheme
 } from '../network-proxy'
@@ -33,19 +35,6 @@ const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
-
-function firstNonEmptyEnv(
-  env: Record<string, string | undefined>,
-  keys: readonly string[]
-): string | null {
-  for (const key of keys) {
-    const value = env[key]?.trim()
-    if (value) {
-      return value
-    }
-  }
-  return null
-}
 
 export function resolveEnvProxyForUrl(
   targetUrl: string | URL,
@@ -83,7 +72,7 @@ export function resolveEnvProxyForUrl(
   const targetHost = unbracketHost(parsedTarget.hostname)
   const targetPort = parseExplicitPort(parsedTarget.port, isSecure ? 443 : 80)
   const rawNoProxy = env.no_proxy?.trim() || env.NO_PROXY?.trim() || ''
-  const bypassRules = normalizeProxyBypassRules(rawNoProxy.replace(/\s+/g, ','))
+  const bypassRules = normalizeNoProxyRules(rawNoProxy)
   if (matchesProxyBypassRules({ host: targetHost, port: targetPort }, bypassRules, 'no-proxy')) {
     return null
   }
@@ -100,13 +89,15 @@ export class HttpConnectProxyAgent extends Agent {
   readonly defaultPort: 80 | 443
   private readonly proxyUrl: URL
   private readonly targetUrl: URL
+  private readonly proxyLookup: LookupFunction | undefined
   private readonly pendingAborts = new Set<() => void>()
   private destroyed = false
 
-  constructor(proxyUrl: URL, targetUrl: URL) {
+  constructor(proxyUrl: URL, targetUrl: URL, proxyLookup?: LookupFunction) {
     super({ keepAlive: false, maxSockets: Infinity })
     this.proxyUrl = proxyUrl
     this.targetUrl = targetUrl
+    this.proxyLookup = proxyLookup
     // Node's ClientRequest uses agent.protocol and agent.defaultPort when targetUrl omits a port.
     this.protocol =
       targetUrl.protocol === 'wss:' || targetUrl.protocol === 'https:' ? 'https:' : 'http:'
@@ -147,7 +138,8 @@ export class HttpConnectProxyAgent extends Agent {
         targetHost,
         targetPort,
         options,
-        timeoutMs: options.timeout
+        timeoutMs: options.timeout,
+        proxyLookup: this.proxyLookup
       },
       (err, stream) => {
         done = true

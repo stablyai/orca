@@ -12,10 +12,7 @@ import {
   entrySetupLabel
 } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import {
-  orderAgentLaunchPickerAgents,
-  type NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '@/i18n/use-translate'
@@ -34,15 +31,15 @@ export type TabAgentLaunchOption = {
   preset?: AgentPickerSetupIdentity
   pickerEntry?: AgentPickerEntry
   reason?: string
-  /** In a bot's home: a chat with that bot, its Home Chat or a side chat on `agent`, not a bare agent. */
-  botChat?: { bot: Bot; agent: BotAgent; home: boolean }
+  /** In a bot's home: a side chat with that bot on `agent`, not a bare agent. */
+  botChat?: { bot: Bot; agent: BotAgent }
 }
 
 /** Ids of a bot home's chat results; a pinned one that drops out keeps Enter from moving on. */
 export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
 
 function normalizeAgentAlias(value: string): string {
-  return value.trim().toLowerCase()
+  return normalizeMatchQuery(value)
 }
 
 function compactAgentAlias(value: string): string {
@@ -56,14 +53,6 @@ function getCatalogEntry(agent: TuiAgent): {
   searchAliases?: readonly string[]
 } | null {
   return getAgentCatalog().find((entry) => entry.id === agent) ?? null
-}
-
-export function orderTabLaunchAgents(
-  defaultAgent: TuiAgent | 'blank' | null | undefined,
-  detected: readonly TuiAgent[],
-  disabled?: Iterable<unknown> | null
-): TuiAgent[] {
-  return orderAgentLaunchPickerAgents(defaultAgent, detected, disabled)
 }
 
 export function buildTabAgentLaunchOptions(

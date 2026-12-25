@@ -1,38 +1,82 @@
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
-import { checkSourceControlAgentActionLaunch } from '@/lib/source-control/ai/source-control-agent-action-launch-check'
+import {
+  checkSourceControlAgentActionLaunch,
+  type SourceControlLaunchHost
+} from '@/lib/source-control/ai/source-control-agent-action-launch-check'
+import {
+  resolveAgentLaunchExecutionContext,
+  resolveExecutionHostLaunch,
+  resolveRepoExecutionHostLaunch
+} from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
+import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { useAppStore } from '@/store/index'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SourceControlAgentActionDeliveryPlanState } from './SourceControlAgentActionDialogForm'
 import { buildSourceControlAgentConnectionErrorPlan } from './source-control-agent-action-dialog-support'
 
 type BuildSourceControlAgentDeliveryPlanArgs = {
-  settings?: GlobalSettings | null
   agentLaunchPreferences?: AgentLaunchPreferences
   selectedAgent: TuiAgent | null
   commandInput: string
   agentArgs?: string | undefined
   detectedAgents: TuiAgent[]
   connectionUnavailable: boolean
+  worktreeId?: string | null
+  repoId?: string | null
   launchPlatform?: NodeJS.Platform
-  /** SSH uses the plain orca shim; validate the command that host will run. */
-  isRemote?: boolean
+}
+
+/** Null when the execution host's facts are withheld: the launch path reports that and can still route to native chat. */
+function resolveSourceControlLaunchHost(
+  store: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string | null | undefined,
+  repoId: string | null | undefined,
+  launchPlatform: NodeJS.Platform | undefined
+): SourceControlLaunchHost | null {
+  if (worktreeId) {
+    const context = resolveAgentLaunchExecutionContext(store, { worktreeId, launchPlatform })
+    return 'unavailable' in context
+      ? null
+      : {
+          platform: context.resolvedLaunchPlatform,
+          isRemote: context.isRemote,
+          shell: context.queuedShell
+        }
+  }
+  const repo = selectRepoByIdForActiveWorkspace(store, repoId ?? null)
+  // Without a workspace or repo, the agent runs on this client.
+  const launch = repo
+    ? resolveRepoExecutionHostLaunch(store, repo, launchPlatform).launch
+    : resolveExecutionHostLaunch(
+        { kind: 'known', platform: CLIENT_PLATFORM, hostKind: 'local' },
+        {
+          launchPlatform,
+          workspacePath: null,
+          terminalWindowsShell: store.settings?.terminalWindowsShell
+        }
+      )
+  return 'unavailable' in launch
+    ? null
+    : { platform: launch.host.platform, isRemote: launch.isRemote, shell: launch.shell }
 }
 
 export function buildSourceControlAgentDeliveryPlan({
-  settings = useAppStore.getState().settings,
   agentLaunchPreferences,
   selectedAgent,
   commandInput,
   agentArgs,
   detectedAgents,
   connectionUnavailable,
-  launchPlatform,
-  isRemote
+  worktreeId,
+  repoId,
+  launchPlatform
 }: BuildSourceControlAgentDeliveryPlanArgs): SourceControlAgentActionDeliveryPlanState {
   if (connectionUnavailable) {
     return buildSourceControlAgentConnectionErrorPlan()
   }
+  const store = useAppStore.getState()
+  const { settings } = store
   const result = checkSourceControlAgentActionLaunch({
     agent: selectedAgent,
     commandInput,
@@ -40,9 +84,7 @@ export function buildSourceControlAgentDeliveryPlan({
     detectedAgents,
     disabledAgents: (agentLaunchPreferences ?? settings)?.disabledTuiAgents,
     cmdOverrides: settings?.agentCmdOverrides,
-    terminalWindowsShell: settings?.terminalWindowsShell,
-    platform: launchPlatform,
-    isRemote
+    launchHost: resolveSourceControlLaunchHost(store, worktreeId, repoId, launchPlatform)
   })
   return result.ok ? { status: 'idle' } : { status: 'error', error: result.error }
 }

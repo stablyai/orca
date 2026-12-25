@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react'
 import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
+import type { NativeChatReplySource } from './native-chat-reply-context'
 
 export type NativeChatReplyTarget = {
   /** Unique per Reply click: a send consumes only the target it captured, never a newer one. */
@@ -14,8 +15,10 @@ export type NativeChatReplyTarget = {
    *  sent text (Rewind, Edit, a queued edit, a returned send): it keeps its quote but names no message. */
   readonly messageId: string
   readonly author: 'agent' | 'user'
-  /** The agent name a restored quote was written with, kept when it is sent again. */
+  /** The original speaker's name, even if a different agent will answer. */
   readonly agentLabel?: string
+  /** A live group reply addresses the member by id, even after a rename. */
+  readonly groupBotId?: string
   /** The workspace whose chat this is, so removing the workspace forgets the reply. */
   readonly owner?: NativeChatComposerDraftOwner
   /** What the strip shows and the quote carries; the agent already holds the full message. */
@@ -51,14 +54,14 @@ function notify(scopeKey: string): void {
   }
 }
 
-export function createNativeChatReplyTarget(
-  message: Omit<NativeChatReplyTarget, 'id' | 'excerpt'> & { text: string }
-): NativeChatReplyTarget {
+export function createNativeChatReplyTarget(message: NativeChatReplySource): NativeChatReplyTarget {
   sequence += 1
   return {
     id: `${Date.now().toString(36)}-${sequence}`,
     messageId: message.messageId,
     author: message.author,
+    agentLabel: message.botName,
+    groupBotId: message.botId,
     excerpt: nativeChatReplyExcerpt(message.text)
   }
 }

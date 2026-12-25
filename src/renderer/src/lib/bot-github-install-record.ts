@@ -8,6 +8,7 @@ import {
 } from '../../../shared/connector-bot-github-contract'
 import type { BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 import {
   awaitGitHubChange,
   type AwaitGitHubOptions,
@@ -22,6 +23,10 @@ import {
 } from './bot-github-state'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
+import {
+  GITHUB_INSTALL_STORAGE_KEY as STORAGE_KEY,
+  noteGitHubInstallStarted
+} from './bot-github-install-presence'
 
 export type GitHubInstallRecord = {
   bot: BotRef
@@ -42,15 +47,17 @@ export type GitHubInstallRecord = {
 // Every 3 s for 2 minutes, then every 30 s; at once, then every 1 s for a while, when the owner comes
 // back from GitHub (see followProviderReturn).
 export const GITHUB_INSTALL_FOLLOW: AwaitGitHubOptions = { slowAfterMs: 2 * 60_000 }
-const STORAGE_KEY = 'orca.bots.githubInstall.v1'
 
 let record: GitHubInstallRecord | null = null
 let wait: GitHubWait | null = null
 let stopWatchingWait: (() => void) | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function save(next: GitHubInstallRecord | null): void {
   record = next
+  if (next) {
+    noteGitHubInstallStarted()
+  }
   try {
     // Only a pending wait is worth bringing back after a restart.
     if (next?.waiting) {
@@ -61,7 +68,7 @@ function save(next: GitHubInstallRecord | null): void {
   } catch {
     // Storage full or unavailable: the record still lives for this session.
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function update(fields: Partial<GitHubInstallRecord>): void {
@@ -74,13 +81,8 @@ export function readGitHubInstallRecord(): GitHubInstallRecord | null {
   return record
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useGitHubInstallRecord(): GitHubInstallRecord | null {
-  return useSyncExternalStore(subscribe, readGitHubInstallRecord)
+  return useSyncExternalStore(listeners.subscribe, readGitHubInstallRecord)
 }
 
 // After a wait stops without GitHub saving: soon, or slower when the last read failed (offline).

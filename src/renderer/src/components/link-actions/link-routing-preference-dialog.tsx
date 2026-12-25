@@ -1,12 +1,12 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { useAppStore } from '@/store'
 import {
   LinkRoutingPreferenceDialogContext,
   type LinkRoutingPreferenceDialogContextValue
 } from './link-routing-preference-dialog-context'
 import type { LinkRoutingPreferenceDialogRequest } from './LinkRoutingPreferenceDialogSurface'
+import { appStoreActions } from '@/store/actions'
 
 const LazyLinkRoutingPreferenceDialogSurface = lazyWithRetry(
   () =>
@@ -28,9 +28,8 @@ export function LinkRoutingPreferenceDialogProvider({
   const [queue, setQueue] = useState<LinkRoutingPreferenceDialogRequest[]>([])
   const activeRequest = queue[0] ?? null
   const hasOpened = useLatchedOpen(activeRequest !== null)
-  const setContextualToursBlockingSurfaceVisible = useAppStore(
-    (s) => s.setContextualToursBlockingSurfaceVisible
-  )
+  const setContextualToursBlockingSurfaceVisible =
+    appStoreActions.setContextualToursBlockingSurfaceVisible
 
   useEffect(() => {
     setContextualToursBlockingSurfaceVisible(activeRequest !== null)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store/index'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
@@ -43,7 +43,8 @@ export function useChecksPanelTerminalWorktree(args: {
     [allWorktrees, repoMap]
   )
 
-  const activeTerminalPtyId = useAppStore(
+  const activeTerminalPtyId = useAppStoreFields(
+    ['activeTabId', 'ptyIdsByTabId', 'terminalLayoutsByTabId'],
     useShallow((s) =>
       resolveChecksPanelTerminalPtyId({
         activeTabId: s.activeTabId,

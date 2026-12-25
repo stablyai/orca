@@ -18,9 +18,9 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** A switch Orca refused before touching the checkout; the message is shown to the user as-is. */
 export class BranchSwitchRefusedError extends Error {
@@ -117,10 +117,10 @@ async function firstHiddenSubmoduleEdit(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<string | null> {
-  const execution = {
-    ...gitOptionsForWorktree(worktreePath, { ...options, admissionTier: 'interactive' }),
-    env: gitOptionalLocksDisabledEnv()
-  }
+  const execution = gitOptionsForWorktree(worktreePath, {
+    ...options,
+    admissionTier: 'interactive'
+  })
   // No gitlink in the index, nothing hidden: skip a second working-tree walk on every switch.
   // The index decides, not `.gitmodules` on disk (sparse checkout can omit it while git still
   // reads submodule config from the index). Modes only keep large indexes under the output cap;
@@ -201,7 +201,7 @@ async function readRefusal(
       }
     } catch (error) {
       return refuse(
-        `Orca couldn't read this checkout's changes, so it didn't switch branches. ${error instanceof Error ? error.message : String(error)}`
+        `Orca couldn't read this checkout's changes, so it didn't switch branches. ${errorMessage(error)}`
       )
     }
   }

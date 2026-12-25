@@ -72,7 +72,11 @@ export class DirectRpcClient implements RpcClient {
     this.streams = new RpcClientStreamRegistry({
       nextId: () => this.nextId(),
       getState: () => this.connectionState.get(),
-      sendFrame: (frame) => this.sendFrame(frame)
+      sendFrame: (frame) => {
+        // A synchronous close has already marked the streams for replay.
+        const session = this.socketSession
+        return this.sendFrame(frame) && this.socketSession === session
+      }
     })
     this.requests = new RpcClientRequestTracker({
       nextId: () => this.nextId(),

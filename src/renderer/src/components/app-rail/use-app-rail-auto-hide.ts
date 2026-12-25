@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** Hover intent before the edge opens the rail, so sweeping the pointer past the window edge does nothing. */
 export const PEEK_OPEN_DELAY_MS = 90
@@ -10,10 +10,7 @@ export type AppRailAutoHide = {
   /** The auto-hidden rail is floated back over the content. */
   peeking: boolean
   lipHandlers: Pick<React.HTMLAttributes<HTMLElement>, 'onPointerEnter' | 'onPointerLeave'>
-  navHandlers: Pick<
-    React.HTMLAttributes<HTMLElement>,
-    'onPointerEnter' | 'onPointerLeave' | 'onFocusCapture' | 'onBlurCapture'
-  >
+  navHandlers: Pick<React.HTMLAttributes<HTMLElement>, 'onFocusCapture' | 'onBlurCapture'>
 }
 
 function keyboardFocusIn(rail: HTMLElement): boolean {
@@ -86,7 +83,12 @@ export function useAppRailAutoHide(
     setPeeking(autoHide)
   }
 
-  const hideLater = (): void => scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking)
+  const pointerLeft = useCallback((): void => {
+    pointerInsideRef.current = false
+    if (peeking) {
+      scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking)
+    }
+  }, [peeking, railRef])
 
   useEffect(() => {
     if (!autoHide) {
@@ -105,15 +107,26 @@ export function useAppRailAutoHide(
     }
   }, [autoHide, peeking, railRef])
 
+  // Native, not React: React's enter/leave follow the fiber tree, so a portaled menu still counts as inside the rail.
+  useEffect(() => {
+    const rail = railRef.current
+    if (!autoHide || !rail) {
+      return
+    }
+    const enter = (): void => {
+      pointerInsideRef.current = true
+      clearTimer(hideTimerRef)
+    }
+    rail.addEventListener('pointerenter', enter)
+    rail.addEventListener('pointerleave', pointerLeft)
+    return () => {
+      rail.removeEventListener('pointerenter', enter)
+      rail.removeEventListener('pointerleave', pointerLeft)
+    }
+  }, [autoHide, pointerLeft, railRef])
+
   if (!autoHide) {
     return { peeking: false, lipHandlers: {}, navHandlers: {} }
-  }
-
-  const pointerLeft = (): void => {
-    pointerInsideRef.current = false
-    if (peeking) {
-      hideLater()
-    }
   }
 
   return {
@@ -142,11 +155,6 @@ export function useAppRailAutoHide(
       }
     },
     navHandlers: {
-      onPointerEnter: () => {
-        pointerInsideRef.current = true
-        clearTimer(hideTimerRef)
-      },
-      onPointerLeave: pointerLeft,
       onFocusCapture: (event) => {
         // Only keyboard focus (Tab, F6, roving) pulls the rail out; programmatic focus recovery after a click does not.
         // React also bubbles focus from portaled menus and dialogs opened from the rail; those must not pull it out.
@@ -162,7 +170,7 @@ export function useAppRailAutoHide(
       },
       onBlurCapture: () => {
         if (peeking && !pointerInsideRef.current) {
-          hideLater()
+          scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking)
         }
       }
     }

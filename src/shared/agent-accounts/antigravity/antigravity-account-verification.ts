@@ -21,6 +21,10 @@ const GOOGLE_VERIFICATION_SUCCESS =
   'https://developers.google.com/gemini-code-assist/auth/auth_success_gemini'
 const QUOTED_VALIDATION_URL = /"validation_url"[ \t]*:[ \t]*"(https:\/\/[^"\s]+)"/
 const PLAIN_VALIDATION_URL = /\bvalidation_url[ \t]*:[ \t]*(https:\/\/[^\s"'\\\]},)]+)/
+const CHALLENGE_URL_IN_TEXT =
+  /https:\/\/accounts\.google\.com\/(?:v3\/)?signin\/continue\?[^\s"'<>\\\])]+/g
+const VERIFICATION_REQUIRED_TEXT =
+  /\bVALIDATION_REQUIRED\b|account verification is required|verify your account to continue/i
 
 function extractValidationUrlCandidate(frame: string): string | null {
   const quoted = QUOTED_VALIDATION_URL.exec(frame)?.[1]
@@ -32,12 +36,7 @@ function extractValidationUrlCandidate(frame: string): string | null {
   return PLAIN_VALIDATION_URL.exec(frame)?.[1] ?? null
 }
 
-/** Only an existing provider error's explicit challenge, with Google's service-owned return URL. */
-export function antigravityVerificationUrl(frame: string | undefined): string | null {
-  if (!frame || frame.length > MAX_VERIFICATION_FRAME_LENGTH) {
-    return null
-  }
-  const candidate = extractValidationUrlCandidate(frame)
+function validateAntigravityVerificationUrl(candidate: string | null): string | null {
   if (!candidate || candidate.length > MAX_VALIDATION_URL_LENGTH) {
     return null
   }
@@ -63,6 +62,39 @@ export function antigravityVerificationUrl(frame: string | undefined): string | 
     return null
   }
   return url.href
+}
+
+/** Only an existing provider error's explicit challenge, with Google's service-owned return URL. */
+export function antigravityVerificationUrl(frame: string | undefined): string | null {
+  if (!frame || frame.length > MAX_VERIFICATION_FRAME_LENGTH) {
+    return null
+  }
+  return validateAntigravityVerificationUrl(extractValidationUrlCandidate(frame))
+}
+
+/** Extracts Google's explicit account-verification challenge URL from `agy login` output. */
+export function antigravityVerificationUrlFromLoginOutput(
+  output: string | undefined
+): string | null {
+  if (!output || output.length > MAX_VERIFICATION_FRAME_LENGTH) {
+    return null
+  }
+  const structuredCandidate = extractValidationUrlCandidate(output)
+  if (structuredCandidate !== null) {
+    return validateAntigravityVerificationUrl(structuredCandidate)
+  }
+  for (const match of output.matchAll(CHALLENGE_URL_IN_TEXT)) {
+    const cleaned = match[0].replace(/[.;]+$/, '')
+    const validated = validateAntigravityVerificationUrl(cleaned)
+    if (validated) {
+      return validated
+    }
+  }
+  return null
+}
+
+export function isAntigravityVerificationRequiredText(output: string): boolean {
+  return VERIFICATION_REQUIRED_TEXT.test(output)
 }
 
 export type AntigravityVerificationTarget = {

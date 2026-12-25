@@ -7,7 +7,7 @@ import {
   parseJiraIssueUrl
 } from '../../shared/jira/jira-issue-url'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export function resolveJiraTarget(
@@ -28,7 +28,7 @@ export async function resolveJiraTarget(
     throw new RuntimeClientError('invalid_argument', 'Expected a Jira issue key or browse URL.')
   }
   const siteFlag = options.siteFlag ?? 'site'
-  const explicit = getOptionalStringFlag(context.flags, siteFlag)?.trim()
+  const explicit = getPresentNonBlankStringFlag(context.flags, siteFlag)
   if (explicit === 'all') {
     throw new RuntimeClientError(
       'invalid_argument',

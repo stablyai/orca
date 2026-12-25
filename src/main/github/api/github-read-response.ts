@@ -1,18 +1,6 @@
 import type { PRCheckDetail } from '../../../shared/github/checks/check-types'
 import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-
-// REST check runs separate status/conclusion; gh pr checks combines them into one state.
-
-export function mapCheckRunRESTStatus(status: string): PRCheckDetail['status'] {
-  const s = status?.toLowerCase()
-  if (s === 'queued') {
-    return 'queued'
-  }
-  if (s === 'in_progress') {
-    return 'in_progress'
-  }
-  return 'completed'
-}
+import { extractGitHubLabelData } from '../../../shared/github/work-items/label-colors'
 
 const conclusionMap: Record<string, PRCheckDetail['conclusion']> = {
   success: 'success',
@@ -60,7 +48,7 @@ export function mapCommitStatusRESTConclusion(state: string): PRCheckDetail['con
   return null
 }
 
-// Matches gh pr checks bucketing: these states are not finished yet.
+// Check run, commit status and gh pr checks states that are not finished yet.
 function isQueuedCheckState(s: string | undefined): boolean {
   return (
     s === 'PENDING' || s === 'QUEUED' || s === 'EXPECTED' || s === 'WAITING' || s === 'REQUESTED'
@@ -132,7 +120,7 @@ export function mapIssueInfo(data: {
   state: string
   url?: string
   html_url?: string
-  labels?: { name: string }[]
+  labels?: { name: string; color?: string | null }[]
   body?: string | null
 }): IssueInfo {
   return {
@@ -140,7 +128,7 @@ export function mapIssueInfo(data: {
     title: data.title,
     state: data.state?.toLowerCase() === 'open' ? 'open' : 'closed',
     url: data.html_url ?? data.url ?? '',
-    labels: (data.labels || []).map((l) => l.name),
+    ...extractGitHubLabelData(data.labels),
     ...(typeof data.body === 'string' ? { description: data.body } : {})
   }
 }

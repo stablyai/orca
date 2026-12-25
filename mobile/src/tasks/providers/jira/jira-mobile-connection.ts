@@ -1,4 +1,5 @@
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { jiraConnectionStatusSchema } from './jira-reply-schema'
@@ -10,6 +11,8 @@ export type MobileJiraConnection = {
   selection: JiraSiteSelection | null
   credentialError: string | null
   unavailableReason: string | null
+  /** The phone chose this site, so a status read already out must not put the old one back. */
+  sitePicked?: true
 }
 
 const DISCONNECTED: MobileJiraConnection = {
@@ -25,7 +28,10 @@ export function extractJiraConnection(result: unknown): MobileJiraConnection {
   if (!decoded.success) {
     return {
       ...DISCONNECTED,
-      unavailableReason: 'Update Orca on this host to browse Jira on mobile.'
+      unavailableReason: translate(
+        'tasks.jiraConnect.updateHost',
+        'Update Orca on this host to browse Jira on mobile.'
+      )
     }
   }
   const status = decoded.data

@@ -5,7 +5,7 @@ import { SettingsSubsectionHeader } from '@/components/settings/form-controls/Se
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { connectorTripErrorMessage } from '@/components/bots/connector-trip-copy'
+import { connectorTripErrorMessage } from '@/components/bots/connectors/connector-trip-copy'
 import { connectorLinksCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
 import { refreshBotGitHub } from '@/lib/bot-github-state'
@@ -18,7 +18,10 @@ import {
 import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
 import { BOT_DISCORD_OFF } from '../../../../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_LINK_SOURCES,
@@ -27,6 +30,7 @@ import {
 } from '../../../../../../shared/connectors/connector-links-contract'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useServerBotsEnabled } from '@/components/settings/bots/use-server-bots-enabled'
 
 function linksErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
@@ -85,7 +89,13 @@ type LinkedAccountsProps = { hostId: ExecutionHostId; hostName: string | null }
 
 /** Hidden, and never asks the host, until this account's Orca Cloud takes shares. */
 export function LinkedAccountsSettings(props: LinkedAccountsProps): React.JSX.Element | null {
-  return useTeamSharingOffered() ? <LinkedAccountsSection {...props} /> : null
+  return useTeamSharingOffered() ? <LinkedAccountsGate {...props} /> : null
+}
+
+/** Shown once this host's bots are on (bots.links.* refuses while off), or if it can't say. */
+function LinkedAccountsGate(props: LinkedAccountsProps): React.JSX.Element | null {
+  const { enabled, unreadable } = useServerBotsEnabled(props.hostId, props.hostName ?? '')
+  return enabled === true || unreadable ? <LinkedAccountsSection {...props} /> : null
 }
 
 function LinkedAccountsSection({
@@ -128,7 +138,10 @@ function LinkedAccountsSection({
   // A second account of a service lets the person pick another one there.
   const link = (source: ConnectorLinkSource): void => {
     const another = view.links.some((entry) => entry.source === source)
-    void startConnectorConnect(hostId, source, { switchAccount: another })
+    void startConnectorConnect(hostId, source, {
+      switchAccount: another,
+      ...(hostId !== LOCAL_EXECUTION_HOST_ID ? { destination: 'regular' } : {})
+    })
   }
   const cancel = (source: ConnectorLinkSource): void => cancelConnectorConnect(hostId, source)
   // The list confirms in place before it asks to unlink.

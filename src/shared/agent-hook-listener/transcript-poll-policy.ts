@@ -1,3 +1,4 @@
+import { agentSubagentsEqual } from '../agent-status/contracts/agent-status-subagent-snapshot'
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import type { AgentHookEventPayload } from './listener-event'
 import type { HookListenerState } from './listener-state'
@@ -72,6 +73,26 @@ export function hookTranscriptWatchPath(
     : undefined
 }
 
+export function retainLeadTimestamp<T extends AgentHookEventPayload>(
+  incoming: T,
+  previous?: AgentHookEventPayload
+): T {
+  const lead = incoming.payload.mainAgent
+  const prior = previous?.payload.mainAgent
+  if (
+    !lead ||
+    !prior ||
+    incoming.payload.agentType !== previous?.payload.agentType ||
+    lead.state !== prior.state ||
+    lead.outcome !== prior.outcome ||
+    lead.stateStartedAt === prior.stateStartedAt
+  ) {
+    return incoming
+  }
+  const mainAgent = { ...lead, stateStartedAt: prior.stateStartedAt }
+  return { ...incoming, payload: { ...incoming.payload, mainAgent } }
+}
+
 export function transcriptPollUpdate<T extends AgentHookEventPayload>(
   source: AgentHookSource,
   original: T,
@@ -83,14 +104,17 @@ export function transcriptPollUpdate<T extends AgentHookEventPayload>(
   if (source === 'muse') {
     const changed =
       polled.payload.state !== original.payload.state ||
-      polled.payload.interactivePrompt !== original.payload.interactivePrompt
+      polled.payload.interactivePrompt !== original.payload.interactivePrompt ||
+      polled.providerSession?.effort !== original.providerSession?.effort
     // Replayed prompt bodies cannot create new prompt or turn boundaries.
     return changed
       ? { ...polled, hasExplicitPrompt: undefined, hookEventName: undefined }
       : undefined
   }
-  const subagentsChanged =
-    JSON.stringify(polled.payload.subagents) !== JSON.stringify(original.payload.subagents)
+  const subagentsChanged = !agentSubagentsEqual(
+    polled.payload.subagents,
+    original.payload.subagents
+  )
   const leadChanged =
     polled.payload.mainAgent?.state !== original.payload.mainAgent?.state ||
     polled.payload.mainAgent?.outcome !== original.payload.mainAgent?.outcome
@@ -103,7 +127,7 @@ export function transcriptPollUpdate<T extends AgentHookEventPayload>(
     original.payload.mainAgent?.state !== 'done' &&
     polled.payload.mainAgent?.outcome !== 'failure'
   return {
-    ...polled,
+    ...retainLeadTimestamp(polled, original),
     hasExplicitPrompt: undefined,
     hookEventName: replayedStop ? 'Stop' : undefined
   }

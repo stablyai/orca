@@ -1,10 +1,27 @@
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import { connectorPostAttempts } from './connector-post-attempts'
+import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
-import { legacyTurnWords, turnReply, type RepliedTurnEnd } from './external-conversation-turn-ends'
-import { opensConversationReport, reportClaimMatches } from './external-conversation-turn-opener'
+import {
+  endAdoptedTurn,
+  endRepliedTurn,
+  legacyTurnWords,
+  readTurnWithoutShown,
+  turnReply,
+  type ChatTurnEnd,
+  type RepliedTurnEnd,
+  type SlackMirrorTurn
+} from './external-conversation-turn-ends'
+import {
+  openerAnswerDeliveryId,
+  opensRequest,
+  opensConversationReport,
+  reportClaimMatches,
+  stampedRequests
+} from './external-conversation-turn-opener'
 
 /** Background-origin follow-up routing, reply words, and live-link claim check for an ended turn. */
 export function resolveOriginTurnEnd(input: {
@@ -27,9 +44,24 @@ export function resolveOriginTurnEnd(input: {
     originReported && ended.turnId === null ? (turn.turnStartedAt ?? ended.at) : ended.turnId
   const reported =
     originReported || (origin === 'local' && nonHome && opensConversationReport(opener?.body, link))
+  const answerDeliveryId =
+    reported &&
+    !turn.turnAnsweredOthers &&
+    !turn.typedByAnother &&
+    !turn.turnHasLocalSteer &&
+    !(originReported && turn.originAttributionSuppressed)
+      ? openerAnswerDeliveryId((originReported ? turn.originOpener : opener)?.body, link)
+      : undefined
+  // By the journal: a delivery's mark is gone after a restart.
+  const own = reported || opensRequest(link, turn.opener ?? null)
+  const endOrigin: 'delivery' | 'local' = own ? 'delivery' : origin
   return {
     reported,
-    turnId,
+    endFields: {
+      turnId,
+      origin: endOrigin,
+      ...(answerDeliveryId ? { answerDeliveryId } : {})
+    },
     words: (replied: Exclude<RepliedTurnEnd, 'told'>): string | null => {
       if (!matched) {
         return legacyTurnWords(turn, link, replied, turnReply(link, turn))
@@ -54,4 +86,86 @@ export function resolveOriginTurnEnd(input: {
           current.link.externalId === link.externalId &&
           conversationHeardTurn(current, turn.originOpener, { requireActiveMirror: true })))
   }
+}
+
+/** Reads and finishes a turn end: fills reply outbox rows or emits the legacy/report turn end. */
+export async function settleReadTurnEnd(input: {
+  end: ChatTurnEnd
+  linked: LinkedConversation
+  origin: 'delivery' | 'local'
+  paneKey: string
+  heard: boolean
+  persistedAdopted: LinkedConversation['link']['adoptedTurn']
+  mirrored: SlackMirrorTurn | null | undefined
+  shownAsyncIds?: ReadonlySet<string>
+  links: () => Promise<ConnectorWorkLink[]>
+  emitEndedTurn: (input: {
+    end: ChatTurnEnd
+    turn: EndedChatTurn
+    endFields: ReturnType<typeof resolveOriginTurnEnd>['endFields']
+    words: string | null
+    workLinks: ConnectorWorkLink[]
+    mirrored: SlackMirrorTurn | null | undefined
+    enqueueLocalTurnReply?: ChatTurnsDeps['enqueueLocalTurnReply']
+  }) => Promise<void>
+  deps: Pick<ChatTurnsDeps, 'replyFill' | 'linkedFor' | 'promptsAudience' | 'enqueueLocalTurnReply'>
+}): Promise<void> {
+  const {
+    end,
+    linked,
+    origin,
+    paneKey,
+    heard,
+    persistedAdopted,
+    mirrored,
+    shownAsyncIds,
+    links,
+    emitEndedTurn,
+    deps
+  } = input
+  const turn = await readTurnWithoutShown(end.news, shownAsyncIds)
+  if (linked.link.source === 'lark') {
+    end.ended.answers = stampedRequests(turn.stamps ?? [], linked.link)
+  } else if (linked.link.source === 'telegram' && turn.stamps && turn.opener !== undefined) {
+    end.ended.answers = stampedRequests(turn.stamps, linked.link)
+  }
+  const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
+  const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined
+  const replied = await endRepliedTurn(
+    end,
+    turn,
+    linked.link,
+    links,
+    deps.replyFill?.(),
+    reportLink
+  )
+  if (replied === 'told') {
+    return
+  }
+  const words = originEnd.words(replied)
+  if (!heard && originEnd.endFields.origin === 'local') {
+    if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
+      end.ended.turnId = persistedAdopted.at
+      const adopted = endAdoptedTurn(end, deps.promptsAudience, turn)
+      end.leave.settle()
+      return adopted
+    }
+    return end.leave.settle()
+  }
+  const [workLinks] = await Promise.all([links(), end.workersChecked()])
+  // Check both captured destination and live link synchronously right before emitting.
+  if (!end.current() || !originEnd.matches(deps.linkedFor(paneKey) ?? undefined)) {
+    return end.current() ? end.leave.settle() : undefined
+  }
+  // Owner words steered in and posted to the thread go before the answer.
+  await emitEndedTurn({
+    end,
+    turn,
+    endFields: originEnd.endFields,
+    words,
+    workLinks,
+    mirrored,
+    enqueueLocalTurnReply: deps.enqueueLocalTurnReply
+  })
+  end.leave.settle(mirrored ? 'held' : 'end')
 }

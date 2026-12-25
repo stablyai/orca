@@ -22,7 +22,12 @@ import {
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
-import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
+import {
+  holdsLocalMutationReceipt,
+  remoteForwardKey,
+  resolveRequestShowForwardKey,
+  type RemoteForwardKey
+} from './remote-forward-caller'
 import {
   answeredWorktreeId,
   inServerTerms,
@@ -57,6 +62,9 @@ const SERVER_CALLS: ReadonlySet<string> = new Set([
   'orchestration.workerList',
   'orchestration.requestShow'
 ])
+// A start goes to a server only by --on; a remote Dispatch it names (--retry-of) stays this Orca's claim to check.
+// A check reads mail on this Orca only: a server too old to know the Dispatch it names would take other mail.
+const STAYS_HERE = new Set(['orchestration.workerStart', 'orchestration.check'])
 
 type Values = Record<string, unknown>
 
@@ -79,9 +87,7 @@ export async function routeRemoteOwnedCall(
   }
   const values: Values = params && typeof params === 'object' ? { ...params } : {}
   const db = runtime.getOrchestrationDb()
-  // A start goes to a server only by --on; a remote Dispatch it names (--retry-of) stays this Orca's claim to check.
-  const subject =
-    request.method === 'orchestration.workerStart' ? undefined : remoteSubject(db, access, values)
+  const subject = STAYS_HERE.has(request.method) ? undefined : remoteSubject(db, access, values)
   if (!subject) {
     const on = access.server && stringField(values, access.server)
     return on === undefined ? LOCAL : routeServerCall(runtime, request, access, values, ctx, on)
@@ -157,25 +163,6 @@ async function routeServerCall(
   checkDeclaredOrchestrationAccess(access, values, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(on)
   const db = runtime.getOrchestrationDb()
-  if (request.method === 'orchestration.workerStart') {
-    if (
-      holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
-      !(await serverOwnsPlacedWorkers(runtime, server))
-    ) {
-      // An older server: today's remote attachment, the one legacy branch for new work.
-      return LOCAL
-    }
-    refuseReplayOnly(request)
-    return {
-      handled: true,
-      result: await startRemoteOwnedWorker(
-        runtime,
-        WorkerStartParams.parse(values),
-        ctx,
-        request.orchestrationRequestId
-      )
-    }
-  }
   if (request.method === 'orchestration.workerList') {
     const result = await listPairedRunWorkers(db, server, values, (link) =>
       link
@@ -191,24 +178,45 @@ async function routeServerCall(
     )
     return { handled: true, result }
   }
-  {
-    // The server keyed the request by this caller's scoped key, as the forward that sent it did.
-    const forward = remoteForwardKey(
-      runtime,
-      ctx,
-      undefined,
-      stringField(values, 'request') ?? randomUUID()
-    )!
-    const answer = await runtime.callOrchestrationWorkerServer(
-      server.environmentId,
-      request.method,
-      { request: forward.key },
-      READ_TIMEOUT_MS,
-      undefined,
-      { expectedEnvironmentPairingRevision: server.pairingRevision }
-    )
-    return { handled: true, result: inServerTerms(answer, { server: server.name, forward }) }
+  const requestId =
+    request.method === 'orchestration.workerStart'
+      ? request.orchestrationRequestId
+      : stringField(values, 'request')
+  if (
+    holdsLocalMutationReceipt(db, ctx, requestId) ||
+    !(await serverOwnsPlacedWorkers(runtime, server))
+  ) {
+    // Local receipts and older paired servers stay on this Orca's ordinary path.
+    return LOCAL
   }
+  if (request.method === 'orchestration.workerStart') {
+    refuseReplayOnly(request)
+    return {
+      handled: true,
+      result: await startRemoteOwnedWorker(
+        runtime,
+        WorkerStartParams.parse(values),
+        ctx,
+        request.orchestrationRequestId
+      )
+    }
+  }
+  // The server keyed the request by this caller's scoped key, as the forward that sent it did.
+  const forward = resolveRequestShowForwardKey(
+    runtime,
+    ctx,
+    server.environmentId,
+    requestId ?? randomUUID()
+  )
+  const answer = await runtime.callOrchestrationWorkerServer(
+    server.environmentId,
+    request.method,
+    { request: forward.key },
+    READ_TIMEOUT_MS,
+    undefined,
+    { expectedEnvironmentPairingRevision: server.pairingRevision }
+  )
+  return { handled: true, result: inServerTerms(answer, { server: server.name, forward }) }
 }
 
 type RemoteSubject = { link: RemoteRunLinkRow; dispatchId?: string; questionId?: string }
@@ -290,15 +298,4 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
   if (created) {
     db.crewChanges.notify()
   }
-}
-
-/** A retry of a start this Orca already took on today's path stays there, whatever the server runs now. */
-function holdsLocalReceipt(
-  db: OrchestrationDb,
-  ctx: RpcContext,
-  requestId: string | undefined
-): boolean {
-  const caller =
-    ctx.authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
-  return requestId !== undefined && db.getMutationReceipt(caller, requestId) !== undefined
 }

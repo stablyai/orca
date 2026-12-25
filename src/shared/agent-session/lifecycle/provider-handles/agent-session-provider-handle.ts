@@ -60,6 +60,7 @@ export type AgentSessionProviderHandleLink = {
   /** Runtime fence in force when this link was minted; never decreases along the chain. */
   mintedAtFence: number
   observedAt: number
+  codexRolloutSuffix?: string
   /** Key of the link a fork was seeded from. Only set when `origin` is `forked`. */
   forkedFromKey?: string
   /** Key of the unsaved creation this creation replaced. Only set when `origin` is `created`. */

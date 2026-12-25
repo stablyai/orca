@@ -4,6 +4,9 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { WorkerTerminalListState } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerTerminalInventorySummary } from '../../../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type { WorkerListCursor } from './worker-list-cursor'
 
 type WorkerListFilters = {
   runId?: string
@@ -21,6 +24,8 @@ type WorkerListSnapshot = {
   terminalState?: WorkerTerminalListState
   live: boolean
   inventory: WorkerTerminalInventorySummary
+  /** Reuse the selection watermark for counts so later pages never report rows the cursor cannot reach. */
+  databaseId: number
   dispatchIds: string[]
 }
 
@@ -34,6 +39,7 @@ const storesByRuntime = new WeakMap<OrcaRuntimeService, WorkerListSnapshotStore>
 export function createWorkerListSnapshot(
   runtime: OrcaRuntimeService,
   params: WorkerListFilters & {
+    databaseId: number
     dispatchIds: string[]
     inventory?: WorkerTerminalInventorySummary
   }
@@ -47,6 +53,7 @@ export function createWorkerListSnapshot(
       total: params.dispatchIds.length,
       counts: params.terminalState ? { [params.terminalState]: params.dispatchIds.length } : {}
     },
+    databaseId: params.databaseId,
     dispatchIds: params.dispatchIds
   }
   const store = storeFor(runtime)
@@ -158,9 +165,29 @@ function canRetainWithPinnedSnapshots(
 
 function retainedSnapshotBytes(snapshot: WorkerListSnapshot): number {
   let bytes =
-    Buffer.byteLength(snapshot.runId ?? '') + Buffer.byteLength(snapshot.terminalState ?? '') + 128
+    Buffer.byteLength(snapshot.runId ?? '') +
+    Buffer.byteLength(snapshot.terminalState ?? '') +
+    Buffer.byteLength(JSON.stringify(snapshot.inventory)) +
+    9
   for (const dispatchId of snapshot.dispatchIds) {
     bytes += Buffer.byteLength(dispatchId) + 8
   }
   return bytes
+}
+
+export async function readSnapshotRows(
+  db: OrchestrationDb,
+  stored: WorkerListSnapshot,
+  cursor: Extract<WorkerListCursor, { version: 3 }>,
+  limit: number
+) {
+  const dispatchIds = stored.dispatchIds.slice(cursor.offset, cursor.offset + limit + 1)
+  const read = await orchestrationReader().read(db, 'workerTerminalListPage', {
+    mode: 'v3_snapshot',
+    dispatchIds
+  })
+  if (read.kind === 'error') {
+    throw new OrchestrationError(read.code, read.message)
+  }
+  return read.kind === 'ok' ? read.rows : []
 }

@@ -7,6 +7,12 @@ export function createAgentSessionConversationReceipts(
   transactions: Pick<AgentSessionStoreTransactions, 'mutationReceipt'>
 ) {
   return {
+    permission: (sessionId: string, fence: number, permissionMode: string, now: number) =>
+      transactions.mutationReceipt({
+        kind: 'record',
+        sessionId,
+        command: { kind: 'options', args: { sessionId, fence, permissionMode, now } }
+      }),
     forkBoundary: (sessionId: string, forkedFrom: AgentSessionForkedFrom) =>
       transactions.mutationReceipt({ kind: 'fork-boundary', sessionId, forkedFrom }),
     clear: (

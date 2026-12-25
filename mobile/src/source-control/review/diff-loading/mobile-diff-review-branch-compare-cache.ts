@@ -37,26 +37,24 @@ export function reviewBuildBranchCompareCache(
     if (!isCurrent()) {
       return { result: null }
     }
+    const queryKey = hostQueryKey(host.hostId, reviewBranchCompareQuery.family, target, key)
+    const previous = queryClient.getQueryData<BranchCompareLoadResult>(queryKey)
+    // Keep failures in the cache for Git change signals, but read again when the user retries.
+    const query =
+      previous && previous.result?.summary.status !== 'ready'
+        ? { ...reviewBranchCompareQuery, staleTime: 0 }
+        : reviewBranchCompareQuery
     try {
-      const loaded = await fetchHostQuery(
-        queryClient,
-        reviewBranchCompareQuery,
-        host,
-        target,
-        key,
-        {
-          read,
-          isCurrent,
-          onStale
-        }
-      )
-      // Only a compare that landed for this head is worth reusing; cached status can trail a commit.
+      const loaded = await fetchHostQuery(queryClient, query, host, target, key, {
+        read,
+        isCurrent,
+        onStale
+      })
+      // Only a successful compare for this head is worth reusing; cached status can trail a commit.
       // A superseded build's answer may predate the entry a newer build is reading, so only the current one evicts.
-      if (isCurrent() && loaded.result?.summary.headOid !== key.head) {
-        queryClient.removeQueries({
-          queryKey: hostQueryKey(host.hostId, reviewBranchCompareQuery.family, target, key),
-          exact: true
-        })
+      const summary = loaded.result?.summary
+      if (isCurrent() && summary?.status === 'ready' && summary.headOid !== key.head) {
+        queryClient.removeQueries({ queryKey, exact: true })
       }
       return loaded
     } finally {

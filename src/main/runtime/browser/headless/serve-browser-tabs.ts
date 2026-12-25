@@ -5,7 +5,6 @@ import { BrowserError } from '../../../browser/browser-error'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   findSavedBrowserPage,
   withClosedServeBrowserTab,
@@ -13,6 +12,7 @@ import {
   withServeBrowserPageRecord,
   withServeBrowserPageState,
   withServeBrowserTabProfile,
+  withoutServeBrowserPages,
   serveBrowserTabProfileCommand,
   type ServeBrowserPageProfile,
   type ServeBrowserPageState
@@ -72,7 +72,7 @@ export class ServeBrowserTabs {
   ): Promise<{ browserPageId: string }> {
     page = redactBrowserMetadata(page)
     const { worktreeId, pageId } = page
-    const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
+    const applyLayout = this.deps.applyLayout
     // With a window, main writes only a desktop-hosted page's tab: the window opens its own pages.
     const writes = applyLayout && (this.deps.windowless() || page.clientHost !== undefined)
     const saved = writes ? this.deps.session(worktreeId) : null
@@ -84,11 +84,11 @@ export class ServeBrowserTabs {
       await opening
       return { browserPageId: pageId }
     }
-    if (this.savedTabOf(saved, worktreeId, pageId) && page.clientHost) {
-      // Its record outlived its page: its desktop starts it again, never this host's backend.
-      return this.starting.run(pageId, start)
-    }
     if (this.savedTabOf(saved, worktreeId, pageId)) {
+      if (page.clientHost) {
+        // Its record outlived its page: its desktop starts it again, never this host's backend.
+        return this.starting.run(pageId, start)
+      }
       // Another screen drew this page from the frame before it ran: it is this page, started once.
       const started = await this.start(worktreeId, pageId)
       if (!started && !this.deps.livePageIds(worktreeId).has(pageId)) {
@@ -98,6 +98,10 @@ export class ServeBrowserTabs {
     }
     // Registered before the write, so no second caller starts it between the write and the start.
     return this.starting.run(pageId, () => this.openAndStart(page, applyLayout, start, stop))
+  }
+
+  canWriteClientPageTab(worktreeId: string): boolean {
+    return !!(this.deps.applyLayout && this.deps.session(worktreeId))
   }
 
   /** A page opening now is listed nowhere yet, but callers wait for it. */
@@ -154,7 +158,7 @@ export class ServeBrowserTabs {
 
   /** A saved tab follows its page into another profile, so the page wakes in it. */
   profileChanged(page: ServeBrowserPageProfile): void {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.applyLayout) {
+    if (this.deps.applyLayout) {
       const session = this.deps.backend() ? this.deps.session(page.worktreeId) : null
       const command = session ? serveBrowserTabProfileCommand(session, page) : null
       if (command) {
@@ -175,7 +179,7 @@ export class ServeBrowserTabs {
   closed(worktreeId: string, pageId: string): boolean {
     this.starting.cancel(pageId)
     // Drop page facts before main closes the tab layout.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.applyLayout) {
+    if (this.deps.applyLayout) {
       return this.closeThroughLayout(worktreeId, pageId, this.deps.applyLayout)
     }
     return this.write(worktreeId, (hostId, session) =>
@@ -188,7 +192,7 @@ export class ServeBrowserTabs {
     drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean
   ): number {
     // A window keeps no record of these: main's is the only one, so it closes them either way.
-    const applyLayout = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.applyLayout : undefined
+    const applyLayout = this.deps.applyLayout
     if (!applyLayout) {
       return 0
     }
@@ -222,8 +226,7 @@ export class ServeBrowserTabs {
     const worktreeIds = worktreeId ? [worktreeId] : new Set(this.deps.savedWorktreeIds())
     return [...worktreeIds].flatMap((id) => {
       const live = this.deps.livePageIds(id)
-      // Switch point: every page of a tab is listed, and startable by its id, as its first is.
-      return this.startableIn(id, ORCA_LAYOUT_OWNER_IS_MAIN).filter(
+      return this.startableIn(id, true).filter(
         (page) => !live.has(page.pageId) && !this.starting.has(page.pageId)
       )
     })
@@ -262,24 +265,26 @@ export class ServeBrowserTabs {
   }
 
   /** Whether the page's tab is saved, so a freed page can start again from it. */
-  isSaved(page: { browserPageId: string; worktreeId: string }): boolean {
-    return this.startableIn(page.worktreeId, ORCA_LAYOUT_OWNER_IS_MAIN).some(
-      (saved) => saved.pageId === page.browserPageId
-    )
+  isSaved = (page: { browserPageId: string; worktreeId: string }): boolean =>
+    this.startableIn(page.worktreeId, true).some((saved) => saved.pageId === page.browserPageId)
+
+  /** Drop persisted page record(s) for a tab or page already closed through the layout owner. */
+  dropSavedPages = (worktreeId: string, browserTabId: string, pageId?: string): void => {
+    this.write(worktreeId, (_hostId, next) => withoutServeBrowserPages(next, browserTabId, pageId))
   }
 
   /** The workspace whose saved tab shows the page, for a close that names only the page. */
-  savedWorktreeOf(pageId: string): string | undefined {
-    return [...this.deps.savedWorktreeIds()].find((id) =>
-      this.isSaved({ browserPageId: pageId, worktreeId: id })
-    )
-  }
+  savedWorktreeOf = (pageId: string): string | undefined =>
+    [...this.deps.savedWorktreeIds()].find((id) => {
+      const session = this.deps.session(id)
+      return session !== null && this.savedTabOf(session, id, pageId) !== null
+    })
 
   /** Whether a saved tab could register once a window mounts it; every worktree's when none is named. */
-  hasStartable(worktreeId: string | undefined): boolean {
-    const worktreeIds = worktreeId ? [worktreeId] : this.deps.savedWorktreeIds()
-    return [...worktreeIds].some((id) => this.startableIn(id, false).length > 0)
-  }
+  hasStartable = (worktreeId: string | undefined): boolean =>
+    [...(worktreeId ? [worktreeId] : this.deps.savedWorktreeIds())].some(
+      (id) => this.startableIn(id, false).length > 0
+    )
 
   /** The tab a window shows for a worktree with no page running: the recorded one, else the first. */
   private activeIn(worktreeId: string): RestorableBrowserPage | undefined {
@@ -306,7 +311,8 @@ export class ServeBrowserTabs {
       browserPageId: page.pageId,
       url: page.url,
       worktreeId: page.worktreeId,
-      ...(page.profileId ? { profileId: page.profileId } : {})
+      // A saved tab with no profileId belongs to built-in 'default', even after the default profile changes.
+      profileId: page.profileId ?? 'default'
     })
     return true
   }
@@ -344,8 +350,7 @@ export class ServeBrowserTabs {
       session: WorkspaceSessionState
     ) => WorkspaceSessionState | null
   ): boolean {
-    // Switch point: switch-off writes only when an offscreen backend runs, never on windowless desktop or orcad.
-    const canWrite = ORCA_LAYOUT_OWNER_IS_MAIN ? this.deps.windowless() : this.deps.backend()
+    const canWrite = this.deps.windowless()
     const session = canWrite ? this.deps.session(worktreeId) : null
     const next = session ? change(this.deps.hostId(worktreeId), session) : null
     if (!next) {
@@ -362,6 +367,5 @@ export class ServeBrowserTabs {
   }
 }
 
-function closedWhileOpening(): BrowserError {
-  return new BrowserError('browser_tab_not_found', 'The browser tab was closed while it opened.')
-}
+const closedWhileOpening = () =>
+  new BrowserError('browser_tab_not_found', 'The browser tab was closed while it opened.')

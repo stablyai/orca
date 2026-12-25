@@ -6,8 +6,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
-import { formatWorktreeRemovalError } from '../../../ipc/worktrees/paths/worktree-logic'
+import {
+  assertPreflightUnlocked,
+  verifyStaleRemoval
+} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   isMissingPrunableWorktreeRegistration,
@@ -18,6 +20,7 @@ import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/remova
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
+import type { CallerStopAccepted } from '../removal/reply-before-caller-stop'
 import {
   assertStoredWorktreeCompanionsClean,
   cleanupStoredWorktreeCompanions
@@ -36,14 +39,20 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   removalHostId: ExecutionHostId
   deleteBranch: boolean
   force: boolean
+  allowUnverifiedPtyStop?: boolean
   isArchive: boolean
   requireMissingCheckout?: boolean
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  stopPtys: () => Promise<void>
+  /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
+  stopPtys: (worktreeId?: string, allow?: boolean, accepted?: CallerStopAccepted) => Promise<void>
+  retirePreservedBranch?: () => void
   rememberPreservedBranch: (result: RemoveWorktreeResult) => void
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
 }): Promise<RemoveWorktreeResult | null> {
+  if (!args.isArchive) {
+    assertPreflightUnlocked(args.registeredWorktree, args.force, true)
+  }
   if (args.requireMissingCheckout === true) {
     if (
       !(await isMissingPrunableWorktreeRegistration(
@@ -69,14 +78,25 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.removalTarget.id,
     args.registeredWorktree.path,
     args.force,
-    args.removalHostId
+    args.removalHostId,
+    args.allowUnverifiedPtyStop
   )
+  const archiveSkipped = async () =>
+    (await hasEffectiveArchiveScriptAsync(args.repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' as const } }
+      : {}
   const gate = await args.acquireWatcherRemoval(args.registeredWorktree.path)
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   try {
     if (!args.requireMissingCheckout) {
-      await args.stopPtys()
+      await verifyStaleRemoval(
+        args.repo,
+        args.registeredWorktree.path,
+        args.localWorktreeGitOptions,
+        { force: args.force, canSkip: true, discardSubmoduleWork: args.allowUnverifiedPtyStop }
+      )
+      await args.stopPtys(undefined, undefined, archiveSkipped)
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)
     removalResult = await removeStaleLocalWorktreeRegistration({
@@ -86,22 +106,27 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
       registeredWorktree: args.registeredWorktree,
       deleteBranch: args.deleteBranch,
       force: args.force,
+      discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
       requireMissingCheckout: args.requireMissingCheckout === true
     })
     if (removalResult.replacementCheckoutAtPath) {
       return removalResult
     }
+    args.retirePreservedBranch?.()
     removalCompleted = true
   } finally {
     await gate.finish(removalCompleted)
   }
   if (args.requireMissingCheckout) {
-    await args.stopPtys()
+    await args.stopPtys(undefined, undefined, archiveSkipped)
   }
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,
     args.removalTarget.id,
-    args.removedPushTarget,
+    {
+      pushTarget: args.removedPushTarget,
+      instanceId: args.removalTarget.instanceId ?? args.removedMeta?.instanceId
+    },
     args.store,
     args.localWorktreeGitOptions
   )
@@ -111,7 +136,12 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.store,
     args.removalTarget.id,
     args.registeredWorktree.path,
-    { force: args.force, deleteBranch: args.deleteBranch, hostId: args.removalHostId }
+    {
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
+      force: args.force,
+      deleteBranch: args.deleteBranch,
+      hostId: args.removalHostId
+    }
   )
   await args.purgeRemovedWorktree()
   args.notifyWorktreesChanged()
@@ -127,11 +157,6 @@ export async function isStaleLocalWorktreeRegistration(
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions
 ): Promise<boolean | undefined> {
   const canonicalWorktreePath = registeredWorktree.path
-  try {
-    assertWorktreeUnlockedForRemoval(registeredWorktree)
-  } catch (error) {
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
-  }
   return (
     !usesNativeWindowsRemoval(canonicalWorktreePath, localWorktreeGitOptions) &&
     ((await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||

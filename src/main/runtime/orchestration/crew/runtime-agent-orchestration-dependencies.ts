@@ -1,4 +1,4 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { captureMainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
 import { captureOrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import {
   mintAgentStatusFleetEvidence,
@@ -72,24 +72,21 @@ export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends Orca
             }
           }
         : {}),
-      captureTerminalCandidates: () =>
-        captureOrchestrationTerminalCandidates({
+      captureTerminalCandidates: () => {
+        const ptysForPane = captureMainSurfacesPtysForPane(this)
+        return captureOrchestrationTerminalCandidates({
           leaves: this.leaves,
           ptys: this.ptysById,
           leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
           leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
           capturePaneOf: () => this.captureTerminalPaneReader(),
-          ...(!ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                ptysForPane: (pane: string) =>
-                  this.terminalIdentity.paneCandidates.ptysForPane(pane),
-                paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty)
-              }
-            : {}),
+          ptysForPane,
+
           makePaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
           issueLeaf: (leaf) => this.issueHandle(leaf),
           issuePty: (pty) => this.issuePtyHandle(pty)
-        }),
+        })
+      },
       getDb: () => this.getOrchestrationDbIfAvailable(),
       getLeaves: () => this.leaves.values(),
       getPtys: () => this.ptysById.values(),

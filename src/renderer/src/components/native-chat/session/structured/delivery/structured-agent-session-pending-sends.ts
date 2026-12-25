@@ -5,12 +5,18 @@ import type {
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 // Keep unanswered sends in memory only for the sender and mounted views.
 
+export type StructuredAgentSessionUploadFailureReason =
+  | 'stalled'
+  | { unreachable: true; environmentId: string }
+
 export type StructuredAgentSessionPendingSend = {
   clientMessageId: string
   sessionId: string
   body: ReturnType<typeof structuredAgentSessionSendBody>
   previewUris: readonly string[]
   queuedAt: number
+  /** Staged uploads join the dispatch queue only after their files are ready. */
+  dispatchQueuedAt?: number
   delivery?: 'queue-if-active'
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
@@ -24,7 +30,7 @@ export type StructuredAgentSessionPendingSend = {
   /** Waiting on this send's staged attachment uploads before dispatching. */
   uploadState?: 'uploading' | 'failed'
   /** Why an upload failed, when more specific than the generic failure notice. */
-  uploadFailureReason?: 'stalled'
+  uploadFailureReason?: StructuredAgentSessionUploadFailureReason
   /** A read past this acknowledgement supersedes the echo even when its row is off-page. */
   recordedCursor?: AgentJournalCursor
   /** Captured placement only, never evidence that the host received this input. */

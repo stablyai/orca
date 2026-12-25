@@ -1,4 +1,5 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { uploadFailureReasonFromError } from '../../../drafts/native-chat-staged-upload-failure'
 import {
   findStructuredAgentSessionPendingSend,
   structuredAgentSessionSendOut,
@@ -149,6 +150,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
+        const dispatchQueuedAt = Date.now()
         const predecessor = claimStructuredAgentSessionSendChain(
           input.sessionId,
           reservation.outcome
@@ -161,12 +163,13 @@ export function enqueueChainedSend(
           return
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+          dispatchQueuedAt,
           uploadState: undefined,
           uploadFailureReason: undefined
         })
         reservation.send(input.target)
       },
-      () => {
+      (error) => {
         if (currentAttempt !== attemptId || ended || !reservation.active()) {
           return
         }
@@ -181,7 +184,7 @@ export function enqueueChainedSend(
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
           uploadState: 'failed',
-          uploadFailureReason: undefined
+          uploadFailureReason: uploadFailureReasonFromError(error)
         })
       }
     )

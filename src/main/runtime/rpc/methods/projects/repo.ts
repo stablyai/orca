@@ -1,7 +1,9 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
+import { REPO_CREATE_METHODS } from './repo-create-methods'
 import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
+import { projectCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
@@ -17,19 +19,17 @@ import {
 } from '../../../../../shared/rpc-contract/github/github-repo-target-params'
 import { hostQualifiedRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import { repoHooksCheckIsBackground } from '../../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
-import {
-  projectRepoResultVisibilityForClient,
-  projectRepoVisibilityForClient
-} from '../../workspace-client-views/repo-visibility-projection'
+import { projectRepoVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import {
   RepoClone,
-  RepoCreate,
+  RepoCloneTarget,
   RepoHooksCheck,
   RepoHooksRead,
   RepoIssueCommandWrite,
   RepoList,
   RepoPath,
   RepoReorder,
+  RepoBaseRefDefault,
   RepoSearchRefs,
   RepoSetBaseRef,
   RepoSetHidden,
@@ -49,11 +49,15 @@ export const REPO_METHODS = [
       context.runtime.enrichMissingRepoGitRemoteIdentities?.()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
+      const repos = context.runtime
+        .listVisibleRepos()
+        .filter((repo) => !listed || listed.has(repo.id))
+        .map((repo) => projectRepoVisibilityForClient(repo, context))
+      // A workspace teammate can list scoped repos but cannot read the project catalog.
+      const { rows, ...icons } = projectCatalogIcons(repos, !listed && params.deferInlineIcons)
       const reply = {
-        repos: context.runtime
-          .listVisibleRepos()
-          .filter((repo) => !listed || listed.has(repo.id))
-          .map((repo) => projectRepoVisibilityForClient(repo, context)),
+        repos: rows,
+        ...icons,
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed
           ? Object.fromEntries(
@@ -104,7 +108,13 @@ export const REPO_METHODS = [
     params: RepoPath,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
-        await context.runtime.addRepo(params.path, params.kind, undefined, params.displayName),
+        await context.runtime.addRepo(
+          params.path,
+          params.kind,
+          undefined,
+          params.displayName,
+          params.allowWindowsDrive === true ? { allowWindowsDrive: true } : undefined
+        ),
         context
       )
     })
@@ -118,41 +128,14 @@ export const REPO_METHODS = [
       repo: projectRepoVisibilityForClient(await context.runtime.addSshRepo(params), context)
     })
   }),
-  defineMethod({
-    name: 'repo.create',
-    ...notShared('workspace'),
-    params: RepoCreate,
-    handler: async (params, context) =>
-      projectRepoResultVisibilityForClient(
-        await context.runtime.createRepo(params.parentPath, params.name, params.kind),
-        context
-      )
-  }),
-  // Older hosts answer method_not_found; clients then fall back to <host home>/orca/projects.
-  defineMethod({
-    name: 'repo.defaultCreateParent',
-    ...notShared('workspace'),
-    params: null,
-    handler: (_params, { runtime }) => ({ parentPath: runtime.getDefaultCreateProjectParent() })
-  }),
-  defineMethod({
-    name: 'repo.gitAvailable',
-    ...notShared('workspace'),
-    params: null,
-    handler: async (_params, { runtime }) => ({ available: await runtime.isGitAvailable() })
-  }),
+  ...REPO_CREATE_METHODS,
   defineMethod({
     name: 'repo.clone',
     ...notShared('workspace'),
     params: RepoClone,
-    handler: async (params, context) => ({
+    handler: async ({ url, destination, folderName, displayName }, context) => ({
       repo: projectRepoVisibilityForClient(
-        await context.runtime.cloneRepo(
-          params.url,
-          params.destination,
-          undefined,
-          params.folderName
-        ),
+        await context.runtime.cloneRepo(url, destination, undefined, folderName, displayName),
         context
       )
     })
@@ -161,7 +144,7 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.checkCloneTarget',
     ...notShared('workspace'),
-    params: RepoClone,
+    params: RepoCloneTarget,
     handler: async (params, { runtime }) => ({ target: await runtime.checkCloneTarget(params) })
   }),
   defineMethod({
@@ -231,8 +214,9 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.baseRefDefault',
     ...notShared('workspace'),
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.getRepoBaseRefDefault(params.repo)
+    params: RepoBaseRefDefault,
+    handler: async (params, { runtime }) =>
+      runtime.getRepoBaseRefDefault(params.repo, { wakeWslDistro: params.wakeWslDistro === true })
   }),
   defineMethod({
     name: 'repo.searchRefs',
@@ -256,7 +240,9 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     params: RepoHooksRead,
     handler: async (params, { runtime }) =>
-      runtime.getRepoHooks(params.repo, { createSource: params.createSource })
+      runtime.getRepoHooks(hostQualifiedRepoSelector(params.repo, params.repoHostId), {
+        createSource: params.createSource
+      })
   }),
   defineMethod({
     name: 'repo.hooksCheck',

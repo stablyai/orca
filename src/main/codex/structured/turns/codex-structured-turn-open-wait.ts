@@ -11,8 +11,8 @@ import {
 export const CODEX_TURN_OPEN_WAIT_MS = 5_000
 
 export type CodexTurnOpenWaits = {
-  /** Wake on turn boundaries, idle/systemError, child exit or the deadline. */
-  wait: (turnId: string, withinMs: number) => Promise<void>
+  /** Wake on turn boundaries, idle/systemError, child exit or the deadline, if any. */
+  wait: (turnId: string, withinMs?: number) => Promise<void>
   observe: (threadId: string, method: string, params: unknown) => void
   releaseAll: () => void
 }
@@ -34,9 +34,9 @@ export function createCodexTurnOpenWaits(): CodexTurnOpenWaits {
           waits.delete(endWait)
           resolve()
         }
-        const bound = setTimeout(endWait, withinMs)
+        const bound = withinMs === undefined ? undefined : setTimeout(endWait, withinMs)
         // Pending Stops must not keep the process alive at quit.
-        bound.unref?.()
+        bound?.unref?.()
         waits.set(endWait, turnId)
       }),
     observe: (threadId, method, params) => {
@@ -53,6 +53,21 @@ export function createCodexTurnOpenWaits(): CodexTurnOpenWaits {
       }
     },
     releaseAll: () => release()
+  }
+}
+
+/** Until the turn ends or the child exits; only the caller's signal ends it sooner. */
+export async function waitForCodexTurnEnd(
+  session: {
+    ended?: boolean
+    activeTurnIds?: ReadonlySet<string>
+    turnOpenWaits: Pick<CodexTurnOpenWaits, 'wait'>
+  },
+  turnId: string,
+  signal?: AbortSignal
+): Promise<void> {
+  while (!session.ended && session.activeTurnIds?.has(turnId)) {
+    await waitForPromiseWithSignal(session.turnOpenWaits.wait(turnId), signal)
   }
 }
 

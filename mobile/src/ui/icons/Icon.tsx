@@ -1,6 +1,6 @@
 import type { IconSvgObject } from '@hugeicons/core-free-icons/types'
 import { createElement, type ComponentType } from 'react'
-import { Platform } from 'react-native'
+import { Platform, StyleSheet } from 'react-native'
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg'
 import type { UiColorName } from '../theme/tokens'
 import { useUiColors } from '../theme/ui-theme'
@@ -13,7 +13,15 @@ const TONE_COLOR = {
   default: 'foreground',
   secondary: 'mutedForeground',
   destructive: 'dangerText',
-  disabled: 'faintForeground'
+  disabled: 'faintForeground',
+  // Banner icons take their title's colour; the toast's success mark is the solid green.
+  infoText: 'infoText',
+  warningText: 'warningText',
+  successText: 'successText',
+  success: 'success',
+  // Icons inside buttons take the label's colour.
+  brandText: 'brandText',
+  primaryForeground: 'primaryForeground'
 } as const satisfies Record<string, UiColorName>
 
 export type IconTone = keyof typeof TONE_COLOR
@@ -27,6 +35,9 @@ const SHAPES: Record<string, ComponentType<object>> = {
 }
 
 const SELECTED_STROKE_WIDTH = 2
+
+// The page's <svg> shrinks in a crowded row by default; icons keep their size, as Paper draws them.
+const styles = StyleSheet.create({ icon: { flexShrink: 0 } })
 
 // Native Svg skips View's aria-* mapping, so native gets the accessibility* props and the page gets aria-*.
 function a11yProps(label: string | undefined) {
@@ -65,6 +76,7 @@ export function Icon({
       width={size}
       height={size}
       viewBox="0 0 24 24"
+      style={styles.icon}
       fill="none"
       color={selected ? colors.brand : colors[TONE_COLOR[tone]]}
       {...a11yProps(label)}

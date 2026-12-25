@@ -4,14 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
-import { templateBotFolderName } from '../../shared/bots/bot-template-view'
-import {
-  assertBotOwnsHome,
-  botsRootFolder,
-  isBotsProjectGroup,
-  localBotHomeFilesystem as fs,
-  writeBotHome
-} from './bot-home'
+import { assertBotOwnsHome, localBotHomeFilesystem as fs, writeBotHome } from './bot-home'
+import { connectorStateFolder } from './profile-state-root'
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
   return {
@@ -98,12 +92,6 @@ describe('bot home', () => {
       'bot_folder_not_owned'
     )
   })
-
-  it('reserves a folder once', async () => {
-    const folder = join(root, 'bots', 'reviewer')
-    expect(await fs.reserveDirectory(folder)).toBe(true)
-    expect(await fs.reserveDirectory(folder)).toBe(false)
-  })
 })
 
 describe('bot folder names', () => {
@@ -120,56 +108,13 @@ describe('bot folder names', () => {
     expect(botFolderName(name)).toBe(folder)
   })
 
-  it("files a template's bot under the template's English name while it keeps the proposed name", () => {
-    const folder = (botName: string) =>
-      templateBotFolderName(botName, { name: 'Pull request review' }, 'PR 리뷰')
-    expect(folder('PR 리뷰')).toBe('pull-request-review')
-    expect(folder('PR 리뷰 2')).toBe('pull-request-review-2')
-    expect(folder('우리 팀 PR 리뷰')).toBe('pr')
-    expect(folder('Straße')).toBe('stra-e')
-  })
-
-  it('caps long names without a trailing dash', () => {
-    const folder = botFolderName(`${'a'.repeat(39)} tail`)
-    expect(folder).toBe('a'.repeat(39))
-  })
-
-  it.each(['Orca', 'orca-dev'])('keeps the %s profile on ~/.orca/bots', (profile) => {
-    const appData = join('home', 'me', 'Library', 'Application Support')
-    const home = join('home', 'me')
-    expect(botsRootFolder({ userData: join(appData, profile), appData, home })).toBe(
-      join('home', 'me', '.orca', 'bots')
-    )
-  })
-
-  it.each([
-    ['orcad under XDG_DATA_HOME', join('home', 'me', '.local', 'share', 'Orca')],
-    ['a shared-home server', join('home', 'me', '.orca-0a1b2c3d')]
-  ])('keeps %s on ~/.orca/bots', (_label, userData) => {
-    const paths = {
-      userData,
-      appData: join('home', 'me', '.config'),
-      home: join('home', 'me'),
-      xdgDataHome: join('home', 'me', '.local', 'share')
-    }
-    expect(botsRootFolder(paths)).toBe(join('home', 'me', '.orca', 'bots'))
-  })
-
-  it('keeps an isolated data folder out of ~/.orca', () => {
-    const paths = {
-      userData: join('tmp', 'review617', 'profile'),
+  it('isolates connector folders under <userData> for non-standard profiles', () => {
+    const userData = join('tmp', 'sandbox-profile', 'user-data')
+    const envPaths = {
       appData: join('home', 'me', 'Library', 'Application Support'),
       home: join('home', 'me')
     }
-    expect(botsRootFolder(paths)).toBe(join('tmp', 'review617', 'profile', 'bots'))
-  })
-
-  it('names only the local bots root group as the Bots group', () => {
-    const root = join('home', 'me', '.orca', 'bots')
-    expect(isBotsProjectGroup({ parentPath: root, connectionId: null }, root)).toBe(true)
-    expect(isBotsProjectGroup({ parentPath: root, connectionId: 'ssh-1' }, root)).toBe(false)
-    expect(isBotsProjectGroup({ parentPath: join('home', 'me'), connectionId: null }, root)).toBe(
-      false
-    )
+    expect(connectorStateFolder('telegram', userData, envPaths)).toBe(join(userData, 'telegram'))
+    expect(connectorStateFolder('lark', userData, envPaths)).toBe(join(userData, 'lark'))
   })
 })

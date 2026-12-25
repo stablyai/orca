@@ -6,7 +6,7 @@ import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
 import { openComposioPage, saveComposioKey } from './composio-client'
@@ -42,6 +42,9 @@ export function ComposioKeyForm({
       className="flex flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault()
+        if (!trimmed && !busy) {
+          setError(t('forms.required', 'This field is required.'))
+        }
         if (!trimmed || busy) {
           return
         }
@@ -79,10 +82,13 @@ export function ComposioKeyForm({
           value={key}
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
-          onChange={(event) => setKey(event.target.value)}
+          onChange={(event) => {
+            setError(null)
+            setKey(event.target.value)
+          }}
           className="h-7 min-w-0 flex-1 basis-48"
         />
-        <Button type="submit" size="xs" disabled={busy || !trimmed}>
+        <Button type="submit" size="xs" disabled={busy}>
           {busy
             ? t('bots.composio.key.checking', 'Checking…')
             : replacing

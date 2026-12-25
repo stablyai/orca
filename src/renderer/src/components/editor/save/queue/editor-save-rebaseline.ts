@@ -39,7 +39,7 @@ export function markEditorSaveRefusal(
   diskConflict: FileWriteDiskConflict
 ): void {
   if (diskConflict === 'not-utf8') {
-    pauseAutosaveForNonUtf8File(file)
+    pauseAutosaveForNonUtf8File(file, state)
     return
   }
   setModelExternalMutation(state, file.id, diskConflict === 'missing' ? 'deleted' : 'changed')
@@ -139,7 +139,7 @@ export function settleEditorRecordAfterWrite(
       continue
     }
     noteEditorBaselineWrite(file.id)
-    resumeAutosaveForNonUtf8File(file)
+    resumeAutosaveForNonUtf8File(file, store.getState())
     if (file.externalMutation === 'changed' && !discarded) {
       trackExternalChangeConflictAction(file, 'save_overwrite')
     }

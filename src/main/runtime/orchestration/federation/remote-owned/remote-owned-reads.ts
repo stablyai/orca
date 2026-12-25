@@ -133,8 +133,6 @@ function recordNote(
   return ago ? `${state} ${server.name} last answered ${ago}.` : state
 }
 
-export type RemoteWorkerListRow = Awaited<ReturnType<typeof remoteWorkerListRow>>
-
 async function remoteWorkerListRow(
   record: ReturnType<typeof listRemoteDispatches>[number],
   name: (environmentId: string, recorded: string | null) => Promise<string>
@@ -166,8 +164,8 @@ type WorkerListPage = {
  * Workers paired servers run for the listed Runs join the first page after this Orca's own, newest
  * first, at most `maxRows` of them and as each server last reported them; no server is asked. So
  * the first page can hold up to twice its limit, and nothing is pushed past it. Every page's `total` counts
- * them. Later pages follow this Orca's own cursor. Filtered listings use the owning server's
- * inventory instead of combining it with paired-server records outside the cursor snapshot.
+ * them. Later pages follow this Orca's own cursor; terminal-state and live filters leave them out,
+ * since only their server knows their current state.
  */
 export async function withRemoteWorkerRows<Page extends WorkerListPage>(
   runtime: ReadsRuntime,

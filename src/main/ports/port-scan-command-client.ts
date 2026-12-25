@@ -9,12 +9,14 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import {
+  DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   type DarwinPortScanOperation,
   type PortScanCommandRequest,
   type PortScanCommandResponse
 } from './port-scan-command-protocol'
+import { errorMessage } from '../../shared/errors/error-message'
 
 // libuv spawns block their calling thread; keep probes off Electron main via the shared lazy FIFO worker (#11161).
 
@@ -70,13 +72,18 @@ export class PortScanCommandClient {
     command: string,
     args: string[],
     darwinOperation?: DarwinPortScanOperation,
-    linuxSocketInodes?: number[]
+    linuxSocketInodes?: number[],
+    deadline?: number
   ): Promise<PortScanCommandResult> {
+    if (deadline !== undefined && performance.now() >= deadline) {
+      throw new Error('Port ownership verification timed out.')
+    }
     const response = await this.requests.dispatch(
       (id) => ({
         id,
         command,
         args,
+        deadline,
         ...(darwinOperation ? { darwinOperation } : {}),
         ...(linuxSocketInodes ? { linuxSocketInodes } : {})
       }),
@@ -86,13 +93,9 @@ export class PortScanCommandClient {
       return { stdout: response.stdout, spawnMs: response.spawnMs }
     }
     throw response.timedOut
-      ? new PortScanCommandTimeoutError(response.error)
+      ? new PortScanCommandTimeoutError(response.error, response.retryListing)
       : new Error(response.error)
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 const WORKER_ENTRY_FILENAME = 'port-scan-command-worker-entry.js'
@@ -109,7 +112,11 @@ function defaultWorkerFactory(): Worker {
   if (!existsSync(workerPath)) {
     throw new Error(`Port scan command worker entry not found: ${workerPath}`)
   }
-  return spawnWorkerThread(workerPath, { name: 'orca-port-scan' })
+  return spawnWorkerThread(workerPath, {
+    name: 'orca-port-scan',
+    // The direct walk creates many short-lived descriptor names.
+    ...(DIRECT_LINUX_PORTS ? { resourceLimits: { maxYoungGenerationSizeMb: 1 } } : {})
+  })
 }
 
 let sharedClient: PortScanCommandClient | null = null
@@ -118,8 +125,9 @@ export function runPortScanCommand(
   command: string,
   args: string[],
   darwinOperation?: DarwinPortScanOperation,
-  linuxSocketInodes?: number[]
+  linuxSocketInodes?: number[],
+  deadline?: number
 ): Promise<PortScanCommandResult> {
   sharedClient ??= new PortScanCommandClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient.run(command, args, darwinOperation, linuxSocketInodes)
+  return sharedClient.run(command, args, darwinOperation, linuxSocketInodes, deadline)
 }

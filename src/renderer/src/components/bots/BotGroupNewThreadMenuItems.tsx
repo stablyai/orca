@@ -9,7 +9,7 @@ import { botGroupTabFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 import { botErrorMessage } from './bot-presentation'
 
-/** The + menu's first item in a group's home, as New Home Chat leads a bot's: a new thread. */
+/** The + menu's first item in a group's home: a new thread. */
 export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()

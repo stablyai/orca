@@ -10,14 +10,21 @@ import {
   orcaSessionIdOrHandle,
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
-import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildDispatchPreamble,
+  type PreambleParams
+} from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
-import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
+import {
+  createWorkerBriefWriteGuard,
+  sendGuardedWorkerBrief
+} from '../../../../../../terminal/wait/launched-agent-write-guard'
+import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -39,6 +46,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   structuredSession: StructuredSession
   terminalHandle: string
   dispatchId: string
+  configured?: PreambleParams['configured']
   dispatchDepth: number
   runId: string
   taskId: string
@@ -64,6 +72,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
   const preamble = buildDispatchPreamble({
+    configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
     taskId: args.taskId,
@@ -131,18 +140,6 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
-  // A stop or abandon mid-delivery hands the terminal back: nothing more of the brief goes in.
-  const assertStarting = (): void => {
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
-      throw new Error('request_aborted')
-    }
-  }
-  const beforeWrite = async (ptyId: string): Promise<void> => {
-    assertStarting()
-    await briefGuard?.beforeWrite(ptyId)
-    // The foreground read awaits, and a stop can land meanwhile.
-    assertStarting()
-  }
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
@@ -167,20 +164,22 @@ export async function deliverWorkerDispatchPreamble(args: {
         body: preamble,
         operationId: args.requestId
       }
-  try {
-    const sent = await sendAgentTurn({
-      kind: 'terminal',
-      runtime,
-      handle: terminalHandle,
-      beforeWrite,
-      // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
-      withholdSubmitOnDialog: true,
-      turn
-    })
-    return { prompt: sent.prompt }
-  } finally {
-    briefGuard?.dispose()
-  }
+  const sent = await sendGuardedWorkerBrief(
+    briefGuard,
+    () => mayWorkerTakeBrief(args.db.getWorkerDispatch(args.dispatchId)),
+    (write) =>
+      sendAgentTurn({
+        kind: 'terminal',
+        runtime,
+        handle: terminalHandle,
+        ...write,
+        // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
+        withholdSubmitOnDialog: true,
+        refuseComposerDraft: !args.launchedAgent,
+        turn
+      })
+  )
+  return { prompt: sent.prompt }
 }
 
 /** The startup ceiling after which Orca fails a structured agent's start, as a person reads it. */

@@ -75,7 +75,11 @@ export const panelActionCallSchema = lazyZodSchema(() =>
     .object({
       sessionToken: panelSessionTokenSchema,
       action: z.string().min(1),
-      params: z.unknown().optional()
+      params: z.unknown().optional(),
+      /** Set by Orca's renderer for a Link or Markdown link click; frames cannot supply it. */
+      click: z
+        .strictObject({ metaKey: z.boolean(), ctrlKey: z.boolean(), shiftKey: z.boolean() })
+        .optional()
     })
     .strict()
 )

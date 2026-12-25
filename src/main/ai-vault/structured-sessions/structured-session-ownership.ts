@@ -9,6 +9,11 @@ import {
 import { acquiredAgentSessionAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+export {
+  assertLegacyAiVaultResumeCommandAllowed,
+  type ResumeCommandScope,
+  type ResumeCommandScopeInput
+} from './resume-command-scope'
 import { resolveOrcaManagedCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { defaultAgentChatLabel } from '../../../shared/agent-session/conversation-naming/agent-session-chat-label'
@@ -19,6 +24,8 @@ import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/view/structured-chat-row-name'
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import { historyRowsOfChatsNamed } from './structured-chat-name-search'
 import {
   redactForTransport,
   type SessionSearchTransport
@@ -31,8 +38,6 @@ import {
   historyRowOwnershipLookup,
   oneRowPerChat,
   ownershipMatchesResumePath,
-  parseResumeInvocations,
-  resumesOwnedSession,
   type HistoryRowWithOwner
 } from './history-row-ownership-lookup'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
@@ -133,43 +138,59 @@ export function projectStructuredAiVaultSearchResponse(
   if (!owner) {
     return finalizeUnprojectedSearchResponse(response, transport)
   }
+  const rows = response.hits.flatMap(
+    (hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
+      if (deleted?.(hit)) {
+        return []
+      }
+      const filePath = hit.source.filePath
+      const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
+      if (!ownership) {
+        return filePath && isOrcaJournalSessionPath(filePath)
+          ? []
+          : [{ row: redactForTransport(hit, transport), ownership, filePath }]
+      }
+      if (!opensChat(ownership.provider)) {
+        return []
+      }
+      const { resumeCommand: _resumeCommand, ...owned } = hit
+      const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
+      return [{ row, ownership, filePath }]
+    }
+  )
+  // A chat listed for its name keeps the snippet another of its conversations matched with.
+  const evidence = new Map<string, (typeof response.hits)[number]['evidence']>()
+  for (const { row, ownership } of rows) {
+    if (ownership && row.evidence && !evidence.has(ownership.sessionId)) {
+      evidence.set(ownership.sessionId, row.evidence)
+    }
+  }
   return {
     ...response,
-    hits: oneRowPerChat(
-      response.hits.flatMap((hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
-        if (deleted?.(hit)) {
-          return []
-        }
-        const filePath = hit.source.filePath
-        const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
-        if (!ownership) {
-          return filePath && isOrcaJournalSessionPath(filePath)
-            ? []
-            : [{ row: redactForTransport(hit, transport), ownership, filePath }]
-        }
-        if (!opensChat(ownership.provider)) {
-          return []
-        }
-        const { resumeCommand: _resumeCommand, ...owned } = hit
-        const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
-        return [{ row, ownership, filePath }]
-      })
+    hits: oneRowPerChat(rows).map((hit) =>
+      hit.evidence === null && hit.structuredSession
+        ? { ...hit, evidence: evidence.get(hit.structuredSession.sessionId) ?? null }
+        : hit
     )
   }
 }
 
 /** Keep search available when the chat host cannot install; return hits without ownership metadata. */
 export async function searchWithStructuredOwners(
-  search: Promise<AiVaultSearchResponse>,
+  /** Given this host's chats whose name matches the query: the index cannot see chat names. */
+  search: (chatNamed: AiVaultSearchNamedSession[]) => Promise<AiVaultSearchResponse>,
   options: {
+    /** The query whose words chat names are matched against; absent when the caller matches names itself. */
+    query?: string
     ensureHost?: (() => Promise<unknown>) | undefined
     opensChat: StructuredChatOpener
     transport?: SessionSearchTransport
   }
 ): Promise<AiVaultSearchResponse> {
   const { ensureHost } = options
+  // Chat names are read from the host, so the search starts once it is known to be there.
   const hostReady = ensureHost
-    ? ensureStructuredAgentSessionHostUnlessRefused(ensureHost).then(
+    ? await ensureStructuredAgentSessionHostUnlessRefused(ensureHost).then(
         () => true,
         (error: unknown) => {
           console.warn('[ai-vault-search] returning hits without native chat owners', error)
@@ -177,8 +198,10 @@ export async function searchWithStructuredOwners(
         }
       )
     : true
-  const response = await search
-  return (await hostReady)
+  const response = await search(
+    hostReady && options.query ? historyRowsOfChatsNamed(options.query) : []
+  )
+  return hostReady
     ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
     : finalizeUnprojectedSearchResponse(response, options.transport)
 }
@@ -246,25 +269,6 @@ export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResu
   const blocking = args.fork ? undefined : resumeOwnerships(args).find(terminalResumeBlocked)
   if (blocking) {
     refuseLegacyWriter(blocking)
-  }
-}
-
-export async function assertLegacyAiVaultResumeCommandAllowed(
-  command: string,
-  ensureHost: () => Promise<void>
-): Promise<void> {
-  const invocations = parseResumeInvocations(command)
-  if (invocations.length === 0) {
-    return
-  }
-  await ensureStructuredAgentSessionHostUnlessRefused(ensureHost)
-  for (const ownership of listOwnership()) {
-    if (
-      terminalResumeBlocked(ownership) &&
-      invocations.some((invocation) => resumesOwnedSession(invocation, ownership))
-    ) {
-      refuseLegacyWriter(ownership)
-    }
   }
 }
 

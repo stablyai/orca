@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { isPageNavigation } from '@/store/slices/ui/page-navigation-closes-agent-drawer'
 import { setWorkspaceBoardOpenState } from './workspace-board-open-state'
 import { isXtermHelperTextarea } from '../../../terminal-pane/input/focus/regular-terminal-focus-ownership'
 
@@ -26,6 +29,7 @@ const WORKSPACE_BOARD_ESCAPE_BLOCKING_OVERLAY_SELECTOR = [
 ].join(', ')
 
 export const TOGGLE_WORKSPACE_BOARD_EVENT = 'orca:toggle-workspace-board'
+export const CLOSE_WORKSPACE_BOARD_EVENT = 'orca:close-workspace-board'
 
 export type WorkspaceBoardPanelState = {
   workspaceBoardOpen: boolean
@@ -131,7 +135,7 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
     }
 
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') {
+      if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
         return
       }
       if (workspaceBoardMenuOpen) {
@@ -157,6 +161,21 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
     return () => document.removeEventListener('keydown', handleKeyDown, true)
   }, [closeWorkspaceBoard, workspaceBoardMenuOpen, workspaceBoardOpen])
 
+  // Imperative observer: closing on navigation must not re-render the Sidebar on every view change.
+  useEffect(() => {
+    let previous = useAppStore.getState().activeView
+    return subscribeAppStoreKeys(['activeView'], () => {
+      const next = useAppStore.getState().activeView
+      if (
+        isPageNavigation(previous, next) &&
+        (workspaceBoardOpenRef.current || workspaceBoardDragPreviewOpenRef.current)
+      ) {
+        closeWorkspaceBoard()
+      }
+      previous = next
+    })
+  }, [closeWorkspaceBoard])
+
   // Publish open state so the app rail's board button (outside this hook's tree) can show pressed.
   useEffect(() => {
     setWorkspaceBoardOpenState(workspaceBoardOpen)
@@ -165,8 +184,12 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
 
   useEffect(() => {
     window.addEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-    return () => window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
-  }, [toggleWorkspaceBoard])
+    window.addEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    return () => {
+      window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)
+      window.removeEventListener(CLOSE_WORKSPACE_BOARD_EVENT, closeWorkspaceBoard)
+    }
+  }, [closeWorkspaceBoard, toggleWorkspaceBoard])
 
   return {
     workspaceBoardOpen,

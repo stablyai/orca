@@ -289,7 +289,7 @@ function Card({
         lineageChildCount={childCount}
         lineageCollapsed={collapsed}
         lineageDescendantIdentities={descendantIdentities}
-        lineageChildWorktreeIds={descendantIds}
+        lineageChildRefs={descendantIds?.map((id) => ({ id, hostId: 'local' as const }))}
         lineageChildren={children}
         lineageChildrenStyle={rows.getLineageChildrenInlineStyle(
           rows.LINEAGE_CHILDREN_INLINE_OFFSET

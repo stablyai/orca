@@ -1,49 +1,18 @@
-/** Ephemeral per-project member base branch overrides chosen in the New Workspace composer. */
-const overridesByProjectId = new Map<string, Record<string, string>>()
-const listeners = new Set<() => void>()
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
-function emitChange(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+type MemberDraft = {
+  memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
 }
 
-export function subscribeComposerMemberBaseBranches(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+const drafts = new Map<string, MemberDraft>()
+const listeners = createListenerSet()
+const EMPTY_DRAFT: MemberDraft = Object.freeze({})
 
-const EMPTY_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({})
+export const subscribeComposerMemberBaseBranches = listeners.subscribe
 
-export function getComposerMemberBaseBranchesSnapshot(
-  projectId: string | null | undefined
-): Readonly<Record<string, string>> {
-  if (!projectId) {
-    return EMPTY_OVERRIDES
-  }
-  return overridesByProjectId.get(projectId) ?? EMPTY_OVERRIDES
-}
-
-export function getComposerMemberBaseBranches(
-  projectId: string | null | undefined
-): Record<string, string> | undefined {
-  if (!projectId) {
-    return undefined
-  }
-  const entries = overridesByProjectId.get(projectId)
-  if (!entries) {
-    return undefined
-  }
-  const cleaned: Record<string, string> = {}
-  for (const [memberId, value] of Object.entries(entries)) {
-    const trimmed = value.trim()
-    if (trimmed) {
-      cleaned[memberId] = trimmed
-    }
-  }
-  return Object.keys(cleaned).length > 0 ? cleaned : undefined
+export function getComposerMemberDraft(projectId: string | null | undefined): MemberDraft {
+  return (projectId && drafts.get(projectId)) || EMPTY_DRAFT
 }
 
 export function setComposerMemberBaseBranch(
@@ -51,31 +20,25 @@ export function setComposerMemberBaseBranch(
   memberId: string,
   value: string
 ): void {
-  const existing = overridesByProjectId.get(projectId) ?? {}
-  const next = { ...existing }
-  const trimmed = value.trim()
-  if (trimmed) {
-    next[memberId] = trimmed
+  const current = getComposerMemberDraft(projectId)
+  const next = { ...current.memberBaseBranches }
+  if (value.trim()) {
+    next[memberId] = value.trim()
   } else {
     delete next[memberId]
   }
-  if (Object.keys(next).length === 0) {
-    overridesByProjectId.delete(projectId)
-  } else {
-    overridesByProjectId.set(projectId, next)
-  }
-  emitChange()
+  drafts.set(projectId, { ...current, memberBaseBranches: next })
+  listeners.notify()
+}
+
+export function setComposerGitMembers(projectId: string, selectedGitMemberIds: string[]): void {
+  const current = getComposerMemberDraft(projectId)
+  drafts.set(projectId, { ...current, selectedGitMemberIds })
+  listeners.notify()
 }
 
 export function clearComposerMemberBaseBranches(projectId: string | null | undefined): void {
-  if (projectId && overridesByProjectId.delete(projectId)) {
-    emitChange()
-  }
-}
-
-export function clearAllComposerMemberBaseBranches(): void {
-  if (overridesByProjectId.size > 0) {
-    overridesByProjectId.clear()
-    emitChange()
+  if (projectId && drafts.delete(projectId)) {
+    listeners.notify()
   }
 }

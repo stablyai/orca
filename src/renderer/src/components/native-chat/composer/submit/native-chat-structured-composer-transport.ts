@@ -22,6 +22,11 @@ import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
+  /** A group addresses a quoted reply before the composer adds its quote; a command goes without one. */
+  addressReply?: (
+    text: string,
+    botId?: string
+  ) => { text: string; command?: true } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (
@@ -40,7 +45,8 @@ export type NativeChatStructuredComposerTransport = {
   /** `onSent` fires once a conversation command leaves for the host, before its reply. */
   dispatchCommand: (
     text: string,
-    onSent?: () => void
+    onSent?: () => void,
+    options?: { requireConfirmed?: boolean }
   ) => Promise<StructuredAgentSessionCommandOutcome>
   optionsSurface: SessionOptionsSurface
   optionSnapshot: SessionOptionDescriptor[]

@@ -23,15 +23,16 @@ function isStructuredAgentSessionHostRefusal(error: unknown): boolean {
 }
 
 /** Non-chat work may proceed without a refused host; other installation errors still throw. */
-export async function ensureStructuredAgentSessionHostUnlessRefused(
-  ensureHost: () => Promise<unknown>
-): Promise<void> {
+export async function ensureStructuredAgentSessionHostUnlessRefused<T>(
+  ensureHost: () => Promise<T>
+): Promise<T | undefined> {
   try {
-    await ensureHost()
+    return await ensureHost()
   } catch (error) {
     if (!isStructuredAgentSessionHostRefusal(error)) {
       throw error
     }
+    return undefined
   }
 }
 

@@ -1,4 +1,3 @@
-import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../shared/browser/site-settings/browser-site-permission'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Clear of Electron's 999, extension worlds, and 1207-1209/1998/1999 already used in Orca.
@@ -12,8 +11,17 @@ function browserPageFitWidthScript(enabled: boolean, expectedSite: string | null
   return `(() => {
   const KEY = '__orcaFitWidth'
   if (${enabled}) {
-    const p = location.protocol
-    const site = p === 'file:' ? ${JSON.stringify(BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN)} : (p === 'http:' || p === 'https:') ? (location.hostname || null) : null
+    let site = null
+    try {
+      const u = new URL(location.href)
+      if (u.protocol === 'file:') {
+        u.search = ''
+        u.hash = ''
+        site = u.href
+      } else if (u.protocol === 'http:' || u.protocol === 'https:') {
+        site = u.hostname || null
+      }
+    } catch {}
     if (!site || site !== ${JSON.stringify(expectedSite)}) return
     if (window[KEY]?.refit()) return
   }

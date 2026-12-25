@@ -3,6 +3,7 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageNumber } from '../usage-number'
+import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10080
@@ -59,17 +60,10 @@ function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
 }
 
 function parseResetDescription(isoString: string | undefined): string | null {
-  if (!isoString) {
-    return null
-  }
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) {
-    return null
-  }
-  const isToday = date.toDateString() === new Date().toDateString()
-  return isToday
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  const resetsAt = isoString ? Date.parse(isoString) : Number.NaN
+  return Number.isNaN(resetsAt)
+    ? null
+    : formatUsageLimitResetClock(resetsAt, Date.now(), undefined, { short: true })
 }
 
 function toWindow(

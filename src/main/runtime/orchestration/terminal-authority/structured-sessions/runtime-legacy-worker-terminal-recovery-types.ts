@@ -41,6 +41,8 @@ export type LegacyWorkerRecoveryWorkspace = {
 }
 
 export type LegacyWorkerRecoveryPorts = {
+  /** Null skips loading the recovery pass: without a database it has nothing to recover or release. */
+  getExistingOrchestrationDb?: () => unknown
   preparePlan: (dispatchIds?: readonly string[]) => LegacyWorkerTerminalRecoveryPlan
   resolveWorkspace: (
     candidate: LegacyWorkerRecoveryCandidate

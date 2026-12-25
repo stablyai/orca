@@ -48,6 +48,8 @@ export type OpenFileOptions = {
   focusEditor?: boolean
   reopenId?: string
   selection?: EditorTabSelection
+  /** Navigation should skip a reveal if a delayed open lost the active selection. */
+  requireSelectionForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
 }
@@ -85,14 +87,19 @@ export type EditorFilesSlice = {
   activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>
   activeTabType: WorkspaceVisibleTabType
   setActiveTabType: (type: WorkspaceVisibleTabType, worktreeId: string | null) => void
-  openFile: (file: Omit<OpenFile, 'id' | 'isDirty'>, options?: OpenFileOptions) => string
-  /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main frame in layout-owner builds. */
+  /** Opens synchronously unless local file identity needs verification. */
+  openFile: (
+    file: Omit<OpenFile, 'id' | 'isDirty'>,
+    options?: OpenFileOptions
+  ) => string | Promise<string | undefined>
+  /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null,
-    onShown?: (result: EditorOpenResult | null) => void
-  ) => EditorOpenResult | null
+    onShown?: (result: EditorOpenResult | null) => void,
+    isCurrentRequest?: () => boolean
+  ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
   openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,
@@ -107,7 +114,7 @@ export type EditorFilesSlice = {
   ) => Promise<void>
   /** Opens an empty `untitled<extension>` at the active workspace root. */
   openBlankFileInActiveWorkspace: (extension: string) => Promise<void>
-  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount. See docs/markdown-internal-link-opening-design.md.
+  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount.
   activateMarkdownLink: (
     rawHref: string | undefined,
     ctx: {
@@ -150,6 +157,7 @@ export type EditorFilesSlice = {
       captureRecentlyClosed?: boolean
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
+      discardUnsavedDraft?: boolean
     }
   ) => void
   closeAllFiles: () => void
@@ -158,7 +166,11 @@ export type EditorFilesSlice = {
   reopenClosedEditorTab: (worktreeId: string) => boolean
   /** Activation uses the file's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
-  setActiveFile: (fileId: string, targetWorktreeId?: string) => void
+  setActiveFile: (
+    fileId: string,
+    targetWorktreeId?: string,
+    opts?: { preservePreview?: boolean; recordFocus?: boolean }
+  ) => void
   /** `written`: a save made disk match, so even a read-only view may mark its record clean. */
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
   setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void
@@ -246,7 +258,11 @@ export type EditorFilesSlice = {
     check: OpenCheckRunDetailsState['check'],
     state: CheckRunDetailsTabPatch
   ) => void
-  reloadOpenCheckRunDetailsTab: (fileId: string) => Promise<void>
+  /** `wakeWslDistro`: the tab's Refresh, a user act that may start a stopped WSL distro. */
+  reloadOpenCheckRunDetailsTab: (
+    fileId: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => Promise<void>
   openBranchAllDiffs: (
     worktreeId: string,
     worktreePath: string,

@@ -11,7 +11,8 @@ const LIST_SHOWS_ACTIVITY = 4
 const ACTIVITY_INBOX = 8
 
 export function selectRailListState(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'> & Pick<AppState, 'settings'>
+  state: Pick<UISlice, 'activeView' | 'sidebarBody' | 'appRailIntroStage'> &
+    Pick<AppState, 'settings'>
 ): number {
   const showsActivity = state.sidebarBody === 'agents'
   // Activity is a rail item only with the experimental Activity Center and app rail on.

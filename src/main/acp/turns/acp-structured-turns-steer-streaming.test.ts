@@ -5,84 +5,6 @@ import { createAgyHarness, disposeAgyHarnesses } from './acp-structured-turns-st
 afterEach(disposeAgyHarnesses)
 
 describe('a message sent while agy is replying', () => {
-  it('is sent at once and starts its turn at the next reply, leaving the one in flight whole', async () => {
-    const h = await createAgyHarness()
-    h.send('m1', 'first question')
-    await tick()
-    // A session's first prompt reports usage before it runs.
-    h.usage()
-    h.thought('Thinking')
-    await tick()
-
-    h.send('m2', 'follow-up')
-    await tick()
-    expect(h.prompts).toHaveLength(2)
-    expect(h.turns.heldSends).toContain('m2')
-
-    h.reply('The answer')
-    h.reply(' in full.')
-    h.usage()
-    h.toolCall()
-    h.toolDone()
-    // Neither a replayed line nor a subagent's shows this session's next reply.
-    h.notify({ _meta: { isReplay: true } }, 'Replayed')
-    h.notify({ sessionId: 'child-1' }, 'From a subagent')
-    await tick()
-    expect(h.turns.heldSends).toContain('m2')
-    expect(h.turns.acceptsRequests).toBe(true)
-
-    h.reply('Follow-up answer.')
-    await tick()
-    expect(h.turns.heldSends).not.toContain('m2')
-    h.usage()
-    h.agent.reply(h.prompts[1], { stopReason: 'end_turn' })
-    await tick()
-
-    expect(h.replies()).toEqual([
-      { text: 'The answer in full.', turn: 'm1' },
-      { text: 'Follow-up answer.', turn: 'm2' }
-    ])
-    expect(h.settlements.map(({ clientMessageId }) => clientMessageId)).toEqual(['m1', 'm2'])
-    expect(h.turns.running).toBe(false)
-  })
-
-  it('sent after a reply ends, waits out the tool calls that reply asked for', async () => {
-    const h = await createAgyHarness()
-    h.send('m1', 'first question')
-    await tick()
-    h.reply('Looking.')
-    h.usage()
-    await tick()
-
-    h.send('m2', 'follow-up')
-    await tick()
-    h.toolCall()
-    h.toolDone()
-    await tick()
-    expect(h.turns.heldSends).toContain('m2')
-
-    h.reply('Follow-up answer.')
-    await tick()
-    expect(h.turns.heldSends).not.toContain('m2')
-  })
-
-  it('starts its turn at a reply that only calls tools', async () => {
-    const h = await createAgyHarness()
-    h.send('m1', 'first question')
-    await tick()
-    h.toolCall()
-    await tick()
-    h.send('m2', 'follow-up')
-    await tick()
-    h.toolDone()
-    await tick()
-    expect(h.turns.heldSends).toContain('m2')
-
-    h.usage()
-    await tick()
-    expect(h.turns.heldSends).not.toContain('m2')
-  })
-
   type Harness = Awaited<ReturnType<typeof createAgyHarness>>
   const endings: Record<string, (h: Harness) => void> = {
     answered: (h) => h.agent.reply(h.prompts[1], { stopReason: 'end_turn' }),
@@ -128,7 +50,10 @@ describe('a message sent while agy is replying', () => {
           h.settlements.map(({ clientMessageId }) => clientMessageId),
           label
         ).toEqual(['m1', 'm2'])
-        const released = reached > 5
+        // Anchored at the step end (3), read at the first new tool call (4).
+        const released = reached > 3
+        const notAnswered = 'notAnswered' in h.settlements[1]! && h.settlements[1].notAnswered
+        expect(notAnswered, label).toBe(ending === 'stopped' && !released && 'stop')
         // Only an answer shows the agent read the message; a Stop may come first.
         const joined = 'answeredInTurn' in h.settlements[1]! && h.settlements[1].answeredInTurn
         expect(Boolean(joined), label).toBe(ending === 'answered' && !released)

@@ -8,16 +8,17 @@ import { defineMethod } from '../../../core'
 import {
   requireStructuredSessionHost as requireSessionHost,
   requireStructuredCleanupHost,
-  structuredCallerFor as callerFor
+  structuredCallerFor as callerFor,
+  structuredSendCallerFor as sendCallerFor
 } from '../creation/structured-agent-session-gate'
-import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import {
   QueuedMessageActionParams,
   QueuedMessagesResumeParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { QueuedMessagesSendAllParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+import {
+  QueuedMessageSendParams,
+  QueuedMessagesSendAllParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   QueuedMessageMoveParams,
   QueuedMessageUpdateParams,
@@ -63,11 +64,10 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageSend',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    params: QueuedMessageActionParams,
+    params: QueuedMessageSendParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessageSend(
-        // A card picked for another agent switches the chat to it, so this client must use it too.
-        { ...callerFor(ctx), readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent) },
+        sendCallerFor(ctx),
         params
       )
   }),
@@ -78,7 +78,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     params: QueuedMessagesSendAllParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessagesSendAll(
-        callerFor(ctx),
+        sendCallerFor(ctx),
         params
       )
   }),

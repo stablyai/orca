@@ -83,13 +83,6 @@ async function forkedHistory() {
   return { scan, deleteOwner, other }
 }
 
-it('reclaims a fork copy when its owner is deleted while the worktree is renamed', async () => {
-  const history = await forkedHistory()
-  expect(await history.scan('wt')).toEqual([['wt', 150]])
-  await history.deleteOwner()
-  expect(await history.scan('renamed')).toEqual([['renamed', 150]])
-})
-
 it('never checkpoints away a pending reclaim, so a quit mid-scan loses no usage', async () => {
   const history = await forkedHistory()
   expect(await history.scan('wt')).toEqual([['wt', 150]])

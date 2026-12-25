@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import {
   requestPairedServerHost,
@@ -20,8 +21,7 @@ import {
 const NO_SERVERS: readonly PairedServerListItem[] = []
 
 /** "Messages from other computers" for a bot host this app is paired to (WSL, a headless server):
- *  the servers it is paired to in turn, each switch set on that host. The same switch as this
- *  computer's, so a "Not now" given in an agent's chat on that host can be undone here. */
+ *  the servers it is paired to in turn, each switch toggling always-allow on that host. */
 export function PairedHostServerAccessSwitches({
   hostId
 }: {
@@ -48,7 +48,7 @@ export function PairedHostServerAccessSwitches({
     void writeHostSwitch(hostId, server.environmentId, allowed, {
       write: () => setPairedServerAgentAccess(server.environmentId, allowed, hostId),
       saved: (access) => showPairedServerAccess(hostId, server.environmentId, access),
-      failed: (error) => toast.error(error instanceof Error ? error.message : String(error)),
+      failed: (error) => toast.error(errorMessage(error)),
       settled: () => requestPairedServerHost(hostId, true)
     })
   }

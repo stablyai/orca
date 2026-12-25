@@ -19,7 +19,7 @@ import {
   kimiPrimaryAgentWirePath,
   kimiSessionIdFromStatePath,
   kimiSessionIndexPathFromStatePath,
-  readKimiWorkDirBySessionId
+  readKimiSessionIndex
 } from './session-scanner-kimi-paths'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
@@ -64,11 +64,11 @@ export async function parseKimiSessionFile(
   const accumulator = createAccumulator({ agent: 'kimi', file, sessionId, messages })
 
   // Kimi resume requires the indexed work directory; session IDs alone are not sufficient.
-  const workDirBySessionId = await readKimiWorkDirBySessionId(
+  const sessionIndex = await readKimiSessionIndex(
     kimiSessionIndexPathFromStatePath(file.path),
     signal
   )
-  accumulator.cwd = workDirBySessionId.get(sessionId) ?? null
+  accumulator.cwd = sessionIndex.get(sessionId)?.workDir ?? null
 
   accumulator.title = normalizeTitleText(extractString(stateRecord.title) ?? '')
   accumulator.fallbackTitle = normalizeTitleText(extractString(stateRecord.lastPrompt) ?? '')

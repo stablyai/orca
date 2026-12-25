@@ -27,9 +27,10 @@ import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal
 import { clearTerminalLiveInputFocusTimer } from '../../live-input/terminal-live-input'
 import { stripTerminalSelectionGutter } from '../../../../../src/shared/terminal/output/terminal-selection-gutter'
 import { useTerminalCopyTrimsGutter } from '../../preferences/terminal-copy-gutter-preference'
-import type { MobileSessionTerminalInputModel } from '../input-controls/use-mobile-session-terminal-input'
+import type { MobileSessionFileActionsModel } from '../../../files/session-documents/use-mobile-session-file-actions'
+import type { MobileSessionAccessorySelectionScope } from './mobile-session-accessory-selection-scope'
 
-export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalInputModel) {
+export function useMobileSessionAccessorySelection(scope: MobileSessionAccessorySelectionScope) {
   const {
     worktreeId,
     isFloatingWorkspaceRoute,
@@ -259,7 +260,10 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
       return null
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const repoResponse = await newTabRepoListRead.request(client)
+    const repoResponse = await newTabRepoListRead.request(client, undefined, {
+      timeoutMs: 20_000,
+      budgetSpansConnect: true
+    })
     const repos: MobileRuntimeRepoSummary[] = newTabRepoListRead.interpret(repoResponse)
     return repos.find((repo) => repo.id === repoId)?.connectionId?.trim() || null
   }, [client, isFloatingWorkspaceRoute, worktreeId])
@@ -286,5 +290,5 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
   }
 }
 
-export type MobileSessionAccessorySelectionModel = MobileSessionTerminalInputModel &
+export type MobileSessionAccessorySelectionModel = MobileSessionFileActionsModel &
   ReturnType<typeof useMobileSessionAccessorySelection>

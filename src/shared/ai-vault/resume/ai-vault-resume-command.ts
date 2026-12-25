@@ -17,6 +17,7 @@ import {
   type AgentStartupShell,
   withoutEnvCommand
 } from '../../agent-launch/startup/tui-agent-startup-shell'
+import { withPowerShellCallOperator } from '../../agent-launch/startup/powershell-call-operator'
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 
 export function buildAiVaultResumeCommand(args: {
@@ -32,7 +33,10 @@ export function buildAiVaultResumeCommand(args: {
 }): string {
   const { agent, sessionId, cwd, platform, commandOverride, codexHome, resumeFilePath, shell } =
     args
-  const baseCommand = commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent)
+  const baseCommand = withPowerShellCallOperator(
+    commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent),
+    shell
+  )
   // OMP/Prime --resume accepts absolute transcript paths across custom roots/WSL; default-store ID lookup would miss them. Fall back to ID without a path.
   const resumeTarget =
     (agent === 'omp' || agent === 'prime-agent') && resumeFilePath?.trim()

@@ -10,8 +10,7 @@ import {
 } from '../../editor/save/flush/editor-pending-flush'
 import { closeTerminalTab } from './terminal-tab-actions'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
-import { closeBrowserWorkspaceTabOnHosts } from '@/runtime/browser/closing/browser-workspace-tab-close'
-import { destroyWorkspaceWebviews } from '../../../store/slices/browser/cleanup/browser-webview-cleanup'
+import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
 import type { TerminalCloseController } from './use-terminal-close-actions'
 import { useBulkTabCloseConfirmation } from './use-bulk-tab-close-confirmation'
@@ -19,10 +18,10 @@ import { useBulkTabCloseConfirmation } from './use-bulk-tab-close-confirmation'
 export function useTerminalBulkCloseActions(
   controller: Pick<
     TerminalCloseController,
-    'activeWorktreeId' | 'closeBrowserTab' | 'closeFile' | 'closeTab' | 'queueEditorCloseRequests'
+    'activeWorktreeId' | 'closeFile' | 'closeTab' | 'queueEditorCloseRequests'
   >
 ) {
-  const { activeWorktreeId, closeBrowserTab, closeTab, queueEditorCloseRequests } = controller
+  const { activeWorktreeId, closeTab, queueEditorCloseRequests } = controller
   const confirmBulkClose = useBulkTabCloseConfirmation()
   const closeTabBarTabsNow = useCallback(
     (tabIds: string[]) => {
@@ -58,24 +57,9 @@ export function useTerminalBulkCloseActions(
         if (unifiedTab && isEditorTabContentType(unifiedTab.contentType)) {
           continue
         }
-        let browserCloseOptions: { reason: 'cleanup' } | undefined
         if (unifiedTab?.contentType === 'browser') {
-          const plan = closeBrowserWorkspaceTabOnHosts({
-            state,
-            worktreeId: activeWorktreeId,
-            workspaceId: unifiedTab.entityId,
-            visibleTabId: unifiedTab.id,
-            focusedEnvironmentId: getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
-          })
-          if (!plan.closesLocally) {
-            if (plan.removesVisibleTab) {
-              state.closeUnifiedTab(unifiedTab.id)
-            }
-            continue
-          }
-          browserCloseOptions = plan.localCloseReason
-            ? { reason: plan.localCloseReason }
-            : undefined
+          closeWorkspaceBrowserTab(activeWorktreeId, unifiedTab.entityId, unifiedTab.id)
+          continue
         }
         if (
           unifiedTab?.contentType === 'terminal' &&
@@ -85,7 +69,7 @@ export function useTerminalBulkCloseActions(
           continue
         }
         if (unifiedTab?.contentType === 'agent-session') {
-          state.closeUnifiedTab(unifiedTab.id)
+          state.closeUnifiedTab(unifiedTab.id, { recordClose: 'user' })
           continue
         }
         if ((state.tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)) {
@@ -93,9 +77,8 @@ export function useTerminalBulkCloseActions(
         } else if (
           (state.browserTabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)
         ) {
-          closeBrowserTab(id, browserCloseOptions)
-          // closeBrowserTab announces the MRU target before guest teardown can trigger bridge fallback.
-          destroyWorkspaceWebviews(state.browserPagesByWorkspace, id)
+          closeWorkspaceBrowserTab(activeWorktreeId, id)
+          continue
         } else if (unifiedTab?.contentType === 'simulator') {
           state.closeUnifiedTab(unifiedTab.id)
         }
@@ -105,7 +88,7 @@ export function useTerminalBulkCloseActions(
         afterPendingTabs(closingEditorIds, () => queueEditorCloseRequests([...promptIds]))
       }
     },
-    [activeWorktreeId, closeBrowserTab, closeTab, queueEditorCloseRequests]
+    [activeWorktreeId, closeTab, queueEditorCloseRequests]
   )
   const closeTabBarTabs = useCallback(
     (tabIds: string[]) => {

@@ -174,7 +174,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     const scope = await resolveWorkerListRunScope(flags, cwd, client)
     const requiresCurrentListSemantics =
-      flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
+      live || flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
     const result = await client.call<WorkerListResult>('orchestration.workerList', {
       paginate: true,
       run: scope.run,

@@ -10,6 +10,7 @@ import {
 } from './remote-file-browser-entry-actions'
 import type { FetchListing } from './use-remote-file-browser-listing'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type PreviewState = {
   resolvedPath: string
@@ -48,7 +49,7 @@ export async function resolvePathInput({
 
   if (parsed.invalid) {
     setPreview({
-      resolvedPath: resolvedPath,
+      resolvedPath,
       entries: [],
       filter: '',
       error: parsed.invalid,
@@ -66,7 +67,7 @@ export async function resolvePathInput({
   } else if (parsed.base === 'home') {
     if (!homePathRef.current) {
       setPreview({
-        resolvedPath: resolvedPath,
+        resolvedPath,
         entries: [],
         filter: '',
         error: null,
@@ -86,7 +87,7 @@ export async function resolvePathInput({
           resolvedPath,
           entries: [],
           filter: '',
-          error: err instanceof Error ? err.message : String(err),
+          error: readIpcErrorDetail(err) ?? String(err),
           loading: false
         })
         return
@@ -152,7 +153,7 @@ export async function resolvePathInput({
       resolvedPath: currentPath,
       entries: [],
       filter: '',
-      error: err instanceof Error ? err.message : String(err),
+      error: readIpcErrorDetail(err) ?? String(err),
       loading: false
     })
   }
