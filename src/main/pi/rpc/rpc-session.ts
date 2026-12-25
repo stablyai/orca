@@ -10,6 +10,7 @@ import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { ReaderPauseHolds } from '../../jsonl-rpc/reader-pause-holds'
 import { JsonlRpcAgentConnection } from '../../jsonl-rpc/agent-connection'
 import { PiRpcTurns } from './rpc-turns'
+import { deliverPiExit, waitForPiExit } from './rpc-windows-exit'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
@@ -61,7 +62,7 @@ export class PiRpcSession {
   failure?: Error
   historyCatchUp?: AbortController
   private readonly startupFailure = Promise.withResolvers<never>()
-  private exitDelivery: Promise<void> = Promise.resolve()
+  private exitDelivery?: ReturnType<typeof deliverPiExit>
   private releaseAfterExit?: () => void
   private readonly reading = new ReaderPauseHolds<'lane' | 'journal'>(() => this.connection)
   private unbindReadingControl?: () => void
@@ -161,16 +162,11 @@ export class PiRpcSession {
       onClose: (error) => this.fail(error),
       onDiagnostic: (message) =>
         deps.logger.warn(message, { scope: 'pi-rpc', sessionId: input.identity.sessionId }),
-      onExit: (error) => {
-        this.exitDelivery = this.exit(error)
-          .catch((cause: unknown) =>
-            deps.logger.error('Pi exit publication failed', {
-              scope: 'pi-exit',
-              sessionId: input.identity.sessionId,
-              error: cause
-            })
-          )
-          .finally(() => this.releaseAfterExit?.())
+      onExit: (error, context) => {
+        this.exitDelivery = deliverPiExit(this, deps, error, context, (at, requested) =>
+          this.exit(error, at, requested)
+        )
+        void this.exitDelivery.delivery.then(() => this.releaseAfterExit?.())
       }
     })
     if (relayed?.reattached && this.connection.requestIdPrefix) {
@@ -232,6 +228,7 @@ export class PiRpcSession {
 
   async close(requested = true): ReturnType<PiRpcConnection['close']> {
     this.historyCatchUp?.abort()
+    this.exitDelivery?.release?.()
     this.requestedClose ||= requested
     const bgDrain = this.backgroundCompaction.closeAndDrain()
     if (!piSessionKeptForQuit(this)) {
@@ -254,13 +251,15 @@ export class PiRpcSession {
       sessionId: this.input.identity.sessionId,
       error
     })
-    if (this.openedLink) {
+    if (this.openedLink && !this.exitDelivery) {
       closeFailedPiSession(this, this.deps.logger)
     }
   }
 
   drainObservedExit(): Promise<void> {
-    return this.exitDelivery
+    // Teardown drains before it closes sessions, within the update quit deadline.
+    this.exitDelivery?.release?.()
+    return waitForPiExit(this.exitDelivery)
   }
 
   retire(): Promise<void> {
@@ -272,19 +271,22 @@ export class PiRpcSession {
           resolve()
         })
       }
-      if (this.publishedExit) {
-        void this.exitDelivery.then(() => this.releaseAfterExit?.())
+      if (this.exitDelivery || this.publishedExit) {
+        void waitForPiExit(this.exitDelivery).then(() => this.releaseAfterExit?.())
       }
     })
   }
 
-  private async exit(error: Error): Promise<void> {
+  private async exit(
+    error: Error,
+    observedAt = Date.now(),
+    requestedClose?: boolean
+  ): Promise<void> {
     if (this.publishedExit) {
       return
     }
     this.historyCatchUp?.abort(error)
     this.publishedExit = true
-    const observedAt = Date.now()
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     const cause = (this.failure ??= error)
     this.dialogs.close()
@@ -302,7 +304,7 @@ export class PiRpcSession {
       logger: this.deps.logger,
       sessionId: this.input.identity.sessionId
     })
-    this.deps.onLifecycle(piSessionEndedEvent(this, error, cause, observedAt))
+    this.deps.onLifecycle(piSessionEndedEvent(this, error, cause, observedAt, requestedClose))
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {

@@ -71,6 +71,7 @@ export type PiRpcConnection = Pick<
 > &
   Partial<Pick<JsonlRpcAgentConnection, 'spawned' | 'outcomeLost' | 'requestIdPrefix'>>
 export type PiRpcSessionDeps = PiHistoryCaptureDeps & {
+  platform?: NodeJS.Platform
   openConnection?: (
     launch: ProviderProcessLaunch,
     handlers: JsonlRpcAgentConnectionOptions

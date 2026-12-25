@@ -62,7 +62,8 @@ export function piSessionEndedEvent(
   >,
   error: Error,
   cause: Error,
-  observedAt: number
+  observedAt: number,
+  requestedClose = session.requestedClose
 ): Extract<StructuredAgentSessionLifecycleEvent, { type: 'ended' }> {
   return {
     type: 'ended',
@@ -76,7 +77,7 @@ export function piSessionEndedEvent(
     fence: session.input.fence,
     acquisitionGeneration: session.generation,
     observedAt,
-    cause: session.requestedClose ? 'requested-close' : 'unexpected-exit',
+    cause: requestedClose ? 'requested-close' : 'unexpected-exit',
     reason: cause.message,
     failure: piExitFailure(error, cause)
   }
