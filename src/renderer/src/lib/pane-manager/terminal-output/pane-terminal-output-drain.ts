@@ -12,6 +12,7 @@ import {
   HIGH_PRIORITY_MAX_WRITES_PER_DRAIN,
   LARGE_BACKLOG_CHARS,
   MAX_WRITES_PER_DRAIN,
+  clearOutputHeldDuringWrite,
   isMessageChannelDrainEnabled,
   markTerminalOutputDrainStarted,
   queuedByTerminal,
@@ -85,6 +86,7 @@ export function drainQueuedOutputImpl(): void {
     }
 
     const writeKind = writeQueuedChunk(entry)
+    clearOutputHeldDuringWrite(entry.terminal)
     if (writeKind) {
       writes++
       if (terminalOutputSchedulerDebugEnabled) {

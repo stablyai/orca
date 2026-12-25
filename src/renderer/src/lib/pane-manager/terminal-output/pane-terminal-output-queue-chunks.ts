@@ -1,7 +1,7 @@
 import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
 import { resolveSynchronizedOutputSafeSplit } from '../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import {
-  charsLeftAfterTake,
+  noteCharsLeftAfterTake,
   type QueueEntry,
   type QueuedWrite,
   type TerminalOutputBeforeWrite,
@@ -120,7 +120,7 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
   if (entry.queuedChars < 0) {
     entry.queuedChars = 0
   }
-  charsLeftAfterTake.set(entry.terminal, entry.queuedChars)
+  noteCharsLeftAfterTake(entry.terminal, entry.queuedChars)
   recordTerminalOutputQueueDebugPressure()
   const assembledData = dataParts ? dataParts.join('') : data
   return assembledData

@@ -21,6 +21,8 @@ import {
 import { discardDetachedQueueEntry, hasQueuedChunks } from './pane-terminal-output-queue-backlog'
 import { clearForegroundRelease, isEntryDrainable } from './pane-terminal-foreground-queue-state'
 import {
+  clearOutputHeldDuringWrite,
+  noteWriteFollowsFlush,
   BACKGROUND_CHUNK_CHARS,
   discardTerminalOutput,
   fireQueuedAckCredits,
@@ -31,6 +33,20 @@ import {
 import type { ForegroundTerminalOutputTarget } from './pane-terminal-foreground-render-settle'
 
 export function flushTerminalOutputImpl(
+  terminal: ForegroundTerminalOutputTarget,
+  options?: { maxChars?: number; writeFollows?: boolean }
+): void {
+  if (options?.writeFollows && queuedByTerminal.has(terminal)) {
+    noteWriteFollowsFlush(terminal)
+  }
+  try {
+    flushQueuedEntry(terminal, options)
+  } finally {
+    clearOutputHeldDuringWrite(terminal)
+  }
+}
+
+function flushQueuedEntry(
   terminal: ForegroundTerminalOutputTarget,
   options?: { maxChars?: number }
 ): void {

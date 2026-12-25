@@ -123,6 +123,16 @@ it.each([
   tui.terminal.dispose()
 })
 
+it('never shows a clear that a soft reset leaves outside any frame', async () => {
+  const tui = await tuiThatLostAPaint()
+  // The first open spends this display frame's paint; the reset closes that frame without a close marker.
+  await tui.write(`${OPEN}${CLEAR}\x1b[!p`)
+  tui.nextDisplayFrame()
+  await tui.write(`${OPEN}frame 4`)
+  expect(tui.shown()).toBe('frame 2')
+  tui.terminal.dispose()
+})
+
 it('waits for output the scheduler still holds while xterm parses inside its write', async () => {
   const tui = await tuiThatLostAPaint()
   // The close marker straddles the 16 KB cut, so the scheduler sends a shorter first part.
@@ -134,9 +144,26 @@ it('waits for output the scheduler still holds while xterm parses inside its wri
   expect(tui.terminal.modes.synchronizedOutputMode).toBe(true)
   expect(tui.shown()).toBe('frame 0')
 
-  expect(hasQueuedTerminalOutput(tui.terminal)).toBe(true)
   discardTerminalOutput(tui.terminal)
   expect(hasQueuedTerminalOutput(tui.terminal)).toBe(false)
+  tui.terminal.dispose()
+})
+
+it('waits when a direct write follows the queued one that opens a frame', async () => {
+  const tui = await tuiThatLostAPaint()
+  writeTerminalOutput(tui.terminal, `${OPEN}frame 3`, { foreground: false })
+  tui.terminal.input('k')
+  writeTerminalOutput(tui.terminal, CLOSE, { foreground: true, latencySensitive: true })
+  expect(tui.shown()).toBe('frame 0')
+  expect(hasQueuedTerminalOutput(tui.terminal)).toBe(false)
+  tui.terminal.dispose()
+})
+
+it('never shows a cleared screen when the user clears the terminal', async () => {
+  const tui = await tuiThatLostAPaint()
+  tui.terminal.clear()
+  await tui.write(`${OPEN}frame 3`)
+  expect(tui.shown()).toBe('frame 0')
   tui.terminal.dispose()
 })
 

@@ -50,13 +50,13 @@ export function installCompletedFramePresent(
   const wheelIsActive = (now: number): boolean => now - lastWheelAt <= WHEEL_ACTIVE_MS
 
   // Opening at the very start of the next write means the screen is exactly the finished frame.
-  const nextFrameHasOnlyBegun = (): boolean => {
+  const nextFrameHasOnlyBegun = (previousWrite: string | null): boolean => {
     const write = readWriteBeingParsed(terminal)
     return (
-      closingWrite !== null &&
+      previousWrite !== null &&
       write !== null &&
       write.isLast &&
-      write.data !== closingWrite &&
+      write.data !== previousWrite &&
       write.data.startsWith(FRAME_OPEN) &&
       write.data.lastIndexOf(FRAME_MARKER) === 0 &&
       !hasQueuedTerminalOutput(terminal)
@@ -69,17 +69,22 @@ export function installCompletedFramePresent(
       closingWrite = null
     }
   })
-  const painted = terminal.onRender(() => {
+  const forgetFrame = (): void => {
     closingWrite = null
-  })
+  }
+  const painted = terminal.onRender(forgetFrame)
+  // terminal.clear() reaches the screen without the parser.
+  const scrolled = terminal.onScroll(forgetFrame)
   const opened = terminal.parser.registerCsiHandler(
     { prefix: '?', final: 'h' },
     guardParserHandler('completed-frame-open', (params: (number | number[])[]) => {
-      if (
-        !params.includes(SYNCHRONIZED_OUTPUT_MODE) ||
-        terminal.modes.synchronizedOutputMode ||
-        terminal.buffer.active.type !== 'alternate'
-      ) {
+      if (!params.includes(SYNCHRONIZED_OUTPUT_MODE)) {
+        return false
+      }
+      // Only the first frame to open can follow the finished one, even if it is not painted now.
+      const previousWrite = closingWrite
+      closingWrite = null
+      if (terminal.modes.synchronizedOutputMode || terminal.buffer.active.type !== 'alternate') {
         return false
       }
       displayFrameAtOpen = null
@@ -101,7 +106,7 @@ export function installCompletedFramePresent(
         now < armedUntil &&
         now >= restUntil &&
         presentedDisplayFrame !== current &&
-        nextFrameHasOnlyBegun() &&
+        nextFrameHasOnlyBegun(previousWrite) &&
         paintReplacementCanvasNow(terminal)
       ) {
         presentedDisplayFrame = current
@@ -136,6 +141,7 @@ export function installCompletedFramePresent(
       closed.dispose()
       changed?.dispose()
       painted.dispose()
+      scrolled.dispose()
     }
   }
 }
