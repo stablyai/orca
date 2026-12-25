@@ -86,7 +86,7 @@ function isTag(
   const afterWord = /[\w<]/.test(html[offset - 1] ?? '')
   if (HTML_TAG.test(tag)) {
     // `Map<string>` is one; `n<max then stop\n>` only reads like one.
-    return !afterWord || /=/.test(tag) || !/\s/.test(tag)
+    return !afterWord || /=|\/>$/.test(tag) || !/\s/.test(tag)
   }
   if (afterWord || (tag.includes('\n') && /[`$]|\]\(/.test(tag))) {
     return false
@@ -94,7 +94,8 @@ function isTag(
   if (!/[`$]/.test(tag)) {
     return true
   }
-  return !isInMark(offset) && isPaired(tag, '`') && isPaired(tag, '$')
+  // The `$` of a template's `${` is no math.
+  return !isInMark(offset) && isPaired(tag, '`') && isPaired(tag.replaceAll('${', ''), '$')
 }
 
 /** The text with its tokens as the tags they stand for. */
