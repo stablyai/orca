@@ -26,7 +26,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   }) => { kind: 'unchanged' } | { kind: 'wait' } | { kind: 'move'; target: TargetAccount }
   host: Pick<
     HostDeps,
-    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession'
+    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession' | 'isBotHome'
   > & {
     store: Pick<
       AgentSessionRecordStore,
