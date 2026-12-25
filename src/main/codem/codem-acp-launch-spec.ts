@@ -53,6 +53,8 @@ export const CODEM_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false
   },
   instructions: deliverCodemInstructions,
+  // `session/new` refuses a stdio server whose command is not an absolute path (-32602, 0.1.295).
+  absoluteMcpCommands: true,
   transcriptImport: null,
   sessionHistory: CODEM_SESSION_HISTORY,
   // No session/delete: a naming task's session would land in the user's CodeM history.
