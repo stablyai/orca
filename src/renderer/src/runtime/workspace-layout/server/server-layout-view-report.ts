@@ -130,13 +130,15 @@ export function createServerViewReport(
     }
     everReported = true
     const currentLiveViewIds = refresh && viewId && liveViewIds ? liveViewIds() : undefined
-    for (const params of splitLayoutReport(
+    for (const params of splitLayoutReport({
       activeGroupByWorkspace,
-      viewByWorkspace,
-      refresh,
-      viewId,
-      currentLiveViewIds
-    )) {
+      ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
+      ...(refresh ? { refresh: true } : {}),
+      ...(viewId ? { viewId } : {}),
+      ...(currentLiveViewIds && currentLiveViewIds.length > 0
+        ? { liveViewIds: currentLiveViewIds }
+        : {})
+    })) {
       callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', params).catch(
         (error: unknown) => {
           if (unsupported) {

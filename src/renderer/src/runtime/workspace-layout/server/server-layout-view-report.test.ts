@@ -1,153 +1,87 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
+import { LayoutReportViewParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
+import type { SelectionState } from '../../sync-runtime-graph/window-workspace-views'
 import { createServerViewReport } from './server-layout-view-report'
 
-const calls = vi.hoisted((): { method: string; params: unknown }[] => [])
+const calls = vi.hoisted((): unknown[] => [])
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
-    calls.push({ method, params })
+  callRuntimeRpc: async (_target: unknown, _method: string, params: unknown) => {
+    calls.push(params)
     return { ok: true }
   }
 }))
 
-describe('paired desktop view report', () => {
-  it('splits a report that exceeds the paired params budget and keeps refresh identity on every batch', () => {
-    calls.length = 0
-    const report = createServerViewReport('env-1', {
-      serverTabId: () => null,
-      viewId: 'main',
-      liveViewIds: () => ['main']
-    })
-    const pad = 'w'.repeat(2_000)
-    const keys = Array.from({ length: 500 }, (_, index) => `ws-${index}`)
-    const state = {
-      activeGroupIdByWorktree: Object.fromEntries(keys.map((key) => [key, 'group-1'])),
-      groupsByWorktree: Object.fromEntries(
-        keys.map((key) => [key, [{ id: 'group-1', activeTabId: `${pad}-${key}` }]])
-      ),
-      tabsByWorktree: Object.fromEntries(keys.map((key) => [key, [{ id: `${pad}-${key}` }]])),
-      terminalLayoutsByTabId: {}
-    }
-    report.update(state, new Set(keys))
-    const viewCalls = calls.filter((call) => call.method === 'layout.reportView')
-    expect(viewCalls.length).toBeGreaterThan(1)
-    const reported = new Set<string>()
-    for (const call of viewCalls) {
-      expect(new TextEncoder().encode(JSON.stringify(call.params)).byteLength).toBeLessThanOrEqual(
-        PAIRED_REQUEST_PARAMS_MAX_BYTES
-      )
-      expect(call.params).toMatchObject({
-        refresh: true,
-        viewId: 'main',
-        liveViewIds: ['main']
-      })
-      if (
-        typeof call.params !== 'object' ||
-        call.params === null ||
-        !('activeGroupByWorkspace' in call.params) ||
-        typeof call.params.activeGroupByWorkspace !== 'object' ||
-        call.params.activeGroupByWorkspace === null
-      ) {
-        throw new Error('layout.reportView params missing activeGroupByWorkspace')
-      }
-      for (const key of Object.keys(call.params.activeGroupByWorkspace)) {
-        reported.add(key)
-      }
-    }
-    expect(reported).toEqual(new Set(keys))
-  })
-
-  it('still sends refresh identity when a single workspace view exceeds the paired params budget', () => {
-    calls.length = 0
-    const pad = 'w'.repeat(2_000)
-    const groups = Array.from({ length: 600 }, (_, index) => ({
-      id: `group-${index}`,
-      activeTabId: `${pad}-${index}`,
-      recentTabIds: [`${pad}-${index}`]
-    }))
-    const report = createServerViewReport('env-1', {
-      serverTabId: (_key, desktopTabId) => desktopTabId,
-      viewId: 'main',
-      liveViewIds: () => ['main']
-    })
-    report.update(
-      {
-        activeGroupIdByWorktree: { 'ws-0': 'group-0' },
-        groupsByWorktree: { 'ws-0': groups },
-        tabsByWorktree: { 'ws-0': groups.map((group) => ({ id: group.activeTabId })) },
-        terminalLayoutsByTabId: {}
-      },
-      new Set(['ws-0']),
-      true
+/** One group per listed tab id, so a workspace's view is as large as its tab ids. */
+function reportedBatches(tabIdsByWorkspace: Record<string, string[]>) {
+  const keys = Object.keys(tabIdsByWorkspace)
+  const state: SelectionState = {
+    activeGroupIdByWorktree: Object.fromEntries(keys.map((key) => [key, 'group-0'])),
+    groupsByWorktree: Object.fromEntries(
+      Object.entries(tabIdsByWorkspace).map(([key, tabIds]) => [
+        key,
+        tabIds.map((tabId, index) => ({ id: `group-${index}`, activeTabId: tabId }))
+      ])
+    ),
+    tabsByWorktree: {},
+    terminalLayoutsByTabId: {}
+  }
+  createServerViewReport('env-1', {
+    serverTabId: (_key, desktopTabId) => desktopTabId,
+    viewId: 'main',
+    liveViewIds: () => ['main', 'second']
+  }).update(state, new Set(keys))
+  return calls.map((params) => {
+    expect(Buffer.byteLength(JSON.stringify(params))).toBeLessThanOrEqual(
+      PAIRED_REQUEST_PARAMS_MAX_BYTES
     )
-    const viewCalls = calls.filter((call) => call.method === 'layout.reportView')
-    expect(viewCalls).toHaveLength(1)
-    expect(viewCalls[0]?.params).toEqual({
-      activeGroupByWorkspace: {},
+    const batch = LayoutReportViewParams.parse(params)
+    expect(batch).toMatchObject({
       refresh: true,
       viewId: 'main',
-      liveViewIds: ['main']
+      liveViewIds: ['main', 'second']
     })
-    expect(
-      new TextEncoder().encode(JSON.stringify(viewCalls[0]?.params)).byteLength
-    ).toBeLessThanOrEqual(PAIRED_REQUEST_PARAMS_MAX_BYTES)
+    return batch
+  })
+}
+
+const OVERSIZED_VIEW = Array.from({ length: 600 }, (_, index) => `${'w'.repeat(2_000)}-${index}`)
+
+describe('paired desktop view report', () => {
+  beforeEach(() => {
+    calls.length = 0
   })
 
-  it('keeps an in-budget workspace when another workspace in the same refresh exceeds the cap', () => {
-    calls.length = 0
-    const pad = 'w'.repeat(2_000)
-    const groups = Array.from({ length: 600 }, (_, index) => ({
-      id: `group-${index}`,
-      activeTabId: `${pad}-${index}`,
-      recentTabIds: [`${pad}-${index}`]
-    }))
-    const report = createServerViewReport('env-1', {
-      serverTabId: (_key, desktopTabId) => desktopTabId,
-      viewId: 'main',
-      liveViewIds: () => ['main']
-    })
-    report.update(
-      {
-        activeGroupIdByWorktree: { 'ws-over': 'group-0', 'ws-ok': 'group-ok' },
-        groupsByWorktree: {
-          'ws-over': groups,
-          'ws-ok': [{ id: 'group-ok', activeTabId: 'tab-ok' }]
-        },
-        tabsByWorktree: {
-          'ws-over': groups.map((group) => ({ id: group.activeTabId })),
-          'ws-ok': [{ id: 'tab-ok' }]
-        },
-        terminalLayoutsByTabId: {}
-      },
-      new Set(['ws-over', 'ws-ok']),
-      true
+  it('names every workspace once across batches the host accepts', () => {
+    const keys = Array.from({ length: 1_330 }, (_, index) => `ws-é-${index}`)
+    const batches = reportedBatches(
+      Object.fromEntries(keys.map((key) => [key, [`${'é'.repeat(400)}-${key}`]]))
     )
-    const viewCalls = calls.filter((call) => call.method === 'layout.reportView')
-    const reported = new Set<string>()
-    for (const call of viewCalls) {
-      expect(new TextEncoder().encode(JSON.stringify(call.params)).byteLength).toBeLessThanOrEqual(
-        PAIRED_REQUEST_PARAMS_MAX_BYTES
+    expect(batches).toHaveLength(2)
+    expect(batches.flatMap((batch) => Object.keys(batch.activeGroupByWorkspace))).toEqual(keys)
+    expect(
+      batches.flatMap((batch) =>
+        Object.entries(batch.viewByWorkspace ?? {}).map(
+          ([key, view]) => `${key} ${view.activeTabByGroup?.['group-0']}`
+        )
       )
-      expect(call.params).toMatchObject({
+    ).toEqual(keys.map((key) => `${key} ${'é'.repeat(400)}-${key}`))
+  })
+
+  it('leaves out only a workspace whose own view the host would refuse', () => {
+    const batches = reportedBatches({ over: OVERSIZED_VIEW, ok: ['tab-ok'] })
+    expect(batches.map((batch) => Object.keys(batch.viewByWorkspace ?? {}))).toEqual([['ok']])
+  })
+
+  it('still names the live windows when no workspace fits', () => {
+    expect(reportedBatches({ over: OVERSIZED_VIEW })).toEqual([
+      {
+        activeGroupByWorkspace: {},
         refresh: true,
         viewId: 'main',
-        liveViewIds: ['main']
-      })
-      if (
-        typeof call.params !== 'object' ||
-        call.params === null ||
-        !('activeGroupByWorkspace' in call.params) ||
-        typeof call.params.activeGroupByWorkspace !== 'object' ||
-        call.params.activeGroupByWorkspace === null
-      ) {
-        throw new Error('layout.reportView params missing activeGroupByWorkspace')
+        liveViewIds: ['main', 'second']
       }
-      for (const key of Object.keys(call.params.activeGroupByWorkspace)) {
-        reported.add(key)
-      }
-    }
-    expect(reported.has('ws-ok')).toBe(true)
-    expect(reported.has('ws-over')).toBe(false)
+    ])
   })
 })
