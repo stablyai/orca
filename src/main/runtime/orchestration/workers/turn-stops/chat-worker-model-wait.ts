@@ -6,8 +6,8 @@ import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
   clearChatWorkerModelWaitStalls,
-  reportChatWorkerModelWait,
   reportChatWorkerModelWaitElapsed,
+  ChatWorkerRetryNote,
   type ChatWorkerModelWaitDeps,
   type ChatWorkerModelWaitReportState
 } from './chat-worker-model-wait-report'
@@ -26,7 +26,7 @@ type Watch = ChatWorkerModelWaitReportState & {
   attention: boolean
   seeding: boolean
   lastRetry?: string
-  retried: boolean
+  retry: ChatWorkerRetryNote
   earlyWaitingReported: boolean
   quietReported: boolean
   /** Silence, not the agent, ended the last turn: it may still be working. */
@@ -92,7 +92,7 @@ export class ChatWorkerModelWait {
       paused: new Set(),
       attention: false,
       seeding: false,
-      retried: false,
+      retry: new ChatWorkerRetryNote(),
       earlyWaitingReported: false,
       quietReported: false,
       stopSuppressed: false,
@@ -136,6 +136,7 @@ export class ChatWorkerModelWait {
     if (watch) {
       this.watches.delete(sessionId)
       clearChatWorkerModelWaitStalls(watch)
+      watch.retry.end()
       watch.cancelTimer?.()
       watch.unsubscribe()
     }
@@ -167,7 +168,7 @@ export class ChatWorkerModelWait {
       watch.tools.clear()
       watch.paused.clear()
       watch.pausedAt = undefined
-      watch.retried = false
+      watch.retry.end()
       watch.stopSuppressed = false
       this.recordActivity(watch)
     } else {
@@ -180,7 +181,7 @@ export class ChatWorkerModelWait {
           watch.turnItemId = item.itemId
           watch.turnKey = `${sessionId}:${item.itemId}`
           watch.tools.clear()
-          watch.retried = false
+          watch.retry.end()
           watch.stopSuppressed = false
           watch.endInferred = false
           this.recordActivity(watch)
@@ -250,11 +251,7 @@ export class ChatWorkerModelWait {
     }
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
-      watch.retried ||= reportChatWorkerModelWait(this.deps, sessionId, watch, {
-        kind: 'retrying',
-        stretchKey: watch.turnKey,
-        lastSeen: body.text
-      })
+      watch.retry.record(this.deps, sessionId, watch, watch.turnKey, body.text)
       return
     }
     if (body.kind === 'tool-call' && body.state === 'running') {
@@ -267,6 +264,7 @@ export class ChatWorkerModelWait {
         watch.tools.set(itemId, { name: body.name })
       }
     }
+    watch.retry.endIfAnswered(body)
     this.recordActivity(
       watch,
       (body.kind === 'message' && body.role === 'assistant') ||
