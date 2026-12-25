@@ -14,6 +14,7 @@ import {
   stageMobileHostedReviewPaths
 } from './mobile-hosted-review-git-preparation'
 import { applyMobileHostedReviewRemotePrerequisite } from './mobile-hosted-review-remote-prerequisite'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
 export type MobileHostedReviewCreateIntentProgress =
@@ -69,12 +70,14 @@ async function resolvePrefillFromStatus(
     branch: input.branch,
     title: input.title,
     ...(input.base ? { base: input.base } : {}),
-    ...getMobilePrEligibilityReadiness(status)
+    ...getMobilePrEligibilityReadiness(status),
+    // Submitting Create PR is a user act.
+    wakeWslDistro: true
   })
 }
 
 async function ensureLocalChangesCommitted(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: PrepareInput,
   currentStatus: MobileGitStatusResult | null
@@ -171,6 +174,10 @@ async function ensureLocalChangesCommitted(
 
   input.onProgress?.('committing')
   const committed = await commitMobileHostedReviewStagedChanges(client, worktreeId, message)
+  if (!committed.ok && committed.unconfirmed) {
+    // Neither committed nor refused, so it offers no Fix and leaves the stage alone.
+    return { ok: false, error: committed.error, status: currentStatus }
+  }
   if (!committed.ok) {
     // Hooks may rewrite files during a failed commit; restage them so a retry commits what they wrote.
     // Best effort: the commit failure, not this recovery, is what the caller reports.
@@ -211,7 +218,7 @@ async function ensureLocalChangesCommitted(
 }
 
 export async function prepareMobileHostedReviewCreateIntent(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: PrepareInput
 ): Promise<MobileHostedReviewCreateIntentOutcome> {

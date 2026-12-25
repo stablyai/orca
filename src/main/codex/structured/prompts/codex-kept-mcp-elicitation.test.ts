@@ -161,6 +161,7 @@ function createFakeCodexServer(options: {
               turn: { id: TURN, status: 'completed' }
             })
           })
+          return true
         },
         respondWithError: () => {},
         close: async () => {
@@ -383,6 +384,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
     const agents = new StructuredAgentRegistry([{ definition: CODEX_STRUCTURED_AGENT, adapter }])
     host = new StructuredAgentSessionHost({
       agents,
+      checkpointFolder: (_location, folder) => folder,
       logger,
       store,
       adapter,
@@ -745,7 +747,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       closed: false,
       request: async () => ({}),
       notify: () => {},
-      respond: () => {},
+      respond: () => true,
       respondWithError: () => {},
       close: async () => true,
       relay: codexConnectionRelay(

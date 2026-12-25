@@ -1,10 +1,11 @@
+import { CLAUDE_PROJECT_CWD_REVISION } from '../scanners/claude/claude-project-dir-encoding'
 import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import type {
   AiVaultAgent,
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ResumableSessionParseState } from '../session-scanner-types'
-import type { SessionSidecarObservation } from './session-sidecar-stat'
+import { sidecarUnchanged, type SessionSidecarObservation } from './session-sidecar-stat'
 import type { TranscriptMessageChannel } from '../transcripts/session-transcript-channel'
 import type { SkippedTranscriptRecord } from '../transcripts/session-transcript-record-budget'
 
@@ -47,6 +48,7 @@ export type SessionParseResumePoint = {
 }
 
 export type SessionParseCacheEntry = {
+  contentRevision?: number
   mtimeMs: number
   sizeBytes: number | null
   platform: NodeJS.Platform
@@ -106,8 +108,11 @@ export function setSessionParseCacheColdTier(next: SessionParseCacheColdTier | n
   readScopeCwds.clear()
 }
 
-export function clearSessionScopeCwdKnowledge(): void {
+export function clearSessionScopeCwdKnowledge(options?: { clearReadCache?: boolean }): void {
   scopeKnowledge.clear()
+  if (options?.clearReadCache && coldTier !== null) {
+    readScopeCwds.clear()
+  }
 }
 
 /**
@@ -156,9 +161,13 @@ export function sessionParseCacheTranscriptPath(key: string): string {
   return SHARED_TRANSCRIPT_AGENTS.has(agent) ? key.slice(0, -agent.length - 1) : key
 }
 
+/** Each sees a key just before invalidation removes it, while its last row is still readable. */
+export const sessionParseCacheInvalidationListeners = new Set<(key: string) => void>()
+
 // Invalidate both tiers so later lookups cannot resurrect deleted or forcibly reparsed rows.
 export function invalidateSessionParseCacheEntry(path: string): void {
   for (const key of [path, ...[...SHARED_TRANSCRIPT_AGENTS].map((agent) => `${path}#${agent}`)]) {
+    sessionParseCacheInvalidationListeners.forEach((listener) => listener(key))
     unlistedPaths.delete(key)
     resumePaths.delete(key)
     cache.delete(key)
@@ -269,6 +278,9 @@ export function scopeCwdStampOf(entry: PersistedSessionParseCacheEntry): Session
 
 export function storeSessionParseCacheEntry(path: string, entry: SessionParseCacheEntry): void {
   entry = { ...entry, skippedRecords: entry.resume?.skippedRecords ?? entry.skippedRecords ?? [] }
+  if (entry.session?.agent === 'claude' && /\.jsonl$/i.test(path)) {
+    entry.contentRevision = CLAUDE_PROJECT_CWD_REVISION
+  }
   if (scopeKnowledge.has(path)) {
     scopeKnowledge.set(path, 'changed')
   }
@@ -277,6 +289,7 @@ export function storeSessionParseCacheEntry(path: string, entry: SessionParseCac
     previous === undefined ||
     previous.mtimeMs !== entry.mtimeMs ||
     previous.sizeBytes !== entry.sizeBytes ||
+    previous.contentRevision !== entry.contentRevision ||
     previous.platform !== entry.platform ||
     previous.session !== entry.session ||
     previous.skippedRecords !== entry.skippedRecords ||
@@ -286,6 +299,7 @@ export function storeSessionParseCacheEntry(path: string, entry: SessionParseCac
     coldTier?.stored(path, {
       mtimeMs: entry.mtimeMs,
       sizeBytes: entry.sizeBytes,
+      contentRevision: entry.contentRevision,
       platform: entry.platform,
       session: entry.session,
       skippedRecords: entry.skippedRecords,
@@ -343,12 +357,5 @@ function sameSidecar(
   left: SessionSidecarObservation | undefined,
   right: SessionSidecarObservation | undefined
 ): boolean {
-  return (
-    left === right ||
-    (typeof left === 'object' &&
-      typeof right === 'object' &&
-      left.path === right.path &&
-      left.mtimeMs === right.mtimeMs &&
-      left.sizeBytes === right.sizeBytes)
-  )
+  return left === right || (typeof left === 'object' && sidecarUnchanged(left, right))
 }

@@ -16,7 +16,7 @@ import {
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
@@ -64,6 +64,23 @@ export type ManualScanBotHoldsSharedState = {
   automationIndex: BotAutomationIndex
   crossStoreLineage: Readonly<Record<string, CrossStoreWorkspaceLineage>>
   readOwnInstallationId: () => Promise<string | undefined>
+  readBotHomeKeys: () => ReadonlySet<string>
+  readExistingBotItemsStore: Parameters<typeof readBotItemsCleanupHolds>[0]['existingStore']
+}
+
+export function readManualScanBotHomeKeys(
+  store: RuntimeStore,
+  runtime: WorkspaceCleanupBotHoldsRuntime
+): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const bot of store.getBots?.() ?? []) {
+    keys.add(folderWorkspaceKey(bot.folderWorkspaceId))
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loadedBotGroupHomeFolderIds only performs a WeakMap lookup by runtime identity.
+  for (const id of loadedBotGroupHomeFolderIds(runtime as OrcaRuntimeService)) {
+    keys.add(folderWorkspaceKey(id))
+  }
+  return keys
 }
 
 function toSummaryStub(
@@ -71,12 +88,7 @@ function toSummaryStub(
   src: Pick<
     WorkspaceCleanupCandidate,
     'worktreeId' | 'path' | 'displayName' | 'branch' | 'lastActivityAt'
-  > & {
-    isMainWorktree: boolean
-    isPinned: boolean
-    isArchived: boolean
-    createdAt?: number
-  },
+  > & { isMainWorktree: boolean; isPinned: boolean; isArchived: boolean; createdAt?: number },
   crossStoreLineage: Readonly<Record<string, CrossStoreWorkspaceLineage>>
 ): RuntimeWorktreePsSummary {
   const isFolder = isFolderRepo(repo)
@@ -136,29 +148,25 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   }
   throwIfWorkspaceCleanupScanAborted(signal)
 
-  const readBots = () => [
-    ...(store.getBots?.() ?? []),
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loadedBotGroupHomeFolderIds only performs a WeakMap lookup by runtime identity.
-    ...loadedBotGroupHomeFolderIds(runtime as OrcaRuntimeService).map((folderWorkspaceId) => ({
-      folderWorkspaceId
-    }))
-  ]
+  let localBotHomeKeys: ReadonlySet<string> | undefined
+  const readBotHomeKeys =
+    shared?.readBotHomeKeys ??
+    (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store, runtime)))
   const orchestrationSnapshot = await readBotOrchestrationSnapshotOffThread({
     getOrchestrationDb:
       args.getOrchestrationDb ?? (() => runtime.getExistingOrchestrationDb?.() ?? null),
     worktreeIds: localEntries.map(({ worktree }) => worktree.id),
-    readBots,
+    readBots: readBotHomeKeys,
     signal
   })
   throwIfWorkspaceCleanupScanAborted(signal)
 
-  const botHomeKeys = new Set(readBots().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
+  const botHomeKeys = readBotHomeKeys()
   const automationIndex = shared?.automationIndex ?? buildBotAutomationIndex(store)
   const crossStoreLineage =
     shared?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage?.() ?? {}
-  const ownInstallationId = await (shared
-    ? shared.readOwnInstallationId()
-    : readManualScanOwnInstallationId(runtime))
+  const ownInstallationId = await (shared?.readOwnInstallationId() ??
+    readManualScanOwnInstallationId(runtime))
   throwIfWorkspaceCleanupScanAborted(signal)
 
   const summaries = localEntries.map(({ repo, worktree }) =>
@@ -176,7 +184,9 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     orchestrationSnapshot
   })
   const queriedPrsLower = new Set(initialQuery.prs.map((pr) => pr.toLowerCase()))
-  const existingStore = runtime.botItems ? () => runtime.botItems!.existingStore(false) : undefined
+  const existingStore = shared
+    ? shared.readExistingBotItemsStore
+    : runtime.botItems && (() => runtime.botItems!.existingStore(false))
   const botItemsHolds = await readBotItemsCleanupHolds({ ...initialQuery, existingStore })
   throwIfWorkspaceCleanupScanAborted(signal)
   const heldPrsLower = new Set(botItemsHolds.status === 'ok' ? botItemsHolds.prsLower : [])

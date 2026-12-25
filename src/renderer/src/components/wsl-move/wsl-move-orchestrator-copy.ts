@@ -1,4 +1,4 @@
-/** The words of a distro's move status line (D3a-2); null where the line shows nothing. */
+/** The words of a distro's move status line; null where the line shows nothing. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
@@ -11,7 +11,7 @@ export type WslMoveOrchestratorLine =
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
   | { kind: 'paused'; text: string }
-  /** R38: the distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
+  /** The distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
   | { kind: 'distro-gone'; text: string }
   | { kind: 'distro-replaced'; text: string }
 
@@ -28,7 +28,7 @@ export function wslMoveOrchestratorLine(
       kind: 'deferred',
       text: t(
         'wslMove.orchestrator.deferred',
-        'Finishing your move to the {{distro}} host: some terminals are still busy.',
+        'Finishing your move to the {{distro}} host: some terminals or chats are still busy.',
         { distro: record.distro }
       )
     }
@@ -124,6 +124,21 @@ export function wslMoveOrchestratorLine(
           { distro: record.distro, reason: pausedReason(state.reason, t) }
         )
       }
+    case 'path-conflict':
+      return {
+        kind: 'paused',
+        text: state.conflictPath
+          ? t(
+              'wslMove.orchestrator.pathConflict',
+              'Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.',
+              { distro: record.distro, path: shortPath(state.conflictPath) }
+            )
+          : t(
+              'wslMove.orchestrator.pathConflictUnnamed',
+              'Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.',
+              { distro: record.distro }
+            )
+      }
     case 'finish-pending':
       // Check again is the user's step, which finishes it now; on its own it waits for a restart.
       return {
@@ -139,6 +154,12 @@ export function wslMoveOrchestratorLine(
     case 'not-now':
       return null
   }
+}
+
+/** A long path keeps its end, which names the project. */
+function shortPath(path: string): string {
+  const chars = Array.from(path)
+  return chars.length > 120 ? `…${chars.slice(-119).join('')}` : path
 }
 
 /** Short and calm: these wait for the user, and nothing was lost. */

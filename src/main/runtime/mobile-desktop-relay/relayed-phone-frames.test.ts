@@ -14,7 +14,23 @@ import {
   encodeBrowserScreencastFrame
 } from '../../../shared/browser/screencast/browser-screencast-protocol'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
-import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
+  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_DROP_FILES_RUNTIME_CAPABILITY,
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_RUNTIME_CAPABILITY,
+  BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
+  BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
+  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
+} from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   declareRelayedPhoneCapabilities,
@@ -27,6 +43,20 @@ import {
 import { GitGenerateCommitMessage } from '../../../shared/rpc-contract/source-control/git-params'
 import { getDefaultSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 
+// Everything a call on a rendered page needs that names the page, so the machine serves it.
+const RENDERED_PAGE_CONTROLS = [
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
+  BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
+  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY
+]
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)
 
@@ -36,6 +66,7 @@ describe('rewriteRelayedPhoneRequest', () => {
       id: 'r1',
       deviceToken: DESKTOP_TOKEN,
       executionHost: 'runtime:env-1',
+      personAsked: true,
       method: 'terminal.unsubscribe',
       params: {
         subscriptionId: `terminal-1:${DESKTOP_TOKEN}`,
@@ -97,6 +128,26 @@ describe('relayed phone capabilities', () => {
       JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
     ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
   })
+
+  it('strips agent-cli-update.finish-event.v1 because runtime.clientEvents.subscribe is desktop-local', () => {
+    const phone = [
+      'agent-session.turn-item.v1',
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY,
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY
+    ]
+    const update = JSON.stringify({
+      id: 'r3',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).not.toContain(
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
+    )
+    expect(
+      JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
+    ).not.toContain(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY)
+  })
 })
 
 describe('RelayedPhoneReplies', () => {
@@ -145,6 +196,26 @@ describe('RelayedPhoneReplies', () => {
     expect(relay.binary(screencast)).toBe(screencast)
   })
 
+  // An orcad WSL host has no window or offscreen pages, so its status never offers page controls;
+  // the desktop that renders its pages serves them (mute, zoom, find, site display), so it says so.
+  it("offers the page controls this desktop serves on a WSL host's status, only while it renders its pages", () => {
+    const hostStatus = (id: string) =>
+      JSON.stringify({ id, ok: true, result: { capabilities: ['host.own'] }, _meta: {} })
+    const capabilitiesOf = (reply: { frame: string } | null): string[] => {
+      const capabilities: unknown = reply ? JSON.parse(reply.frame).result.capabilities : null
+      return Array.isArray(capabilities) ? capabilities.map(String).sort() : []
+    }
+    const relay = replies()
+    relay.noteForwarded('rendered', { method: 'status.get', browserScreencast: () => true })
+    relay.noteForwarded('elsewhere', { method: 'status.get', browserScreencast: () => false })
+    const rendered = capabilitiesOf(relay.text(hostStatus('rendered')))
+    expect(rendered).toEqual(['host.own', ...RENDERED_PAGE_CONTROLS].sort())
+    // A prompt answer names no page (so it reaches the host), and dropped files land as Linux paths.
+    expect(rendered).not.toContain(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
+    expect(rendered).not.toContain(BROWSER_DROP_FILES_RUNTIME_CAPABILITY)
+    expect(capabilitiesOf(relay.text(hostStatus('elsewhere')))).toEqual(['host.own'])
+  })
+
   it('passes non-stream replies through byte for byte and forgets a stream once it ends', () => {
     const relay = replies()
     relay.noteForwarded('s1', { method: 'terminal.subscribe' })
@@ -160,7 +231,7 @@ describe('RelayedPhoneReplies', () => {
     )
     expect(endReply?.method).toBeUndefined()
     expect(relay.binary(output(1))).toBeNull()
-    expect(relay.takeOpenRequestIds()).toEqual([])
+    expect(relay.takeOpenRequests()).toEqual([])
   })
 
   it('reports unfinished requests, and swallows replies to requests the relay sent itself', () => {
@@ -169,7 +240,7 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('mine', { swallowReplies: true })
     expect(relay.text('{"id":"mine","ok":true,"result":{},"_meta":{"runtimeId":"h"}}')).toBeNull()
     relay.noteForwarded('mine-2', { swallowReplies: true })
-    expect(relay.takeOpenRequestIds()).toEqual(['open'])
+    expect(relay.takeOpenRequests().map(([id]) => id)).toEqual(['open'])
   })
 
   it('bounds swallow tombstones with a FIFO cap when a host silently drops internal replies (STA-21589)', async () => {

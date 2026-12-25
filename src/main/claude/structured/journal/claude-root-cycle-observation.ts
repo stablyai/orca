@@ -2,6 +2,7 @@ import type { AgentJournalTurnScope } from '../../../../shared/agent-session/jou
 import type { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import { journalClaudeFullAccessRefusal } from '../permissions/claude-full-access-refusal-notice'
+import { journalClaudeAccountOverride } from '../startup/claude-account-override-notice'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
@@ -41,4 +42,5 @@ export function observeClaudeRootCycleFrame(
   }
   // Checked on every root frame: an approved plan settles the fallback without a new init.
   journalClaudeFullAccessRefusal(deps, turnScope)
+  journalClaudeAccountOverride(deps)
 }

@@ -1,6 +1,8 @@
+import { UNNAMED_LOGIN } from './agy-login-key'
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/process/agent-process-recognition'
 import type { AntigravityTerminalAccountNotice } from '../../shared/agent-session/lifecycle/agent-session-resume'
+import { errorMessage } from '../../shared/errors/error-message'
 import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
 import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
 import { AntigravityLaunchRestoreError } from './native-account-login-view'
@@ -54,7 +56,7 @@ function mergeLaunchEnv(
 }
 
 /** The selected account ('' when none) agy's login was found or put on; undefined when this launch
- *  doesn't select one, null when `quiet` left the login unread. */
+ *  doesn't select one, null when `quiet` left the login unread or skipped an external saved account. */
 export async function prepareAntigravityAccountForLaunch(args: {
   launchAgent?: string
   command?: string
@@ -116,9 +118,6 @@ export async function prepareAntigravityAccountForLaunch(args: {
   return prepared
 }
 
-/** A login no fresh evidence names. */
-const UNNAMED_LOGIN = '?'
-
 /** Where a launch left agy's login: on the selected account, else on `holder`, the account fresh
  *  evidence names (null: none), with why it isn't the selected one. */
 function agyPreparedLogin(
@@ -146,7 +145,7 @@ export function agyLoginAfterFailure(
   if (error instanceof AgyForeignCredentialAuthority) {
     return { foreign: true }
   }
-  const reason = error instanceof Error ? error.message : String(error)
+  const reason = errorMessage(error)
   return agyPreparedLogin(selected, agyLoginHolderAfter(error), reason)
 }
 
@@ -160,13 +159,24 @@ export async function restoreSelectedAntigravityAccount(
     source?: 'chat' | 'terminal'
     skipNotePane?: boolean
     authorityVerified?: boolean
+    command?: string
+    prefixArgs?: readonly string[]
+    explicitCommand?: boolean
   }
 ): Promise<AgyPreparedLogin | { foreign: true }> {
   if (!options?.authorityVerified) {
     const launchEnv = mergeLaunchEnv({ env, envIsComplete: options?.envIsComplete, envToDelete })
     // Decided first: whether saved accounts name this launch's login at all.
     // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
-    if (envSelectsAgyAdcAuth(launchEnv) || (await agyLaunchIsForeign(launchEnv, { envToDelete }))) {
+    if (
+      envSelectsAgyAdcAuth(launchEnv) ||
+      (await agyLaunchIsForeign(launchEnv, {
+        envToDelete,
+        command: options?.command,
+        prefixArgs: options?.prefixArgs,
+        explicitCommand: options?.explicitCommand
+      }))
+    ) {
       return { foreign: true }
     }
   }
@@ -276,10 +286,14 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
   envToDelete?: readonly string[]
   isDaemonHostSpawn: boolean
   spawnOptions: { antigravityAccountPrepared?: true }
+  onAccountPrepared?: (accountId: string, selectionRevision: number) => void
 }): Promise<AntigravityTerminalAccountNotice | undefined> {
   const prepared = await prepareAntigravityAccountForTerminalLaunch(args)
   if (!args.connectionId && !args.isDaemonHostSpawn) {
     args.spawnOptions.antigravityAccountPrepared = true
+  }
+  if (prepared && !('foreign' in prepared) && prepared.key && prepared.key !== UNNAMED_LOGIN) {
+    args.onAccountPrepared?.(prepared.key, AGY_HOST_SELECTION.selectionRevision())
   }
   return antigravityTerminalAccountNotice(prepared)
 }

@@ -10,11 +10,15 @@ import {
   type BotRequestAsker
 } from '../../shared/bots/bot-acts-for'
 import { runActsFor } from '../../shared/bots/bot-home-of'
-import type { BotActingTurn, BotActingTurnLookups, BotWakingPlace } from './bot-request-asker'
-import { requestTurnAskedBy } from './bot-request-askers-of'
-import { originOf, requestsOriginPlace } from './bot-request-origin-place'
-import { requestTextOf } from './bot-request-text'
-import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
+import type {
+  BotActingTurn,
+  BotActingTurnLookups,
+  BotWakingPlace
+} from './access/bot-request-asker'
+import { requestTurnAskedBy } from './access/bot-request-askers-of'
+import { originOf, requestsOriginPlace } from './requests/bot-request-origin-place'
+import { requestTextOf } from './requests/bot-request-text'
+import { carriedAskersOf, stampedPerson } from './access/bot-stamped-askers'
 import {
   botMessageTypist,
   typedInOrcaByOwner,
@@ -86,6 +90,13 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
   }
 }
 
+/** The typist `readItem` found among the people the agent is shared with; a connector's is no typist. */
+function isSharedTeammate(reading: ItemReading): boolean {
+  return (
+    reading.kind === 'asker' && reading.asker.kind === 'person' && reading.asker.source === 'orca'
+  )
+}
+
 function stampedAsker(
   asker: NonNullable<Extract<AgentJournalItemBody, { kind: 'message' }>['asker']>,
   workspaceId: string | null
@@ -113,7 +124,9 @@ export function readTurnWindow(
   const carried = window.flatMap((item) =>
     carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   )
-  const typedByAnother = window.some(typedOnAnotherDevice)
+  const fromOtherDevices = readings.filter(({ item }) => typedOnAnotherDevice(item))
+  const typedByAnother = fromOtherDevices.length > 0
+  const typedByUnnamed = fromOtherDevices.some(({ reading }) => !isSharedTeammate(reading))
   const requestIds = readings.flatMap((entry) =>
     entry.reading.kind === 'request' ? entry.reading.messageIds : []
   )
@@ -157,6 +170,7 @@ export function readTurnWindow(
       requestIds,
       wokenAt: null,
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),
       ...(origin ? { origin } : {}),
       ...(originPlace ? { originPlace } : {})
@@ -187,6 +201,9 @@ export function readTurnWindow(
         : entry.reading.run
           ? runActsFor(entry.reading.run, personName)
           : lookups.conversationActsFor
+    )
+    const sentByAgentCli = openers.some(
+      ({ item: { body } }) => body.kind === 'message' && body.typedBy?.by === 'agent'
     )
     const ran = openers.some((entry) => entry.reading.kind === 'conversation' && entry.reading.run)
     // Only the newest turn: one a worker's report reads back to is not the turn now running.
@@ -220,6 +237,8 @@ export function readTurnWindow(
       ...(index === 0 ? originOf(openers.map((entry) => entry.reading.wokenAt ?? undefined)) : {}),
       ...(typedByOwner ? { typedByOwner: true as const } : {}),
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
+      ...(sentByAgentCli ? { sentByAgentCli: true as const } : {}),
       ...(ran ? { automationRun: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),
       ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy

@@ -12,7 +12,10 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type {
+  WslMoveFocusBeforePause,
+  WslMoveInitiator
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   OrcadMigrationBlobDestination,
   OrcadMigrationBlobSource
@@ -20,6 +23,10 @@ import type {
 import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
 import type { OrcadMigrationSnapshotSource } from '../../../managed-server/migration/transfers/orcad-migration-snapshot-coordinator'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
+import type {
+  WslMoveDriveWorkspacePorts,
+  WslMoveSessionTabs
+} from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveQuiesceDeps } from '../quiescence/wsl-move-quiesce'
 import type { WslMoveSleptScrollback } from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
@@ -68,6 +75,8 @@ export type WslMoveCatalogRows = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
+  /** This computer's saved tabs, of workspaces the user can still open. */
+  savedTabs: WslMoveSessionTabs
 }
 
 export type WslMoveTerminalScope = {
@@ -94,12 +103,25 @@ export type WslMoveDriverDeps = {
     distro: string,
     signal?: AbortSignal
   ) => Promise<WslMoveWindowsGitVerdict>
+  /** Reads workspaces on a Windows drive; absent off Windows, where no project has one. */
+  driveWorkspaces?: WslMoveDriveWorkspacePorts
   /** A fresh running check: the verdict's share reads would boot a stopped distro. */
   isDistroRunning?: (distro: string) => Promise<boolean>
   /** Busy, working, automation and dispatch facts for the scope, from their owning stores. */
   gateInputs: (scope: WslMoveTerminalScope) => Promise<WslMoveGateInputs>
+  /**
+   * Records the daemon's running sessions so `gateInputs` sees panes the window restored but has
+   * not reopened yet; false or a throw when the daemon did not answer in time. Required: a move
+   * that cannot take the census defers rather than gate on what main happens to have recorded.
+   */
+  refreshTerminals: () => Promise<boolean>
   /** The panes the scope's live terminals belong to; read before Sleep ends their sessions. */
   listPanes: (scope: WslMoveTerminalScope) => readonly WslMoveRestoreHintPane[]
+  /**
+   * The local session's focus, read just before the pause: the pause sleeps the active workspace,
+   * which clears and saves the focus, so the post-commit rewrite would find none to move.
+   */
+  sessionFocus: () => WslMoveFocusBeforePause
   /**
    * Panes slept before the move: bindings the saved session or the window still holds, checked
    * against the scope. Their checkpoints give the folder the restore hints carry.
@@ -141,4 +163,9 @@ export type WslMoveDriverDeps = {
   now: () => Date
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
   initiator?: WslMoveInitiator
+  /**
+   * Asked once the move is prepared, right before it pauses any terminal: false ends it as
+   * cancelled, nothing slept. Orca's own move asks whether the user is still away.
+   */
+  mayPause?: () => boolean
 }

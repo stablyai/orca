@@ -1,4 +1,4 @@
-import { assertBotLinkOpenAuthority } from '../../../../bots/bot-link-open-authority'
+import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
@@ -66,6 +66,18 @@ export const SESSION_TAB_MUTATION_METHODS = [
         notifyClients: params.notifyClients !== false,
         clientNavigationId: tabTarget.clientNavigationId,
         ...(params.intent ? { intent: params.intent } : {}),
+        // Why: only the caller's own open of its own pane may name a conversation to resume.
+        ...(params.resumeHint && !botLinkTarget && !tabTarget.watched
+          ? {
+              resumeHint: {
+                agent: params.resumeHint.agent,
+                providerSession: {
+                  key: params.resumeHint.providerSession.key,
+                  id: params.resumeHint.providerSession.id
+                }
+              }
+            }
+          : {}),
         navigation: resolveRuntimeNavigationTarget({
           navigation: params.navigation,
           notifyClients: params.notifyClients,
@@ -168,7 +180,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         clientKind,
         clientCapabilities
       )
-      return runtime.moveMobileSessionLeafToNewTab(
+      return runtime.headlessPaneMoves.toNewTab(
         tabTarget.selector,
         {
           sourceTabId: params.sourceTabId,

@@ -31,7 +31,7 @@ afterEach(async () => {
   }
 })
 
-// PR #53353 (M2): Native chat streaming commits must stay at <= 2 reader requests and 1 write per commit
+// PR #53353: Native chat streaming commits must stay at <= 2 reader requests and 1 write per commit
 // when no queued cards are waiting (caching latestStop and gating empty-queue drain claims).
 it('keeps reader requests <= 2 and writes at 1 per streaming commit when queue is empty', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-m2-io-budget-'))
@@ -78,6 +78,7 @@ it('keeps reader requests <= 2 and writes at 1 per streaming commit when queue i
       mintedAtFence: fence,
       observedAt: BASE_TIME
     },
+    launchAccount: { kind: 'untracked' },
     now: BASE_TIME
   })
 

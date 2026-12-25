@@ -1,7 +1,8 @@
-import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
-import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import {
+  normalizeEmulatorKeyName,
+  unknownEmulatorKeyMessage
+} from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
 import {
   inspectHostEmulatorAvailability,
@@ -9,81 +10,64 @@ import {
   listHostSimulators
 } from './runtime-emulator-inventory'
 import { RuntimeEmulatorAttach, type RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
-import { setConfiguredAndroidSdkPath } from '../../emulator/android/android-sdk-host-discovery'
+import type { AxOrientation } from '../../emulator/serve-sim-ax-normalization'
 import type { EmulatorGesturePoint } from '../../emulator/emulator-gesture-sender'
 import { assertWorktreeInputNotShadowedByDeviceHub } from '../../emulator/emulator-pane-input-check'
 import type { EmulatorActiveSession } from '../../emulator/emulator-types'
 import type { SimulatorDevice } from '../../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { EmulatorTabRow } from '../../../shared/emulator/emulator-tab-contracts'
+import { RuntimeEmulatorTabCommands } from './runtime-emulator-tab-commands'
+import {
+  notifyEmulatorAutoAttach,
+  notifyEmulatorPaneFocus,
+  notifyEmulatorSessionEnded
+} from './runtime-emulator-renderer-notices'
+import {
+  RuntimeEmulatorDeviceActions,
+  type EmulatorTargetParams
+} from './runtime-emulator-device-actions'
+import {
+  isNonOwnerManagedEmulatorShutdown,
+  type RuntimeEmulatorCommandHost
+} from './runtime-emulator-command-host'
 
-type EmulatorHostSettings = Pick<
-  GlobalSettings,
-  | 'mobileEmulatorEnabled'
-  | 'mobileEmulatorDefaultDeviceUdid'
-  | 'androidSdkPath'
-  | 'mobileEmulatorOpeningMode'
-  | 'mobileEmulatorRecentDevices'
->
+export type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
 
-export type RuntimeEmulatorCommandHost = {
-  getEmulatorBridge(): EmulatorBridge | null
-  ensureEmulatorBridge?(): Promise<EmulatorBridge | null>
-  resolveEmulatorWorkspaceId(selector: string): Promise<string>
-  resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
-  getAuthoritativeWindowId(): number
-  getSettings(): EmulatorHostSettings
-  updateEmulatorSettings?(updates: Pick<GlobalSettings, 'mobileEmulatorRecentDevices'>): void
-  /** Runs `cleanup` when that socket closes. */
-  onConnectionClosed?(key: string, cleanup: () => void, connectionId: string): void
-}
-
-type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
-
-export class RuntimeEmulatorCommands {
+export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private readonly attachCommands: RuntimeEmulatorAttach
-  constructor(private readonly host: RuntimeEmulatorCommandHost) {
+  private readonly tabCommands: RuntimeEmulatorTabCommands
+  constructor(host: RuntimeEmulatorCommandHost) {
+    super(host)
+    this.tabCommands = new RuntimeEmulatorTabCommands(host)
     this.attachCommands = new RuntimeEmulatorAttach(
       host,
       () => this.requireEmulatorBridge(),
-      (worktreeId, info, focus, openTab = true) => {
-        // `openTab: false`: only a pane the window already shows takes the session.
-        const shown = openTab ? {} : { openTab }
-        this.sendToRenderer('ui:emulatorAutoAttach', { worktreeId, info, ...shown })
+      (worktreeId, info, focus, openTab = true, split) => {
+        notifyEmulatorAutoAttach(host, worktreeId, info, openTab, split)
         if (focus) {
-          this.notifyRendererEmulatorPaneFocus(worktreeId)
+          notifyEmulatorPaneFocus(host, worktreeId)
         }
       }
     )
-  }
-
-  private requireEmulatorBridge(): EmulatorBridge {
-    const bridge = this.host.getEmulatorBridge()
-    if (!bridge) {
-      throw new EmulatorError('emulator_no_active', emulatorFailureText('noSession'))
-    }
-    setConfiguredAndroidSdkPath(this.host.getSettings().androidSdkPath ?? null)
-    return bridge
   }
 
   // RPC must serialize result; undefined would omit it and fail CLI schema validation.
   private static readonly OK = { ok: true as const }
 
   async emulatorTap(
-    params: EmulatorTargetParams & { x: number; y: number }
+    params: EmulatorTargetParams & { x: number; y: number; axOrientation?: AxOrientation }
   ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
-    await bridge.tap(params.x, params.y, { device: params.device ?? params.emulator, worktreeId })
+    const target = { device: params.device ?? params.emulator, worktreeId }
+    await bridge.tap(params.x, params.y, target, params.axOrientation)
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorGesture(params: {
-    points: EmulatorGesturePoint[]
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorGesture(
+    params: EmulatorTargetParams & { points: EmulatorGesturePoint[] }
+  ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.gesture(params.points, { device: params.device ?? params.emulator, worktreeId })
@@ -104,12 +88,18 @@ export class RuntimeEmulatorCommands {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorButton(params: {
-    name: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorKey(params: EmulatorTargetParams & { key: string }): Promise<{ ok: true }> {
+    const key = normalizeEmulatorKeyName(params.key)
+    if (!key) {
+      throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(params.key))
+    }
+    const bridge = this.requireEmulatorBridge()
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    await bridge.key(key, { device: params.device ?? params.emulator, worktreeId })
+    return RuntimeEmulatorCommands.OK
+  }
+
+  async emulatorButton(params: EmulatorTargetParams & { name: string }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.button(params.name, { device: params.device ?? params.emulator, worktreeId })
@@ -196,10 +186,6 @@ export class RuntimeEmulatorCommands {
     return listHostEmulatorDevices(this.host, () => this.requireEmulatorBridge())
   }
 
-  private async resolveWorktreeId(worktree?: string): Promise<string | undefined> {
-    return worktree ? await this.host.resolveEmulatorWorkspaceId(worktree) : undefined
-  }
-
   private async resolveCleanupWorktreeId(worktree?: string): Promise<string | undefined> {
     return worktree ? await this.host.resolveEmulatorCleanupWorkspaceId(worktree) : undefined
   }
@@ -268,23 +254,40 @@ export class RuntimeEmulatorCommands {
     device?: string
     emulator?: string
     worktree?: string
-  }): Promise<{ ok: true; deviceUdid: string }> {
+    closeTab?: boolean
+  }): Promise<{ ok: true; deviceUdid: string; closedTabs?: string[] }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
-    const killedUdid = await bridge.kill(params.device ?? params.emulator, worktreeId)
-    return { ok: true, deviceUdid: killedUdid }
+    const device = params.device ?? params.emulator
+    if (params.closeTab) {
+      this.tabCommands.assertNonePinned(await bridge.worktreesUsing({ device, worktreeId }))
+    }
+    const ended = await bridge.kill(device, worktreeId)
+    notifyEmulatorSessionEnded(this.host, ended, false)
+    return {
+      ok: true,
+      deviceUdid: ended.deviceUdid,
+      ...(await this.tabCommands.closeEnded(params, ended))
+    }
   }
 
-  async emulatorShutdown(params: {
-    device?: string
-    emulator?: string
-    worktree?: string
-    managedOnly?: boolean
-    activeDevice?: string
-  }): Promise<{ ok: true; deviceUdid?: string }> {
+  async emulatorShutdown(
+    params: {
+      device?: string
+      emulator?: string
+      worktree?: string
+      managedOnly?: boolean
+      activeDevice?: string
+      closeTab?: boolean
+    },
+    options?: { callerWindowKey?: string }
+  ): Promise<{ ok: true; deviceUdid?: string; closedTabs?: string[] }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
     if (params.managedOnly && worktreeId && !params.device && !params.emulator) {
+      if (isNonOwnerManagedEmulatorShutdown(this.host, worktreeId, options?.callerWindowKey)) {
+        return { ok: true }
+      }
       const active = bridge.getActiveForWorktree(worktreeId)
       if (params.activeDevice && active && active.deviceUdid !== params.activeDevice) {
         return { ok: true }
@@ -292,24 +295,26 @@ export class RuntimeEmulatorCommands {
       const shutdownUdid = await bridge.shutdownActiveManagedForWorktree(worktreeId)
       return { ok: true, deviceUdid: shutdownUdid ?? undefined }
     }
-    const shutdownUdid = await bridge.shutdown(params.device ?? params.emulator, worktreeId)
-    return { ok: true, deviceUdid: shutdownUdid }
+    const device = params.device ?? params.emulator
+    if (params.closeTab) {
+      this.tabCommands.assertNonePinned(await bridge.worktreesUsing({ device, worktreeId }))
+    }
+    const ended = await bridge.shutdown(device, worktreeId)
+    notifyEmulatorSessionEnded(this.host, ended, true)
+    return {
+      ok: true,
+      deviceUdid: ended.deviceUdid,
+      ...(await this.tabCommands.closeEnded(params, ended))
+    }
   }
 
-  // Shutdown may already have destroyed the window; send best-effort.
-  private sendToRenderer(channel: string, payload: unknown): void {
-    try {
-      getRuntimeDesktopSurface().sendToWindow(
-        this.host.getAuthoritativeWindowId(),
-        channel,
-        payload
-      )
-    } catch {}
+  async emulatorListTabs(params: { worktree?: string } = {}): Promise<{ tabs: EmulatorTabRow[] }> {
+    return this.tabCommands.list(await this.resolveCleanupWorktreeId(params.worktree))
   }
 
-  // Match browser pane focus: never navigate to a different workspace.
-  private notifyRendererEmulatorPaneFocus(worktreeId: string): void {
-    this.sendToRenderer('emulator:pane-focus', { worktreeId })
+  /** Closes the tabs only; EmulatorViewers then ends the sessions no other viewer watches. */
+  async emulatorCloseTab(params: { worktree?: string; tab?: string }) {
+    return this.tabCommands.close(await this.resolveCleanupWorktreeId(params.worktree), params.tab)
   }
 
   async emulatorExecRaw(params: {

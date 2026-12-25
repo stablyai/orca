@@ -2,7 +2,7 @@
 // shell command not known to only read. Unknown tools and commands count as acting, so a person
 // is told to check rather than left to assume nothing happened.
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
-import { ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'
+import { isOrcaCliPath, ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'
 import { isGeneratedImageOperation } from '../../native-chat/transcript/images/native-chat-generated-image'
 import type { AgentJournalItemBody } from '../journal/agent-session-journal-types'
 
@@ -112,15 +112,16 @@ const GIT_REFUSED = [
   '--receive-pack'
 ]
 
-function gitReads(given: readonly string[]): boolean {
+function gitReads(args: readonly string[]): boolean {
   // `git -C <dir>` and `--no-pager` come before the subcommand and change nothing it does.
-  let args = given
-  while (args[0] === '--no-pager' || (args[0] === '-C' && args[1] !== undefined)) {
-    args = args.slice(args[0] === '-C' ? 2 : 1)
+  let start = 0
+  while (args[start] === '--no-pager' || (args[start] === '-C' && args[start + 1] !== undefined)) {
+    start += args[start] === '-C' ? 2 : 1
   }
-  const [sub, ...rest] = args
+  const sub = args[start]
+  const rest = args.slice(start + 1)
   if (
-    args.some(
+    rest.some(
       (word) => word.startsWith('-c') || /^-[^-]*[oO]/.test(word) || namesOption(word, GIT_REFUSED)
     )
   ) {
@@ -178,6 +179,7 @@ const ORCA_READS: readonly (readonly string[])[] = [
   ['bot', 'connectors'],
   ['bot', 'list'],
   ['bot', 'chats'],
+  ['bot', 'asks'],
   ['bot', 'item', 'list'],
   ['bot', 'item', 'show'],
   ['bot', 'work', 'list'],
@@ -239,16 +241,19 @@ export function shellCommandOnlyReads(command: string): boolean {
     if (parsed === null || parsed.words.length === 0) {
       return parsed !== null
     }
-    const [program, ...args] = parsed.words
-    const reads = program !== undefined && Object.hasOwn(READ_PROGRAMS, program)
+    const [word = '', ...args] = parsed.words
+    const program = isOrcaCliPath(word) ? 'orca' : word
+    const reads = Object.hasOwn(READ_PROGRAMS, program)
     // A glob can expand to a file named like a writing flag (`-delete`, `-i`), which the checks never see.
-    return reads && (!parsed.globbed || GLOB_SAFE.has(program!)) && READ_PROGRAMS[program!]!(args)
+    return reads && (!parsed.globbed || GLOB_SAFE.has(program)) && READ_PROGRAMS[program]!(args)
   })
 }
 
 // A word the shell passes through as written: plain characters, or one whole quoted string with
 // nothing the shell would expand inside. Any other text (inner quotes, `\\`, `$`, braces) is unread.
-const WORD = /(?<=^|\s)(?:'([^']*)'|"([^"$`\\]*)"|([A-Za-z0-9._/:=@,+%^*?-]+))(?=\s|$)/g
+// Not `\s`: the shell keeps a no-break space or CR inside the word.
+const WORD =
+  /(?<=^|[ \t\n])(?:'([^']*)'|"([^"$`\\]*)"|([\p{L}\p{M}\p{N}._/:=@,+%^*?-]+))(?=[ \t\n]|$)/gu
 
 /** A command's words as the program gets them, or null when the shell would change one. */
 function plainWords(part: string): { words: string[]; globbed: boolean } | null {
@@ -260,7 +265,7 @@ function plainWords(part: string): { words: string[]; globbed: boolean } | null 
     globbed ||= /[*?^]/.test(match[3] ?? '')
     consumed += match[0]
   }
-  const bare = (text: string) => text.replace(/\s/g, '')
+  const bare = (text: string) => text.replace(/[ \t\n]/g, '')
   return bare(consumed) === bare(part) ? { words, globbed } : null
 }
 

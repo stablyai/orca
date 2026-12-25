@@ -8,6 +8,7 @@ import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/th
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
+import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
@@ -23,6 +24,7 @@ import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
   isBackgroundTaskBlock,
+  isToolCallBlock,
   isSubagentGroupBlock,
   type NativeChatBlock,
   type NativeChatMessage,
@@ -54,6 +56,7 @@ export type NativeChatTurnFoldRow = {
   asks: boolean
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
+  replyBoundary?: boolean
   botReply?: NativeChatMessage
   quietMarker?: boolean
   /** A hook failed; it reports on the turn without ending it. */
@@ -117,13 +120,15 @@ function deriveTurnFoldRow(
     draws:
       hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
+    // An MCP App is the call's result the person works in, so it stays out too.
     outlivesTurn:
       isNativeChatOrcaCard(message) ||
       message.blocks.some(
         (block) =>
           isSubagentGroupBlock(block) ||
           isBackgroundTaskBlock(block) ||
-          isStoppedBeforeStartBlock(block)
+          isStoppedBeforeStartBlock(block) ||
+          (isToolCallBlock(block) && block.mcpApp !== undefined)
       ),
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.
     reportsFailure: message.blocks.some(
@@ -150,6 +155,7 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
+    replyBoundary: message.blocks.some(isAgentSessionReplyBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
       (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
@@ -230,7 +236,8 @@ export function nativeChatTurnAnswerRows(
   }
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
   const splitFrom = new Map<number, number>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     if (row.goalCheckAnswer) {
       answers.add(index)
     }
@@ -300,14 +307,16 @@ export function nativeChatTurnFold({
 }): NativeChatTurnFold {
   const answers = nativeChatTurnAnswerRows(rows)
   const lastWorkByTurn = new Map<string, number>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     if (row.turnKey !== undefined && row.draws && !row.failedHook) {
       lastWorkByTurn.set(row.turnKey, index)
     }
   }
   const foldedRows = new Set<number>()
   const foldableTurnKeys = new Set<string>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     const { turnKey } = row
     // User anchors, durable task/roster reports and turn explanations remain outside the fold.
     if (
@@ -321,7 +330,10 @@ export function nativeChatTurnFold({
       continue
     }
     // No-prose turns fold wholly behind the status anchor instead of leaving every command expanded.
-    if (answers.has(index) || (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))) {
+    if (
+      (answers.has(index) && !repeatedAfterBoundary(rows, index, answers)) ||
+      (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))
+    ) {
       continue
     }
     foldableTurnKeys.add(turnKey)

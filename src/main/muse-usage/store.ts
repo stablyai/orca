@@ -9,10 +9,13 @@ import type {
   MuseUsageSnapshot,
   MuseUsageSummary
 } from '../../shared/agent-usage/analytics/muse-usage-types'
+import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
+import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
 import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import {
+  dailyRowsOn,
   filterUsageDaily,
   filterUsageSessions
 } from '../usage/reporting/range-query/usage-scope-filters'
@@ -21,10 +24,13 @@ import { getDefaultMuseUsageState, normalizeMuseUsageState } from './persisted-s
 import {
   buildMuseUsageBreakdownRows,
   buildMuseUsageDailyPoints,
-  buildMuseUsageRecentSessions,
   buildMuseUsageSummary
 } from './snapshot-rollups'
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
 import type { MuseUsageDailyAggregate, MuseUsagePersistedState, MuseUsageSession } from './types'
+
+// Muse rereads a growing log from its start, so spend polls rescan at most hourly.
+const TODAY_TOTALS_RESCAN_MS = 60 * 60_000
 
 export class MuseUsageStore extends UsageProviderStoreLifecycle<
   'processedFiles',
@@ -57,13 +63,32 @@ export class MuseUsageStore extends UsageProviderStoreLifecycle<
       daily: buildMuseUsageDailyPoints(daily),
       modelBreakdown: buildMuseUsageBreakdownRows('model', scope, daily, sessions),
       projectBreakdown: buildMuseUsageBreakdownRows('project', scope, daily, sessions),
-      recentSessions: buildMuseUsageRecentSessions(sessions, recentSessionLimit)
+      recentSessions: buildScopedUsageRecentSessions(scope, sessions, recentSessionLimit)
     }
   }
 
   async getSummary(scope: MuseUsageScope, range: MuseUsageRange): Promise<MuseUsageSummary> {
     await this.refresh(false)
     return this.buildSummary(scope, range)
+  }
+
+  /** Today's tokens for the status bar: reads only today's day-sorted rows, never sessions. */
+  async getTodayTotals(): Promise<UsageTodayTotals | null> {
+    await this.whenLoaded()
+    const { lastScanCompletedAt } = this.state.scanState
+    if (!lastScanCompletedAt || Date.now() - lastScanCompletedAt >= TODAY_TOTALS_RESCAN_MS) {
+      await this.refresh(false)
+    }
+    // Tracking may turn off while the refresh scan runs.
+    if (!this.state.scanState.enabled) {
+      return null
+    }
+    const day = formatLocalDay(new Date())
+    const tokens = dailyRowsOn(this.state.dailyAggregates, day).reduce(
+      (sum, row) => sum + row.totalTokens,
+      0
+    )
+    return { day, tokens, estimatedCostUsd: null, hasUnpricedModels: tokens > 0 }
   }
 
   async getDaily(scope: MuseUsageScope, range: MuseUsageRange): Promise<MuseUsageDailyPoint[]> {
@@ -86,7 +111,7 @@ export class MuseUsageStore extends UsageProviderStoreLifecycle<
     limit = 10
   ): Promise<MuseUsageSessionRow[]> {
     await this.refresh(false)
-    return buildMuseUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildScopedUsageRecentSessions(scope, this.getFilteredSessions(scope, range), limit)
   }
 
   private buildSummary(scope: MuseUsageScope, range: MuseUsageRange): MuseUsageSummary {

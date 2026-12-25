@@ -16,6 +16,7 @@ import {
   AgentSessionRefusalError,
   type AgentSessionWireRefusal
 } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type JournalSqlFailure = {
   name: string
@@ -68,7 +69,7 @@ export function journalSqlSourceFailure(error: unknown): JournalSqlFailure {
 export function journalSqlFailure(error: unknown): JournalSqlFailure {
   return {
     name: error instanceof Error ? error.name : 'Error',
-    message: error instanceof Error ? error.message : String(error),
+    message: errorMessage(error),
     // A wrapped SQLITE_FULL or ENOSPC keeps its code, so the host can tell a full disk.
     code:
       error instanceof Error && 'code' in error && typeof error.code === 'string'
@@ -141,6 +142,14 @@ function restoreFailure(error: JournalSqlFailure): Error {
     }
   }
   return Object.assign(new Error(error.message), error)
+}
+
+export const JOURNAL_READER_START_TIMEOUT_CODE = 'journal_reader_start_timeout'
+
+export function journalReaderStartTimeoutError(): Error {
+  return Object.assign(new Error('journal SQL reader did not open within 10000 ms'), {
+    code: JOURNAL_READER_START_TIMEOUT_CODE
+  })
 }
 
 export type JournalWriterSettled<T = unknown> = { value: T } | { failure: JournalSqlFailure }

@@ -27,9 +27,47 @@ export function readBotItemMark(
   return marks[botItemMarkKey(bot, item)]
 }
 
-/** Cleared until someone else moves the item past the event it was cleared at. */
-export function isBotItemCleared(mark: BotItemActivityMark | undefined, item: BotItem): boolean {
-  return mark?.cleared !== undefined && botItemOthersLast(item) <= mark.cleared
+const botItemLast = (item: Pick<BotItem, 'lastEventId'>): number =>
+  parseBotItemEventId(item.lastEventId) ?? 0
+
+/**
+ * Cleared until someone else moves the item past the event it was cleared at; or, under `botCleared` (the bot's clear
+ * of every item through an event, 0: none), until anyone does, so an item moved into Needs you since shows.
+ */
+export function isBotItemCleared(
+  mark: BotItemActivityMark | undefined,
+  item: BotItem,
+  botCleared: number
+): boolean {
+  return (
+    (mark?.cleared !== undefined && botItemOthersLast(item) <= mark.cleared) ||
+    (botCleared > 0 && botItemLast(item) <= botCleared)
+  )
+}
+
+/**
+ * The newest event a clear of the `picked` items may stamp on the whole bot: below every other item in Needs you,
+ * snoozed ones too, that isn't cleared already, so it never clears an item nobody picked. 0 when it covers none.
+ */
+export function botItemClearCursor(
+  picked: ReadonlySet<string>,
+  open: readonly BotItem[],
+  isCleared: (item: BotItem) => boolean
+): number {
+  let bound = Infinity
+  for (const item of open) {
+    if (!picked.has(item.uid) && !isCleared(item)) {
+      bound = Math.min(bound, botItemLast(item))
+    }
+  }
+  let through = 0
+  for (const item of open) {
+    const at = botItemLast(item)
+    if (picked.has(item.uid) && at < bound && at > through) {
+      through = at
+    }
+  }
+  return through
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   AiVaultSetSearchEnabledParamsSchema
 } from '../../../../../shared/ai-vault/search/ai-vault-search-contract'
 import { sessionSearchTransportForClient } from '../../../../../shared/ai-vault/search/ai-vault-search-transport'
+import type { AiVaultSearchNamedSession } from '../../../../../shared/ai-vault/search/ai-vault-search-title-match'
 import {
   searchSessionService,
   sessionSearchServiceStatus
@@ -17,8 +18,17 @@ import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/sessi
 import { restampAiVaultListResult } from '../../../../ai-vault/listing/session-list-results'
 import { copyStructuredChatConversation } from '../../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
 import type { AiVaultPrepareSessionResumeArgs } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { hasAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import {
+  withInstalledOpenCode2Command,
+  withInstalledOpenCode2SearchCommands
+} from '../../../../opencode2/installed-opencode2-command'
+import {
+  ensureAntigravitySlotDeleteOwnership,
+  prepareAntigravitySlotTerminalResume
+} from '../../../../ai-vault/deletion/host-session-delete'
 import { describeAiVaultScanError } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
 import {
   assertLegacyAiVaultResumeAllowed,
@@ -52,10 +62,12 @@ export const AI_VAULT_METHODS = [
     params: AiVaultSearchRequestSchema,
     handler: async (params, context) => {
       const transport = sessionSearchTransportForClient(context.clientKind)
-      const response = searchSessionService(params, transport, undefined, { redact: false })
+      const search = (chatNamed?: AiVaultSearchNamedSession[]) =>
+        searchSessionService(params, transport, undefined, { redact: false, chatNamed })
       // Suppress unowned journal hits before transport redaction strips source.filePath.
-      return supportsStructuredAgentSessions(context)
-        ? searchWithStructuredOwners(response, {
+      const response = supportsStructuredAgentSessions(context)
+        ? await searchWithStructuredOwners(search, {
+            query: params.titles === false ? undefined : params.query,
             ensureHost: () =>
               ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
                 context.runtime.ensureStructuredAgentSessionHost()
@@ -63,7 +75,8 @@ export const AI_VAULT_METHODS = [
             transport,
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
           })
-        : finalizeUnprojectedSearchResponse(await response, transport)
+        : finalizeUnprojectedSearchResponse(await search(), transport)
+      return withInstalledOpenCode2SearchCommands(response)
     }
   }),
   defineMethod({
@@ -161,10 +174,14 @@ export const AI_VAULT_METHODS = [
           runtime.prepareAiVaultSessionResume(args)
         )
       }
+      if ('copyCommandOnly' in params) {
+        return withInstalledOpenCode2Command(params, { useRealCodexHome: false })
+      }
       const args: AiVaultPrepareSessionResumeArgs = {
         agent: params.agent,
         ...(params.sessionId ? { sessionId: params.sessionId } : {}),
         ...(params.fork ? { fork: true } : {}),
+        ...(params.followSelectedAccount ? { followSelectedAccount: true } : {}),
         filePath: params.filePath,
         codexHome: params.codexHome,
         // This host owns the transcripts; never echo a client-supplied runtime/SSH owner stamp.
@@ -180,9 +197,12 @@ export const AI_VAULT_METHODS = [
           : ensureHost())
         assertLegacyAiVaultResumeAllowed(args)
       }
-      return (
-        (await copyStructuredChatConversation(args)) ?? runtime.prepareAiVaultSessionResume(args)
-      )
+      const copied = await copyStructuredChatConversation(args)
+      if (copied) {
+        return copied
+      }
+      await prepareAntigravitySlotTerminalResume(args)
+      return withInstalledOpenCode2Command(args, await runtime.prepareAiVaultSessionResume(args))
     }
   }),
   defineMethod({
@@ -204,6 +224,15 @@ export const AI_VAULT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AiVaultDeleteSessionParams,
-    handler: (params, { runtime }) => runtime.deleteAiVaultSession(params)
+    handler: async (params, { runtime }) => {
+      const hostFailed = hasAppEnvironment()
+        ? await ensureAntigravitySlotDeleteOwnership(params, () =>
+            ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+              runtime.ensureStructuredAgentSessionHost()
+            )
+          )
+        : null
+      return hostFailed ?? runtime.deleteAiVaultSession(params)
+    }
   })
 ]

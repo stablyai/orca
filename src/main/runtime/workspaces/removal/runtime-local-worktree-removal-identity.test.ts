@@ -336,7 +336,7 @@ function testRuntimeStore(repoPath: string): RuntimeStore {
 
 it('preserves a folder restored at the original path when retrying a trashed workspace delete', async () => {
   const repoPath = join(scratchDir, 'repo')
-  const worktreePath = join(scratchDir, 'checkout')
+  const worktreePath = join(scratchDir, '.orca-trash-6b70dd92-fa0b-433e-b29e-44b70c00c34a')
   const recordsDir = join(scratchDir, 'records')
   await mkdir(recordsDir, { recursive: true })
   await initRepo(repoPath)

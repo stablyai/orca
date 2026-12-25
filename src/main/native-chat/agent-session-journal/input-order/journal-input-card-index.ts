@@ -1,4 +1,4 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import { isLiveJournalQueueCard } from '../queued-messages/journal-queue-retention'
@@ -63,7 +63,7 @@ export class JournalInputCardIndex {
   hasOverlay(id: string): boolean {
     return this.facts.overlays.has(id)
   }
-  ensure(state: JournalReducerState, floor?: AgentJournalCursor | null): void {
+  ensure(state: JournalReducerState, floor?: JournalReopenFloor | null): void {
     if (floor !== undefined) {
       this.facts.floor = floor
     }
@@ -82,11 +82,14 @@ export class JournalInputCardIndex {
       journalManualStop(marks)?.sequence,
       marks.resumedSequence,
       marks.reopenedSequence,
+      marks.heldSequence,
+      marks.restartReleasedSequence,
       marks.cleared?.sequence,
       marks.cleared?.lifted,
       failedAt,
       reopenFloor?.epoch,
-      reopenFloor?.sequence
+      reopenFloor?.sequence,
+      reopenFloor?.held
     ].join(':')
     const derived = this.derived
     const membershipChanged = marks.cleared?.messageIds !== derived.clearIds

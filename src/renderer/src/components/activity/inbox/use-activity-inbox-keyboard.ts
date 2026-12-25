@@ -3,6 +3,8 @@
 // itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
+import type { ActivityInboxEntry } from './activity-inbox-entries'
+import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 
 const ROW_ATTRIBUTE = 'data-activity-inbox-key'
 
@@ -20,6 +22,7 @@ export function useActivityInboxKeyboard({
   listRef,
   fallbackFocusRef,
   orderedKeys,
+  openEntry,
   onToggleRead,
   onClear,
   onPick,
@@ -30,7 +33,9 @@ export function useActivityInboxKeyboard({
   /** Takes focus when a key clears the last row, so focus stays in Activity. */
   fallbackFocusRef: React.RefObject<HTMLElement | null>
   orderedKeys: readonly string[]
-  onToggleRead: (key: string) => void
+  openEntry: (entry: ActivityInboxEntry) => boolean
+  /** Toggles read; returns whether the row left the list, so focus moves on. */
+  onToggleRead: (key: string) => boolean
   /** Clears the row; returns whether it left the list, so focus moves on. */
   onClear: (key: string) => boolean
   onPick: (key: string, range: boolean) => void
@@ -39,6 +44,8 @@ export function useActivityInboxKeyboard({
   onMarkAllRead: () => void
 }): {
   focusedKey: string | null
+  onOpened: (entry: ActivityInboxEntry) => void
+  onClickCapture: (event: React.MouseEvent<HTMLElement>) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   onFocus: (event: React.FocusEvent<HTMLElement>) => void
 } {
@@ -95,6 +102,12 @@ export function useActivityInboxKeyboard({
         if (event.shiftKey) {
           event.preventDefault()
           onMarkAllRead()
+          // Under Unreads the focused row leaves with the rest: keep focus in Activity.
+          requestAnimationFrame(() => {
+            if (document.activeElement === document.body) {
+              fallbackFocusRef.current?.focus({ preventScroll: true })
+            }
+          })
         } else if (onDropPicks()) {
           event.preventDefault()
           event.stopPropagation()
@@ -105,7 +118,15 @@ export function useActivityInboxKeyboard({
         return
       }
       const index = orderedKeys.indexOf(key)
-      switch (event.key.toLowerCase()) {
+      const moveOn = (): void => {
+        const next = orderedKeys[index + 1] ?? orderedKeys[index - 1]
+        if (next === undefined) {
+          fallbackFocusRef.current?.focus({ preventScroll: true })
+        } else {
+          moveTo(next)
+        }
+      }
+      switch (layoutLetterFromKeyEvent(event) || event.key.toLowerCase()) {
         case 'j':
         case 'arrowdown':
           event.preventDefault()
@@ -118,7 +139,9 @@ export function useActivityInboxKeyboard({
           return
         case 'u':
           event.preventDefault()
-          onToggleRead(key)
+          if (onToggleRead(key)) {
+            moveOn()
+          }
           return
         case 'x':
           event.preventDefault()
@@ -128,12 +151,7 @@ export function useActivityInboxKeyboard({
         case 'backspace':
           event.preventDefault()
           if (onClear(key)) {
-            const next = orderedKeys[index + 1] ?? orderedKeys[index - 1]
-            if (next === undefined) {
-              fallbackFocusRef.current?.focus({ preventScroll: true })
-            } else {
-              moveTo(next)
-            }
+            moveOn()
           }
       }
     },
@@ -150,5 +168,30 @@ export function useActivityInboxKeyboard({
     ]
   )
 
-  return { focusedKey, onKeyDown, onFocus }
+  const suppressRepeat = useRef(false)
+  const onOpened = useCallback(
+    (entry: ActivityInboxEntry) => {
+      if (openEntry(entry)) {
+        pendingFocusRef.current = null
+        setFocusedKey(null)
+        suppressRepeat.current = true
+      }
+    },
+    [openEntry]
+  )
+
+  // A second click can land on the next row as the read result disappears.
+  const onClickCapture = (event: React.MouseEvent<HTMLElement>): void => {
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+      return
+    }
+    if (event.detail <= 1) {
+      suppressRepeat.current = false
+    } else if (suppressRepeat.current) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  return { focusedKey, onKeyDown, onFocus, onOpened, onClickCapture }
 }

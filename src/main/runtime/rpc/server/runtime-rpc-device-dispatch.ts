@@ -18,19 +18,14 @@ import {
   type DevicePrincipal
 } from './pairing/device-principal'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
-import type {
-  ConnectorDelivery,
-  ConnectorDeliveryResult
-} from '../../../../shared/connectors/connector-cloud-contract'
-import { deliverBotShareHeldMessage } from '../../../bots/team-share/bot-share-held-messages'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
 import { delegatedDevicesContext } from './pairing/delegated-devices-context'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
-import { RuntimeRpcBotShareDevices } from './runtime-rpc-bot-share-devices'
+import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
+import { WebSocketDispatchAborts } from './web-socket-dispatch-aborts'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import { createPairingDirectEndpointsReader } from './pairing/network/pairing-direct-endpoints'
 import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
@@ -41,6 +36,11 @@ import {
   type AdmittedRpcRequest
 } from './runtime-rpc-staged-replies'
 import type { OpenedBinaryChannel } from './runtime-binary-channels'
+import {
+  channelTerminalStreamEnd,
+  isTerminalStreamEnd,
+  olderWindowTerminalStreamEnd
+} from '../../../../shared/terminal/stream/terminal-stream-end-verdict'
 import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
 import {
   isBinaryChannelNumber,
@@ -51,22 +51,33 @@ type PairedDeviceContext = Pick<
   RpcDispatchStreamingOptions,
   | 'updateClientCapabilities'
   | 'deviceSelf'
+  | 'renewPhonePass'
   | 'mobileRelayHosts'
   | 'peerDesktops'
   | 'delegatedMobileDevices'
   | 'delegatedPhoneServerOffers'
+  | 'pairedDesktopMobileOffers'
   | 'pairingDirectEndpoints'
 >
 
-export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
+export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
+  protected readonly dispatchAborts = new WebSocketDispatchAborts()
   protected readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
   private readonly readPairingDirectEndpoints = createPairingDirectEndpointsReader(
     () => this.transports.find((transport) => transport.kind === 'websocket')?.endpoint ?? null
   )
 
+  // Pairing lives above this class in the server chain; OrcaRuntimeRpcServer provides both offers.
   protected delegatedPhoneServerOffers(
     _device: DeviceEntry
   ): RpcDispatchStreamingOptions['delegatedPhoneServerOffers'] {
+    return undefined
+  }
+
+  protected pairedDesktopMobileOffers(
+    _device: DeviceEntry,
+    _authenticatedSocket: AuthenticatedMobileSocket | undefined
+  ): RpcDispatchStreamingOptions['pairedDesktopMobileOffers'] {
     return undefined
   }
 
@@ -96,6 +107,9 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
               ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
             }
           : undefined,
+      renewPhonePass: authenticatedSocket
+        ? (token) => this.accountPhones.renew(device.accountPhone, token)
+        : undefined,
       pairingDirectEndpoints:
         authenticatedSocket && device.scope === 'mobile'
           ? this.readPairingDirectEndpoints
@@ -124,7 +138,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
           clientInstanceId: id
         })
       ),
-      delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device)
+      delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
+      pairedDesktopMobileOffers: this.pairedDesktopMobileOffers(device, authenticatedSocket)
     }
   }
 
@@ -149,25 +164,18 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
       connectionCapabilities?: readonly string[]
     },
-    paired: Pick<
-      RpcDispatchStreamingOptions,
-      | 'updateClientCapabilities'
-      | 'deviceSelf'
-      | 'mobileRelayHosts'
-      | 'peerDesktops'
-      | 'delegatedMobileDevices'
-    > = {}
+    paired: Partial<PairedDeviceContext> = {}
   ): Promise<void> {
     const { principal, callerScope } = device
 
     const longPoll = classifyRuntimeLongPoll(request)
-    const rejection = this.admitLongPoll(longPoll, device.deviceId)
+    const rejection = this.longPolls.admit(longPoll, device.deviceId)
     if (rejection) {
       reply(JSON.stringify(this.buildError(request.id, 'runtime_busy', rejection)))
       return
     }
 
-    const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
+    const abortRegistration = ws ? this.dispatchAborts.register(ws) : null
 
     const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
     const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
@@ -196,7 +204,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
     )
     if (channel && 'error' in channel) {
       abortRegistration?.dispose()
-      this.releaseLongPoll(longPoll, device.deviceId)
+      this.longPolls.release(longPoll, device.deviceId)
       reply(JSON.stringify(this.buildError(request.id, 'bad_request', channel.error)))
       return
     }
@@ -204,13 +212,19 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
     // ends it there too), the client closes the channel, or the socket closes. A subscribe handler
     // returns once it registers, so its return is not the stream's end.
     const sendReply = (answer: RpcResponse): void => {
-      const response =
+      const viewed =
         device.view && answer.ok
           ? { ...answer, result: homeAnswerToView(answer.result, device.view) }
           : answer
+      const ended =
+        channel && viewed.ok && isTerminalStreamEnd(viewed.result) ? viewed.result : null
+      const response =
+        ended && viewed.ok ? { ...viewed, result: channelTerminalStreamEnd(ended) } : viewed
       const whole = replyForRequest(JSON.stringify(response))
       if (!whole || !response.ok || !response.streaming || isEndResult(response.result)) {
         channel?.release()
+      } else if (ended) {
+        channel?.sendBinary(olderWindowTerminalStreamEnd(ended))
       }
     }
     // A stream on a binary channel is its own connection, as if it had a socket of its own.
@@ -244,7 +258,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       })
     } finally {
       abortRegistration?.dispose()
-      this.releaseLongPoll(longPoll, device.deviceId)
+      this.longPolls.release(longPoll, device.deviceId)
     }
   }
 
@@ -275,28 +289,6 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       request.binaryChannel,
       sendBinary,
       capabilities
-    )
-  }
-
-  /** A teammate's message held while this host was away: see `deliverBotShareHeldMessage`. */
-  async deliverBotShareHeldMessage(
-    delivery: Extract<ConnectorDelivery, { kind: 'share_send' }>
-  ): Promise<ConnectorDeliveryResult> {
-    const devices = this.botShareDevices
-    if (!devices) {
-      return { outcome: 'refused', reason: 'unknown_device' }
-    }
-    return await deliverBotShareHeldMessage(
-      {
-        hostKeypair: this.e2eeKeypair,
-        bots: this.runtime.bots,
-        devices,
-        call: (device, method, params) => this.callAsBotShareDevice(device, method, params),
-        fence: (sessionId) =>
-          getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ??
-          null
-      },
-      delivery
     )
   }
 

@@ -9,7 +9,7 @@ import {
   startWithinLimit,
   turnFailed,
   withLimit
-} from './bot-background-run'
+} from './automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { TIDY_UP_FAILURES, TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
@@ -35,6 +35,8 @@ export function startTidyUpTurn(
         const send = await deps.sessions.startConversation(bot, {
           sessionId,
           text: prompt,
+          // The whole Tidy-up prompt is quoted data (the bot's memory and chats), never a command.
+          run: { quoted: [[0, prompt.length]] },
           beforeFirstMessage: gate.beforeFirstMessage,
           beforeDelivery: gate.beforeDelivery,
           title: 'Tidy-up',

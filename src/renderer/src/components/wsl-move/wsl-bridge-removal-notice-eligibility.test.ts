@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
+  wslBridgeDistroProjects,
+  type WslBridgeMovePromptInput
+} from './wsl-bridge-move-prompt-eligibility'
+import {
   nextWslBridgeDistroRegistry,
   withWslBridgeRemovalDismissal,
-  wslBridgeCardRereadsOnFocus,
   wslBridgeCardsMount,
   wslBridgeCardToShow,
   wslBridgeRemovalNotices,
@@ -30,18 +33,26 @@ const notice = (cohort: WslBridgeRemovalNotice['cohort']): WslBridgeRemovalNotic
   cohort
 })
 
-function input(overrides: Partial<WslBridgeRemovalNoticeInput> = {}): WslBridgeRemovalNoticeInput {
+type Catalog = Pick<WslBridgeMovePromptInput, 'repos' | 'folders' | 'settings'>
+
+function input({
+  repos = [
+    { id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\a' },
+    { id: 'win', path: 'C:\\src\\c' }
+  ],
+  folders = [{ id: 'f1', folderPath: '\\\\wsl$\\Ubuntu\\home\\u\\notes' }],
+  settings = { wslDriveLegacyGitRepoIds: [] },
+  ...overrides
+}: Partial<
+  Omit<WslBridgeRemovalNoticeInput, 'distroProjects'> & Catalog
+> = {}): WslBridgeRemovalNoticeInput {
   return {
     settingOn: true,
+    bridgeOffline: false,
     acceptsNewWork: true,
     recordsLoaded: true,
     records: {},
-    repos: [
-      { id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\a' },
-      { id: 'win', path: 'C:\\src\\c' }
-    ],
-    folders: [{ id: 'f1', folderPath: '\\\\wsl$\\Ubuntu\\home\\u\\notes' }],
-    settings: { wslDriveLegacyGitRepoIds: [] },
+    distroProjects: wslBridgeDistroProjects({ repos, folders, settings }),
     registry: registry(),
     dismissed: [],
     ...overrides
@@ -120,6 +131,16 @@ describe('wslBridgeRemovalNotices', () => {
     ])
   })
 
+  it('stays quiet with the switch off once the bridge is offline: a restart is the way back', () => {
+    for (const wsl1 of [[], ['ubuntu']]) {
+      expect(
+        wslBridgeRemovalNotices(
+          input({ settingOn: false, bridgeOffline: true, registry: registry(wsl1) })
+        )
+      ).toEqual([])
+    }
+  })
+
   it('gives WSL 1 distros the conversion first, whatever the switch says', () => {
     for (const settingOn of [true, false]) {
       expect(wslBridgeRemovalNotices(input({ registry: registry(['ubuntu']), settingOn }))).toEqual(
@@ -150,6 +171,16 @@ describe('wslBridgeRemovalNotices', () => {
         input({ settingOn: false, dismissed: [...dismissed, 'distro:ubuntu:switch-off'] })
       )
     ).toEqual([])
+  })
+
+  it('counts every row the removal strands, even two that name the same folder', () => {
+    const repos = [
+      { id: 'dup', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\dup' },
+      { id: 'dup-again', path: '\\\\wsl$\\ubuntu\\home\\u\\dup' }
+    ]
+    expect(
+      wslBridgeRemovalNotices(input({ repos, folders: [], records: { ubuntu: declined } }))
+    ).toEqual([notice('declined')])
   })
 
   it('ignores Windows-drive projects, which name no distro', () => {
@@ -198,19 +229,6 @@ describe('withWslBridgeRemovalDismissal', () => {
   })
 })
 
-describe('wslBridgeCardRereadsOnFocus', () => {
-  it('re-reads on focus while any bridge card shows, and not once none does', () => {
-    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('wsl1') })).toBe(true)
-    expect(wslBridgeCardRereadsOnFocus({ kind: 'notice', notice: notice('declined') })).toBe(true)
-    // An unregistered distro's move prompt must go away without a restart.
-    expect(
-      wslBridgeCardRereadsOnFocus({ kind: 'prompt', prompt: { distro: 'Ubuntu', projects: 1 } })
-    ).toBe(true)
-    // Dismissed or hidden: no reg.exe or wsl.exe per focus.
-    expect(wslBridgeCardRereadsOnFocus(null)).toBe(false)
-  })
-})
-
 describe('nextWslBridgeDistroRegistry', () => {
   it('keys registered and WSL 1 distros', () => {
     expect(
@@ -229,6 +247,23 @@ describe('nextWslBridgeDistroRegistry', () => {
         notice('switch-off')
       ])
     }
+  })
+
+  it('keeps its identity when a re-read answers the same, so the cards memos hold', () => {
+    const good = nextWslBridgeDistroRegistry(null, [
+      { name: 'Ubuntu', version: 1 },
+      { name: 'Debian', version: 2 }
+    ])
+    const same = [
+      { name: 'debian', version: 2 as const },
+      { name: 'ubuntu', version: 1 as const }
+    ]
+    expect(nextWslBridgeDistroRegistry(good, same)).toBe(good)
+    const converted = [{ name: 'Ubuntu', version: 2 as const }, same[0]]
+    expect(nextWslBridgeDistroRegistry(good, converted)).toEqual({
+      registered: new Set(['ubuntu', 'debian']),
+      wsl1: new Set()
+    })
   })
 
   it('keeps the last good answer on an empty or failed re-read, so a WSL 1 card stays', () => {

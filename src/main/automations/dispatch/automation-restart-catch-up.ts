@@ -77,7 +77,7 @@ export function restartCatchUpDecision(input: {
     if (input.latestOccurrence !== run.scheduledFor) {
       return 'strand'
     }
-    return automation.nextRunAt + input.heldSpreadMs <= input.now ? 'due' : 'launch'
+    return run.scheduledFor + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
   return 'launch'
 }
@@ -95,15 +95,25 @@ export function holdRestartCatchUp(
   /** False when nothing strands the reconciled rows, so no owner hears they failed. */
   strands: boolean
 ): {
-  reconciled: AutomationRun[]
+  reconciled: readonly AutomationRun[]
   catchUp: RestartCatchUp | null
 } {
   const runs = store.listAutomationRuns()
+  if (!runs.some((run) => run.status === 'pending')) {
+    return { reconciled: runs, catchUp: null }
+  }
   const held = pickRestartCatchUpRuns(store.listAutomations(), runs)
-  const reconciled = runs.filter((run) => held.get(run.automationId)?.id !== run.id)
-  const stranded = new Set(
-    reconciled.filter((run) => strands && run.status === 'pending').map((run) => run.automationId)
-  )
+  const reconciled: AutomationRun[] = []
+  const stranded = new Set<string>()
+  for (const run of runs) {
+    if (held.get(run.automationId)?.id === run.id) {
+      continue
+    }
+    reconciled.push(run)
+    if (strands && run.status === 'pending') {
+      stranded.add(run.automationId)
+    }
+  }
   return {
     reconciled,
     catchUp: held.size > 0 || stranded.size > 0 ? { held, stranded } : null

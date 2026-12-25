@@ -155,7 +155,7 @@ type RelayAssignmentStoreOptions = {
   deadCellVerdict?: (cellId: string, now: number) => DeadCellVerdict | null
 }
 
-// Step 5 inputs, plus whether the host itself asked: only its own request may leave a dead cell.
+// Reserve placement inputs, plus whether the host itself asked: only its own request may leave a dead cell.
 export type AssignOptions = {
   epochFloor?: number
   placeFresh?: () => Promise<RelayAssignment | null>
@@ -248,8 +248,6 @@ export type RegionalRehomeAttempt = AssignmentIdentity & {
   drainGraceMs: number
   sendAttempts: number
 }
-
-export type RegionalHostDrainOutcome = 'accepted' | 'already-accepted' | 'host-not-connected'
 
 export type RegionalRehomeFleetSafety = RegionalRehomeSafetySnapshot & {
   requiredCells: number
@@ -478,11 +476,6 @@ const ROLL_ISOLATION_STAMP_MAX_AGE_MS = 2 * 60 * 60_000
 const REGION_PREFERENCE_RETENTION_MS = 30 * 24 * 60 * 60_000
 const REGIONAL_REHOME_UNREGISTERED_REFRESH_MS = 5 * 60_000
 const REGIONAL_REHOME_MAX_REFRESH_MS = 24 * 60 * 60_000
-// Drain grace is enforced by session-scoped cell state that any control
-// reconnect sheds, so receipted attempts can stall dual-homed past grace;
-// redrains re-dispatch them with the elapsed (zero) grace until they detach.
-export const REGIONAL_REHOME_REDRAIN_INTERVAL_MS = 60_000
-export const REGIONAL_REHOME_REDRAIN_SEND_LIMIT = 20
 export const REGIONAL_REHOME_QUARANTINE_FAILURES = 3
 export const REGIONAL_REHOME_QUARANTINE_MS = 15 * 60_000
 const REGIONAL_REHOME_QUARANTINE_EXCLUSION_LIMIT = 50
@@ -826,7 +819,7 @@ export class RelayAssignmentStore {
     await this.database.transaction(async (transaction) => {
       if (admitMode === 'reserve') {
         // One locked read per table: Postgres refuses FOR UPDATE on a UNION.
-        const openFlows: Array<[string, string, unknown[]]> = [
+        const openFlows: [string, string, unknown[]][] = [
           [
             'migration',
             `SELECT user_id FROM relay_assignment_migrations
@@ -952,7 +945,7 @@ export class RelayAssignmentStore {
     placementRegion: RelayRegion = preferredRegion ?? RELAY_DEFAULT_REGION,
     // Sweep placement keeps pool default; a shorter bounded wait would surface 55P03 as terminal sweep failure.
     lockMode: CellInventoryLockMode = 'request',
-    // Step 5: a fresh placement may first be booked on a reserve-mode cell, outside any
+    // Reserve placement: a fresh placement may first be booked on a reserve-mode cell, outside any
     // transaction; and a database mint stays above every epoch the director's map knew.
     step5: AssignOptions = {}
   ): Promise<AssignedRelayAssignment> {
@@ -4376,7 +4369,7 @@ export class RelayAssignmentStore {
   ): Promise<ControlRenewalOutcome[]> {
     const now = this.now()
     const outcomes = new Array<ControlRenewalOutcome>(rows.length)
-    const accepted: Array<ControlRenewalRequest & { index: number }> = []
+    const accepted: (ControlRenewalRequest & { index: number })[] = []
     for (const [index, row] of rows.entries()) {
       const rejection = controlRenewalRejection(row, now)
       if (rejection) outcomes[index] = rejection
@@ -8209,7 +8202,7 @@ export class RelayAssignmentStore {
           heartbeatExpiresAt > now &&
           integer(row, 'capacity_requests') > 0 &&
           optionalInteger(row, 'roll_isolated_at') === undefined,
-        // Step 5 places only on general cells that are not isolated for a roll.
+        // Reserve placement books only on general cells that are not isolated for a roll.
         general:
           optionalText(row, 'admission_state') === 'general' &&
           optionalInteger(row, 'roll_isolated_at') === undefined &&

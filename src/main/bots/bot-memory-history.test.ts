@@ -2,14 +2,19 @@ import { join } from 'node:path'
 import { HELD_BOT_RULES } from './bot-turn-rules.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { botMemoryFactLine } from '../../shared/bot-memory-fact-line'
 import {
   addBotMemoryFact,
   botMemoryChange,
+  botMemoryLineKey,
   parseBotMemoryFacts
 } from '../../shared/bot-memory-lines'
 import { BOT_MEMORY_NO_FACT, quickAddBotMemoryChange } from '../../shared/bot-memory-quick-add'
 import { createBotMemoryHistory } from './bot-memory-history'
-import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
+import {
+  type BotMemoryHistoryRow,
+  BotMemoryHistoryRowSchema
+} from '../../shared/bots/bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 
@@ -59,7 +64,15 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
   const history = createBotMemoryHistory(io, () => now)
   const record = createBotMemoryRecord(fs, history)
   const context = createBotTurnContext(fs, undefined, undefined, undefined, record)
-  context.launched('chat', 'bot-1', FOLDER, { soul: 'Be brief.', memory }, true, HELD_BOT_RULES)
+  context.launched(
+    'chat',
+    'bot-1',
+    FOLDER,
+    { soul: 'Be brief.', memory },
+    true,
+    HELD_BOT_RULES,
+    false
+  )
   const journal: AgentJournalRenderItem[] = []
   return {
     read: () => files.get(MEMORY) ?? '',
@@ -101,6 +114,18 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
           role: 'user',
           blocks: [{ type: 'text', text: 'remember' }],
           ...(memorySource ? { memorySource } : {})
+        }
+      })
+      journal.push({
+        itemId: `i${journal.length}`,
+        revision: 1,
+        sequence: journal.length + 1,
+        observedAt: 1,
+        body: {
+          kind: 'tool-call',
+          name: 'Edit',
+          input: { file_path: MEMORY, new_string: '' },
+          state: 'completed'
         }
       })
       context.turnEnded?.('chat', `t${journal.length}`, async () => ({
@@ -164,6 +189,24 @@ describe("a bot's memory history", () => {
     expect(await stored()).not.toMatch(/hunter2|ghp_/)
   })
 
+  it('keeps Undo for a fact whose further copy sits under a secret, or holds one', async () => {
+    const SECRET = '- password=hunter2hunter2'
+    const under = bot(`# Memory\n- 2026-02-01 fact\n${SECRET}\n- 2026-01-01 fact\n`)
+    expect(await under.forget('fact')).toBe(true)
+    expect(await under.stored()).not.toContain('hunter2')
+    expect(await under.undo((await under.rows())[0].id)).toBe(true)
+    // The copy can't name the secret it followed, so it comes back under the one before it.
+    expect(under.read()).toBe(`# Memory\n- 2026-02-01 fact\n- 2026-01-01 fact\n${SECRET}\n`)
+
+    const holding = bot(
+      '# Memory\n- 2026-02-01 fact\n- 2026-01-01 fact · from: token=hunter2hunter2\n'
+    )
+    expect(await holding.forget('fact')).toBe(true)
+    expect(await holding.stored()).not.toContain('hunter2')
+    expect(await holding.undo((await holding.rows())[0].id)).toBe(true)
+    expect(holding.read()).toBe('# Memory\n- 2026-02-01 fact\n')
+  })
+
   it('leaves an edit alone once its new words were changed again or forgotten', async () => {
     const reworded = bot('# Memory\n- releases on Monday\n')
     await reworded.reword('Monday', 'Tuesday')
@@ -176,6 +219,84 @@ describe("a bot's memory history", () => {
     await forgotten.forget('releases on Tuesday')
     expect(await forgotten.undo((await forgotten.rows())[1].id)).toBe(false)
     expect(forgotten.read()).toBe('# Memory\n')
+  })
+
+  describe('with a line dated twice beside its once-dated twin', () => {
+    const TWICE = '- 2026-11-04 2026-11-02 deploys at noon'
+    const ONCE = '- 2026-11-02 deploys at noon'
+    const BOTH = `${OLD}${TWICE}\n${ONCE}\n`
+    /** What Settings and the phone send for the twice-dated row of the list they show. */
+    const trashed = (): string => {
+      const fact = parseBotMemoryFacts(BOTH).find(({ date }) => date === '2026-11-04')
+      return botMemoryFactLine(BOTH, fact!)
+    }
+
+    it('forgets the row trashed and undoes it, and a line given by its words stays that line', async () => {
+      const { forget, read, rows, undo } = bot(BOTH)
+      expect(await forget(trashed())).toBe(true)
+      expect(read()).toBe(`${OLD}${ONCE}\n`)
+      expect(await undo((await rows())[0].id)).toBe(true)
+      expect(read()).toBe(BOTH)
+      // As a bot or the CLI names the once-dated line.
+      expect(await forget('2026-11-02 deploys at noon')).toBe(true)
+      expect(read()).toBe(`${OLD}${TWICE}\n`)
+    })
+
+    it('forgets the row trashed when only the file or only the record still has it', async () => {
+      const recorded = bot(BOTH)
+      recorded.write(`${OLD}${ONCE}\n`)
+      expect(await recorded.forget(trashed())).toBe(true)
+      expect(recorded.read()).toBe(`${OLD}${ONCE}\n`)
+      // The record let go of it too, so the turn end puts nothing back.
+      await recorded.turnEnded()
+      expect(recorded.read()).toBe(`${OLD}${ONCE}\n`)
+
+      const written = bot(`${OLD}${ONCE}\n`)
+      written.write(BOTH)
+      expect(await written.forget(trashed())).toBe(true)
+      expect(written.read()).toBe(`${OLD}${ONCE}\n`)
+    })
+  })
+
+  it('puts back every line of a fact, spaced or dated apart, on Undo and at a turn end', async () => {
+    const LINES =
+      '# Memory\n- use token "a  b"\n- 2026-11-01 owner fact\n- use token "a b"\n- 2026-11-02 use token "a b"\n'
+    const { forget, read, rows, turnEnded, undo, write } = bot(LINES)
+    expect(await forget('use token "a b"')).toBe(true)
+    expect(read()).toBe(OLD)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(LINES)
+    // Undoing that Undo takes them all out again, and it too can be undone.
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(OLD)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(LINES)
+
+    write(OLD)
+    await turnEnded()
+    expect(read()).toBe(LINES)
+  })
+
+  it('undoes a Forget or a rewording whose old line a stale rewrite brought back and Orca kept out', async () => {
+    const NOON = '- 2026-11-02 deploys at noon'
+    const forgotten = bot(`${OLD}${NOON}\n`)
+    const earlier = forgotten.read()
+    expect(await forgotten.forget('deploys at noon')).toBe(true)
+    const [forgot] = await forgotten.rows()
+    forgotten.write(earlier)
+    await forgotten.turnEnded()
+    expect(forgotten.read()).toBe(OLD)
+    expect(await forgotten.undo(forgot.id)).toBe(true)
+    expect(forgotten.read()).toBe(`${OLD}${NOON}\n`)
+
+    const reworded = bot(`${OLD}${NOON}\n`)
+    await reworded.reword('deploys at noon', 'deploys at 1pm')
+    const [edit] = await reworded.rows()
+    reworded.write(earlier)
+    await reworded.turnEnded()
+    expect(reworded.read()).toBe(`${OLD}- 2026-11-02 deploys at 1pm\n`)
+    expect(await reworded.undo(edit.id)).toBe(true)
+    expect(reworded.read()).toBe(`${OLD}${NOON}\n`)
   })
 
   it('records a Forget of a fact a chat had just written over, and can undo it', async () => {
@@ -463,5 +584,97 @@ describe("a bot's memory history", () => {
 
     expect(await undoing).toBe(false)
     expect(read()).toBe('# Memory\n')
+  })
+
+  it('preserves interior spacing across Quick add, Forget by collapsed words, Undo, and stored history rows', async () => {
+    const { forget, quickAdd, read, rows, stored, undo, write } = bot(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n'
+    )
+    await quickAdd('echo   hi\tthere')
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n'
+    )
+    const [added] = await rows()
+    const rawStored: unknown = JSON.parse((await stored()) ?? '[]')
+    const parsedRows = BotMemoryHistoryRowSchema.array().parse(rawStored)
+    expect(parsedRows[0].change.added).toEqual([
+      { line: '- 2026-11-06 echo   hi\tthere', after: '# Memory' }
+    ])
+    expect(botMemoryLineKey(parsedRows[0].change.added[0])).toBe('echo hi there')
+
+    expect(await forget('echo hi there')).toBe(true)
+    expect(read()).toBe('# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n')
+    expect(await undo(added.id)).toBe(false)
+    const [forgotEcho] = await rows()
+    expect(await undo(forgotEcho.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n'
+    )
+
+    // Forget tail (anchored to preserved anchor), respace anchor outside, then Undo: returns right after anchor.
+    expect(await forget('tail')).toBe(true)
+    const [forgotTail] = await rows()
+    write(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor line\n- 2026-11-03 after tail\n'
+    )
+    expect(await undo(forgotTail.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor line\n- 2026-11-02 tail\n- 2026-11-03 after tail\n'
+    )
+  })
+
+  it('handles legacy collapsed history rows against preserved-spacing lines and anchors', async () => {
+    const { history, read, rows, undo } = bot(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 sole  fact\n- 2026-11-03 tail\n'
+    )
+    await history.append(
+      'bot-1',
+      { kind: 'owner' },
+      {
+        added: [{ line: '- 2026-11-02 sole fact', after: '- 2026-11-01 anchor line' }],
+        removed: []
+      }
+    )
+    await history.append(
+      'bot-1',
+      { kind: 'owner' },
+      { added: [], removed: [{ line: '- 2026-11-02 old fact', after: '- 2026-11-01 anchor line' }] }
+    )
+    const [legacyForget, legacyAdd] = await rows()
+
+    expect(await undo(legacyForget.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 old fact\n- 2026-11-02 sole  fact\n- 2026-11-03 tail\n'
+    )
+    expect(await undo(legacyAdd.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 old fact\n- 2026-11-03 tail\n'
+    )
+  })
+
+  it('undoes a multi-add Tidy-up row as on main, restoring originals even when an added fact has spacing variants', async () => {
+    const { history, read, rows, undo } = bot(
+      '# Memory\n- 2026-11-06 merged a\n- 2026-11-07 merged   a\n- 2026-11-06 merged  b\n'
+    )
+    await history.append(
+      'bot-1',
+      { kind: 'tidy-up' },
+      {
+        added: [
+          { line: '- 2026-11-06 merged  a', after: '# Memory' },
+          { line: '- 2026-11-06 merged  b', after: '- 2026-11-06 merged  a' }
+        ],
+        removed: [
+          { line: '- 2026-11-01 orig  a1', after: '# Memory' },
+          { line: '- 2026-11-02 orig  a2', after: '- 2026-11-01 orig  a1' },
+          { line: '- 2026-11-03 orig  b', after: '- 2026-11-02 orig  a2' }
+        ]
+      }
+    )
+    const [tidyRow] = await rows()
+    expect(await undo(tidyRow.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-01 orig  a1\n- 2026-11-02 orig  a2\n- 2026-11-03 orig  b\n'
+    )
   })
 })

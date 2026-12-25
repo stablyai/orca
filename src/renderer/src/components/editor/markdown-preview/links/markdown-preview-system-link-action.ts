@@ -6,11 +6,11 @@ import {
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { useAppStore } from '@/store/index'
-import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
+import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import {
   absolutePathToFileUri,
   resolveMarkdownLinkTarget
-} from '../../markdown/link-routing/markdown-internal-links'
+} from '@/lib/editor/markdown/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
 import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
@@ -108,7 +108,8 @@ export function handleMarkdownPreviewSystemLinkClick({
       })
     return true
   }
-  void openMarkdownFileLinkWithSystemDefault(parsed.toString(), openInEditor)
+  // Why: classified.uri escapes a bare % that main's file URL decoder would reject.
+  void openMarkdownFileLinkWithSystemDefault(classified.uri, openInEditor)
   return true
 }
 

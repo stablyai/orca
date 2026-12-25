@@ -2,10 +2,19 @@ import { isAbsolute, resolve } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
+  computeWorkspaceRoot,
   computeWorkspaceRootWithin,
-  getWorktreePathSettings
-} from '../../worktrees/paths/worktree-logic'
+  getWorktreePathSettings,
+  workspaceRootMirrorsIntoWsl
+} from '../../../workspaces/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
+import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
+import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
+import {
+  getStoreAllowedRootsCache,
+  readValidCachedAllowedRoots,
+  storeCachedAllowedRoots
+} from './allowed-roots-cache'
 import { getWorktreeMirrorDistroForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
@@ -18,16 +27,10 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
-
-type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
-  Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
+import { getLocalTaskFolderRoots } from './local-task-folder-roots'
 
 function filterLocalRepos(repos: readonly Repo[]): Repo[] {
   return repos.filter((repo) => !hasRemoteFilesystemOwner(repo))
-}
-
-export function getLocalRepos(store: RuntimeStore) {
-  return filterLocalRepos(store.getRepos())
 }
 
 function isRemoteOnlyFolderScope(
@@ -70,9 +73,7 @@ function hasRemoteFolderWorkspaceOwner(
 }
 
 function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): string[] {
-  const scopeStore = store as FolderScopeStore
-  // Narrow RuntimeStore doubles may omit additive folder-scope methods.
-  const projectGroups = scopeStore.getProjectGroups?.() ?? []
+  const projectGroups = store.getProjectGroups()
   const childGroupIndex = buildProjectGroupChildIndex(projectGroups)
   const roots: string[] = []
   for (const group of projectGroups) {
@@ -89,7 +90,7 @@ function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): 
       roots.push(resolve(group.parentPath))
     }
   }
-  for (const workspace of scopeStore.getFolderWorkspaces?.() ?? []) {
+  for (const workspace of store.getFolderWorkspaces?.() ?? []) {
     if (
       !isRemoteOnlyFolderScope(
         workspace.folderPath,
@@ -123,13 +124,23 @@ export function resolveUnanchoredWorkspaceRoot(
 const ALLOWED_ROOT_WSL_HOME_DEADLINE_MS = 5_000
 
 /** Async because a root mirrored into WSL needs the distro's home, and a synchronous probe blocks main. */
-export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
+export async function getAllowedRoots(store: RuntimeStore): Promise<readonly string[]> {
+  const cache = getStoreAllowedRootsCache(store)
+  const settings = store.getSettings()
+  const platform = process.platform
+  const cwd = process.cwd()
+  const wslRevision = getWslDiscoveryRevision()
+  const cachedRoots = readValidCachedAllowedRoots(cache, settings, platform, cwd, wslRevision)
+  if (cachedRoots) {
+    return cachedRoots
+  }
+  const startRevision = cache?.revision ?? 0
+
   // Rehydrate repos only once per authorization snapshot.
   const repos = store.getRepos()
   const localRepos = filterLocalRepos(repos)
-  const settings = store.getSettings()
   const localRepoIds = new Set(localRepos.map((repo) => repo.id))
-  const localProjectMemberRoots = (store.getProjects?.() ?? []).flatMap((project) =>
+  const localProjectMemberRoots = store.getProjects().flatMap((project) =>
     (project.members ?? [])
       .filter((member) => {
         if (!member.sourcePath || !isAbsolute(member.sourcePath)) {
@@ -145,20 +156,15 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
       })
       .map((member) => resolve(member.sourcePath!))
   )
-  const localTaskFolderRoots = Object.values(store.getAllWorktreeMeta?.() ?? {})
-    .filter(
-      (meta) =>
-        (!meta.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID) &&
-        Boolean(meta.taskFolderRoot) &&
-        isAbsolute(meta.taskFolderRoot!)
-    )
-    .map((meta) => resolve(meta.taskFolderRoot!))
   const roots = [
     ...localRepos.map((repo) => resolve(repo.path)),
     ...getLocalFolderScopeRoots(store, repos),
     ...localProjectMemberRoots,
-    ...localTaskFolderRoots
+    ...getLocalTaskFolderRoots(store)
   ]
+  let uncachedWslMirror = false
+  let usedDeadlineFallback = false
+  const mirroredWslHomes = new Map<string, string>()
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {
       const unanchoredRoot = resolveUnanchoredWorkspaceRoot(settings.workspaceDir)
@@ -167,6 +173,15 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
       }
     } else {
       const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(store, localRepos)
+      const readWslHome = async (distro: string): Promise<string | null> => {
+        const home = await wslHomeUnlessStopped(distro)
+        if (home && getCachedWslHome(distro) === home) {
+          mirroredWslHomes.set(distro, home)
+        } else {
+          uncachedWslMirror = true
+        }
+        return home
+      }
       const workspaceRoots = await Promise.all(
         localRepos.map((repo) =>
           computeWorkspaceRootWithin(
@@ -179,12 +194,37 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
             ),
             ALLOWED_ROOT_WSL_HOME_DEADLINE_MS,
             // An uncached home is only probed while its distro runs (E9).
-            wslHomeUnlessStopped
+            readWslHome,
+            () => {
+              usedDeadlineFallback = true
+            }
           )
         )
       )
       roots.push(...workspaceRoots.map((root) => resolve(root)))
+      // Creation places on Windows while the bridge is offline, which can latch mid-run.
+      for (const repo of localRepos) {
+        const plain = getWorktreePathSettings(repo, settings)
+        if (
+          getWorktreeMirrorDistroForRuntime(projectRuntimeByRepoId.get(repo.id)) &&
+          !workspaceRootMirrorsIntoWsl(repo.path, plain)
+        ) {
+          roots.push(resolve(computeWorkspaceRoot(repo.path, plain)))
+        }
+      }
     }
   }
-  return roots
+  const frozenRoots = Object.freeze(roots)
+  if (!uncachedWslMirror && !usedDeadlineFallback) {
+    storeCachedAllowedRoots(cache, store, {
+      startRevision,
+      settings,
+      platform,
+      cwd,
+      wslRevision,
+      wslHomes: mirroredWslHomes,
+      roots: frozenRoots
+    })
+  }
+  return frozenRoots
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { KIMI_ACP_DIALECT } from '../acp-dialects/kimi-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpHistoryJournalOverlay } from '../history/acp-history-journal-overlay'
 import { createProviderTimelineAssembler } from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
@@ -9,13 +11,14 @@ function runUpdates(
   updates: readonly Record<string, unknown>[],
   options: {
     numbersMessages?: boolean
+    dialect?: AcpDialect
     requestAfterIndex?: { index: number; toolCallId: string }
   } = {}
 ) {
   const overlay = new AcpHistoryJournalOverlay()
   const translator = new AcpTimelineTranslator({
     sessionId: 'sess-1',
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    dialect: options.dialect ?? ANTIGRAVITY_ACP_DIALECT,
     ...(options.numbersMessages ? { numbersMessages: true } : {})
   })
   const assembler = createProviderTimelineAssembler({
@@ -101,6 +104,59 @@ describe('ACP anonymous text channel transitions', () => {
       { role: 'assistant', text: 'Hello world.' }
     ])
   })
+
+  it.each([false, true])(
+    'keeps Kimi replies whole across empty thoughts (numbered=%s)',
+    (numbersMessages) => {
+      expect(
+        runUpdates(
+          [
+            message('A'),
+            thought(''),
+            message('B'),
+            { ...thought(''), messageId: null },
+            message('C'),
+            thought('Real reasoning'),
+            message('D')
+          ],
+          { dialect: KIMI_ACP_DIALECT, numbersMessages }
+        ).messages
+      ).toEqual([
+        { role: 'assistant', text: 'ABC' },
+        { role: 'reasoning', text: 'Real reasoning' },
+        { role: 'assistant', text: 'D' }
+      ])
+    }
+  )
+
+  it.each([false, true])(
+    'saves one row per Kimi step and retry when every delta opens a block (numbered=%s)',
+    (numbersMessages) => {
+      const named = (messageId: string, update: ReturnType<typeof thought>) => ({
+        ...update,
+        messageId
+      })
+      expect(
+        runUpdates(
+          [
+            named('thought_1_344_0', thought('Read ')),
+            named('thought_1_344_1', thought('the ')),
+            named('thought_1_344_12', thought('file.')),
+            named('thought_1_344_1_0', thought('Retry ')),
+            named('thought_1_344_1_1', thought('it.')),
+            named('msg_1_344_1', message('Done.')),
+            named('thought_1_345_0', thought('Next step.'))
+          ],
+          { dialect: KIMI_ACP_DIALECT, numbersMessages }
+        ).messages
+      ).toEqual([
+        { role: 'reasoning', text: 'Read the file.' },
+        { role: 'reasoning', text: 'Retry it.' },
+        { role: 'assistant', text: 'Done.' },
+        { role: 'reasoning', text: 'Next step.' }
+      ])
+    }
+  )
 
   it('closes the anonymous stream at a reply boundary without dropping the close', () => {
     const usage = { sessionUpdate: 'usage_update', used: 1, size: 10 }

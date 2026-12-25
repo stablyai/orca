@@ -25,7 +25,7 @@ type OwedCompletion = {
 export const onlyQuestions = (flag: boolean | undefined) =>
   flag ? { asksOnlyQuestions: true as const } : {}
 
-const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
+export const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
   a?.kind === b.kind && a.id === b.id
 
 export type PromptHoldCallbacks = {
@@ -34,7 +34,7 @@ export type PromptHoldCallbacks = {
   readPrompts: () => ReadonlySet<string>
   readAsksOnlyQuestions: () => boolean
   readLatestState: () => StructuredAgentSessionStatusState
-  readTurnHold: (state: StructuredAgentSessionStatusState) => 'goal' | 'workers' | null
+  readTurnHold: (state: StructuredAgentSessionStatusState) => 'switch' | 'goal' | 'workers' | null
   broadcastPromptAware: (event: AgentSessionAttentionEdge, heard?: Set<string>) => void
 }
 
@@ -159,7 +159,7 @@ export class SessionPromptHolds {
     const prompts = this.callbacks.readPrompts()
     if (prompts.size === 0) {
       const hold = this.callbacks.readTurnHold(this.callbacks.readLatestState())
-      if (hold === 'goal') {
+      if (hold === 'goal' || hold === 'switch') {
         this.owed = null
         return
       }
@@ -184,6 +184,7 @@ export class SessionPromptHolds {
 /** Shutdown gate that cancels active prompt holds and blocks new ones from arming or firing. */
 export class PromptHoldGate {
   private stopped = false
+  readonly isStopped = (): boolean => this.stopped
   private readonly members = new Set<SessionPromptHolds>()
 
   create(callbacks: PromptHoldCallbacks): SessionPromptHolds {

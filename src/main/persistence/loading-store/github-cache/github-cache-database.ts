@@ -6,13 +6,14 @@ import {
 } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import type { KeyedJsonRowCacheOptions } from '../../../sqlite/row-cache/keyed-json-row-plan'
 import { getGithubCacheFile } from '../user-data-path'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type GitHubCache = PersistedState['githubCache']
 type GitHubCacheKind = keyof GitHubCache
 
-/** Main-thread callers never wait out another writer's lock; they retry later instead. */
+/** Routine saves and the startup read never wait out another writer's lock; they retry later. */
 export const GITHUB_CACHE_ROUTINE_BUSY_TIMEOUT_MS = 25
-/** Quit and explicit barriers may wait briefly so a transient lock does not drop the save. */
+/** Quit and explicit flushes may wait briefly (off main) so a transient lock does not drop the save. */
 export const GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS = 500
 
 // 2: rows moved to the shared keyed row layout; a version-1 cache rebuilds empty once.
@@ -26,8 +27,8 @@ export function getGithubCacheDatabaseFile(dataFile: string): string {
 /**
  * Next-launch copy of the PR/issue caches, one row per entry, so a save rewrites only entries
  * whose content changed. Disposable: a corrupt or mismatched database rebuilds empty and the
- * next poll refills it. Main keeps a barrier connection until maintenance, freeze or quit closes
- * it (Windows moves); the off-main writer passes `connection` to close after every save.
+ * next poll refills it. Saves run on the off-main writer, which passes `connection` to close
+ * after every save so no handle outlives it (Windows profile moves).
  */
 export function openGitHubCacheRows(
   dataFile: string,
@@ -97,22 +98,6 @@ export function readGitHubCacheDatabase(dataFile: string): StoredGitHubCache {
   }
 }
 
-/**
- * Save the cache, writing only rows whose content changed. `importedLegacyFileHash` names the
- * sidecar whose content `cache` already holds (imported or superseded): the commit records it,
- * then removes the sidecar if it is still that file. Throws on a failed commit, busy included.
- */
-export function writeGitHubCacheDatabase(
-  rows: KeyedJsonRowCache,
-  cache: GitHubCache,
-  options: { busyTimeoutMs: number; importedLegacyFileHash: string | null }
-): void {
-  rows.write(githubCacheRowsOf(cache), {
-    busyTimeoutMs: options.busyTimeoutMs,
-    importReceipt: options.importedLegacyFileHash ?? undefined
-  })
-}
-
 export function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
   const rows: KeyedJsonRow[] = []
   for (const kind of KINDS) {
@@ -129,13 +114,9 @@ export function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
 /** The shape check the sidecar reader always applied; unusable sidecars are rejected. */
 function parseGitHubCacheSidecar(text: string): GitHubCache | null {
   const parsed: unknown = JSON.parse(text)
-  if (!isRecord(parsed) || !isRecord(parsed.pr) || !isRecord(parsed.issue)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.pr) || !isPlainRecord(parsed.issue)) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same shape check the sidecar reader always applied; entries stay opaque cache payloads.
   return parsed as GitHubCache
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

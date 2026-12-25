@@ -1,13 +1,12 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import {
   getGhRateLimitBlockedUntilMs,
   ghRateLimitScopeKey,
   recordGhPrimaryRateLimit
 } from '../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 import { getMainHttpClient } from '../../network/http-client'
+import { rateLimitResetAtMs } from './github-rate-limit-reset'
 
-const RETRY_AFTER_MAX_MS = 60 * 60_000
 const NATIVE_GITHUB_SCOPE = ghRateLimitScopeKey('native', 'github.com')
 
 export type GitHubReleaseApiToken = { token: string; rateLimitScope: string }
@@ -39,17 +38,13 @@ function isPrimaryRateLimited(res: Response): boolean {
   )
 }
 
-function resetAtMsFromHeaders(headers: Headers, nowMs: number): number | null {
-  const retryAfterMs = parseRetryAfterHeaderMs(
-    headers.get('retry-after'),
-    RETRY_AFTER_MAX_MS,
-    nowMs
-  )
-  if (retryAfterMs !== null) {
-    return nowMs + retryAfterMs
+/** GitHub's secondary limit: a retry-after header, or its message when the header is absent. Reads the body. */
+async function isSecondaryRateLimited(res: Response): Promise<boolean> {
+  if (res.headers.get('retry-after') !== null) {
+    return true
   }
-  const resetEpochSeconds = Number(headers.get('x-ratelimit-reset'))
-  return resetEpochSeconds > 0 ? resetEpochSeconds * 1000 : null
+  const text = await res.text().catch(() => '')
+  return /secondary rate limit/i.test(text)
 }
 
 let rejectedEnvToken: { token: string; expiresAt: number } | null = null
@@ -109,10 +104,17 @@ export async function fetchGitHubPublicApiJson(
     usedToken = false
     res = await doFetch(null)
   } else if (token && isPrimaryRateLimited(res)) {
-    const resetAtMs = resetAtMsFromHeaders(res.headers, Date.now())
+    const resetAtMs = rateLimitResetAtMs(res.headers, Date.now())
     if (resetAtMs !== null && credential) {
       recordGhPrimaryRateLimit('core', resetAtMs, credential.rateLimitScope)
     }
+    await res.body?.cancel().catch(() => undefined)
+    usedToken = false
+    res = await doFetch(null)
+  } else if (token && res.status === 403 && !(await isSecondaryRateLimited(res))) {
+    // Why: a non-quota 403 (SSO enforcement, a token scoped away from this repo) says nothing against
+    // public metadata; read it as before auth was added, and keep the token. A secondary limit asks
+    // callers to wait, so it fails like any other error.
     await res.body?.cancel().catch(() => undefined)
     usedToken = false
     res = await doFetch(null)

@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { prefetchWorktreeCreateBase } from '../../../workspaces/creation/worktree-create-base-prefetch'
 import { prepareWorktreeCreateForRepo } from '../../../workspaces/creation/preparation/worktree-create-preparation'
@@ -8,7 +7,7 @@ import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-
 
 export function registerWorktreePrefetchHandler(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, runtime } = context
 
@@ -28,7 +27,7 @@ export function registerWorktreePrefetchHandler(
         await prefetchWorktreeCreateBase({
           repo,
           baseBranch: args.baseBranch,
-          runtime,
+          runtime: runtime.remoteFetches,
           gitOptions,
           prepareCheckout: (base, beforeMaterialization) =>
             prepareWorktreeCreateForRepo(store, repo, base, beforeMaterialization)

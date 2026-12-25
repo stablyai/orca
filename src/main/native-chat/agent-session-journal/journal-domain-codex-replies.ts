@@ -1,0 +1,227 @@
+import {
+  orderCodexReplies,
+  type Occurrences,
+  type Replay
+} from './journal-domain-codex-reply-order'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import type { JournalSqlScope } from './journal-sql-scope'
+import { journalCanonicalItemId, journalVisibleItem } from './journal-sql-item-reads'
+
+export type CodexRepliesRead = {
+  threadId: string
+  turnId: string
+  live?: boolean
+  active?: boolean
+  cancelled?: Int32Array
+  messages: Map<number, string>
+  replies: { index: number; text: string; details?: unknown[] | { questions: unknown[] } }[]
+  ordinal: number
+  last: number
+}
+
+function cardKey(label: string, details: unknown) {
+  return JSON.stringify([label, details], (_key, value: unknown) =>
+    isPlainRecord(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]])
+        )
+      : value
+  )
+}
+
+export function readCodexReplies({ db, prefix }: JournalSqlScope, request: CodexRepliesRead) {
+  const {
+    threadId,
+    turnId,
+    live,
+    active,
+    messages,
+    replies: input,
+    ordinal,
+    last,
+    cancelled
+  } = request
+  // Utility processes cannot receive a shared cancellation flag. Bound their scan locally.
+  const deadline = performance.now() + 1_000
+  const maxSlots = 16_384
+  const check = () => {
+    if (cancelled && Atomics.load(cancelled, 0)) {
+      throw new Error('Codex reply matching cancelled')
+    }
+    if (!cancelled && performance.now() >= deadline) {
+      throw new Error('history-workspace-too-large')
+    }
+  }
+  check()
+  const replies: Replay[] = input.map(({ index, text, details }) => ({
+    index,
+    text: details ? cardKey(text, details) : text,
+    structured: !!details,
+    matches: []
+  }))
+  const plain = new Map<string, Occurrences>()
+  const cards = new Map<string, Occurrences>()
+  const groups = (structured: boolean) => (structured ? cards : plain)
+  for (const reply of replies) {
+    groups(reply.structured).set(reply.text, { slots: [], earlier: [] })
+  }
+  let matched = 0
+  const candidates = new Map<number, Replay[]>()
+  const consider = (slot: number, reply: Replay) => {
+    const list = candidates.get(slot) ?? []
+    list.push(reply)
+    candidates.set(slot, list)
+  }
+  for (const reply of replies) {
+    const { index } = reply
+    for (const slot of new Set([index, index + 1, index + last + 1 - ordinal, last])) {
+      consider(slot, reply)
+    }
+  }
+  const compatible = (a: string, b: string) => a.startsWith(b) || b.startsWith(a)
+  const original = new Map(replies.map((reply) => [reply.index, reply]))
+  let directPrefix = !!live
+  let lastPlain = -1
+  const inspect = (slot: number, body: AgentJournalItemBody | undefined) => {
+    const direct = original.get(slot)
+    // An empty live start still owns its slot while earlier messages have kept theirs.
+    if (directPrefix && !direct && messages.get(slot) === 'agentMessage') {
+      return
+    }
+    if (direct && !body) {
+      // A hidden user message can leave a gap before a matching saved reply.
+      direct.vacant = true
+    }
+    if (body?.kind !== 'message' || body.role !== 'assistant') {
+      return
+    }
+    const block = body.blocks[0]
+    const label = block?.type === 'text' ? block.text : ''
+    const tool = body.blocks.find(
+      (block) => block.type === 'tool-call' && block.name === CODEX_ASYNC_QUESTION_TOOL
+    )
+    const details =
+      tool?.type === 'tool-call'
+        ? tool.input
+        : block?.type === 'image-ref'
+          ? body.blocks
+          : undefined
+    const structured = !!details
+    if (!label && !structured) {
+      return
+    }
+    const prior = original.get(lastPlain)
+    if (!structured) {
+      lastPlain = slot
+    } else if (prior && slot === (prior.afterCards ?? lastPlain + 1)) {
+      prior.afterCards = slot + 1
+    }
+    const text = structured ? cardKey(label, details) : label
+    // Reserve direct continuations before shifted matches can claim a separate async note.
+    if (
+      direct &&
+      ((direct.text === text && direct.structured === structured) ||
+        (structured && !direct.structured && direct.text === label && !cards.has(text)) ||
+        (!structured &&
+          !direct.structured &&
+          ((active && direct.text.startsWith(label)) || (live && label.startsWith(direct.text)))))
+    ) {
+      direct.slot = slot
+      direct.preserve = structured || label.length >= direct.text.length
+    } else {
+      if (direct) {
+        direct.plain = !structured && !direct.structured
+        directPrefix = false
+      }
+      groups(structured).get(text)?.slots.push(slot)
+    }
+    const next = replies[matched]
+    if (
+      direct?.slot === slot
+        ? next === direct
+        : next?.text === text && next.structured === structured
+    ) {
+      matched++
+      const following = replies[matched]
+      if (following && next && next.index !== slot) {
+        consider(slot + 1, following)
+      }
+    }
+    for (const reply of candidates.get(slot) ?? []) {
+      if (!structured && !reply.structured && compatible(reply.text, label)) {
+        reply.matches.push({ slot, length: label.length })
+      }
+    }
+  }
+
+  // Match on the reader. Only the selected ordinals need to cross back to the host.
+  const canonical = journalCanonicalItemId(db, prefix)
+  const bodyAt = (slot: number) => {
+    check()
+    const key = agentJournalItemKey({ provider: 'codex', threadId, turnId, ordinal: slot })
+    return journalVisibleItem(db, prefix, canonical(key))?.body
+  }
+  const lastDirect = Math.min(last, replies.at(-1)?.index ?? -1)
+  if (lastDirect >= maxSlots) {
+    throw new Error('history-workspace-too-large')
+  }
+  for (let index = 0; index <= lastDirect; index++) {
+    inspect(index, bodyAt(index))
+  }
+  // A shortened response often carries only the tail. Probe it before decoding an older gap.
+  const pending = replies.slice(matched)
+  if (pending.length && pending.every((reply) => reply.slot === undefined && !reply.structured)) {
+    const slots: number[] = []
+    const start = Math.max(lastDirect + 1, last - 2 * pending.length + 1)
+    for (let slot = last; slot >= start && slots.length < pending.length; slot--) {
+      const body = bodyAt(slot)
+      if (body?.kind !== 'message' || body.role !== 'assistant' || body.blocks.length !== 1) {
+        continue
+      }
+      const text = body.blocks[0]
+      if (text?.type === 'text' && text.text === pending[pending.length - 1 - slots.length]?.text) {
+        slots.push(slot)
+      }
+    }
+    if (slots.length === pending.length) {
+      for (const reply of pending) {
+        reply.slot = slots.pop()
+        reply.preserve = true
+      }
+      matched = replies.length
+    }
+  }
+  if (matched < replies.length && lastDirect < last) {
+    const tail: number[] = []
+    const query = db.prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_codex_turn
+      WHERE session_id=? AND epoch=? AND hidden=0 AND codex_thread_id=? AND codex_turn_id=? AND message_role='assistant'`)
+    let candidates = 0
+    for (const row of query.iterate(...prefix, threadId, turnId)) {
+      if (++candidates > maxSlots) {
+        throw new Error('history-workspace-too-large')
+      }
+      check()
+      const id = parseAgentJournalItemKey(String(row.item_id))
+      if (id?.provider === 'codex' && id.ordinal > lastDirect && id.ordinal <= last) {
+        tail.push(id.ordinal)
+      }
+    }
+    tail.sort((a, b) => a - b)
+    for (const slot of tail) {
+      inspect(slot, bodyAt(slot))
+      if (matched === replies.length) {
+        break
+      }
+    }
+  }
+  check()
+  return orderCodexReplies(request, original, plain, cards, lastPlain)
+}

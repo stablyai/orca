@@ -1,4 +1,33 @@
-import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
+import type {
+  JournalObserverResult,
+  JournalWorkAuthority
+} from '../../agent-session-journal/journal-observer-read'
+import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+
+export type StructuredAgentSessionStatusState = JournalObserverResult['state']
+
+export type StructuredAgentSessionJournalProjection = {
+  epoch: string
+  contextId: string | null
+  sequence: number
+  lastActivityAt: number
+  fence: number | undefined
+  /** Live authority may change without a journal row. */
+  liveFence: number | null
+  /** Include observed row-free/lease-free child endings in cache identity. */
+  workRevision: number
+  /** Stop settlement edges write no row and need an independent cache key. */
+  stopRevision: number
+  usageLimitCut: HostUsageLimitCut | null
+  signedOutContinue?: HostUsageLimitCut | null
+  state: StructuredAgentSessionStatusState
+  acceptedSendKey: string
+  firstInputSubmissionKey: string | null
+  submissionCount: number
+  stopping: boolean
+  authority?: JournalWorkAuthority
+  work?: JournalObserverResult['work']
+}
 
 /** A bot host's rules for a chat's settled turns: its preview skips quiet markers, and some endings
  *  are no news. */

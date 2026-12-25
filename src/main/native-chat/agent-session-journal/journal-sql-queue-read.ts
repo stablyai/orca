@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import {
   selectJournalEligibleQueueCard,
@@ -9,10 +10,9 @@ import { sameJournalCursor } from './replay/journal-cursor'
 import { copyJournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlWorkResult, JournalWorkRead } from './journal-work-read'
 import type { JournalMailCustody } from './journal-writer-host-facts'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { journalFailureHoldsMail } from './journal-domain-queue-pauses'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
-import { failureHoldsMail, type DerivedQueuePause } from './queued-messages/queued-message-pause'
+import type { DerivedQueuePause } from './queued-messages/queued-message-pause'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import {
@@ -30,7 +30,8 @@ import type { JournalSqlScope } from './journal-sql-scope'
 
 /** Host-memory facts a queue read needs, sent as data like the writer's facts. */
 export type JournalSqlQueueFacts = {
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
+  releasedMailTurn?: string
   mail?: JournalMailCustody
 }
 
@@ -145,20 +146,17 @@ export function readJournalSqlQueue(
       }
     case 'next-input-card': {
       const selected = nextJournalDomainQueueCard(db, target, {
-        reopenFloor: facts.reopenFloor,
+        ...facts,
         now: operation.now,
         steer: operation.steer,
-        automatic: operation.automatic,
-        mail: facts.mail
+        automatic: operation.automatic
       })
       return { kind: 'next-input-card', card: selected.kind === 'selected' ? selected.card : null }
     }
     case 'failure-holds':
       return {
         kind: 'failure-holds',
-        held: readJournalDomainQueuePauseContext(db, target, facts.reopenFloor, []).pauses.some(
-          failureHoldsMail
-        )
+        held: journalFailureHoldsMail(db, target, facts)
       }
     case 'edit-held':
       return {
@@ -177,7 +175,13 @@ export function readJournalSqlQueue(
     case 'pauses':
       return {
         kind: 'pauses',
-        pauses: readJournalDomainQueuePauses(db, target, facts.reopenFloor)
+        pauses: readJournalDomainQueuePauses(
+          db,
+          target,
+          facts.reopenFloor,
+          undefined,
+          facts.releasedMailTurn
+        )
       }
     case 'user-stop-in-force':
       return { kind: 'user-stop-in-force', stop: readJournalDomainUserStopInForce(db, target) }

@@ -3,7 +3,6 @@ import type { AgentSessionRewindReason } from '../../../shared/agent-session/lif
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import {
-  ADMISSION_CAP_ROWS_PER_SESSION,
   BASELINE_CAPTURE_BUDGET_MS,
   checkpointScopeRefPrefix,
   CheckpointTimeoutTracker,
@@ -20,7 +19,7 @@ import {
   type WorkspaceScope
 } from './rewind-checkpoint-budget'
 import {
-  executeRewindCheckpointCapture,
+  runRewindCheckpointCaptureAttempt,
   saveRewindCheckpointRow
 } from './rewind-checkpoint-capture-transaction'
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
@@ -93,50 +92,23 @@ export class RewindCheckpointService {
       capturedAt: now
     }
     try {
-      const existingCount = await this.storage
-        .read({ kind: 'count-session', sessionId }, budget.signal)
-        .catch(() => 0)
-      if (budget.signal.aborted) {
-        return
-      }
-      if (existingCount >= ADMISSION_CAP_ROWS_PER_SESSION) {
-        this.cleaner.scheduleExcessPrune(sessionId)
-        return
-      }
-      if (this.timeouts.shouldSkip(lockKey, now)) {
-        this.logger.warn('skipping rewind baseline after repeated capture timeouts', {
-          scope: 'rewind-checkpoint-capture',
-          sessionId,
-          cwd
-        })
-        void this.saveRow({ ...baseRow, status: 'error' }).finally(() =>
-          this.cleaner.scheduleExcessPrune(sessionId)
-        )
-        return
-      }
-      await this.workspaceLocks.run(
+      await runRewindCheckpointCaptureAttempt({
+        storage: this.storage,
+        workspaceLocks: this.workspaceLocks,
+        logger: this.logger,
+        timeouts: this.timeouts,
+        sessionId,
         cwd,
         wslDistro,
-        () =>
-          executeRewindCheckpointCapture({
-            storage: this.storage,
-            logger: this.logger,
-            timeouts: this.timeouts,
-            sessionId,
-            cwd,
-            wslDistro,
-            checkpointRef,
-            lockKey,
-            baseRow,
-            signal: budget.signal
-          }),
-        budget.signal,
-        {
-          scope: resolvedScope,
-          onScope: (scope) => recordResolvedScope(scope, false)
-        }
-      )
-      this.cleaner.scheduleExcessPrune(sessionId)
+        checkpointRef,
+        lockKey,
+        now,
+        baseRow,
+        signal: budget.signal,
+        scope: resolvedScope,
+        onScope: (scope) => recordResolvedScope(scope, false),
+        onScheduleExcessPrune: () => this.cleaner.scheduleExcessPrune(sessionId)
+      })
     } catch (error) {
       if (signal?.aborted) {
         return
@@ -208,6 +180,7 @@ export class RewindCheckpointService {
     sessionId: string
     itemId: string
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
+    checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
     signal?: AbortSignal
   }): Promise<AgentSessionRewindCheckpointAvailability> {
     if (this.storage.isClosed || input.signal?.aborted) {
@@ -224,6 +197,9 @@ export class RewindCheckpointService {
     }
     if (row.status !== 'ready') {
       return { canRestoreFiles: false, reason: unavailableReasonForCheckpointStatus(row.status) }
+    }
+    if (input.checkpointFolderHolds?.(input.sessionId, row.cwd) === false) {
+      return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
     }
     if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId, input.signal)) {
       return { canRestoreFiles: false, reason: 'workspace-busy' }
@@ -250,6 +226,7 @@ export class RewindCheckpointService {
     sessionId: string
     itemId: string
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
+    checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
   }): Promise<AgentSessionRewindReason | null> {
     const availability = await this.checkRewindCheckpoint(input)
     return availability.canRestoreFiles
@@ -286,6 +263,7 @@ export class RewindCheckpointService {
     operationId: string
     workspaceId?: string
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
+    checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
   }): Promise<RewindFileRestoreOutcome> {
     if (this.storage.isClosed) {
       return { ok: false, reason: 'checkpoint-unavailable' }
@@ -293,7 +271,11 @@ export class RewindCheckpointService {
     const row = await this.storage
       .read({ kind: 'lookup', sessionId: input.sessionId, itemId: input.itemId })
       .catch(() => null)
-    if (!row || row.status !== 'ready') {
+    if (
+      !row ||
+      row.status !== 'ready' ||
+      input.checkpointFolderHolds?.(input.sessionId, row.cwd) === false
+    ) {
       return { ok: false, reason: 'checkpoint-unavailable' }
     }
     return this.workspaceLocks.runRestore(

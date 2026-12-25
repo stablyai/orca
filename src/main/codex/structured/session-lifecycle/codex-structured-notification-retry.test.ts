@@ -15,7 +15,7 @@ function codexReader(admissions: CodexJournalTranslationAdmission[]) {
     closed: false,
     request: () => Promise.reject(new Error('Unexpected request')),
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: () => Promise.resolve(true),
     pauseReading: () => {

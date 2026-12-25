@@ -1,4 +1,3 @@
-import type { StructuredAgentSessionCloseWork } from '../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 /** Use live/unverifiable/exited evidence like SSH: loss of host-generation contact never proves death, including a structured host not yet installed. */
 
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -23,6 +22,7 @@ import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
 } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   requireRunningStructuredWorker,
   resolveStructuredWorkerIdentity,
@@ -35,6 +35,7 @@ import type { StructuredWorkerIdentity } from '../../../../orchestration/termina
 import { releaseStructuredWorkerSession } from './orchestration-structured-worker-session'
 import {
   closeStructuredAgentSessionChild,
+  type StructuredAgentSessionCloseOptions,
   type StructuredSessionSurfaceRuntime
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
@@ -66,9 +67,12 @@ export type StructuredWorkerStopOutcome = {
  * Re-resolve /clear successors after each close. Unverifiable sessions remain untouched and retained. */
 export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
-  runtime?: StructuredSessionSurfaceRuntime &
+  runtime: StructuredSessionSurfaceRuntime &
     Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
-  admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  closeOptions: Pick<
+    StructuredAgentSessionCloseOptions,
+    'evictedBy' | 'admitClose' | 'closesHeldTab'
+  >
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
@@ -81,7 +85,7 @@ export async function stopStructuredWorker(
       sessionId = requireRunningStructuredWorker(identity).sessionId
     } catch (error) {
       // Return uncertainty so worker-stop can settle its already-stopping dispatch instead of stranding it.
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       return { stopped: false, closeAttempted, reason }
     }
     if (closed.has(sessionId)) {
@@ -89,8 +93,8 @@ export async function stopStructuredWorker(
     }
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
-      ...(runtime ? { runtime } : {}),
-      ...(admitClose ? { admitClose } : {}),
+      runtime,
+      ...closeOptions,
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
       afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
     })
@@ -280,7 +284,7 @@ export function readArchivedStructuredJournal(args: {
     start: cursor?.position,
     limit: args.limit,
     archived: true,
-    // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
+    // Archives precede close and prove no exit; only settled release can certify death (docs/agents-md-refs/ssh-execution-boundary.md).
     liveness: args.releaseState === 'released' ? 'exited' : 'unverifiable'
   })
 }

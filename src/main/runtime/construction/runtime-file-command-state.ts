@@ -1,3 +1,4 @@
+import type { RuntimeManagedWorktreeQueries } from '../workspaces/catalog/runtime-managed-worktree-queries'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -51,6 +52,12 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
     executionHostId: ExecutionHostId
     relativePath: string
   } | null>
+  protected abstract isRuntimeWorktreeVisible(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['isVisible']>
+  ): boolean
+  protected abstract buildRuntimeVisibilitySourceMatchersByRepoId(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
+  ): ReturnType<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
   abstract resolveTerminalCwd(handle: string): Promise<string | null>
   abstract resolveTerminalFileUriHostname(handle: string): string | null
   protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
@@ -84,8 +91,14 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
 
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
 
+  /** See RuntimeFileCommandHost; a runtime with bots records their MEMORY.md saves. */
+  beforeEditorSave(_path: string): Promise<((saved: string) => void) | null> {
+    return Promise.resolve(null)
+  }
+
   protected readonly runtimeFileCommandHost: RuntimeFileCommandHost = {
     getRuntimeId: () => this.runtimeId,
+    beforeEditorSave: (path) => this.beforeEditorSave(path),
     requireStore: () => this.requireStore(),
     resolveRuntimeFileTarget: async (selector) => {
       // Scratch folders are file-only; the general resolver also places chats.
@@ -169,4 +182,7 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   forgetFileWatchersAfterRemoval = this.fileWatcherRemoval.forget
 
   acquireFileWatcherRemoval = this.fileWatcherRemoval.acquire
+
+  // Workspaces whose Setup tab opened before the agent tab that belongs ahead of it.
+  protected readonly workspacesAwaitingAgentTab = new Set<string>()
 }

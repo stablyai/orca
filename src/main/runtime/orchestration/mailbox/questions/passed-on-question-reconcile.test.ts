@@ -14,7 +14,10 @@ import type { QuestionPartyReads } from './question-party-facts'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
 import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
 import { botAnswerPayload } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
-import { botRequestPayload, type BotRequestRecord } from '../../../../bots/bot-request-view'
+import {
+  botRequestPayload,
+  type BotRequestRecord
+} from '../../../../bots/requests/bot-request-view'
 import { formatMessageBanner } from '../formatting/message-formatting'
 
 const ASKER_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000201')
@@ -184,12 +187,6 @@ class Harness {
       ...linked
     }
     const forwardId = `msg_pass_${questionId}`
-    const passedId =
-      purpose === 'handoff' &&
-      linked.answersRequest &&
-      this.db.getBotRequest(linked.answersRequest)?.purpose === 'question'
-        ? linked.answersRequest
-        : undefined
     const admitted = this.db.admitBotRequest({
       rootKey: `root:${questionId}`,
       fromBotId: 'agent_bravo',
@@ -205,7 +202,7 @@ class Harness {
         body: 'Handle this in the dedicated chat.',
         type: purpose,
         ...(from === this.homeRunMailbox ? { runId: this.homeRunId } : {}),
-        payload: botRequestPayload(record, forwardId, from, [], passedId),
+        payload: botRequestPayload(record, forwardId, from),
         orcaAuthored: 'bot-request' as const
       }
     })
@@ -257,7 +254,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.dispose()
   })
 
-  it('holds the question when Home passes it on and ends its turn, and shows Q in the reply hint', async () => {
+  it('holds the question when Home ends its turn and directs replies to the handoff', async () => {
     const questionId = harness.askQuestion()
     const forwardId = await harness.passOnAndEndHome(questionId)
 
@@ -267,15 +264,9 @@ describe('question passed to another chat of the same agent', () => {
     const forward = harness.db.getMessageById(forwardId)!
     const banner = formatMessageBanner(forward, { peerMail: harness.db })
     expect(banner).toContain(
-      `[Reply: orca orchestration reply --id ${questionId} --from ${OTHER_MAILBOX} --body '...']`
+      `[Reply: orca orchestration reply --id ${forwardId} --from ${OTHER_MAILBOX} --body '...']`
     )
-    expect(forward.payload).toContain(
-      `orca orchestration reply --id ${questionId} --body '<your answer>'`
-    )
-    expect(forward.payload).toContain(
-      "the asking agent's conversation, waking it to finish the job"
-    )
-    expect(forward.payload).not.toContain("Bravo's conversation")
+    expect(forward.payload).toContain(`orca orchestration reply --id ${forwardId}`)
   })
 
   it('keeps the reply hint on the forwarded mail for side questions and original handoffs', async () => {

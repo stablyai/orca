@@ -1,14 +1,19 @@
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import {
+  createLazyTerminalTabLookup,
+  type TerminalTabLookup
+} from '../../../persistence/restoring-sessions/pane-identity-migration'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { paneKeyPtyId } from './key-state'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { paneKeyPtyId } from '../../../pty/pane/key-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { getRegisteredPtyPid } from '../../../memory/pty-registry'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { getProviderForPty } from '../provider/registry'
+import { getProviderForPty } from '../../../providers/pty/registry'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isRemoteExecutionHostPtyId } from '../../../../shared/execution-host/remote-execution-host-pty-id'
@@ -16,6 +21,18 @@ import {
   confirmRootShellAloneFromProcessTable,
   paneAgentProcess
 } from '../../../runtime/terminal/lifecycle/run-terminal-shell-alone'
+
+// Startup asks once per saved row; a session is replaced on every change, never edited in place.
+const tabLookupBySession = new WeakMap<WorkspaceSessionState, TerminalTabLookup>()
+
+function terminalTabLookupFor(session: WorkspaceSessionState): TerminalTabLookup {
+  let lookup = tabLookupBySession.get(session)
+  if (!lookup) {
+    lookup = createLazyTerminalTabLookup(session)
+    tabLookupBySession.set(session, lookup)
+  }
+  return lookup
+}
 
 export function bindTerminalPaneStatusLifecycle(
   runtime: OrcaRuntimeService | undefined,
@@ -106,11 +123,12 @@ export function bindTerminalPaneStatusLifecycle(
           isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
         )
       )
-      const tab = session.tabsByWorktree?.[row.worktreeId]?.find((tab) => tab.id === parsed.tabId)
-      return Boolean(
-        tab &&
-        collectLeafIds(session.terminalLayoutsByTabId?.[parsed.tabId]?.root).includes(parsed.leafId)
-      )
+      // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
+      if (!terminalTabLookupFor(session).get(parsed.tabId)) {
+        return false
+      }
+      const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
+      return root ? collectLeafIds(root).includes(parsed.leafId) : undefined
     }
   })
   agentHookServer.pruneUnplacedPanes()
@@ -167,9 +185,10 @@ async function paneShellAlone(
   }
 }
 
-/** The shell alone holds the PTY, with no stopped job behind it. A daemon answers
- *  shell ownership from prompt marks, so POSIX reads the PTY's root shell from a fresh process
- *  table instead, local or daemon alike. Windows shells stop no jobs, so the host's job census
+/** The shell alone holds the PTY, with the pane's agent gone from beneath it. POSIX reads the
+ *  PTY's root shell from a fresh process table, local or daemon alike: only that read rules out
+ *  the pane's agent while tolerating other stopped jobs, and older daemons answer shell ownership
+ *  from prompt marks alone. Windows shells stop no jobs, so the host's job census
  *  finding no child beside a shell foreground suffices there. Never fall back to a foreground
  *  name, which a live unrecognized agent shares. */
 async function confirmShellAlone(

@@ -1,7 +1,14 @@
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
-import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
+import type {
+  RuntimeTerminalAgentStatus,
+  RuntimeTerminalWaitBlockedReason
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalWaitPermissionInputs } from '../wait/terminal-wait-permission'
+import type {
+  RuntimeTerminalAgentStatusOptions,
+  RuntimeTerminalAgentStatusSnapshot
+} from '../query/runtime-terminal-agent-status-query'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { hasCompatibleAgentTitleIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
@@ -14,35 +21,26 @@ import type {
 import { readAgentPromptWaitText } from './agent-prompt-submission-verification'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 
-export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends OrcaRuntimeWithPluginHookedTerminalInput {
+export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithPluginHookedTerminalInput {
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
-
-  protected async serializeAgentPromptSubmission<T>(
+  protected abstract getTerminalWaitPermissionInputs(
+    handle: string,
     ptyId: string,
-    generation: number,
-    submit: () => Promise<T>
-  ): Promise<T> {
-    const queueKey = `${ptyId}\u0000${generation}`
-    const previous = this.agentPromptSubmissionTailByPtyId.get(queueKey) ?? Promise.resolve()
-    const submission = previous.catch(() => undefined).then(submit)
-    const tail = submission.then(
-      () => undefined,
-      () => undefined
-    )
-    this.agentPromptSubmissionTailByPtyId.set(queueKey, tail)
-    try {
-      return await submission
-    } finally {
-      if (this.agentPromptSubmissionTailByPtyId.get(queueKey) === tail) {
-        this.agentPromptSubmissionTailByPtyId.delete(queueKey)
-      }
-    }
-  }
+    waitTextOverride?: string
+  ): TerminalWaitPermissionInputs
+  protected abstract resolveAuthoritativeTerminalWaitPermission(
+    ...args: Parameters<
+      OrcaRuntimeWithTerminalAgentStatus['hasAuthoritativeTerminalWaitPermission']
+    >
+  ): RuntimeTerminalWaitBlockedReason | null
 
-  async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
+  async getTerminalAgentStatus(
+    handle: string,
+    options?: RuntimeTerminalAgentStatusOptions
+  ): Promise<RuntimeTerminalAgentStatus> {
     // A restored permission wait reads its screen first, so a dialog answered after the restart lifts it (#35962).
     await this.refreshRestoredWait(handle, this.getTerminalAgentStatusPtyId(handle))
-    return this.terminalAgentStatus.getStatus(handle)
+    return this.terminalAgentStatus.getStatus(handle, options)
   }
 
   protected getTerminalAgentStatusPtyId(handle: string): string {
