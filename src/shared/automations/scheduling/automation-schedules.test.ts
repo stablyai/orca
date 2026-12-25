@@ -9,10 +9,25 @@ import {
   getAutomationScheduleInputError,
   isRunnableAutomationSchedule,
   isValidAutomationSchedule,
+  parseCronExpression,
   withoutIgnoredRruleParts
 } from './automation-schedule-parsing'
 
 describe('automation schedules', () => {
+  it.each([
+    ['SAT-SUN', [6, 0]],
+    ['sa-Su', [6, 0]],
+    ['MON-SUN/2', [1, 3, 5, 0]],
+    ['SUN-SUN', [0]]
+  ])('expands weekday range %s', (range, days) => {
+    const cron = parseCronExpression(`0 9 * * ${range}`, { strictInput: true })
+    expect(cron.daysOfWeek).toEqual(new Set(days))
+  })
+
+  it.each(['6-0', 'FRI-MON'])('rejects descending weekday range %s', (range) => {
+    expect(isValidAutomationSchedule(`0 9 * * ${range}`)).toBe(false)
+  })
+
   it('accepts mixed-case RRULE keywords and runs on the requested weekday', () => {
     const schedule = 'freq=WeEkLy;byday=mo,Fr;BYHOUR=9;BYMINUTE=15;wkst=su'
     const start = Date.parse('2026-12-02T00:00:00Z')

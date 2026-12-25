@@ -13,11 +13,11 @@ import type {
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { journalLifecycleItemMutation } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { readTestJournalItems } from '../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
 import type { JournalSqlPointRead } from '../../agent-session-journal/journal-sql-point-read-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   journaledSubagent,
   subagentJournalItemIdentity
@@ -185,7 +185,7 @@ const codexMessage = (ordinal: number): AgentJournalItemIdentity => ({
 
 type Prepare = (
   context: HistoryCatchUpContext<HistoryCatchUpJournalView>
-) => Promise<HistoryCatchUpPlan | null>
+) => Promise<HistoryCatchUpPlan | readonly HistoryCatchUpPlan[] | null>
 
 const CLAUDE_PROVIDER = 'claude-session'
 const claudeRow = (uuid: string, parentUuid: string, rest: Record<string, unknown>) => ({

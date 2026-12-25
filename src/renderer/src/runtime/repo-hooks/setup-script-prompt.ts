@@ -210,6 +210,7 @@ export function buildImportedHookSettings(
       ...defaults.scripts,
       ...current?.scripts,
       setup: candidate.setup,
+      devcontainerCommands: candidate.devcontainerCommands,
       archive: candidate.archive ?? current?.scripts?.archive ?? defaults.scripts.archive
     }
   }

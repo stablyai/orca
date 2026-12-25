@@ -15,6 +15,7 @@ const TRAILING_COMMA = 519
 const COMMENT_NOT_PERMITTED = 521
 const REPO = '26b2614a::/home/me/repo'
 const JSONC_REPO = '26b2614a::/home/me/project.jsonc'
+const COMPARE_VERSION = 'a1b2:c3d4:no-merge-base'
 
 function monacoUri(path: string): string {
   return URI.parse(path).toString()
@@ -76,6 +77,11 @@ describe('JsoncAwareJSONWorker', () => {
     changesModeUri(diffEditorFileId(REPO, 'unstaged', 'apps/web/tsconfig.json', 'build-host')),
     changesModeUri(ownedEditorFileId('/home/me/repo/tsconfig.json', REPO, 'build-host')),
     changesModeUri('/home/me/repo/tsconfig.json'),
+    changesModeUri(`${REPO}::diff::branch::main::${COMPARE_VERSION}::apps/web/tsconfig.json`),
+    changesModeUri(
+      `${REPO}::diff::branch::main::${COMPARE_VERSION}::.vscode/settings.json::owner::env-1`
+    ),
+    changesModeUri(`${REPO}::diff::commit::a1b2:c3d4::tsconfig.json`),
     compareWithDiskUri(ownedEditorFileId('/home/me/repo/.vscode/launch.json', REPO, null)),
     compareWithDiskUri('C:\\Users\\me\\repo\\tsconfig.json')
   ])('ignores comments and warns on trailing commas in %s', async (uri) => {
@@ -93,6 +99,10 @@ describe('JsoncAwareJSONWorker', () => {
     changesModeUri(diffEditorFileId(JSONC_REPO, 'unstaged', 'package.json', 'build-host')),
     changesModeUri(
       ownedEditorFileId('/home/me/project.jsonc/package.json', JSONC_REPO, 'build-host')
+    ),
+    changesModeUri(`${REPO}::diff::branch::feature/config.jsonc::${COMPARE_VERSION}::package.json`),
+    changesModeUri(
+      `${REPO}::diff::branch::origin/tsconfig.json::${COMPARE_VERSION}::package.json::owner::ssh%3Abox`
     ),
     compareWithDiskUri(ownedEditorFileId('/home/me/project.jsonc/package.json', JSONC_REPO, null))
   ])('keeps strict JSON errors in %s', async (uri) => {

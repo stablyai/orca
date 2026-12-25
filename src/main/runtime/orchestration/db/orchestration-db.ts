@@ -43,6 +43,7 @@ import { registerOrchestrationDbClass } from './orchestration-db-class'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
+  workerStatusRevision = 0
   db!: Database.Database
   // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
   private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
@@ -51,8 +52,8 @@ class OrchestrationDbCore {
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
-  // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
-  armedAutoReleasePaneKeys: Set<string> | null = null
+  // Invalidated on any worker_terminal_resources write via TEMP triggers.
+  armedAutoReleasePaneIdentities: Set<string> | null = null
   localMutationCallerFingerprint: string | undefined
   // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
   pendingMailHandBacks: MailHandBack[] = []
@@ -169,6 +170,7 @@ class OrchestrationDbCore {
         if (this.workerStatusNoticeSuppressedDepth > 0) {
           return
         }
+        this.workerStatusRevision++
         const effectiveChange: DispatchRowChange =
           change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
         if (dispatchId) {
@@ -181,7 +183,7 @@ class OrchestrationDbCore {
         }
       },
       () => {
-        this.armedAutoReleasePaneKeys = null
+        this.armedAutoReleasePaneIdentities = null
       }
     )
     hardenOrchestrationDatabaseFiles(dbPath)
@@ -262,7 +264,7 @@ class OrchestrationDbCore {
     }
     this.closeListeners.clear()
     this.briefFetchedListeners.clear()
-    this.armedAutoReleasePaneKeys = null
+    this.armedAutoReleasePaneIdentities = null
     this.db.close()
   }
 }

@@ -35,7 +35,7 @@ function orchestratorWith(saved: WslMoveOrchestratorRecord) {
 }
 
 describe('a move from a project’s menu', () => {
-  it('unparks a Not now with its answer kept, so R38 can offer a replacement', async () => {
+  it('unparks a Not now with its answer kept, so a replaced distro can still be offered', async () => {
     const until = 4_000_000_000_000
     const { ports, orchestrator } = orchestratorWith(
       record({ kind: 'parked', reason: 'not-now', until }, { choice: 'not-now', until })
@@ -52,7 +52,7 @@ describe('a move from a project’s menu', () => {
     orchestrator.dispose()
   })
 
-  it('keeps a release-here decline as Don’t ask again: nothing auto-moves, R38 still offers', async () => {
+  it('keeps a release-here decline as Don’t ask again: nothing auto-moves, a replaced distro is still offered', async () => {
     const { ports, orchestrator } = orchestratorWith(
       record({ kind: 'parked', reason: 'declined', cause: 'released-here' })
     )

@@ -30,6 +30,12 @@ jobs:
     timeout-minutes: 50
     env:
       NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_WSL_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
     steps:
       - name: Parallelize Windows checkout
         shell: bash
@@ -38,6 +44,19 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_WSL_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: |
+          # The checked-out PR head can predate the helper on the merge commit.
+          if [[ -f .github/actions/install-node-dependencies/complete-checkout.sh ]]; then
+            bash .github/actions/install-node-dependencies/complete-checkout.sh
+          else
+            git sparse-checkout disable
+          fi
       # The guest lives in RUNNER_TEMP. Building its relay only needs the host toolchain.
       - uses: ./.github/actions/setup-wsl-test-runtime
         id: wsl-runtime
@@ -45,6 +64,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      - wait: full-source
       - name: Build relay and Electron
         run: |
           pnpm run build:wsl-guest

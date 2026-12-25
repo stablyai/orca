@@ -69,7 +69,7 @@ describe('readWslOrcadLivenessRunning', () => {
     expect(wsl.lists).toBe(0)
   })
 
-  // E9: with no proving watch, nothing reports a `wsl --terminate` since that list.
+  // With no proving watch, nothing reports a `wsl --terminate` since that list.
   it('lists afresh for a heartbeat with no proving watch, however recent the list', async () => {
     await listNow(['Unwatched'])
     wsl.listed = []
@@ -116,7 +116,7 @@ describe('readWslOrcadLivenessRunning', () => {
     expect(wsl.lists).toBe(1)
   })
 
-  // E9: a link died since the list; it may be stopping, so the old list proves nothing.
+  // A link died since the list; it may be stopping, so the old list proves nothing.
   it('does not reuse a list taken before a possible stop', async () => {
     await listNow(['Stopping'])
     noteWslDistroMayHaveStopped('Stopping')

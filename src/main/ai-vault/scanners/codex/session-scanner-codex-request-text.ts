@@ -36,12 +36,24 @@ function codexUserRequestText(text: string): string {
  * Apply codexUserRequestText to a string or to the text of each content block. Content without a
  * wrapper is returned as the same value, so callers can tell nothing was unwrapped.
  */
-export function codexUserRequestContent(content: unknown): unknown {
+export function codexUserRequestContent(content: unknown, initialCwd?: string | null): unknown {
   if (typeof content === 'string') {
     return codexUserRequestText(content)
   }
   if (!Array.isArray(content)) {
     return content
+  }
+  // Legacy Codex emits the environment as a user message before the first turn_context.
+  if (initialCwd && content.length === 1) {
+    const block = asRecord(content[0])
+    if (
+      block?.type === 'input_text' &&
+      typeof block.text === 'string' &&
+      block.text.startsWith(`<environment_context>\n  <cwd>${initialCwd}</cwd>\n`) &&
+      block.text.endsWith('\n</environment_context>')
+    ) {
+      return []
+    }
   }
   let unwrapped = false
   const items = content.map((item) => {

@@ -44,7 +44,7 @@ import { ORCHESTRATION_METHODS } from '../orchestration'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
+import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type * as SharedHostKeys from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
 import {

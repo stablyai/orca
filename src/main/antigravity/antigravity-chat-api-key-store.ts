@@ -38,8 +38,9 @@ export async function saveAntigravityChatApiKey(apiKey: string): Promise<void> {
   const store = getSecretStore()
   // Never write the key unsealed or weakly sealed; the environment variable remains the alternative.
   if (!store.isEncryptionAvailable() || store.describeProtectionGap() !== null) {
+    const refusal = store.asyncProtection ? `${store.asyncProtection.describeRefusal()} ` : ''
     throw new Error(
-      "This host can't encrypt saved keys. Set GEMINI_API_KEY in your shell or in Antigravity's environment variables instead."
+      `This host can't encrypt saved keys. ${refusal}Set GEMINI_API_KEY in your shell or in Antigravity's environment variables instead.`
     )
   }
   const path = keyPath()

@@ -28,6 +28,8 @@ import { openFloatingWorkspace } from './worktree-activation-floating'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
 import { buildActivationStateTransition, recordShownTabFocus } from './worktree-activation-visit'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
+import { structuredChatTabForWorktreeActivation } from './structured-chat-activation-surface'
+import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 
 import {
   workspaceActivationResult,
@@ -66,8 +68,19 @@ export function activateAndRevealWorktreeWithOutcome(
   const hasActivationWork = Boolean(
     opts?.startup || opts?.setup || opts?.defaultTabs || opts?.issueCommand
   )
-  const providesInitialSurface = activationProvidesInitialSurface(opts)
-  const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
+  const structuredChatTab =
+    !activationProvidesInitialSurface(opts) &&
+    !hasActivationWork &&
+    !opts?.initialCwd &&
+    !opts?.backendStartupTerminalSpawned &&
+    opts?.createNewTerminalForStartup !== true &&
+    opts?.agent === undefined
+      ? structuredChatTabForWorktreeActivation(state, wt)
+      : null
+  const providesInitialSurface =
+    activationProvidesInitialSurface(opts) || structuredChatTab !== null
+  const seedUserDefaultSurface =
+    activationSeedsUserDefaultSurface(opts) && structuredChatTab === null
   // Why: a plain reselect should still reveal the sidebar row but must not restamp focus recency or wake persistence.
   const isPlainAlreadyActiveTerminal =
     !hasActivationWork &&
@@ -79,9 +92,10 @@ export function activateAndRevealWorktreeWithOutcome(
   const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
     ...buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
-      // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
+      // Why: Cmd+J focus recency; a plain reselect must not restamp it.
       stampsVisit: !isPlainAlreadyActiveTerminal,
-      nextHostId: opts?.executionHostId ?? null
+      nextHostId: opts?.executionHostId ?? null,
+      ...(structuredChatTab ? { preferredActiveUnifiedTabId: structuredChatTab.id } : {})
     }),
     ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
   })
@@ -119,7 +133,7 @@ export function activateAndRevealWorktreeWithOutcome(
     resumeSleepingAgentSessionsForWorktree(worktreeId)
   } else {
     gateAndReseedEmptyWorkspace(worktreeId, {
-      callerProvidesSurface: opts?.providesInitialSurface === true,
+      callerProvidesSurface: opts?.providesInitialSurface === true || structuredChatTab !== null,
       seedUserDefaultSurface,
       ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
@@ -150,6 +164,9 @@ export function activateAndRevealWorktreeWithOutcome(
   if (primaryTabId && opts?.initialCwd) {
     useAppStore.getState().queueTabInitialCwd(primaryTabId, opts.initialCwd)
   }
+  if (structuredChatTab) {
+    activateStructuredAgentSessionTab({ worktreeId, tabId: structuredChatTab.id })
+  }
 
   if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
@@ -164,7 +181,8 @@ export function activateAndRevealWorktreeWithOutcome(
     if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
       state.revealWorktreeInSidebar(worktreeId, {
         ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
-        ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {})
+        ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {}),
+        ...(opts.keepFolds ? { keepFolds: true } : {})
       })
     } else {
       state.revealWorktreeInSidebar(worktreeId)
@@ -175,6 +193,7 @@ export function activateAndRevealWorktreeWithOutcome(
     opts?.notifyHostRuntime !== false &&
     !opts?.backendStartupTerminalSpawned &&
     opts?.providesInitialSurface !== true &&
+    structuredChatTab === null &&
     ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
       ...(opts && 'runtimeEnvironmentId' in opts
         ? { runtimeEnvironmentId: ownerRuntimeEnvironmentId }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // An offline repo on a Windows drive seen through WSL opens at its drive path; the conversion must
-// take its whole project, or D1c refuses it as a split project.
+// take its project's local repos, or main refuses it as a split project.
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe("an offline Windows-drive repo's header", () => {
-  it("offers its drive path for every repo of the repo's project", async () => {
+  it("offers its drive path for every local repo of the repo's project", async () => {
     vi.stubGlobal('api', {
       ...window.api,
       runtimeEnvironments: { wslHosts: {} },
@@ -46,7 +46,13 @@ describe("an offline Windows-drive repo's header", () => {
       settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: true },
       wslHostsAcceptNewWork: true,
       wslBridgeOffline: true,
-      projects: [project('p1', ['app', 'lib']), project('p2', ['other'])]
+      repos: [
+        repo,
+        { ...repo, id: 'lib', path: 'C:\\src\\lib' },
+        // Another host's checkout never follows this computer's runtime, so it isn't sent.
+        { ...repo, id: 'ssh', path: '/home/me/app', connectionId: 'ssh-1' }
+      ],
+      projects: [project('p1', ['app', 'lib', 'ssh']), project('p2', ['other'])]
     })
     render(<RepoWslBridgeOfflineIndicator repo={repo} distro="Ubuntu" drive />)
     const trigger = await screen.findByRole('button', { name: 'Offline: opened through Ubuntu' })

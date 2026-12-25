@@ -138,7 +138,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       : daemonConnectionOrdinal(this.client)
     for (const id of ids) {
       this.sessionsAwaitingDaemonRecovery.add(id)
-      this.emitWriteUnavailable(id, lostConnection)
+      this.emitWriteUnavailable({ id, lostConnection })
     }
   }
 

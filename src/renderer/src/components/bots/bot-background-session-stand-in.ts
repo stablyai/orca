@@ -1,6 +1,7 @@
 // Pure stand-in rule for a bot's tabless sessions: built only in the window that owns the target
 // home, and never for a side chat popped out into a tab window.
 import { ownBotHost } from '@/lib/bot-hosts'
+import { hasWorkspaceOwners } from '@/lib/workspace/ownership/window-ownership-snapshot-queries'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
@@ -79,8 +80,7 @@ export function botSessionStandIn(
   const groupHomes = groupHomesBySession(groups)
   const opened = new Map<string, Set<string>>()
   const singleMainWindow =
-    ownership.windowKey === MAIN_WINDOW_KEY &&
-    Object.keys(ownership.snapshot.ownerByWorkspace).length === 0
+    ownership.windowKey === MAIN_WINDOW_KEY && !hasWorkspaceOwners(ownership.snapshot)
   const ownsTarget = (targetWorkspaceId: string): boolean =>
     singleMainWindow ||
     ownerWindowKeyOfWorkspace(targetWorkspaceId, executionHostId, ownership.snapshot) ===

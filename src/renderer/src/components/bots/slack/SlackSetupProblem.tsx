@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { connectRuntimeEnvironmentAndRecordStatus } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import type { BotHostOutage } from '../use-bot-host-outage'
+import type { BotHostOutage } from '../connectors/use-bot-host-outage'
 import type { BotSlackSetupStep } from './slack-setup-step'
 import {
   slackSetupProblemDetails,
@@ -53,8 +53,11 @@ export function slackSetupProblem(
     case 'checking':
     case 'pick':
     case 'prepare':
+    case 'admin':
     case 'token':
     case 'setting-up':
+    case 'adding':
+    case 'orca':
     case 'ready':
     case 'waiting':
     case 'uncertain':
@@ -86,7 +89,7 @@ export function useResumeWhenHostReturns(
   }
   const failedBefore = hostDown && step === failedWhileUp
   useEffect(() => {
-    const pending = step.kind === 'checking' || step.kind === 'setting-up'
+    const pending = step.kind === 'checking' || step.kind === 'setting-up' || step.kind === 'adding'
     if (hostDown && (pending || (failedForHost(step) && !failedBefore))) {
       waited.current = true
     } else if (waited.current && step.kind === 'failed' && failedForHost(step)) {

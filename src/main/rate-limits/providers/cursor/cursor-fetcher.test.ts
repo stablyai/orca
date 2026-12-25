@@ -1,6 +1,7 @@
 import type { Session } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
+import { RateLimitService } from '../../service/rate-limit-service'
 import * as cursorAuth from './cursor-auth'
 import { fetchCursorRateLimits } from './cursor-fetcher'
 import { clearRejectedCursorTokens, isCursorTokenRejected } from './cursor-session-token'
@@ -111,10 +112,16 @@ it('falls back to a lower-priority Cursor IDE session on HTTP 401 and reads non-
     proxySession: () => null
   })
 
-  const limits = await fetchCursorRateLimits()
-  expect(limits.status).toBe('ok')
-  expect(limits.monthly?.usedPercent).toBe(84)
-  expect(limits.usageMetadata?.credentialSource).toBe('desktop')
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'disabled')
+  const { cursor } = await service.refreshCursor()
+  expect(cursor?.status).toBe('ok')
+  expect(cursor?.monthly?.usedPercent).toBe(84)
+  expect(cursor?.usageMetadata?.credentialSource).toBe('desktop')
+  expect(await service.getCursorAccountStatus()).toMatchObject({
+    credentialSource: 'desktop',
+    email: 'desktop@example.com'
+  })
   expect(seenCalls).toEqual([
     'GET https://cursor.com/api/usage-summary cli',
     'GET https://cursor.com/api/usage-summary ide',

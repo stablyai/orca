@@ -88,6 +88,15 @@ describe('PaneGridRecorder start grids', () => {
     expect(restoredUnsaved.saved()).toEqual({ cols: 100, rows: 30 })
   })
 
+  it('drops a pending phone grid before an unmeasured start reuses the terminal id', async () => {
+    const { recorder, saved } = harness()
+    recorder.record('pty-1', { cols: 45, rows: 20, desktopBeforePhone: { cols: 120, rows: 32 } })
+    recorder.forget('pty-1')
+    commitStart(recorder, { cols: 120, rows: 40 }, true)
+    await recorder.flush()
+    expect(saved()).toBeUndefined()
+  })
+
   it('records a start again once the exited terminal id is reused', async () => {
     const { recorder, saved } = harness()
     recorder.record('pty-1', { cols: 90, rows: 30 })

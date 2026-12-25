@@ -1,4 +1,4 @@
-// E9: the bridge reads a host's projects only through the stream follower's admission gate, both
+// The bridge reads a host's projects only through the stream follower's admission gate, both
 // for the hosts it starts with and for each host the store later lists.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 

@@ -1,9 +1,10 @@
 // @protected-copy: install refusals and trust-event errors.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 function errorText(cause: unknown): string {
-  return (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+  return errorMessage(cause).toLowerCase()
 }
 
 export function pluginInstallErrorMessage(cause: unknown): string {

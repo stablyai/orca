@@ -6,8 +6,15 @@ import { previewableWebUrl } from './native-chat-web-link-preview'
 
 export function useUrlPeekBody(
   href: string | undefined,
-  githubFallback?: ReactNode,
-  githubFailedFallback?: ReactNode
+  {
+    githubFallback,
+    githubFailedFallback,
+    githubRouting
+  }: {
+    githubFallback?: ReactNode
+    githubFailedFallback?: ReactNode
+    githubRouting?: 'known'
+  } = {}
 ): ReactNode {
   const peek = useContext(NativeChatLinkPeekContext)
   return useMemo(() => {
@@ -28,7 +35,7 @@ export function useUrlPeekBody(
       return (
         <NativeChatGitHubPeekBody
           key={`${source.kind}:${source.kind === 'repo' ? source.repo.id : source.authorityKey}:${href}`}
-          source={source}
+          source={source.kind === 'routed' ? { ...source, routing: githubRouting } : source}
           link={github.link}
           otherRepoFallback={githubFallback ?? (github.ownRepo ? undefined : webBody)}
           failedFallback={githubFailedFallback}
@@ -36,5 +43,5 @@ export function useUrlPeekBody(
       )
     }
     return webBody
-  }, [githubFailedFallback, githubFallback, href, peek])
+  }, [githubFailedFallback, githubFallback, githubRouting, href, peek])
 }

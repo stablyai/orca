@@ -356,3 +356,40 @@ it('passes unrewritten text to returnText on item_changed so held answers strip 
   expect(returnedText).toBe(originalText)
   expect(botItemRefusedReplyText(returnedEntryIntent, returnedText ?? '', originalText)).toBe('')
 })
+
+it('keeps a comment retryable and posts those behind it one at a time when its failure callback throws', async () => {
+  const key = 'throwing-callback'
+  const first = Promise.withResolvers<never>()
+  const second = Promise.withResolvers<{ eventId: string }>()
+  const posted: unknown[] = []
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const sender = delivery(key, {
+    post: async ({ event: { data } }) => {
+      posted.push(data.text)
+      return data.text === 'A' ? first.promise : data.text === 'B' ? second.promise : {}
+    },
+    failed: () => {
+      throw new Error('callback threw')
+    }
+  })
+  const pending = () => readPendingComments(key, [], sender)
+  try {
+    pending().send('A', [], 'e2')
+    pending().send('B', [], 'e2')
+    await setImmediate()
+    first.reject(new Error('refused'))
+    await setImmediate()
+    pending().send('C', [], 'e2')
+    await setImmediate()
+    expect(posted).toEqual(['A', 'B'])
+    second.resolve({ eventId: 'e5' })
+    await setImmediate()
+    expect(posted).toEqual(['A', 'B', 'C'])
+    expect(botItemPendingCommentNotice(firstPending(pending()))).toEqual({
+      kind: 'failure',
+      canRetry: true
+    })
+  } finally {
+    logged.mockRestore()
+  }
+})

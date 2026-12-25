@@ -186,7 +186,7 @@ describe('the agents shared with this account', () => {
       call: async () => ({ ok: false, status: null, error: null, retryAfterMs: null }),
       signedInAccount: () => (fenced ? null : 'acct-ada'),
       origin: () => null,
-      invites: { up: false, listen: () => {}, stop: invitesStop }
+      invites: { up: false, listen: () => {}, releaseShares: invitesStop }
     } as unknown as ConnectorCloud
     const { registerSharedBotHostsHandlers } = await import('../../ipc/shared-bot-hosts')
     const hosts = registerSharedBotHostsHandlers({
@@ -194,7 +194,9 @@ describe('the agents shared with this account', () => {
       cloud: () => cloud,
       isFenced: () => fenced,
       homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
-      phoneSharesChanged: () => {}
+      phoneSharesChanged: () => {},
+      ownAgents: () => ({ bots: [], hostKey: null }),
+      onOwnKeyReady: () => {}
     })
     const list = async (): Promise<SharedBotHostsState> =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list handler answers SharedBotHostsState.
@@ -244,7 +246,9 @@ it('offers sharing in a rig forced on with no Orca Cloud to answer, signed out',
     cloud: () => null,
     isFenced: () => false,
     homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
-    phoneSharesChanged: () => {}
+    phoneSharesChanged: () => {},
+    ownAgents: () => ({ bots: [], hostKey: null }),
+    onOwnKeyReady: () => {}
   })
   try {
     await hosts.refresh()

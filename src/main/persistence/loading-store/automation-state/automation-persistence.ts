@@ -111,7 +111,7 @@ export class AutomationPersistence {
     const projection = listAutomationsForScopeOperation({
       state: runtime.state,
       storageAuthority: runtime.storageAuthority,
-      automations: this.listAutomations(),
+      listAutomations: listAutomationsOperation,
       params,
       cache: runtime.automationListProjectionCache
     })

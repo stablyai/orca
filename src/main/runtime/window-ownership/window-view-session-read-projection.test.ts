@@ -98,7 +98,7 @@ describe('projectWindowSessionForRead', () => {
     expect(forProject.activeWorktreeId).toBeNull()
   })
 
-  it('filters sleepingAgentSessionsByPaneKey, desktopRelayOwnerByTabId, and markdownFrontmatterVisible to owned workspaces', () => {
+  it('filters sleepingAgentSessionsByPaneKey and markdownFrontmatterVisible to owned workspaces', () => {
     const wsMain = 'repo-b::/main'
     const wsPopout = 'repo-a::/popout'
     const owners = new Map([
@@ -184,10 +184,6 @@ describe('projectWindowSessionForRead', () => {
           updatedAt: 2
         }
       },
-      desktopRelayOwnerByTabId: {
-        'tab-main': 'pty-main',
-        'tab-popout': 'pty-popout'
-      },
       markdownFrontmatterVisible: {
         '/main/README.md': true,
         '/popout/README.md': true
@@ -200,7 +196,6 @@ describe('projectWindowSessionForRead', () => {
 
     const forPopout = projectWindowSessionForRead(stored, null, 'win-popout', ownerOf, true)
     expect(Object.keys(forPopout.sleepingAgentSessionsByPaneKey ?? {})).toEqual(['pane-popout'])
-    expect(Object.keys(forPopout.desktopRelayOwnerByTabId ?? {})).toEqual(['tab-popout'])
     expect(Object.keys(forPopout.markdownFrontmatterVisible ?? {})).toEqual(['/popout/README.md'])
     expect(forPopout.lastVisitedAtByWorktreeId).toEqual(stored.lastVisitedAtByWorktreeId)
 
@@ -209,7 +204,6 @@ describe('projectWindowSessionForRead', () => {
       'pane-main',
       'pane-popout'
     ])
-    expect(Object.keys(forMain.desktopRelayOwnerByTabId ?? {})).toEqual(['tab-main'])
     expect(Object.keys(forMain.markdownFrontmatterVisible ?? {})).toEqual([
       '/main/README.md',
       '/popout/README.md'

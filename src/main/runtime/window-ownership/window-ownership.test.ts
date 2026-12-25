@@ -234,7 +234,7 @@ function createFakeHarness(options?: {
   }
 }
 
-describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
+describe('WindowOwnershipService invariants', () => {
   it('1. transfer commit is atomic: observers at each port call see either all-old or all-new', async () => {
     const h = createFakeHarness({ heldInput: { 'pty-1': 'ls\r' } })
     h.service.bindPty('pty-1', ID_1)
@@ -344,7 +344,7 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     expect(h.destroyedWindows).toHaveLength(1)
   })
 
-  it('4. bindPty before and after a claim sets the holder to the owner in both orders (P3-F3)', async () => {
+  it('4. bindPty before and after a claim sets the holder to the owner in both orders', async () => {
     const h = createFakeHarness()
 
     // Bind before claim -> starts on main, moves to popped-out window on claim.
@@ -389,7 +389,7 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     }
     const projectWin = projectRes.windowKey
 
-    // Pop out WS_1 from project window into a nested workspace window (N1).
+    // Pop out WS_1 from project window into a nested workspace window.
     const wsRes = await h.service.claim(
       { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
       'new-window',
@@ -461,7 +461,7 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     expect(h.publishedOwnerChanges.at(-1)).toEqual([ID_2])
   })
 
-  it('7. view-save fence drops non-owner workspaces and routes unkeyed selection per window (I5)', () => {
+  it('7. view-save fence drops non-owner workspaces and routes unkeyed selection per window', () => {
     const ownerMap = new Map<WorkspaceIdentity, string>([[ID_2, 'win-2']])
     const ownerOf = (ws: WorkspaceIdentity) => ownerMap.get(ws) ?? MAIN_WINDOW_KEY
 
@@ -768,7 +768,7 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     globalSub.unsubscribe()
   })
 
-  it('9. project restore awaits initial rows before ready resolves so main never draws restored project workspaces (F2)', async () => {
+  it('9. project restore awaits initial rows before ready resolves so main never draws restored project workspaces', async () => {
     const rows: Worktree[] = []
     let resolveRows!: () => void
     const rowsLoaded = new Promise<void>((resolve) => {

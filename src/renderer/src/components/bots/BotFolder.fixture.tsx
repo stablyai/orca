@@ -41,6 +41,7 @@ const dialog = (tab?: 'Icon' | 'Emoji' | 'Letters' | 'Image') =>
         action={{ kind: 'new', keys: [] }}
         layout={layout}
         entries={[]}
+        order={[]}
         onClose={noop}
         onSaved={noop}
       />
@@ -78,6 +79,7 @@ const change = (value: BotFolder) =>
         action={{ kind: 'icon', folder: value }}
         layout={layout}
         entries={[]}
+        order={[]}
         onClose={noop}
         onSaved={noop}
       />
@@ -132,6 +134,7 @@ const addDialog = (entries: BotSidebarSelectionEntry[], pick = true) =>
           loose: []
         }}
         entries={entries}
+        order={[]}
         onClose={noop}
         onSaved={noop}
       />

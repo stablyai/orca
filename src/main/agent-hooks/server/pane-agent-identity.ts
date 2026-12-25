@@ -1,5 +1,6 @@
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { promoteSavedLiveResumeRecord } from '../../../shared/agent-session/lifecycle/resume/promote-saved-live-resume-record'
+import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentMainAgentVerdict } from '../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
@@ -11,6 +12,9 @@ export type PaneAgentIdentity = {
   resumeKept?: true
   /** Positive local process observation; shell foreground does not end a stopped job. */
   suspended?: true
+  /** The process this host's hooks named as the pane's owner, with no exit or stop seen since.
+   *  It can be gone already: check its presence before relying on it. */
+  sessionOwner?: AgentProcessIdentity
   /** Shared servers survive the pane; their conversation must not be launched again on wake. */
   executionHost?: 'pane-owned' | 'shared' | 'unverifiable'
 }

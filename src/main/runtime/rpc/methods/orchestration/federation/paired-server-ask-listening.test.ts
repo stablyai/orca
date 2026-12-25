@@ -63,8 +63,13 @@ describe('listening to a paired server for its agents asks', () => {
   })
 
   it('only listens on a ready connection, stops when there is none, and starts again once verified', async () => {
-    await listening()
-    await vi.waitFor(() => expect(readyOnlyPulls.at(-1)).toBe(true))
+    const first = Promise.withResolvers<void>()
+    state.readyPullAnswered = first.resolve
+    rig.computer.runtime.ensureOrchestrationFederationRelay()
+    await first.promise
+    const original = listeningClients(rig.server.runtime, 'install_a')
+    expect(original).toHaveLength(1)
+    expect(readyOnlyPulls.at(-1)).toBe(true)
 
     state.connected = false
     await vi.waitFor(() => expect(state.refused).toBe(1))
@@ -74,11 +79,17 @@ describe('listening to a paired server for its agents asks', () => {
     )
     expect(state.refused).toBe(1)
 
+    // An unreachable client leaves its old session on the server until another pull replaces it.
+    const resumed = Promise.withResolvers<void>()
+    state.readyPullAnswered = resumed.resolve
     state.connected = true
     for (const listener of verified) {
       listener('env_s')
     }
-    await listening()
+    await resumed.promise
+    const current = listeningClients(rig.server.runtime, 'install_a')
+    expect(current).toHaveLength(1)
+    expect(current[0].session).not.toBe(original[0].session)
   })
 
   it('dials for a reply it owes even when only listening otherwise', async () => {

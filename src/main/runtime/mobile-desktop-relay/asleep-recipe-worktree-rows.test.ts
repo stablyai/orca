@@ -1,0 +1,200 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
+import {
+  updateEphemeralVmRuntimeStatus,
+  upsertEphemeralVmRuntime
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { ephemeralVmHostLifecyclesFor } from '../../ephemeral-vm/recipe-vm-asleep'
+import { registerRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
+import { createRecipeVmRelayLookups } from './asleep-recipe-worktree-rows'
+import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+import { MobileRelayHostCatalog } from './mobile-relay-host-catalog'
+import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: relay health reads only protocol fields.
+const LIVE_STATUS = {
+  capabilities: [DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY],
+  runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+  minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION,
+  runtimeId: 'rt-vm-1'
+} as RuntimeStatus
+
+const LIVE_ROW = {
+  worktreeId: 'vm-repo::/workspace/payments',
+  unread: true,
+  hasAttachedPty: true,
+  linkedPR: { number: 42, state: 'OPEN' },
+  status: 'working',
+  sidebarStatus: 'working',
+  workingMode: 'working',
+  agents: [{ paneKey: 'p1', state: 'working' }]
+}
+
+const ASLEEP = {
+  worktreeId: LIVE_ROW.worktreeId,
+  status: 'inactive',
+  isActive: false,
+  hasHostSidebarActivity: false,
+  unread: false,
+  hasAttachedPty: false,
+  agents: [],
+  recipeEnvironment: { name: 'payments', destroys: true }
+}
+
+const snap = (
+  checkedAt: number,
+  transport: string,
+  verification: string,
+  status: RuntimeStatus | null
+) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registry reads only these snapshot fields.
+  ({
+    status: null,
+    checkedAt,
+    snapshot: { checkedAt, status, verification, transport }
+  }) as RuntimeEnvironmentStatus
+
+describe('MobileRelayHostCatalog sleeping recipe workspaces', () => {
+  it('handles warm sleep, half-open probes, cold rebuilds, identity caching, waking vmState, tooLarge fallback, and newer live answers', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-asleep-recipe-rows-'))
+    try {
+      upsertEphemeralVmRuntime(dir, {
+        id: 'vm-1',
+        recipeId: 'linux-box',
+        repoId: 'desktop-repo',
+        repoPath: '/Users/dev/orca',
+        workspaceId: LIVE_ROW.worktreeId,
+        workspaceName: 'payments',
+        connectionMode: 'orca-server',
+        runtimeEnvironmentId: 'env-vm',
+        status: 'running',
+        cleanupStatus: 'not_started',
+        createdAt: 1000,
+        updatedAt: 2000
+      })
+      let statusEntry: RuntimeEnvironmentStatus | null = { status: LIVE_STATUS, checkedAt: 1500 }
+      let tooLargeReply = false
+      const envs = [
+        {
+          id: 'env-vm',
+          name: 'Linux box',
+          source: 'ephemeral-vm' as const,
+          pairingRevision: 1,
+          runtimeId: 'rt-vm-1'
+        }
+      ]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only catalog methods.
+      const hosts = {
+        list: async () => ({
+          sshTargetLabels: new Map(),
+          sshConnectionStates: new Map(),
+          environments: envs,
+          statusByEnvironmentId: statusEntry ? new Map([['env-vm', statusEntry]]) : new Map(),
+          ephemeralVmHosts: await ephemeralVmHostLifecyclesFor(dir, envs)
+        }),
+        call: async () =>
+          tooLargeReply
+            ? {
+                id: '1',
+                ok: false,
+                error: { code: 'reply_too_large', message: 'x' },
+                _meta: { runtimeId: 'rt-vm-1' }
+              }
+            : {
+                id: '1',
+                ok: true,
+                result: { worktrees: [LIVE_ROW] },
+                _meta: { runtimeId: 'rt-vm-1' }
+              },
+        watchChanges: () => ({ close: () => {}, current: () => false }),
+        onStatusChanged: () => () => {},
+        onEnvironmentRetired: () => () => {}
+      } as unknown as MobileDesktopRelayHosts
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tab helper reads only browserTabsByWorktree.
+      const keptSession = {
+        browserTabsByWorktree: { [LIVE_ROW.worktreeId]: [{ id: 't1' }] }
+      } as unknown as WorkspaceSessionState
+      const make = () =>
+        new MobileRelayHostCatalog({
+          hosts,
+          serverRows: new OnDemandServerWorktreeRows(hosts),
+          hostLabelOverrides: () => new Map(),
+          getWorkspaceSession: () => keptSession,
+          recipeEnvironmentsFor: () =>
+            new Map([[LIVE_ROW.worktreeId, { name: 'payments', destroys: true }]]),
+          ...createRecipeVmRelayLookups(dir, () => [{ id: 'desktop-repo', displayName: 'orca' }])
+        })
+      const rowOf = async (c: MobileRelayHostCatalog) =>
+        (await c.worktrees('runtime:env-vm')).worktrees?.[0]
+      const hostOf = async (c: MobileRelayHostCatalog) => (await c.list()).hosts[0]
+      const asleepHost = { health: 'disconnected', vmState: 'suspended', relay: 'unavailable' }
+
+      // 1. Warm suspend flips host + rows asleep before status drops, stripping verdict dots and preserving identity.
+      const warm = make()
+      expect(await rowOf(warm)).toMatchObject({ status: 'working', sidebarStatus: 'working' })
+      updateEphemeralVmRuntimeStatus(dir, 'vm-1', { status: 'suspended', updatedAt: 3000 })
+      expect(await hostOf(warm)).toMatchObject(asleepHost)
+      const warmAsleep = await rowOf(warm)
+      expect(warmAsleep).toMatchObject({ ...ASLEEP, linkedPR: { number: 42, state: 'OPEN' } })
+      expect(warmAsleep?.sidebarStatus ?? warmAsleep?.workingMode).toBeUndefined()
+      expect(await rowOf(warm)).toBe(warmAsleep)
+
+      // 2. Half-open socket with a failed post-suspend probe stays asleep.
+      statusEntry = snap(4000, 'ready', 'unavailable', null)
+      expect(await hostOf(warm)).toMatchObject(asleepHost)
+      expect(await rowOf(warm)).toBe(warmAsleep)
+
+      // 3. Cold restart while suspended or resume_failed rebuilds rows with stable identity.
+      statusEntry = null
+      for (const status of ['suspended', 'resume_failed'] as const) {
+        updateEphemeralVmRuntimeStatus(dir, 'vm-1', { status, updatedAt: 3100 })
+        const cold = make()
+        const first = await rowOf(cold)
+        expect(first).toMatchObject({
+          ...ASLEEP,
+          hostId: 'runtime:env-vm',
+          repoId: 'vm-repo',
+          repo: 'orca',
+          path: '/workspace/payments',
+          displayName: 'payments',
+          linkedPR: null
+        })
+        expect(await rowOf(cold)).toBe(first)
+      }
+
+      // 4. Waking maps to legacy 'connecting'; verified post-suspend answer wins; tooLarge survives sleep fallback.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only state().
+      registerRecipeVmWaker({ state: () => 'waking' } as never)
+      expect(await hostOf(warm)).toMatchObject({
+        health: 'connecting',
+        vmState: 'waking',
+        relay: 'unavailable'
+      })
+      registerRecipeVmWaker(null)
+      statusEntry = { status: LIVE_STATUS, checkedAt: 5000 }
+      expect(await hostOf(warm)).toMatchObject({ health: 'available', relay: 'ready' })
+      expect(await rowOf(make())).toMatchObject({ status: 'working', hasHostSidebarActivity: true })
+      tooLargeReply = true
+      const tl = make()
+      const readTl = () => tl.worktrees('runtime:env-vm')
+      expect(await readTl()).toEqual({ worktrees: null, tooLarge: true })
+      statusEntry = snap(5000, 'disconnected', 'verified', LIVE_STATUS)
+      expect(await readTl()).toMatchObject({
+        tooLarge: true,
+        worktrees: [
+          expect.objectContaining({ worktreeId: LIVE_ROW.worktreeId, status: 'inactive' })
+        ]
+      })
+    } finally {
+      registerRecipeVmWaker(null)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

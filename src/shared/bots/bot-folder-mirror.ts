@@ -1,11 +1,55 @@
-type Folder = { id: string; name: string; folded: boolean; keys: string[] }
+import { normalizeRepoBadgeColor } from '../repository/appearance/repo-badge-color'
+import {
+  sanitizeRepoIcon,
+  sanitizeRepoMonogramText,
+  type RepoIcon
+} from '../repository/appearance/repo-icon'
+
+type FolderIcon = Extract<RepoIcon, { type: 'lucide' | 'emoji' | 'letters' }>
+type Folder = {
+  id: string
+  name: string
+  folded: boolean
+  keys: string[]
+  icon?: FolderIcon
+  color?: string
+}
 export type BotFolderMirror = { folders: Folder[] }
+
+export const BOT_FOLDER_FOLD_PREFIX = 'bot-folder:'
+
+/** A folder's fold in windows other than main, kept with that window's other folds. */
+export const botFolderFoldKey = (id: string): string => `${BOT_FOLDER_FOLD_PREFIX}${id}`
 
 function validId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
 }
 
+const atMost = (value: unknown, length: number): string | undefined =>
+  typeof value === 'string' && value.length <= length ? value : undefined
+
+function readIcon(raw: unknown, pictureName?: string): FolderIcon | undefined {
+  const value: Record<string, unknown> =
+    typeof raw === 'string' ? { type: 'lucide', name: raw } : Object(raw)
+  if (value.type === 'image') {
+    const text = sanitizeRepoMonogramText(pictureName?.toUpperCase())
+    return text ? { type: 'letters', text } : undefined
+  }
+  const icon = sanitizeRepoIcon({
+    type: value.type,
+    name: atMost(value.name, 40),
+    emoji: atMost(value.emoji, 16),
+    text: atMost(value.text, 32)
+  })
+  return icon && icon.type !== 'image' ? icon : undefined
+}
+
 export function normalizeBotFolderMirror(raw: unknown): BotFolderMirror {
+  return readMirror(raw, false)
+}
+
+/** Only the desktop writer turns an uploaded picture into its folder's initials. */
+function readMirror(raw: unknown, pictureInitials: boolean): BotFolderMirror {
   const folders: Folder[] = []
   if (!raw || typeof raw !== 'object' || !('folders' in raw) || !Array.isArray(raw.folders)) {
     return { folders }
@@ -34,20 +78,28 @@ export function normalizeBotFolderMirror(raw: unknown): BotFolderMirror {
         members.push(key)
       }
     }
+    const label = Array.from(name.trim().slice(0, 200)).slice(0, 100).join('')
+    const icon = readIcon(folder.icon, pictureInitials ? label : undefined)
+    const color = normalizeRepoBadgeColor(atMost(folder.color, 7))
     folders.push({
       id,
-      name: Array.from(name.trim().slice(0, 200)).slice(0, 100).join(''),
+      name: label,
       folded: folded === true,
-      keys: members
+      keys: members,
+      ...(icon && { icon }),
+      ...(color && { color })
     })
   }
   return { folders }
 }
 
 export function botFolderMirrorOf(layout: {
-  folders: readonly (Omit<Folder, 'keys'> & { keys: readonly string[] })[]
+  folders: readonly (Omit<Folder, 'keys' | 'icon'> & {
+    keys: readonly string[]
+    icon?: string | RepoIcon
+  })[]
 }): BotFolderMirror {
-  return normalizeBotFolderMirror(layout)
+  return readMirror(layout, true)
 }
 
 export function arrangeByFolders<T>(

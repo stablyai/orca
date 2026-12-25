@@ -6,6 +6,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { LocalGitExecOptions } from '../../gitlab/projects/gitlab-known-host-probe'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { HostedReviewExecutionOptions } from '../../source-control/hosted-review-git-options'
 
 export type GitLabRepoSelectorArgs = {
@@ -65,6 +66,20 @@ export function localGitOptionArgs(store: Store, repo: Repo): [] | [LocalGitExec
   assertWslBridgePathOnline(repo.path)
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   return localGitOptions.wslDistro ? [{ wslDistro: localGitOptions.wslDistro }] : []
+}
+
+/** A list or picker read refuses a stopped WSL distro unless a user act asks to wake it. */
+export function readGitLabRepoUnlessWslStopped<T>(
+  store: Store,
+  repo: Repo,
+  read: (localGitArgs: [] | [LocalGitExecOptions]) => Promise<T>,
+  wakeWslDistro: boolean | undefined
+): Promise<T> {
+  const localGitArgs = localGitOptionArgs(store, repo)
+  return guardWslUncPathAccess(repo.path, () => read(localGitArgs), {
+    wslDistro: localGitArgs[0]?.wslDistro,
+    wake: wakeWslDistro === true
+  })
 }
 
 export function hostedReviewOptionArgs(

@@ -1,3 +1,4 @@
+import { reportBrowserPageFitScale } from './browser-page-fit-scale-report'
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   browserViewportPresetToOverride,
@@ -14,6 +15,12 @@ export function reapplyBrowserPageViewportOnLoad(
   browserPageId: string,
   presetId: BrowserViewportPresetId | null
 ): void {
+  const content = getBrowserPageViewportContainer(browserPageId)?.querySelector<HTMLElement>(
+    '[data-browser-page-content]'
+  )
+  if (content) {
+    reportBrowserPageFitScale(content)
+  }
   const preset = getBrowserViewportPreset(presetId)
   setBrowserPageViewportPresetSize(
     browserPageId,

@@ -1,4 +1,5 @@
-import { Copy, Download, ExternalLink } from 'lucide-react'
+import { useCopyConfirmation } from '@/hooks/clipboard/use-copy-confirmation'
+import { Check, Copy, Download, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
@@ -50,41 +51,9 @@ export function NativeChatMediaViewerFileActions({
       </Button>
     )
   }
-  const copy = async (): Promise<void> => {
-    if (!src) {
-      return
-    }
-    try {
-      const image = new Image()
-      image.src = src
-      await image.decode()
-      await window.api.ui.writeClipboardImage(
-        await imageClipboardPngDataUrl(
-          src,
-          { width: image.naturalWidth, height: image.naturalHeight },
-          null
-        )
-      )
-      toast.success(t('components.native-chat.notes.copied', 'Copied as PNG'))
-    } catch (error) {
-      toast.error(imageCopyFailedMessage(), {
-        description: clipboardImageCopyErrorDescription(error)
-      })
-    }
-  }
   return (
     <>
-      <Button
-        type="button"
-        onClick={() => void copy()}
-        aria-disabled={!src}
-        aria-label={t('components.native-chat.notes.copy', 'Copy image')}
-        title={t('components.native-chat.notes.copy', 'Copy image')}
-        variant="media-dock-ghost"
-        size="icon-toolbar"
-      >
-        <Copy className="size-3.5" />
-      </Button>
+      <CopyImageButton key={src} src={src} />
       <Button
         asChild
         variant="media-dock-ghost"
@@ -102,6 +71,54 @@ export function NativeChatMediaViewerFileActions({
           <Download className="size-3.5" />
         </a>
       </Button>
+    </>
+  )
+}
+
+function CopyImageButton({ src }: { src: string | null }): React.JSX.Element {
+  const t = useTranslate()
+  const { beginCopy, message, statusRegion } = useCopyConfirmation()
+  const copy = async (): Promise<void> => {
+    if (!src) {
+      return
+    }
+    const onCopied = beginCopy()
+    try {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      await window.api.ui.writeClipboardImage(
+        await imageClipboardPngDataUrl(
+          src,
+          { width: image.naturalWidth, height: image.naturalHeight },
+          null
+        )
+      )
+      onCopied(t('components.native-chat.notes.copied', 'Copied as PNG'))
+    } catch (error) {
+      toast.error(imageCopyFailedMessage(), {
+        description: clipboardImageCopyErrorDescription(error)
+      })
+    }
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        onClick={() => void copy()}
+        aria-disabled={!src}
+        aria-label={message ?? t('components.native-chat.notes.copy', 'Copy image')}
+        title={message ?? t('components.native-chat.notes.copy', 'Copy image')}
+        variant="media-dock-ghost"
+        size="icon-toolbar"
+      >
+        {message ? (
+          <Check className="size-3.5 text-status-success" />
+        ) : (
+          <Copy className="size-3.5" />
+        )}
+      </Button>
+      {statusRegion}
     </>
   )
 }

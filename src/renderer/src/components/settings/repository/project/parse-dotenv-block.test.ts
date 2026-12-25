@@ -6,6 +6,13 @@ function values(text: string): Record<string, string> {
 }
 
 describe('parseDotenvBlock', () => {
+  it('accepts a tab after the export keyword', () => {
+    expect(parseDotenvBlock('export\tFEATURE_FLAG=enabled')).toEqual({
+      entries: [['FEATURE_FLAG', 'enabled']],
+      skippedCount: 0
+    })
+  })
+
   it('decodes double-quoted escapes in one pass', () => {
     expect(
       values(

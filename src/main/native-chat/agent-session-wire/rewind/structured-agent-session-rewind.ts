@@ -299,7 +299,7 @@ export async function rewindStructuredAgentSession(
 
 /** Stop the old child so the next start resumes the fork or starts the fresh session. */
 async function stopForFork(context: StructuredAgentSessionMutationContext, sessionId: string) {
-  await context.stopAgent(sessionId, { cause: 'evict', resting: true })
+  await context.stopAgent(sessionId, { cause: 'evict', evictedBy: 'rewind', resting: true })
   return { ok: true as const }
 }
 
