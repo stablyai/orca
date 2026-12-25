@@ -2270,6 +2270,7 @@
     "runtimeRpc.startupFailure.message",
     "runtimeRpc.startupFailure.title",
     "runtimeRpc.startupFailure.unknownCause",
+    "settings.about.status.installBlocked",
     "settings.accounts.claudeRemoveProfile",
     "settings.accounts.codexRemoveHome",
     "settings.agents.permissionModeSurfaceDifference",

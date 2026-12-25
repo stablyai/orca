@@ -70,6 +70,9 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
       if (status.messageCode === 'releaseNotReady') {
         return t('updates.releaseNotReady.title', 'No update yet')
       }
+      if (status.messageCode === 'teamUpdatePolicy') {
+        return t('settings.about.status.installBlocked', 'Install blocked')
+      }
       if (status.installOnQuit) {
         return t('updates.installOnQuit.title', 'Update ready to install')
       }
