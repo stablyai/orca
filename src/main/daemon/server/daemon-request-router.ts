@@ -174,7 +174,8 @@ export class DaemonRequestRouter {
           )
         }
       case 'confirmShellForeground':
-        return this.options.host.confirmShellForeground(request.payload)
+      case 'confirmMouseTrackingStale':
+        return { confirmed: await this.options.host[request.type](request.payload.sessionId) }
       case 'setLaunchNote': {
         const change = parseDaemonLaunchNoteChange(request.payload.change)
         if (change) {

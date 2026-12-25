@@ -13,16 +13,11 @@ export type ConfirmForegroundProcessRequest = Omit<GetForegroundProcessRequest, 
 
 export type ConfirmShellForegroundRequest = Omit<GetForegroundProcessRequest, 'type'> & {
   type: 'confirmShellForeground'
-  payload: GetForegroundProcessRequest['payload'] & {
-    /** Asks only for `mouseTrackingStale`; older daemons ignore this and never send that field. */
-    mouseTrackingOnly?: boolean
-  }
 }
 
-export type ConfirmShellForegroundResult = {
-  confirmed: boolean
-  /** Mouse tracking still armed was left by a dead program. */
-  mouseTrackingStale?: true
+/** Its own request, not a flag: an older daemon rejects it without inspecting any process. */
+export type ConfirmMouseTrackingStaleRequest = Omit<GetForegroundProcessRequest, 'type'> & {
+  type: 'confirmMouseTrackingStale'
 }
 
 export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & {

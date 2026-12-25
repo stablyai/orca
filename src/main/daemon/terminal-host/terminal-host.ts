@@ -1,5 +1,4 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
-import type { ConfirmShellForegroundRequest } from '../protocol/daemon-foreground-process-protocol'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
@@ -43,7 +42,7 @@ import { createForegroundExitWatches } from './foreground-agent-identity-check'
 
 import {
   confirmTerminalHostForegroundProcess,
-  confirmTerminalHostShellForeground,
+  confirmTerminalHostShell,
   getSettledTerminalHostSnapshot,
   getTerminalHostAppliedSize,
   getTerminalHostPartialEscapeTail,
@@ -270,8 +269,12 @@ export class TerminalHost {
     )
   }
 
-  confirmShellForeground(payload: ConfirmShellForegroundRequest['payload']) {
-    return confirmTerminalHostShellForeground(this.sessions, payload)
+  async confirmShellForeground(sessionId: string): Promise<boolean> {
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmShellForeground')
+  }
+
+  async confirmMouseTrackingStale(sessionId: string): Promise<boolean> {
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmMouseTrackingStale')
   }
 
   setLaunchNote(sessionId: string, change: DaemonLaunchNoteChange): void {

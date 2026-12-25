@@ -55,12 +55,16 @@ it('proves mouse tracking stale only for a shell known never to have sent an OSC
   expect(await isStaleAfter([MOUSE_ON], 'C:\\Program Files\\Git\\bin\\bash.exe')).toBe(false)
 })
 
-it('reads a daemon that only answers `confirmed` as no proof', async () => {
-  const staleFrom = (wire: string) =>
-    new DaemonPtyProcessInspection({
-      protocolVersion: 75,
-      request: async () => JSON.parse(wire)
-    }).confirmMouseTrackingStale('pty-1')
-  expect(await staleFrom('{"confirmed":true}')).toBe(false)
-  expect(await staleFrom('{"confirmed":true,"mouseTrackingStale":true}')).toBe(true)
+// The renderer asks again every 2 s, so falling back to confirmShellForeground would scan processes each time.
+it('asks an older daemon for no process inspection', async () => {
+  const requested: string[] = []
+  const inspection = new DaemonPtyProcessInspection({
+    protocolVersion: 75,
+    request: async (type: string) => {
+      requested.push(type)
+      throw new Error(`Unknown request type: ${type}`)
+    }
+  })
+  expect(await inspection.confirmMouseTrackingStale('pty-1')).toBe(false)
+  expect(requested).toEqual(['confirmMouseTrackingStale'])
 })
