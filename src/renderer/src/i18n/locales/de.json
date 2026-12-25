@@ -1154,6 +1154,27 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Bereiche der Seitenleiste",
+      "hide": "Diesen Bereich ausblenden",
+      "customize": "Seitenleiste anpassen",
+      "open": "Einstellungen der Seitenleiste",
+      "intro": {
+        "title": "Gestalte deine Seitenleiste",
+        "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
+        "notNow": "Nicht jetzt",
+        "preview": "Ausprobieren",
+        "previewTitle": "Wähle deine Bereiche",
+        "previewBody": "Die Seitenleiste ändert sich, während du umschaltest. Mit „Zurück“ machst du deine Änderungen rückgängig.",
+        "failed": "Die Einstellungen der Seitenleiste konnten nicht gespeichert werden. Versuche es erneut.",
+        "laterTitle": "Seitenleiste bleibt unverändert",
+        "laterDescription": "Du kannst Bereiche jederzeit unter Einstellungen › Darstellung ein- oder ausblenden.",
+        "keptTitle": "Bereiche der Seitenleiste gespeichert",
+        "keptDescription": "Du kannst sie jederzeit unter Einstellungen › Darstellung ändern."
+      },
+      "description": "Lass mindestens einen Bereich sichtbar.",
+      "botsUnavailable": "Bots sind ausgeschaltet."
+    },
     "pages": {
       "groups": {
         "agents": "Agenten",
@@ -4964,9 +4985,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Nicht mehr anzeigen",
-        "titleOne": "macOS hat gerade eine Dateiabfrage angezeigt",
+        "fileAccessTitle": "macOS hat nach Dateizugriff gefragt",
         "titleMany": "macOS hat {{count}} Dateiabfragen angezeigt",
-        "subtitle": "Mit „Festplattenvollzugriff“ entfallen diese Abfragen.",
+        "subtitle": "Festplattenvollzugriff kann diese Abfragen reduzieren.",
         "enable": "Festplattenvollzugriff aktivieren",
         "close": "Schließen"
       },
@@ -5682,6 +5703,26 @@
         "moreActions": "Weitere Aktionen",
         "markedReady": "Pull Request für das Review freigegeben",
         "markReadyFailed": "Pull Request konnte nicht für das Review freigegeben werden",
+        "reviewSubmitAction": "Review abgeben",
+        "reviewPlaceholder": "Kommentar hinterlassen",
+        "reviewSummary": "Zusammenfassung des Reviews",
+        "reviewComment": "Kommentieren",
+        "reviewCommentNote": "Feedback geben, ohne zu genehmigen.",
+        "reviewApprove": "Genehmigen",
+        "reviewApproveNote": "Diese Änderungen können gemergt werden.",
+        "reviewRequestChanges": "Änderungen anfordern",
+        "reviewRequestChangesNote": "Feedback, das vor dem Mergen umgesetzt werden muss.",
+        "reviewSubmit": "Review absenden",
+        "reviewApproved": "Pull Request genehmigt",
+        "reviewChangesRequested": "Änderungen angefordert",
+        "reviewCommented": "Review abgesendet",
+        "reviewFailed": "Review konnte nicht abgesendet werden",
+        "approveCommentPlaceholder": "Kommentar hinterlassen (optional)",
+        "approveSubmit": "Pull Request genehmigen",
+        "approvedState": "Genehmigt",
+        "approvedByYou": "Du hast diesen Pull Request genehmigt",
+        "approveOwnUnavailable": "GitHub lässt dich deinen eigenen Pull Request nicht genehmigen",
+        "reviewOwnVerdictUnavailable": "Bei deinem eigenen Pull Request nicht verfügbar.",
         "filesTab": "Dateien",
         "hideWhitespace": "Leerraum ausblenden",
         "diffUnified": "Untereinander",
@@ -16053,6 +16094,7 @@
           "forceUpdate": "Update erzwingen",
           "chip": "WSL",
           "notStartedAsWslHost": "Ein SSH-Host hat diesen Server gestartet, daher können keine Projekte hierher verschoben werden. Starte ihn als WSL-Host neu, um das zu beheben.",
+          "distroIdUnproven": "Dieser Server wurde ohne die ID gestartet, die Windows dieser Distribution gibt, daher können keine Projekte hierher verschoben werden. Starte ihn neu, um das zu beheben.",
           "restartAsWslHost": {
             "button": "Als WSL-Host neu starten",
             "title": "Als WSL-Host neu starten?",
@@ -23465,6 +23507,7 @@
         "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
         "forkedFrom": "Abgezweigt von",
         "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
+        "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
         "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
@@ -24203,6 +24246,22 @@
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
+      },
+      "piGoal": {
+        "label": "Ziel",
+        "statusLabel": "Status",
+        "objectiveLabel": "Ziel",
+        "usageLabel": "Nutzung",
+        "tokenUsage": "{{used}} / {{budget}} Tokens",
+        "status": {
+          "active": "aktiv",
+          "continuation": "läuft weiter",
+          "paused": "pausiert",
+          "resumed": "fortgesetzt",
+          "cleared": "entfernt",
+          "budgetLimited": "Budget erreicht",
+          "complete": "erreicht"
+        }
       },
       "fileLinks": {
         "notFound": "Datei nicht gefunden: {{value0}}",
@@ -29432,6 +29491,7 @@
       "automationsPendingMany": "{{n}} Automatisierungen sind auf dem Host vorerst deaktiviert. Orca fordert den Host weiterhin auf, sie wieder zu aktivieren.",
       "reset": "Der Verschiebevorgang wurde gestoppt und alles wurde wiederhergestellt. Die Projekte funktionieren auf diesem Computer wie zuvor; pausierte Terminals starten beim Öffnen wieder.",
       "resetReason": "Grund für den Abbruch: {{detail}}",
+      "resetHostNotProven": "Der Orca-Server in {{distro}} konnte nicht bestätigen, dass er in dieser Distribution läuft. Beende Orca und öffne es erneut, und verbinde dann den Host {{distro}} in den Einstellungen. Wenn dort „Als WSL-Host neu starten“ angeboten wird, wähle es. Versuche es dann erneut.",
       "waiting": "Der Verschiebevorgang hat den {{distro}}-Host möglicherweise erreicht, aber der Host antwortet nicht. Diese Projekte bleiben hier schreibgeschützt, bis der Host wieder antwortet. Den Host in den Einstellungen verbinden, dann diesen Dialog erneut öffnen und einen Verschiebevorgang starten: Orca schließt zuerst den bisherigen Vorgang ab oder macht ihn rückgängig.",
       "reloading": "Wird neu geladen…",
       "reload": "Jetzt neu laden",
@@ -29480,13 +29540,16 @@
       "unknownTerminalService": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, ob noch eine andere Version seines Terminaldienstes läuft. Versuchen Sie es in einer Minute erneut. Wenn das weiterhin passiert, starten Sie Ihren Computer neu.",
       "scopeChanged": "Ein Projekt wurde während der Vorbereitung des Verschiebevorgangs geändert, daher wurde nichts verschoben. Die Projekte prüfen und erneut versuchen.",
       "cancelled": "Verschieben abgebrochen. Es wurde nichts verschoben.",
+      "cancelledAfterPause": "Verschieben abgebrochen. Es wurde nichts verschoben. Pausierte Terminals starten beim Öffnen wieder.",
       "finishedEarlierMove": "Orca hat zunächst einen früheren Verschiebevorgang nach {{distro}} abgeschlossen. Das Fenster neu laden und dann diesen Verschiebevorgang erneut starten.",
       "hostLaunchUnproven": "Der Orca-Server in {{distro}} läuft mit dieser Orca-Version, kann diese Projekte aber nicht übernehmen, daher hilft ein Update nicht. Er wurde möglicherweise außerhalb der WSL-Hosts gestartet, etwa von einem SSH-Host. Entferne den Host {{distro}} in den Einstellungen und füge ihn dann erneut hinzu.",
       "hostNotWslLaunched": "Der Orca-Server in {{distro}} wurde nicht als WSL-Host gestartet (meist hat ihn ein SSH-Host für diese Distribution gestartet), daher kann er diese Projekte nicht übernehmen. Ein Update hilft nicht. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
+      "hostDistroIdUnproven": "Der Orca-Server in {{distro}} wurde ohne die ID gestartet, die Windows dieser Distribution gibt, daher kann er diese Projekte nicht übernehmen. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
       "mappedDriveUnverifiable": "Orca konnte einen Laufwerksbuchstaben, auf dem einige Projekte gespeichert sind, nicht prüfen. Stelle sicher, dass das Laufwerk verbunden ist, und versuche es dann erneut.",
       "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum.",
       "unsavedTextNotKept": "Es wurde nichts verschoben, weil die nicht gespeicherten Änderungen in diesen Dateien beim Verschieben verloren gegangen wären. Die Dateien speichern oder schließen und erneut versuchen:",
-      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen."
+      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen.",
+      "windowNotPaused": "Es wurde nichts verschoben, weil Orca sein Fenster „{{window}}“ nicht pausieren konnte. Erneut versuchen. Wenn das weiterhin passiert, schließen Sie zuerst dieses Fenster."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -35150,7 +35213,6 @@
       "add": "Bots oder Gruppenchats hinzufügen",
       "delete": "Ordner löschen",
       "keep": "„{{name}}“ löschen? Bots und Gruppenchats kehren auf die oberste Ebene zurück. Alle Unterhaltungen bleiben erhalten.",
-      "destination": "Verschieben nach",
       "moveInto": "Ausgewählte Einträge in „{{name}}“ verschieben.",
       "moveCount": "Auswahl in einen neuen Ordner verschieben ({{count}}).",
       "explain": "Halte zusammengehörige Bots und Gruppenchats in der Seitenleiste zusammen.",
@@ -35170,7 +35232,6 @@
       "imageError": "Dieses Bild konnte nicht geladen werden. Versuche es mit einer anderen Datei.",
       "formats": "PNG, JPEG oder WebP, bis zu 10 MB",
       "local": "Dieser Computer",
-      "find": "Bots und Gruppenchats suchen",
       "noMore": "Keine weiteren Bots oder Gruppenchats verfügbar.",
       "move": "In Ordner verschieben",
       "up": "Nach oben verschieben",
