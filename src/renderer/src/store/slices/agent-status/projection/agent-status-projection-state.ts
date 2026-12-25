@@ -99,6 +99,7 @@ export class AgentStatusProjectionState {
   freshCandidates = new KeyedDeadlines()
   liveDoneCandidates = new KeyedDeadlines()
   candidateExpiries = new KeyedDeadlines()
+  readonly forgotten = new Set<string>()
   readonly icons = new Map<string, { tabId: string; done: boolean; pane: TabAgentPane }>()
   readonly iconsByTab = new Map<
     string,

@@ -191,6 +191,12 @@ export class AgentStatusProjection {
       'live'
     )
   }
+  noteForgotten(key: string): void {
+    this.data.forgotten.add(key)
+  }
+  forgotten(): Set<string> {
+    return this.data.forgotten
+  }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
     layouts: AppState['terminalLayoutsByTabId'],
@@ -258,6 +264,9 @@ export class AgentStatusProjection {
         }
       }
       data.fullResync ||= fullResync
+      if (fullResync) {
+        data.forgotten.clear()
+      }
       for (const key of refreshKeys) {
         data.notices.add(`status\0${key}`)
       }

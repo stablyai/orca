@@ -205,14 +205,37 @@ export function createMissedAgentPanes(
     onStoreUpdate: (state: AppState, previous: AppState): void => {
       const moved = moves !== agentPaneAuthorityMoves()
       moves = agentPaneAuthorityMoves()
-      if (
-        !moved &&
-        state.tabsByWorktree === previous.tabsByWorktree &&
-        state.terminalLayoutsByTabId === previous.terminalLayoutsByTabId
-      ) {
+      const opened = state.activeWorktreeId !== previous.activeWorktreeId
+      const topology =
+        moved ||
+        state.tabsByWorktree !== previous.tabsByWorktree ||
+        state.terminalLayoutsByTabId !== previous.terminalLayoutsByTabId
+      if (!opened && !topology) {
         return
       }
-      markLoaded(state.tabsByWorktree, missed.keys())
+      if (opened && state.activeWorktreeId) {
+        const forgotten = state.agentStatusByPaneKey.projection.forgotten()
+        if (forgotten.size > 0) {
+          const index = createAgentStatusPaneRoutingIndex(state)
+          const now = Date.now()
+          for (const paneKey of forgotten) {
+            const owner = resolveAgentPaneAuthorityKey(paneKey)
+            const resolved = resolvePaneKeyFromRoutingIndex(index, owner)
+            if (state.agentStatusByPaneKey.has(owner) || !resolved.exists) {
+              forgotten.delete(paneKey)
+            } else if (resolved.owningWorktreeId === state.activeWorktreeId) {
+              forgotten.delete(paneKey)
+              if (!missed.has(paneKey)) {
+                missed.set(paneKey, undefined)
+              }
+              markDue(paneKey, now)
+            }
+          }
+        }
+      }
+      if (topology) {
+        markLoaded(state.tabsByWorktree, missed.keys())
+      }
       run()
     },
     dispose: (): void => {
