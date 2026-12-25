@@ -7,6 +7,7 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import { getMarkdownDocumentIndex, resolveMarkdownDocLink } from './markdown-doc-links'
 import { getLatestMarkdownMembershipChangeAt } from './use-markdown-document-watch-refresh'
 import { useMarkdownDocuments } from './useMarkdownDocuments'
 
@@ -39,7 +40,7 @@ vi.mock('../../file-ownership/restored-editor-workspace-runtime-owner', () => ({
 vi.mock('@/runtime/files/metadata/runtime-file-metadata-client', () => ({
   listRuntimeMarkdownDocuments: async () => {
     listings += 1
-    return listed
+    return [...listed]
   },
   statRuntimePath: async () => ({ size: 0, isDirectory: false, mtime: 0 })
 }))
@@ -125,9 +126,9 @@ it('records a listed path recreated before the armed listing starts', async () =
   expect(listings).toBe(2)
 })
 
-// PR #76743: paused-watch polls must not repeatedly traverse the workspace for link suggestions.
-it('reuses the listing during watcher downtime and reconciles on recovery', async () => {
-  await mount('/repo/docs/a.md')
+// PR #76743: paused-watch polls must not walk the workspace for a list nothing on screen draws on.
+it('walks for paused-watch polls only while a link uses the list', async () => {
+  const { result } = await mount('/repo/docs/a.md')
   async function resync(down: boolean): Promise<void> {
     act(() => {
       window.dispatchEvent(
@@ -153,11 +154,19 @@ it('reuses the listing during watcher downtime and reconciles on recovery', asyn
     await resync(true)
   }
   expect(listings).toBe(1)
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(240000)
-  })
-  await resync(true)
+
+  const showLink = (): void => {
+    resolveMarkdownDocLink('a', getMarkdownDocumentIndex(result.current.markdownDocuments))
+  }
+  showLink()
+  await settle()
   expect(listings).toBe(2)
-  await resync(false)
+
+  showLink()
+  await resync(true)
   expect(listings).toBe(3)
+  await resync(true)
+  expect(listings).toBe(3)
+  await resync(false)
+  expect(listings).toBe(4)
 })

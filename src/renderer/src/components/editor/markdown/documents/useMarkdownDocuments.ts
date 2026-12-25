@@ -24,7 +24,6 @@ import {
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../../file-ownership/restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,
-  PAUSED_WATCH_RELIST_MS,
   useMarkdownDocumentWatchRefresh
 } from './use-markdown-document-watch-refresh'
 import { appStoreActions } from '@/store/actions'
@@ -85,20 +84,23 @@ export function useMarkdownDocuments(
     null
   )
   const requestRef = useRef(0)
-  const lastListingAtRef = useRef(-Infinity)
   // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
   const settledListingRef = useRef<{
     requestId: number
     documents: readonly MarkdownDocument[]
   } | null>(null)
 
-  const isListed = useCallback((relativePath: string): boolean => {
+  const getSettledList = useCallback((): readonly MarkdownDocument[] | null => {
     const listing = settledListingRef.current
-    return (
-      listing?.requestId === requestRef.current &&
-      getMarkdownDocumentRelativePaths(listing.documents).has(relativePath)
-    )
+    return listing?.requestId === requestRef.current ? listing.documents : null
   }, [])
+  const isListed = useCallback(
+    (relativePath: string): boolean => {
+      const documents = getSettledList()
+      return !!documents && getMarkdownDocumentRelativePaths(documents).has(relativePath)
+    },
+    [getSettledList]
+  )
 
   const refreshMarkdownDocuments = useCallback(
     async (requireFresh = false, freshAfter?: number, backgroundArg?: boolean): Promise<void> => {
@@ -133,7 +135,6 @@ export function useMarkdownDocuments(
 
       const requestId = requestRef.current + 1
       requestRef.current = requestId
-      lastListingAtRef.current = performance.now()
       try {
         const documents = await requestSharedMarkdownDocumentList(
           {
@@ -170,8 +171,10 @@ export function useMarkdownDocuments(
               )
           )
         }
-        settledListingRef.current = null
-        setSnapshot({ key: scopeKey, documents: [] })
+        const documents: MarkdownDocument[] = []
+        // Only a transient failure is worth retrying before the list is used.
+        settledListingRef.current = capacityExceeded ? { requestId, documents } : null
+        setSnapshot({ key: scopeKey, documents })
       }
     },
     [
@@ -260,7 +263,6 @@ export function useMarkdownDocuments(
     return () => {
       requestRef.current += 1
       settledListingRef.current = null
-      lastListingAtRef.current = -Infinity
     }
   }, [
     activeFile.id,
@@ -271,18 +273,13 @@ export function useMarkdownDocuments(
     refreshMarkdownDocuments
   ])
 
-  const canSkipPausedWatchPoll = useCallback(
-    () => performance.now() - lastListingAtRef.current < PAUSED_WATCH_RELIST_MS,
-    []
-  )
-
   useMarkdownDocumentWatchRefresh({
     enabled: isMarkdown && !!worktreeId,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
     refresh: refreshMarkdownDocuments,
     isListed,
-    canSkipPausedWatchPoll
+    getSettledList
   })
 
   const markdownDocuments = useMemo(

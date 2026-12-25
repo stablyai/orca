@@ -5,6 +5,7 @@ import {
   getMarkdownDocCompletionContext,
   getMarkdownDocCompletionMatches
 } from '../../markdown/documents/markdown-doc-completions'
+import { markMarkdownDocumentListUsed } from '../../markdown/documents/markdown-document-list-use'
 import { getMarkdownDocCompletionTarget } from '../../markdown/documents/markdown-doc-links'
 
 type MonacoApi = Parameters<OnMount>[1]
@@ -16,6 +17,9 @@ type ModelCompletionDocuments = {
   documents: MarkdownDocument[]
 }
 
+// Monaco never re-asks for an open list, so wait for an overdue relist, but not for a hung one.
+const RELIST_WAIT_MS = 1_000
+const relistWaiters = new WeakMap<editor.ITextModel, () => void>()
 let documentsByModel = new WeakMap<editor.ITextModel, ModelCompletionDocuments>()
 
 export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
@@ -31,13 +35,19 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
 
   provider = monaco.languages.registerCompletionItemProvider('markdown', {
     triggerCharacters: ['['],
-    provideCompletionItems(model, position) {
+    async provideCompletionItems(model, position) {
       const line = model.getLineContent(position.lineNumber)
       const context = getMarkdownDocCompletionContext(line.slice(0, position.column - 1))
       if (!context) {
         return { suggestions: [] }
       }
 
+      if (markMarkdownDocumentListUsed(documentsByModel.get(model)?.documents ?? [])) {
+        await new Promise<void>((resolve) => {
+          relistWaiters.set(model, resolve)
+          setTimeout(resolve, RELIST_WAIT_MS)
+        })
+      }
       const documents = documentsByModel.get(model)?.documents ?? []
       const hasClosingBrackets = line.startsWith(']]', position.column - 1)
       const range = {
@@ -75,6 +85,7 @@ export function setMarkdownDocCompletionDocuments(
   entry.owners.set(owner, documents)
   entry.documents = documents
   documentsByModel.set(model, entry)
+  relistWaiters.get(model)?.()
 }
 
 export function clearMarkdownDocCompletionDocuments(model: editor.ITextModel, owner: symbol): void {

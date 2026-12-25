@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
   normalizeRuntimePathForComparison,
@@ -6,11 +7,13 @@ import {
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { hasMarkdownExtension } from '@/lib/editor/markdown/markdown-internal-links'
+import {
+  isMarkdownDocumentListUsed,
+  onMarkdownDocumentListFirstUse
+} from './markdown-document-list-use'
 import { MARKDOWN_DOCUMENT_LIST_JOIN_WINDOW_MS } from './markdown-document-list-request'
 
 const DOCUMENT_WATCH_DEBOUNCE_MS = 125
-// While a watch is down, main polls every 10 s to protect open files; link suggestions can wait longer for a full scan.
-export const PAUSED_WATCH_RELIST_MS = 5 * 60_000
 const isNeverListed = (): boolean => false
 
 // Remounted panes must bypass scans older than the latest observed change because unmount cancels their predecessor’s follow-up.
@@ -75,7 +78,7 @@ export function useMarkdownDocumentWatchRefresh({
   runtimeEnvironmentId,
   refresh,
   isListed,
-  canSkipPausedWatchPoll
+  getSettledList
 }: {
   enabled: boolean
   worktreePath: string | null
@@ -83,8 +86,8 @@ export function useMarkdownDocumentWatchRefresh({
   refresh: (requireFresh: boolean, freshAfter: number) => Promise<void>
   /** Whether the settled list holds this root-relative path; false while a listing is in flight. */
   isListed: (relativePath: string) => boolean
-  /** Whether a catch-up poll sent while the watch is still down may be dropped. */
-  canSkipPausedWatchPoll: () => boolean
+  /** The list on screen; null while a listing is in flight or after one failed. */
+  getSettledList: () => readonly MarkdownDocument[] | null
 }): void {
   const owner = runtimeEnvironmentId?.trim() || null
 
@@ -99,6 +102,7 @@ export function useMarkdownDocumentWatchRefresh({
     let scanWatchdog: ReturnType<typeof setTimeout> | undefined
     let watchdogScale = 1
     let changedDuringScan = false
+    let relistOverdue = false
     let disposed = false
     const endScan = (scan: number): void => {
       if (activeScan !== scan) {
@@ -111,11 +115,12 @@ export function useMarkdownDocumentWatchRefresh({
         scheduleScan()
       }
     }
-    const scheduleScan = (): void => {
+    const scheduleScan = (delayMs = DOCUMENT_WATCH_DEBOUNCE_MS): void => {
       // Why: never push an armed scan back; watch batches arrive faster than the debounce under sustained writes.
       if (timer !== undefined) {
         return
       }
+      relistOverdue = false
       timer = setTimeout(() => {
         timer = undefined
         const scan = ++scanSeq
@@ -133,7 +138,7 @@ export function useMarkdownDocumentWatchRefresh({
           }
           endScan(scan)
         })
-      }, DOCUMENT_WATCH_DEBOUNCE_MS)
+      }, delayMs)
     }
     const handleChange = (event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void => {
       const { payload, runtimeEnvironmentId: eventOwner } = event.detail
@@ -145,7 +150,10 @@ export function useMarkdownDocumentWatchRefresh({
       latestChangeAt = performance.now()
       latestMembershipChangeAt.set(membershipChangeKey(owner, worktreePath), latestChangeAt)
       // After the timestamps, so a later foreground listing never joins a scan older than this poll.
-      if (payload.watchStillDown && canSkipPausedWatchPoll()) {
+      // Main polls every 10 s while a watch is down; walk the folder only for a list something draws on.
+      const list = payload.watchStillDown ? getSettledList() : null
+      if (list && !isMarkdownDocumentListUsed(list)) {
+        relistOverdue = true
         return
       }
       if (activeScan !== null) {
@@ -155,11 +163,19 @@ export function useMarkdownDocumentWatchRefresh({
       scheduleScan()
     }
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
+    const stopFirstUse = onMarkdownDocumentListFirstUse((documents) => {
+      if (!relistOverdue || getSettledList() !== documents) {
+        return false
+      }
+      scheduleScan(0)
+      return true
+    })
     return () => {
       disposed = true
+      stopFirstUse()
       clearTimeout(timer)
       clearTimeout(scanWatchdog)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     }
-  }, [enabled, owner, worktreePath, refresh, isListed, canSkipPausedWatchPoll])
+  }, [enabled, owner, worktreePath, refresh, isListed, getSettledList])
 }
