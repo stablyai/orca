@@ -156,7 +156,8 @@ async function searchByExecutionHostScope(
 async function searchLocalSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse> {
   const workspaceOwner = resolveWorkspaceSearchOwner(request.within, sessionSearchScopeCatalog())
   return searchWithStructuredOwners(
-    (chatNamed) => searchSessionService(request, 'ipc', undefined, { chatNamed }),
+    (chatNamed, placedSessionKeys) =>
+      searchSessionService(request, 'ipc', undefined, { chatNamed, placedSessionKeys }),
     {
       query: request.titles === false ? undefined : request.query,
       ensureHost: handlerOptions.ensureStructuredSessionOwnership,

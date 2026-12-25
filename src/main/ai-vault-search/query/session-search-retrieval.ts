@@ -207,7 +207,11 @@ export class SessionSearchRetrieval {
         .prepare(`SELECT ${SESSION_COLUMN_LIST} FROM sessions WHERE ${conditions.join(' AND ')}`)
         .all(...batch, ...values)
         .filter((row) =>
-          scope.filter.matchesScope(typeof row.cwd_key === 'string' ? row.cwd_key : null)
+          scope.filter.matchesScope(
+            typeof row.cwd_key === 'string' ? row.cwd_key : null,
+            typeof row.agent === 'string' ? row.agent : undefined,
+            typeof row.session_id === 'string' ? row.session_id : undefined
+          )
         )
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The selected columns match the private sessions schema defining SessionRow.
       rows.push(...(sessionRows as SessionRow[]))

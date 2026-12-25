@@ -1,20 +1,9 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import {
-  agentSessionAccountHome,
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { acquiredAgentSessionAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 export {
   assertLegacyAiVaultResumeCommandAllowed,
   type ResumeCommandScope,
   type ResumeCommandScopeInput
 } from './resume-command-scope'
-import { resolveOrcaManagedCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { defaultAgentChatLabel } from '../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -27,7 +16,11 @@ import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/vi
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { historyRowsOfChatsNamed } from './structured-chat-name-search'
-import { filterProjectedSearchHitsByWorkspaceOwner } from './workspace-scope-ownership'
+import {
+  filterProjectedSearchHitsByWorkspaceOwner,
+  listWorkspacePlacedSessions
+} from './workspace-scope-ownership'
+import { projectedAccountHome } from './projected-account-home'
 import type { AiVaultWorkspaceScopeOwner } from '../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import {
   redactForTransport,
@@ -183,7 +176,10 @@ export function projectStructuredAiVaultSearchResponse(
 /** Keep search available when the chat host cannot install; return hits without ownership metadata. */
 export async function searchWithStructuredOwners(
   /** Given this host's chats whose name matches the query: the index cannot see chat names. */
-  search: (chatNamed: AiVaultSearchNamedSession[]) => Promise<AiVaultSearchResponse>,
+  search: (
+    chatNamed: AiVaultSearchNamedSession[],
+    placedSessionKeys?: readonly string[]
+  ) => Promise<AiVaultSearchResponse>,
   options: {
     /** The query whose words chat names are matched against; absent when the caller matches names itself. */
     query?: string
@@ -204,8 +200,15 @@ export async function searchWithStructuredOwners(
         }
       )
     : true
+  const placedSessionKeys =
+    hostReady && options.workspaceOwner
+      ? listWorkspacePlacedSessions(options.workspaceOwner)?.sessionKeys
+      : undefined
   const response = await search(
-    hostReady && options.query ? historyRowsOfChatsNamed(options.query, options.workspaceOwner) : []
+    hostReady && options.query
+      ? historyRowsOfChatsNamed(options.query, options.workspaceOwner)
+      : [],
+    placedSessionKeys?.length ? placedSessionKeys : undefined
   )
   const projected = hostReady
     ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
@@ -231,50 +234,6 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
   return title === null
     ? { structuredSession, ...account }
     : { title, structuredSession, ...account }
-}
-
-function projectedAccountHome(ownership: StructuredProviderSessionOwnership) {
-  if (ownership.role === 'past') {
-    return undefined
-  }
-  const home = acquiredAccountHome(ownership.sessionId) ?? ownership.key.home
-  if (!home) {
-    return undefined
-  }
-  if (!isLegacyAgentSessionAccountHome(home)) {
-    return home
-  }
-  if (
-    ownership.provider === 'codex' &&
-    !ownership.wslDistro &&
-    normalizeRuntimePathForComparison(home.path) ===
-      normalizeRuntimePathForComparison(resolveOrcaManagedCodexHomePath())
-  ) {
-    return undefined
-  }
-  const directory =
-    ownership.provider === 'claude' && home.variable === 'CLAUDE_CONFIG_DIR'
-      ? '.claude'
-      : ownership.provider === 'codex' && home.variable === 'CODEX_HOME'
-        ? '.codex'
-        : null
-  // Only a known native default proves identity; custom and legacy shared homes do not.
-  return !ownership.wslDistro &&
-    directory &&
-    normalizeRuntimePathForComparison(home.path) ===
-      normalizeRuntimePathForComparison(join(homedir(), directory))
-    ? null
-    : home
-}
-
-/** The account the host last launched this chat under, when it observed one; the founding home otherwise. */
-function acquiredAccountHome(sessionId: string): AgentSessionAccountHome | undefined {
-  const store = getStructuredAgentSessionHost()?.deps.store
-  const record = store?.getRecord(sessionId)
-  const acquired = store && record ? acquiredAgentSessionAccount(record, store.hostId) : null
-  return acquired
-    ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, acquired.recipe.home)
-    : undefined
 }
 
 export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResumeArgs): void {

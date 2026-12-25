@@ -68,8 +68,15 @@ export const AI_VAULT_METHODS = [
     params: AiVaultSearchRequestSchema,
     handler: async (params, context) => {
       const transport = sessionSearchTransportForClient(context.clientKind)
-      const search = (chatNamed?: AiVaultSearchNamedSession[]) =>
-        searchSessionService(params, transport, undefined, { redact: false, chatNamed })
+      const search = (
+        chatNamed?: AiVaultSearchNamedSession[],
+        placedSessionKeys?: readonly string[]
+      ) =>
+        searchSessionService(params, transport, undefined, {
+          redact: false,
+          chatNamed,
+          placedSessionKeys
+        })
       const workspaceOwner = resolveWorkspaceSearchOwner(params.within, sessionSearchScopeCatalog())
       // Suppress unowned journal hits before transport redaction strips source.filePath.
       const response = supportsStructuredAgentSessions(context)

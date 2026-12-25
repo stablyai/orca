@@ -27,6 +27,8 @@ import {
   resolveScopePlacement
 } from '../scope/session-scope-placed'
 import { createAiVaultScopeCwdMatcher } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { sessionRowFilter } from '../../ai-vault-search/query/session-search-row-filter'
+import { cwdKey } from '../../ai-vault-search/storage/session-search-file-records'
 import {
   codexChatHolding,
   historySession,
@@ -584,11 +586,19 @@ it('keeps placed group-room member sessions across backend ownership filtering a
   const externalThread = '019fd532-7c11-7a90-b6de-4e1a2c3d5f84'
 
   const baseMember = codexChatHolding(memberChatId, [memberThread])
+  const pastClaudeSession = 'past-claude-session-1111'
   const memberChat = {
     ...baseMember,
     location: { ...baseMember.location, workspaceId: botHomeId },
     launchDirectory: botPath,
-    conversationName: 'Group alpha review'
+    conversationName: 'Group alpha review',
+    pastConversations: [
+      {
+        provider: 'claude' as const,
+        nativeId: pastClaudeSession,
+        clearedAt: 1
+      }
+    ]
   }
   const baseBotOwn = codexChatHolding('chat-bot-own', [botOwnThread])
   const botOwnChat = {
@@ -620,6 +630,7 @@ it('keeps placed group-room member sessions across backend ownership filtering a
 
   expect(listWorkspaceOwnedSessionKeys(ownerGroup)).toEqual([
     `codex\0${memberThread}`,
+    `claude\0${pastClaudeSession}`,
     `codex\0${memberChatId}`
   ])
   expect(listWorkspaceOwnedSessionKeys(ownerBot)).toEqual([
@@ -629,7 +640,11 @@ it('keeps placed group-room member sessions across backend ownership filtering a
 
   const placedGroup = listWorkspacePlacedSessions(ownerGroup, { [botHomeId]: botPath })
   expect(placedGroup).toEqual({
-    sessionKeys: [`codex\0${memberThread}`, `codex\0${memberChatId}`],
+    sessionKeys: [
+      `codex\0${memberThread}`,
+      `claude\0${pastClaudeSession}`,
+      `codex\0${memberChatId}`
+    ],
     scopePaths: [botPath]
   })
   expect(listWorkspacePlacedSessions(ownerBot)).toEqual({ sessionKeys: [], scopePaths: [] })
@@ -685,9 +700,11 @@ it('keeps placed group-room member sessions across backend ownership filtering a
   expect(botFiltered.sessions.map((s) => s.sessionId)).toEqual([botOwnThread])
 
   let seenNamed: string[] = []
+  let seenPlaced: readonly string[] | undefined
   const searchResponse = await searchWithStructuredOwners(
-    async (chatNamed) => {
+    async (chatNamed, placedSessionKeys) => {
       seenNamed = chatNamed.map((c) => c.sessionId)
+      seenPlaced = placedSessionKeys
       return {
         kind: 'results',
         hits: rawRows.map((s) => ({
@@ -717,6 +734,11 @@ it('keeps placed group-room member sessions across backend ownership filtering a
     }
   )
   expect(seenNamed).toEqual([memberThread, memberChatId])
+  expect(seenPlaced).toEqual([
+    `codex\0${memberThread}`,
+    `claude\0${pastClaudeSession}`,
+    `codex\0${memberChatId}`
+  ])
   expect(
     searchResponse.kind === 'results'
       ? searchResponse.hits.map((h) => ({
@@ -725,4 +747,47 @@ it('keeps placed group-room member sessions across backend ownership filtering a
         }))
       : []
   ).toEqual([{ sessionId: memberThread, workspaceId: botHomeId }])
+
+  const rowFilter = sessionRowFilter({ scopePaths: [groupPath], placedSessionKeys: seenPlaced })
+  expect(rowFilter.conditions.some((sql) => sql.includes('UNION'))).toBe(true)
+  expect(rowFilter.matchesScope(cwdKey(botPath), 'codex', memberThread)).toBe(true)
+  expect(rowFilter.matchesScope(cwdKey(botPath), 'claude', pastClaudeSession)).toBe(true)
+  expect(rowFilter.matchesScope(cwdKey(botPath), 'codex', botOwnThread)).toBe(false)
+
+  let botPlaced: readonly string[] | undefined
+  const botSearch = await searchWithStructuredOwners(
+    async (_chatNamed, placedSessionKeys) => {
+      botPlaced = placedSessionKeys
+      return {
+        kind: 'results',
+        hits: rawRows.slice(0, 2).map((s) => ({
+          agent: 'codex' as const,
+          sessionId: s.sessionId,
+          title: 'Alpha',
+          cwd: s.cwd,
+          branch: null,
+          model: null,
+          score: 1,
+          updatedAt: '2026-08-11T00:00:00.000Z',
+          modifiedAt: '2026-08-11T00:00:00.000Z',
+          messageCount: 1,
+          source: { presence: 'present' as const, filePath: s.filePath },
+          evidence: { snippet: 'alpha', role: 'user' as const, timestamp: null }
+        })),
+        page: { cursor: null, hasMore: false },
+        generation: 1,
+        truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+        durationMs: 1
+      }
+    },
+    {
+      query: 'alpha',
+      opensChat: OPENS_EVERY_STRUCTURED_CHAT,
+      workspaceOwner: ownerBot
+    }
+  )
+  expect(botPlaced).toBeUndefined()
+  expect(botSearch.kind === 'results' ? botSearch.hits.map((h) => h.sessionId) : []).toEqual([
+    botOwnThread
+  ])
 })
