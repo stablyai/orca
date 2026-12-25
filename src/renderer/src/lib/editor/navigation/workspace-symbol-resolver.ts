@@ -11,7 +11,11 @@ import {
   mapWithBoundedConcurrency,
   MAX_DECLARATION_RESULTS
 } from './definition-candidate-ranking'
-import { GRAMMAR_SPECS, resolveGrammarForFile } from './language-grammar-registry'
+import {
+  GRAMMAR_SPECS,
+  resolveGrammarForFile,
+  type LanguageFamilyId
+} from './language-grammar-registry'
 import { findAllDefinitionsInText } from './navigation-worker-client'
 import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
@@ -155,6 +159,19 @@ function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
   return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
 }
 
+/** Regex source for the indented variables that parsing lists, which are not locals. */
+function buildIndentedVariablePattern(name: string, family: LanguageFamilyId): string | null {
+  if (family === 'go' || family === 'rust' || family === 'php') {
+    return `^\\s*(?:const|var)\\s+(${name})(?![\\w$])`
+  }
+  if (family !== 'ecmascript') {
+    return null
+  }
+  const functionValue = '(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)'
+  // Ambient variables have a type and no value, but a `let` like that is mostly a local.
+  return `^\\s*(?:(?:const|let|var)\\s+(${name})\\s*${functionValue}|(?:const|var)\\s+(${name})\\s*:(?:[^=\\n]|=>)*$)`
+}
+
 /** Parses the best-ranked files not in `parsedFiles`, adds them to it, and returns their best hits. */
 async function findSymbolsInFiles(
   files: readonly SearchFileResult[],
@@ -164,12 +181,19 @@ async function findSymbolsInFiles(
   host: WorkspaceSymbolSearchHost
 ): Promise<ScoredSymbolHit[]> {
   const name = `[\\w$]*${escapeRegex(query)}[\\w$]*`
-  // Parsing keeps an indented variable only when its value is a function or class.
-  const nestedFunctionVariable = `^\\s*(?:const|let|var)\\s+(${name})\\s*(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)`
-  const declarationPattern = new RegExp(
-    `${nestedFunctionVariable}|${buildDeclarationPattern(name)}`,
-    'i'
-  )
+  const patterns = new Map<LanguageFamilyId, RegExp>()
+  const getPattern = (family: LanguageFamilyId): RegExp => {
+    let pattern = patterns.get(family)
+    if (!pattern) {
+      const sources = [
+        buildIndentedVariablePattern(name, family),
+        buildDeclarationPattern(name, family)
+      ]
+      pattern = new RegExp(sources.filter(Boolean).join('|'), 'i')
+      patterns.set(family, pattern)
+    }
+    return pattern
+  }
 
   const rankedFiles = files
     .filter((file) => !parsedFiles.has(file.filePath))
@@ -182,7 +206,7 @@ async function findSymbolsInFiles(
       }
       let fileScore = 0
       for (const m of file.matches) {
-        const declaration = declarationPattern.exec(m.lineContent)
+        const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''
           fileScore = Math.max(fileScore, scoreWorkspaceSymbolMatch(declaredName, query))

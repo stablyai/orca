@@ -355,6 +355,19 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   }
   files['/repo/nested.ts'] =
     'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
+  for (let index = 0; index < 20; index++) {
+    files[`/repo/page-${index}.tsx`] = 'export default withAuth(Page)\n'
+    files[`/repo/spec-${index}.rb`] = 'travel_to(date) { go }\n'
+    files[`/repo/job-${index}.py`] = 'async with open_db() as db:\n    pass\n'
+    files[`/repo/cart-${index}.cc`] = 'void add() {\n  const Basket basket;\n}\n'
+    files[`/repo/local-${index}.ts`] = 'function run() {\n  let indexFor: Index\n}\n'
+    files[`/repo/use-${index}.rs`] = 'fn f() {\n    let x = Frame::MAX_LEN;\n}\n'
+  }
+  files['/repo/with-auth.tsx'] = 'export function withAuth(page: Page) {}\n'
+  files['/repo/time.rb'] = 'def travel_to(date)\nend\n'
+  files['/repo/store.py'] = 'def open_db():\n    pass\n'
+  files['/repo/shop.h'] = 'class Basket {\n};\n'
+  files['/repo/z.rs'] = 'impl Frame {\n    const MAX_LEN: usize = 3;\n}\n'
   const host: DefinitionSearchHost = {
     searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
       const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
@@ -413,7 +426,17 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     expect(definitions).toMatchObject([{ relativePath, line }])
   }
 
-  // Below the cap, more files declare a longer name than are parsed.
-  const [nested] = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'indexFor' }, host)
-  expect(nested).toMatchObject({ name: 'indexFor', relativePath: 'nested.ts', line: 2 })
+  // Below the cap, but more files match each name than are parsed.
+  const belowCap: [string, string, number][] = [
+    ['indexFor', 'nested.ts', 2],
+    ['withAuth', 'with-auth.tsx', 1],
+    ['travel_to', 'time.rb', 1],
+    ['open_db', 'store.py', 1],
+    ['Basket', 'shop.h', 1],
+    ['MAX_LEN', 'z.rs', 2]
+  ]
+  for (const [query, relativePath, line] of belowCap) {
+    const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
+    expect(symbol).toMatchObject({ name: query, relativePath, line })
+  }
 })

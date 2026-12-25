@@ -22,7 +22,7 @@ const MEMBER_MODIFIERS = 'public|private|protected|internal|static|override|virt
 export const MAX_DECLARATION_RESULTS = 2_000
 
 /** Regex source, for ripgrep and JavaScript, for lines that declare `name` (also a source). */
-export function buildDeclarationPattern(name: string): string {
+export function buildDeclarationPattern(name: string, family?: LanguageFamilyId): string {
   // An indented const, let or var is mostly a local, and those would fill the cap again.
   const keyword = `(?:\\b(?:${NAMED_BLOCK_KEYWORDS})|(?:^|\\S\\s+)(?:${VARIABLE_KEYWORDS}))\\s+`
   const ownerOrReceiver = '(?:[\\w:.]*[:.]|\\([^)\\n]{0,160}\\)\\s*)?'
@@ -30,13 +30,24 @@ export function buildDeclarationPattern(name: string): string {
   const returnType = '(?::(?:[^;=\\n]|=>){0,160})?'
   const modifiersAndType = `\\b(?:${MEMBER_MODIFIERS})\\s(?:[^:;=(){}\\n]{0,160}[^\\w$.])?`
   // Not `[ \t]*` before the name: ripgrep expands it, loses its literal prefilter and takes 15 s.
-  return [
-    `${keyword}${ownerOrReceiver}(${name})(?::?$|:?[^\\w$:])`,
-    `${modifiersAndType}(${name})${typeParameters}\\s*(?:[(;=:]|\\{\\s*(?:get|set|init)\\b)`,
-    `^\\s*(?:(?:get|set)\\s+)?(${name})${typeParameters}\\s*\\([^)\\n]{0,160}\\)\\s*${returnType}\\{`,
-    // A C function or method, whose brace may be on the next line.
-    `^\\w[^;=(){}\\n]{0,160}[^\\w$.](${name})\\s*\\([^;\\n]*$`
-  ].join('|')
+  const alternatives = [`${keyword}${ownerOrReceiver}(${name})(?::?$|:?[^\\w$:])`]
+  // In Python this shape is a call: `async with name(`.
+  if (family !== 'python') {
+    alternatives.push(
+      `${modifiersAndType}(${name})${typeParameters}\\s*(?:[(;=:]|\\{\\s*(?:get|set|init)\\b)`
+    )
+  }
+  // In Ruby this shape is a call with a block.
+  if (family !== 'ruby') {
+    alternatives.push(
+      `^\\s*(?:(?:get|set)\\s+)?(${name})${typeParameters}\\s*\\([^)\\n]{0,160}\\)\\s*${returnType}\\{`
+    )
+  }
+  // A C function or method, whose brace may be on the next line. Elsewhere this shape is a call.
+  if (!family || family === 'cpp') {
+    alternatives.push(`^\\w[^;=(){}\\n]{0,160}[^\\w$.](${name})\\s*\\([^;\\n]*$`)
+  }
+  return alternatives.join('|')
 }
 
 /** Returns an anchored ripgrep exclude pattern for a worktree-relative path, or undefined if it contains glob metacharacters (filtered in JS instead for Windows/POSIX safety). */

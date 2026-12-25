@@ -317,7 +317,7 @@ export async function resolveSymbolDefinitions(
   if (results.length === 0 && reachedCap && !request.signal?.aborted) {
     const declarationSearch: SearchOptions = {
       ...textSearch,
-      query: buildDeclarationPattern(escapeRegex(request.symbolName)),
+      query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
       useRegex: true,
       wholeWord: false,
       maxResults: MAX_DECLARATION_RESULTS
