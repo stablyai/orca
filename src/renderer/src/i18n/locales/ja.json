@@ -829,6 +829,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "紛らわしい文字を強調表示",
+      "ambiguousCharactersDescription": "トルコ語の点のない i など、一般的な ASCII 文字に似た文字を枠で囲みます。Markdown は囲みません。",
+      "ambiguousCharactersKeywordUnicode": "Unicode",
+      "ambiguousCharactersKeywordAmbiguous": "曖昧",
+      "ambiguousCharactersKeywordConfusable": "紛らわしい",
+      "ambiguousCharactersKeywordHighlight": "強調表示",
       "settingsFile": {
         "edit": "ファイルを編集",
         "unreadable": "Orca がこのファイルを読み取れないため、これまでの設定を引き続き使用します。",
@@ -3648,6 +3654,11 @@
           "copilotNoWslSignIn": "WSL ({{distro}}) に GitHub Copilot CLI のサインイン情報が見つかりません — そこで `copilot login` を実行してください。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 使用量 API から予期しない応答がありました。",
           "copilotCreditsNotReadYet": "Copilot CLI のログイン情報は見つかりましたが、AI クレジットをまだ読み取れませんでした。Copilot CLI コマンドを実行するか、`gh auth login` で同じアカウントにサインインしてください。",
+          "copilotCachedGhSignedOut": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには `gh auth login` でサインインしてください。",
+          "copilotCachedGhMissing": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには GitHub CLI をインストールしてサインインしてください。",
+          "copilotCachedGhMismatch": "@{{copilotLogin}} の Copilot CLI のキャッシュされた使用量を表示しています。GitHub CLI は @{{ghLogin}} としてサインインしています。",
+          "copilotCachedRefreshFailed": "GitHub CLI で Copilot CLI のキャッシュされた使用量を更新できませんでした。",
+          "copilotCachedWslGhSetup": "WSL ({{distro}}) の Copilot CLI のキャッシュされた使用量を表示しています。更新するには、Windows の GitHub CLI に @{{login}} としてサインインしてください。",
           "grokRefreshCancelled": "Grok の使用量更新がキャンセルされました。",
           "grokCapabilityCheckFailed": "Grok CLI の機能チェックに失敗しました",
           "grokUsageTimedOut": "Grok の使用量リクエストがタイムアウトしました",
@@ -30585,6 +30596,21 @@
       "title": "プロジェクトの移動を完了しています…",
       "giveBackTitle": "プロジェクトを再移動する準備をしています…",
       "description": "未保存のテキストは保持されます。まもなく入力を再開できます。ターミナルとチャットは動作し続けます。"
+    },
+    "leftOut": {
+      "remove": "このコンピューターから削除",
+      "nowOnHost": "このフォルダーは {{distro}} ホスト上のプロジェクトになりました。",
+      "removeFolderConfirm": "このコンピューターの Orca から {{name}} を削除するだけです。ファイルはそのまま残り、グループのアーカイブスクリプトは実行されません。",
+      "adding": "追加中…",
+      "openChats_one": "このプロジェクトで開いている {{count}} 件のチャットが閉じられます。",
+      "openChats_other": "このプロジェクトで開いている {{count}} 件のチャットが閉じられます。",
+      "openTerminals_one": "このプロジェクトで開いている {{count}} 個のターミナルが閉じられます。",
+      "openTerminals_other": "このプロジェクトで開いている {{count}} 個のターミナルが閉じられます。",
+      "addConfirm": "同じフォルダーを {{distro}} ホスト上の新しいプロジェクトとして開き、{{distro}} が停止している場合は起動します。チャット、履歴、オートメーションはこのコンピューターに残り、引き継がれません。ここにあるコピーは削除するまで残りますが、ホストへは移動できなくなります。",
+      "addFolderConfirm": "同じフォルダーを、ここでのグループの外にある新しいフォルダープロジェクトとして {{distro}} ホスト上で開き、{{distro}} が停止している場合は起動します。チャット、履歴、オートメーションはこのコンピューターに残り、引き継がれません。ここにあるコピーは削除するまで残ります。",
+      "removeFailed": "{{name}} を Orca から削除できませんでした",
+      "removeLeavesHistory": "{{distro}} ホストでは何も変わりません。このコピーのタブとターミナル履歴は Orca から削除され、そのチャットはプロジェクトの下に表示されなくなります。オートメーションは一覧に残りますが、実行されなくなります。これらはいずれもホストには移りません。",
+      "nowInHostProject": "{{distro}} ホストでは、このフォルダーは {{path}} のプロジェクトで開きます。"
     }
   },
   "automations": {
@@ -30824,7 +30850,11 @@
         "rerunPermissionDenied": "このリポジトリでチェックを再実行する権限がありません。GitHub トークンのスコープを確認してください。",
         "rerunTargetNotFound": "再実行対象の GitHub リソースが見つかりません — 期限切れまたは削除された可能性があります。",
         "rerunRejected": "チェックを再実行できませんでした — {{detail}}",
-        "rerunFailed": "チェックを再実行できませんでした: {{detail}}"
+        "rerunFailed": "チェックを再実行できませんでした: {{detail}}",
+        "reviewBodyRequired": "このレビューを送信するにはコメントを入力してください。",
+        "reviewHeadChanged": "送信する前に PR を更新し、最新のコミットをレビューしてください。",
+        "reviewOwnPullRequest": "GitHub では、自分の PR を承認したり変更を要求したりできません。",
+        "reviewPendingElsewhere": "この PR には GitHub 上で進行中のレビューがあります。先に GitHub で送信するか破棄してください。"
       },
       "gitlab": {
         "projectUnresolved": "このリポジトリの GitLab プロジェクトを特定できませんでした",
