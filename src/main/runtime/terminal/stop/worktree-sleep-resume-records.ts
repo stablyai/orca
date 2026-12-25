@@ -16,14 +16,14 @@ import { conversationLaunchStatement, type PtyLaunchFacts } from '../launch/laun
 import { agentPaneSleepStatus } from '../../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
+type CapturedRecord = SleepingAgentSessionRecord & { launchKnown?: boolean }
+
 /** Per slept PTY: the resume records captured, and the panes the hook store proves moved on. */
 export type WorktreeSleepResumeCapture = Map<
   string,
   {
     retiredPaneKeys: string[]
-    records: SleepingAgentSessionRecord[]
-    /** Capture could not read the saved record (manual recovery), so apply keeps a same-session note. */
-    launchUnknown?: boolean
+    records: CapturedRecord[]
   }
 >
 
@@ -80,7 +80,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
       const pane = parsePaneKey(paneKey)
       return pane ? [{ paneKey, tabId: pane.tabId }] : []
     })
-    const records: SleepingAgentSessionRecord[] = []
+    const records: CapturedRecord[] = []
     const retiredPaneKeys: string[] = []
     const launch = args.launchByPtyId.get(ptyId)
     for (const { paneKey, tabId } of panes) {
@@ -132,6 +132,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
         restoreOnTabOpenOnly: true,
         // Why: the SSH host boundary keeps the id off another machine; a WSL relay tag is local transport.
         connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
+        launchKnown: statement !== undefined,
         ...(launchConfig ? { launchConfig } : {})
       })
     }
@@ -183,18 +184,14 @@ export function applyWorktreeSleepResumeRecords(
         continue
       }
       const previous = next[record.paneKey]
-      const sameConversation =
-        previous !== undefined &&
-        previous.agent === record.agent &&
+      // A finished report can update settings while retaining the earlier sleep record's clocks.
+      const { launchKnown, launchConfig: captured, ...base } = record
+      const launchConfig =
+        !launchKnown &&
+        previous?.agent === record.agent &&
         agentProviderSessionsEqual(record.agent, previous.providerSession, record.providerSession)
-      // A newer save of this conversation between capture and apply, or manual recovery without a
-      // saved read, supplies its launchConfig; otherwise capture already decided.
-      const keepPreviousConfig =
-        sameConversation &&
-        (previous.updatedAt > record.updatedAt ||
-          (entry?.launchUnknown === true && !record.launchConfig))
-      const { launchConfig: _captured, ...base } = record
-      const launchConfig = keepPreviousConfig ? previous.launchConfig : record.launchConfig
+          ? previous.launchConfig
+          : captured
       next[record.paneKey] = launchConfig ? { ...base, launchConfig } : base
       changed = true
     }
