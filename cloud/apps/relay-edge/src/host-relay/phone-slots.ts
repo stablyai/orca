@@ -15,7 +15,10 @@ export class PhoneSlots {
 
   constructor(
     private readonly env: Env,
-    private readonly connections: Pick<HostConnections, 'read' | 'save' | 'splice' | 'release' | 'ended'>
+    private readonly connections: Pick<
+      HostConnections,
+      'read' | 'save' | 'splice' | 'release' | 'ended'
+    >
   ) {}
 
   // Picks the least-busy slot, so concurrent phones land in different objects. Ties go to a random
@@ -23,12 +26,16 @@ export class PhoneSlots {
   async pick(relayHostId: string): Promise<string> {
     const now = Date.now()
     this.recentPicks = this.recentPicks.filter((p) => now - p.at < PICK_REMEMBERED_MS)
-    const load = new Array<number>(SPLICE_SLOTS).fill(0)
+    const load = Array.from<number>({ length: SPLICE_SLOTS }).fill(0)
     for (const connId of Object.keys(await this.connections.read())) {
       const parsed = parseConnId(connId)
-      if (parsed) { load[parsed.slot]++ }
+      if (parsed) {
+        load[parsed.slot]++
+      }
     }
-    for (const p of this.recentPicks) { load[p.slot]++ }
+    for (const p of this.recentPicks) {
+      load[p.slot]++
+    }
     const min = Math.min(...load)
     const candidates = load.flatMap((n, slot) => (n === min ? [slot] : []))
     const slot = candidates[Math.floor(Math.random() * candidates.length)]
@@ -40,7 +47,9 @@ export class PhoneSlots {
   settlePick(connId: string): void {
     const picked = parseConnId(connId)
     const pickIndex = this.recentPicks.findIndex((p) => p.slot === picked?.slot)
-    if (pickIndex !== -1) { this.recentPicks.splice(pickIndex, 1) }
+    if (pickIndex !== -1) {
+      this.recentPicks.splice(pickIndex, 1)
+    }
   }
 
   // A splice object that was reset never reports its close. Ask before refusing on the budget.
@@ -51,7 +60,14 @@ export class PhoneSlots {
   async pruneDead(ids: string[]): Promise<Map<string, SlotDetail>> {
     const { slotMetrics, slotReclaimSilentMs, silenceTimeoutMs } = edgeConfig(this.env)
     const detail = slotMetrics || slotReclaimSilentMs > 0
-    const alive = await Promise.all(ids.map((id) => this.connections.splice(id).isAlive(id, detail).catch(() => null)))
+    const alive = await Promise.all(
+      ids.map((id) =>
+        this.connections
+          .splice(id)
+          .isAlive(id, detail)
+          .catch(() => null)
+      )
+    )
     // Other phones came and went during the calls: change only these entries in what is stored now.
     const conns = await this.connections.read()
     const now = Date.now()
@@ -59,10 +75,14 @@ export class PhoneSlots {
     let changed = false
     ids.forEach((id, i) => {
       const conn = conns[id]
-      if (!conn) { return }
+      if (!conn) {
+        return
+      }
       const failing = alive[i] === null
       if (alive[i] || (failing && now - (conn.unansweredSince ?? now) < silenceTimeoutMs)) {
-        if (failing === (conn.unansweredSince !== undefined)) { return }
+        if (failing === (conn.unansweredSince !== undefined)) {
+          return
+        }
         conns[id] = { ...conn, unansweredSince: failing ? now : undefined }
       } else {
         dead.push([id, conn])
@@ -70,12 +90,16 @@ export class PhoneSlots {
       }
       changed = true
     })
-    if (changed) { await this.connections.save(conns) }
+    if (changed) {
+      await this.connections.save(conns)
+    }
     await Promise.all(dead.map(([id, conn]) => this.connections.release(id, conn)))
-    return new Map(ids.flatMap((id, i) => {
-      const answer = alive[i]
-      return typeof answer === 'object' && answer !== null ? [[id, answer] as const] : []
-    }))
+    return new Map(
+      ids.flatMap((id, i) => {
+        const answer = alive[i]
+        return typeof answer === 'object' && answer !== null ? [[id, answer] as const] : []
+      })
+    )
   }
 
   // Off by default. Closes the dialing device's own most silent splice, never another device's. The
@@ -83,12 +107,23 @@ export class PhoneSlots {
   // one on an older version lacks the method and the phone is refused as before. A lost answer may
   // hide a close that happened: stop there rather than close a second one. The phone is refused once,
   // and its next dial finds the closed splice dead and takes the slot.
-  async reclaimOwn(reservation: CredentialReservation, conns: Conns, slots: Map<string, SlotDetail>): Promise<boolean> {
+  async reclaimOwn(
+    reservation: CredentialReservation,
+    conns: Conns,
+    slots: Map<string, SlotDetail>
+  ): Promise<boolean> {
     const silentForMs = edgeConfig(this.env).slotReclaimSilentMs
-    if (silentForMs === 0) { return false }
+    if (silentForMs === 0) {
+      return false
+    }
     for (const id of reclaimable(reservation, conns, slots, silentForMs)) {
-      const closed = await this.connections.splice(id).closeIfSilent(id, silentForMs).catch(() => null)
-      if (closed === null) { return false }
+      const closed = await this.connections
+        .splice(id)
+        .closeIfSilent(id, silentForMs)
+        .catch(() => null)
+      if (closed === null) {
+        return false
+      }
       if (closed) {
         await this.connections.ended(id)
         return true
@@ -105,9 +140,16 @@ export class PhoneSlots {
     place: string | undefined
   ): void {
     const config = edgeConfig(this.env)
-    if (!config.slotMetrics) { return }
+    if (!config.slotMetrics) {
+      return
+    }
     try {
-      const { devices, extra } = slotCensus(reservation, conns, slots, config.slotReclaimSilentMs || config.silenceTimeoutMs)
+      const { devices, extra } = slotCensus(
+        reservation,
+        conns,
+        slots,
+        config.slotReclaimSilentMs || config.silenceTimeoutMs
+      )
       metric(this.env, 'slots_full', devices, outcome, extra, reservation.credentialKind, place)
     } catch {
       // Counting must never decide a phone's admission.

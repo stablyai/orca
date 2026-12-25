@@ -1,9 +1,9 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
-import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
+import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import {
   failureHeldChat,
   heldChatSentNext,

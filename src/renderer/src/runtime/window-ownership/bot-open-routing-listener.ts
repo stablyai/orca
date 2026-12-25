@@ -1,4 +1,4 @@
-import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
+import { findBotGroupRoom } from '../../../../shared/bots/groups/bot-group'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openBotGroupRoom } from '@/lib/bot-group-catalog'
@@ -14,13 +14,13 @@ import {
   type WindowWorkspaceRef
 } from '../../../../shared/window-ownership/window-claims'
 import { translate } from '@/i18n/i18n'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import {
   openReviewedBotChat,
   openBotChatTab,
   startAndOpenBotChat
-} from '@/components/bots/bot-session-open'
-import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
+} from '@/components/bots/chats/bot-session-open'
+import { openBotConnectorsTab, openBotSettings } from '@/components/bots/panel/bot-settings-open'
 import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {

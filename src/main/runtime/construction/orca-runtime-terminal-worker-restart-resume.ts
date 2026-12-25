@@ -150,6 +150,11 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
       this.invalidateResolvedWorktreeCache()
       this.notifyReposChanged()
     },
+    resolveWorkspace: (worktreeId) => this.resolveWorkspaceSelector(`id:${worktreeId}`),
+    tabsImported: (worktreeId) => {
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
+      this.notifyMobileSessionTabsChanged(worktreeId)
+    },
     // Migrated history belongs here; same-id SSH twins never write it.
     hasLiveShells: (worktreeId) =>
       this.getLivePtyIdsForWorktree(worktreeId, 'every', undefined, { resolvedConnectionId: null })
