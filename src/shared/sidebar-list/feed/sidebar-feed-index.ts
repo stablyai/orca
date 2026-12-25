@@ -23,6 +23,7 @@ import {
   type SidebarFeedWorkspace
 } from './sidebar-feed-worktrees'
 import { sortWorktreesByStamps } from '../sorting/smart-sort'
+import { getFolderWorkspaceSortRow } from '../folders/folder-workspace-order'
 import { recencyRankedDoneRows, type StatusLaneView } from '../sorting/done-lane-recency'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
@@ -199,7 +200,10 @@ export function rankSidebarFeedWorktrees(
   sortBy: SortBy
 ): HostScopedWorktreeKey[] {
   return sortWorktreesByStamps(
-    index.worktrees.filter((worktree) => !worktree.isArchived),
+    [
+      ...index.worktrees.filter((worktree) => !worktree.isArchived),
+      ...index.folderWorkspaces.map(getFolderWorkspaceSortRow)
+    ],
     sortBy,
     index.repoMap
   ).map(getWorktreeHostIdentity)

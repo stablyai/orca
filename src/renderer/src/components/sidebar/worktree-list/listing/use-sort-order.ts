@@ -19,6 +19,7 @@ import {
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort-phase'
 import { createIncrementalStampSortTracker } from './incremental-stamp-sort'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
+import { windowSmartSortSources } from './window-smart-sort-sources'
 import { useSidebarListSession } from '@/components/sidebar/sidebar-feed/sidebar-list-session'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
@@ -99,21 +100,7 @@ function useSettledSidebarWorktreeSortOrder(args: SortOrderArgs): SidebarSortOrd
       latched: sessionHasHadLiveSmartSignal.current,
       repoMap: sortRepoMap,
       now,
-      sources: {
-        tabsByWorktree: state.tabsByWorktree,
-        agentStatusByPaneKey: state.agentStatusByPaneKey,
-        runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
-        ptyIdsByTabId: state.ptyIdsByTabId,
-        migrationUnsupportedByPtyId: state.migrationUnsupportedByPtyId,
-        terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-        attentionForWorktree: (worktree, now) =>
-          state.agentStatusByPaneKey.projection.attention(
-            worktree.id,
-            worktree.lastActivityAt,
-            now
-          ),
-        hasFreshAttributedStatus: () => state.agentStatusByPaneKey.projection.hasFreshEvidence()
-      }
+      sources: windowSmartSortSources(state)
     })
     return {
       // Why host identity: same-id copies on two machines are separate cards with their own ranks.

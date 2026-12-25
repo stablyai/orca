@@ -198,7 +198,10 @@ export function createWslHostConnector(options: {
       // join an Update/Force (its incumbent is on its way out) or, when booting, a no-boot one
       // (it may refuse, and nothing would arm).
       const ownConnect = Boolean(
-        options.intent || options.freshPairing || options.requireVerifiedIdentity
+        options.intent ||
+        options.setAsideLeftovers ||
+        options.freshPairing ||
+        options.requireVerifiedIdentity
       )
       if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
         // While the pending connect waits out an idle-stopped orcad's exit, `get` still names the

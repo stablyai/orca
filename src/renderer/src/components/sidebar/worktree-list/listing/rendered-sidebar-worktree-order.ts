@@ -48,6 +48,8 @@ import {
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { visibleSidebarFolders } from './use-host-visible-scope'
+import { rankFolderWorkspaces } from './rank-folder-workspaces'
+import { orderFolderWorkspaces } from '../../../../../../shared/sidebar-list/folders/folder-workspace-order'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -241,7 +243,10 @@ export function computeRenderedSidebarRows(
       projectHostSetups: projection.setups,
       groupingSettings: getProjectGroupingSettings(state.settings)
     },
-    folderWorkspaces,
+    folderWorkspaces: orderFolderWorkspaces(
+      folderWorkspaces,
+      rankFolderWorkspaces(folderWorkspaces, state.sortBy, state)
+    ),
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,
     pinnedDisplayPolicy,

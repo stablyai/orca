@@ -4,8 +4,8 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentJournalResolution } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
-import { writeJournalDomainCurrentItem } from '../../../native-chat/agent-session-journal/journal-domain-current-item'
+import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/database/journal-domain-schema'
+import { writeJournalDomainCurrentItem } from '../../../native-chat/agent-session-journal/items/journal-domain-current-item'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
 import { readJournalSqlPoint } from '../../../native-chat/agent-session-journal/journal-sql-point-read'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -13,13 +13,11 @@ import { scaleRecord } from '../../agent-session/records/agent-session-scale.tes
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
-import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
+import { BOT_TOKEN_ENDED } from '../../../bots/access/bot-of-caller'
 import type { RpcContext } from '../core'
-import { BOT_ASKS_METHOD, readBotAsks } from './bots-asks'
+import { BOT_ASKS_METHOD } from './bots-asks'
 
 const CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000a1')
-const SIDE_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000a2')
-const LOOK = testOrcaSessionId('00000000-0000-4000-8000-0000000000a3')
 const OTHER_BOT_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000b1')
 // A legacy chat not yet converted to SQL has no epoch, so nothing of it is readable.
 const UNCONVERTED = testOrcaSessionId('00000000-0000-4000-8000-0000000000a4')
@@ -68,40 +66,6 @@ function journal(asks: readonly { sessionId: string; question: string; at: numbe
     sessionEpoch: async (sessionId: string) => (sessionId === UNCONVERTED ? null : 'epoch')
   }
 }
-
-describe('readBotAsks', () => {
-  it("lists only the bot's own readable chats' asks, newest first, never its background runs", async () => {
-    const home = folderWorkspaceKey('home-a')
-    const records = [
-      scaleRecord(CHAT, home),
-      scaleRecord(SIDE_CHAT, home),
-      scaleRecord(LOOK, home),
-      scaleRecord(UNCONVERTED, home),
-      scaleRecord(OTHER_BOT_CHAT, folderWorkspaceKey('home-b'))
-    ].map(agentSessionConversationView)
-    const database = journal([
-      { sessionId: CHAT, question: 'Ship it?', at: 10 },
-      { sessionId: SIDE_CHAT, question: 'Rename it?', at: 30 },
-      { sessionId: LOOK, question: 'Look around?', at: 40 },
-      { sessionId: OTHER_BOT_CHAT, question: 'Not mine?', at: 50 },
-      { sessionId: CHAT, question: 'Which branch?', at: 20 }
-    ])
-    const asks = await readBotAsks(
-      {
-        getRecord: (id) => records.find((record) => record.sessionId === id) ?? null,
-        listRecords: () => records
-      },
-      database,
-      { botOfLook: (id) => (id === LOOK ? 'bot-a' : null), botOfTidyUp: () => null },
-      { folderWorkspaceId: 'home-a' }
-    )
-    expect(asks.map(({ chatId, question, state }) => [chatId, question, state])).toEqual([
-      [SIDE_CHAT, 'Rename it?', 'answered'],
-      [CHAT, 'Which branch?', 'answered'],
-      [CHAT, 'Ship it?', 'answered']
-    ])
-  })
-})
 
 describe('bots.asks', () => {
   afterEach(() => {

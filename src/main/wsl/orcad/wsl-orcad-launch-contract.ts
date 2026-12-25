@@ -51,6 +51,8 @@ export type WslOrcadDeployOptions = {
   intent?: OrcadUpdateIntent
   /** With intent `update`: pass live terminals (or a confirmed uncounted census), only over this build. */
   pastLiveTerminals?: WslHostPastLiveTerminals
+  /** The user asked to set the last server's leftover files aside once it is proven gone. */
+  setAsideLeftovers?: boolean
   signal?: AbortSignal
   /** Defaults to one created over `userData`; the app should pass its shared instance. */
   holder?: WslDistroHolder
@@ -73,5 +75,5 @@ export type WslOrcadDeployOptions = {
 /** What a bridge connect passes straight through to its deploy. */
 export type WslOrcadConnectDeployOptions = Pick<
   WslOrcadDeployOptions,
-  'pastLiveTerminals' | 'requireInstalled'
+  'pastLiveTerminals' | 'requireInstalled' | 'setAsideLeftovers'
 >

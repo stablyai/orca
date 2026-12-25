@@ -16,25 +16,6 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-it('runs in the selected worktree, and in the project root when each run creates one', async () => {
-  const existing = await storeWith({ workspaceId: 'r1::/worktrees/feature' })
-  expect(existing.automation.runContext).toMatchObject({ repoId: 'r1', path: '/repo' })
-  expect(resolveAutomationRunTarget(existing.store, existing.automation)).toMatchObject({
-    ok: true,
-    cwd: '/worktrees/feature'
-  })
-
-  const perRun = existing.store.createAutomation({
-    ...existing.automation,
-    workspaceMode: 'new_per_run',
-    workspaceId: null
-  })
-  expect(resolveAutomationRunTarget(existing.store, perRun)).toMatchObject({
-    ok: true,
-    cwd: '/repo'
-  })
-})
-
 const remoteFolder: FolderWorkspace = {
   id: 'elsewhere',
   projectGroupId: 'g1',

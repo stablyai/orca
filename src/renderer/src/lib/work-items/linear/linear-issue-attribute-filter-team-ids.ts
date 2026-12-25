@@ -144,7 +144,7 @@ export function capLinearMetadataIdsAcrossGroups(
     .map((group) => group.ids.filter((id) => selected.has(id)))
     .filter((list) => list.length > 0)
   const grouped = new Set(lists.flat())
-  // An id no loaded group covers is its own row; sorted so its slot is stable too (R12).
+  // An id no loaded group covers is its own row; sorted so its slot is stable too.
   lists.push(
     ...[...new Set(ids)]
       .filter((id) => !grouped.has(id))

@@ -7,7 +7,6 @@ import {
   getWorkspaceStatusGroupKey
 } from '../../workspace/status/workspace-statuses'
 import {
-  compareFolderWorkspacesForDisplay,
   getFolderWorkspaceLaneKey,
   type RenderableFolderWorkspace
 } from '../folders/folder-workspace-lanes'
@@ -123,11 +122,6 @@ export function buildOrderedGroups(args: {
     const group = grouped.get(key)!
     group.folderWorkspaces ??= []
     group.folderWorkspaces.push(pair)
-  }
-  for (const group of grouped.values()) {
-    group.folderWorkspaces?.sort((left, right) =>
-      compareFolderWorkspacesForDisplay(left.folderWorkspace, right.folderWorkspace)
-    )
   }
   const orderedGroups: OrderedGroupEntry[] = []
   if (groupBy === 'pr-status') {

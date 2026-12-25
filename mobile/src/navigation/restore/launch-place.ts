@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
@@ -29,6 +29,7 @@ const SPENT_PARAMS: ReadonlySet<string> = new Set([
   'setup',
   'hostWarning',
   'linkNotice',
+  'notice',
   'new',
   'automation',
   'update',
@@ -139,7 +140,8 @@ function hostParam(screen: PlaceRoute): unknown {
   return screen.params && Reflect.get(screen.params, 'hostId')
 }
 
-function nativeScreenHref(screen: PlaceRoute): string {
+/** A host screen as an href that reopens it, without the one-shot params it was opened with. */
+export function screenHref(screen: PlaceRoute): string {
   const params: Record<string, string | string[]> = {}
   for (const [key, value] of Object.entries(screen.params ?? {})) {
     const list = Array.isArray(value) && value.every((one) => typeof one === 'string')
@@ -180,7 +182,7 @@ export function placeHrefOf(
     pendingOpenHref(screen.params) ?? (screen.key ? pageSessions.get(screen.key) : undefined)
   // A computer's page may only name a session of its own computer.
   const own = shown !== undefined && hostParamMatches(hostParam(screen), placeHostId(shown) ?? '')
-  return readPlaceHref(own ? withoutSpentParams(shown) : nativeScreenHref(screen))
+  return readPlaceHref(own ? withoutSpentParams(shown) : screenHref(screen))
 }
 
 /** The session a page still counts as showing after it reports `href`, or null for its host's list. */

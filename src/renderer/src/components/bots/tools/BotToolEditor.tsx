@@ -16,7 +16,7 @@ import {
   botToolDraftInput,
   draftFromServer,
   emptyBotToolDraft
-} from '../../../../../shared/bots/bot-tool-draft'
+} from '../../../../../shared/bots/tools/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolEditorFooter } from './BotToolEditorFooter'
 import { BotToolExecutionContext } from './BotToolExecutionContext'

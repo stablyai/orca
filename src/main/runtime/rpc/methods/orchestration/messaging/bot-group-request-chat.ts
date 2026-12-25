@@ -5,7 +5,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { loadedBotGroups } from '../../../../../bots/bot-group-runtime-registry'
-import { botHomeOfChat } from '../../../../../bots/bot-conversation-acts-for'
+import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { toOtherChat } from './bot-chat-self-mail'
 import type { ReceivingBot } from './bot-recipient'
 

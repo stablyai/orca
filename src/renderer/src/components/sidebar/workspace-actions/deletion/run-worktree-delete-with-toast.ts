@@ -14,7 +14,7 @@ import {
 } from './worktree-delete-request'
 import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
@@ -207,13 +207,10 @@ export function runWorktreeDeleteWithToast(
   return removal
     .then((result) => {
       if (result.ok) {
-        if (result.replacementCheckoutAtPath) {
-          return false
-        }
         if (result.preservedBranch) {
           options.onPreservedBranch?.(result.preservedBranch.cleanup)
         }
-        return true
+        return !result.replacementCheckoutAtPath
       }
       const state = deleteState()
       if (result.superseded) {
