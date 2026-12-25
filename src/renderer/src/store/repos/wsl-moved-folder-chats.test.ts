@@ -14,8 +14,14 @@ type Mocks = {
   streams: ReturnType<typeof createFakeLayoutStreams> | null
   server: ReturnType<typeof createFakeServerMain> | null
   calls: [target: string, tabId?: string][]
+  closedInSavedLayout: string[]
 }
-const mocks = vi.hoisted((): Mocks => ({ streams: null, server: null, calls: [] }))
+const mocks = vi.hoisted((): Mocks => ({
+  streams: null,
+  server: null,
+  calls: [],
+  closedInSavedLayout: []
+}))
 vi.mock('../../runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
     ...args: Parameters<ReturnType<typeof createFakeLayoutStreams>['subscribe']>
@@ -30,6 +36,9 @@ vi.mock('../../runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ) => {
     if (method === 'layout.apply' && target.kind === 'environment') {
       return mocks.server!.reply(params.command)
+    }
+    if (method === 'layout.apply' && params.command.type === 'closeTabs') {
+      mocks.closedInSavedLayout.push(...params.command.tabIds)
     }
     if (method === 'session.tabs.close' || method === 'agentSession.close') {
       mocks.calls.push([target.kind, params.tabId])
@@ -237,6 +246,7 @@ beforeEach(() => {
   mocks.streams = createFakeLayoutStreams()
   mocks.server = createFakeServerMain(mocks.streams, { [KEY]: hostLayout('host-1', 'host-2') })
   mocks.calls = []
+  mocks.closedInSavedLayout = []
 })
 
 afterEach(() => {
@@ -382,6 +392,7 @@ describe('a moved folder workspace', () => {
     expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2']])
     expect(mocks.server!.sent).toEqual([])
     expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
+    expect(mocks.closedInSavedLayout).toEqual(['tab-kept'])
   })
 
   // Close others and close all send one close per tab, as the tab bar does.

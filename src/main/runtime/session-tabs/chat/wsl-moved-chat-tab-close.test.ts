@@ -14,6 +14,7 @@ import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-p
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { applyWindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import { RuntimeWorkspaceSessionController } from '../../workspaces/session-hosts/runtime-workspace-session-controller'
 import { createRuntimeChatTabLayoutQueue } from './startup-chat-tab-batch'
 
 const KEY = 'folder:folder-1'
@@ -129,4 +130,25 @@ it('saves the close of a kept chat once the host owns the project, and refuses t
   expect(
     store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree[KEY]?.map(({ id }) => id)
   ).toEqual(['term-1'])
+})
+
+it('saves the close of a kept chat after the moved folder’s own row is gone', async () => {
+  const seeded = await seedRecordedWslMove(MOVED_FOLDER)
+  const directory = mkdtempSync(join(tmpdir(), 'orca-moved-chat-close-'))
+  cleanups.push(seeded.cleanup, () => rmSync(directory, { recursive: true, force: true }))
+  const profile = { ...JSON.parse(profileWithMovedFolder()), folderWorkspaces: [] }
+  let store = await openTopologyStore(directory, JSON.stringify(profile))
+  const sessions = new RuntimeWorkspaceSessionController({
+    getStore: () => store,
+    hasRuntimeOwnedPtyCandidate: () => false
+  })
+  await applyWindowLayoutCommand(
+    store,
+    (key, tabId) => sessions.getHostIdsForTab(key, tabId ?? ''),
+    { type: 'closeTabs', workspace: KEY, tabIds: ['chat-1'] }
+  )
+  store = await reopenTopologyStore(store, directory)
+  expect(
+    store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabGroups?.[KEY]?.map((g) => g.tabOrder)
+  ).toEqual([['term-1', 'chat-2', 'chat-3']])
 })
