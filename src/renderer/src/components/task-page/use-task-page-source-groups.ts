@@ -29,6 +29,7 @@ export function useTaskPageSourceGroups() {
     taskHosts
   })
   const availabilityNotices = useTaskPageSourceSummary({
+    taskPage,
     providerStatus,
     repoScope,
     listOptions,
