@@ -49,7 +49,18 @@ export const automationRepoSchema = z.object({
   connectionId: z.string().nullish(),
   executionHostId: workspaceSchema.shape.hostId.nullable(),
   hookSettings: z
-    .object({ setupTrustPolicy: z.enum(['always', 'per-version']).optional() })
+    .object({
+      setupTrustPolicy: z
+        .unknown()
+        .transform((value): 'always' | 'per-version' | undefined =>
+          value === undefined || value === null
+            ? undefined
+            : value === 'always' || value === 'per-version'
+              ? value
+              : 'per-version'
+        )
+        .optional()
+    })
     .loose()
     .optional()
 })

@@ -7,7 +7,7 @@ import { reviewOrcaYamlApproval } from '@/runtime/repo-hooks/ensure-hooks-confir
 import { showOrcaYamlReviewInspectionError } from '@/runtime/repo-hooks/hook-script-confirmation'
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { SetupTrustPolicy } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { SetupTrustPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { appStoreActions } from '@/store/actions'

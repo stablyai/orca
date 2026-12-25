@@ -3,7 +3,7 @@ import type {
   OrcaHooks,
   RepoHookSettings
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { hashOrcaHookContent } from '../../../../../../shared/hashing/orca-hook-content-hash'
+import { hashOrcaHookContent } from '#shared/hashing/orca-hook-content-hash'
 import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { Translate } from '@/i18n/use-translate'
