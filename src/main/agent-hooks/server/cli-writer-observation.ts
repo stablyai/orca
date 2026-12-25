@@ -1,7 +1,7 @@
 import {
   resolveAgentStatusBinding,
   type AgentStatusRuntimeEnrichment
-} from '../../ipc/agent-hooks/agent-status-ipc-boundary'
+} from '../observations/agent-status-ipc-boundary'
 import type { AgentStatusObservedPaneIdentities } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
 import {
   isSameAgentProcess,

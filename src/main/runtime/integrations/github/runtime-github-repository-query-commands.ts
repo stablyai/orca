@@ -23,7 +23,7 @@ import { getWorkItemDetails } from '../../../github/work-items/work-item-details
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
