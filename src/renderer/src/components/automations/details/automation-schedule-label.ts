@@ -63,3 +63,61 @@ export function formatUiAutomationSchedule(
     intlLocale
   )
 }
+
+/** A schedule that runs in another zone says which, so a foreign time never reads as local. */
+export function withScheduleZone(label: string, timeZone: string | undefined): string {
+  return timeZone && !sameAutomationTimeZone(timeZone, viewerTimeZone())
+    ? `${label} · ${timeZone}`
+    : label
+}
+
+/** This machine's clock, as the stored identifiers are compared against. */
+export function viewerTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+/**
+ * Two identifiers mean one zone when they render the same wall clock across the year, so a
+ * saved `Etc/UTC` reads as the viewer's own clock rather than a foreign zone. Identifier
+ * canonicalization is engine-dependent (`resolvedOptions()` keeps `Etc/UTC` under bun while
+ * Node folds it to `UTC`), so the zones themselves are compared at daily samples across a
+ * year: offset and DST differences show up, including short ones like the pair of days
+ * each spring when Jerusalem has already switched and Beirut has not. An identifier the
+ * platform cannot resolve equals nothing but itself.
+ */
+export function sameAutomationTimeZone(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  const fmtA = wallClockFormatter(a)
+  const fmtB = wallClockFormatter(b)
+  if (!fmtA || !fmtB) {
+    return false
+  }
+  const now = Date.now()
+  const stepMs = 24 * 60 * 60 * 1000
+  for (let i = 0; i < 365; i++) {
+    const stamp = now + i * stepMs
+    if (fmtA.format(stamp) !== fmtB.format(stamp)) {
+      return false
+    }
+  }
+  return true
+}
+
+/** The zone's wall-clock formatter, or null when the platform does not know the identifier. */
+function wallClockFormatter(timeZone: string): Intl.DateTimeFormat | null {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return null
+  }
+}

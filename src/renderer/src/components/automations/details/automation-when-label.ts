@@ -5,7 +5,7 @@ import { hasAutomationSchedule } from '../../../../../shared/automation-event-tr
 import { waitRunsAt } from '../../../../../shared/automation-once'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { formatAutomationNextRun } from '../automation-page-parts'
-import { formatUiAutomationSchedule } from './automation-schedule-label'
+import { formatUiAutomationSchedule, withScheduleZone } from './automation-schedule-label'
 import { shownNextRunAt } from '../../../../../shared/automations/scheduling/automation-schedule-spread'
 
 export type AutomationNextRunDisplay = {
@@ -27,8 +27,11 @@ export function automationCadenceLabel(
       .join(' · ')
   }
   return automation.bot
-    ? botAutomationWhen(automation)
-    : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
+    ? botAutomationWhen(automation, automation.timezone)
+    : withScheduleZone(
+        formatUiAutomationSchedule(automation.rrule, t, intlLocale),
+        automation.timezone
+      )
 }
 
 /** What "Next run" says for a local automation, in the list and on its detail page. */
