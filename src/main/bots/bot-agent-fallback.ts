@@ -10,7 +10,7 @@ import type {
   UsageLimitProviderFallback
 } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
 import type { BotController } from './bot-controller'
-import type { BotLookAroundStore } from './bot-look-around-store'
+import type { BotLookAroundStore } from './look-around/bot-look-around-store'
 
 export type BotAgentFallbackDeps = {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
