@@ -44,7 +44,7 @@ export type WorkerDockRowView = WorkerDockEntry & {
 
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
 export function workerDockRowTitle(row: WorkerDockRowView): string {
-  return (row.state === 'needs-you' && row.question) || row.title || row.name
+  return (row.state === 'needs-you' && row.question?.trim()) || row.title || row.name
 }
 
 function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBadge | null {
@@ -64,18 +64,19 @@ function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBad
   }
 }
 
-/** Line 2's lead: the state only where it adds to the mark and title, else the note. */
+/** Line 2's lead: a running row's note, or a state that adds to the mark and title. */
 function workerDockLineLead(row: WorkerDockRowView, state: string, note: string): string {
   switch (row.state) {
+    case 'running':
+      return note
     // Starting and saving last a moment, so their text would only make the row jump.
     case 'starting':
     case 'saving':
-    case 'running':
     case 'idle':
     case 'failed':
-      return note
+      return ''
     case 'needs-you':
-      return row.question ? note : state
+      return row.question?.trim() ? '' : state
     // Their mark alone does not say what is going on.
     case 'stopping':
     case 'unexpected':
@@ -142,7 +143,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.state !== 'failed' &&
     row.state !== 'unexpected' &&
     row.state !== 'stopping' &&
-    row.progressNote
+    row.progressNote?.trim()
       ? row.progressNote
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)

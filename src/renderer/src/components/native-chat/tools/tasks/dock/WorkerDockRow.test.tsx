@@ -133,15 +133,15 @@ function rowText(row: WorkerDockRowView) {
 }
 
 const QUESTION = 'Use the sample data?'
-// Line 2 plain, with a note, with a question, with both.
+// Line 2 plain, with a note, with a question, with both; blank ones count as none.
 const always = (line: string) => [line, line, line, line]
 it.each<[state: WorkerDockRowView['state'], spoken: string, lines: string[]]>([
   ['running', 'Working', ['', 'A note', '', 'A note']],
-  ['idle', 'Idle', ['', 'A note', '', 'A note']],
+  ['idle', 'Idle', always('')],
   ['failed', 'Failed', always('')],
-  ['needs-you', 'Waiting on you', ['Waiting on you', 'Waiting on you', '', 'A note']],
-  ['starting', 'Starting', ['', 'A note', '', 'A note']],
-  ['saving', 'Saving result…', ['', 'A note', '', 'A note']],
+  ['needs-you', 'Waiting on you', ['Waiting on you', 'Waiting on you', '', '']],
+  ['starting', 'Starting', always('')],
+  ['saving', 'Saving result…', always('')],
   ['unexpected', 'Stopped unexpectedly', always('Stopped unexpectedly')],
   ['stopping', 'Stopping…', always('Stopping…')],
   ['waiting', 'Waiting on coordinator', always('Waiting on coordinator')],
@@ -154,7 +154,8 @@ it.each<[state: WorkerDockRowView['state'], spoken: string, lines: string[]]>([
       {},
       { progressNote: 'A note' },
       { question: QUESTION },
-      { progressNote: 'A note', question: QUESTION }
+      { progressNote: 'A note', question: QUESTION },
+      { progressNote: '  ', question: '  ' }
     ]
     const drawn = extras.map((extra) => {
       const { label } = rowText({ ...running, agent: 'claude', state, ...extra })
@@ -163,7 +164,7 @@ it.each<[state: WorkerDockRowView['state'], spoken: string, lines: string[]]>([
       expect(label).toContain(` · Claude · ${spoken}`)
       return line
     })
-    expect(drawn).toEqual(lines)
+    expect(drawn).toEqual([...lines, lines[0]])
   }
 )
 
