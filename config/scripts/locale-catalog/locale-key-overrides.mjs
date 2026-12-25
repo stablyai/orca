@@ -258,11 +258,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '已检测',
     ja: '検出済み'
   },
-  'auto.components.settings.AgentsPane.e8da2af684': {
-    ko: '설치 가능',
-    zh: '可安装',
-    ja: 'インストール可能'
-  },
   'auto.components.settings.AppearancePane.7d26ccabe8': {
     ko: '다크',
     zh: '深色',

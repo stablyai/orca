@@ -14,7 +14,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       id: 'claude',
       label: translate('auto.lib.agent.catalog.0708ed89f1', 'Claude'),
       cmd: 'claude',
-      homepageUrl: 'https://code.claude.com/docs'
+      homepageUrl: 'https://code.claude.com/docs',
+      cliInstallUrl: 'https://code.claude.com/docs/en/quickstart'
     },
     {
       id: 'claude-agent-teams',
@@ -91,7 +92,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       id: 'muse',
       label: translate('auto.lib.agent.catalog.muse_label', 'Muse'),
       cmd: 'muse',
-      homepageUrl: 'https://dev.meta.ai/docs/muse-code'
+      homepageUrl: 'https://dev.meta.ai/docs/muse-code',
+      cliInstallUrl: 'https://dev.meta.ai/docs/muse-code#install'
     },
     {
       id: 'dsh',
