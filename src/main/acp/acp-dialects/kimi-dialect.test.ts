@@ -55,5 +55,15 @@ describe('KIMI_ACP_DIALECT wake turns', () => {
     translator.promptResult('prompt-1', { stopReason: 'end_turn' }, 140)
 
     expect(translator.backgroundTasks.runningIds).toEqual(['1:started'])
+
+    const content = { type: 'text', text: 'It finished.' }
+    translator.notification(
+      'session/update',
+      { sessionId: SESSION, update: { sessionUpdate: 'agent_message_chunk', content } },
+      150
+    )
+    expect(translator.backgroundTasks.runningIds).toEqual(['1:started'])
+    translator.endAgentTurn(160)
+    expect(translator.backgroundTasks.runningIds).toEqual([])
   })
 })

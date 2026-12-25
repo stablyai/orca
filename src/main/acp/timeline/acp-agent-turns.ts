@@ -142,7 +142,10 @@ export class AcpAgentTurns {
         ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
         : { at: ending.at }
     )
-    return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tasks, join, ending.at)]
+    const tracked = this.dialect.detachedCallsReportNoEnd
+      ? tasks.map((task) => ({ ...task, wakePinned: true as const }))
+      : tasks
+    return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tracked, join, ending.at)]
   }
 
   private settleWakePinned(
