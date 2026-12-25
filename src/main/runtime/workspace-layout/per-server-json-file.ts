@@ -78,11 +78,15 @@ export class PerServerJsonFile<Entry> {
     this.dirty = false
   }
 
-  /** Writes now; throws when nothing reached the disk, and a later save still carries the change. */
-  flushOrThrow(): void {
+  assertLoaded(): void {
     if (!this.writer || !this.loaded) {
       throw new Error(`${this.fileName} is not open`)
     }
+  }
+
+  /** Writes now; throws when nothing reached the disk, and a later save still carries the change. */
+  flushOrThrow(): void {
+    this.assertLoaded()
     this.dirty = true
     try {
       this.flushSync()
