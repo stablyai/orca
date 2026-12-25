@@ -427,10 +427,11 @@ const claudeSwitcherEntries = (): AgentPickerEntry[] => [
   entry('codex', 'Codex')
 ]
 
-it('lists all switcher models in one flat scrollable list preserving expanded order, alias hiding, and search tags', async () => {
+it('lists all chat switcher models in one flat scrollable list while keeping Settings and launch pickers folded', async () => {
   const entries = claudeSwitcherEntries()
   renderDropdown({
     variant: 'switcher',
+    browseOnTab: true,
     entries,
     value: { agent: 'claude', surface: 'chat', choices: { model: 'claude-sonnet-5-5' } }
   })
@@ -456,6 +457,16 @@ it('lists all switcher models in one flat scrollable list preserving expanded or
   expect(haikuRows[0].querySelector('[data-legacy-tag]')).toBeNull()
   expect(haikuRows[1].querySelector('[data-legacy-tag]')?.textContent).toBe('Legacy')
 
+  // Bot Settings (variant="switcher" without browseOnTab) keeps folding behind More models.
+  cleanup()
+  renderDropdown({
+    variant: 'switcher',
+    entries,
+    value: { agent: 'claude', surface: 'chat', choices: { model: 'claude-sonnet-5-5' } }
+  })
+  expect(document.querySelector('[cmdk-item][data-value="__legacy__"]')).not.toBeNull()
+  expect(screen.getByText('More models (4)')).toBeTruthy()
+
   // Launch picker (non-switcher) keeps folding behind More models.
   cleanup()
   renderDropdown({
@@ -472,6 +483,7 @@ it('reaches and picks the last older model by keyboard and mouse, and highlights
   const onClose = vi.fn()
   renderDropdown({
     variant: 'switcher',
+    browseOnTab: true,
     entries,
     value: { agent: 'claude', surface: 'chat', choices: { model: 'claude-sonnet-5-5' } },
     onPick,
@@ -515,6 +527,7 @@ it('reaches and picks the last older model by keyboard and mouse, and highlights
   try {
     renderDropdown({
       variant: 'switcher',
+      browseOnTab: true,
       entries,
       value: {
         agent: 'claude',

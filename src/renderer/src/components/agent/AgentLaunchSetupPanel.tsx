@@ -131,15 +131,16 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         ? 'command'
         : 'none'
   const choiceList = useRef<HTMLDivElement>(null)
+  const flatModelList = isSwitcher && Boolean(props.browseOnTab)
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
-    !isSwitcher && models.some((model) => model.id === currentModel && model.isLegacy)
+    !flatModelList && models.some((model) => model.id === currentModel && model.isLegacy)
   )
   const modelRows = agentLaunchSetupModelRows(
     entry.agent,
     searching ? [] : models,
     currentModel,
     modelQuery,
-    isSwitcher || legacyExpanded,
+    flatModelList || legacyExpanded,
     modelInArguments
   )
   const modelList = useRef<HTMLDivElement>(null)
@@ -337,7 +338,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       ) : null}
                       {[
                         ...modelRows.rows.map(renderModelRow),
-                        isSwitcher ? null : (
+                        flatModelList ? null : (
                           <AgentPickerLegacyModelsToggle
                             key="legacy-toggle"
                             total={modelRows.legacyCount}
