@@ -11,6 +11,8 @@ export type WslMoveDesktopRewriteContext = {
   recordSeededHostWorkspaceIds: (workspaceIds: readonly string[]) => void
 }
 
+export const WSL_MOVE_HOST_SESSION_SEED_STORE_ID = 'host-session-seed'
+
 export type WslMoveMainRewriteStore = {
   id: string
   side: 'main'
