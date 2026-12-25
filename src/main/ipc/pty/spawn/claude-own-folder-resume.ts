@@ -73,7 +73,12 @@ export async function withClaudeOwnFolderResume(
     !isAbsolute(configDir) ||
     !isClaudeLaunchWord(launchWord) ||
     namesFolder(readEnvironmentVariable(paneEnv, 'CLAUDE_CONFIG_DIR'), configDir) ||
-    !(await isUsersOwnFolder(configDir, transcriptPath, settings?.claudeManagedAccounts ?? []))
+    !(await isUsersOwnFolder(
+      configDir,
+      readEnvironmentVariable(paneEnv, 'HOME'),
+      transcriptPath,
+      settings?.claudeManagedAccounts ?? []
+    ))
   ) {
     return command
   }
@@ -85,14 +90,18 @@ function namesFolder(named: string | undefined, folder: string): boolean {
   return !!named && claudeConfigFolderKey(resolve(named)) === claudeConfigFolderKey(resolve(folder))
 }
 
-/** Neither the default folder, which signs in differently once named, nor one of Orca's accounts. */
+/** Neither a home's default folder, which signs in differently once named, nor an Orca account's. */
 async function isUsersOwnFolder(
   configDir: string,
+  paneHome: string | undefined,
   transcriptPath: string | undefined,
   savedAccounts: Parameters<typeof resolveClaudePaneFolder>[1]
 ): Promise<boolean> {
-  const folder = claudeConfigFolderKey(configDir)
-  if (folder === resolveClaudeDefaultHome(homedir())) {
+  if (
+    [homedir(), paneHome].some(
+      (home) => home && namesFolder(resolveClaudeDefaultHome(home), configDir)
+    )
+  ) {
     return false
   }
   const systemDefaultHome = resolveClaudeDefaultHome(
@@ -108,7 +117,7 @@ async function isUsersOwnFolder(
   const accountHomes = (await getClaudeProfileRouter()?.accountHomesAsync()) ?? []
   return (
     kind === 'own-folder' &&
-    !accountHomes.includes(folder) &&
+    !accountHomes.includes(claudeConfigFolderKey(configDir)) &&
     access(configDir).then(
       () => true,
       () => false

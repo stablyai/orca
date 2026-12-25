@@ -69,6 +69,15 @@ it.skipIf(process.platform === 'win32')(
     expect(await resume('.claude')).toBe(plain)
     expect(await resume('exported')).toBe(plain)
     expect(await resume('deleted')).toBe(plain)
+    mkdirSync(join(home, 'other', '.claude'), { recursive: true })
+    expect(
+      await resume(
+        join('other', '.claude'),
+        plain,
+        { resumeOrigin: 'saved' },
+        { HOME: join(home, 'other') }
+      )
+    ).toBe(plain)
     expect(await resume('.claude-work', plain, {})).toBe(plain)
     expect(
       await resume('.claude-work', plain, { resumeOrigin: 'saved', connectionId: 'ssh' })
