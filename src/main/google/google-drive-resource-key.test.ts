@@ -12,7 +12,9 @@ vi.mock('node:os', async (actual) => ({
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
-const { searchDrive } = await import('./google-drive')
+const { createDoc } = await import('./google-docs')
+const { makeFolder, moveDrive, searchDrive, shareDrive, uploadDrive } =
+  await import('./google-drive')
 const { downloadDrive, readDrive } = await import('./google-drive-read')
 
 const NOW = 1_800_000_000_000
@@ -58,17 +60,87 @@ beforeEach(async () => {
 
 afterEach(() => rmSync(home.dir, { recursive: true, force: true }))
 
+type UploadMetadata = { name?: string; mimeType?: string; parents: string[] }
+
+function parseUploadMetadata(raw: string): UploadMetadata {
+  const parsed: unknown = JSON.parse(raw)
+  if (typeof parsed !== 'object' || parsed === null) {
+    return { parents: [] }
+  }
+  const name = 'name' in parsed && typeof parsed.name === 'string' ? parsed.name : undefined
+  const mimeType =
+    'mimeType' in parsed && typeof parsed.mimeType === 'string' ? parsed.mimeType : undefined
+  const parents =
+    'parents' in parsed && Array.isArray(parsed.parents)
+      ? parsed.parents.filter((entry): entry is string => typeof entry === 'string')
+      : []
+  return { name, mimeType, parents }
+}
+
 // Drive answers 404 for a link-shared file unless the request names its id/key pair.
+function multipartMetadata(body: BodyInit | null | undefined): UploadMetadata {
+  const raw =
+    body instanceof Uint8Array
+      ? Buffer.from(body).toString('utf8')
+      : typeof body === 'string'
+        ? body
+        : ''
+  const match = /Content-Type: application\/json; charset=UTF-8\r\n\r\n([\s\S]*?)\r\n--/.exec(raw)
+  return match?.[1] ? parseUploadMetadata(match[1]) : { parents: [] }
+}
+
+function hasAllKeys(header: string | null, ids: string[]): boolean {
+  const pairs = new Set((header ?? '').split(',').filter(Boolean))
+  return ids.every((id) => pairs.has(`${id}/${KEY}`))
+}
+
 async function linkOnlyDrive() {
   const sentKeys: (string | null)[] = []
   const api = await googleApi(EMAIL, {
     now: () => NOW,
     http: async (input, init) => {
       const url = new URL(String(input))
+      const method = init?.method ?? 'GET'
       const id = decodeURIComponent(url.pathname.split('/')[4] ?? '')
       const file = FILES[id]
       const keys = new Headers(init?.headers).get('x-goog-drive-resource-keys')
       sentKeys.push(keys)
+      if (method === 'POST' && url.pathname === '/upload/drive/v3/files') {
+        const meta = multipartMetadata(init?.body)
+        if (!hasAllKeys(keys, meta.parents)) {
+          return Response.json({ error: { code: 404 } }, { status: 404 })
+        }
+        return Response.json({
+          id: `${ID}created`,
+          name: meta.name ?? 'untitled',
+          mimeType: meta.mimeType ?? 'application/octet-stream'
+        })
+      }
+      if (method === 'POST' && url.pathname === '/drive/v3/files') {
+        const meta = parseUploadMetadata(typeof init?.body === 'string' ? init.body : '{}')
+        if (!hasAllKeys(keys, meta.parents)) {
+          return Response.json({ error: { code: 404 } }, { status: 404 })
+        }
+        return Response.json({
+          id: `${ID}subdir`,
+          name: meta.name ?? 'Folder',
+          mimeType: meta.mimeType ?? 'application/vnd.google-apps.folder'
+        })
+      }
+      if (method === 'PATCH' && file) {
+        const dest = url.searchParams.get('addParents')
+        const needed = [id, ...(dest ? [dest] : [])]
+        if (!hasAllKeys(keys, needed)) {
+          return Response.json({ error: { code: 404 } }, { status: 404 })
+        }
+        return Response.json({ id, name: file.name, mimeType: file.mimeType })
+      }
+      if (method === 'POST' && url.pathname.endsWith('/permissions') && file) {
+        if (!hasAllKeys(keys, [id])) {
+          return Response.json({ error: { code: 404 } }, { status: 404 })
+        }
+        return Response.json({ id: 'perm-1' })
+      }
       if (
         url.pathname === '/drive/v3/files' &&
         url.searchParams.get('q')?.includes(`'${FOLDER}' in parents`)
@@ -142,4 +214,53 @@ it('reads and downloads a shortcut as its target, with the target resource key',
   expect(doc.name).toBe('Plan.docx')
   expect(Buffer.from(doc.data, 'base64').toString()).toBe('# Plan')
   expect(sentKeys.filter((key) => key === null)).toHaveLength(2)
+})
+
+it('uploads, creates folders and creates docs inside a link-shared folder without leaking its key', async () => {
+  const folderLink = `https://drive.google.com/drive/folders/${FOLDER}?usp=sharing&resourcekey=${KEY}`
+  const { api, sentKeys } = await linkOnlyDrive()
+
+  const uploaded = await uploadDrive(api, {
+    name: 'brief.txt',
+    data: Buffer.from('hello').toString('base64'),
+    folder: folderLink
+  })
+  expect(uploaded.folder).toEqual({ id: FOLDER, name: 'Reports' })
+
+  const subdir = await makeFolder(api, { name: 'Q4', in: folderLink })
+  expect(subdir.folder).toEqual({ id: FOLDER, name: 'Reports' })
+
+  const created = await createDoc(api, {
+    title: 'Notes',
+    markdown: '# Notes',
+    folder: folderLink
+  })
+  expect(created.folder).toEqual({ id: FOLDER, name: 'Reports' })
+
+  expect(sentKeys).toEqual(Array(6).fill(`${FOLDER}/${KEY}`))
+})
+
+it('moves a link-shared file into a link-shared folder using both resource keys', async () => {
+  const fileLink = `https://drive.google.com/file/d/${ID}/view?usp=sharing&resourcekey=${KEY}`
+  const folderLink = `https://drive.google.com/drive/folders/${FOLDER}?usp=sharing&resourcekey=${KEY}`
+  const { api, sentKeys } = await linkOnlyDrive()
+
+  const moved = await moveDrive(api, { ref: fileLink, folder: folderLink })
+  expect(moved.file.id).toBe(ID)
+  expect(moved.folder).toEqual({ id: FOLDER, name: 'Reports' })
+  expect(sentKeys).toEqual([`${ID}/${KEY}`, `${FOLDER}/${KEY}`, `${ID}/${KEY},${FOLDER}/${KEY}`])
+})
+
+it('shares a link-shared file with the resource key from its link', async () => {
+  const fileLink = `https://drive.google.com/file/d/${ID}/view?usp=sharing&resourcekey=${KEY}`
+  const { api, sentKeys } = await linkOnlyDrive()
+
+  const shared = await shareDrive(api, {
+    ref: fileLink,
+    with: ['peer@example.com'],
+    role: 'reader',
+    notify: false
+  })
+  expect(shared.file.id).toBe(ID)
+  expect(sentKeys).toEqual([`${ID}/${KEY}`, `${ID}/${KEY}`])
 })
