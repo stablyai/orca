@@ -95,6 +95,15 @@ export const BotCreate = lazyZodSchema(() =>
         lookSent: z.literal(true).optional()
       })
       .optional(),
+    /** The owner's choice on the create card: the new bot starts with its own copies of another bot's
+     *  SOUL.md and/or memory (MEMORY.md and memory/). Absent, it starts blank. */
+    shareFrom: z
+      .object({
+        botId: z.string().min(1),
+        soul: z.boolean(),
+        memory: z.boolean()
+      })
+      .optional(),
     /** A bot in another app to bring over: its first turn imports it instead of the usual setup. */
     importFrom: BotImportFromSchema.extend({
       /** The old bot's name, for its first turn. */

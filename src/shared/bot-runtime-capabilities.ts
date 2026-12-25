@@ -174,6 +174,10 @@ export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1'
 // event, kept per person as `itemsCleared`. An older host drops the field, so a client sends it only where advertised.
 export const BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY = 'bots.item-clear-cursor.v1' as const
 
+// Host takes `shareFrom` on `bots.create` and copies that bot's SOUL.md and memory into the new bot's
+// home; an older host strips the field, so a client offers the choice only where this is advertised.
+export const BOTS_CREATE_SHARE_FROM_RUNTIME_CAPABILITY = 'bots.create.share-from.v1' as const
+
 // Host accepts `projectId` on `bots.create` and remote offer creation (`bots.offer.reserve`/`bots.offer.create`).
 export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1' as const
 
@@ -227,5 +231,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
-  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY
+  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY,
+  BOTS_CREATE_SHARE_FROM_RUNTIME_CAPABILITY
 ] as const

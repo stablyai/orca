@@ -1,5 +1,5 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -31,6 +31,9 @@ export type BotHomeFilesystem = {
   listNames(path: string): Promise<string[]>
   /** A file's size and last change; null when it is missing or unreadable. */
   statFile(path: string): Promise<BotFileStamp | null>
+  /** True when the path is a folder itself (a link to one is not followed); false for a file and for
+   *  anything that can't be read. */
+  isDirectory(path: string): Promise<boolean>
   /** True only when the file is known not to exist (`isDefinitiveAbsence`), not merely unreadable. */
   fileMissing(path: string): Promise<boolean>
   writeBytes(path: string, bytes: Uint8Array): Promise<void>
@@ -56,6 +59,11 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       () => null
     ),
   fileMissing: (path) => stat(path).then(() => false, isDefinitiveAbsence),
+  isDirectory: (path) =>
+    lstat(path).then(
+      (entry) => entry.isDirectory(),
+      () => false
+    ),
   writeBytes: (path, bytes) => writeFile(path, bytes),
   replaceBytes: (path, bytes) => writeFileDurable(durableWriteTempPath(path), path, bytes),
   writeText: async (path, text, options) => {

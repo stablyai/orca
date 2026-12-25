@@ -14,7 +14,6 @@ import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/di
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
 import { botCreateErrorMessage } from '../bot-presentation'
@@ -103,9 +102,8 @@ export function NewBotDialogBody({
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
   const offer = useBotOfferHostChoice(open, hosts, offerHostId, offerAcceptance, proposal)
-  const { hostChoice, create } = offer
+  const { hostChoice, create, sharePicker, shareDirty, hostBots, creating, setCreating } = offer
   const { hostId, blocked, label } = hostChoice.host
-  const hostBots = useHostBots(hostId)
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
@@ -114,7 +112,6 @@ export function NewBotDialogBody({
       ? botAgentChoices(menu.model, undefined, true)
       : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
-  const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   const trimmedName = name.trim()
@@ -154,6 +151,7 @@ export function NewBotDialogBody({
         agentSetup.dirty ||
         projectField.dirty ||
         Boolean(hostChoice.dirty) ||
+        shareDirty ||
         intake.reading,
       skills: kept
     },
@@ -167,6 +165,7 @@ export function NewBotDialogBody({
     setName(fromShare ? null : (proposal?.name ?? ''))
     setAddHostMode(null)
     projectField.reset()
+    offer.shareReset()
     setDraft(draftOf(proposal, initialPurpose))
     agentSetup.reset()
     picture.reset()
@@ -356,6 +355,7 @@ export function NewBotDialogBody({
             onManageProjects={handleManageProjects}
             disabled={creating}
           />
+          {fromShare ? null : sharePicker}
           <NewBotTakesOver worktrees={offer.omitted} staysBehind />
           {template ? <NewBotTakesOver worktrees={offer.worktrees} /> : null}
           {template ? (
