@@ -5,7 +5,10 @@ import type Database from '../../../sqlite/sync-database'
 import { journalMailSenderKey, type JournalMailCustody } from '../writing/journal-writer-host-facts'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  isOrchestrationMessage,
+  orchestrationMailNotice
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type {
   JournalDomainSubmissionFacts,
@@ -63,6 +66,15 @@ export type JournalDomainQueuePick =
   /** A card picked for another agent comes next: the host says whether the chat owes work. */
   | { kind: 'needs-owed-work' }
 
+/** A read's pick; `custody` names the sender to answer before the same read can pick. */
+export type JournalQueuePickAnswer = { card: QueuedMessageRow | null; custody?: AgentMessageSource }
+
+export function journalQueuePickAnswer(pick: JournalDomainQueuePick): JournalQueuePickAnswer {
+  return pick.kind === 'needs-custody'
+    ? { card: null, custody: pick.source }
+    : { card: pick.kind === 'selected' ? pick.card : null }
+}
+
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
 export function nextJournalDomainQueueCard(
   db: Database.Database,
@@ -73,6 +85,8 @@ export function nextJournalDomainQueueCard(
   const { steer, automatic } = selection
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
+  /** A Task goes unread only with the whole orchestration record, so no later card is worth asking. */
+  let pastUnreadableTask = false
   let pastWaitingPick = false
   let pastHeldCard = false
   /** An earlier card could not join the running turn; later queue-mode follow-ups stay behind it. */
@@ -202,15 +216,18 @@ export function nextJournalDomainQueueCard(
         continue
       }
       let owed: QueuedMessageOwed | undefined
-      if (mail && card.body.from) {
-        owed = selection.mail?.find(
-          ([sender]) => sender === journalMailSenderKey(card.body.from!)
-        )?.[1]
+      const { from } = card.body
+      if (isOrchestrationMessage(from)) {
+        if (pastUnreadableTask) {
+          continue
+        }
+        owed = selection.mail?.find(([sender]) => sender === journalMailSenderKey(from))?.[1]
         if (owed === undefined) {
-          return { kind: 'needs-custody', source: card.body.from }
+          return { kind: 'needs-custody', source: from }
         }
         if (owed === 'unavailable') {
           pastUnavailableMail = true
+          pastUnreadableTask ||= !mail
           continue
         }
       }
