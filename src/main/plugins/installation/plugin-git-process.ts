@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os'
+import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import {
   normalizeNoProxyRules,
@@ -270,14 +271,9 @@ export async function runPluginGit(
   throw new Error('plugin Git proxy attempts were empty')
 }
 
-let blobFetchSupport: Promise<boolean> | undefined
-export function gitSupportsBlobFetch(): Promise<boolean> {
-  blobFetchSupport ??= runPluginGit(['version'], tmpdir()).then(
-    pluginGitSupportsBlobFetch,
-    () => false
-  )
-  return blobFetchSupport
-}
+export const gitSupportsBlobFetch = memoizeSuccessfulLoad(() =>
+  runPluginGit(['version'], tmpdir()).then(pluginGitSupportsBlobFetch)
+)
 
 /** Resolves `url` after applying Git's `insteadOf` rewrites without contacting the remote. */
 export async function resolvePluginGitEffectiveUrl(url: string): Promise<string> {

@@ -161,7 +161,7 @@ export function queueHostedReviewRevalidation(
   scheduleHostedReviewRevalidationLane(requestKey, lane)
 }
 
-/** A forced request needs a forced flight; an explicit Refresh (wake) needs one that may start the WSL distro (E9). */
+/** A forced request needs a forced flight; an explicit Refresh (wake) needs one that may start the WSL distro. */
 export function canJoinHostedReviewFlight(
   inflight: {
     force: boolean

@@ -1,6 +1,6 @@
 import type { Bot } from '../../shared/bot-types'
 import { botSlackIconLook } from '../../shared/bots/bot-slack-icon'
-import { BotSlackIconShownRecords } from '../bots/bot-slack-icon-shown'
+import { BotSlackIconShownRecords } from '../bots/connectors/bot-slack-icon-shown'
 
 type PicturedBot = Pick<Bot, 'avatar' | 'avatarColor' | 'avatarOutfit'>
 

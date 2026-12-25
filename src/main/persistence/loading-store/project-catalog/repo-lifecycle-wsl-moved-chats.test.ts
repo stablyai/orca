@@ -44,8 +44,13 @@ function chatTab(worktreeId: string): Tab {
   }
 }
 
+// A visit entry is what a full removal collects a partition's owner keys from.
 function sessionWith(base: WorkspaceSessionState, worktreeId: string): WorkspaceSessionState {
-  return { ...base, unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] } }
+  return {
+    ...base,
+    unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] },
+    lastVisitedAtByWorktreeId: { [worktreeId]: 1 }
+  }
 }
 
 /** The real profile shape: the local chats in workspaceSession, the host's own tabs in its partition. */
@@ -130,4 +135,121 @@ it('keeps the load-time valid repo ids after a later read of the moved-chat reco
   markWslMovedChatRecordUnreadable()
 
   expect(store.getLoadValidRepoIds()?.has('repo-1')).toBe(true)
+})
+
+it("keeps the host's own tabs of a removed row's repo while the moved-chat record is unreadable", async () => {
+  const dir = await setUp()
+  // A recorded project read before the record went bad would still be known; this one never was.
+  rememberWslMovedChatRecord([])
+  markWslMovedChatRecordUnreadable()
+  const store = await openTopologyStore(dir, profile(true))
+
+  store.removeProjectForHost({ id: 'repo-1', executionHostId: 'local' })
+
+  expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+})
+
+it("keeps a row-less moved project's chats from a session write that never named it while the record is unreadable", async () => {
+  const dir = await setUp()
+  rememberWslMovedChatRecord([])
+  markWslMovedChatRecordUnreadable()
+  const store = await openTopologyStore(dir, profile(false))
+  // The renderer listed no moved project, so its hydration dropped the workspace.
+  const written = { ...store.getWorkspaceSession(), unifiedTabs: {} }
+
+  store.setWorkspaceSession(written)
+
+  expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+})
+
+it("keeps the host's own tabs when only the journal names the repo moved", async () => {
+  const dir = await setUp()
+  // A readable record that lags the journal proves nothing about this repo.
+  rememberWslMovedChatRecord([])
+  const store = await openTopologyStore(dir, profile(true))
+
+  store.removeProjectForHost({ id: 'repo-1', executionHostId: 'local' })
+
+  expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+})
+
+describe('with neither the journal nor the record readable', () => {
+  async function unreadableStore(state: string) {
+    const dir = await setUp({ unreadableJournal: true })
+    rememberWslMovedChatRecord([])
+    markWslMovedChatRecordUnreadable()
+    return openTopologyStore(dir, state)
+  }
+
+  it("keeps a removed repo's local tabs for the next provable sweep", async () => {
+    const plain = 'plain::/home/dev/plain'
+    const state = JSON.parse(profile(false, false))
+    const store = await unreadableStore(
+      JSON.stringify({
+        ...state,
+        repos: [repo('plain', '/home/dev/plain')],
+        workspaceSession: sessionWith(state.workspaceSession, plain)
+      })
+    )
+
+    store.removeProjectForHost({ id: 'plain', executionHostId: 'local' })
+
+    expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toHaveLength(1)
+  })
+
+  it('keeps a WSL workspace a session write omits, and drops an ordinary one', async () => {
+    const plain = 'plain::/home/dev/plain'
+    const state = JSON.parse(profile(false, false))
+    const store = await unreadableStore(
+      JSON.stringify({
+        ...state,
+        workspaceSession: {
+          ...sessionWith(state.workspaceSession, MOVED_REPO_WORKTREE_ID),
+          unifiedTabs: {
+            [MOVED_REPO_WORKTREE_ID]: [chatTab(MOVED_REPO_WORKTREE_ID)],
+            [plain]: [chatTab(plain)]
+          }
+        }
+      })
+    )
+
+    // Hydration dropped both workspaces' tabs; the renderer keeps visit entries wholesale.
+    store.setWorkspaceSession({ ...store.getWorkspaceSession(), unifiedTabs: {} })
+
+    expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+    expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toBeUndefined()
+  })
+})
+
+it.each([
+  ['named with its server', HOST],
+  ['reopened without a host', null]
+])("keeps a paired server's active workspace %s, and its settings", async (_label, activeHost) => {
+  const paired = 'paired::/home/dev/app'
+  const removed = 'removed::/home/dev/old'
+  const state = JSON.parse(emptyTerminalSessionProfile())
+  const store = await openTopologyStore(
+    await setUp(),
+    JSON.stringify({
+      ...state,
+      repos: [],
+      ui: {
+        ...state.ui,
+        filterRepoIds: ['paired', 'removed'],
+        notificationsMutedByWorktree: { [paired]: true, [removed]: true }
+      },
+      // The server owns its layout, so this computer saves no partition or tabs for it.
+      workspaceSession: {
+        ...state.workspaceSession,
+        activeWorktreeId: paired,
+        activeWorkspaceKey: `worktree:${paired}`,
+        activeWorkspaceExecutionHostId: activeHost,
+        lastVisitedAtByWorktreeId: { [removed]: 1 }
+      }
+    })
+  )
+
+  expect(store.getWorkspaceSession().activeWorktreeId).toBe('paired::/home/dev/app')
+  expect(store.getUI().filterRepoIds).toEqual(['paired'])
+  expect(store.getUI().notificationsMutedByWorktree).toEqual({ 'paired::/home/dev/app': true })
 })

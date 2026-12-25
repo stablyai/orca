@@ -18,9 +18,6 @@ export type HostAuthority = {
   at: typeof LOCAL_EXECUTION_HOST_ID | `ssh:${string}`
 }
 
-/** A resource named by its owner, so adapters derive params and route from one value. */
-export type HostRef = { authority: HostAuthority; id: string }
-
 const NESTED_PREFIX = 'nested:'
 
 /** In-memory only; nested keys deliberately fail ExecutionHostId parsing rather than collapsing to runtime:E if leaked. */

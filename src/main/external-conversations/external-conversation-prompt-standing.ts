@@ -9,7 +9,11 @@ function chatPromptStanding(
   promptId: string,
   known?: AgentJournalCursor
 ): StructuredAgentSessionPromptStanding {
-  const read = currentChat(chats)?.publishedWork(link.sessionId)?.promptStandings
+  const chat = currentChat(chats)
+  if (chat?.readStatusSummary?.(link.sessionId)?.awaitsQuestion?.itemId === promptId) {
+    return 'pending'
+  }
+  const read = chat?.publishedWork(link.sessionId)?.promptStandings
   if (!read) {
     return 'unknown'
   }
@@ -29,6 +33,8 @@ export function chatPromptReads(chats: ConversationChatHost | undefined) {
       promptId: string,
       known?: AgentJournalCursor
     ) => chatPromptStanding(chats, link, promptId, known),
+    willAskAgain: (link: ExternalConversationLink, promptId: string) =>
+      currentChat(chats)?.willAskAgain?.(link.sessionId, promptId) === true,
     promptCursor: (link: ExternalConversationLink, promptId: string) => {
       const read = currentChat(chats)?.publishedWork(link.sessionId)?.promptStandings
       return read && Object.hasOwn(read.items, promptId) ? read.cursor : undefined

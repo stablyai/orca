@@ -1,3 +1,4 @@
+import { hasClaudeSecureStorageOverride } from '../runtime-auth/environment'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
@@ -146,10 +147,7 @@ async function hasSettingsOAuthToken(configDir: string): Promise<boolean> {
 
 async function defaultHasSecureStorageOverride(): Promise<boolean> {
   const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
-  return (
-    readEnvValue(loginEnv, 'CLAUDE_SECURESTORAGE_CONFIG_DIR') !== undefined ||
-    readEnvValue(process.env, 'CLAUDE_SECURESTORAGE_CONFIG_DIR') !== undefined
-  )
+  return hasClaudeSecureStorageOverride(loginEnv) || hasClaudeSecureStorageOverride(process.env)
 }
 
 export type ClaudeSystemDefaultSignInCheckDeps = {

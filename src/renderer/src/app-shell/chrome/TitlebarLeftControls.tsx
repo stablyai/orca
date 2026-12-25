@@ -100,7 +100,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const { movingBack, moveBack } = useMoveBackAction()
   const moveBackLabel = useMoveBackDestinationLabel()
   const updateSettings = appStoreActions.updateSettings
-  // Pass the subscribed snapshot into the history selectors so they stay pure across ownership moves (W28, LOW 11).
+  // Pass the subscribed snapshot into the history selectors so they stay pure across ownership moves.
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const canGoBackWorktree = useAppStore((s) => canGoBackWorktreeHistory(s, ownershipSnapshot))
   const canGoForwardWorktree = useAppStore((s) => canGoForwardWorktreeHistory(s, ownershipSnapshot))
@@ -205,6 +205,25 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             ) : null}
           </ContextMenu>
         )}
+        {isSecondaryWindow && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                className="sidebar-toggle"
+                disabled={movingBack}
+                onClick={moveBack}
+                {...keepPaneFocusPressProps}
+                aria-label={moveBackLabel}
+                data-testid="titlebar-move-back"
+              >
+                <LogIn size={14} className="rotate-180" aria-hidden />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {moveBackLabel}
+            </TooltipContent>
+          </Tooltip>
+        )}
         {showSidebar && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -226,25 +245,6 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
               {t('auto.App.ce37cf5279', 'Toggle sidebar ({{value0}})', {
                 value0: leftSidebarShortcutLabel
               })}
-            </TooltipContent>
-          </Tooltip>
-        )}
-        {isSecondaryWindow && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                className="sidebar-toggle"
-                disabled={movingBack}
-                onClick={moveBack}
-                {...keepPaneFocusPressProps}
-                aria-label={moveBackLabel}
-                data-testid="titlebar-move-back"
-              >
-                <LogIn size={14} className="rotate-180" aria-hidden />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {moveBackLabel}
             </TooltipContent>
           </Tooltip>
         )}

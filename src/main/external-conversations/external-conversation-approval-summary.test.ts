@@ -43,8 +43,39 @@ function projectApproval(
   })
 }
 
+it.each([
+  ['claude', ['allow', 'deny']],
+  ['grok', [undefined, undefined]]
+])('marks only options Orca worded itself (%s)', (provider, expected) => {
+  const body = {
+    kind: 'approval',
+    title: 'Run a command?',
+    detail: null,
+    options: [
+      { id: 'allow', label: 'Allow', intent: 'allow_once' },
+      { id: 'deny', label: 'Deny', intent: 'reject_once' }
+    ]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ConversationChat stub with only what pendingChatPrompt reads.
+  const chat = {
+    deps: { store: { getConversation: () => ({ currentFence: 1, provider }) } },
+    publishedWork: () => ({
+      actionablePrompts: [{ itemId: 'item_1', revision: 1, observedAt: 1, body }]
+    })
+  } as unknown as ConversationChat
+  const prompt = pendingChatPrompt(chat, {
+    source: 'lark',
+    externalId: 'ext:1',
+    sessionId: 'sess-1',
+    agent: 'claude',
+    paneKey: 'pane:1',
+    createdAt: 1_700_000_000_000
+  })
+  expect(prompt?.kind === 'approval' && prompt.options.map(({ own }) => own)).toEqual(expected)
+})
+
 describe('pendingChatPrompt approvalSummary', () => {
-  it('fences shell commands with backticks and paired asterisks on markdown connectors and leaves Telegram plain text', () => {
+  it('fences shell commands on markdown connectors and keeps Telegram and iMessage plain', () => {
     const command = 'echo `date` *a* **b** && echo ```tri```'
     for (const source of ['lark', 'slack', 'discord'] as const) {
       const prompt = projectApproval(source, { description: 'Print timestamp', command })
@@ -54,10 +85,12 @@ describe('pendingChatPrompt approvalSummary', () => {
       }
     }
 
-    const telegram = projectApproval('telegram', { description: 'Print timestamp', command })
-    expect(telegram?.kind).toBe('approval')
-    if (telegram?.kind === 'approval') {
-      expect(telegram.summary).toBe(`Print timestamp\n\n${command}`)
+    for (const source of ['telegram', 'imessage'] as const) {
+      const plain = projectApproval(source, { description: 'Print timestamp', command })
+      expect(plain?.kind).toBe('approval')
+      if (plain?.kind === 'approval') {
+        expect(plain.summary).toBe(`Print timestamp\n\n${command}`)
+      }
     }
   })
 
@@ -73,15 +106,17 @@ describe('pendingChatPrompt approvalSummary', () => {
       expect(lark.summary?.match(/echo ok/g)).toHaveLength(1)
     }
 
-    const telegram = projectApproval('telegram', {
-      description: 'Run echo ok',
-      command: 'echo ok',
-      dangerouslyDisableSandbox: true
-    })
-    expect(telegram?.kind).toBe('approval')
-    if (telegram?.kind === 'approval') {
-      expect(telegram.summary).toBe('Run echo ok\n\n{"dangerouslyDisableSandbox":true}')
-      expect(telegram.summary?.match(/echo ok/g)).toHaveLength(1)
+    for (const source of ['telegram', 'imessage'] as const) {
+      const plain = projectApproval(source, {
+        description: 'Run echo ok',
+        command: 'echo ok',
+        dangerouslyDisableSandbox: true
+      })
+      expect(plain?.kind).toBe('approval')
+      if (plain?.kind === 'approval') {
+        expect(plain.summary).toBe('Run echo ok\n\n{"dangerouslyDisableSandbox":true}')
+        expect(plain.summary?.match(/echo ok/g)).toHaveLength(1)
+      }
     }
 
     // Substring match inside a prose word ("ls" inside "tools") must NOT suppress the command.

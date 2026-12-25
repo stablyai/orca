@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, type as typeRoles, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import {
   chatMetaType,
   chatRowType,
@@ -97,27 +97,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0,
     color: colors.textMuted
   },
-  lineName: {
-    flexShrink: 0,
-    maxWidth: '60%'
-  },
   // A step's words sit a shade under the agent's prose, so the answer leads the screen.
   lineTarget: {
     flexShrink: 1,
     color: colors.textSecondary
-  },
-  // A command shown for want of a description: the code face, muted, so words outrank it.
-  lineCommand: {
-    fontFamily: typeRoles.code.fontFamily,
-    color: colors.textSecondary
-  },
-  // A failed step's last output line, under its words.
-  failureLine: {
-    marginTop: -spacing.xs,
-    paddingBottom: spacing.xs,
-    paddingLeft: TRANSCRIPT_TEXT_INDENT,
-    color: colors.statusRed,
-    fontFamily: typeRoles.code.fontFamily
   },
   lineLink: {
     textDecorationLine: 'underline'
@@ -149,9 +132,9 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xs,
     gap: 6
   },
+  // The drawer already insets its content 16; the detail sits on that edge.
   detailInSheet: {
-    marginLeft: 0,
-    paddingHorizontal: spacing.lg
+    marginLeft: 0
   },
   // "Command" and "Output" over their boxes in a step's sheet.
   sheetSection: {

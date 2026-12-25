@@ -7,7 +7,6 @@ import {
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
@@ -18,6 +17,7 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -100,10 +100,10 @@ export function EditorFileTabContextMenu({
           return
         }
         skipMenuFocusRestoreRef.current = false
-        restoreFocusOnClose(event, () => {
-          onActivate()
-          onOpenRenameInput()
-        })
+        event.preventDefault()
+        // Open rename after menu autofocus closes; onSelect would let menu focus restoration blur-commit it immediately.
+        onActivate()
+        onOpenRenameInput()
       }}
     >
       <TabWorkspaceLayoutMenuSection
@@ -187,19 +187,13 @@ export function EditorFileTabContextMenu({
         <>
           <ContextMenuItem
             onSelect={() => {
-              void window.api.ui.writeClipboardText(
-                formatClipboardFilePath(file.filePath, revealOwner)
-              )
+              void copyPathText(formatClipboardFilePath(file.filePath, revealOwner))
             }}
           >
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.5b85754786', 'Copy Path')}
           </ContextMenuItem>
-          <ContextMenuItem
-            onSelect={() => {
-              void window.api.ui.writeClipboardText(file.relativePath)
-            }}
-          >
+          <ContextMenuItem onSelect={() => void copyPathText(file.relativePath)}>
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.52ce4f4605', 'Copy Relative Path')}
           </ContextMenuItem>
