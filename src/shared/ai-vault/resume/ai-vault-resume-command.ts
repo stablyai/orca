@@ -224,6 +224,9 @@ function buildAgentResumeInvocation(
     case 'rovo':
       // Why: the base is the full launch command, as a settings override is.
       return `${baseCommand} --restore ${sessionArg}`
+    // CodeM resumes by id with --session, as its own CLI hints.
+    case 'codem':
+      return `${baseCommand} --session ${sessionArg}`
     case 'opencode2':
     case 'opencode':
     case 'pi':

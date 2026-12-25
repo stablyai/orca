@@ -62,6 +62,7 @@ export function resumableStateFactoryFor(
     case 'devin':
     case 'hermes':
     case 'jcode':
+    case 'codem':
     case 'cline':
     case 'kimi':
     case 'kiro':
