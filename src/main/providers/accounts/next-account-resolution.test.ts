@@ -287,30 +287,41 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
       // System-default shared cooldown key skips any covered destination candidate.
       const systemKey = hostCooldownAccountKey('claude', null, false)
       expect(hostCooldownAccountKey('claude', 'covered', true)).toBe(systemKey)
-      const pickCoveredFromNext = (
-        cooldowns?: Record<string, number>,
-        reading?: ProviderRateLimits
-      ) =>
-        resolveNextHostAccount({
+      const pickCoveredFromNext = (cooldowns?: Record<string, number>) =>
+        selectNextHostAccount({
           provider: 'claude',
           settings,
-          observations: indexAccountUsageObservations(reading, []),
+          observations: undefined,
           cooldowns,
           launchEnv: {},
           activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
-          affectedChats: [],
-          skipHistoryCheck: true,
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-next',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: systemHome },
+                options: { model: 'claude-sonnet' }
+              }),
+              transcriptPath
+            }
+          ],
           now: NOW
         })
-      await expect(pickCoveredFromNext()).resolves.toMatchObject({ candidate: { id: 'covered' } })
-      await expect(pickCoveredFromNext({ [systemKey]: NOW + HOUR })).resolves.toMatchObject({
-        reason: 'all-cooling-down'
+      await expect(pickCoveredFromNext()).resolves.toMatchObject({ id: 'covered' })
+      await expect(pickCoveredFromNext({ [systemKey]: NOW + HOUR })).resolves.toBeUndefined()
+      const renewedPick = resolveNextHostAccount({
+        provider: 'claude',
+        settings,
+        observations: indexAccountUsageObservations(sessionReading(null, 12, 4), []),
+        cooldowns: { 'v1:s:c.5h': NOW + HOUR, 'v1:m:next:c.5h': NOW + HOUR },
+        launchEnv: {},
+        activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
+        affectedChats: [],
+        skipHistoryCheck: true,
+        now: NOW
       })
-      const marks = { 'v1:s:c.5h': NOW + HOUR, 'v1:m:next:c.5h': NOW + HOUR }
-      await expect(pickCoveredFromNext(marks, sessionReading(null, 12, 4))).resolves.toMatchObject({
-        candidate: { id: 'covered' },
-        renewed: ['v1:s:c.5h']
-      })
+      const covered = { candidate: { id: 'covered' }, renewed: ['v1:s:c.5h'] }
+      await expect(renewedPick).resolves.toMatchObject(covered)
     }
   )
 })
@@ -472,7 +483,6 @@ const skipCases: {
   missingTranscript?: boolean
   expected: string
   skipped?: { id: string; reason: string }[]
-  cooldownRoom?: 'later_cycle' | 'unnamed_mark' | 'other'
 }[] = [
   { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
   {
@@ -494,8 +504,7 @@ const skipCases: {
     ids: ['a', 'b'],
     cooldowns: { b: NOW + HOUR },
     expected: 'all-cooling-down',
-    skipped: [{ id: 'b', reason: 'coolingDown' }],
-    cooldownRoom: 'other'
+    skipped: [{ id: 'b', reason: 'coolingDown' }]
   },
   {
     label: 'history-cannot-move',
@@ -512,8 +521,7 @@ const skipCases: {
     skipped: [
       { id: 'b', reason: 'paused' },
       { id: 'c', reason: 'coolingDown' }
-    ],
-    cooldownRoom: 'other'
+    ]
   },
   {
     label: 'precedence paused over not-signed-in',
@@ -530,16 +538,7 @@ const skipCases: {
 
 it.each(skipCases)(
   'resolveNextHostAccount returns skip reason: $label',
-  async ({
-    ids,
-    paused,
-    removeCreds,
-    cooldowns,
-    missingTranscript,
-    expected,
-    skipped,
-    cooldownRoom
-  }) => {
+  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected, skipped }) => {
     await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
       if (removeCreds) {
         await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
@@ -565,7 +564,7 @@ it.each(skipCases)(
       expect(result).toEqual({
         reason: expected,
         ...(skipped ? { skipped } : {}),
-        ...(cooldownRoom ? { cooldownRoom } : {})
+        ...(expected === 'all-cooling-down' && { cooldownRoom: 'other' })
       })
     })
   }

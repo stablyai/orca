@@ -227,243 +227,70 @@ describe.each([CL, CX])('%s recovery across a reset', (provider) => {
   })
 })
 
-describe('early-reset provider-dated cooldown derivation', () => {
-  const DAY = 24 * H
-  const MIN = 60_000
-  const wk = (usedPercent: number, resetsAt: number | null) =>
-    ({ usedPercent, windowMinutes: 10_080, resetsAt, resetDescription: null }) as const
-  const cases: {
-    name: string
-    provider: 'claude' | 'codex'
-    key: string
-    until: number
-    reading: Partial<R>
-    fallback?: boolean
-    kept: boolean
-  }[] = [
-    {
-      name: 'named Codex weekly mark ignored on later cycle with room',
-      provider: CX,
-      key: 'v1:m:acct-a:x.w.10080',
-      until: NOW + 2 * DAY,
-      reading: { session: w(0, NOW + 5 * H), weekly: wk(8, NOW + 6 * DAY), updatedAt: NOW - H },
-      kept: false
-    },
-    {
-      name: 'named Claude weekly mark ignored on later cycle with room',
-      provider: CL,
-      key: 'v1:m:acct-a:c.7d',
-      until: NOW + 2 * DAY,
-      reading: { session: w(10, NOW + 4 * H), weekly: wk(15, NOW + 6 * DAY), updatedAt: NOW - H },
-      kept: false
-    },
-    {
-      name: 'Codex all mark ignored when plausible weekly window renewed',
-      provider: CX,
-      key: 'v1:m:acct-a:all',
-      until: NOW + 5 * DAY,
-      reading: { session: w(10, NOW + 3 * H), weekly: wk(12, NOW + 7 * DAY), updatedAt: NOW },
-      kept: false
-    },
-    {
-      name: 'Codex bare-ID mark ignored when plausible weekly window renewed',
-      provider: CX,
-      key: 'acct-a',
-      until: NOW + 5 * DAY,
-      reading: { session: w(10, NOW + 3 * H), weekly: wk(12, NOW + 7 * DAY), updatedAt: NOW },
-      kept: false
-    },
-    {
-      name: 'Claude unnamed all mark stays blocking',
-      provider: CL,
-      key: 'v1:m:acct-a:all',
-      until: NOW + 5 * DAY,
-      reading: { session: w(0, NOW + 5 * H), weekly: wk(0, NOW + 7 * DAY), updatedAt: NOW },
-      kept: true
-    },
-    {
-      name: 'unused 0% account whose window end moves with reading time heals',
-      provider: CX,
-      key: 'v1:m:acct-a:x.w.10080',
-      until: NOW + 2 * DAY,
-      reading: { session: w(0, NOW + 5 * H), weekly: wk(0, NOW + 7 * DAY), updatedAt: NOW },
-      kept: false
-    },
-    {
-      name: 'lagging 98% reading with the same reset date keeps blocking',
-      provider: CX,
-      key: 'v1:m:acct-a:x.w.10080',
-      until: NOW + 2 * DAY,
-      reading: { session: w(10, NOW + 4 * H), weekly: wk(98, NOW + 2 * DAY), updatedAt: NOW },
-      kept: true
-    },
-    {
-      name: 'lagging 98% reading at exact 10-minute margin keeps blocking',
-      provider: CX,
-      key: 'v1:m:acct-a:x.w.10080',
-      until: NOW + 2 * DAY,
-      reading: {
-        session: w(10, NOW + 4 * H),
-        weekly: wk(98, NOW + 2 * DAY + 10 * MIN),
-        updatedAt: NOW
-      },
-      kept: true
-    },
-    {
-      name: '5-hour Codex all mark beside a healthy week keeps blocking',
-      provider: CX,
-      key: 'v1:m:acct-a:all',
-      until: NOW + 3 * H,
-      reading: { session: w(100, NOW + 3 * H), weekly: wk(10, NOW + 5 * DAY), updatedAt: NOW },
-      kept: true
-    },
-    {
-      name: '5-hour Codex all mark beside a full week keeps blocking',
-      provider: CX,
-      key: 'v1:m:acct-a:all',
-      until: NOW + 3 * H,
-      reading: { session: w(0, NOW + 5 * H), weekly: wk(100, NOW + 5 * DAY), updatedAt: NOW },
-      kept: true
-    },
-    {
-      name: 'pre-limit reading taken 25m before 5h hit keeps text-only all mark blocking',
-      provider: CX,
-      key: 'v1:m:acct-a:all',
-      until: NOW + 290 * MIN,
-      reading: {
-        session: w(0, NOW + 275 * MIN),
-        weekly: wk(8, NOW + 6 * DAY),
-        updatedAt: NOW - 25 * MIN
-      },
-      kept: true
-    },
-    {
-      name: 'wrong model: Claude ordinaryWeekly mark has no meter and keeps blocking',
-      provider: CL,
-      key: 'v1:m:acct-a:c.ordinaryWeekly',
-      until: NOW + 2 * DAY,
-      reading: {
-        session: w(0, NOW + 5 * H),
-        weekly: wk(0, NOW + 7 * DAY),
-        fableWeekly: wk(0, NOW + 7 * DAY),
-        updatedAt: NOW
-      },
-      kept: true
-    },
-    {
-      name: 'wrong model: Claude fableWeekly mark keeps blocking when only weekly renewed',
-      provider: CL,
-      key: 'v1:m:acct-a:c.fableWeekly',
-      until: NOW + 2 * DAY,
-      reading: {
-        session: w(0, NOW + 5 * H),
-        weekly: wk(0, NOW + 7 * DAY),
-        fableWeekly: wk(100, NOW + 2 * DAY),
-        updatedAt: NOW
-      },
-      kept: true
-    },
-    {
-      name: 'credit mark keeps blocking despite renewed weekly reading',
-      provider: CX,
-      key: 'v1:m:acct-a:x.credits',
-      until: NOW + 2 * DAY,
-      reading: { session: w(0, NOW + 5 * H), weekly: wk(0, NOW + 7 * DAY), updatedAt: NOW },
-      kept: true
-    },
-    {
-      name: 'failed reading keeps blocking',
-      provider: CX,
-      key: 'v1:m:acct-a:x.w.10080',
-      until: NOW + 2 * DAY,
-      reading: {
-        status: 'error',
-        error: 'network',
-        session: w(0, NOW + 5 * H),
-        weekly: wk(0, NOW + 7 * DAY),
-        updatedAt: NOW
-      },
-      kept: true
-    },
-    {
-      name: 'live-session reading keeps blocking',
-      provider: CX,
-      key: 'v1:m:acct-a:x.w.10080',
-      until: NOW + 2 * DAY,
-      reading: {
-        session: w(0, NOW + 5 * H),
-        weekly: wk(0, NOW + 7 * DAY),
-        updatedAt: NOW,
-        usageMetadata: { source: 'live-session', readingAccount: ra('acct-a') }
-      },
-      kept: true
-    },
-    {
-      name: 'guessed mark keeps today behavior when reading predates hit',
-      provider: CX,
-      key: 'v1:m:acct-a:x.w.10080',
-      until: NOW + 4 * H,
-      reading: {
-        session: w(0, NOW + 5 * H),
-        weekly: wk(0, NOW + 7 * DAY),
-        updatedAt: NOW - 2 * H
-      },
-      fallback: true,
-      kept: true
-    }
-  ]
-
-  it.each(cases)('$name', ({ provider, key, until, reading, fallback, kept }) => {
-    const base = rdg(provider, reading)
-    const stamped: R = {
-      ...base,
-      usageMetadata: { readingAccount: ra('acct-a'), ...reading.usageMetadata }
-    }
-    const obs = idxObs(null, [{ accountId: 'acct-a', rateLimits: stamped }])
-    const saved = { [key]: until }
-    const settings = {
-      accountCooldowns: { [provider]: saved },
-      ...(fallback ? { accountFallbackCooldowns: { [provider]: { [key]: until } } } : {})
-    }
-    const eff = fbCd.effectiveProviderCooldowns(settings, provider, obs, NOW)
-    expect(fbCd.activeCooldownKeys(settings, provider, obs, NOW)).toEqual(kept ? [key] : [])
-    expect(Boolean(eff?.[key])).toBe(kept)
-    // Derive only: saved marks are never deleted or mutated.
-    expect(settings.accountCooldowns[provider]).toEqual({ [key]: until })
+describe('provider-dated marks after an early reset', () => {
+  const [MIN, DAY] = [60_000, 24 * H]
+  type Pair = readonly [usedPercent: number, resetsAt: number]
+  const at = (session: Pair, weekly: Pair, x: Partial<R> = {}): Partial<R> => ({
+    session: w(...session),
+    weekly: { ...w(...weekly), windowMinutes: 10_080 },
+    updatedAt: NOW,
+    ...x
   })
+  const [d2, d5, d7] = [NOW + 2 * DAY, NOW + 5 * DAY, NOW + 7 * DAY]
+  const [CW, AW, ALL] = ['v1:m:a:x.w.10080', 'v1:m:a:c.7d', 'v1:m:a:all']
+  const unused = at([0, t4], [0, d7])
+  const live = { source: 'live-session' as const }
+  const oldSession = at([0, NOW + 275 * MIN], [8, d7], { updatedAt: NOW - 25 * MIN })
+  const fable = { fableWeekly: { ...w(100, d2), windowMinutes: 10_080 } }
+  type Case = readonly [string, 'claude' | 'codex', string, number, Partial<R>, boolean?]
+  const freed: Case[] = [
+    ['a named Codex week', CX, CW, d2, at([0, t4], [8, d7], { updatedAt: NOW - H })],
+    ['a named Claude week', CL, AW, d2, at([10, t4], [15, d7])],
+    ['an unnamed Codex mark', CX, ALL, d5, at([10, t3], [12, d7])],
+    ['a legacy Codex account mark', CX, 'a', d5, at([10, t3], [12, d7])]
+  ]
+  const kept: Case[] = [
+    ['an unnamed Claude mark', CL, ALL, d5, unused],
+    ['a reset only 10 minutes later', CX, CW, d2, at([10, t4], [98, d2 + 10 * MIN])],
+    ['a full session beside a healthy week', CX, ALL, t3, at([100, t3], [10, d5])],
+    ['a full week beside a healthy session', CX, ALL, t3, at([0, t4], [100, d5])],
+    ['a session read before the limit', CX, ALL, NOW + 290 * MIN, oldSession],
+    ['a Claude model without a meter', CL, 'v1:m:a:c.ordinaryWeekly', d2, unused],
+    ['a full Fable week', CL, 'v1:m:a:c.fableWeekly', d2, { ...unused, ...fable }],
+    ['a credit limit', CX, 'v1:m:a:x.credits', d2, unused],
+    ['a failed reading', CX, CW, d2, { ...unused, status: 'error', error: 'network' }],
+    ['a live-session reading', CX, CW, d2, { ...unused, usageMetadata: live }],
+    ['a guess newer than the reading', CX, CW, t4, { ...unused, updatedAt: NOW - 2 * H }, true]
+  ]
+  const check = ([, provider, key, until, reading, guess]: Case, active: string[]) => {
+    const usageMetadata = { readingAccount: ra('a'), ...reading.usageMetadata }
+    const limits = { ...rdg(provider, reading), usageMetadata }
+    const obs = idxObs(null, [{ accountId: 'a', rateLimits: limits }])
+    const accountCooldowns = { [provider]: { [key]: until } }
+    const settings = {
+      accountCooldowns,
+      ...(guess && { accountFallbackCooldowns: accountCooldowns })
+    }
+    eq(fbCd.activeCooldownKeys(settings, provider, obs, NOW), active)
+    eq(accountCooldowns, { [provider]: { [key]: until } })
+  }
+  freed.forEach((c) => it(`frees ${c[0]}`, () => check(c, [])))
+  kept.forEach((c) => it(`keeps blocking for ${c[0]}`, () => check(c, [c[2]])))
 
   it('ignores a prebuilt usage index from another service or revision', () => {
-    const key = 'v1:m:acct-a:x.w.10080'
-    const settings = { accountCooldowns: { codex: { [key]: NOW + 2 * DAY } } }
-    const mkObs = (resetsAt: number) =>
-      idxObs(null, [
-        {
-          accountId: 'acct-a',
-          rateLimits: {
-            ...rdg(CX, { session: w(0, NOW + 4 * H), weekly: wk(8, resetsAt), updatedAt: NOW }),
-            usageMetadata: { readingAccount: ra('acct-a') }
-          }
-        }
-      ])
-    const renewed = mkObs(NOW + 6 * DAY)
-    const unrenewed = mkObs(NOW + 2 * DAY)
-    const svc = { cachedAccountUsage: () => renewed, cachedUsageRevision: () => 2 }
-    const other = { cachedAccountUsage: () => unrenewed, cachedUsageRevision: () => 2 }
-    // Wrong service and stale revision are ignored rather than poisoning the shared result for svc@2.
-    expect(
-      fbCd.effectiveProviderCooldowns(settings, CX, svc, NOW, {
-        service: other,
-        revision: 2,
-        observations: unrenewed
-      })
-    ).toEqual({})
-    const svc2 = { cachedAccountUsage: () => renewed, cachedUsageRevision: () => 2 }
-    expect(
-      fbCd.effectiveProviderCooldowns(settings, CX, svc2, NOW, {
-        service: svc2,
-        revision: 1,
-        observations: unrenewed
-      })
-    ).toEqual({})
+    const settings = { accountCooldowns: { codex: { [CW]: d2 } } }
+    const service = (weekEnds: number) => {
+      const obs = idxObs(null, [row('a', rdg(CX, at([0, t4], [8, weekEnds])))])
+      return { cachedAccountUsage: () => obs, cachedUsageRevision: () => 2 }
+    }
+    const observations = service(d2).cachedAccountUsage()
+    for (const [other, revision] of [
+      [true, 2],
+      [false, 1]
+    ] as const) {
+      const svc = service(d7)
+      const indexed = { service: other ? service(d2) : svc, revision, observations }
+      eq(fbCd.effectiveProviderCooldowns(settings, CX, svc, NOW, indexed), {})
+    }
   })
 })

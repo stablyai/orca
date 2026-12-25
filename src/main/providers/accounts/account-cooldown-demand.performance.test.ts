@@ -1,17 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { encodeAccountCooldownKey as enc } from '../../../shared/agent-accounts/account-cooldown-codec'
 import { indexAccountUsageObservations as idxObs } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { agyCooldownUntil } from '../../antigravity/agy-quota-group'
+import { createCodexAccountRecord } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { createHostAccountRecovery } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { limitProjector } from '../../runtime/terminal/recovery/terminal-limit-eligibility'
-import type {
-  ClaudeManagedAccount as A,
-  CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeManagedAccount as A } from '../../../shared/agent-accounts/managed-account-types'
 import type { AccountSwitchSettings as S } from './automatic-account-switch'
+import { makeReading } from './automatic-switch.test-fixture'
 // Perf contract (PR #71670): cooldown/AGY/targetHold/earliestSwitchResetAt scale O(N).
 const NOW = 1_800_000_000_000
 const track = (cd: Record<string, number>, c = { ownKeys: 0, gets: 0 }) => ({
@@ -68,152 +66,99 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
     expect(run(100)).toEqual([[0, 0, 0], [1, 99, 0], [1, 99, 0], 1, 500, 1, 200])
   })
 
-  it('reuses effectiveProviderCooldowns across accounts and invalidates on slot, mark, or clock reversal', () => {
+  it('shares one filtered result per usage revision, mark map and clock direction', () => {
     const run = (n: number) => {
       const u = NOW + 3_600_000
-      let rev = 1
-      let indexes = 0
-      const roster: CodexManagedAccount[] = Array.from({ length: n }, (_, i) => ({
-        id: `acct-${i}`,
-        email: `u${i}@e`,
-        managedHomePath: `/h/${i}`,
-        providerAccountId: `p-${i}`,
-        workspaceAccountId: `w-${i}`,
-        workspaceLabel: null,
-        createdAt: 0,
-        updatedAt: 0,
-        lastAuthenticatedAt: NOW - 10_000
-      }))
-      const rows = roster.map(({ id }) => ({
-        accountId: id,
-        rateLimits: {
-          provider: 'codex' as const,
-          updatedAt: NOW,
-          status: 'ok' as const,
-          error: null,
-          weekly: null,
-          session: { windowMinutes: 300, usedPercent: 70, resetsAt: u, resetDescription: null },
-          usageMetadata: {
-            readingAccount: { accountId: id, runtime: 'host' as const, wslDistro: null }
-          }
-        } satisfies ProviderRateLimits
-      }))
-      const mkCd = (extra?: Record<string, number>) => {
-        const raw = Object.fromEntries(
-          roster.map(({ id }) => [enc('codex', { kind: 'managed', id }, 'x.w.300')!, u])
-        )
-        return track({ ...raw, ...extra })
-      }
-      let tracked = mkCd()
-      let s: Partial<S> = {
-        automaticAccountSwitching: true,
-        codexManagedAccounts: roster,
-        activeCodexManagedAccountId: roster[0].id,
-        accountCooldowns: { codex: tracked.proxy }
-      }
-      const svc = {
+      const ids = Array.from({ length: n }, (_, i) => `acct-${i}`)
+      let [rev, indexes] = [1, 0]
+      const rows = ids.map((accountId) => {
+        const rateLimits = makeReading('codex', accountId, { session: [70, u], updatedAt: NOW })
+        return { accountId, rateLimits }
+      })
+      const service = {
         cachedUsageRevision: () => rev,
-        cachedAccountUsage: () => ((indexes += 1), idxObs(rows[0].rateLimits, rows.slice(1))),
-        cachedAntigravityAccounts: () => []
-      }
-      const recovery = createHostAccountRecovery(
-        () => s,
-        () => ({}),
-        {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the RateLimitService methods used by createHostAccountRecovery.
-          usageRateLimits: () => svc as never,
-          onRateLimits: new Set()
-        }
-      )
-      const hold = switchTargetHold(
-        'codex',
-        () => s,
-        () => svc
-      )
-      const deps = usageLimitAutoContinueSwitchDeps(
-        () => s,
-        () => svc
-      )
-      // Expired marks build no usage index at all.
-      expect(recovery.activeCooldownKeys('codex', u)).toEqual([])
-      expect(indexes).toBe(0)
-      // Unchanged reads across N accounts cost 1 index and 1 pass across hold + recovery, and 0 extra passes in reset lookups.
-      tracked = mkCd()
-      s = { ...s, accountCooldowns: { codex: tracked.proxy } }
-      for (const { id } of roster) {
-        expect(hold(id, undefined, NOW)).toBe(u)
-      }
-      for (let i = 0; i < n; i += 1) {
-        expect(recovery.readCooldowns('codex', NOW)).toBeDefined()
-      }
-      expect(recovery.activeCooldownKeys('codex', NOW + 10_000)).toHaveLength(n)
-      const unchanged = [indexes, tracked.c.ownKeys]
-      for (const { id } of roster) {
-        expect(
-          deps.earliestSwitchResetAt({ provider: 'codex', launchedAccount: { accountId: id } }, NOW)
-        ).toBe(u)
-      }
-      const afterResetsPasses = tracked.c.ownKeys
-      // Changed slot (revision bump) causes a fresh index and pass.
-      const idxBeforeSlot = indexes
-      rev += 1
-      rows[0].rateLimits.updatedAt += 1
-      expect(recovery.activeCooldownKeys('codex', NOW)).toHaveLength(n)
-      const afterSlot = [indexes - idxBeforeSlot, tracked.c.ownKeys]
-      // New mark causes a fresh index and pass.
-      const idxBeforeMark = indexes
-      tracked = mkCd({ [enc('codex', { kind: 'managed', id: 'acct-extra' }, 'x.w.300')!]: u })
-      s = { ...s, accountCooldowns: { codex: tracked.proxy } }
-      expect(recovery.activeCooldownKeys('codex', NOW)).toHaveLength(n + 1)
-      const afterMark = [indexes - idxBeforeMark, tracked.c.ownKeys]
-      // Clock step back causes a fresh index and pass.
-      const idxBeforeBack = indexes
-      expect(recovery.activeCooldownKeys('codex', NOW - 1)).toHaveLength(n + 1)
-      const afterBack = [indexes - idxBeforeBack, tracked.c.ownKeys]
-      // Cold limitProjector with active Codex all marks builds one usage index and shares it.
-      let projIndexes = 0
-      const projCd = track(
-        Object.fromEntries(
-          roster.map(({ id }) => [enc('codex', { kind: 'managed', id }, 'all')!, u])
-        )
-      )
-      const projS: Partial<S> = { ...s, accountCooldowns: { codex: projCd.proxy } }
-      const projSvc = {
-        cachedUsageRevision: () => rev,
-        cachedAccountUsage: () => ((projIndexes += 1), idxObs(rows[0].rateLimits, rows.slice(1))),
+        cachedAccountUsage: () => ((indexes += 1), idxObs(null, rows)),
         cachedAntigravityAccounts: () => [],
         onStateChange: () => () => {},
         onUsageChange: () => () => {}
       }
-      limitProjector(
-        projS,
-        projSvc,
-        NOW
-      )('codex', {
-        provider: 'codex',
-        label: 'codex',
-        after: () => 0,
-        idle: () => true,
-        stateKey: () => '',
-        switch: async () => undefined
+      const marks = (bucket: string, names = ids) =>
+        track(Object.fromEntries(names.map((id) => [`v1:m:${id}:${bucket}`, u])))
+      const settings = (codex: Record<string, number>): Partial<S> => ({
+        automaticAccountSwitching: true,
+        codexManagedAccounts: ids.map((id) => createCodexAccountRecord(id, id, id, `/h/${id}`)),
+        activeCodexManagedAccountId: ids[0],
+        accountCooldowns: { codex }
       })
-      const coldProjector = [projIndexes, projCd.c.ownKeys]
+      let tracked = marks('x.w.300')
+      let s = settings(tracked.proxy)
+      const [getS, getRl] = [() => s, () => service]
+      const recovery = createHostAccountRecovery(getS, () => ({}), {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the RateLimitService methods used by createHostAccountRecovery.
+        usageRateLimits: () => service as never,
+        onRateLimits: new Set()
+      })
+      const hold = switchTargetHold('codex', getS, getRl)
+      const deps = usageLimitAutoContinueSwitchDeps(getS, getRl)
+      const cost = (read: () => void) => {
+        const before = [indexes, tracked.c.ownKeys]
+        read()
+        return [indexes - before[0], tracked.c.ownKeys - before[1]]
+      }
+      const active = (at: number, count: number) => () =>
+        expect(recovery.activeCooldownKeys('codex', at)).toHaveLength(count)
+      const [expiredIndexes] = cost(active(u, 0))
+      const unchanged = cost(() => {
+        for (const id of ids) {
+          expect(hold(id, undefined, NOW)).toBe(u)
+          expect(recovery.readCooldowns('codex', NOW)).toBeDefined()
+        }
+        active(NOW + 10_000, n)()
+      })
+      const [, resetPasses] = cost(() => {
+        for (const accountId of ids) {
+          const stopped = { provider: 'codex', launchedAccount: { accountId } }
+          expect(deps.earliestSwitchResetAt(stopped, NOW)).toBe(u)
+        }
+      })
+      rev += 1
+      const newRevision = cost(active(NOW, n))
+      tracked = marks('x.w.300', [...ids, 'extra'])
+      s = settings(tracked.proxy)
+      const newMark = cost(active(NOW, n + 1))
+      const clockBack = cost(active(NOW - 1, n + 1))
+      tracked = marks('all')
+      const coldProjector = cost(() => {
+        const project = limitProjector(settings(tracked.proxy), service, NOW)
+        const [idle, stateKey] = [() => true, () => '']
+        const adapter = {
+          label: 'codex',
+          after: () => 0,
+          idle,
+          stateKey,
+          switch: async () => undefined
+        }
+        project('codex', { provider: 'codex', ...adapter })
+      })
       return {
+        expiredIndexes,
         unchanged,
-        afterResetsPasses,
-        afterSlot,
-        afterMark,
-        afterBack,
+        resetPasses,
+        newRevision,
+        newMark,
+        clockBack,
         coldProjector
       }
     }
+    const once = [1, 1]
     const expected = {
-      unchanged: [1, 1],
-      afterResetsPasses: 1,
-      afterSlot: [1, 2],
-      afterMark: [1, 1],
-      afterBack: [1, 2],
-      coldProjector: [1, 1]
+      expiredIndexes: 0,
+      unchanged: once,
+      resetPasses: 0,
+      newRevision: once,
+      newMark: once,
+      clockBack: once,
+      coldProjector: once
     }
     expect(run(10)).toEqual(expected)
     expect(run(100)).toEqual(expected)
