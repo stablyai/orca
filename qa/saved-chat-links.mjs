@@ -52,10 +52,36 @@ async function tree(tag, w) {
   await clean(); log('deleted in the worktree ' + sh(`rm -v ${M}/a.txt ${M}/full.txt; ls ~/${w}/cw`)); await q.sleep(3000)
   for (const l of L) { await chat(); const s = await press('worktree file deleted', l, tag); log(`RESULT worktree file deleted, ${l[0]}: opened ${short(s.files?.map((f) => f[0]))}, main folder's text on screen ${/basecw|MAIN-FULL/.test(JSON.stringify(s.text))}`); await clean() }
 }
+const moveIt = async (tag, between) => { await step('add host', () => q.addHost('qarun'), 300); await step('move', () => q.moveAll('qarun'), 900); await q.leaveSettings(); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); if (between) await between(); await step('start after the move', () => q.startApp(tag, OFF)); await q.sleep(12000); await cards(); log('listed ' + short(await js(`return Object.entries(g().worktreesByRepo).flatMap(([k,v])=>v.map(x=>[x.path,g().repos.find(r=>r.id===k)?.executionHostId||'local']))`))) }
+const saved = async () => { await q.esc(); log('saved chat ' + short(await q.openMoved('cw'), 300)); await q.sleep(4000); await cards() }
+// #82755: the chat's worktree is on a network share (an SMB share of the runner itself, a stand-in for another computer)
+async function share(tag, w) {
+  const H = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, S = `\\\\localhost\\qa${w}`, T = `${S}\\wt`, env = { ...OFF, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*' }; Object.assign(OFF, env)
+  q.hold('qarun'); log('stand-in agent ' + q.buildAgent()); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ~/${w}/cw && echo FULL-FILE > full.txt; ls`))
+  log('share ' + q.ps(`New-Item -ItemType Directory -Force C:\\share-${w} | Out-Null; New-SmbShare -Name qa${w} -Path C:\\share-${w} -FullAccess $env:USERNAME | Out-Null; Test-Path '${S}'`)); log('worktree ' + q.ps(`git -c safe.directory=* -C '${H}' worktree add -q -b wt '${T}' 2>&1 | Out-String; Set-Content '${T}\\a.txt' 'SHARE-A'; git -c safe.directory=* -C '${H}' worktree list`))
+  try {
+    await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
+    log('project ' + short(await js(`const r=await g().addRepoPath(A.H,'git');await zz(2500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});await zz(3000);await g().fetchWorktrees(r.id).catch(()=>{});await zz(3000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { H })))
+    const o = await step('open the worktree', () => openIt(T)); if (!o?.id) return log('SETUP: the worktree on the share is not listed, case not run'); const c = await step('chat there', () => q.newChat(`show-full ${H}\\full.txt`), 700); await q.sleep(4000); await cards(); await q.shot(tag + '-share-chat')
+    const L = [[LINKS[1][0], LINKS[1][1], 'FULL-FILE'], [LINKS[0][0], LINKS[0][1], 'base cw']]; await moveIt(tag)
+    for (const l of L) { await clean(); await saved(); const s = await press('share, after the move', l, tag); log(`RESULT share, ${l[0]}: opened ${short(s.files?.map((f) => f[0]))}, the project's file on screen ${/FULL-FILE|basecw/.test(JSON.stringify(s.text))}, the share's file ${/SHARE-A/.test(JSON.stringify(s.text))}`) }
+  } finally { await q.killApp().catch(() => ''); log('share removed ' + q.ps(`Remove-SmbShare -Name qa${w} -Force; 'ok'`)) }
+}
+// #82755: the host's list writes the worktree's path in other letter case. Git's record on the host is rewritten by hand after the move
+async function letters(tag, w) {
+  const H = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, T = `C:\\Trees-${w}\\App-WT`, M = `/mnt/c/Trees-${w}/App-WT`, m = M.toLowerCase(), sh = (c) => q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', c)
+  q.hold('qarun'); log('stand-in agent ' + q.buildAgent()); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); log(q.ps(`New-Item -ItemType Directory -Force C:\\Trees-${w} | Out-Null; 'ok'`)); log(sh(`cd ~/${w}/cw && echo MAIN-FULL > full.txt && git worktree add -q -b app-wt ${M} && echo TREE-A > ${M}/a.txt && echo TREE-FULL > ${M}/full.txt; git worktree list`))
+  await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
+  log('project ' + short(await js(`const r=await g().addRepoPath(A.H,'git');await zz(2500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});await zz(3000);await g().fetchWorktrees(r.id).catch(()=>{});await zz(3000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { H })))
+  const o = await step('open the worktree', () => openIt(T)); if (!o?.id) return log('SETUP: the worktree on C: is not listed, case not run'); await step('chat there', () => q.newChat('show-names'), 500); await q.sleep(4000); await cards()
+  await moveIt(tag, () => log('record rewritten by hand ' + sh(`cd ~/${w}/cw/.git/worktrees && for d in *; do echo ${m}/.git > $d/gitdir; done; cat */gitdir; git -C ~/${w}/cw worktree list`)))
+  const at = await js(`return Object.values(g().worktreesByRepo).flat().map(x=>x.path)`); if (!at.includes(m)) log(`SETUP: the host does not list the lower-case path ${m}, the results below do not test the case`)
+  for (const l of [[LINKS[0][0], LINKS[0][1], 'TREE-A'], [LINKS[1][0], LINKS[1][1], 'TREE-FULL']]) { await clean(); await saved(); const s = await press('letters, after the move', l, tag); log(`RESULT letters, ${l[0]}: opened ${short(s.files?.map((f) => f[0]))}, main folder's text on screen ${/basecw|MAIN-FULL/.test(JSON.stringify(s.text))}`) }
+}
 // only the local project, to compare with plain main
 async function local(tag, w) {
   const L = `C:\\links-${w}`; log('stand-in agent ' + q.buildAgent()); log(q.ps(`New-Item -ItemType Directory -Force ${L}\\sub | Out-Null; Set-Content ${L}\\a.txt 'base cw'; Set-Content ${L}\\full.txt 'FULL-FILE'; Set-Content ${L}\\plain.txt 'PLAIN-FILE'; Set-Content ${L}\\sub\\rel.txt 'REL-FILE'; git init -q -b main ${L}; git -C ${L} add -A; git -C ${L} -c user.name=qa -c user.email=qa@example.invalid commit -qm base; 'ok'`))
   await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('project', () => js(`const r=await g().addRepoPath(A.L,'git');await zz(2500);await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});return r.path`, { L })); await step('open the local project', () => openIt(L)); await step('chat there', () => q.newChat('show-names'), 500); await q.sleep(3000); await cards()
   for (const l of LINKS) { await press('local project', l, tag); await clean(); await openIt(L) }
 }
-export async function run(kind = 'one') { app(); const id = Date.now().toString(36).slice(-4); try { await ({ tree, local, one })[kind]('sl' + id, 's' + id) } catch (e) { log('CASE THREW ' + e.stack); try { await q.shot('threw') } catch {} } try { await q.killApp() } catch {} process.exit(0) }
+export async function run(kind = 'one') { app(); const id = Date.now().toString(36).slice(-4); try { await ({ tree, local, one, share, letters })[kind]('sl' + id, 's' + id) } catch (e) { log('CASE THREW ' + e.stack); try { await q.shot('threw') } catch {} } try { await q.killApp() } catch {} process.exit(0) }

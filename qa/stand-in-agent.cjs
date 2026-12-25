@@ -274,6 +274,11 @@ function startTurn(frame) {
     turnTimer = setTimeout(() => finishTurn(`Finished turn-paths. See [link-project](<${md(here + '\\proj.txt')}>) and [link-worktree](<${md(beside + '\\tree.txt')}>).\n\nAlso \`${here}\\proj.txt\` and \`${beside}\\tree.txt\`.`), 500)
     return
   }
+  const named = /show-full (\\\\\S+)/.exec(prompt)
+  if (named) {
+    turnTimer = setTimeout(() => finishTurn(`Finished turn-full. See [link-bare](a.txt) and [link-full](<${named[1].replaceAll('\\', '\\\\')}>).`), 500)
+    return
+  }
   if (prompt.includes('show-names')) {
     // a bare name, the full path, and a path in the plain text
     const here = process.cwd(), md = (x) => x.replaceAll('\\', '\\\\')
