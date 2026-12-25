@@ -10,6 +10,15 @@ import {
 } from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
+import { isActiveWorkspaceCopy } from '@/lib/source-control/checks/fix-checks-agent-placement'
+import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
+import {
+  resolveWorktreeBranchLabel,
+  resolveWorktreeDisplayName
+} from '@/lib/workspace/display/worktree-default-display-name'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -24,12 +33,10 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
     fetchPRCheckDetails,
     gitLabPipelineCheck,
     gitLabProjectRefRef,
-    isCurrentAsyncResult,
     pr,
     repo,
     reviewActionKey,
-    sourceControlAiActionsVisible,
-    stateRequestKey
+    sourceControlAiActionsVisible
   } = model
   const [isFixingChecksWithAI, setIsFixingChecksWithAI] = useStateByKey<boolean>(
     reviewActionKey,
@@ -59,7 +66,8 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
       )
       return
     }
-    const requestKey = stateRequestKey
+    const workspaceHostId =
+      getResolvedExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId) ?? undefined
     setIsFixingChecksWithAI(true)
     await runWithFinally(
       async () => {
@@ -104,7 +112,30 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
             }
           }
         )
-        if (!isCurrentAsyncResult(requestKey)) {
+        const current = useAppStore
+          .getState()
+          .getKnownWorktreeById(activeWorktreeId, workspaceHostId)
+        if (
+          current &&
+          activeWorktree &&
+          resolveWorktreeBranchLabel(current) !== resolveWorktreeBranchLabel(activeWorktree)
+        ) {
+          toast.error(
+            translate(
+              'checksPanel.fixNotStartedBranchChanged',
+              'Fix not started: the workspace is no longer on {{branch}}.',
+              { branch: resolveWorktreeBranchLabel(activeWorktree) }
+            )
+          )
+          return
+        }
+        if (hasWorktreeSleepIntent(activeWorktreeId)) {
+          toast.error(
+            translate(
+              'checksPanel.fixNotStartedAsleep',
+              'Fix not started: the workspace was put to sleep.'
+            )
+          )
           return
         }
         const basePrompt = buildFixBrokenChecksPrompt({
@@ -119,6 +150,8 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
           repoId: repo.id,
           basePrompt,
           worktreeId: activeWorktreeId,
+          workspaceHostId,
+          keepsViewIfLeft: true,
           groupId: activeWorktreeId,
           launchSource: 'task_page'
         })
@@ -127,7 +160,16 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
             translate(
               'auto.components.right.sidebar.ChecksPanel.2ef90c9819',
               'Started an AI agent for the broken checks.'
-            )
+            ),
+            current && !isActiveWorkspaceCopy(activeWorktreeId, workspaceHostId)
+              ? {
+                  description: resolveWorktreeDisplayName(current),
+                  action: workspaceNavigationToastAction({
+                    workspaceId: activeWorktreeId,
+                    executionHostId: workspaceHostId
+                  })
+                }
+              : undefined
           )
         }
       },
@@ -139,13 +181,11 @@ export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput)
     checks,
     fetchPRCheckDetails,
     gitLabPipelineCheck,
-    isCurrentAsyncResult,
     isFixingChecksWithAI,
     prRepo,
     repo,
     activeWorktree,
     sourceControlAiActionsVisible,
-    stateRequestKey,
     setIsFixingChecksWithAI,
     gitLabProjectRefRef
   ])
