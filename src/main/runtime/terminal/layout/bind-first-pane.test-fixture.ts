@@ -101,11 +101,11 @@ export function closeTabFirst(
 ): void {
   const store = storeOf(runtime)
   const session = store?.getWorkspaceSession?.(hostId)
-  if (!store?.setWorkspaceSession || !session) {
+  if (!store?.parts?.sessionSnapshots?.setWorkspaceSession || !session) {
     throw new Error('closeTabFirst needs a pane bindPaneFirst bound')
   }
   const { [tab.tabId]: _left, ...layouts } = session.terminalLayoutsByTabId
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       tabsByWorktree: {

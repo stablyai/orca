@@ -7,10 +7,10 @@ import {
   placeBotChatDispatches,
   type BotChatHostFacts,
   type BotChatTreeDispatch
-} from '../../../shared/bots/bot-chat-tree-model'
+} from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { botChatTreeForViewer } from './bot-chat-tree-viewer'
-import { searchBotChats } from '../bot-chat-search-host'
+import { searchBotChats } from '../chats/bot-chat-search-host'
 import { makeTestBot } from '../bot.test-fixture'
 
 const ALICE = 'acct-alice'

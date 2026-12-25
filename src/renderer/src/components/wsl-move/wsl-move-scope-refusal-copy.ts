@@ -52,6 +52,21 @@ export function wslMoveScopeRefusalReason(
         'wslMove.scopeRefused.movePathDuplicate',
         'Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.'
       )
+    case 'saved-state-blocked':
+      return t(
+        'wslMove.scopeRefused.savedStateBlocked',
+        'Orca can’t move some of its saved data yet, so it stays on this computer.'
+      )
+    case 'shared-automation-blocked':
+      return t(
+        'wslMove.scopeRefused.sharedAutomationBlocked',
+        'It shares an automation with another project, and Orca can’t move some of their saved data yet, so they stay on this computer.'
+      )
+    case 'saved-state-clash':
+      return t(
+        'wslMove.scopeRefused.savedStateClash',
+        'Its saved data clashes with another project in this move, so it stays on this computer.'
+      )
     case 'outside-workspace-tabs':
       return outsideWorkspaceTabsReason(refused.outsideWorkspaces ?? [], t)
     default:
@@ -78,4 +93,9 @@ function outsideWorkspaceTabsReason(workspaces: readonly string[], t: Translate)
 /** Refusals the move dialog offers "Repair" for: the WSL host's Git can rewrite those links. */
 export function wslMoveRefusalRepairable(reason: string): boolean {
   return reason === 'windows-git-worktrees'
+}
+
+/** Opens the move dialog where Move would, for a project its "Not moving" list explains. */
+export function wslMoveSeeWhyNotLabel(t: Translate = translate): string {
+  return t('wslMove.entry.seeWhyNot', 'See why it can’t move…')
 }

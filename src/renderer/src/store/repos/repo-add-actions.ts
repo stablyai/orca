@@ -64,7 +64,7 @@ export function createRepoAddActions(
             // Queued behind any replayed removal, so a re-add of the same project is never undone.
             repo = await runExclusiveForRuntimeEnvironment(environmentId, async () => {
               const added = (
-                await callRuntimeRpc<{ repo: Repo }>(
+                await callRuntimeRpc(
                   target,
                   'repo.add',
                   {

@@ -1,4 +1,4 @@
-import type { Store } from '../../loading-store/store'
+import type { StoreParts } from '../../loading-store/store-parts'
 import {
   listOrcadMigrationSourceCutovers,
   setOrcadMigrationJournalChangeListener
@@ -6,7 +6,7 @@ import {
 
 export function installOrcadMigrationScrollbackRetention(
   userDataPath: string,
-  store: Pick<Store, 'syncOrcadMigrationScrollbackRetention'>
+  sources: Pick<StoreParts['orcadSourceExport'], 'syncOrcadMigrationScrollbackRetention'>
 ): void {
   const sync = (path: string): void => {
     try {
@@ -14,7 +14,7 @@ export function installOrcadMigrationScrollbackRetention(
       const pending = listOrcadMigrationSourceCutovers(path).filter(
         (cutover) => cutover.phase === 'source-fenced' || cutover.phase === 'destination-staged'
       )
-      store.syncOrcadMigrationScrollbackRetention(pending.map((cutover) => cutover.manifest))
+      sources.syncOrcadMigrationScrollbackRetention(pending.map((cutover) => cutover.manifest))
     } catch (error) {
       // An unreadable journal keeps whatever is held; releasing on a guess could lose bytes.
       console.warn('[orcad-migration] Could not sync scrollback retention:', error)

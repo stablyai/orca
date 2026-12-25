@@ -3,7 +3,7 @@
 // the relay's database module (pg, node:sqlite), so src/object-store-schema.generated.ts holds the
 // result. Regenerate:
 //   UPDATE_OBJECT_STORE_SCHEMA=1 ./node_modules/.bin/tsx test/generate-object-store-schema.ts
-import { openInMemoryRelayDatabase } from '../../relay/src/database/database'
+import { openInMemoryRelayDatabase } from '../../relay/src/database/open-relay-database'
 
 export const OBJECT_STORE_TABLES = [
   'relay_invites',

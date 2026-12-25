@@ -79,14 +79,14 @@ const retryableRejection = () =>
   obs({ kind: 'rejected', cancelled: false, recovered: false, retryable: true })
 
 function enqueue(db: OrchestrationDb, sessionId: typeof SESSION_A, body: string) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'retry-test',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: sessionId
   })
   const mailbox = `run:${run.id}`
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     runId: run.id,
     from: 'worker-1',
     to: mailbox,
@@ -108,7 +108,7 @@ function createHarness(db: OrchestrationDb, startRetryDelaysMs: readonly number[
     getDb: () => db,
     getMessageWaiters: () => undefined,
     resolveStructuredTarget: (handle) => {
-      const run = handle.startsWith('run:') ? db.getRun(handle.slice(4)) : null
+      const run = handle.startsWith('run:') ? db.runs.getRun(handle.slice(4)) : null
       const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
       return owner ? { sessionId: owner, dispatchId: null } : null
     },
@@ -178,7 +178,7 @@ describe('structured mail bounded start-failure retries', () => {
     const restored = enqueue(db, SESSION_B, 'restored after restart')
     offerRestoredMailOnlyToRunningAgent(restored.mailbox)
     restoredHandles.add(restored.mailbox)
-    db.reserveStructuredMailSend({
+    db.structuredMailSends.reserveStructuredMailSend({
       mailbox_handle: restored.mailbox,
       message_id: restored.message.id,
       session_id: SESSION_B,
@@ -217,6 +217,8 @@ describe('structured mail bounded start-failure retries', () => {
     startRetryDelaysMs?: readonly number[]
     mailHeld?: () => boolean
     agentReady?: () => boolean
+    /** The running agent's fence, and the send it was started for. */
+    agent?: { fence: number; startedFor?: string }
     /** A relaunch: the same mail and journal under a new delivery. */
     reuse?: {
       db: OrchestrationDb
@@ -320,7 +322,7 @@ describe('structured mail bounded start-failure retries', () => {
       getDb: () => db,
       getMessageWaiters: () => undefined,
       resolveStructuredTarget: (handle) => {
-        const run = handle.startsWith('run:') ? db.getRun(handle.slice(4)) : null
+        const run = handle.startsWith('run:') ? db.runs.getRun(handle.slice(4)) : null
         const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
         return owner ? { sessionId: owner, dispatchId: null } : null
       },
@@ -328,7 +330,8 @@ describe('structured mail bounded start-failure retries', () => {
       senderSnapshot: () => ({ name: 'Worker', agent: null }),
       ...(options?.startRetryDelaysMs ? { startRetryDelaysMs: options.startRetryDelaysMs } : {}),
       host: {
-        currentFence: () => 1,
+        currentFence: () => options?.agent?.fence ?? 1,
+        agentStartedFor: () => options?.agent?.startedFor,
         watchJournal: () => () => {},
         withdraw: async () => ({ kind: 'withdrawn' }),
         wakeQueue: () => {},
@@ -407,7 +410,7 @@ describe('structured mail bounded start-failure retries', () => {
     }
     const runId = mailbox.slice('run:'.length)
     const post = (body: string) =>
-      db.insertMessage({ runId, from: 'worker-2', to: mailbox, subject: 'Update', body })
+      db.messages.insertMessage({ runId, from: 'worker-2', to: mailbox, subject: 'Update', body })
     const unread = () =>
       Number(
         db.db
@@ -429,8 +432,8 @@ describe('structured mail bounded start-failure retries', () => {
         operation_id: index === 0 ? operationId : structuredMailCardMemberId(operationId, index),
         minted_at_ms: Date.now()
       }))
-      rows.forEach((row) => db.reserveStructuredMailSend(row))
-      db.moveStructuredMailSends(rows, operationId)
+      rows.forEach((row) => db.structuredMailSends.reserveStructuredMailSend(row))
+      db.structuredMailSends.moveStructuredMailSends(rows, operationId)
       admitToJournal(operationId, {
         kind: 'message',
         role: 'user',
@@ -478,8 +481,8 @@ describe('structured mail bounded start-failure retries', () => {
 
     expect(h.startAttempts()).toBe(1)
     expect(h.dispatches).toEqual([])
-    expect(h.db.getMessageById(h.message.id)!.read).toBe(0)
-    const firstRow = h.db.getStructuredMailSend(h.mailbox, h.message.id)
+    expect(h.db.inbox.getMessageById(h.message.id)!.read).toBe(0)
+    const firstRow = h.db.structuredMailSends.getStructuredMailSend(h.mailbox, h.message.id)
     expect(firstRow).toBeDefined()
     const afterFirst = h.readHistory()
     expect(afterFirst.submissions).toHaveLength(1)
@@ -497,8 +500,8 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.startAttempts()).toBe(2)
     expect(h.dispatches).toHaveLength(1)
     expect(h.dispatches[0]).not.toBe(firstRow!.operation_id)
-    expect(h.db.getMessageById(h.message.id)!.read).toBe(1)
-    expect(h.db.getStructuredMailSend(h.mailbox, h.message.id)).toBeUndefined()
+    expect(h.db.inbox.getMessageById(h.message.id)!.read).toBe(1)
+    expect(h.db.structuredMailSends.getStructuredMailSend(h.mailbox, h.message.id)).toBeUndefined()
     const afterSecond = h.readHistory()
     expect(afterSecond.submissions.map((submission) => submission.dispatchState)).toEqual([
       'rejected',
@@ -553,11 +556,11 @@ describe('structured mail bounded start-failure retries', () => {
     // The oldest card goes whole, under one new id.
     const probe = h.sends[0]!.operationId
     expect(probe).not.toBe(oldest)
-    expect(folded.map((id) => h.db.getStructuredMailSend(h.mailbox, id)?.operation_id)).toEqual([
-      probe,
-      probe,
-      probe
-    ])
+    expect(
+      folded.map(
+        (id) => h.db.structuredMailSends.getStructuredMailSend(h.mailbox, id)?.operation_id
+      )
+    ).toEqual([probe, probe, probe])
 
     await vi.advanceTimersByTimeAsync(DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS[1]!)
     await h.waitSettled()
@@ -587,4 +590,66 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.unread()).toBe(0)
     expect(h.dispatches).toHaveLength(h.sends.length - 3)
   })
+
+  it.each(['before', 'after'] as const)(
+    "does not let a signed-out agent that mail's own resend started release it, its start seen %s the refusal",
+    async (startSeen) => {
+      const agent: { fence: number; startedFor?: string } = { fence: 1 }
+      let ready = true
+      const h = createHostWiredHarness({ agentReady: () => ready, agent })
+      let unseenStart = false
+      const showStart = () => {
+        unseenStart = false
+        ready = false
+        h.delivery.statusChanged(SESSION_A, 'working')
+        ready = true
+        h.delivery.statusChanged(SESSION_A, 'idle')
+      }
+      const startAgent = (startedFor: string | undefined) => {
+        agent.fence += 1
+        agent.startedFor = startedFor
+      }
+      // The agent running first refuses; each later send replaces the one that refused.
+      h.setStartFailure(() => {
+        if (h.sends.length > 1 && h.sends.length < 8) {
+          startAgent(h.sends.at(-1)!.operationId)
+          if (startSeen === 'before') {
+            showStart()
+          } else {
+            unseenStart = true
+          }
+        }
+        return { failure: { kind: 'notSignedIn' } }
+      })
+      const settle = async () => {
+        for (let round = 0; round < 8; round += 1) {
+          await h.waitSettled()
+          if (unseenStart) {
+            showStart()
+          }
+          h.delivery.onJournalActivity(SESSION_A)
+        }
+        await h.waitSettled()
+      }
+
+      h.delivery.statusChanged(SESSION_A, 'idle')
+      h.delivery.deliverForHandle(h.mailbox)
+      await settle()
+      expect(h.sends).toHaveLength(2)
+
+      // A start mail did not cause releases the mail once.
+      startAgent('a-person-send')
+      showStart()
+      await settle()
+      expect(h.sends).toHaveLength(3)
+
+      h.setStartFailure(null)
+      h.setWriterBusy(false)
+      startAgent(undefined)
+      showStart()
+      await settle()
+      expect(h.sends).toHaveLength(4)
+      expect(h.unread()).toBe(0)
+    }
+  )
 })
