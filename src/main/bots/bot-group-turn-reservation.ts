@@ -40,8 +40,8 @@ export async function reserveGroupTurns(
   if (!isCurrent()) {
     return { turns: [], contexts, history: [], completed }
   }
-  // Remote answers are merged after that read, so one that arrived during it is in this context.
-  const history = collectRemoteAnswers(groups, page)
+  // Read again after that wait, so a remote answer that arrived during it is in this context.
+  const history = collectRemoteAnswers(groups, groups.store.roomMessages(group.id, threadId, 40))
   const turns = botIds.flatMap((botId) => {
     const bot = bots.find((bot) => bot.id === botId)
     const member = group.members.find((member) => member.botId === botId)

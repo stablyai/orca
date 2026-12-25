@@ -1,5 +1,5 @@
 import { ZodError } from 'zod'
-import type { BotGroupMessage } from '../../shared/bots/bot-group'
+import { botGroupRemoteKey, type BotGroupMessage } from '../../shared/bots/bot-group'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -67,7 +67,8 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
  * Copies answers that came back by mail onto their posts. Only mail the relay brought home on this
  * room's own conversation with that computer counts; the other computer threads its answer and its
  * "won't answer" notice on the question's id, and the answer carries the bot's answer marker. An
- * answer replaces a notice, never the reverse. Each post is merged as it is stored now.
+ * answer replaces a notice, never the reverse. Each post is merged as it is stored now. Only the
+ * first answer goes here; later ones stay unread for `postLaterAnswers`.
  */
 export function collectRemoteAnswers(
   groups: BotGroupRuntime,
@@ -120,7 +121,7 @@ export function collectRemoteAnswers(
         }
         const { rows, answer } = lookupAsk(address, ask.environmentId, ask.requestId)
         for (const row of rows) {
-          if (row.read === 0) {
+          if (row.read === 0 && (row === answer || !isBotAnswer(row, ask.requestId))) {
             read.push(row.id)
           }
         }
@@ -129,11 +130,7 @@ export function collectRemoteAnswers(
           return {
             ...ask,
             state: 'sent' as const,
-            reply: {
-              kind: 'answer' as const,
-              text: sliceAtCodeUnitLimit(answer.body, SAVED_ANSWER_MAX),
-              ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
-            }
+            reply: savedAnswer(answer)
           }
         }
         if (rows.length > 0 && !ask.reply) {
@@ -148,11 +145,54 @@ export function collectRemoteAnswers(
         updated.set(candidate.id, next)
       }
     }
+    // With the posts: an answer already placed but still unread would be posted again as a later one.
+    if (read.length > 0) {
+      db.markAsRead(read, { kind: 'orca' })
+    }
   })
-  if (read.length > 0) {
-    db.markAsRead(read, { kind: 'orca' })
-  }
   return messages.map((message) => updated.get(message.id) ?? message)
+}
+
+function savedAnswer({ body }: Pick<MessageRow, 'body'>) {
+  return {
+    kind: 'answer' as const,
+    text: sliceAtCodeUnitLimit(body, SAVED_ANSWER_MAX),
+    ...(body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
+  }
+}
+
+/** Unread answers to a post that holds its first one: each becomes a line of its own at the room's
+ *  end, saved together with its read mark, so it is posted once. */
+function postLaterAnswers(groups: BotGroupRuntime, post: BotGroupMessage): void {
+  const { groupId, threadId, sequence: rootSequence } = post
+  const db = groups.runtime.getOrchestrationDb()
+  const address = botGroupRoomMailAddress(groupId)
+  for (const ask of post.remoteAsks ?? []) {
+    for (const row of db.listBotGroupRemoteAnswerMessages(
+      address,
+      ask.environmentId,
+      ask.requestId
+    )) {
+      if (row.read !== 0 || !isBotAnswer(row, ask.requestId)) {
+        continue
+      }
+      groups.store.transaction(() => {
+        groups.store.append({
+          id: `remote:${row.id}`,
+          groupId,
+          ...(threadId ? { threadId } : {}),
+          author: { kind: 'bot', id: botGroupRemoteKey(ask), name: ask.name },
+          text: `${ask.name} followed up`,
+          createdAt: Date.now(),
+          // Without a root id, which would move the line up under its question.
+          rootSequence,
+          turns: [],
+          remoteAsks: [{ ...ask, state: 'sent', reply: savedAnswer(row) }]
+        })
+        db.markAsRead([row.id], { kind: 'orca' })
+      })
+    }
+  }
 }
 
 /** The bot's own answer, which carries the question's id; a notice carries none. */
@@ -232,6 +272,7 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
     for (const { post, mail } of posts.values()) {
       try {
         collectRemoteAnswers(groups, [post])
+        postLaterAnswers(groups, post)
         settled.push(...mail)
       } catch (error) {
         console.warn('[bot-groups] could not read a remote member answer', error)

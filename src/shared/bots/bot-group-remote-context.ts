@@ -4,10 +4,14 @@ import type { BotGroupMessage } from './bot-group-schema'
 
 // What a group member's room context takes from its remote members' questions and answers.
 
-/** This post's question reached that remote member's computer, so it has seen the room to here. */
+/** This post's question reached that remote member's computer, so it has seen the room to here. A
+ *  member's own line only holds its later answer. */
 export function remoteMemberAsked(message: BotGroupMessage, remoteKey: string | null): boolean {
-  return (message.remoteAsks ?? []).some(
-    (ask) => remoteMemberKey(ask) === remoteKey && ask.state === 'sent'
+  return (
+    message.author.kind === 'owner' &&
+    (message.remoteAsks ?? []).some(
+      (ask) => remoteMemberKey(ask) === remoteKey && ask.state === 'sent'
+    )
   )
 }
 
