@@ -46,6 +46,7 @@ export type RuntimeMessageWaiter = {
   /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
   named?: boolean
   typeFilter: string[] | undefined
+  readOnly?: boolean
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
   abortCleanup: (() => void) | null
@@ -86,6 +87,7 @@ export class RuntimeMessageWaiters {
     handle: string,
     options?: {
       typeFilter?: string[]
+      readOnly?: boolean
       timeoutMs?: number
       signal?: AbortSignal
       questionDispatchId?: string
@@ -99,6 +101,7 @@ export class RuntimeMessageWaiters {
         questionDispatchId,
         named: options?.named,
         typeFilter: options?.typeFilter,
+        readOnly: options?.readOnly,
         resolve,
         timeout: null,
         abortCleanup: null

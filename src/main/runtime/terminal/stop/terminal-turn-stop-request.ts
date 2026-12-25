@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { readExactAgentForeground } from '../wait/launched-agent-foreground'
+import { messageTypeHasOrchestrationWaiter } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-pty-write'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
@@ -41,9 +42,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   })
 
   hasMessageWaiterFor(mailbox: string, messageType: string): boolean {
-    return [...(this.messageWaiters.get(mailbox) ?? [])].some(
-      (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
-    )
+    return messageTypeHasOrchestrationWaiter(this.messageWaiters.get(mailbox), messageType)
   }
 
   /** Edge-driven delivery rechecks once when quiet evidence may settle without another PTY edge. */

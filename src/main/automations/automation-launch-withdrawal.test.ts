@@ -562,8 +562,9 @@ describe('a launch step that timed out is withdrawn', () => {
       ]),
       serialize: () => probe('drain')
     } as unknown as ConstructorParameters<typeof StructuredAgentSessionQueuedMessageDrain>[0])
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run mailbox's arrival reads only waiters and deliverForHandle
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this run mailbox has no database or waiters
     const mail = new OrchestrationMailboxNotificationCoordinator({
+      getDb: () => null,
       getMessageWaiters: () => undefined,
       deliverForHandle: () => void probe('mail')
     } as unknown as ConstructorParameters<typeof OrchestrationMailboxNotificationCoordinator>[0])
