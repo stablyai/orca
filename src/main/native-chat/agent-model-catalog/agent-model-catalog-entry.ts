@@ -179,7 +179,7 @@ export function agentModelCatalogEntryWithSuccess(
     source === 'discovery'
       ? success.unavailable
         ? true
-        : accountKnown && success.complete !== false
+        : accountKnown
           ? undefined
           : previous?.unavailable
       : previous?.unavailable
@@ -194,7 +194,10 @@ export function agentModelCatalogEntryWithSuccess(
     const { unavailable: _previousUnavailable, ...rest } = previous
     return { ...rest, ...(unavailable ? { unavailable } : {}) }
   }
-  return { ...entry, ...(unavailable ? { unavailable } : {}) }
+  return {
+    ...entry,
+    ...(unavailable ? { unavailable } : {})
+  }
 }
 
 function buildEntryWithSuccess(
@@ -208,10 +211,11 @@ function buildEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    const previousComplete = previous?.discovered?.complete === true
-    // An unavailable probe (e.g. signed out) lists only what the account can reach; keep a complete listing.
-    const degraded = success.unavailable !== undefined
-    if (previousComplete && (success.complete !== true || degraded)) {
+    // A signed-out probe misses the models an account or its endpoint adds.
+    if (
+      (success.complete !== true || success.unavailable) &&
+      previous?.discovered?.complete === true
+    ) {
       return previous
     }
     const choice = configuredCatalogChoice(

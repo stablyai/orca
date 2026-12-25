@@ -45,17 +45,29 @@ it('does not seed the account list from a listing kept through an unavailable pr
   expect(store.get('base')).toBeNull()
 })
 
-it('keeps the unavailable verdict when a later probe is incomplete', () => {
+it('keeps the unavailable verdict until a probe reads the account, even in an incomplete listing', async () => {
   const store = new AgentModelCatalogStore({ now: () => 1000 })
+  const incomplete = { ...signedOut, complete: false, unavailable: undefined }
   recordProbe(store, signedIn)
   recordProbe(store, signedOut)
-  recordProbe(store, { origin: 'probe', complete: false, models: models(['claude-sonnet']) })
+  await store.refresh('exact', 'claude', async () => ({ ...incomplete, accountKnown: false }))
 
   expect(store.get('exact')?.unavailable).toBe(true)
-  expect(store.failure('exact')?.unavailable).toEqual({
-    reason: 'notSignedIn',
-    account: 'system'
-  })
+  expect(store.failure('exact')?.unavailable).toEqual({ reason: 'notSignedIn', account: 'system' })
   seed(store)
   expect(store.get('base')).toBeNull()
+
+  // Older CLIs never report a complete listing, so signing in must not wait for one.
+  await store.refresh('exact', 'claude', async () => ({ ...incomplete, accountKnown: true }))
+  expect(store.get('exact')?.unavailable).toBeUndefined()
+  expect(store.failure('exact')).toBeNull()
+})
+
+it('clears an ordinary failure on a settled incomplete listing', () => {
+  const store = new AgentModelCatalogStore({ now: () => 1000 })
+  store.probeFailed('exact', 'claude', new Error('timed out'))
+  expect(store.failure('exact')).not.toBeNull()
+
+  recordProbe(store, { origin: 'probe', complete: false, models: models(['claude-sonnet']) })
+  expect(store.failure('exact')).toBeNull()
 })
