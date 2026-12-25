@@ -89,13 +89,17 @@ async function closeDeletedAutomationRunChat(
       }
     }
   }
-  if (!outcome.stopped && !outcome.whenStartEnds) {
+  if (
+    !outcome.whenStartEnds &&
+    (!outcome.stopped ||
+      (!host.hasSession(chat.sessionId) && !host.reads.agentStarting(chat.sessionId)))
+  ) {
     await dismissRestartOffer(host, chat.sessionId)
   }
   if (outcome.whenStartEnds) {
     void outcome.whenStartEnds
       .then(async () => {
-        if (!host.hasSession(chat.sessionId)) {
+        if (!host.hasSession(chat.sessionId) && !host.reads.agentStarting(chat.sessionId)) {
           await dismissRestartOffer(host, chat.sessionId)
         }
       })
