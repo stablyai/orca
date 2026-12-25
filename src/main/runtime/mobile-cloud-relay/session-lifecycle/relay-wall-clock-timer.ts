@@ -1,4 +1,7 @@
-import { subscribeSystemPowerLifecycle } from '../../../power/system-power-lifecycle'
+import {
+  isBackgroundRefreshSuspended,
+  subscribeSystemPowerLifecycle
+} from '../../../power/system-power-lifecycle'
 
 type SubscribeResume = (onResume: () => void) => () => void
 
@@ -17,14 +20,17 @@ export class RelayWallClockTimer {
 
   constructor(
     private readonly now: () => number = Date.now,
-    private readonly onResume: SubscribeResume = subscribeResume
+    private readonly onResume: SubscribeResume = subscribeResume,
+    private readonly isSuspended: () => boolean = isBackgroundRefreshSuspended
   ) {}
 
   schedule(delayMs: number, task: () => void): void {
     this.cancel()
     this.dueAt = this.now() + delayMs
     this.task = task
-    this.arm(delayMs)
+    if (!this.isSuspended()) {
+      this.arm(delayMs)
+    }
     // The lifecycle reports the current state on subscribe; only later resumes count. On each
     // resume a due task runs, and one not yet due is re-armed for the time left on the wall clock
     // (the timer clock lost the whole sleep).
@@ -44,23 +50,25 @@ export class RelayWallClockTimer {
   }
 
   cancel(): void {
-    if (this.timer) {
-      clearTimeout(this.timer)
-      this.timer = null
-    }
+    clearTimeout(this.timer ?? undefined)
+    this.timer = null
     this.unsubscribe?.()
     this.unsubscribe = null
     this.task = null
   }
 
   private arm(delayMs: number): void {
-    if (this.timer) {
-      clearTimeout(this.timer)
-    }
+    clearTimeout(this.timer ?? undefined)
     this.timer = setTimeout(() => this.fire(), delayMs)
   }
 
   private fire(): void {
+    // Keep the resume listener armed so a DarkWake timer tick defers until a real wake.
+    if (this.isSuspended()) {
+      clearTimeout(this.timer ?? undefined)
+      this.timer = null
+      return
+    }
     const task = this.task
     this.cancel()
     task?.()

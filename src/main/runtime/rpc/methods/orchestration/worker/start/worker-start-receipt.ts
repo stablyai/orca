@@ -3,6 +3,8 @@ import {
   describeTerminalHostCapRefusal,
   readTerminalHostCapRefusal
 } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isOperatorClosedTerminalError } from '../../../../../terminal/wait/terminal-wait-results'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -104,7 +106,16 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   const unknown = isUnknownWorkerStartOutcome(args.error)
   const worker = unknown
     ? args.db.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
-    : args.db.failWorkerStart(args.dispatchId, args.failedStage, reason)
+    : args.db.failWorkerStart(
+        args.dispatchId,
+        args.failedStage,
+        reason,
+        isOperatorClosedTerminalError(args.error)
+          ? { terminationReason: OPERATOR_CLOSE_EXIT_CAUSE.kind }
+          : undefined
+      )
+  const circuitBroken =
+    !unknown && args.db.getDispatchContextById(args.dispatchId)?.status === 'circuit_broken'
   const modelWarning = workerModelNotFoundStartWarning({
     error: args.error,
     structuredSession: args.structuredSession,
@@ -151,6 +162,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     stage: worker.stage,
     failedStage: args.failedStage,
     lastError: reason,
+    ...(circuitBroken ? { circuitBroken: true } : {}),
     ...(hostCap ? { blockedReason: hostCap.code } : {}),
     setup: args.setup,
     launch: args.launch,

@@ -1,6 +1,7 @@
-import type {
-  WorktreeLineageInput,
-  WorktreeLineageResolution
+import {
+  withLineageProvenance,
+  type WorktreeLineageInput,
+  type WorktreeLineageResolution
 } from '../lineage/runtime-worktree-lineage-resolution'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -101,16 +102,12 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const startup = await resolveManagedWorktreeCreateStartup(
-      args,
-      createSettings.disabledTuiAgents,
-      {
-        agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
-        draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
-      }
-    )
+    const startup = await resolveManagedWorktreeCreateStartup(args, createSettings, {
+      agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
+      draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
+    })
     const activationCallbacks = createdWorkspaceActivationCallbacks(
-      this.notifyActivateWorktree.bind(this),
+      this.workspaceNavigation.activate.bind(this.workspaceNavigation),
       args.navigation,
       {
         hostId: getRepoExecutionHostId(repo),
@@ -122,14 +119,14 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
     if (isFolderRepo(repo)) {
-      const botOwner =
-        args.botOwner ??
-        (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
-          ?.botOwner
+      const folderLineage =
+        !args.botOwner || (!args.orchestrationProvenance && lineageInput?.orchestrationContext)
+          ? await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined)
+          : undefined
       events.begin(repo.path, { isFolder: true })
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
-        request: botOwner ? { ...args, botOwner } : args,
+        request: withLineageProvenance(args, folderLineage),
         repo,
         startup: startup.effectiveStartup,
         startupFollowup: startup.effectiveStartupFollowup,
@@ -147,6 +144,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           activate: activationCallbacks.folder,
           setup: {
             runtimeTarget: () => this.getLocalGitExecutionOptionArgs(repo)[0],
+            gitBashProbe: startup.gitBashProbe,
             shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup)
           }
         }
@@ -165,8 +163,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         throw error
       }
     )
-    const stampedBotOwner = args.botOwner ?? lineageResolution.botOwner
-    const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
+    const stampedArgs = withLineageProvenance(args, lineageResolution)
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
     }
@@ -194,13 +191,13 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       createdWithAgent: startup.effectiveCreatedWithAgent,
       hostedReviewExecutionContext: this.getHostedReviewExecutionOptions(repo),
       resolveRemoteTrackingBase: (path, base, ...options) =>
-        this.resolveRemoteTrackingBase(path, base, ...options),
+        this.remoteFetches.resolveRemoteTrackingBase(path, base, ...options),
       hasRemoteTrackingRef: (path, base, ...options) =>
-        this.hasRemoteTrackingRef(path, base, ...options),
+        this.remoteFetches.hasRemoteTrackingRef(path, base, ...options),
       refreshRemoteTrackingBase: (path, base, ...options) =>
-        this.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
+        this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
       fetchRemote: (path, remote, ...options) =>
-        this.fetchRemoteWithCache(path, remote, ...options),
+        this.remoteFetches.fetchRemoteWithCache(path, remote, ...options),
       onWorktreeMetadataPersisted: (persistedWorktree) => {
         onWorkspaceCreated(persistedWorktree.id)
         return this.recordCreatedWorktreeLineage(persistedWorktree, lineageResolution)
@@ -208,8 +205,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       rearm,
       timing
     })
-    const { worktree, worktreePath, includeCopyWarning, created, addResult, metadataResult } =
-      localCreate
+    const { worktree, worktreePath, created, addResult, metadataResult } = localCreate
     const { lineage, workspaceLineage } = metadataResult
     const repoHostId = getRepoExecutionHostId(repo)
     // Register the fresh row (and any new instanceId) with window ownership before terminals bind or activate.
@@ -222,10 +218,12 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       repo,
       worktreePath,
       settings: createSettings,
+      store,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
+      gitBashProbe: startup.gitBashProbe,
       shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
       warning:
-        [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
+        [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]
           .filter(Boolean)
           .join(' ') || undefined
     })

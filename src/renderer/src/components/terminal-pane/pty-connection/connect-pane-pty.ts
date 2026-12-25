@@ -92,9 +92,8 @@ export function connectPanePty(
   session.tabGeneration = terminalTab?.generation ?? 0
   // Recovery belongs to this xterm instance; late requests cannot replace its already-remounted successor.
   session.terminalRecoveryGeneration = captureTabRecoveryGeneration(terminalTab)
-  session.terminalRecoveryInstance = registerTerminalPaneRecoveryInstance(session.deps.tabId)
+  session.terminalRecoveryInstance = registerTerminalPaneRecoveryInstance(deps.tabId, pane.leafId)
   session.mountFollowsTerminalPark = session.deps.mountFollowsTerminalPark
-  session.authoritativeReattachGeneration = 0
   exposeE2eTerminalPtyOutputDebug()
   session.disposed = false
   session.structuralReplayCoordinator = createTerminalStructuralReplayCoordinator(
@@ -220,7 +219,8 @@ export function connectPanePty(
   installTerminalBellCompletionArbitration(session)
   installAgentTaskCompleteNotify(session)
   installPaneAgentTitleLifecycle(session)
-  initializePaneConnectionContext(session)
+  const initialState = useAppStore.getState()
+  initializePaneConnectionContext(session, initialState)
   session.windowsPtyModel = createPaneWindowsPtyModel(() => ({
     terminal: session.pane.terminal,
     owner: session.ownerContext,
@@ -271,19 +271,18 @@ export function connectPanePty(
   // transient cursor-show (?25h) and leaves the cursor invisible. The execution
   // host is the authoritative signal: only a 'local' host is a local native PTY.
   session.executionHostId = session.ownerContext.executionHostId
-  installNativeWindowsPanePolicy(session)
-  bindPaneProjectRuntime(session)
+  installNativeWindowsPanePolicy(session, initialState)
+  bindPaneProjectRuntime(session, initialState)
   installRendererOwnedPaneStatus(session)
 
   // Choose one side-effect consumer at transport creation; main facts replace title/bell/agent byte parsers.
   session.mainSideEffectAuthority = isMainTerminalSideEffectAuthorityForPty({
-    settings: session.state.settings,
+    settings: initialState.settings,
     runtimeEnvironmentId: session.runtimeEnvironmentId
   })
   // Choose hidden gating once under main authority so 2031 subscription facts and byte scans never both own the record.
   session.hiddenDeliveryGateActive =
-    session.mainSideEffectAuthority &&
-    isRendererHiddenPtyDeliveryGateEnabled(session.state.settings)
+    session.mainSideEffectAuthority && isRendererHiddenPtyDeliveryGateEnabled(initialState.settings)
   // Share the structural gate predicate with subscription recording; a fact can outrun the hidden mark set by data delivery.
   session.isHiddenDeliveryGateManagedPty = (ptyId: string | null): ptyId is string =>
     session.hiddenDeliveryGateActive && Boolean(ptyId) && !isRemoteRuntimePtyId(ptyId)

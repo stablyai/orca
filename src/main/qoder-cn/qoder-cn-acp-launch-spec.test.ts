@@ -1,9 +1,7 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  parseResumeInvocations,
-  resumesOwnedSession
-} from '../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { resumesOwnedSession } from '../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../ai-vault/structured-sessions/resume-invocations'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { QODER_LAUNCH_SPEC, qoderInstallDirectories } from '../qoder/qoder-acp-launch-spec'
 import {
@@ -155,6 +153,7 @@ describe('Qoder launch specs', () => {
       provider: 'qoder-cn',
       providerSessionId: 'sess-1',
       wslDistro: null,
+      leaseNeverAcquired: false,
       ownerObservation: {
         claimStatus: 'released',
         handoffStage: null,

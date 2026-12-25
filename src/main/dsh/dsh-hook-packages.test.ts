@@ -2,10 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  describeDshProfilesMissingHookPackages,
-  isDshVersionCompatibleWithRange
-} from './dsh-hook-packages'
+import { checkDshHookPackages, isDshVersionCompatibleWithRange } from './dsh-hook-packages'
 
 const tempDirs: string[] = []
 async function makeTempDir(): Promise<string> {
@@ -23,7 +20,7 @@ async function writePkg(dir: string, content: Record<string, unknown>): Promise<
   await writeFile(join(dir, 'package.json'), JSON.stringify(content))
 }
 
-describe('describeDshProfilesMissingHookPackages', () => {
+describe('checkDshHookPackages', () => {
   it('flags missing packages and incompatible 0.0.1-rc.5 bridge manifests against a 0.2.2-rc.5 profile', async () => {
     const dshHome = await makeTempDir()
     const profileDir = join(dshHome, 'profiles', 'dsh-tui')
@@ -34,7 +31,7 @@ describe('describeDshProfilesMissingHookPackages', () => {
     })
 
     // Missing both hook packages.
-    const missing = await describeDshProfilesMissingHookPackages(dshHome)
+    const { detail: missing } = await checkDshHookPackages(dshHome)
     expect(missing).toContain('missing @deepseek-ai/dsh-hooks-claude-code')
     expect(missing).toContain('@deepseek-ai/dsh-hooks-claude-code@0.2.2-rc.5')
 
@@ -48,7 +45,7 @@ describe('describeDshProfilesMissingHookPackages', () => {
       name: '@deepseek-ai/dsh-hook-protocol',
       version: '0.0.1-rc.5'
     })
-    const incompatible = await describeDshProfilesMissingHookPackages(dshHome)
+    const { detail: incompatible } = await checkDshHookPackages(dshHome)
     expect(incompatible).toContain('incompatible @deepseek-ai/dsh-hooks-claude-code@0.0.1-rc.5')
     expect(incompatible).toContain('profile runs 0.2.2-rc.5')
 
@@ -62,7 +59,7 @@ describe('describeDshProfilesMissingHookPackages', () => {
       name: '@deepseek-ai/dsh-hook-protocol',
       version: '0.2.2-rc.5'
     })
-    expect(await describeDshProfilesMissingHookPackages(dshHome)).toBeNull()
+    expect((await checkDshHookPackages(dshHome)).detail).toBeNull()
     expect(isDshVersionCompatibleWithRange('0.2.2-rc.5', '^0.2.2-rc.6')).toBe(false)
     expect(isDshVersionCompatibleWithRange('0.2.2-rc.5', '>=0.3.0')).toBe(false)
   })
@@ -75,7 +72,7 @@ describe('describeDshProfilesMissingHookPackages', () => {
       join(oversizedDir, 'package.json'),
       JSON.stringify({ name: 'oversized', pad: 'x'.repeat(300 * 1024) })
     )
-    expect(await describeDshProfilesMissingHookPackages(dshHome)).toBeNull()
+    expect((await checkDshHookPackages(dshHome)).detail).toBeNull()
 
     const cappedHome = await makeTempDir()
     await Promise.all(
@@ -92,7 +89,7 @@ describe('describeDshProfilesMissingHookPackages', () => {
         })
       })
     )
-    const detail = await describeDshProfilesMissingHookPackages(cappedHome)
+    const { detail } = await checkDshHookPackages(cappedHome)
     expect(detail).toContain('additional entries were not verified')
   })
 })

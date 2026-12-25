@@ -1,7 +1,8 @@
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
@@ -18,10 +19,11 @@ vi.mock(
 vi.mock('../../theme/use-mobile-color-scheme', () => ({
   useMobileColors: () => ({ textSecondary: '#888888' })
 }))
-vi.mock('../../i18n/use-mobile-translation', () => ({
-  useMobileTranslation: () => (_key: string, fallback?: string) => fallback ?? _key
-}))
-vi.mock('../../bots/MobileBotAvatar', () => ({
+vi.mock('../../i18n/use-mobile-translation', () => {
+  const translate = (key: string, fallback?: string) => fallback ?? key
+  return { useMobileTranslation: () => translate }
+})
+vi.mock('../../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: () => null
 }))
 vi.mock('../../components/icons/MobileAgentIcon', () => ({
@@ -35,7 +37,12 @@ afterEach(() => {
   }
 })
 
-function agentTab(id: string, sessionId: string, agent: string, title: string): MobileSessionTab {
+function agentTab(
+  id: string,
+  sessionId: string,
+  agent: string,
+  title: string
+): Extract<MobileSessionTab, { type: 'agent-session' }> {
   return {
     type: 'agent-session',
     id,
@@ -48,14 +55,23 @@ function agentTab(id: string, sessionId: string, agent: string, title: string): 
 
 function renderSummaries(
   visibleTabs: MobileSessionTab[],
-  homeBot: Parameters<typeof useMobileSessionTabSummaries>[1]
+  homeBot: Parameters<typeof useMobileSessionTabSummaries>[1],
+  preWorkAgent: string | null = null,
+  client: RpcClient | null = null
 ): MobileSessionTabSummary[] {
   let summaries: MobileSessionTabSummary[] = []
   function Harness() {
     summaries = useMobileSessionTabSummaries(
-      { visibleTabs, terminals: [], activeSessionTabId: visibleTabs[0]?.id ?? null },
+      {
+        visibleTabs,
+        terminals: [],
+        client,
+        activeSessionTab: visibleTabs[0] ?? null,
+        activeSessionTabId: visibleTabs[0]?.id ?? null
+      },
       homeBot,
-      0
+      0,
+      preWorkAgent
     )
     return null
   }
@@ -74,15 +90,70 @@ function renderMark(row: MobileSessionTabSummary) {
   return renderer!.root
 }
 
+function statusClient(subscribe: RpcClient['subscribe']): RpcClient {
+  return {
+    sendRequest: vi.fn(),
+    subscribe,
+    updateTerminalSubscriptionViewport: vi.fn(),
+    getState: () => 'connected',
+    getReconnectAttempt: () => 0,
+    getLastConnectedAt: () => null,
+    onStateChange: () => () => {},
+    notifyForeground: vi.fn(),
+    close: vi.fn()
+  }
+}
+
+it('previews only the active, unnamed pre-work chat and preserves fork and rename provenance', () => {
+  const active = agentTab('a', 'one', 'claude', 'Claude Chat')
+  const other = agentTab('b', 'two', 'claude', 'Claude Chat')
+  const preview = (
+    conversationName: string | null,
+    tab = active,
+    pick: string | null = 'codex'
+  ) => {
+    const client = statusClient((_, __, emit) => {
+      emit({
+        type: 'snapshot',
+        sessions: [],
+        conversationNames: [
+          {
+            sessionId: 'one',
+            conversationName,
+            forkedFrom: null,
+            ...(conversationName && { conversationNameSource: 'user' })
+          }
+        ]
+      })
+      return () => {}
+    })
+    return renderSummaries([tab, other], null, pick, client)
+  }
+  expect(preview(null)).toMatchObject([
+    { title: 'Codex Chat', agentId: 'codex' },
+    { title: 'Claude Chat', agentId: 'claude' }
+  ])
+  expect(preview('Claude Chat')[0].title).toBe('Claude Chat')
+  expect(preview('Notes', { ...active, title: 'Notes' })[0].title).toBe('Notes')
+  expect(renderSummaries([active], null, 'codex')[0].title).toBe('Claude Chat')
+  const original = { title: 'Claude Chat', agentId: 'claude' }
+  expect(preview(null, active, null)[0]).toMatchObject(original)
+  expect(preview(null, { ...active, forked: true })[0]).toMatchObject(original)
+})
+
 describe('Mobile Home chat tab mark', () => {
   it('marks the bot Home chat with the bot avatar instead of the agent harness icon', () => {
-    const [summary] = renderSummaries([agentTab('tab-home', 'sess-home', 'antigravity', 'Chat')], {
-      id: 'bot-1',
-      name: 'Main Bot',
-      avatar: 'mascot:A1',
-      avatarColor: '#3b82f6',
-      chatSessionId: 'sess-home'
-    })
+    const [summary] = renderSummaries(
+      [agentTab('tab-home', 'sess-home', 'antigravity', 'Chat')],
+      {
+        id: 'bot-1',
+        name: 'Main Bot',
+        avatar: 'mascot:A1',
+        avatarColor: '#3b82f6',
+        chatSessionId: 'sess-home'
+      },
+      'codex'
+    )
 
     expect(summary.title).toBe('Home')
     expect(summary.botAvatar).toEqual({ kind: 'mascot', id: 'A1', color: '#3b82f6' })

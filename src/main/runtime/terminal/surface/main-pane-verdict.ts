@@ -11,6 +11,7 @@ import { startedMainTerminalSurfaces, type SurfacesOwner } from './main-terminal
 export type MainPaneBinding = {
   ptyId: string | null
   hasStatus: boolean
+  manualTitle?: string
   /** A start is in flight: the old binding's absence does not mean the pane's terminal ended. */
   starting: boolean
 }
@@ -34,7 +35,8 @@ export function mainPaneVerdict(
   return pane.hasStatus && verdict === 'live' ? 'unverifiable' : verdict
 }
 
-function provenAbsent(
+/** Whether this machine's inventory proves the terminal is not running. */
+export function provenAbsent(
   ptyId: string | null,
   host: Pick<Parameters<typeof mainPaneVerdict>[1], 'inventoryLivePtyIds' | 'controllerHasPty'>
 ): boolean {

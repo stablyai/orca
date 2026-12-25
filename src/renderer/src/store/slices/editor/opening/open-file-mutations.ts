@@ -1,15 +1,15 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import {
+  isEditDroppedOnClose,
+  unmarkDroppedEdits
+} from '@/components/editor/save/flush/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
-import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import {
-  endsPreviewHere,
-  promotePreviewTabsThroughLayoutOwner
-} from '../../tabs/preview-tab-promotion'
+import { endsPreviewHere } from '../../tabs/preview-tab-promotion'
 import {
   editorBufferOf,
   updateEditorBuffer,
@@ -20,7 +20,7 @@ import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operatio
 import { isSameEditorFileOperationIdentity } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const next = { ...record }
@@ -56,8 +56,8 @@ function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTab
 }
 
 export function createOpenFileMutations(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'setActiveFile'
@@ -103,7 +103,7 @@ export function createOpenFileMutations(
       }
       return captured
     },
-    setActiveFile: (fileId, targetWorktreeId) => {
+    setActiveFile: (fileId, targetWorktreeId, opts) => {
       // The id index is shared with tab rendering, so activation never walks every open file.
       const file = openFileIndex(get().openFiles).get(fileId)
       if (!file) {
@@ -125,6 +125,7 @@ export function createOpenFileMutations(
       if (!worktreeId) {
         return
       }
+      clearPendingFrameDrawnFollow(worktreeId)
       const groupId =
         state.activeGroupIdByWorktree?.[worktreeId] ?? state.groupsByWorktree?.[worktreeId]?.[0]?.id
       if (!groupId) {
@@ -135,12 +136,20 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id, { worktreeId })
+        state.activateTab?.(item.id, { ...opts, worktreeId })
       }
     },
 
     markFileDirty: (fileId, dirty, opts) => {
-      const promoted: Tab[] = []
+      // An edit made after "Don't Save" was never discarded; the new map makes session writers look again.
+      if (
+        dirty &&
+        isEditDroppedOnClose(fileId) &&
+        unmarkDroppedEdits(editorBufferSiblingViewIds(get(), fileId))
+      ) {
+        set((s) => ({ editorDrafts: { ...s.editorDrafts } }))
+      }
+      let previewKept = false
       set((s) => {
         // Per-keystroke openFiles rebuilds caused typing lag; preserve no-op identity.
         const file = s.openFiles.find((f) => f.id === fileId)
@@ -171,9 +180,7 @@ export function createOpenFileMutations(
         ) {
           return s
         }
-        if (needsPreviewClear) {
-          promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId))
-        }
+        previewKept = needsPreviewClear === true
         return {
           ...writeEditorBuffer(
             s,
@@ -192,9 +199,10 @@ export function createOpenFileMutations(
             : {})
         }
       })
-      // Main makes the edited preview tabs permanent.
-      if (promoted.length > 0) {
-        promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
+      // An edit keeps the preview, as a double click: main promotes its tabs, including one its
+      // frame has yet to draw (an edit before the frame), once it does.
+      if (previewKept) {
+        get().makePreviewFilePermanent(fileId)
       }
     },
 

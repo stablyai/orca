@@ -21,3 +21,31 @@ describe('plain-text file URIs', () => {
     }
   )
 })
+
+describe('Markdown angle-bracket file URIs', () => {
+  it.each([
+    [
+      '[report](<file:///tmp/my dir/report.md>)',
+      'file:///tmp/my dir/report.md',
+      '/tmp/my dir/report.md',
+      38
+    ],
+    [
+      '[report](<file:///C:/My Dir/report.md>)',
+      'file:///C:/My Dir/report.md',
+      'C:/My Dir/report.md',
+      37
+    ]
+  ])('reads raw spaces in %s', (lineText, displayText, pathText, endIndex) => {
+    expect(extractTerminalFileLinks(lineText)).toEqual([
+      {
+        pathText,
+        line: null,
+        column: null,
+        startIndex: 10,
+        endIndex,
+        displayText
+      }
+    ])
+  })
+})

@@ -4,7 +4,10 @@ import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-a
 import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError } from '../../platform/haptics/haptics'
-import { launchAgentInExistingWorkspace } from './mobile-existing-agent-launch'
+import {
+  AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE,
+  launchAgentInExistingWorkspace
+} from './mobile-existing-agent-launch'
 import { reserveMobileAgentLaunch } from './mobile-agent-launch-reservation'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { agentPromptNotSentMessage } from './mobile-prompted-agent-launch'
@@ -18,14 +21,11 @@ import {
   type PendingSessionSelection
 } from '../tabs/pending-session-selection'
 
-export const PROMPT_UNCONFIRMED_MESSAGE =
-  "The agent started, but couldn't confirm the prompt was sent."
-export const NOTES_UNCONFIRMED_MESSAGE =
-  "The agent started, but couldn't confirm the notes were sent."
-
 export type NewTabAgentLaunchOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
+  /** Show the tab as a terminal even when the agent it runs would open as a chat. */
   terminalView?: boolean
+  chatOnly?: boolean
 }
 
 // Shell commands and unsent drafts require plain terminals rather than agent.launch.
@@ -79,6 +79,7 @@ export async function launchNewTabAgentThroughHost(args: {
     hostCapabilities: args.hostCapabilities,
     worktreeId: args.worktreeId,
     agent: args.agent,
+    surface: options?.chatOnly ? 'chat' : undefined,
     nativeChatDefault: args.nativeChatDefault,
     reservation,
     ...(afterTabId ? { placement: { afterTabId } } : {}),
@@ -91,6 +92,10 @@ export async function launchNewTabAgentThroughHost(args: {
   })
   if (launched.kind === 'unsupported') {
     pendingSelectionRef.current = withoutUnansweredLaunch(pendingSelectionRef.current, args.lock)
+    if (options?.chatOnly) {
+      args.reportCreateFailure(AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE)
+      return true
+    }
     return false
   }
   if (launched.kind === 'failed') {

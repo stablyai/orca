@@ -1,4 +1,4 @@
-import { createTimedLruCache } from './definition-candidate-ranking'
+import { createTimedLruCache, foldNameSeparators } from './definition-candidate-ranking'
 import type { LanguageFamilyId } from './language-grammar-registry'
 import { MAX_PASSIVE_PROBES } from './import-path-resolver'
 import {
@@ -7,6 +7,7 @@ import {
   normalizePosixUnderRoot
 } from './import-candidate-paths'
 import { clearComposerPsr4Cache as clearPhpComposerCache } from './php-composer-resolver'
+import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
 export {
   buildPhpPsr4Candidates,
@@ -44,32 +45,73 @@ export function clearComposerPsr4Cache(): void {
 }
 
 const RUST_USE_PATTERN =
-  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+((?:crate|super|self)(?:::[A-Za-z_]\w*)*)(?:::\{([^};]{0,1024})\}|\s+as\s+([A-Za-z_]\w*))?\s*;/gm
+  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)(?:::\{([^;]{0,1024})\}|\s+as\s+([A-Za-z_]\w*))?\s*;/gm
+const RUST_NESTED_USE_GROUP = /^((?:[A-Za-z_]\w*::)*)\{([\s\S]*)\}$/
 const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;/gm
 
-/** Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`. */
+const RUST_PATH_KEYWORDS: ReadonlySet<string> = new Set(['crate', 'super', 'self'])
+
+type RustUseLeaf = { prefix: readonly string[]; item: string }
+
+/** Flattens a (possibly nested) use-tree brace body into leaf items, each with its enclosing group path. */
+function flattenRustUseGroup(prefix: readonly string[], body: string, out: RustUseLeaf[]): void {
+  let depth = 0
+  let start = 0
+  for (let i = 0; i <= body.length; i += 1) {
+    const ch = body[i]
+    if (ch === '{') {
+      depth += 1
+    } else if (ch === '}') {
+      depth -= 1
+    } else if (i === body.length || (ch === ',' && depth === 0)) {
+      const item = body.slice(start, i).trim()
+      start = i + 1
+      const nested = RUST_NESTED_USE_GROUP.exec(item)
+      if (nested) {
+        flattenRustUseGroup([...prefix, ...nested[1].split('::').filter(Boolean)], nested[2], out)
+      } else if (item) {
+        out.push({ prefix, item })
+      }
+    }
+  }
+}
+
+/**
+ * Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`.
+ * `importText` is the file's real `use` / `mod` / macro statements from the syntax tree, or the raw source without a parse.
+ */
 export function findRustLocalSymbolImport(
-  sourceText: string,
+  importText: string,
   currentRelativePath: string,
   symbolName: string
 ): LanguageImportMatch | null {
   // Modules and functions live in separate Rust namespaces, so a `{self}` module import yields to any
   // same-named item imported elsewhere in the file.
   let selfModuleMatch: LanguageImportMatch | null = null
-  for (const match of sourceText.matchAll(RUST_USE_PATTERN)) {
-    const basePath = match[1]
+  const declaredModules = new Set(
+    Array.from(importText.matchAll(RUST_MOD_PATTERN), (match) => match[1])
+  )
+  for (const match of importText.matchAll(RUST_USE_PATTERN)) {
+    const root = match[1].split('::', 1)[0]
+    const isBareModulePath = declaredModules.has(root)
+    // Without a `mod` declaration, a bare first segment names an external crate.
+    if (!isBareModulePath && !RUST_PATH_KEYWORDS.has(root)) {
+      continue
+    }
+    const basePath = isBareModulePath ? `self::${match[1]}` : match[1]
     const braceList = match[2]
     const alias = match[3]
     if (braceList !== undefined) {
-      for (const rawItem of braceList.split(',')) {
-        const item = rawItem.trim()
-        if (!item) {
-          continue
-        }
+      // rustfmt merges imports into nested trees: `use crate::net::{frame::{self, Frame}, Conn};`.
+      const leaves: RustUseLeaf[] = []
+      // Why: a `{` or `,` inside a comment must not shift group depth or split items.
+      flattenRustUseGroup([], stripScriptComments(braceList, false), leaves)
+      for (const { prefix, item } of leaves) {
+        const groupPath = [basePath, ...prefix].join('::')
         const aliasParts = /^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
         const itemPath = aliasParts ? aliasParts[1] : item
         if (itemPath === 'self') {
-          const moduleSegments = basePath.split('::')
+          const moduleSegments = groupPath.split('::')
           const moduleName = moduleSegments.at(-1)
           if (moduleName && (aliasParts?.[2] ?? moduleName) === symbolName) {
             const candidates = buildRustModuleCandidates(currentRelativePath, moduleSegments, {
@@ -88,7 +130,7 @@ export function findRustLocalSymbolImport(
         }
         const localName = aliasParts ? aliasParts[2] : itemPath.split('::').at(-1)
         if (localName === symbolName) {
-          const fullSegments = `${basePath}::${itemPath}`.split('::')
+          const fullSegments = `${groupPath}::${itemPath}`.split('::')
           const importedName = itemPath.split('::').at(-1) ?? symbolName
           const candidates = buildRustModuleCandidates(currentRelativePath, fullSegments)
           if (candidates.length > 0) {
@@ -102,21 +144,23 @@ export function findRustLocalSymbolImport(
     const segments = basePath.split('::')
     const tail = segments.at(-1)
     if ((alias ?? tail) === symbolName && tail) {
-      const candidates = buildRustModuleCandidates(currentRelativePath, segments)
+      // `use module as m;` binds the module itself; `use module::Item` binds an item inside it.
+      const isModuleTarget = isBareModulePath && match[1] === root
+      const candidates = buildRustModuleCandidates(currentRelativePath, segments, {
+        childModuleOnly: isModuleTarget
+      })
       if (candidates.length > 0) {
-        return { candidates, importedName: tail }
+        return { candidates, importedName: tail, isModuleTarget }
       }
     }
   }
 
-  for (const match of sourceText.matchAll(RUST_MOD_PATTERN)) {
-    if (match[1] === symbolName) {
-      const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
-        childModuleOnly: true
-      })
-      if (candidates.length > 0) {
-        return { candidates, importedName: symbolName, isModuleTarget: true }
-      }
+  if (declaredModules.has(symbolName)) {
+    const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
+      childModuleOnly: true
+    })
+    if (candidates.length > 0) {
+      return { candidates, importedName: symbolName, isModuleTarget: true }
     }
   }
   return selfModuleMatch
@@ -242,18 +286,20 @@ export async function listGoPackageSiblingFiles(
   }
 
   const symLower = symbolName.toLowerCase()
+  const symFolded = foldNameSeparators(symbolName)
   const scoreName = (name: string): number => {
     const stem = name.slice(0, -3).toLowerCase()
     const testPenalty = name.endsWith('_test.go') ? -50 : 0
-    const tokenBonus = symLower.includes(stem) || stem.includes(symLower) ? 25 : 0
-    return tokenBonus + testPenalty
+    const partialBonus = symLower.includes(stem) || stem.includes(symLower) ? 25 : 0
+    return (foldNameSeparators(stem) === symFolded ? 100 : partialBonus) + testPenalty
   }
 
   return allGoNames
     .filter((name) => name !== curName)
-    .sort((a, b) => scoreName(b) - scoreName(a) || a.localeCompare(b))
+    .map((name) => ({ name, score: scoreName(name) }))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
     .slice(0, MAX_GO_SIBLINGS)
-    .map((name) => {
+    .map(({ name }) => {
       const relativePath = dirRel ? `${dirRel}/${name}` : name
       return { filePath: joinWorktreePath(worktreePath, relativePath), relativePath }
     })

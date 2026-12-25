@@ -18,6 +18,8 @@ export type WorkerFailureEscalation = {
   id?: string
   /** News that needs no action (a prompt that closed): normal status mail, not a high escalation. */
   notice?: true
+  /** Store as read and delivered on insert so the coordinator does not receive a redundant echo. */
+  handled?: true
 }
 
 /** Escalate terminal/chat failures through one coordinator-mail path; mail failure must never break worker failure handling. */
@@ -63,7 +65,8 @@ export function escalateWorkerFailure(
       payload: stringifyRedactedPayload(escalation.payload),
       runId: dispatch.run_id,
       // A peer Run's queue then carries the Dispatch home with it, as it does a worker's own mail.
-      senderDispatchId: dispatch.id
+      senderDispatchId: dispatch.id,
+      ...(escalation.handled ? { handled: true as const } : {})
     })
     notify(message.to_handle, message.type)
     return message

@@ -71,7 +71,7 @@ export function isBotSideChatTab(
   )
 }
 
-/** A side chat held on another host, which refuses clients' side-chat pins; one this window holds pins like any chat. */
+/** A side chat held on another host, whose pin only that host can keep; one this window holds pins like any chat. */
 export function isPinRefusedSideChatTab(
   tab: HostedChatTab,
   bot: HostedBotHome | null,

@@ -26,8 +26,6 @@ import {
 } from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { agentRowStoppingLabel } from '@/lib/agent-status/presentation/agent-row-stopping-label'
-import { formatCompactDuration } from '../../../../shared/agent-status/presentation/agent-row-decay-state'
-import { agentStatusEvidenceObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   agentRowDisplayDotState,
   agentRowDotState as asDotState
@@ -37,35 +35,38 @@ import {
   agentVerdictDisplayMark
 } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
-import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
 import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
-import { translate } from '@/i18n/i18n'
+import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
+import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 
 function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
-  const delta = now - ts
-  if (delta < 60_000) {
+  if (now - ts < 60_000) {
     return t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
   }
   return t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
-    duration: formatCompactDuration(delta)
+    duration: formatUiShortTimeAgo(
+      ts,
+      getIntlLocaleForCopy('auto.components.dashboard.DashboardAgentRow.timeAgo'),
+      now
+    )
   })
 }
 
 // A child row's silence is the model's, on the clock its compact row and the strip read.
-// Worded here, not by shared agentNoUpdateLabel, so it is translated.
 function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number, t: Translate): string {
-  const observedAt = agentStatusEvidenceObservedAt(
-    agent.childRow ? { updatedAt: agent.childRow.recencyAt } : agent.entry
+  return agentNoUpdateText(
+    agent.childRow ? { updatedAt: agent.childRow.recencyAt } : agent.entry,
+    now,
+    t
   )
-  return t('auto.components.dashboard.DashboardAgentRow.noUpdateIn', 'No update in {{duration}}', {
-    duration: formatCompactDuration(now - observedAt)
-  })
 }
 
 function stateDotTooltipLabel(

@@ -72,7 +72,7 @@ export async function syncDelegatedPhoneGrants(
         : {})
     },
     // This desktop's own bookkeeping, run on every link open and client exit: never a person's call,
-    // so it neither resets a status probe's wake allowance nor holds the host awake (E9).
+    // so it neither resets a status probe's wake allowance nor holds the host awake.
     { background: true }
   )
   if (!response.ok) {
@@ -116,7 +116,11 @@ export function relayedGrantOf(
   const key = relayedPhoneKey(phone)
   const grant = grants.grants.get(key)
   if (!grant || grants.refused.has(key)) {
-    throw unavailable('The server does not accept this phone.')
+    throw unavailable(
+      runtimeClient
+        ? 'The server does not accept this computer.'
+        : 'The server does not accept this phone.'
+    )
   }
   return { grant, refused: grants.refused }
 }
