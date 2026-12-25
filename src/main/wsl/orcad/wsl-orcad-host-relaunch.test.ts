@@ -56,14 +56,25 @@ let environment = 0
 
 const DISTRO_ID = '11111111-2222-3333-4444-555555555555'
 
-type RelaunchReads = { connectDistroId?: string | null; restartedDistroId?: string | null }
+type RelaunchReads = {
+  connectDistroId?: string | null
+  restartedDistroId?: string | null
+  moveRunning?: boolean
+  environmentId?: string
+}
 
 function relaunch(
   census: OrcadTerminalCensus,
   recounted: OrcadTerminalCensus = census,
   launch: WslOrcadLaunchFacts = { mode: 'other', distroGuid: null },
   distroId: string | null = DISTRO_ID,
-  { connectDistroId = null, restartedDistroId = DISTRO_ID }: RelaunchReads = {}
+  {
+    connectDistroId = null,
+    restartedDistroId = DISTRO_ID,
+    moveRunning = false,
+    // Restarts are remembered per environment for the session; keep cases independent.
+    environmentId = `wsl-${(environment += 1)}`
+  }: RelaunchReads = {}
 ) {
   const incumbent: WslOrcadIncumbent = {
     census,
@@ -71,17 +82,15 @@ function relaunch(
     recount: async () => ({ ...recounted, admissionClosedUntil: 60_000 }),
     releaseAdmission: async () => {}
   }
-  // Restarts are remembered per environment for the session; keep cases independent.
-  environment += 1
   return relaunchUnlessMoveReady({
-    environmentId: `wsl-${environment}`,
+    environmentId,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stubbed incumbent read and stop never touch the context.
     context: {} as OrcadRemoteContext<WslOrcadHostTarget>,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked lock, record, stop and wake never read the slot.
     slot: {} as OrcadSlotOptions,
     fullVersion: '1.4.269',
     paired: null,
-    moveRunning: () => false,
+    moveRunning: () => moveRunning,
     readIncumbent: async () => incumbent,
     launch,
     connectDistroId,
@@ -170,6 +179,25 @@ describe('relaunchUnlessMoveReady', () => {
         ready: true,
         deferredUpdate: { code: 'orcad_distro_id_unproven' }
       })
+    })
+
+    it('restarts it once per session, then only offers the restart', async () => {
+      const sameHost = { environmentId: 'wsl-restarted-once' }
+      await relaunch(IDLE, IDLE, noId, DISTRO_ID, sameHost)
+      expect(await relaunch(IDLE, IDLE, noId, DISTRO_ID, sameHost)).toMatchObject({
+        ready: true,
+        deferredUpdate: { code: 'orcad_distro_id_unproven' }
+      })
+      expect(stopIncumbent).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps it running while a project moves to it', async () => {
+      const result = await relaunch(IDLE, IDLE, noId, DISTRO_ID, { moveRunning: true })
+      expect(result).toMatchObject({
+        ready: true,
+        deferredUpdate: { code: 'orcad_distro_id_unproven' }
+      })
+      expect(stopIncumbent).not.toHaveBeenCalled()
     })
 
     it('leaves it alone while Windows does not say the id', async () => {
