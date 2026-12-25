@@ -16,6 +16,12 @@ import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  inFlightProbesByLocation,
+  probeRetryAfterByLocation,
+  retireMissingIdentityAnswers,
+  retireRemovedLocations
+} from './repo-git-remote-identity-retirement'
 
 const NO_IDENTITY_RETRY_TTL_MS = 5 * 60 * 1000
 // Refresh renamed/transferred projects without probing on every list call.
@@ -40,13 +46,6 @@ type EnrichmentOptions = {
   recheckRepoId?: string
 }
 
-type InFlightProbe = {
-  controller: AbortController
-  promise: Promise<boolean>
-}
-
-const inFlightProbesByLocation = new Map<string, InFlightProbe>()
-const probeRetryAfterByLocation = new Map<string, number>()
 // Use stable callback references: coalesced callers share notifications until all reruns settle.
 const pendingChangeListeners = new Set<() => void>()
 let sweepInFlight: Promise<void> | null = null
@@ -241,40 +240,6 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
     return false
   }
   return dueAt <= now
-}
-
-function retireLocation(locationKey: string): void {
-  probeRetryAfterByLocation.delete(locationKey)
-  inFlightProbesByLocation.get(locationKey)?.controller.abort()
-  inFlightProbesByLocation.delete(locationKey)
-}
-
-// A row on an unreachable host can share the id; its hold stays.
-function retireMissingIdentityAnswers(allRepos: Repo[], repoId: string): boolean {
-  const missing = allRepos.filter(
-    (repo) =>
-      repo.id === repoId &&
-      repo.kind !== 'folder' &&
-      !repo.gitRemoteIdentity &&
-      getRepoProbeHostId(repo) === LOCAL_EXECUTION_HOST_ID
-  )
-  missing.map(getRepoLocationKey).forEach(retireLocation)
-  return missing.length > 0
-}
-
-function retireRemovedLocations(allRepos: Repo[]): void {
-  const liveKeys = new Set(
-    allRepos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey)
-  )
-  // A wedged probe may never reach finally; retire it before this location can be re-added.
-  for (const locationKey of [
-    ...probeRetryAfterByLocation.keys(),
-    ...inFlightProbesByLocation.keys()
-  ]) {
-    if (!liveKeys.has(locationKey)) {
-      retireLocation(locationKey)
-    }
-  }
 }
 
 function listProbeableRepos(store: RepoIdentityStore): Repo[] {

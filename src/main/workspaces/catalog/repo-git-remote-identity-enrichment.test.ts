@@ -46,8 +46,11 @@ it('rejects a probe snapshot when the remote URL changed but the canonical key d
     id: 'repo',
     kind: 'git',
     path: '/workspace/repo',
+    displayName: 'repo',
+    badgeColor: '#000000',
+    addedAt: 0,
     gitRemoteIdentity: { canonicalKey: 'ghe.example/owner/repo', remoteName: 'origin', remoteUrl }
-  }) as Repo
+  })
   expect(
     hasSameGitRemoteIdentity(
       makeRepo('ssh://git@ghe.example:2222/owner/repo.git'),
