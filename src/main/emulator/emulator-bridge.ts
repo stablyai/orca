@@ -1,6 +1,7 @@
 import { tearDownEmulators } from './emulator-quit-teardown'
 import { platform } from 'node:os'
 import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
+import { stopSimulatorClipboardWatches } from './simulator-host-clipboard'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
@@ -8,10 +9,7 @@ import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
 import { EmulatorSessionRegistry } from './emulator-session-registry'
-import {
-  EmulatorStartLeaseRegistry,
-  type EmulatorStartLease
-} from './emulator-start-lease-registry'
+import { EmulatorStartLeaseRegistry } from './emulator-start-lease-registry'
 import { listAvailableEmulatorDevices } from './emulator-device-inventory'
 import { IosEmulatorBackend } from './backends/ios-emulator-backend'
 import { AndroidEmulatorBackend } from './backends/android-emulator-backend'
@@ -20,6 +18,7 @@ import type {
   EmulatorBackendCapabilities,
   EmulatorBackendKind,
   EmulatorDevice,
+  EmulatorStartOptions,
   EmulatorTargetOpts
 } from './backends/emulator-backend'
 
@@ -45,9 +44,7 @@ export class EmulatorBridge {
     this.backends = [this.iosBackend, this.androidBackend]
   }
 
-  listBackends(): EmulatorBackend[] {
-    return this.backends
-  }
+  listBackends = (): EmulatorBackend[] => this.backends
 
   async listAllDevices(): Promise<EmulatorDevice[]> {
     return listAvailableEmulatorDevices(this.backends)
@@ -217,9 +214,8 @@ export class EmulatorBridge {
   }
 
   /** Renderers name only a device; main resolves its registered helper so they cannot pick hosts. */
-  getIosVideoStreamUrl(deviceUdid: string): string | null {
-    return this.sessionRegistry.getIosVideoStreamUrl(deviceUdid)
-  }
+  getIosVideoStreamUrl = (udid: string) => this.sessionRegistry.getIosVideoStreamUrl(udid)
+  getIosDeviceForStreamUrl = (url: string) => this.sessionRegistry.getIosDeviceForStreamUrl(url)
 
   async runCapability<T>(
     capability: keyof EmulatorBackendCapabilities,
@@ -236,9 +232,9 @@ export class EmulatorBridge {
     return run(backend, device)
   }
 
-  async acquireHelperForDevice(device: string): Promise<EmulatorStartLease> {
+  async acquireHelperForDevice(device: string, options: EmulatorStartOptions = {}) {
     const backend = await this.backendForDevice(device)
-    return this.startLeases.acquire(backend, device, (info) =>
+    return this.startLeases.acquire(backend, device, options, (info) =>
       this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid)
     )
   }
@@ -268,6 +264,7 @@ export class EmulatorBridge {
 
   async destroyAllSessions(): Promise<void> {
     this.tearingDown = true
+    stopSimulatorClipboardWatches()
     await tearDownEmulators(this.backends, this.sessionRegistry.listSessions())
     this.sessionRegistry.clear()
   }

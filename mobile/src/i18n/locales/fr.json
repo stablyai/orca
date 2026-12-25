@@ -5637,6 +5637,7 @@
       "discardButton": "Abandonner",
       "discardConfirmMessage": "Abandonner les modifications de « {{path}} » ? Cette action est irréversible.",
       "discardTitle": "Abandonner la modification",
+      "loadBranchesFailed": "Impossible de charger les branches",
       "openPrMessage": "L'ouvrir dans votre navigateur ?",
       "openPrWithWarning": "L'ouvrir dans votre navigateur ?\n\n{{warning}}",
       "prCreatedTitle": "Pull request créée",
@@ -6572,6 +6573,7 @@
     "listErrors": {
       "connectJiraFailed": "Échec de la connexion à Jira",
       "connectLinearFailed": "Échec de la connexion à Linear",
+      "createIssueUnconfirmed": "Non confirmé. Vérifiez les tickets avant de le recréer.",
       "createLinearIssueFailed": "Échec de la création de l'issue Linear",
       "createProviderIssueFailed": "Échec de la création de l'issue {{provider}}",
       "createTaskFailed": "Échec de la création de la tâche",

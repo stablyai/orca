@@ -282,6 +282,7 @@ export function buildDefaultSettings(args: {
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,
+    mobileEmulatorIosClipboardSync: false,
     // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess.
     mobileAutoRestoreFitMs: null,
     // Why: Anywhere (Relay + local) is the default; local-only is written only on explicit same-network choice.
