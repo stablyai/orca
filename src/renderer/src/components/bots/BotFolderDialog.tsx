@@ -1,6 +1,6 @@
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { useMemo, useState } from 'react'
-import { BotFolderMembers } from './BotFolderMembers'
+import { BotFolderMembers } from './folders/BotFolderMembers'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -11,18 +11,18 @@ import {
 } from '@/components/ui/dialog'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotFolderIconPicker } from './BotFolderIconPicker'
-import { BotFolderDialogDescription } from './BotFolderDialogDescription'
-import { BotFolderIdentityRow } from './BotFolderIdentityRow'
-import type { FolderAction } from './BotFolderMenu'
+import { BotFolderIconPicker } from './folders/BotFolderIconPicker'
+import { BotFolderDialogDescription } from './folders/BotFolderDialogDescription'
+import { BotFolderIdentityRow } from './folders/BotFolderIdentityRow'
+import type { FolderAction } from './folders/BotFolderMenu'
 import {
   applyBotFolderAction,
   isFolderNameTaken,
   type BotFolderAppearance
-} from './bot-folder-action'
-import { folderNameKey, type FolderLayout } from './bot-sidebar-folders'
-import { saveFolders, toggleBotFolder } from './bot-folder-storage'
-import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
+} from './folders/bot-folder-action'
+import { folderNameKey, type FolderLayout } from './folders/bot-sidebar-folders'
+import { saveFolders, toggleBotFolder } from './folders/bot-folder-storage'
+import type { BotSidebarSelectionEntry as Entry } from './sidebar/ordering/use-bot-sidebar-selection'
 
 export function BotFolderDialog({
   action,

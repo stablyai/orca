@@ -3081,7 +3081,7 @@ M 1399 src/shared/bots/groups/bot-group-mention-starts.ts
 F 1399 0 b0 - 1:1
 M 1400 src/shared/bots/groups/bot-group-reply-address.ts
 F 1400 0 b0 - 1:1
-M 1401 src/shared/bots/groups/bot-group-mentions.ts
+M 1401 src/shared/bots/bot-group-mentions.ts
 F 1401 0 b0 - 1:1
 M 1402 src/shared/agent-session/view/revised-in-place-lists.ts
 F 1402 0 b0 - 1:1

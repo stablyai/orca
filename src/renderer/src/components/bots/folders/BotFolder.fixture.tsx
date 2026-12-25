@@ -5,7 +5,7 @@ import { mascotAvatar } from '../../../../../shared/bot-avatar'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BotFolderDialog } from './BotFolderDialog'
+import { BotFolderDialog } from '../BotFolderDialog'
 import { BotFolderRow } from './BotFolderRow'
 import type { BotFolder } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry } from '../sidebar/ordering/use-bot-sidebar-selection'
@@ -171,7 +171,7 @@ export const rows = defineFixture({
             folder: value,
             members: value.name === 'Engineering' ? members : []
           }}
-          permissions={new Set()}
+          permissions={new Map()}
           onReview={noop}
           dragging={false}
           filtered={false}
@@ -202,7 +202,7 @@ const asking = (open: boolean) =>
                 home: makeFolderWorkspace({ id: `home-${bot.id}` })
               }))
             }}
-            permissions={new Set(askingBots.map(botRefKey))}
+            permissions={new Map(askingBots.map((bot) => [botRefKey(bot), [null]]))}
             onReview={noop}
             dragging={false}
             filtered={false}

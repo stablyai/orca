@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
@@ -14,15 +13,14 @@ import {
   canHidePoppedOut,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { useUnownedBotHomeFeedActivityFlags } from '../../home-chat/bot-feed-home-status'
 import {
   useBotStoreInstallations,
   useBotLineageChildren,
   useStampedBotWorktrees,
   workerStampsFor,
-  useBotWorkerWorkspaceStatuses
+  useLiveWorkspaceStatuses
 } from '../../work/use-bot-worker-statuses'
-import { useBotsStatusWorkers } from '@/lib/bot-own-work'
+import { useAllBotOthersWorkPaneKeys, useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '../../../../../../shared/bots/workspaces/bot-homes'
@@ -39,6 +37,11 @@ import {
   botPreviewSignal,
   type BotPreviewSignal
 } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
+import {
+  botHomeFeedKey,
+  useUnownedBotHomeFeedActivityFlags
+} from '../../home-chat/bot-feed-home-status'
+import { createWaitingPanesSelector, NO_WAITING_PANES } from '../../chats/bot-waiting-panes'
 import { botGroupStatus } from '../../../../../../shared/bots/groups/bot-group-status'
 import {
   arrangeBotSidebarEntries,
@@ -63,16 +66,15 @@ export type BotHomeWorkersEntry = {
   workers: readonly Worktree[]
   /** Those workers' statuses, which its attention reads. */
   workerStatuses: WorktreeStatus[]
+  /** Waiting pane keys. A title-only permission has no known pane. */
+  asks: readonly (string | null)[]
 }
 
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
-export function useBotHomeWorkers(
-  homes: readonly BotHomeWorkerInput[],
-  botCount: number
-): BotHomeWorkersEntry[] {
+export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHomeWorkersEntry[] {
   const childrenByParent = useBotLineageChildren(homes.length > 0)
-  const stampedRows = useStampedBotWorktrees(botCount > 0)
+  const stampedRows = useStampedBotWorktrees(homes.some(({ bot }) => bot !== null))
   const installations = useBotStoreInstallations(homes, ({ bot }) => bot?.hostId)
   const workersByHome = useMemo(
     () =>
@@ -103,25 +105,68 @@ export function useBotHomeWorkers(
     [statusWorkersByHome]
   )
   const own = useWorktreeActivityStatuses(homeIds)
+  const others = useAllBotOthersWorkPaneKeys()
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const feedFlags = useUnownedBotHomeFeedActivityFlags(homes, ownershipSnapshot)
-  const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
-  return useMemo(
+  const workerStatuses = useLiveWorkspaceStatuses(workerIds)
+  // Only a workspace whose status asks can hold a waiting pane.
+  const askIds = useMemo(
     () =>
-      homes.map(({ home }, index) => {
-        const homeKey = folderWorkspaceKey(home.id)
-        const localStatus = own.get(homeKey) ?? 'inactive'
-        const flags = feedFlags.get(homeKey)
-        return {
-          own: flags ? rankWorktreeStatus(localStatus, flags) : localStatus,
-          workers: statusWorkersByHome[index]!,
-          workerStatuses: statusWorkersByHome[index]!.map(
-            (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-          )
-        }
-      }),
-    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
+      new Set([
+        ...homeIds.filter((id) => own.get(id) === 'permission'),
+        ...workerIds.filter((id) => workerStatuses.get(id) === 'permission')
+      ]),
+    [homeIds, own, workerIds, workerStatuses]
   )
+  const [selectWaitingPanes] = useState(createWaitingPanesSelector)
+  const waitingPanes = useAppStoreFieldsWhen(
+    askIds.size > 0,
+    ['agentStatusByPaneKey', 'agentStatusEpoch'],
+    (state) => selectWaitingPanes(state, askIds),
+    NO_WAITING_PANES
+  )
+  return useMemo(() => {
+    // A permission title can ask even without a waiting pane.
+    const collectAsks = (asks: (string | null)[], id: string, moved?: readonly string[]) => {
+      const local = waitingPanes.get(id)
+      if (!local && !moved?.length) {
+        asks.push(null)
+        return
+      }
+      const panes = local && moved?.length ? new Set([...local, ...moved]) : (local ?? moved!)
+      for (const pane of panes) {
+        if (!others.has(pane)) {
+          asks.push(pane)
+        }
+      }
+    }
+    return homes.map(({ home, bot }, index) => {
+      const homeKey = folderWorkspaceKey(home.id)
+      const localStatus = own.get(homeKey) ?? 'inactive'
+      const flags = bot ? feedFlags.get(botHomeFeedKey(bot.hostId, homeKey)) : undefined
+      const ownStatus = flags ? rankWorktreeStatus(localStatus, flags) : localStatus
+      const workers = statusWorkersByHome[index]!
+      const asks: (string | null)[] = []
+      if (ownStatus === 'permission') {
+        collectAsks(asks, homeKey, flags?.waiting)
+      }
+      // Two hosts can list the same worker ID.
+      let counted: Set<string> | undefined
+      const workerStates: WorktreeStatus[] = []
+      for (const { id } of workers) {
+        const status = workerStatuses.get(id) ?? 'inactive'
+        workerStates.push(status)
+        if (status === 'permission' && !counted?.has(id)) {
+          if (!counted) {
+            counted = new Set()
+          }
+          counted.add(id)
+          collectAsks(asks, id)
+        }
+      }
+      return { own: ownStatus, workers, workerStatuses: workerStates, asks }
+    })
+  }, [homes, statusWorkersByHome, own, feedFlags, workerStatuses, waitingPanes, others])
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
@@ -130,17 +175,22 @@ type GroupEntry = Extract<Entry, { kind: 'group' }>
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
 const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
 const createRoomStatusesSelector = () =>
-  createAgentStatusEpochSelector((state: AppState, groups: readonly GroupEntry[]) => {
-    const now = Date.now()
-    const statuses = new Map<string, RoomStatus>()
-    for (const { id, group } of groups) {
-      const status = botGroupStatus(group, state.agentStatusByPaneKey, now)
-      if (status) {
-        statuses.set(id, status)
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
+      groups: readonly GroupEntry[]
+    ) => {
+      const now = Date.now()
+      const statuses = new Map<string, RoomStatus>()
+      for (const { id, group } of groups) {
+        const status = botGroupStatus(group, state.agentStatusByPaneKey, now)
+        if (status) {
+          statuses.set(id, status)
+        }
       }
+      return statuses
     }
-    return statuses
-  })
+  )
 
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list.
  *  `sortSignals` is each bot's Agent Activity rank: what its row shows, so a down host ranks quiet. */
@@ -188,12 +238,11 @@ export function useBotSidebarArrangement(
     [entries]
   )
   const [selectRoomStatuses] = useState(createRoomStatusesSelector)
-  const roomStatuses = useAppStore(
-    useShallow((s) =>
-      view.sortBy === 'smart' && groups.length > 0
-        ? selectRoomStatuses(s, groups)
-        : NO_ROOM_STATUSES
-    )
+  const roomStatuses = useAppStoreFieldsWhen(
+    view.sortBy === 'smart' && groups.length > 0,
+    ['agentStatusByPaneKey', 'agentStatusEpoch'],
+    useShallow((state) => selectRoomStatuses(state, groups)),
+    NO_ROOM_STATUSES
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { blankMarkdown } from '../../markdown/blank-markdown'
+import { blankMarkdown } from '../markdown/blank-markdown'
 import {
   botGroupAudience,
   botGroupDraftAudience,
   botGroupReplyMentions
 } from './bot-group-mentions'
-import { botGroupPostReach } from './bot-group-post-reach'
-import { BotFailureError } from '../bot-failure-copy'
-import type { BotGroup } from '../bot-group-schema'
+import { botGroupPostReach } from './groups/bot-group-post-reach'
+import { BotFailureError } from './bot-failure-copy'
+import type { BotGroup } from './bot-group-schema'
 
 const bots = [
   { id: 'bot-alice', name: 'Alice' },

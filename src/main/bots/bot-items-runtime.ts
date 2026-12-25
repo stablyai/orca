@@ -215,7 +215,8 @@ export class BotItemsHost {
   }: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>): BotItem['chat'] {
     const gone = this.deps.chatExists(id) ? {} : { gone: true as const }
     const { kind, title } = this.currentSource(ownerBotId, id, source)
-    return { id, kind, title: this.deps.chatTitle(id) ?? title, ...gone }
+    const wasHome = kind === 'chat' ? { wasHome: source.kind === 'home' } : {}
+    return { id, kind, title: this.deps.chatTitle(id) ?? title, ...gone, ...wasHome }
   }
 
   /** `bot new-chat` leaves items made in the old Home Chat recording `home`; that chat is a plain

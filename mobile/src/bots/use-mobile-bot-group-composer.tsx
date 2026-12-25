@@ -6,7 +6,7 @@ import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import {
   botGroupDraftAudience,
   formatBotGroupAudience
-} from '../../../src/shared/bots/groups/bot-group-mentions'
+} from '../../../src/shared/bots/bot-group-mentions'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotAvatar } from './avatars/MobileBotAvatar'

@@ -2,7 +2,7 @@ import type { AgentJournalRenderItem } from '../agent-session/journal/agent-sess
 import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
 import { sliceTailAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
-import { remoteMemberKey } from './groups/bot-group-mentions'
+import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './groups/bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 

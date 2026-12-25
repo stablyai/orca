@@ -5,7 +5,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import { botGroupReplyMentions } from '../../shared/bots/groups/bot-group-mentions'
+import { botGroupReplyMentions } from '../../shared/bots/bot-group-mentions'
 import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { blankMarkdown } from '../../shared/markdown/blank-markdown'

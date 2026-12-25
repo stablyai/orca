@@ -25,7 +25,7 @@ import type {
 } from '../sidebar/ordering/use-bot-sidebar-selection'
 import { focusFellToNothing } from '../needs-you/use-needs-you-focus'
 const FolderDialog = lazyWithPreload(
-  () => import('./BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
+  () => import('../BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
   { reloadKey: 'bot-folder-dialog' }
 )
 

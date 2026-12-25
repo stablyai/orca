@@ -5111,7 +5111,7 @@ M 1682 src/shared/bots/groups/bot-group-mention-starts.ts
 F 1682 0 b0 - 1:1
 M 1683 src/shared/bots/groups/bot-group-reply-address.ts
 F 1683 0 b0 - 1:1
-M 1684 src/shared/bots/groups/bot-group-mentions.ts
+M 1684 src/shared/bots/bot-group-mentions.ts
 F 1684 0 b0 - 1:1
 M 1685 src/shared/bots/bot-group-turn-takeovers.ts
 F 1685 0 b0 - 1:1

@@ -151,7 +151,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'settings', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'create', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'groups', 'bot-group-remote-ask-lines.ts'),
-      path.join('src', 'shared', 'bots', 'groups', 'bot-group-mentions.ts'),
+      path.join('src', 'shared', 'bots', 'bot-group-mentions.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-actor-name.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-snooze.ts'),
       path.join('src', 'shared', 'bots', 'soul-memory', 'bot-memory-history-copy.ts'),

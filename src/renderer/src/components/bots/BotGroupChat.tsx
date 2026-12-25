@@ -1,6 +1,6 @@
 import { BotGroupStart } from './groups/BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
-import { botGroupReplyDraft } from '../../../../shared/bots/groups/bot-group-mentions'
+import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
 import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'

@@ -1,4 +1,5 @@
 import { FolderMinus } from 'lucide-react'
+import { botRefKey } from '@/lib/bot-hosts'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow, BotPinnedHeader } from '../folders/BotFolderRow'
@@ -347,6 +348,7 @@ export function SidebarBotsSectionContent({
                         }
                         const props = {
                           bot: entry.bot,
+                          asks: list.permissions.get(botRefKey(entry.bot))?.length ?? 0,
                           home: entry.home,
                           rowRef,
                           isActive: isActiveHome(entry.bot, entry.home.id),

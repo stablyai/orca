@@ -289,8 +289,9 @@ export type BotItem = BotItemDescriptionFields & {
   title: string
   doneMeans: string | null
   status: BotItemStatus
-  /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
-  chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true }
+  /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments.
+   *  `wasHome`: on a plain chat, whether the item was recorded in a Home Chat. Older hosts omit it. */
+  chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true; wasHome?: boolean }
   madeBy: { botId: string; name: string | null; chatId: string } | null
   /** The teammates it is for, on the owner's list; absent for the owner's own and from older hosts. */
   people?: BotChatPerson[]

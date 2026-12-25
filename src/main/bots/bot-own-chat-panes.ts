@@ -241,6 +241,8 @@ function readOthersWork(
       others.dispatchIds.push(dispatch.id)
       if (dispatch.workerSessionId) {
         others.paneKeys.push(chatPaneKey(dispatch.workerSessionId))
+      } else if (dispatch.workerPaneKey) {
+        others.paneKeys.push(dispatch.workerPaneKey)
       }
       if (workspace && id) {
         othersLive.set(id, workspace)

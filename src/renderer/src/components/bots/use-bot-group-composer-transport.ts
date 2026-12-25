@@ -10,10 +10,7 @@ import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bo
 import type { Bot } from '../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
 import { botGroupCompactCommand } from '../../../../shared/bots/groups/bot-group-compact-command'
-import {
-  botGroupQuotedReplyDraft,
-  roomMentions
-} from '../../../../shared/bots/groups/bot-group-mentions'
+import { botGroupQuotedReplyDraft, roomMentions } from '../../../../shared/bots/bot-group-mentions'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import {
   discardBotItemPendingUpload,

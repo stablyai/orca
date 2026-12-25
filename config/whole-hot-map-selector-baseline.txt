@@ -41,7 +41,6 @@
 1 src/renderer/src/components/bots/chat-tree/BotChatTreeWorkerRow.tsx:wildcard
 1 src/renderer/src/components/bots/sidebar/rows/BotCollapsedPreview.tsx:wildcard
 2 src/renderer/src/components/bots/groups/BotGroupPanelHeader.tsx:wildcard
-1 src/renderer/src/components/bots/BotGroupRow.tsx:wildcard
 1 src/renderer/src/components/bots/BotGroupTranscriptOwner.tsx:wildcard
 1 src/renderer/src/components/bots/home-chat/BotHomeChat.tsx:wildcard
 1 src/renderer/src/components/bots/sidebar/rows/BotHoverDetails.tsx:wildcard
@@ -70,7 +69,6 @@
 3 src/renderer/src/components/bots/hosts/use-bot-host-label.ts:wildcard
 1 src/renderer/src/components/bots/hosts/use-bot-host-read.ts:wildcard
 1 src/renderer/src/components/bots/panel/use-bot-panel-memory.ts:wildcard
-1 src/renderer/src/components/bots/sidebar/ordering/use-bot-sidebar-arrangement.ts:wildcard
 2 src/renderer/src/components/bots/sidebar/use-bot-sidebar-older-chats.ts:wildcard
 1 src/renderer/src/components/bots/work/use-bot-worker-statuses.ts:wildcard
 1 src/renderer/src/components/bots/workspaces/use-worktree-bot.ts:wildcard

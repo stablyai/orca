@@ -164,7 +164,8 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     chat: z.looseObject({
       id: z.string(),
       kind: openEnum(CHAT_KINDS, 'chat'),
-      title: z.string().nullable()
+      title: z.string().nullable(),
+      wasHome: salvagedOptional('wasHome', z.boolean())
     }),
     madeBy: z
       .looseObject({ botId: z.string(), name: z.string().nullable(), chatId: z.string() })

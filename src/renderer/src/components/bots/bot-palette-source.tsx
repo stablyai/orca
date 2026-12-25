@@ -6,15 +6,18 @@ import {
   type PaletteExtraResult,
   type PaletteExtraSource
 } from '@/components/cmd-j/palette-extra-results'
-import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
-import { getHostKeyedBotSidebarEntries, botSidebarEntryKey } from '../bot-sidebar-entry-keys'
-import { currentBotPaletteGeneration, revealBotSidebarRowAfterOpen } from './reveal-bot-sidebar-row'
-import { matchPaletteDocument } from '../../../../../shared/palette-match/match-document'
+import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
+import { getHostKeyedBotSidebarEntries, botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import {
+  currentBotPaletteGeneration,
+  revealBotSidebarRowAfterOpen
+} from './sidebar/reveal-bot-sidebar-row'
+import { matchPaletteDocument } from '../../../../shared/palette-match/match-document'
 import {
   buildPaletteDocument,
   type PaletteDocument
-} from '../../../../../shared/palette-match/palette-document'
-import { preparePaletteQuery } from '../../../../../shared/palette-match/palette-query'
+} from '../../../../shared/palette-match/palette-document'
+import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
 import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
@@ -27,20 +30,20 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useBotGroups } from '@/lib/bot-group-list'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import { botGroupMemberBots } from '../../../../../shared/bots/groups/bot-group-roster'
+import type { Bot } from '../../../../shared/bot-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupMemberBots } from '../../../../shared/bots/groups/bot-group-roster'
 import {
   arrangeBotSidebarEntries,
   botSidebarEntryRecency,
   DEFAULT_BOT_SIDEBAR_VIEW,
   type BotSidebarEntryActivity
-} from '../../../../../shared/bots/sidebar/bot-sidebar-view'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '../../../../shared/bots/sidebar/bot-sidebar-view'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   BotGroupPaletteAvatar,
   BotGroupPaletteLine,
@@ -48,23 +51,23 @@ import {
   BotPaletteLine,
   BotPaletteUpNext,
   readOfflineHostKey
-} from './bot-palette-line'
+} from './sidebar/bot-palette-line'
 import {
   activeTabOf,
   readListedBot,
   readListedGroup,
   requestOpenedChatFocus
-} from './bot-palette-open-focus'
-import { useBotHostLabels } from '../hosts/use-bot-host-label'
+} from './sidebar/bot-palette-open-focus'
+import { useBotHostLabels } from './hosts/use-bot-host-label'
 import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { botErrorMessage } from '../bot-presentation'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { useBotPurposes } from '../create/use-bot-purposes'
+import { botErrorMessage } from './bot-presentation'
+import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { useBotPurposes } from './create/use-bot-purposes'
 
 const BOT_PALETTE_EMPTY_QUERY_CAP = 3
 const PALETTE_BOT_VIEW = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' } as const

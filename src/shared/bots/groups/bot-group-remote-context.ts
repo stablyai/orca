@@ -1,5 +1,5 @@
 import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { remoteMemberKey } from './bot-group-mentions'
+import { remoteMemberKey } from '../bot-group-mentions'
 import type { BotGroupMessage } from '../bot-group-schema'
 
 // What a group member's room context takes from its remote members' questions and answers.

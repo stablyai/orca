@@ -10,6 +10,7 @@ import {
   isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderLayoutHere, withoutFoldersElsewhere } from '../folders/bot-folder-partial-view'
+import type { BotAskPanes } from '../folders/bot-folder-attention'
 import { arrangeFolders } from '../folders/bot-sidebar-folders'
 import { askSet } from '@/lib/bot-catalog-attention'
 import { arrangePins, canPin, useBotPins } from '../bot-pins'
@@ -42,16 +43,15 @@ export function useBotSidebarList(
     () => poppedOutBotEntryKeys(savedEntries, ownershipIndex),
     [savedEntries, ownershipIndex]
   )
-  let botCount = 0
-  const savedHomeBots: BotHomeWorkerInput[] = []
-  for (const entry of savedEntries) {
-    const bot = entry.kind === 'bot' ? entry.bot : null
-    if (bot) {
-      botCount++
-    }
-    savedHomeBots.push({ home: entry.home, bot })
-  }
-  const homeWorkers = useBotHomeWorkers(savedHomeBots, botCount)
+  const savedHomeBots = useMemo<BotHomeWorkerInput[]>(
+    () =>
+      savedEntries.map((entry) => ({
+        home: entry.home,
+        bot: entry.kind === 'bot' ? entry.bot : null
+      })),
+    [savedEntries]
+  )
+  const homeWorkers = useBotHomeWorkers(savedHomeBots)
   const homeWorkersByHostIdentity = new Map(
     savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
   )
@@ -78,11 +78,7 @@ export function useBotSidebarList(
   const pending = usePublishedPendingBots(hideSleeping)
   const pins = useBotPins(foldersEnabled)
   const pinKeys = askSet(pins.keys)
-  const hasFolded = useMemo(
-    () => (pins.folded && pins.keys.length > 0) || layout.folders.some((f) => f.folded),
-    [pins, layout.folders]
-  )
-  const permissions = hasFolded ? new Set<string>() : null
+  const permissions = new Map<string, readonly (string | null)[]>()
   const asleepIds = new Set<string>()
   for (const fact of savedFacts) {
     const key = botSidebarEntryKey(fact.bot)
@@ -90,14 +86,15 @@ export function useBotSidebarList(
       sortSignals.set(key, fact.sortSignal)
     }
     factById.set(key, fact)
-    if (permissions && fact.status === 'permission') {
-      permissions.add(botRefKey(fact.bot))
+    const home = getFolderWorkspaceHostIdentity(fact.home)
+    const asks = homeWorkersByHostIdentity.get(home)?.asks
+    if (asks?.length) {
+      permissions.set(botRefKey(fact.bot), asks)
     }
     if (!hideSleeping) {
       continue
     }
     // Keep the open bot, any pinned one and any popped-out bot visible.
-    const home = getFolderWorkspaceHostIdentity(fact.home)
     const sleeping =
       fact.sortSignal !== 'attention' &&
       botPreviewSignal(fact) === null &&
@@ -169,7 +166,7 @@ export function useBotSidebarList(
     canPin: foldersEnabled && canPin(),
     manual,
     facts,
-    permissions: useShallow((keys: ReadonlySet<string>) => keys)(permissions ?? emptyIds),
+    permissions: useShallow((asks: BotAskPanes) => asks)(permissions),
     savedIds
   }
 }
