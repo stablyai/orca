@@ -27,7 +27,12 @@ import {
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
-import { markTypedApart, noteTextTakenOver, readableDraft } from './remote-server-draft-origins'
+import {
+  draftToStore,
+  markTypedApart,
+  noteTextTakenOver,
+  readableDraft
+} from './remote-server-draft-origins'
 import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
@@ -133,8 +138,8 @@ export function applyOverlayPatchToEntry(
     if (value === undefined) {
       return
     }
-    if (kind === 'drafts' && bucket.drafts[wsId]?.startedHere) {
-      markTypedApart(entry.byWindow, wsId, (key) => key !== windowKey && !!isWindowLive?.(key))
+    if (kind === 'drafts') {
+      markTypedApart(entry.byWindow, windowKey, wsId, isWindowLive)
     }
     const ownedElsewhere = Object.entries(entry.byWindow).some(
       ([otherKey, otherBucket]) =>
@@ -161,9 +166,7 @@ export function applyOverlayPatchToEntry(
   }
   for (const [tabKey, sent] of Object.entries(patch.draftsSet ?? {})) {
     if (sent.dirtyDraftContent !== undefined) {
-      const file = bucket.drafts[tabKey]?.startedHere
-        ? { ...sent, startedHere: true as const }
-        : sent
+      const file = draftToStore(entry.byWindow, windowKey, tabKey, sent, isWindowLive)
       if (!sameOverlayDraft(bucket.drafts[tabKey], file)) {
         bucket.drafts[tabKey] = file
         changed = true

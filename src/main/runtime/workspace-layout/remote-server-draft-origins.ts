@@ -7,25 +7,68 @@ import type { PersistedServerOverlay } from './remote-server-desktop-overlay-par
 
 type ByWindow = PersistedServerOverlay['byWindow']
 
+/** `continuedElsewhere`: another window took this text over and typed on. */
+export type StoredDraft = PureClientDraft & { readonly continuedElsewhere?: true }
+
 /** A window's text as others read it: the stored one it never had stays beside it. */
 export function readableDraft(
-  { startedHere, ...file }: PureClientDraft,
+  { startedHere, continuedElsewhere: _continued, ...file }: StoredDraft,
   stored: PersistedOpenFile | undefined
 ): PersistedOpenFile {
   return startedHere && stored ? foldRepeatedEditorFile(file, stored) : file
 }
 
-/** A text typed over a clean copy leaves its window: no other window had it, so none holds a newer copy. */
+/** A window lets go of a text: marks the other windows' copies that are no newer version of it. */
 export function markTypedApart(
   byWindow: ByWindow,
+  windowKey: string,
   tabKey: string,
-  isOtherWindow: (windowKey: string) => boolean
+  isWindowLive: ((windowKey: string) => boolean) | undefined
 ): void {
-  for (const [windowKey, { drafts }] of Object.entries(byWindow)) {
-    if (drafts[tabKey] && isOtherWindow(windowKey)) {
-      drafts[tabKey] = { ...drafts[tabKey], startedHere: true }
+  const startedHere = byWindow[windowKey]?.drafts[tabKey]?.startedHere
+  for (const [otherKey, { drafts }] of Object.entries(byWindow)) {
+    const held = drafts[tabKey]
+    if (
+      held &&
+      otherKey !== windowKey &&
+      isWindowLive?.(otherKey) &&
+      (startedHere || held.continuedElsewhere)
+    ) {
+      drafts[tabKey] = { ...held, startedHere: true }
     }
   }
+}
+
+/** `sent` as main stores it, noting when two windows type on apart from one text. */
+export function draftToStore(
+  byWindow: ByWindow,
+  windowKey: string,
+  tabKey: string,
+  sent: PureClientDraft,
+  isWindowLive: ((windowKey: string) => boolean) | undefined
+): StoredDraft {
+  const before = byWindow[windowKey]?.drafts[tabKey]
+  if (!before || sent.startedHere) {
+    return sent
+  }
+  if (before.startedHere) {
+    return { ...sent, startedHere: true }
+  }
+  if (before.dirtyDraftContent === sent.dirtyDraftContent) {
+    return before.continuedElsewhere ? { ...sent, continuedElsewhere: true } : sent
+  }
+  const others = Object.entries(byWindow).flatMap(([key, { drafts }]) =>
+    key !== windowKey && isWindowLive?.(key) && drafts[tabKey] ? [drafts] : []
+  )
+  if (others.some((drafts) => drafts[tabKey]!.dirtyDraftContent === sent.dirtyDraftContent)) {
+    return sent
+  }
+  for (const drafts of others) {
+    if (drafts[tabKey]!.dirtyDraftContent === before.dirtyDraftContent) {
+      drafts[tabKey] = { ...drafts[tabKey]!, continuedElsewhere: true }
+    }
+  }
+  return before.continuedElsewhere ? { ...sent, startedHere: true } : sent
 }
 
 /** A window took `text` over from another one, so its own is the newer copy from now on. */

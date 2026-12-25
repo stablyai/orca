@@ -41,12 +41,45 @@ export function arrivingEditorFiles(
 }
 
 export type FrameEditorDraftPatch = Partial<
-  Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
+  Pick<
+    AppState,
+    'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId' | 'strandedEditorDrafts'
+  >
 >
 
 export type FrameEditorDraftResult = {
   readonly files: OpenFile[]
   readonly patch: FrameEditorDraftPatch
+}
+
+/** The further unsaved texts main stores for a file go along with the one this window takes over. */
+function withTakenStrandedDrafts(
+  held: AppState['strandedEditorDrafts'],
+  arriving: AppState['strandedEditorDrafts'],
+  takenFiles: readonly OpenFile[]
+): AppState['strandedEditorDrafts'] {
+  let next = held
+  for (const { worktreeId, filePath, runtimeEnvironmentId } of takenFiles) {
+    const here = next[worktreeId] ?? []
+    const added = (arriving[worktreeId] ?? []).filter(
+      (draft) =>
+        draft.filePath === filePath &&
+        !here.some(
+          (other) =>
+            other.filePath === filePath && other.dirtyDraftContent === draft.dirtyDraftContent
+        )
+    )
+    if (added.length > 0) {
+      next = {
+        ...next,
+        [worktreeId]: [
+          ...here,
+          ...added.map((draft) => ({ ...draft, worktreeId, runtimeEnvironmentId }))
+        ]
+      }
+    }
+  }
+  return next
 }
 
 function frameDraftBaselineOf(
@@ -99,7 +132,7 @@ function sameDraftBaseline(a: EditorDraft | null, b: EditorDraft | null): boolea
 
 export function buildLayoutFrameEditorDraftPatch(params: {
   readonly state: FrameEditorDraftStoreState
-  readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts'>
+  readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
@@ -111,6 +144,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   let editorDrafts = state.editorDrafts
   let editorBuffers = state.editorBuffers
   let baselines = state.frameEditorDraftsByFileId
+  const takenFiles: OpenFile[] = []
 
   const setDraftEntry = (fileId: string, content: string | undefined): void => {
     if (editorDrafts === undefined) {
@@ -181,6 +215,9 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     const nextBaseline = frameDraftBaselineOf(file, built.editorDrafts)
     setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
     setBaseline(file.id, nextBaseline, false)
+    if (nextBaseline) {
+      takenFiles.push(file)
+    }
   }
 
   if (keptFiles.length > 0 && built.openFiles.length > 0 && editorDrafts !== undefined) {
@@ -228,6 +265,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
         }
         setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
         setBaseline(file.id, nextBaseline, false)
+        takenFiles.push(file)
         continue
       }
       setBaseline(file.id, nextBaseline, prevBaseline?.locallyEdited ?? false)
@@ -243,6 +281,16 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   }
   if (baselines !== state.frameEditorDraftsByFileId) {
     patch.frameEditorDraftsByFileId = baselines
+  }
+  if (arrivingFileIds && state.strandedEditorDrafts) {
+    const stranded = withTakenStrandedDrafts(
+      state.strandedEditorDrafts,
+      built.strandedEditorDrafts,
+      takenFiles
+    )
+    if (stranded !== state.strandedEditorDrafts) {
+      patch.strandedEditorDrafts = stranded
+    }
   }
   return { files: openFiles, patch }
 }

@@ -246,6 +246,31 @@ it.each([
   }
 )
 
+it('keeps both texts when two windows typed on apart from one, and the tab comes back', async () => {
+  for (const typedInMain of ['T main', undefined]) {
+    shares = { [MAIN_WINDOW_KEY]: groups('g-1'), [POP_OUT]: groups('g-2') }
+    showFileIn('g-1', 'g-2')
+    type(MAIN_WINDOW_KEY, 'T')
+    type(POP_OUT, 'T')
+    if (typedInMain) {
+      type(MAIN_WINDOW_KEY, typedInMain)
+    }
+    type(POP_OUT, 'T there')
+    showFileIn('g-1')
+    shares = { [MAIN_WINDOW_KEY]: { kind: 'all' }, [POP_OUT]: { kind: 'none' } }
+    leave(POP_OUT)
+    await restartOrca()
+    expect(keptFile()).toMatchObject({
+      dirtyDraftContent: typedInMain ?? 'T',
+      strandedDrafts: [{ dirtyDraftContent: 'T there' }]
+    })
+    // Main took both over, then saved.
+    type(MAIN_WINDOW_KEY, 'T')
+    saveOrDiscard(MAIN_WINDOW_KEY)
+    expect(keptFile()).toBeUndefined()
+  }
+})
+
 it("does not take a saved session's older text over one a window stored before the first settle", async () => {
   type(POP_OUT, 'newer')
   await restartOrca()

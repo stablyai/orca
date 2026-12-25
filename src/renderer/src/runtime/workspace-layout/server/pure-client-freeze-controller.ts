@@ -32,7 +32,7 @@ export function createPureClientFreezeController(
   let frozen = false
   let closed = false
   let stopFreezeWatch: (() => void) | null = null
-  let filesAtLastFrame: readonly string[] = []
+  let filesAtLastFrame: readonly unknown[] = []
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
     readStateForUnload: () => (frozen ? getState() : null)
   })
@@ -93,7 +93,12 @@ export function createPureClientFreezeController(
       }
     },
     onFrameDrawn: () => {
-      const files = getState().openFiles.map((file) => file.id)
+      const { openFiles, frameEditorDraftsByFileId } = getState()
+      // With the text each took from a frame: main learns this window has it before it is typed on.
+      const files = openFiles.flatMap((file) => [
+        file.id,
+        frameEditorDraftsByFileId?.[file.id]?.draft
+      ])
       if (!sameValues(files, filesAtLastFrame)) {
         filesAtLastFrame = files
         flushOverlay()
