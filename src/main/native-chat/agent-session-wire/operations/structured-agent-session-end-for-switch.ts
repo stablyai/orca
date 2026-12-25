@@ -18,6 +18,7 @@ import {
 } from './structured-agent-session-mutation-plans'
 import { openForProviderWrite } from './structured-agent-session-send-preparation'
 import { providerSwitchWakeUpCheck } from './structured-agent-session-provider-switch-owed-work'
+import type { ChatStopSurface } from './structured-agent-session-chat-stop'
 import { acceptStopTarget } from './structured-agent-session-stop-acceptance'
 import {
   refusalFor,
@@ -58,7 +59,8 @@ export function endRuntimeForQueuedSwitch(
   context: Context,
   caller: StructuredAgentSessionCaller,
   params: StructuredAgentSessionCancelRequest,
-  review: ReviewedSwitch
+  review: ReviewedSwitch,
+  surface: ChatStopSurface
 ) {
   const { envelope } = params
   const id = envelope.sessionId
@@ -84,6 +86,7 @@ export function endRuntimeForQueuedSwitch(
           !review.sourceGeneration ||
           child.generation !== review.sourceGeneration ||
           params.prompt ||
+          !surface.canEndForSwitch ||
           caller.userClient !== 'desktop' ||
           caller.readsAgent?.(review.targetAgent) === false ||
           review.runtimeFence !== envelope.expectedRuntimeFence ||

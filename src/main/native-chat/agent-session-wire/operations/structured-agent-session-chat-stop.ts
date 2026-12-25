@@ -49,6 +49,8 @@ export type StructuredAgentSessionChatStopRun = { outcome: ChatStopOutcome; ends
 
 /** In-process only: what the place a Stop came from offers the person. */
 export type ChatStopSurface = {
+  /** Proven by desktop transport and caller scope, never by the request payload. */
+  canEndForSwitch?: true
   /** Set only where a task strip can stop each background task; otherwise Stop ends them all. */
   sparesListedTasks?: boolean
 }

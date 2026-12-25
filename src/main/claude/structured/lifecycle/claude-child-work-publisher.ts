@@ -3,7 +3,7 @@
 
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { drainClaudeChildWork } from '../../child-work/claude-child-work-evidence'
 import { ClaudeChildWakeExpiryTimers } from './claude-child-wake-expiry-timers'
 

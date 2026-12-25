@@ -145,7 +145,7 @@ export function cancelStructuredAgentSessionTurn(
   surface: ChatStopSurface = {}
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.endForSwitch) {
-    return endRuntimeForQueuedSwitch(context, caller, params, params.endForSwitch)
+    return endRuntimeForQueuedSwitch(context, caller, params, params.endForSwitch, surface)
   }
   if (params.scope) {
     const { sessionId } = params.envelope

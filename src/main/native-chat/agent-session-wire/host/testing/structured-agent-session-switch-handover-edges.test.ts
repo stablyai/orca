@@ -274,14 +274,19 @@ describe('send-bound in-chat switching edge invariants', () => {
             { providerId: handle.id, childWorkId: command.id, invocation: command.invocation }
           ]
         }
-        const end = (endForSwitch = review, desktop = true) => {
+        const end = (endForSwitch = review, desktop = true, consent = true) => {
           const payload = { turnId: 'queued-switch', scope: 'background-tasks', endForSwitch }
           const request = current.envelope(payload, 'agentSession.cancel', hostTestOperationId())
           return current.host.cancel(
             { ...QUEUED_RIG_CALLER, userClient: desktop ? 'desktop' : 'mobile' },
-            CancelParams.parse({ envelope: request, ...payload })
+            CancelParams.parse({ envelope: request, ...payload }),
+            consent ? { canEndForSwitch: true } : {}
           )
         }
+        expect(await end(review, true, false)).toMatchObject({
+          ok: true,
+          value: { cancelled: false }
+        })
         expect(await end(review, false)).toMatchObject({ ok: true, value: { cancelled: false } })
         expect(await end({ ...review, bodyFingerprint: '0'.repeat(64) })).toMatchObject({
           ok: true,
