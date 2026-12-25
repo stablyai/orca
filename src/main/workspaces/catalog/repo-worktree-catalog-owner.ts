@@ -265,13 +265,14 @@ export async function readWorktreeCatalog(
   return { observation: last ?? entry.success, superseded: true }
 }
 
-/** Last known observation, current or not, for last-known fallbacks and projections. */
+/** Defaults to last-good rows. A failed first scan has only a failure observation. */
 export function peekWorktreeCatalog(
   repo: Repo,
-  runtimeKey: string
+  runtimeKey: string,
+  kind: 'success' | 'failure' = 'success'
 ): { observation: WorktreeCatalogObservation; current: boolean; latestScanFailed: boolean } | null {
   const entry = entries.get(entryKey(repo.id, getRepoExecutionHostId(repo), runtimeKey))
-  const observation = entry?.success
+  const observation = entry?.[kind]
   if (!entry || !observation || !areWorktreePathsEqual(entry.repoPath, repo.path)) {
     return null
   }
