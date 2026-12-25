@@ -10,7 +10,6 @@ import {
   normalizeProjectRows
 } from './project-catalog-row-normalization'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
-import type { ProjectMember } from '../project-config-types'
 import type { Project, ProjectHostSetup } from '../project-types'
 import type { Repo } from '../../repository/repo-types'
 import type { RuntimeClientTarget } from '../../remote-runtime/host-catalog/runtime-client-target'
@@ -52,17 +51,13 @@ export function adoptEndpointProject(target: RuntimeClientTarget, project: Proje
     return project
   }
   const hostId = toRuntimeExecutionHostId(target.environmentId)
-  // Nested imports can save the endpoint's path alongside a repo ID without a host.
-  const isEndpointLocal = (member: ProjectMember) =>
-    member.sourceHostId === LOCAL_EXECUTION_HOST_ID ||
-    (!member.sourceHostId && Boolean(member.repoId && member.sourcePath))
-  if (!project.members?.some(isEndpointLocal)) {
+  if (!project.members?.some((member) => member.sourceHostId === LOCAL_EXECUTION_HOST_ID)) {
     return project
   }
   return {
     ...project,
     members: project.members.map((member) =>
-      isEndpointLocal(member) ? { ...member, sourceHostId: hostId } : member
+      member.sourceHostId === LOCAL_EXECUTION_HOST_ID ? { ...member, sourceHostId: hostId } : member
     )
   }
 }
