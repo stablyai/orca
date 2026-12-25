@@ -1,3 +1,5 @@
+import { isRecord } from '../validation/record'
+
 /** A relay's stand-in for a JSON-RPC response it dropped for size, so only that request fails. */
 export function oversizedResponseLine(id: number, observedBytes: number, maxBytes: number): string {
   return JSON.stringify({
@@ -9,10 +11,6 @@ export function oversizedResponseLine(id: number, observedBytes: number, maxByte
       data: { orcaOversizedResponse: { observedBytes, maxBytes } }
     }
   })
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** The sizes a relay's stand-in names, or null for any other error. */

@@ -6,8 +6,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
-  isActivityInboxEntryUnread,
-  keptListedOnOpen
+  isActivityInboxEntryUnread
 } from './activity-inbox-entry-state'
 import { clearActivityInboxEntries } from './activity-inbox-clear'
 import { isListedUnderUnreads } from './activity-inbox-filters'
@@ -36,9 +35,7 @@ type Inputs = {
   threadActions: ThreadActions
   selection: ActivityInboxSelection
   unreadsOnly: boolean
-  keptWhileUnreadsOnly: ReadonlySet<string>
-  /** Keeps opened item popovers anchored under Unreads. */
-  keepListed: (keys: readonly string[]) => void
+  popoverItemKey: string | null
   openedKey: string | null
   setOpened: (entry: ActivityInboxEntry | null) => void
   setPopoverItem: (item: null) => void
@@ -100,19 +97,17 @@ export function useActivityInboxActions(inputs: Inputs) {
   // Opening a row marks only that row read: an agent through its acknowledgement, a bot item through its own mark.
   const openEntry = useCallback(
     (entry: ActivityInboxEntry) => {
-      const { setOpened, setPopoverItem, threadActions, keepListed, unreadsOnly } = ref.current
+      const { setOpened, setPopoverItem, threadActions, unreadsOnly } = ref.current
       setOpened(entry)
       if (entry.kind !== 'item') {
         setPopoverItem(null)
       }
-      // Read or not: an item answered in its popover must not leave the list and take the popover with it.
-      keepListed(keptListedOnOpen(entry))
       if (entry.kind === 'agent') {
         threadActions.markThreadsRead([entry.thread])
       } else if (entry.kind === 'item') {
         markRead([entry])
       }
-      return unreadsOnly && entry.kind === 'agent'
+      return unreadsOnly && entry.kind !== 'access'
     },
     [markRead]
   )
@@ -202,12 +197,12 @@ export function useActivityInboxActions(inputs: Inputs) {
         if (!entry || !isActivityInboxEntryNews(entry)) {
           return false
         }
-        const { unreadsOnly, keptWhileUnreadsOnly } = ref.current
+        const { unreadsOnly, popoverItemKey } = ref.current
         const leaves =
           unreadsOnly &&
           entry.kind !== 'access' &&
           !entry.read &&
-          !isListedUnderUnreads({ ...entry, read: true }, keptWhileUnreadsOnly)
+          !isListedUnderUnreads({ ...entry, read: true }, popoverItemKey)
         toggleRead(entry)
         return leaves
       },
