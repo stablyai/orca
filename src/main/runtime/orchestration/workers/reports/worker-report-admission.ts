@@ -60,41 +60,16 @@ export function assertWorkerCanReport(args: Parameters<typeof workerReportRefusa
 }
 
 /** A first-hand worker report can correct an unobserved prompt failure, even after circuit break,
- *  until a later attempt fails for its own reason. */
+ *  until a later attempt records its own result (a worker start clears the task's result). */
 export function reportCorrectsUnobservedPrompt(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
-  task: Pick<TaskRow, 'status'>
+  task: Pick<TaskRow, 'status' | 'result'>
 ): boolean {
   return (
-    isFailedDispatch(dispatch) &&
+    (dispatch.status === 'failed' || dispatch.status === 'circuit_broken') &&
     dispatch.last_failure === AGENT_PROMPT_STALLED_ERROR &&
     task.status === 'failed' &&
-    !hasLaterFailedRun(db, dispatch)
+    (task.result === null || db.getDispatchContext(dispatch.task_id)?.id === dispatch.id)
   )
-}
-
-function isFailedDispatch({ status }: Pick<DispatchContextRow, 'status'>): boolean {
-  return status === 'failed' || status === 'circuit_broken'
-}
-
-// A failed start keeps the stage it failed at.
-const FAILED_RUN_STAGES = ['settled', 'process_exited', 'agent_session_lost']
-
-function hasLaterFailedRun(db: OrchestrationDb, dispatch: DispatchContextRow): boolean {
-  let later = db.getDispatchContext(dispatch.task_id)
-  while (later && later.id !== dispatch.id) {
-    const worker = db.getWorkerDispatch(later.id)
-    if (
-      isFailedDispatch(later) &&
-      later.last_failure !== AGENT_PROMPT_STALLED_ERROR &&
-      (!worker || FAILED_RUN_STAGES.includes(worker.stage))
-    ) {
-      return true
-    }
-    later = later.retry_of_dispatch_id
-      ? db.getDispatchContextById(later.retry_of_dispatch_id)
-      : undefined
-  }
-  return false
 }

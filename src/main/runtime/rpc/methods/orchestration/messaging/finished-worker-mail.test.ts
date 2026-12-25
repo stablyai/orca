@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { applyConfirmedFederatedReleaseHomeProjection } from '../../../../orchestration/legacy-remote-home/federated-worker-release'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../../../terminal/input/agent-prompt-submission-verification'
 
 const WORKER = 'term_worker'
@@ -48,8 +49,10 @@ describe('worker_done from a worker given a newer Dispatch', () => {
   })
   it.each([
     { retry: 'reported failure', corrects: false },
+    { retry: 'reported failure on a server, then was released', corrects: false },
     { retry: 'also stalled', corrects: true },
-    { retry: 'never started', corrects: true }
+    { retry: 'never started', corrects: true },
+    { retry: 'stalled before a third exited while starting', corrects: true }
   ])('late success of a stalled Dispatch whose retry $retry', async ({ retry, corrects }) => {
     const { db, runtime, ctx } = harness.setup()
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
@@ -59,14 +62,24 @@ describe('worker_done from a worker given a newer Dispatch', () => {
     )
     const parent = db.createTask({ spec: 'parent' })
     const child = db.createTask({ spec: 'child', deps: [parent.id] })
-    const start = (handle: string, paneKey: string, retryOf?: string) => {
+    const federation = {
+      environmentId: 'environment-1',
+      environmentName: 'server',
+      peerFingerprint: 'peer-a',
+      protocolVersion: 1
+    }
+    const start = (handle: string, paneKey: string, retryOf?: string, onServer = false) => {
       const { dispatch } = db.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: Number.MAX_SAFE_INTEGER,
         taskId: parent.id,
         retryOf,
-        startOptions: {}
+        startOptions: {},
+        federation: onServer ? federation : undefined
       })
+      if (onServer) {
+        return dispatch.id
+      }
       db.prepareStartingWorkerAuthority({
         dispatchId: dispatch.id,
         handle,
@@ -81,8 +94,14 @@ describe('worker_done from a worker given a newer Dispatch', () => {
     }
     const first = start(WORKER, workerPaneKey)
     db.failWorkerStart(first, 'dispatch_input', AGENT_PROMPT_STALLED_ERROR)
-    const second = start('term_retry', 'tab_w2:22222222-2222-4222-9222-222222222222', first)
-    if (retry === 'reported failure') {
+    const released = retry === 'reported failure on a server, then was released'
+    const second = start(
+      'term_retry',
+      'tab_w2:22222222-2222-4222-9222-222222222222',
+      first,
+      released
+    )
+    if (!corrects) {
       db.markWorkerDispatchReady(second)
       db.settleWorkerReport({
         taskId: parent.id,
@@ -90,6 +109,9 @@ describe('worker_done from a worker given a newer Dispatch', () => {
         outcome: 'failed',
         result: 'retry result'
       })
+      if (released) {
+        applyConfirmedFederatedReleaseHomeProjection(db, second)
+      }
       expect(
         db.settleWorkerReport({
           taskId: parent.id,
@@ -99,13 +121,18 @@ describe('worker_done from a worker given a newer Dispatch', () => {
         })
       ).toMatchObject({ action: 'rejected' })
     } else {
-      const stalled = retry === 'also stalled'
+      const stalled = retry !== 'never started'
       db.failWorkerStart(
         second,
         stalled ? 'dispatch_input' : 'agent_readiness',
         stalled ? AGENT_PROMPT_STALLED_ERROR : 'timed out'
       )
+      if (retry === 'stalled before a third exited while starting') {
+        const third = start('term_third', 'tab_w3:33333333-3333-4333-8333-333333333333', second)
+        db.failDispatch(third, 'exited', { workerProcessExited: true })
+      }
     }
+    expect(db.getTask(parent.id)?.status).toBe('failed')
 
     await harness.call(
       'orchestration.send',
