@@ -15,7 +15,6 @@ import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protoco
 
 import type { ExactDaemonIncarnation } from '../../endpoint/identity/daemon-incarnation-evidence-types'
 import { notifyDaemonAuditListeners } from '../../observability/daemon-listener-registry'
-import { isStrandedDaemonConnection } from './daemon-held-connection'
 import { DaemonPtyEventSubscriptions } from './daemon-pty-event-subscriptions'
 import {
   parseDaemonPidFile,
@@ -55,53 +54,26 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     }
   }
 
-  /** A slow daemon still streams its sessions, so their connection closes only if the check leaves it stranded. */
-  protected holdConnectionForRespawn(): (helloAttempts: number) => Promise<void> {
+  /** With live terminals the stream runs on, since the daemon may only be slow. */
+  protected disconnectForRespawn(): void {
     const stopEventRouting = (): void => {
       this.removeEventListener?.()
       this.removeEventListener = null
     }
-    const held =
-      this.activeSessionIds.size > 0 ? this.client.getAuthenticatedConnectionGeneration() : null
-    if (held === null) {
-      stopEventRouting()
-      this.client.disconnect()
-      return async () => {}
-    }
-    this.inputDuringHold = false
-    this.client.heldGeneration = held
-    this.client.abandonRetryable()
-    const stopWatchingClose = this.client.onConnectionClosed(() => {
-      this.client.heldGeneration = null
-      stopEventRouting()
-      if (this.inputDuringHold) {
-        // A closed connection would have refused that input and started this recovery.
-        this.reconnectAfterWriteFailure()
+    if (this.activeSessionIds.size > 0 && this.client.suspend(stopEventRouting)) {
+      for (const id of this.pendingSpawnOperationsBySessionId.keys()) {
+        if (!this.activeSessionIds.has(id)) {
+          this.interruptedSpawnSessionIds.add(id)
+        }
       }
-    })
-    return async (helloAttempts) => {
-      if (await isStrandedDaemonConnection(this.client, held, helloAttempts)) {
-        this.client.disconnect()
-      }
-      this.client.heldGeneration = null
-      stopWatchingClose()
+      return
     }
+    stopEventRouting()
+    this.client.disconnect()
   }
 
-  protected abstract reconnectAfterWriteFailure(): void
-
-  /** An operation begun during the check shares its outcome, as one refused by a closed connection does. */
-  protected async joinHeldRespawn(): Promise<void> {
-    if (this.client.heldGeneration) {
-      await this.respawnPromise
-    }
-  }
-
-  /** Teardown's final requests must not wait on a daemon that is not answering. */
-  protected closeHeldConnection(): void {
-    if (this.client.heldGeneration) {
-      this.client.disconnect()
-    }
+  protected isInterruptedSpawnEvent(event: { sessionId?: string }): boolean {
+    return event.sessionId !== undefined && this.interruptedSpawnSessionIds.has(event.sessionId)
   }
 
   private syncColorQueryReplyColors(): void {

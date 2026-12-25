@@ -96,8 +96,8 @@ export abstract class DaemonPtyRuntimeState {
   protected readonly staleBundleRecheck = new StaleBundleRecheck()
   protected writeRecoveryPromise: Promise<void> | null = null
   protected writeRecoveryAttempted = false
-  /** Input accepted while a respawn check held the connection, which a refusal would have recovered. */
-  protected inputDuringHold = false
+  /** Their next attach replays what a request abandoned by a respawn check may still stream. */
+  protected interruptedSpawnSessionIds = new Set<string>()
   protected dataListeners: ((payload: DaemonPtyRouterDataEvent) => void)[] = []
   protected exitListeners: ((payload: DaemonPtyRouterExitEvent) => void)[] = []
   protected backgroundStreamListeners: ((payload: PtyBackgroundStreamEvent) => void)[] = []
@@ -209,6 +209,10 @@ export abstract class DaemonPtyRuntimeState {
     this.wslBridgeBootIdentity.forget(sessionId)
     this.wslPaneKeysBySessionId.delete(sessionId)
     this.sessionIncarnations.delete(sessionId)
+    if (this.activeSessionIds.size === 0) {
+      // A daemon left without terminals can only be replaced once no client holds a connection.
+      this.client.discardSuspended()
+    }
   }
 
   constructor(opts: DaemonPtyAdapterOptions) {

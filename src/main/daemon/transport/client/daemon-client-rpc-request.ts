@@ -25,28 +25,6 @@ type DaemonRpcRequestOptions = {
   /** Tear down only for undeliverable cancels; refusals and timeouts do not imply sibling transport failure. */
   onCreateCancellationFailure: () => void
   settleCreateCancellation: (sessionId: string, requestId: string) => Promise<{ canceled: boolean }>
-  /** The connection may close once the daemon was checked, so a new spawn fails as if it already had. */
-  isHeld: boolean
-  abortSeedTransfer: (transfer: unknown) => void
-}
-
-const isSpawnRequest = (type: string): boolean =>
-  type === 'createOrAttach' || type.endsWith('HistorySeedTransfer')
-
-export function abortHistorySeedTransfer(
-  client: { notify: (type: string, payload: unknown) => boolean },
-  transfer: unknown
-): void {
-  if (transfer === null || typeof transfer !== 'object') {
-    return
-  }
-  const transferId =
-    'transferId' in transfer
-      ? transfer.transferId
-      : 'historySeedTransferId' in transfer && transfer.historySeedTransferId
-  if (typeof transferId === 'string') {
-    client.notify('abortHistorySeedTransfer', { transferId })
-  }
 }
 
 // A create and its cancel both unanswered signal a wedged daemon to retry logic; caller aborts do not.
@@ -62,12 +40,6 @@ function wedgedDaemonError(requestError: Error): Error {
 export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
   // A stalled event loop can deliver a daemon cancellation before its overdue timer runs.
   const { payload, type } = opts
-  if (opts.isHeld && isSpawnRequest(type)) {
-    if (type === 'abortHistorySeedTransfer') {
-      opts.abortSeedTransfer(payload)
-    }
-    return Promise.reject(new DaemonConnectionLostError('Disconnected'))
-  }
   const createTimeoutError = (): DaemonRequestTimeoutError =>
     new DaemonRequestTimeoutError(`Request ${type} timed out after ${opts.timeoutMs}ms`)
   const createSessionId =
@@ -204,25 +176,6 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       cancelCreate(new Error('client_disconnected'))
     }
 
-    const abandon = (): void => {
-      // The daemon must drop this spawn before it reads the caller's retry.
-      if (typeof createSessionId === 'string' && !cancellationStarted) {
-        cancellationStarted = true
-        void opts.settleCreateCancellation(createSessionId, opts.id).catch(() => {})
-      }
-      rejectAndDrop(new DaemonConnectionLostError('Disconnected'))
-      if (type === 'createOrAttach') {
-        opts.abortSeedTransfer(payload)
-      } else if (type === 'startHistorySeedTransfer') {
-        // Only the late reply names the transfer that would otherwise hold one of the daemon's few slots.
-        opts.pendingRequests.add(opts.id, {
-          resolve: opts.abortSeedTransfer,
-          reject: () => {},
-          cancelDeadline: () => {}
-        })
-      }
-    }
-
     opts.pendingRequests.add(opts.id, {
       resolve: (value) => {
         settled = true
@@ -244,7 +197,27 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         )
       },
       cancelDeadline,
-      ...(isSpawnRequest(type) || type === 'listSessions' ? { abandon } : {})
+      heldByConnection:
+        type.endsWith('HistorySeedTransfer') ||
+        (type === 'createOrAttach' &&
+          payload !== null &&
+          typeof payload === 'object' &&
+          'historySeedTransferId' in payload),
+      ...(typeof createSessionId === 'string'
+        ? {
+            cancelCreate: () => {
+              if (!cancellationStarted) {
+                opts.socket.write(
+                  encodeNdjson({
+                    id: `${NOTIFY_PREFIX}${opts.id}`,
+                    type: 'cancelCreateOrAttach',
+                    payload: { sessionId: createSessionId, requestId: opts.id }
+                  })
+                )
+              }
+            }
+          }
+        : {})
     })
 
     opts.signal?.addEventListener('abort', onAbort, { once: true })

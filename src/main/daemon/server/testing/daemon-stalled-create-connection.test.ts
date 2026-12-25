@@ -88,6 +88,7 @@ it.each([
       respawn: async () => {
         respawns++
         stalls = false
+        await new Promise((resolve) => setImmediate(resolve))
       }
     })
     cleanups.push(() => adapter.dispose())

@@ -59,7 +59,6 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   }
 
   protected async withDaemonRetry<T>(fn: () => Promise<T>): Promise<T> {
-    await this.joinHeldRespawn()
     try {
       return await fn()
     } catch (err) {
@@ -303,7 +302,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
         // Broken stderr must never block daemon recovery.
       }
     }
-    const settleConnection = this.holdConnectionForRespawn()
+    this.disconnectForRespawn()
     this.releasePendingRespawnAdoptionLease()
     let lease: (() => void) | void
     try {
@@ -311,11 +310,8 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       this.crashLoopThrottled = false
     } catch (error) {
       this.crashLoopThrottled = error instanceof DaemonCrashLoopError
-      await settleConnection(1)
       throw error
     }
-    // The check just reached this daemon, so a missed hello means it is slow, not gone.
-    await settleConnection(3)
     const release = typeof lease === 'function' ? lease : null
     if (this.respawnAdoptionClosed) {
       release?.()

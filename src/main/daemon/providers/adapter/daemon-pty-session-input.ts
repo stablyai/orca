@@ -133,7 +133,6 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       this.reconnectAfterWriteFailure()
       throw new PtyWriteUnavailableError(`Daemon PTY "${id}" is awaiting recovery`)
     }
-    this.inputDuringHold ||= recoverable && Boolean(this.client.heldGeneration)
     return recoverable
   }
 
