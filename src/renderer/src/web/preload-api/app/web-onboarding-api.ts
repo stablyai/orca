@@ -41,7 +41,11 @@ export function createWebOnboardingApi(): Partial<PreloadApi> {
     onboarding: {
       get: () => Promise.resolve(getStoredOnboarding()),
       update: async (updates) => {
-        const current = getStoredOnboarding()
+        // Not getStoredOnboarding: it closes an open flow, so saving a step would end a reopened one.
+        const current = readJson(
+          ONBOARDING_STORAGE_KEY,
+          closeWebOnboarding(getDefaultOnboardingState())
+        )
         const next: OnboardingState = {
           ...current,
           ...updates,
