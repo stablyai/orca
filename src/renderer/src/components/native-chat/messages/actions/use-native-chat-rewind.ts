@@ -109,10 +109,14 @@ export function useNativeChatRewind(input: RewindInput) {
       }),
     [dialogController, sharedRequest]
   )
+  const revert = useCallback(
+    (itemId: string) => sharedRequest(itemId, () => Promise.resolve(true)),
+    [sharedRequest]
+  )
   const shared = rewind.surface
   const surface = useMemo<NativeChatRewindSurface | undefined>(
-    () => shared && { ...shared, request },
-    [shared, request]
+    () => shared && { ...shared, request, revert },
+    [shared, request, revert]
   )
   return { ...rewind, request, surface, dialogController }
 }

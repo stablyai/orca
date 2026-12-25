@@ -24246,7 +24246,9 @@
         "unavailableNoCheckpoint": "No file snapshot was saved for this message.",
         "unavailableExpired": "The file snapshot for this message is no longer available.",
         "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
-        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
+        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk.",
+        "revertStoppedExplanation": "Remove this prompt and its reply, and put the prompt back in the input. File changes are kept.",
+        "revertStopped": "Revert"
       },
       "drop": {
         "messageTitle": "Drop to attach to this message",
