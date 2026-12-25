@@ -13,19 +13,13 @@ import {
   isMainChatRecord,
   planGroupRecovery,
   registerChatOpening,
-  setThreadPendingPreviewRecord,
-  type LarkThreadPendingPreview
+  setThreadPendingPreviewRecord
 } from './lark-main-chat-recovery-state'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-export {
-  applyThreadHandledRecord,
-  buildLarkThreadContext,
-  setThreadPendingPreviewRecord,
-  type LarkThreadPendingPreview
-}
+export { applyThreadHandledRecord, buildLarkThreadContext, setThreadPendingPreviewRecord }
 
 const PARENT_LOOKUP_TIMEOUT_MS = 3_000
 const MAX_NON_OWN_PARENTS = 500

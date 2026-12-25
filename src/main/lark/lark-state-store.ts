@@ -17,7 +17,7 @@ import {
 } from './lark-state-codec'
 import { applyThreadHandledRecord, setThreadPendingPreviewRecord } from './lark-main-chat-recovery'
 
-export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadPendingPreview, LarkThreadRecord }
+export type { LarkPendingStatusCard, LarkThreadRecord }
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100

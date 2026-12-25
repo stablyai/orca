@@ -56,7 +56,7 @@ export function canRecoverMainChatParent(
   )
 }
 
-export type LarkThreadPendingPreview = {
+type LarkThreadPendingPreview = {
   readonly cardMessageId?: string
   readonly fileKey: string
 }
