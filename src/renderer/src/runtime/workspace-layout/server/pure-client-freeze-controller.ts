@@ -4,6 +4,8 @@ import type { AppState } from '@/store/types'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { sameValues } from './server-layout-frame-routing-inputs'
 import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
+import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
+import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 
 const frozenOverlayFlushes = new Set<() => Promise<boolean>>()
@@ -26,7 +28,7 @@ export function createPureClientFreezeController(
   settle: (live: boolean, hasPendingHandover: boolean) => void
   onStoreChange: (state: AppState, live: boolean) => void
   /** Sends at once when a frame brought or took a file, so main's copy follows the tab. */
-  onFrameDrawn: () => void
+  onFrameDrawn: (keys: readonly string[]) => void
   unfreeze: (notifyMain: boolean) => void
   close: (returnWorkspaces: boolean) => void
 } {
@@ -35,12 +37,18 @@ export function createPureClientFreezeController(
   let closed = false
   let stopFreezeWatch: (() => void) | null = null
   let filesAtLastFrame: readonly unknown[] = []
+  const returnedTexts = createReturnedWorkspaceTexts(environmentId)
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
-    readStateForUnload: () => (frozen ? getState() : null)
+    readStateForUnload: () => (frozen ? getState() : null),
+    sendPatch: (envId, patch) => {
+      returnedTexts.noteGone(patch.workspacesGone ?? [])
+      return window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)
+    }
   })
   const flushOverlay = (): Promise<boolean> =>
     frozen ? overlaySync.flush(getState()) : Promise.resolve(true)
   frozenOverlayFlushes.add(flushOverlay)
+  const redrawRelisted = redrawRelistedWorkspaces(environmentId, flushOverlay)
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
       return
@@ -87,11 +95,12 @@ export function createPureClientFreezeController(
         .catch(() => {})
     },
     onStoreChange: (state, live) => {
+      redrawRelisted(state)
       if (live && frozen) {
         overlaySync.sync(state, performance.now() < sendAtOnceUntil)
       }
     },
-    onFrameDrawn: () => {
+    onFrameDrawn: (keys) => {
       const { openFiles, frameEditorDraftsByFileId } = getState()
       // With the text each took from a frame: main learns this window has it before it is typed on.
       const files = openFiles.flatMap((file) => [
@@ -102,6 +111,7 @@ export function createPureClientFreezeController(
         filesAtLastFrame = files
         void flushOverlay()
       }
+      void returnedTexts.recover(keys)
     },
     unfreeze: (notifyMain) => {
       if (handoverReported || frozen) {

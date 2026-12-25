@@ -1450,8 +1450,6 @@
         "undoTip": "MEMORY.md をこの整理の前の状態に戻します。トピックファイルとアーカイブのコピーはそのまま残ります。",
         "undoAction": "元に戻す",
         "showAll": "すべて表示（{{count}} 件）",
-        "everyDayAfterLine": "毎日 {{time}} 以降",
-        "everySevenDaysAfterLine": "7 日ごと {{time}} 以降",
         "everyDay": "毎日",
         "everySevenDays": "7 日ごと",
         "subtitle": "新規チャットがあるときにメモリーを整理します。",
@@ -14985,6 +14983,7 @@
           "nothingNew": "新規に追加するものはありません。",
           "notReflected": "古いバージョンで変更または削除されました。サーバーは自身のコピーを保持します",
           "cancel": "キャンセル",
+          "pathConflict": "何も移動されませんでした: {{path}} は、このホストの Orca サーバーに別のプロジェクトとしてすでに存在します。サーバー側のプロジェクトを使うには、この画面を閉じて、ホストのメニューから「サーバー側の状態を保持…」を選んでください。",
           "confirm": "新規プロジェクトを移動",
           "kind": {
             "repository": "リポジトリ {{name}}",
@@ -35462,6 +35461,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
+      "titleWithModel": "{{name}} を {{agent}} · {{model}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
       "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },

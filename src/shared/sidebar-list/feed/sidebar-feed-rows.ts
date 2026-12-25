@@ -24,11 +24,7 @@ import {
   type SidebarFeedView
 } from './plan-sidebar-feed-rows'
 
-export {
-  planSidebarFeedRows,
-  type SidebarFeedPlan,
-  type SidebarFeedView
-} from './plan-sidebar-feed-rows'
+export { planSidebarFeedRows, type SidebarFeedView } from './plan-sidebar-feed-rows'
 
 export type SidebarFeedRows = {
   visibleWorktrees: Worktree[]

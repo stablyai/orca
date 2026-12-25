@@ -1206,8 +1206,6 @@
         "undoTip": "MEMORY.md를 이 정리 전 상태로 되돌립니다. 주제 파일과 보관 파일의 사본은 그대로 남습니다.",
         "undoAction": "실행 취소",
         "showAll": "모두 표시 ({{count}})",
-        "everyDayAfterLine": "매일 {{time}} 이후",
-        "everySevenDaysAfterLine": "7일마다 {{time}} 이후",
         "everyDay": "매일",
         "everySevenDays": "7일마다",
         "subtitle": "새 채팅이 있을 때 메모리를 정리합니다.",
@@ -15017,6 +15015,7 @@
           "nothingNew": "추가할 새 항목이 없습니다.",
           "notReflected": "이전 버전에서 변경되거나 제거됨. 서버는 자체 복사본을 유지합니다.",
           "cancel": "취소",
+          "pathConflict": "이동된 항목이 없습니다. {{path}}이(가) 이미 이 호스트의 Orca 서버에 다른 프로젝트로 있습니다. 서버의 프로젝트를 사용하려면 이 창을 닫고 호스트 메뉴에서 '서버 버전 유지…'를 선택하세요.",
           "confirm": "새 프로젝트 이동",
           "kind": {
             "repository": "저장소 {{name}}",
@@ -35531,6 +35530,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
+      "titleWithModel": "{{name}}을(를) {{agent}} · {{model}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환",
       "body": "홈 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
     },
