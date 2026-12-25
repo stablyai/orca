@@ -20,6 +20,16 @@ it.each([
   expect(isAllowedAttachmentMarkdownHref(otherFile, path)).toBe(false)
 })
 
+it('accepts only drive-letter case differences in Windows attachment links', () => {
+  const path = String.raw`C:\attachments\release-notes.md`
+  expect(
+    isAllowedAttachmentMarkdownHref('file:///c:/attachments/release-notes.md#summary', path)
+  ).toBe(true)
+  expect(
+    isAllowedAttachmentMarkdownHref('file:///c:/attachments/Release-notes.md#summary', path)
+  ).toBe(false)
+})
+
 it('keeps a failed render in source fallback until the attachment source is replaced', () => {
   const path = '/attachments/release-notes.md'
   const read = () => Promise.reject(new Error('Inline content should already be available'))

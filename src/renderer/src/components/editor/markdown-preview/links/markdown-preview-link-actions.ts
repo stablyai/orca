@@ -17,7 +17,7 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
@@ -25,7 +25,7 @@ import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markd
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import {
   absolutePathToFileUri,
-  normalizeMarkdownLinkSourcePath,
+  isSameMarkdownLinkDocument,
   resolveMarkdownLinkTarget
 } from '@/lib/editor/markdown/markdown-internal-links'
 import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
@@ -35,6 +35,7 @@ import {
   markdownPreviewLinkEditorOpener
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import { preferRepositoryRootHref } from '../../markdown/link-routing/markdown-repository-root-link'
 import {
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
@@ -98,7 +99,7 @@ export function handleMarkdownPreviewLinkAuxClick({
 
 export async function handleMarkdownPreviewLinkClick({
   event,
-  href,
+  href: rawHref,
   filePath,
   context
 }: {
@@ -107,7 +108,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath: string
   context: MarkdownPreviewLinkContext
 }): Promise<void> {
-  if (!href) {
+  if (!rawHref) {
     return
   }
 
@@ -124,13 +125,19 @@ export async function handleMarkdownPreviewLinkClick({
     scrollToAnchor
   } = context
 
-  if (href.startsWith('#')) {
+  if (rawHref.startsWith('#')) {
     beginLinkOpenRequest()
-    void scrollToAnchor(href.slice(1))
+    void scrollToAnchor(rawHref.slice(1))
     return
   }
 
-  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context })) {
+  // Why: taken before the lookup, so a slow host cannot put this click ahead of a newer one.
+  const clickOrder = takeLinkOpenOrder()
+  const activeAtClick = useAppStore.getState().activeWorktreeId
+  const source = { ...context, sourceFilePath: filePath, worktreeId: sourceRoutingWorktreeId }
+  const href = await preferRepositoryRootHref(rawHref, source, useAppStore.getState)
+
+  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context, clickOrder })) {
     return
   }
 
@@ -144,33 +151,36 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  if (target?.protocol !== 'file:') {
-    return
-  }
-
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
-  if (!classified || (classified.kind !== 'markdown' && classified.kind !== 'file')) {
+  if (!target || !classified || (classified.kind !== 'markdown' && classified.kind !== 'file')) {
     return
   }
   const { absolutePath, line, column } = classified
   const lineTarget = line === undefined ? null : { line, column }
-  const anchor = target.hash ? target.hash.slice(1) : null
-
-  const isCurrent = beginLinkOpenRequest()
-  // Why: headings such as "L1" share the fragment syntax for source lines.
-  if (
-    anchor &&
-    absolutePath === normalizeMarkdownLinkSourcePath(filePath) &&
-    (scrollToAnchor(anchor) || !lineTarget)
-  ) {
+  const anchor = target.hash.slice(1) || null
+  const sameDocument = anchor && isSameMarkdownLinkDocument(absolutePath, filePath)
+  if (!sameDocument && sourceOwner.kind === 'unknown') {
     return
   }
 
-  if (sourceOwner.kind === 'unknown') {
+  const isCurrent = beginLinkOpenRequest(clickOrder)
+  if (!isCurrent()) {
     return
   }
-
-  if (sourceOwner.kind === 'ssh') {
+  // Why: a heading such as "L1" takes precedence over the source line.
+  if ((sameDocument && (scrollToAnchor(anchor) || !lineTarget)) || sourceOwner.kind === 'unknown') {
+    return
+  }
+  const targetWorktree =
+    sourceOwner.kind === 'ssh'
+      ? null
+      : findMarkdownPreviewTargetWorktree(
+          worktreesByRepo,
+          absolutePath,
+          sourceWorktree,
+          sourceOwner
+        )
+  if (sourceOwner.kind === 'ssh' || (sourceOwner.kind === 'runtime' && !targetWorktree)) {
     // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
     await openRemoteMarkdownPreviewLink({
       sourceOwner,
@@ -184,26 +194,7 @@ export async function handleMarkdownPreviewLinkClick({
     })
     return
   }
-  const targetWorktree = findMarkdownPreviewTargetWorktree(
-    worktreesByRepo,
-    absolutePath,
-    sourceWorktree,
-    sourceOwner
-  )
   if (!targetWorktree) {
-    if (sourceOwner.kind === 'runtime') {
-      await openRemoteMarkdownPreviewLink({
-        sourceOwner,
-        sourceRoutingWorktreeId,
-        worktreeRoot,
-        absolutePath,
-        lineTarget,
-        anchor,
-        context,
-        isCurrent
-      })
-      return
-    }
     if (sourceRoutingWorktreeId && worktreeRoot) {
       void activateMarkdownLink(href, {
         sourceFilePath: filePath,
@@ -240,8 +231,7 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
   // Why: not every switch signals, and comparing only afterwards misses a round trip.
-  const activeAtClick = useAppStore.getState().activeWorktreeId
-  let wentElsewhere = false
+  let wentElsewhere = useAppStore.getState().activeWorktreeId !== activeAtClick
   const stopWatching = onWorkspaceActivation(() => {
     wentElsewhere = true
   })

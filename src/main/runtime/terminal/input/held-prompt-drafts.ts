@@ -18,7 +18,6 @@ export type HeldPromptDraftsHost = {
   getPaneAgent(ptyId: string): TerminalAgent | null
   getPtyAgent(ptyId: string): TerminalAgent | null
   prefersProvider(ptyId: string): boolean
-  getOutputSequence(ptyId: string): number
   readWaitScreen(ptyId: string): Promise<RuntimeVisibleTerminalState | null | undefined>
 }
 
@@ -53,13 +52,8 @@ export class HeldPromptDrafts {
         isAntigravity
       )
     }
-    const state = this.screens.wholeModel(ptyId)
-    if (
-      !state ||
-      state.unrepaintedReflowGrid !== undefined ||
-      state.outputSequence < this.host.getOutputSequence(ptyId) ||
-      state.emulator.isSynchronizedOutput
-    ) {
+    const state = this.screens.caughtUpModel(ptyId)
+    if (!state) {
       return 'unreadable'
     }
     const context = state.emulator.getCursorLineContext()

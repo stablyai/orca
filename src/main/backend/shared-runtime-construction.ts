@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../agent-hooks/server/server-status-identity'
+import { toAgentStatusIpcPayload } from '../agent-hooks/server/rows/status-ipc-payload'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
 import { getLocalPtyProvider } from '../providers/pty/registry'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'

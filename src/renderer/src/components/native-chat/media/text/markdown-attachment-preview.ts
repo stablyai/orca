@@ -3,7 +3,7 @@ import {
   fileUrlToAbsolutePath,
   resolveMarkdownPreviewHref
 } from '@/components/editor/markdown/link-routing/markdown-preview-links'
-import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
+import { isSameMarkdownLinkDocument } from '@/lib/editor/markdown/markdown-internal-links'
 import {
   ATTACHMENT_TEXT_BLOCK_BYTES,
   type AttachmentTextSource
@@ -137,11 +137,8 @@ export function isAllowedAttachmentMarkdownHref(
   if (resolved.protocol !== 'file:' || !resolved.hash) {
     return false
   }
-  const documentUrl = URL.parse(filesystemPathToFileUri(filePath))
   const linkPath = fileUrlToAbsolutePath(resolved)
-  return (
-    documentUrl !== null && linkPath !== null && linkPath === fileUrlToAbsolutePath(documentUrl)
-  )
+  return linkPath !== null && isSameMarkdownLinkDocument(linkPath, filePath)
 }
 
 export function handleAttachmentMarkdownClickCapture(

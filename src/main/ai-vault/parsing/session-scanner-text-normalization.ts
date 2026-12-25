@@ -22,6 +22,15 @@ const HIDDEN_TEXT_BLOCKS = [
   { name: 'current_datetime', closeTag: '</current_datetime>' }
 ] as const
 
+// The Claude Code editor extension sends each as its own text block, ahead of the typed prompt.
+const EDITOR_CONTEXT_BLOCKS = [
+  { opening: '<ide_opened_file>The user opened ', closeTag: '</ide_opened_file>' },
+  { opening: '<ide_selection>The user selected ', closeTag: '</ide_selection>' },
+  { opening: '<terminal name="', closeTag: '</terminal>' },
+  { opening: '<browser tabGroupId="', closeTag: '</browser>' },
+  { opening: '<browser_instruction>', closeTag: '</browser_instruction>' }
+] as const
+
 type TextBuilder = {
   readonly limit: number
   text: string
@@ -77,7 +86,7 @@ function normalizeContentText(
   const builder = createTextBuilder(limit)
   for (const item of value) {
     const text = contentItemText(item)
-    if (text === null) {
+    if (text === null || isEditorContextBlock(text)) {
       continue
     }
     appendInterPartSpace(builder)
@@ -118,6 +127,13 @@ function contentItemText(item: unknown): string | null {
   }
 
   return nonBlankString(record.text) ?? nonBlankString(record.content)
+}
+
+// Whole blocks only, so a prompt that quotes one of these tags keeps its words.
+export function isEditorContextBlock(text: string): boolean {
+  return EDITOR_CONTEXT_BLOCKS.some(
+    ({ opening, closeTag }) => text.startsWith(opening) && text.trimEnd().endsWith(closeTag)
+  )
 }
 
 function nonBlankString(value: unknown): string | null {
