@@ -1,11 +1,20 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
+import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeOfChat } from './access/bot-conversation-acts-for'
+import { botItemChatOpenTarget } from './bot-mail-chat'
+import type { BotItemRecord } from './bot-items-schema'
 import { makeTestBot } from './bot.test-fixture'
+
+const mailDb = new OrchestrationDb(':memory:')
+afterAll(() => mailDb.close())
 
 // Orca session ids, so a /clear chain resolves to its root.
 const ALICE_SIDE = '00000000-0000-4000-8000-0000000000a1'
@@ -95,5 +104,81 @@ describe('mail for a closed or deleted chat falls back to its person’s Home', 
     expect(botHomeOfChat(sources, bot, ALICE_SIDE_CLEARED)).toEqual({ accountId: 'acct-alice' })
     expect(botHomeOfChat(sources, bot, OWNER_SIDE)).toBe('owner')
     expect(botHomeOfChat(sources, bot, UNRECORDED)).toBe('owner')
+  })
+})
+
+describe('where an item’s answer goes', () => {
+  afterEach(() => setStructuredAgentSessionHost(null))
+
+  const ASKER = '00000000-0000-4000-8000-0000000000e1'
+  const HOME = '00000000-0000-4000-8000-0000000000f1'
+  const HOME_CLEARED = '00000000-0000-4000-8000-0000000000f2'
+  /** The item's own chat is ALICE_SIDE, /cleared once; `closed` lists the sessions with no tab left. */
+  async function answerSession(closed: string[], view: { asker?: string; gone?: true } = {}) {
+    const chat = (sessionId: string, into?: string) =>
+      agentSessionConversationView(
+        agentSessionRecordFixture({
+          sessionId,
+          location: { workspaceId: folderWorkspaceKey('bot-home') },
+          conversationCommand: into
+            ? {
+                command: 'clear',
+                state: 'completed',
+                phase: 'committed',
+                operationId: `clear-${sessionId}`,
+                callerKey: 'owner',
+                replacementSessionId: into
+              }
+            : undefined
+        })
+      )
+    const records = [
+      chat(ALICE_SIDE, ALICE_SIDE_CLEARED),
+      chat(ALICE_SIDE_CLEARED),
+      chat(ASKER),
+      chat(HOME, HOME_CLEARED),
+      chat(HOME_CLEARED)
+    ]
+    const host = {
+      deps: {
+        store: {
+          listConversations: () => records,
+          getConversation: (id: string) => records.find((record) => record.sessionId === id),
+          isSessionTabRetired: (id: string) => closed.includes(id)
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reach reads only the record list.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    const question = view.asker ? { askedIn: { id: view.asker, kind: 'chat' } } : null
+    const runtime = {
+      ...sources,
+      getOrchestrationDb: () => mailDb,
+      ensureStructuredAgentSessionHost: async () => {},
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      botItems: {
+        views: async () => [{ question, chat: view.gone ? { gone: true } : {} }],
+        chatRootOf: (id: string) => id
+      }
+    }
+    const { answerSessionId } = await botItemChatOpenTarget(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only these ports.
+      runtime as unknown as OrcaRuntimeService,
+      makeTestBot({ folderWorkspaceId: 'bot-home', chatSessionId: HOME }),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only the item's chat.
+      { chatId: ALICE_SIDE, source: { kind: 'chat', title: null } } as BotItemRecord
+    )
+    return answerSessionId
+  }
+
+  it('names the live session of the chat that asked, else the item’s own, else Home', async () => {
+    expect(await answerSession([])).toBe(ALICE_SIDE_CLEARED)
+    expect(await answerSession([], { asker: ASKER })).toBe(ASKER)
+    expect(await answerSession([ASKER], { asker: ASKER })).toBe(ALICE_SIDE_CLEARED)
+    const closedSide = [ALICE_SIDE, ALICE_SIDE_CLEARED]
+    expect(await answerSession(closedSide)).toBe(HOME_CLEARED)
+    expect(await answerSession([], { gone: true })).toBe(HOME_CLEARED)
+    expect(await answerSession([...closedSide, HOME, HOME_CLEARED])).toBeUndefined()
+    expect(await answerSession([], { asker: UNRECORDED })).toBeUndefined()
   })
 })

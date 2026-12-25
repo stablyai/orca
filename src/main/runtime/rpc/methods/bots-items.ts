@@ -295,7 +295,7 @@ const CHAT_OPEN_TARGET = defineMethod({
     runtime.bots.assertEnabled()
     const item = await resolveItem(runtime.botItems.store(), params.item)
     const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
-    return { sessionId: bot ? await botItemChatOpenTarget(runtime, bot, item) : item.chatId }
+    return bot ? botItemChatOpenTarget(runtime, bot, item) : { sessionId: item.chatId }
   }
 })
 

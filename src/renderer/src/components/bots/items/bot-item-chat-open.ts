@@ -10,6 +10,26 @@ import { openBotSession } from '../bot-session-open'
 
 const OPEN_TARGET_TIMEOUT_MS = 2_000
 
+/** Asks an item's host which chats it opens; null from an older or unreachable host, and
+ *  'superseded' once the user went elsewhere meanwhile. */
+export async function askItemChatOpenTarget(
+  bot: Bot,
+  uid: string
+): Promise<BotItemChatOpenTargetResult | null | 'superseded'> {
+  cancelPendingBotThreadOpen()
+  const intent = watchChatOpenIntent()
+  const frontTab = selectFrontTab(useAppStore.getState())?.id
+  const target = await callBotRpc<BotItemChatOpenTargetResult>(
+    bot,
+    'bots.items.chatOpenTarget',
+    { item: uid },
+    { timeoutMs: OPEN_TARGET_TIMEOUT_MS }
+  ).catch(() => null)
+  const wentElsewhere = intent.moved() || selectFrontTab(useAppStore.getState())?.id !== frontTab
+  intent.stop()
+  return wentElsewhere ? 'superseded' : target
+}
+
 /** Opens an item's chat, or the current Home Chat once the Home Chat it came from closed. Opens
  *  nothing when the user went elsewhere (or `signal` aborted) while its host was asked. */
 export async function openBotItemChat(
@@ -28,22 +48,11 @@ export async function openBotItemChat(
     onOpened?.()
     return
   }
-  cancelPendingBotThreadOpen()
-  const intent = watchChatOpenIntent()
-  const frontTab = selectFrontTab(useAppStore.getState())?.id
-  // An older or unreachable host cannot say; the saved chat opens then.
-  const target = await callBotRpc<BotItemChatOpenTargetResult>(
-    bot,
-    'bots.items.chatOpenTarget',
-    { item: item.uid },
-    { timeoutMs: OPEN_TARGET_TIMEOUT_MS }
-  ).catch(() => null)
-  const wentElsewhere =
-    signal.aborted || intent.moved() || selectFrontTab(useAppStore.getState())?.id !== frontTab
-  intent.stop()
-  if (wentElsewhere) {
+  const target = await askItemChatOpenTarget(bot, item.uid)
+  if (signal.aborted || target === 'superseded') {
     return
   }
+  // An older or unreachable host cannot say; the saved chat opens then.
   openBotSession(bot, target?.sessionId ?? sessionId)
   onOpened?.()
 }

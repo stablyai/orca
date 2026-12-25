@@ -16,6 +16,7 @@ import { handOverBotChatToHome, isBotHandoverSuppressed } from './bot-side-chat-
 import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import type { BotItemRecord } from './bot-items-schema'
 import { botHome } from '../../shared/bots/bot-home-of'
+import type { BotItemChatOpenTargetResult } from '../../shared/rpc-contract/bots-items-params'
 
 /** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
  *  deleted or left, a chat closed), so item changes and worker reports are never left without a reader. */
@@ -61,7 +62,7 @@ export function botMailSessionStillCurrent(
 
 /** The session an item's Chat link opens: the current Home Chat once the Home Chat it came from is
  *  confirmed closed, else the item's own chat. */
-export async function botItemChatOpenTarget(
+async function itemChatLinkSession(
   runtime: Parameters<typeof botChatMailReach>[0],
   bot: Bot,
   { chatId, source }: Pick<BotItemRecord, 'chatId' | 'source'>
@@ -72,6 +73,43 @@ export async function botItemChatOpenTarget(
   }
   const reach = await botChatMailReach(runtime, bot, chatId)
   return reach.kind === 'closed' ? home : chatId
+}
+
+/** Where the answer to an item's open question goes, read without making a Home Chat: the sibling chat
+ *  that asked while it is open, else the item's own, else its person's Home Chat. Undefined while the
+ *  host can't tell. */
+async function itemAnswerSession(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  item: BotItemRecord
+): Promise<string | undefined> {
+  const [view] = await runtime.botItems.views([item], true, false, undefined, false)
+  const home = botHome(bot, botHomeOfChat(runtime, bot, item.chatId))
+  const chats = [
+    view?.question?.askedIn?.id,
+    view?.chat.gone ? null : item.chatId,
+    home && runtime.botItems.chatRootOf(home)
+  ]
+  for (const chatId of chats) {
+    const reach = chatId ? await botChatMailReach(runtime, bot, chatId) : null
+    if (reach && reach.kind !== 'closed') {
+      return reach.kind === 'reachable' ? reach.sessionId : undefined
+    }
+  }
+  return undefined
+}
+
+/** Which sessions an item opens: its Chat link's, and the one its answer goes to when that is known. */
+export async function botItemChatOpenTarget(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  item: BotItemRecord
+): Promise<BotItemChatOpenTargetResult> {
+  const answerSessionId = await itemAnswerSession(runtime, bot, item)
+  return {
+    sessionId: await itemChatLinkSession(runtime, bot, item),
+    ...(answerSessionId ? { answerSessionId } : {})
+  }
 }
 
 /** Closes a room member's chat. The workers it started still report, so its Runs go to the chat

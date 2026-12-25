@@ -93,17 +93,22 @@ function clickBotOpen(): ChatOpenIntent {
  * Opens one of the bot's chats as a focused tab, on the host that runs the bot. `intent` starts at the
  * user's click (a new chat's starts before the host made it); absent, the click is now. Retry is a
  * new click that repeats both steps for this same chat, so a home that failed to load gets another
- * try and nothing starts anew; a caller opening more than the chat passes its own.
+ * try and nothing starts anew; a caller opening more than the chat passes its own. `onSuperseded`
+ * tells an open the user moved on from apart from one that failed.
  */
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
   intent: ChatOpenIntent = clickBotOpen(),
   signal?: AbortSignal,
-  retry: () => Promise<unknown> = () => openBotChatTab(bot, sessionId)
+  {
+    retry = () => openBotChatTab(bot, sessionId),
+    onSuperseded
+  }: { retry?: () => Promise<unknown>; onSuperseded?: () => void } = {}
 ): Promise<boolean> {
   if (signal?.aborted) {
     intent.stop()
+    onSuperseded?.()
     return false
   }
   if (!isBotGroupMemberSession(sessionId)) {
@@ -135,11 +140,12 @@ export async function openBotChatTab(
     const moved = intent.moved()
     intent.stop()
     if (moved) {
+      onSuperseded?.()
       return false
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, deps: sessionOpenDeps(signal) },
+      { retry, onSuperseded, deps: sessionOpenDeps(signal) },
       botTarget(bot)
     )
   }
@@ -154,18 +160,21 @@ export async function openBotChatTab(
         message: homeDidNotLoad(),
         retry: () => void retry().catch(() => {})
       })
+    } else if (home === 'stale') {
+      onSuperseded?.()
     }
     return false
   }
   // A thread link opened since the click is newer; this open would cancel it, so it yields.
   if (signal?.aborted || intent.linkOpened()) {
+    onSuperseded?.()
     return false
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal) },
+    { retry, onSuperseded, deps: sessionOpenDeps(signal) },
     target
   )
 }
