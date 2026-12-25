@@ -1,4 +1,4 @@
-import type { OrcaRuntimeWithCreateTerminal } from '../launch/terminal-create'
+import type { OrcaRuntimeWithTerminalCreation } from '../launch/terminal-creation-runtime'
 import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { RestoredHandlePanes } from '../surface/restored-handle-panes'
@@ -74,8 +74,8 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
 
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
   abstract createTerminal(
-    ...args: Parameters<OrcaRuntimeWithCreateTerminal['createTerminal']>
-  ): ReturnType<OrcaRuntimeWithCreateTerminal['createTerminal']>
+    ...args: Parameters<OrcaRuntimeWithTerminalCreation['createTerminal']>
+  ): ReturnType<OrcaRuntimeWithTerminalCreation['createTerminal']>
 
   abstract getTerminalHandleForPaneKey(paneKey: string): string | null
   abstract getPtyExecutionHostMetadata(
@@ -177,15 +177,15 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
         ...(agentWait !== undefined ? { agentWait } : {})
       }
     }
-    const graphEpoch = this.captureReadyGraphEpoch()
+    const graphEpoch = this.graphAuthority.captureReadyEpoch()
     const worktreesById = await this.getResolvedWorktreeMap()
-    this.assertStableReadyGraph(graphEpoch)
+    this.graphAuthority.assertStableReady(graphEpoch)
     const leaf = this.sleptAgents.unmountedLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
     const summary = this.buildTerminalSummary(leaf, worktreesById)
     const preview = leaf.ptyId
       ? await this.paintedReads.preview(leaf.ptyId, summary.preview)
       : summary.preview
-    this.assertStableReadyGraph(graphEpoch)
+    this.graphAuthority.assertStableReady(graphEpoch)
     if (leaf.ptyId) {
       this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId)
     }

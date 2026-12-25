@@ -46,10 +46,16 @@ export async function journalSleptWslMove(
     const exported = deps.exportManifest(
       exportRequestOf(prepared, migrationId, startedAt, daemonHistoryLeafOf(slept))
     )
-    const { repoIds, mappedDrives = [] } = prepared.plan
+    const { distro, repoIds, mappedDrives = [] } = prepared.plan
     const { savedTabs } = deps.readCatalog()
     if (
-      hasUnsettledWslMoveDriveTabs(savedTabs, mappedDrives, repoIds, prepared.settledDrivePaths)
+      hasUnsettledWslMoveDriveTabs(
+        savedTabs,
+        distro,
+        mappedDrives,
+        repoIds,
+        prepared.settledDrivePaths
+      )
     ) {
       // Opened since the plan, which never checked that the host lists it: the next one does.
       return refusal('wsl_move_scope_changed')
