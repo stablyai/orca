@@ -37,7 +37,7 @@ export class BotToolPasteRefused extends Error {}
 // A dropped connection retries the wait this often; the attempt lives on the host until it expires.
 const HOST_RETRY_MS = 2_000
 
-export { useBotToolHostSignIn, type BotToolHostSignInView } from './bot-tool-sign-in-state'
+export { useBotToolHostSignIn } from './bot-tool-sign-in-state'
 
 /** The name of each bot host's computer as it last said it, for "Update Orca on …". */
 const hostNames = new Map<ExecutionHostId, string>()

@@ -37,17 +37,15 @@ import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-inde
 export {
   buildBotAutomationIndex,
   createPassBotAutomationIndex,
-  type BotAutomationIndex,
-  type PassBotAutomationIndex
+  type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
 export {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
-  normalizePathForContainment,
-  parseGitHubPrUrl
+  normalizePathForContainment
 } from './workspace-cleanup-bot-review-holds'
-export { isHandedOverWorkspace, isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
+export { isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
 
 export type BotItemsCleanupHolds =
   | { status: 'absent' }

@@ -1,6 +1,5 @@
 import { ACCESS_REQUEST_TOKEN_PATTERN } from './connector-bot-access-contract'
 import {
-  CONNECTOR_LINK_TOKEN_PATTERN,
   parseConnectorLinkUrl,
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
@@ -18,12 +17,7 @@ export type BotDeepLink = {
   botItem?: number
 }
 
-export {
-  CONNECTOR_LINK_TOKEN_PATTERN,
-  parseConnectorLinkUrl,
-  type ConnectorLinkDeepLink,
-  type ConnectorLinkSource
-}
+export { parseConnectorLinkUrl, type ConnectorLinkDeepLink, type ConnectorLinkSource }
 
 /** `orca://bot/access-request?t=<token>`, the owner's "Review in Orca" on a request for access to a bot. */
 export type BotAccessRequestDeepLink = { token: string }

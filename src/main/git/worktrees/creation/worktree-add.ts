@@ -29,8 +29,7 @@ export {
   configurePushAutoSetupRemote,
   persistWorktreeCreationBase,
   resolveWorktreeAddBaseContext,
-  trackSameNameRemoteBase,
-  type WorktreeAddBaseContext
+  trackSameNameRemoteBase
 } from './worktree-add-base-config'
 
 type AddWorktreeOutcome = { result: AddWorktreeResult; updateCheckedOutLocalBase?: () => void }

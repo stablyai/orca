@@ -48,10 +48,7 @@ import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installatio
 import { errorMessage } from '../../shared/errors/error-message'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
-export {
-  announceAgentCliUpdatesFinished,
-  onAgentCliUpdateFinished
-} from './agent-cli-update-events'
+export { onAgentCliUpdateFinished } from './agent-cli-update-events'
 
 // Each update installs a whole CLI (often through npm); the host's own bound, since a desktop and phones
 // each start up to AGENT_CLI_UPDATES_AT_ONCE.

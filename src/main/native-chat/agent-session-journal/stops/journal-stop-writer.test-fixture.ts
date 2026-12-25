@@ -173,10 +173,3 @@ export function openStopJournal(options: { deferred?: boolean; transitions?: boo
     }
   }
 }
-
-/** Error rows the chat shows: a status row that reports a failure or is drawn as an error. */
-export const errorRows = (items: readonly AgentJournalRenderItem[]) =>
-  items.filter(
-    (item) =>
-      item.body.kind === 'status' && (item.body.failure !== undefined || item.body.tone === 'error')
-  )

@@ -15,8 +15,7 @@ import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
   classifySystemSshAskpassPrompt,
-  supportsSystemSshAskpass,
-  type SystemSshAskpassClassification
+  supportsSystemSshAskpass
 } from './system-ssh-askpass-prompt'
 
 const MAX_SYSTEM_SSH_ASKPASS_PROMPTS_PER_WINDOW = 8

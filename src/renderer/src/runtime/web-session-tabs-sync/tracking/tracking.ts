@@ -19,7 +19,6 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 import { precedesWebSessionTabsRemoval } from './session-tabs-receipts'
 
 export {
-  precedesWebSessionTabsRemoval,
   recordReceivedWebSessionTabsInventory,
   recordReceivedWebSessionTabsRemoval,
   recordReceivedWebSessionTabsSnapshot,

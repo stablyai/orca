@@ -22,14 +22,11 @@ import {
   windowOfSender
 } from '../../window/app-window-registry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import {
-  routeAgentStatusHostSend,
-  tagAgentStatusSnapshotForSender
-} from './backend-agent-status-routing'
+import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
 
-export { routeAgentStatusHostSend, tagAgentStatusSnapshotForSender }
+export { tagAgentStatusSnapshotForSender }
 
 export type BackendCoreIpcForwarder = {
   register(): void

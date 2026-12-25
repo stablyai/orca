@@ -47,8 +47,6 @@ import {
   type PreviewUrl
 } from './preview-grant-registry'
 
-export { revokeRemoteFilePreviewGrants } from './preview-grant-registry'
-
 function assertPreviewSenderAlive(sender: PreviewSender & { isDestroyed?: () => boolean }): void {
   if (sender.isDestroyed?.()) {
     throw new Error(RENDERER_GONE_MESSAGE)

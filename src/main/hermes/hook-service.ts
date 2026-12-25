@@ -9,14 +9,10 @@ import type {
 
 import {
   type HermesConfig,
-  disablePlugin,
-  enablePlugin,
   getConfigEnablement,
   installOrcaStatusContent,
-  parseHermesConfig,
   refreshProfileOrcaStatusContent,
-  removeOrcaStatusContent,
-  updateConfigContent
+  removeOrcaStatusContent
 } from './hermes-config-yaml'
 import { getHermesHome, resolveHermesActiveProfileHome } from './hermes-default-home'
 import { hermesSettingsHome, hermesSettingsProfileHome } from './hermes-arguments-profile'
@@ -30,12 +26,6 @@ import {
   writeConfigFile,
   writePluginFiles
 } from './hermes-home-filesystem'
-import {
-  HERMES_EVENTS,
-  HERMES_PLUGIN_NAME,
-  getPluginInitSource,
-  getPluginManifest
-} from './hermes-managed-plugin-source'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
 import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
 import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -265,15 +255,3 @@ export class HermesHookService {
 }
 
 export const hermesHookService = new HermesHookService()
-
-export const _internals = {
-  HERMES_PLUGIN_NAME,
-  HERMES_EVENTS,
-  getHermesHome,
-  getPluginManifest,
-  getPluginInitSource,
-  parseHermesConfig,
-  enablePlugin,
-  disablePlugin,
-  updateConfigContent
-}

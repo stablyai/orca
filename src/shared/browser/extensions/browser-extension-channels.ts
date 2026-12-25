@@ -22,11 +22,6 @@ export const BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL = 'browserExtension:activeTab
 export const BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE = 'orcaActiveTabs'
 export const BROWSER_EXTENSION_ACTIVE_TABS_EVENT = 'onChanged'
 
-export type BrowserExtensionInvokeRequest =
-  | { type: 'call'; namespace: string; method: string; args: unknown[] }
-  // Why: lets main skip contexts with no listener and restart a stopped worker only when it listens.
-  | { type: 'listen'; namespace: string; event: string; active: boolean }
-
 export type BrowserExtensionInvokeResult =
   | { ok: true; value: unknown }
   | { ok: false; error: string }

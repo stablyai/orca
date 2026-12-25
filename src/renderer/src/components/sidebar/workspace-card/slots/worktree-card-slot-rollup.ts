@@ -191,13 +191,6 @@ function withLiveStamp(
   return { ...slot, record, latestAt: Math.max(slot.latestAt ?? 0, stamp) }
 }
 
-export function selectCollapsedLineageSlots(
-  state: LineageSummaryState,
-  source: WorktreeLineageSource
-): LineageSlotRecord {
-  return descendantSlot(state, source).record
-}
-
 const EMPTY_LINEAGE_SLOT_SUMMARY: LineageSlotRecord & { latestAt: number | null } = Object.freeze({
   ...toLineageSlotRecord([]),
   latestAt: null
@@ -251,11 +244,4 @@ export function useLineageSlotSummary(
     () => ({ exceptions: fromLineageSlotRecord(summary), latestAt: summary.latestAt }),
     [summary]
   )
-}
-
-export function selectLineageLatestAt(
-  state: LineageSummaryState,
-  source: WorktreeLineageSource
-): number | null {
-  return descendantSlot(state, source).latestAt
 }

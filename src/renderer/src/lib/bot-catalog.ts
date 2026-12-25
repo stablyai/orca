@@ -60,7 +60,7 @@ export {
   openBotWorkspace
 } from './bot-home-open'
 
-export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
 const NO_BOTS: readonly Bot[] = []
 

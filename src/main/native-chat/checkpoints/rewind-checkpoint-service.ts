@@ -30,12 +30,7 @@ import {
 } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
-export {
-  checkpointScopeRefPrefix,
-  turnCheckpointRef,
-  type RewindCheckpointWorkspaceBusyCheck,
-  type RewindFileRestoreOutcome
-}
+export { checkpointScopeRefPrefix, turnCheckpointRef, type RewindFileRestoreOutcome }
 
 export class RewindCheckpointService {
   private readonly workspaceLocks = new WorkspaceLockMap()

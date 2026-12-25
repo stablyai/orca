@@ -8,13 +8,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import type { AntigravityLoginResolver } from './native-account-match'
-export {
-  antigravityStrongLoginMatches,
-  resolveAntigravityLogin,
-  type AntigravityLoginResolution,
-  type AntigravityLoginResolver,
-  type AntigravityStrongLoginMatcher
-} from './native-account-match'
+export { resolveAntigravityLogin, type AntigravityLoginResolver } from './native-account-match'
 import { rememberRemovedLogin } from './native-account-removed-logins'
 import { antigravityOAuthGrant } from './native-account-usage-schema'
 import type { AntigravityLoginView } from './native-account-login-view'

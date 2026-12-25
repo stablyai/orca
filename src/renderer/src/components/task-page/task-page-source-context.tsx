@@ -1,10 +1,6 @@
 import { githubCandidateOwner } from '@/store/github/sources/source-preference-ownership'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-export {
-  getTaskPageRepoSourceContext,
-  buildGitLabProviderIdentity
-} from '@/lib/work-items/task-repo-source-context'
 import type {
   GitLabTaskFilter,
   GitLabIssueFilter
@@ -47,8 +43,8 @@ export const PR_CHECKS_EAGER_PREFETCH_LIMIT = 20
 export const GITHUB_TASK_GRID_CLASS = `${LIST_TABLE_SPAN_TRACKS_CLASS} grid-cols-[72px_minmax(320px,1fr)_84px_100px_92px_122px]`
 export const GITHUB_PR_TASK_GRID_CLASS = `${LIST_TABLE_SPAN_TRACKS_CLASS} grid-cols-[72px_minmax(360px,2fr)_132px_128px_132px_92px_158px]`
 // Why: sticky cells need the row's opaque, animated surface to prevent bleed and hover flashes.
-export const GITHUB_TASK_ROW_SURFACE_CLASS = 'bg-background transition-colors'
-export const GITHUB_TASK_ROW_HOVER_SURFACE_CLASS = 'group-hover/github-task-row:bg-accent'
+const GITHUB_TASK_ROW_SURFACE_CLASS = 'bg-background transition-colors'
+const GITHUB_TASK_ROW_HOVER_SURFACE_CLASS = 'group-hover/github-task-row:bg-accent'
 export const GITHUB_TASK_HEADER_SURFACE_CLASS =
   '[background:color-mix(in_srgb,var(--muted)_25%,var(--background))]'
 export function getGitHubWorkItemWorkspaceSeed(item: GitHubWorkItem): string {

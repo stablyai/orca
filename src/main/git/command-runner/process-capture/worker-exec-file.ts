@@ -13,8 +13,6 @@ import {
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { applyGitEnvRecipe, type GitEnvRecipe } from '../git-environment/git-process-env'
 
-export type { GitEnvRecipe }
-
 export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
   ExitDrainOptions & {
     timeout?: number

@@ -105,8 +105,6 @@ export function retainUsageLimitShown(args: {
   return shown
 }
 
-export type UsageLimitCutDisposition = disp.UsageLimitCutDisposition
-
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds

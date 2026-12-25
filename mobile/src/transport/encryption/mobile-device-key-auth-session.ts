@@ -16,12 +16,6 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import type { MobileDeviceKeyAuthSession } from './mobile-device-key-auth-contract'
 
-export type {
-  MobileDeviceKeyAuthSession,
-  MobileDeviceKeyRejectionDisposition,
-  PrepareMobileDeviceKeyAuth
-} from './mobile-device-key-auth-contract'
-
 // Shared across Direct and Relay dials for a host when a downgraded desktop rejects a key while a live bearer token remains.
 const bearerFallbackHosts = new Set<string>()
 onHostDeviceKeyMutated((hostId) => bearerFallbackHosts.delete(hostId))

@@ -97,10 +97,6 @@ function requestedWaitMs(params: unknown): number {
   return Math.max(wait('waitMs'), wait('timeoutMs'))
 }
 
-export function resetSlowRpcTraceStateForTests(): void {
-  rateLimitByMethod.clear()
-}
-
 /** Run an async RPC call under `beginTrackedRpcCall`, mapping `ok`/abort/error outcomes cleanly. */
 export async function traceTrackedRpcCall<T extends { ok: boolean }>(
   call: {

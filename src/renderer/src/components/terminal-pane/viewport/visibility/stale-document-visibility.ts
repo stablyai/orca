@@ -11,13 +11,9 @@ import {
   isStaleOverrideActive,
   isWindowEffectivelyVisible,
   notifyRecoveryListeners,
-  type StaleVisibilityRecoveryEvent,
   type StaleVisibilityRecoveryListener,
-  type StaleVisibilityRecoveryReason,
   type WindowVisibilityState
 } from './stale-document-visibility-state'
-
-export type { StaleVisibilityRecoveryEvent, StaleVisibilityRecoveryReason }
 
 export const isWindowNativelyHidden = (): boolean =>
   getWindowVisibilityState().nativeWindowShown === false
@@ -154,29 +150,6 @@ export function markDocumentVisibilityProvenStale(
     )
   }
   notifyRecoveryListeners(state, { stale: true, visible: true, reason, transitionedVisible: true })
-  return true
-}
-
-/** Clears stale-visibility proof (used by explicit reset/test teardown). */
-export function clearDocumentVisibilityProvenStale(): boolean {
-  const state = getWindowVisibilityState()
-  if (!state.userProvenStale && !state.wakeProvenStale && state.pendingWakeGeneration === null) {
-    return false
-  }
-  const wasActive = isStaleOverrideActive(state)
-  clearVisibilityProof(state)
-  if (!state.listenersInstalled) {
-    state.nativeWindowShown = null
-  }
-  clearIdleVisibilityCleanup(state)
-  if (wasActive) {
-    notifyRecoveryListeners(state, {
-      stale: false,
-      visible: isWindowEffectivelyVisible(state),
-      reason: 'native-window-hidden',
-      transitionedVisible: false
-    })
-  }
   return true
 }
 

@@ -68,10 +68,7 @@ export function recordManagedWslCodexHome(distro: string, runtimeHomePath: strin
   managedHomesByDistro.set(distroKey(normalizedDistro), homes)
 }
 
-export function resolveRecordedManagedWslCodexHome(
-  distro: string,
-  linuxHomePath: string
-): string | null {
+function resolveRecordedManagedWslCodexHome(distro: string, linuxHomePath: string): string | null {
   if (
     !distro.trim() ||
     /[\\/\r\n]/.test(distro) ||
@@ -107,9 +104,4 @@ export function wslRuntimeHomePathsEqual(left: string | undefined, right: string
     return leftWsl !== null && leftWsl === rightWsl
   }
   return pathWin32.normalize(left).toLowerCase() === pathWin32.normalize(right).toLowerCase()
-}
-
-export const _internals = {
-  clearRecordedManagedWslCodexHomes: () => managedHomesByDistro.clear(),
-  isOrcaManagedWslCodexHome
 }

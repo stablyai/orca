@@ -10,7 +10,7 @@ import type {
 } from '../emulator-types'
 import type { EmulatorCodedMessage } from '../../../shared/emulator/emulator-failure-copy'
 
-export type { EmulatorBackendKind, EmulatorStreamCodec }
+export type { EmulatorBackendKind }
 
 // IDs are opaque selectors resolved by each backend (simulator UDID, adb serial, or AVD name).
 export type EmulatorDevice = {

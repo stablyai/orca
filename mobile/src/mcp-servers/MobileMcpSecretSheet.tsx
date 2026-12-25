@@ -23,8 +23,6 @@ import {
   type RecoveryHeader
 } from './mcp-secret-recovery'
 
-export { buildRecoveredSecretConfig }
-
 function HttpRecoveryHeadersEditor(props: {
   server: PhoneMcpServer
   details: BotToolDetails

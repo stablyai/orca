@@ -22,8 +22,6 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
-export type DiffCommentDraft = DraftZoneEntry['draft']
-
 export type UseDiffCommentDraftZoneArgs = {
   editor: monacoEditor.ICodeEditor | null
   monacoModelIdentity?: string
@@ -36,7 +34,7 @@ export type UseDiffCommentDraftZoneArgs = {
   onAddCommentClick?: (args: { lineNumber: number; startLine?: number; top: number }) => void
 }
 
-export type DiffCommentDraftZoneHandle = {
+type DiffCommentDraftZoneHandle = {
   disposeDraftZone: (focusEditor?: boolean) => void
   isDraftOpen: () => boolean
   onAddCommentClickRef: React.RefObject<

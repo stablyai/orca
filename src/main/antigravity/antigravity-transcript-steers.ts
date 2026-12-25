@@ -13,8 +13,6 @@ import {
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
 
-export type { AntigravityTranscriptMatch }
-
 function samePrompt(a: AntigravityJournalTurn, b: AntigravityJournalTurn): boolean {
   return (
     a.userItemId !== null &&

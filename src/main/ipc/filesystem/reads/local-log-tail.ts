@@ -173,8 +173,3 @@ export function closeAllLocalLogTailWatchers(): void {
     closeSenderWatches(owner)
   }
 }
-
-/** Test-only: verifies tab/window teardown does not retain native watchers. */
-export function getActiveLocalLogTailWatcherCount(): number {
-  return tailWatches.size
-}

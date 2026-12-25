@@ -15,11 +15,6 @@ type CachedRelativeSpecifiers = {
 const MAX_PARSED_SPECIFIER_CACHE_ENTRIES = 64
 const parsedSpecifierCache = new Map<string, CachedRelativeSpecifiers>()
 
-/** Test-only observer to assert ephemeral staging walks do not retain cache entries. */
-export function getDaemonClosureCacheSizeForTests(): number {
-  return parsedSpecifierCache.size
-}
-
 function isWithinDir(rootDir: string, candidatePath: string): boolean {
   const rel = relative(rootDir, candidatePath)
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))

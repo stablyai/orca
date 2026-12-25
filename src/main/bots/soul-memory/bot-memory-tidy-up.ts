@@ -102,13 +102,11 @@ export function tidyUpState(state: { tidyUp?: BotTidyUpState }): BotTidyUpState 
   return state.tidyUp ?? EMPTY
 }
 
-export { tidyUpSlot }
-
 /** Due from the night's start until the next one, unless this night already ran or found nothing
  *  new; once a week, also unless one applied in the six nights before. A host asleep through the
  *  night's hours catches up on its first awake tick, for a night Tidy-up was on for; a run its
  *  sleep cut short is tried again. */
-export function tidyUpDue(
+function tidyUpDue(
   state: BotTidyUpState,
   now: number,
   every: TidyUpEvery = 'night',

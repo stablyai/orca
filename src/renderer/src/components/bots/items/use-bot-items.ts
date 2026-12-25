@@ -39,7 +39,6 @@ import {
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
 
-export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */

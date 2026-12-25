@@ -12,7 +12,7 @@ export type HostSettingOverrides = {
 
 // Share host override ?? client default across UI/registry/tests.
 
-export type HostSettingOverrideKey = keyof HostSettingOverrides
+type HostSettingOverrideKey = keyof HostSettingOverrides
 
 type HostSettingsSlice = Pick<GlobalSettings, 'hostSettingOverrides'>
 
@@ -45,31 +45,6 @@ export function getHostSettingOverride(
     return parsePredictiveEchoMode(entry.terminalRemotePredictiveEcho)
   }
   return normalize(entry[key])
-}
-
-/** `host override ?? client default`. Unknown hosts and cleared overrides fall back. */
-export function getEffectiveHostSetting(
-  settings: HostSettingsSlice | null | undefined,
-  hostId: ExecutionHostId,
-  key: 'terminalRemotePredictiveEcho',
-  clientDefault: PredictiveEchoMode
-): PredictiveEchoMode
-export function getEffectiveHostSetting(
-  settings: HostSettingsSlice | null | undefined,
-  hostId: ExecutionHostId,
-  key: 'displayLabel',
-  clientDefault: string
-): string
-export function getEffectiveHostSetting(
-  settings: HostSettingsSlice | null | undefined,
-  hostId: ExecutionHostId,
-  key: HostSettingOverrideKey,
-  clientDefault: string
-): string {
-  if (key === 'terminalRemotePredictiveEcho') {
-    return getHostSettingOverride(settings, hostId, key) ?? clientDefault
-  }
-  return getHostSettingOverride(settings, hostId, key) ?? clientDefault
 }
 
 /** Return the updated override map; empty/whitespace clears instead of persisting blanks. */

@@ -1,6 +1,5 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
 import { isAbsolute, join as pathJoin, relative, sep } from 'node:path'
-import { promisify } from 'node:util'
 import type { SFTPWrapper } from 'ssh2'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { SFTP_UPLOAD_IN_FLIGHT_BYTES, uploadFileWithWindow } from './sftp-file-upload'
@@ -253,21 +252,6 @@ async function uploadDirectoryWithinRoot(
       await options.upload(localPath, remotePath, statResult.size)
     }
   }
-}
-
-export async function removeDirectorySftp(sftp: SFTPWrapper, remoteDir: string): Promise<void> {
-  const entries = (await promisify(sftp.readdir.bind(sftp))(remoteDir)) ?? []
-  const normalizedRemoteDir = remoteDir.replace(/\/+$/, '')
-  for (const entry of entries) {
-    if (entry.filename === '.' || entry.filename === '..') {
-      continue
-    }
-    const childPath = `${normalizedRemoteDir}/${entry.filename}`
-    await (entry.attrs?.isDirectory?.()
-      ? removeDirectorySftp(sftp, childPath)
-      : promisify(sftp.unlink.bind(sftp))(childPath))
-  }
-  await promisify(sftp.rmdir.bind(sftp))(remoteDir)
 }
 
 async function assertLocalUploadPathInsideRoot(

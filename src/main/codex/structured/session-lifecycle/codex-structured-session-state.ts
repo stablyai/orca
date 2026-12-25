@@ -355,7 +355,4 @@ export class CodexAcquisitionRegistry {
   }
 }
 
-export {
-  cancelCodexAcquisitionAttempt,
-  createCodexAcquisitionAttempt
-} from '../acquisition/codex-structured-acquisition-lifecycle'
+export { cancelCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'

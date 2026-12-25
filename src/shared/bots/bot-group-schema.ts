@@ -20,7 +20,6 @@ export {
   BotGroupLatestSchema,
   BotGroupPeerScopeSchema,
   BotGroupRemoteBotsSchema,
-  BotGroupRemoteMemberSchema,
   BotGroupReplyMode,
   BotGroupSchema,
   BotGroupThreadName,

@@ -8,8 +8,6 @@ import {
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
 
-export { JOURNAL_ITEM_DETAIL_MAX_BYTES } from './journal-item-detail-limit'
-
 /**
  * Wire version for compressed `wire_blob` rows: `wire_json` is NULL, `wire_bytes` preserves the
  * exact uncompressed wire byte length for header-only page admission, and `wire_blob` stores the

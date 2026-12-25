@@ -32,8 +32,6 @@ import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
 import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
 
-export { WSL_DRIVE_UNC_CONVERSION_CHANNELS }
-
 export function registerWslDriveUncConversionHandlers(
   store: Store,
   runtime: OrcaRuntimeService,

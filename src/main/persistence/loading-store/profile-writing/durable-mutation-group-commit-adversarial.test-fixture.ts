@@ -22,9 +22,9 @@ import { Store } from '../store'
 import { DelayedAuthority } from './profile-state-delayed-authority-fixture'
 
 export const LOCAL_HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-export const REMOTE_HOST: ExecutionHostId = toSshExecutionHostId('host-a')
+const REMOTE_HOST: ExecutionHostId = toSshExecutionHostId('host-a')
 export const LOCAL_WS = 'repo-local::/tmp/wt-local-1'
-export const REMOTE_WS = 'repo-a::/tmp/wt-a-1'
+const REMOTE_WS = 'repo-a::/tmp/wt-a-1'
 
 const cleanups: (() => Promise<void>)[] = []
 let appDir = ''
@@ -41,12 +41,6 @@ afterEach(async () => {
 
 export function deterministicUuid(n: number): string {
   return `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
-}
-
-export function normalizeDynamicFields(value: unknown): unknown {
-  return JSON.parse(
-    JSON.stringify(value, (key, entry) => (key === 'createdAt' || key === 'closedAt' ? 0 : entry))
-  )
 }
 
 type FrameTracker = {

@@ -15,7 +15,6 @@ import {
   registerNavigationModelContext,
   rememberCrossFileTarget,
   resolveModelNavContext,
-  type NavigationModelContext,
   type PendingCrossFileTarget
 } from './monaco-navigation-context'
 import {
@@ -39,7 +38,7 @@ import {
 import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-export { getNavigationModelContext, registerNavigationModelContext, type NavigationModelContext }
+export { getNavigationModelContext, registerNavigationModelContext }
 
 function cachedDefinitionPreview(
   model: Monaco.editor.ITextModel,

@@ -29,7 +29,7 @@ import {
   stopKilledSwarmChildren
 } from './antigravity-swarm-kill-reconciliation'
 
-export { isSafeAntigravityConversationId, resolveAntigravityBrainDir }
+export { isSafeAntigravityConversationId }
 
 const ACTIVE_POLL_MS = 1_000
 const IDLE_SWARM_POLL_MS = 3_000

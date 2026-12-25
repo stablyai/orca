@@ -15,8 +15,6 @@ import {
   parseMultipartFields
 } from './fake-telegram-updates'
 
-export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
-
 export type FakeTelegramFault = {
   status: number
   errorCode: number

@@ -8,12 +8,9 @@ import {
   hasPendingChildEmit,
   isTerminalChildState,
   shouldCompleteRepliedSubagent,
-  type PendingChildEmit,
   type TrackedAntigravityChild
 } from './antigravity-child-state'
 import { drainChildTranscript } from './antigravity-child-transcript-codec'
-
-export { hasPendingChildEmit, type PendingChildEmit }
 
 const MAX_FINAL_DRAIN_RETRIES = 5
 

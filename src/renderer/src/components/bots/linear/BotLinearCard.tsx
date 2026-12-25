@@ -23,8 +23,6 @@ import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { linearCardFace, type LinearCardFace } from './bot-linear-card-face'
 
-export { linearCardFace }
-
 /** One Linear row's state and its people, for the row and for Who can ask. */
 export function useLinearCard(
   bot: Bot,

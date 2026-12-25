@@ -23,7 +23,6 @@ import {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 } from './mobile-native-chat-row-heights'
@@ -35,7 +34,6 @@ export {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 }

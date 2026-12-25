@@ -133,18 +133,6 @@ export async function claudeChildEnvAsync(
     : env
 }
 
-// Version probes need the launch runtime and PATH, without auth credentials.
-export function claudeProbeEnv(sources: ClaudeChildEnvSources): Record<string, string> {
-  return withOrcaClaudeChatEntrypoint(
-    applyClaudeEnvPatch(
-      claudeChildEnv(sources),
-      {},
-      { stripAuthEnv: true, platform: process.platform }
-    ),
-    process.platform
-  )
-}
-
 /** Async counterpart to claudeProbeEnv, keeping runtime PATH pairing off the main thread. */
 export async function claudeProbeEnvAsync(
   sources: ClaudeChildEnvSources

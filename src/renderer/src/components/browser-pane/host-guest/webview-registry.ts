@@ -102,10 +102,6 @@ function ensureDragListeners(): void {
   dragListenersAttached = true
 }
 
-export function hasLiveBrowserGuest(browserPageId: string): boolean {
-  return webviewRegistry.has(browserPageId)
-}
-
 export function getBrowserWebviewMemoryProfile(): BrowserWebviewMemoryProfile {
   return {
     browserWebviewCount: webviewRegistry.size,
@@ -133,7 +129,7 @@ function applyWebviewsDragPassthrough(passthrough: boolean): void {
 
 registerWebviewDragPassthroughSurface(applyWebviewsDragPassthrough)
 
-export function setWebviewsDragPassthrough(passthrough: boolean): void {
+function setWebviewsDragPassthrough(passthrough: boolean): void {
   if (passthrough) {
     if (!nativeDragPassthroughRelease) {
       nativeDragPassthroughRelease = acquireWebviewsDragPassthrough({ nativeDrag: true })

@@ -46,11 +46,9 @@ import {
 } from './bot-items-viewport'
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
 
-export type { BotItemsListMembers }
-
 const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
 
-export type BotItemsListProps = {
+type BotItemsListProps = {
   /** Status above the list, whose presence changes every windowed group’s offset. */
   allClear?: React.JSX.Element | null
   /** The bot whose items these are, or a group's members. */

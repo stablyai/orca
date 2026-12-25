@@ -16,7 +16,6 @@ import {
 import { botNameLine } from '../../../shared/bots/turns/bot-rules-update-text'
 import { renderBotBlockWithChatApps } from '../connectors/bot-preamble-chat-apps'
 
-export { botNameLine }
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   botMemoryOmittedNote,
@@ -296,7 +295,7 @@ export async function readBotHomeFiles(
 }
 
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
-export async function readBotPreamble(
+async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   bot: BotRulesOwner & Pick<Bot, 'agent'> & { chatApps?: readonly ChatAppSource[] },
   folder: string,

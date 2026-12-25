@@ -5,7 +5,6 @@ import {
 } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { workspaceSessionPartitionIdsForHost } from '../../../shared/workspace-session/workspace-session-partition-owner'
-export { workspaceSessionPartitionIdsForHost }
 import { isWslMoveWorkspaceSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { WorkspaceSessionOwnerRemovalOptions } from './session-owner-fields'
 export type { WorkspaceSessionOwnerRemovalOptions }

@@ -46,11 +46,6 @@ export type RequestActiveTerminalPaneSplitDetail = {
   direction: 'horizontal' | 'vertical'
 }
 
-/** Unlike a split request, a close always names its tab: an untargeted close must not reach every mounted pane. */
-export type RequestActiveTerminalPaneCloseDetail = {
-  tabId: string
-}
-
 export type CloseTerminalPaneDetail = {
   tabId: string
   /** Who asked, for when the pane is its tab's last and the whole tab closes. */

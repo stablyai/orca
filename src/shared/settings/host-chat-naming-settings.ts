@@ -32,13 +32,7 @@ import {
   sanitizeLocalDiscoveredAt
 } from './host-chat-naming-sanitize'
 
-export {
-  HostChatNamingSettingsSchema,
-  HostChatNamingUpdateSchema,
-  type HostChatNamingRecipe,
-  type HostChatNamingSettings,
-  type HostChatNamingUpdate
-}
+export { HostChatNamingUpdateSchema, type HostChatNamingSettings, type HostChatNamingUpdate }
 
 /** Project this host's chat-naming configuration for paired Desktop Settings reads (#72122). */
 export function projectHostChatNamingSettings(

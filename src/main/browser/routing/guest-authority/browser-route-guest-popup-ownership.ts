@@ -35,7 +35,3 @@ export function listBrowserRouteGuestPopups(): number[] {
 export function isBrowserRouteGuestPopup(webContentsId: number): boolean {
   return openerByPopupWebContentsId.has(webContentsId)
 }
-
-export function resetBrowserRouteGuestPopupOwnership(): void {
-  openerByPopupWebContentsId.clear()
-}

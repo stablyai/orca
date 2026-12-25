@@ -1,13 +1,7 @@
 import { LINE_BREAK_TAG, keepingBareUrlTails, type InlineLineBreaks } from './html-inline-elements'
 import { runInline } from './html-inline-marks'
 
-export {
-  LINE_BREAK_TAG,
-  codeMarkdown,
-  textContent,
-  titleMarkdown,
-  type InlineLineBreaks
-} from './html-inline-elements'
+export { LINE_BREAK_TAG, textContent } from './html-inline-elements'
 
 /** Where the trailing run of `<br />` tags (spaces between them included) starts, and its length. */
 export function trailingLineBreaks(markdown: string): { start: number; count: number } {

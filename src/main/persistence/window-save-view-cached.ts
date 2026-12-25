@@ -49,13 +49,6 @@ export type CachedViewRecordMergeResult = {
   advance: CachedViewPatchAdvance
 }
 
-export {
-  RECONNECT_FACT_FIELDS,
-  withReconnectFacts,
-  withRuntimePartitionReconnectFacts,
-  type ReconnectFactsFor
-} from './window-save-reconnect-facts'
-
 export function withMainLayoutFields<T extends WorkspaceSessionPatch>(
   save: T,
   joined: WorkspaceSessionState,

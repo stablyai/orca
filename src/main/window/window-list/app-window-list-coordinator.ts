@@ -25,8 +25,6 @@ import type {
 
 const DEFAULT_BOUNDS_DEBOUNCE_MS = 500
 
-export { type RestoreSecondaryWindowsOptions }
-
 export type AppWindowListCoordinatorOptions = {
   saveDebounceMs?: number
   firstPaintFallbackMs?: number

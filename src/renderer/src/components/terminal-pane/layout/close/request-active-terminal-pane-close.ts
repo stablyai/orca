@@ -1,17 +1,4 @@
-import {
-  REQUEST_ACTIVE_TERMINAL_PANE_CLOSE_EVENT,
-  type RequestActiveTerminalPaneCloseDetail
-} from '@/constants/terminal'
-
-/** Asks the mounted pane of `tabId` to close its active split, with the usual running-process confirmation. */
-export function requestActiveTerminalPaneClose(tabId: string): void {
-  window.dispatchEvent(
-    new CustomEvent<RequestActiveTerminalPaneCloseDetail>(
-      REQUEST_ACTIVE_TERMINAL_PANE_CLOSE_EVENT,
-      { detail: { tabId } }
-    )
-  )
-}
+import { REQUEST_ACTIVE_TERMINAL_PANE_CLOSE_EVENT } from '@/constants/terminal'
 
 /** The mounted pane's side of `requestActiveTerminalPaneClose`. Returns the unsubscribe. */
 export function onActiveTerminalPaneCloseRequest(

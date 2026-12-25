@@ -46,7 +46,3 @@ export function createLocalPtySessionMetadataTracker(args: {
     }
   }
 }
-
-export function _resetLocalPtyEffectiveShellForTest(): void {
-  localPtyEffectiveShellById.clear()
-}

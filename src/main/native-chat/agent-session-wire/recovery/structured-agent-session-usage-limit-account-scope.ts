@@ -4,7 +4,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
 /** The polled usage of the account a chat continues on, as the host attributes it. */
-export type UsageLimitAccountUsage = {
+type UsageLimitAccountUsage = {
   /** Attributed home and account identity; state kept for another account never applies. */
   key: string
   /** The reading now, or null once it no longer describes this account. */
@@ -58,13 +58,4 @@ function liveWitness(
   provider: AgentSessionRecord['provider']
 ): string | undefined {
   return host.usageLimitAutoContinue?.accountWitness?.(provider)
-}
-
-export type UsageLimitAccountVerdict = {
-  /** The latest reset the send waits for: the cut's, or a later one the account still shows spent. */
-  resetsAt: number
-  /** The account shows a spent window with no known reset; nothing is sent automatically. */
-  unknownReset: boolean
-  /** Due, but no reading taken since that reset has arrived yet. */
-  awaitingReading: boolean
 }

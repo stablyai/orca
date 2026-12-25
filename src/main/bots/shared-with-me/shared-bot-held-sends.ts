@@ -56,8 +56,6 @@ export function namesSharedBotNewChat(params: unknown): boolean {
   return isSharedBotNewChatId(sessionIdOf(params))
 }
 
-export { sharedBotHeldChat } from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
-
 export class SharedBotHeldSends {
   private states = new Map<string, SharedBotHeldState>()
   private readonly uploads = new SharedBotHeldUploads()

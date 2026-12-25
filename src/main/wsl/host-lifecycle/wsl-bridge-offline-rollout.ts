@@ -91,8 +91,3 @@ export function wslBridgeOfflineState(): WslBridgeOfflineState {
   }
   return offline ? 'rollout_in' : 'rollout_out'
 }
-
-export function resetWslBridgeOfflineRolloutForTests(): void {
-  launchPercent = 0
-  pendingPercent = null
-}

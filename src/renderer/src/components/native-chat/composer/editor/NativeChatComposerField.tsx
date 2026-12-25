@@ -27,8 +27,6 @@ import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-jo
 
 function noop(): void {}
 
-export type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
-
 export function NativeChatComposerField({
   editSession,
   draftScopeKey,

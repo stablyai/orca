@@ -36,15 +36,10 @@ import {
 } from './native-linux-file-fallback'
 export {
   KEYRING_FALLBACK_FUTURE_SKEW_MS,
-  KEYRING_FALLBACK_MS,
   antigravityKeyringFallbackMarker,
   isKeyringFallbackActiveAt,
   readAntigravityKeyringFallback
 } from './native-linux-file-fallback'
-export {
-  createAntigravityFileCredentialBackend,
-  isAntigravityFileStorageHost
-} from './native-file-credentials'
 
 const markerPresent = async (path: string): Promise<boolean> =>
   (await probeFilePresence(path)) !== 'absent'

@@ -2,18 +2,7 @@ import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-
 import { extractAntigravityUserRequest } from '../../../shared/agent-hook-listener/transcript-lines'
 import { stripAntigravityOrcaContextPrefix } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import { extractString } from '../../../shared/text/trimmed-string'
-import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
-
-/** One agy transcript step as chat history: the person's request or the model's reply text.
- *  Tool steps, system notices and checkpoints stay in agy's own conversation, which the chat
- *  resumes, so only the conversation's words are shown. */
-export function decodeAntigravityTranscriptLine(
-  line: string
-): { recordId: string; message: NativeChatMessage } | null {
-  const record = parseJsonObject(line)
-  return record ? decodeAntigravityTranscriptRecord(record) : null
-}
 
 export function isAntigravitySystemMessageRecord(record: Record<string, unknown>): boolean {
   return extractString(record.type) === 'SYSTEM_MESSAGE'

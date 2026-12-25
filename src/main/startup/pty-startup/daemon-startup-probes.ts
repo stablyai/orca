@@ -11,8 +11,6 @@ import { relayRuntimeDirFor } from '../../daemon/provider-relay/lazy-relay-daemo
 import { hasPendingElevatedTerminalRestart } from '../../windows/windows-terminal-restart-request'
 import type { Store } from '../../persistence/loading-store/store'
 
-export { hasLiveOrUnprovenDaemonInDir }
-
 function isLazyRelayPlatform(): boolean {
   return process.platform === 'darwin' || process.platform === 'linux'
 }

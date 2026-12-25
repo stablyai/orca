@@ -16,7 +16,7 @@ import {
 
 import { botGroupOrcaContinue, indexAnsweredTurns } from './bot-group-turn-operations'
 
-export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
+export { botGroupSendOperation } from './bot-group-turn-takeovers'
 
 const submissionIndexes = new WeakMap<
   readonly AgentJournalSubmission[],

@@ -24,16 +24,9 @@ import {
   activeMainWorkingByPaneKey,
   clearClosedMainEffectDelegatePin,
   clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
   resolveClosedMainEffectDelegate,
   seededDelegatePanes
 } from './closed-main-effect-delegate'
-
-export {
-  clearClosedMainWorkingBaselineForPane,
-  resetClosedMainEffectDelegateForTests,
-  resolveClosedMainEffectDelegate
-}
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void

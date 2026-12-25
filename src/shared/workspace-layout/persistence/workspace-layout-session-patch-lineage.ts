@@ -4,7 +4,7 @@ import { createDeltaLineage } from '../../collections/delta-lineage'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import type { SessionRefsIndex } from './workspace-layout-session-refs-cache'
 
-export const MAX_SESSION_PATCH_DELTA_CHAIN = 64
+const MAX_SESSION_PATCH_DELTA_CHAIN = 64
 
 const sessionPatchLineage = /* @__PURE__ */ createDeltaLineage<
   WorkspaceSessionState,
@@ -30,10 +30,6 @@ export function noteSlicedSessionPatch(
     refs !== undefined && refs.length > 0 ? { keys, refs } : { keys }
   )
   latestDeltaSession = new WeakRef(next)
-}
-
-export function hasPendingSessionPatchDeltaFor(session: WorkspaceSessionState): boolean {
-  return latestDeltaSession?.deref() === session
 }
 
 export function consumeLatestDeltaSession(session: WorkspaceSessionState): void {

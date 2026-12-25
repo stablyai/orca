@@ -17,11 +17,7 @@ import {
 import { runRefreshPass, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS } from './bot-item-slack-drain-refresh'
 import { drainDirtyPages } from './bot-item-slack-drain-step'
 
-export type {
-  BotItemSlackDrainDeps,
-  SlackDrainLiveLink,
-  SlackDrainUnlinkedBinding
-} from './bot-item-slack-drain-confirm'
+export type { BotItemSlackDrainDeps } from './bot-item-slack-drain-confirm'
 
 const unrefTimer = (fn: () => void, ms: number): TimerHandle => {
   const t = setTimeout(fn, ms)

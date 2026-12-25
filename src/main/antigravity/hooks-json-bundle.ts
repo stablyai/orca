@@ -31,10 +31,7 @@ export { indexRawAntigravityBundleFields } from './hook-raw-json-fields'
 export { bundleHasStaleManagedCommand, hasManagedCommand } from './hooks-json-status'
 export {
   getAntigravityDefaultTimeoutSeconds,
-  isValidAntigravityHookTimeoutSeconds,
-  MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS,
-  resolveAntigravityManagedTimeoutSeconds,
-  WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
+  resolveAntigravityManagedTimeoutSeconds
 } from './hook-timeout-policy'
 
 export function getBundle(config: HooksConfig): Record<string, unknown> {

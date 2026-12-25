@@ -20,8 +20,6 @@ import { BotSlackSection } from './BotSlackSection'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
 
-export { slackCardFace }
-
 function slackAppSettingsUrl(appId: string): string {
   return `https://api.slack.com/apps/${encodeURIComponent(appId)}`
 }

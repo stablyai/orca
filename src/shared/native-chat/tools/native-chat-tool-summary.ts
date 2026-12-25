@@ -21,11 +21,10 @@ const PRIMARY_ARG_KEYS = [
   'url',
   'description'
 ] as const
-const BRIEF_ARG_KEYS = ['query', 'pattern', 'directory', 'command', 'cmd'] as const
 const COMMAND_ARG_KEYS = ['command', 'cmd'] as const
 export const MAX_TOOL_DETAIL_LENGTH = 4000
 
-export type ToolInputDisplay = {
+type ToolInputDisplay = {
   label: string
   filePath: string | null
   hasDetail: boolean
@@ -37,16 +36,11 @@ export function summarizeToolInput(input: unknown): string {
   return clipToolInputPreview(unwrapLoginShellCommand(formatToolInputPreview(input)))
 }
 
-export function clipToolInputPreview(text: string): string {
+function clipToolInputPreview(text: string): string {
   const collapsed = collapsedToolInputPrefix(text)
   return collapsed.length <= MAX_TOOL_PREVIEW_LENGTH
     ? collapsed
     : `${textSlice.sliceAtCodeUnitLimit(collapsed, MAX_TOOL_PREVIEW_LENGTH - 1)}…`
-}
-
-/** Normalize row display once; format details lazily because collapsed mobile rows never need them. */
-export function createToolInputDisplay(input: unknown): ToolInputDisplay {
-  return createNormalizedToolInputDisplay(normalizeToolInput(input))
 }
 
 /** Build display metadata for an input that was already passed through `normalizeToolInput`. */
@@ -152,27 +146,6 @@ function firstPatchChangePath(value: Record<string, unknown>): unknown {
     }
   }
   return undefined
-}
-
-export function briefToolArg(input: unknown): string {
-  const normalized = normalizeToolInput(input)
-  if (normalized && typeof normalized === 'object') {
-    const path = toolFilePath(normalized)
-    if (path) {
-      const parts = path.split(/[\\/]/).filter(Boolean)
-      return parts.at(-1) ?? path
-    }
-    const value = normalized as Record<string, unknown>
-    const command = firstPrimaryToolArg(value, BRIEF_ARG_KEYS)
-    if (command) {
-      return textSlice.sliceAtCodeUnitLimit(command, 28)
-    }
-    // Blank string arguments mean no brief text, not raw JSON fallback; populated structured values still receive previews.
-    if (BRIEF_ARG_KEYS.some((key) => typeof value[key] === 'string')) {
-      return ''
-    }
-  }
-  return textSlice.sliceAtCodeUnitLimit(summarizeToolInput(normalized), 28)
 }
 
 /** Raw shell command distinguishes Codex classified read/search/list from same-named Claude tools. */

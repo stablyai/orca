@@ -5,7 +5,7 @@ import {
 } from './native-credential-codec'
 import type { StoredAntigravityAccount } from './native-account-store'
 
-export type AntigravityLoginResolution =
+type AntigravityLoginResolution =
   | { status: 'none' }
   | { status: 'ambiguous'; matches: StoredAntigravityAccount[]; strong: boolean }
   | { status: 'match'; account: StoredAntigravityAccount; strong: boolean }
@@ -15,13 +15,8 @@ export type AntigravityLoginResolver = (
   current: AntigravityNativeCredential
 ) => AntigravityLoginResolution
 
-export type AntigravityStrongLoginMatcher = (
-  account: StoredAntigravityAccount,
-  current: AntigravityNativeCredential
-) => boolean
-
 /** Whether `current` strongly proves ownership of `account` (subject, refresh token, or exact contents). */
-export function antigravityStrongLoginMatches(
+function antigravityStrongLoginMatches(
   account: StoredAntigravityAccount,
   current: AntigravityNativeCredential,
   parseCredential = parseAntigravityNativeCredential

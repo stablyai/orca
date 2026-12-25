@@ -1,10 +1,10 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
 import { createHash } from 'node:crypto'
-import { readFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
-import { loadHooks, loadHooksAsync } from './hooks'
+import { loadHooksAsync } from './hooks'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
@@ -26,11 +26,7 @@ export function getIssueCommandFilePath(repoPath: string): string {
   return join(repoPath, ORCA_DIR, ISSUE_COMMAND_FILENAME)
 }
 
-export function getSharedIssueCommand(repoPath: string): string | null {
-  return loadHooks(repoPath)?.issueCommand?.trim() || null
-}
-
-export type ResolvedIssueCommand = {
+type ResolvedIssueCommand = {
   localContent: string | null
   sharedContent: string | null
   effectiveContent: string | null
@@ -72,31 +68,6 @@ async function isOrcaDirNestedRepo(repoPath: string): Promise<boolean> {
     return true
   } catch (error) {
     return !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
-  }
-}
-
-export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
-  const filePath = getIssueCommandFilePath(repoPath)
-  let localContent: string | null = null
-
-  if (existsSync(filePath)) {
-    try {
-      const content = readFileSync(filePath, 'utf-8').trim()
-      localContent = content || null
-    } catch {
-      localContent = null
-    }
-  }
-
-  const sharedContent = getSharedIssueCommand(repoPath)
-  const effectiveContent = localContent ?? sharedContent
-
-  return {
-    localContent,
-    sharedContent,
-    effectiveContent,
-    localFilePath: filePath,
-    source: localContent ? 'local' : sharedContent ? 'shared' : 'none'
   }
 }
 

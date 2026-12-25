@@ -11,8 +11,6 @@ import {
 } from './host-process-token'
 import { stripInheritedOrcaIdentityEnv } from '../../../pty/host-env/inherited-orca-identity-env'
 
-export type { HostProcessBootstrap, HostProcessEntryKind }
-
 /** Call only from host entry bodies, never during module evaluation. */
 export function withHostProcessBootstrap<T>(
   entry: HostProcessEntryKind,

@@ -6,9 +6,7 @@ import type * as usageLimitAccounts from '../recovery/structured-agent-session-u
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type * as modelCatalogs from '../../agent-model-catalog/agent-model-catalog-service-contract'
-import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
-import type * as OpenTypes from './structured-agent-session-conversation-open'
 import type * as IdleRefresh from './structured-agent-session-idle-child-history-refresh'
 import type { createStructuredAgentSessionConversationLifetime as createLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -90,7 +88,7 @@ export type StructuredAgentSessionProviderChildIdentity = {
 }
 
 /** Bound to the exact child: once closing, input stays stopped and later operations join. */
-export type StructuredAgentSessionChildClose = {
+type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: StructuredAgentSessionStopCause
   readonly evictedBy?: StructuredAgentSessionEvictedBy
@@ -407,25 +405,6 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<typeof createLifetime>
-
-export type StructuredAgentSessionConversationDelivery = {
-  loop: StructuredAgentSessionDeliveryLoop
-  /** The chat closed: a run it waited on stops being asked about for it. */
-  closed: (sessionId: string) => void
-  open: (
-    sessionId: string,
-    options?: OpenTypes.StructuredAgentSessionConversationOpenOptions
-  ) => Promise<StructuredAgentSessionHostSession | null>
-  /** Queue commit wakes under serialization so they cannot race a loop’s stopping decision. */
-  afterCommit: (sessionId: string, journal: AgentSessionJournal) => void
-  /** Settle edges affect status/steer holds without rows or renewed idle activity. */
-  afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
-  dispose: () => void
-  adoptOpened: (
-    id: string,
-    opened: OpenTypes.OpenedStructuredAgentSessionConversation
-  ) => Promise<void>
-}
 
 /** A message a session took, as its host admitted it. */
 export type AdmittedMessage = {

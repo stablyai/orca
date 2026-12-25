@@ -114,8 +114,6 @@ export async function writeRuntimeIssueCommand(
   )
 }
 
-export type { GroupHookCheckResult } from '../../../../shared/project/groups/project-group-hooks'
-
 export async function checkRuntimeGroupHooks(
   hostId: ExecutionHostId,
   groupId: string,

@@ -19,8 +19,6 @@ import {
 } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import type { BotGroupReplyStore } from '../../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
-export type { BotGroupLatestOrder, PendingGroupTurn }
-
 export class BotGroupStore {
   /** False when this open couldn't index older posts' questions, so their mail must wait. */
   readonly remoteAsksIndexed: boolean

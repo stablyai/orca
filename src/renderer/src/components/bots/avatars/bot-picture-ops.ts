@@ -3,7 +3,7 @@
 // saves were acknowledged at. The owner is a bot (its `botRefKey`) or a dialog's bot not yet made. Every
 // picture setting for a bot (the settings root, the panel header, the settings-wide paste) writes here.
 
-export type BotPictureEvent =
+type BotPictureEvent =
   | { kind: 'choice'; key: string }
   | { kind: 'ack'; key: string; revision: number }
   | { kind: 'failed'; key: string }
@@ -33,13 +33,6 @@ function release(key: string): void {
 function emit(event: BotPictureEvent): void {
   for (const listener of listeners) {
     listener(event)
-  }
-}
-
-export function subscribeBotPictureEvents(listener: (event: BotPictureEvent) => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
   }
 }
 

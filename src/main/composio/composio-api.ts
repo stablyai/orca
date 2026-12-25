@@ -49,13 +49,7 @@ import {
   retryAfterMs
 } from './composio-api-errors'
 
-export {
-  ComposioKeyRejectedError,
-  ComposioKeyScopeError,
-  ComposioLimitError,
-  ComposioNeedsOwnSignInError,
-  ComposioUnavailableError
-} from './composio-api-errors'
+export { ComposioNeedsOwnSignInError } from './composio-api-errors'
 
 type Fetch = MainHttpClient['fetch']
 

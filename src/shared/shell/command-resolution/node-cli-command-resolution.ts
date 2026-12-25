@@ -283,21 +283,6 @@ export function* cliCommandsLookup(
   return resolved
 }
 
-export function resolveCliCommands(
-  commandNames: readonly string[],
-  options: ResolveCommandOptions = {}
-): Map<string, string> {
-  return runCliFsReadsSync(cliCommandsLookup(commandNames, options))
-}
-
-export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('codex', options)
-}
-
-export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('claude', options)
-}
-
 /** Pair resolved script CLIs with sibling Node on PATH to preserve their installed native-module ABI (#10932).
  * Fallback discovery can find a v20 CLI while PATH leads with v22; env-node shebangs would crash on require.
  * Prepend only if sibling Node exists and the CLI is not a compiled binary. */

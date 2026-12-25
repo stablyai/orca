@@ -53,7 +53,3 @@ export function isRelayedWslHostListedIdle(target: RelayedWslHostTarget): boolea
 export function clearRelayedWslHostIdleMark(target: RelayedWslHostTarget): void {
   idleByMachine.get(target.pairedEnvironmentId)?.delete(toRelayedWslHostEnvironmentId(target))
 }
-
-export function clearRelayedWslHostIdleMarksForTests(): void {
-  idleByMachine.clear()
-}

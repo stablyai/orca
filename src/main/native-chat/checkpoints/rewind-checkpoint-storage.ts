@@ -5,19 +5,10 @@ import type {
   RewindCheckpointRead,
   RewindCheckpointReadValues,
   RewindCheckpointRow,
-  RewindCheckpointStatus,
   RewindCheckpointStorage
 } from './rewind-checkpoint-schema'
 
-export type {
-  RewindCheckpointEffect,
-  RewindCheckpointEffectValues,
-  RewindCheckpointRead,
-  RewindCheckpointReadValues,
-  RewindCheckpointRow,
-  RewindCheckpointStatus,
-  RewindCheckpointStorage
-}
+export type { RewindCheckpointRow, RewindCheckpointStorage }
 
 /** Async main-thread client for rewind checkpoints; all SQLite work runs on the journal worker threads. */
 export function rewindCheckpointStorage(database: JournalSqlDatabase): RewindCheckpointStorage {

@@ -2,11 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { ConnectorChoiceRef } from '../../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
-import {
-  slackPlaceOfConversation,
-  slackThreadUrl,
-  type SlackPlace
-} from '../../../shared/connectors/slack-mirror-state'
+import type { SlackPlace } from '../../../shared/connectors/slack-mirror-state'
 
 // Default off until the host opts in via Settings -> Experimental (`experimentalSlackQuestionCards`).
 export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = false
@@ -53,7 +49,7 @@ export function isBotItemAskChoicePostId(choice: ConnectorChoiceRef | undefined)
   )
 }
 
-export type ParsedBotItemAskChoice = {
+type ParsedBotItemAskChoice = {
   uid: string
   askEventId: number
   index: number
@@ -108,28 +104,4 @@ export function slackActionRef(place: SlackChannelThreadPlace, messageId?: strin
     parts.push(place.threadTs)
   }
   return ['slack', ...parts.map((part) => encodeURIComponent(part))].join(':')
-}
-
-/** The Slack channel thread or DM place a link answers; null for a bare channel or another source. */
-export function slackChannelThreadPlace(
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'slackPlace'>
-): SlackChannelThreadPlace | null {
-  return slackPlaceOfConversation(link)
-}
-
-/** The Slack thread or DM the item's own chat answers for the item's bot; requires both the link's
- *  Slack URL and `startedIn` to be present and byte-equal. */
-export function botItemQuestionThread(
-  link: OriginThread | null,
-  ownerBotId: string,
-  startedIn: string | null
-): OriginThread | null {
-  if (!link || link.muted || link.bot?.kind !== 'bot' || link.bot.botId !== ownerBotId) {
-    return null
-  }
-  if (!slackChannelThreadPlace(link)) {
-    return null
-  }
-  const url = slackThreadUrl(link)
-  return startedIn && url && startedIn === url ? link : null
 }

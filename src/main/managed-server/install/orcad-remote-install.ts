@@ -33,7 +33,6 @@ import {
   sweepLockedReusedSlotInstall,
   type InstallOrcadBundleOptions
 } from './orcad-remote-stage-reuse'
-export { OrcadInstallHolderLostError, OrcadInstallTakenOverError }
 import {
   fenceLocalInstall,
   publishLocalOrcadInstall,

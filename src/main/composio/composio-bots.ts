@@ -15,7 +15,6 @@ import { ComposioApi } from './composio-api'
 import { ComposioCleanup, composioCleanupFile, composioProjectOf } from './composio-cleanup'
 import { ComposioConnectWaits, type ComposioConnectCard } from './composio-connect-waits'
 import { ComposioKeyAccess, type ComposioKeyStore } from './composio-key-access'
-export type { ComposioKeyStore } from './composio-key-access'
 import { composioServerOf, ensureComposioTool, sessionIdOf } from './composio-bot-tool'
 import { ComposioAppNames } from './composio-app-names'
 import {
@@ -24,9 +23,7 @@ import {
   linkWithOwnerSetUp
 } from './composio-owner-auth-configs'
 
-export { composioServerOf, sessionIdOf } from './composio-bot-tool'
-
-export type ComposioBotsDeps = {
+type ComposioBotsDeps = {
   keys: ComposioKeyStore
   /** The agent CLI the bot's tools are kept for; throws for a bot without tools. */
   cliOf: (botId: string) => Promise<BotToolsHome>

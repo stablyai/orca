@@ -355,22 +355,3 @@ export function commitBotToolOAuth(
   announceIfShownChanged(folder, current, next)
   return next === null ? null : { ...next, revision }
 }
-
-/** A deleted bot's credentials; answers its sign-ins for the caller to revoke. */
-export function forgetBotToolCredentials(folder: string): BotToolOAuthEntry[] {
-  let ids: string[] = []
-  let entries: BotToolOAuthEntry[] = []
-  try {
-    const stored = readSealed(folder)
-    ids = Object.keys(stored)
-    entries = Object.values(stored).flatMap((slot) => {
-      const read = oauthOf(slot.entry)
-      return read ? [read] : []
-    })
-  } catch {
-    // An unreadable file still goes; there's nothing in it to revoke.
-  }
-  rmSync(botToolCredentialsPath(folder), { force: true })
-  announceBotToolCredentialsEnded(folder, ids)
-  return entries
-}

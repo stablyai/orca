@@ -50,8 +50,6 @@ import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/cre
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
-export type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree'
-
 export function createCompleteWorktreeRemoval(
   set: AppStoreSet,
   get: AppStoreGet

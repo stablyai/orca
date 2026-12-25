@@ -28,7 +28,6 @@ import {
 } from './bot-skill-copy-tree'
 import type { ScannedSkill } from './bot-skill-projects'
 
-export { prepareManagedSkillCopy, type PrepareManagedCopyResult } from './bot-skill-copy-prepare'
 export { recoverPendingSkillCopyBackups } from './bot-skill-copy-recovery'
 export { pruneOrphanedSkillCopies } from './bot-skill-copy-staging-guard'
 

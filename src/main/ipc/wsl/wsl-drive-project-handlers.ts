@@ -29,8 +29,6 @@ import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-veri
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
-export { WSL_DRIVE_PROJECT_HANDLER_CHANNELS }
-
 export function registerWslDriveProjectHandlers(
   store: Store,
   runtime: OrcaRuntimeService,

@@ -38,8 +38,6 @@ import {
   toggleAskOption
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-card-rules'
 
-export type { NativeChatQuestionCardProps } from './NativeChatQuestionCardParts'
-
 // Reserve a non-option index so single-select holds either an option or typed text.
 const TYPED_ANSWER = -1
 

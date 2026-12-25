@@ -1,15 +1,13 @@
 import { getConnectionExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
 import {
-  REMOTE_URL_PROBE_TIMEOUT_MS,
   readRemoteUrl,
   withSharedRemoteUrlReads,
   type RemoteUrlProbeContext
 } from './remote-url-read-cache'
 import { isStableMissingGitRemoteError } from './stable-missing-git-remote-error'
 
-export { REMOTE_URL_PROBE_TIMEOUT_MS, readRemoteUrl, withSharedRemoteUrlReads }
-export type { RemoteUrlProbeContext }
+export { readRemoteUrl, withSharedRemoteUrlReads }
 
 const TRANSIENT_PROBE_PATTERNS = [
   /\btimed out\b/i,

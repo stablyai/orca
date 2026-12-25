@@ -25,11 +25,8 @@ import {
 import {
   botSessionStandIn,
   NO_BOT_BACKGROUND_SESSIONS,
-  projectBotSessions,
-  type BotStandInOwnership
+  projectBotSessions
 } from './bot-background-session-stand-in'
-
-export { botSessionStandIn, type BotStandInOwnership }
 
 /** This app's own host's bots, whose tabless sessions its own status feed lists. */
 function readBots(): readonly Bot[] {
@@ -197,7 +194,7 @@ let lastJoin: {
 
 /** The same list for the same inputs, so the status bridge's identity skip holds while a bot has
  *  tabless sessions. */
-export function joinBotSessions(
+function joinBotSessions(
   background: readonly StructuredTab[],
   tabs: readonly StructuredTab[]
 ): readonly StructuredTab[] {

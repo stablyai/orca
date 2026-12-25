@@ -172,8 +172,6 @@ async function clearPendingMarkers(
   }
 }
 
-export const _internals = { clearPendingMarkers }
-
 /**
  * WSL account history passes, one at a time per distro (homes merging into its store at once would
  * race on its folders), a launch's own ahead of background ones; indexing runs detached, one at a

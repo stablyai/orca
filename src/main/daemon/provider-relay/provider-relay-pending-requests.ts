@@ -3,10 +3,7 @@ import { ProviderRelayAnsweredRequests } from './provider-relay-answered-request
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayKeptState } from './provider-relay-kept-state'
 import * as lineGate from './provider-relay-pending-line-gate'
-import { mayHideKey } from './provider-relay-pending-line-gate'
 import { parseObject, ProviderRelayStartApprovals } from './provider-relay-start-approvals'
-
-export { mayHideKey }
 
 type JsonObject = Record<string, unknown>
 

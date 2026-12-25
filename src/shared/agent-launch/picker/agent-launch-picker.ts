@@ -174,15 +174,11 @@ export function agentPickerButtonOrder(entry: AgentPickerEntry): AgentPickerSurf
   ]
 }
 
-export { type AgentPickerSetup } from './agent-launch-picker-search'
-
 export { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
 export {
   codexChatPickDefaults,
   codexLiveSwitchDefaults
 } from './agent-launch-picker-codex-defaults'
-
-export { agentPickerSessionOptions } from '../choices/agent-launch-choices'
 
 export function agentPickerEntriesFromRows(
   rows: readonly NewTabAgentMenuRow[],
@@ -218,5 +214,3 @@ export function agentPickerEntriesFromRows(
     ...entries.filter((_, index) => !ready[index])
   ]
 }
-
-export { agentPickerHydrationQueue } from './agent-launch-picker-rows'

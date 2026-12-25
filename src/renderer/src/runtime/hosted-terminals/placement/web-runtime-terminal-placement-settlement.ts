@@ -25,11 +25,7 @@ import {
   type TerminalCreateSelection
 } from './web-runtime-terminal-create-selection'
 
-export {
-  captureTerminalCreateSelection,
-  releaseTerminalCreateSelection,
-  type TerminalCreateSelection
-}
+export { captureTerminalCreateSelection, releaseTerminalCreateSelection }
 
 export function publishCreatedTerminalSelectionTabId(
   selection: TerminalCreateSelection | undefined,

@@ -132,7 +132,7 @@ export const outcomeFormat1StoredScalars = z.object({
 })
 
 /** Keyed collections, in the order the golden fixture pins. */
-export const OUTCOME_FORMAT_1_COLLECTIONS = [
+const OUTCOME_FORMAT_1_COLLECTIONS = [
   'items',
   'itemFences',
   'itemExecutionOwners',
@@ -206,10 +206,6 @@ export const outcomeFormat1Fields = {
   queue: z.object({ revision: number, cards: z.array(p['queue.cards']) }),
   historyOrigin: checked<State['historyOrigin']>(scalar.historyOrigin)
 }
-export const outcomeFormat1Scalars = outcomeFormat1StoredScalars.extend({
-  queuePauseMarks: outcomeFormat1Fields.queuePauseMarks,
-  historyOrigin: outcomeFormat1Fields.historyOrigin
-})
 
 /** The scalars as a whole, strict: a chat with no input prefix holds every one. */
 export const outcomeFormat1StrictScalars = strictStorage(outcomeFormat1StoredScalars)

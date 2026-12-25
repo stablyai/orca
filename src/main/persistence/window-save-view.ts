@@ -210,7 +210,7 @@ export function windowViewSaveForMainWithTouched(
   return { session, touched }
 }
 
-export type { CachedViewPatchAdvance, ReconnectFactsFor }
+export type { ReconnectFactsFor }
 
 /**
  * A window patch with the layout records its view record changed. `touched`: per stored field, the keys the

@@ -1,5 +1,3 @@
-import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
-
 export type RecordedHostedSnapshotAction = 'keep' | 'invalidate' | 'reset'
 
 export type HostedRepoIdLookup = {
@@ -16,7 +14,7 @@ function hasAnyRepoId(index: HostedRepoIdLookup, selectedRepoIds: ReadonlySet<st
 }
 
 /** True when a previously cached signature included at least one repo no longer in the next signature. */
-export function hasDroppedHostedRepo(previousSignature: string, nextSignature: string): boolean {
+function hasDroppedHostedRepo(previousSignature: string, nextSignature: string): boolean {
   if (!previousSignature || previousSignature === nextSignature) {
     return false
   }
@@ -35,28 +33,12 @@ function recordedContainsSelectedRepo(
 }
 
 /** True when `recordedSignature` holds an explicitly selected repo that is currently absent from `index`. */
-export function isWideningFromRecordedSelectionWithIndex(
+function isWideningFromRecordedSelectionWithIndex(
   recordedSignature: string,
   index: HostedRepoIdLookup,
   selectedRepoIds: ReadonlySet<string>
 ): boolean {
   if (selectedRepoIds.size === 0 || !recordedSignature || hasAnyRepoId(index, selectedRepoIds)) {
-    return false
-  }
-  return recordedContainsSelectedRepo(recordedSignature, selectedRepoIds)
-}
-
-/** True when `recordedSignature` holds an explicitly selected repo that is currently absent from `repos`. */
-export function isWideningFromRecordedSelection(
-  recordedSignature: string,
-  repos: readonly TaskRepo[],
-  selectedRepoIds: ReadonlySet<string>
-): boolean {
-  if (
-    selectedRepoIds.size === 0 ||
-    !recordedSignature ||
-    repos.some((repo) => repo.kind !== 'folder' && selectedRepoIds.has(repo.id))
-  ) {
     return false
   }
   return recordedContainsSelectedRepo(recordedSignature, selectedRepoIds)

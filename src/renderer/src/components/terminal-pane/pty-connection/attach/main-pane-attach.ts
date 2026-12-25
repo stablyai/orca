@@ -18,10 +18,7 @@ import {
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
-import {
-  reattachRoutedPaneAfterStart,
-  ROUTED_RESTART_BIND_TIMEOUT_MS
-} from './routed-pane-restart-reattach'
+import { reattachRoutedPaneAfterStart } from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -179,8 +176,6 @@ export function restartMainStartedPane(
     today()
   }
 }
-
-export { ROUTED_RESTART_BIND_TIMEOUT_MS }
 
 async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)

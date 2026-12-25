@@ -3,7 +3,6 @@
 import SyncDatabase from '../../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
-import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
@@ -34,8 +33,6 @@ import {
   readOpenSlackIntents,
   retireSlackIntents
 } from './bot-item-slack-drain-sql'
-
-export { BotItemError }
 
 const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
   AND json_extract(actor, '$.kind') = 'owner'

@@ -26,9 +26,6 @@ export type {
   PublishedLayoutRecords,
   PublishedPaneBinding,
   PublishedPaneTree,
-  PublishedTabRow,
-  PublishedTreePane,
-  PublishedWorkspaceFields,
   WorkspaceLayoutRecordChange,
   WorkspaceLayoutRecordChanges
 } from './workspace-layout-record-types'

@@ -4,17 +4,16 @@ import { ownRetainedString } from '../../../../../shared/text/own-retained-strin
 // Coalesce token deltas into text snapshots to reduce journal writes and subscriber frames.
 // Flush text before lifecycle events so completion/approval rows cannot overtake preceding text.
 
-export const AGENT_SESSION_DELTA_COALESCE_MS = 60
+const AGENT_SESSION_DELTA_COALESCE_MS = 60
 
 /** Bound accumulated legal deltas independently of input record admission. */
-export const AGENT_SESSION_STREAMED_TEXT_MAX_BYTES = 16 * 1024 * 1024
-export const AGENT_SESSION_STREAMED_TEXT_TOTAL_MAX_BYTES = 32 * 1024 * 1024
-export { AGENT_SESSION_STREAMED_TEXT_TRUNCATION_MARKER } from './agent-session-delta-prefix'
-export const AGENT_SESSION_MAX_STREAMS = 256
+const AGENT_SESSION_STREAMED_TEXT_MAX_BYTES = 16 * 1024 * 1024
+const AGENT_SESSION_STREAMED_TEXT_TOTAL_MAX_BYTES = 32 * 1024 * 1024
+const AGENT_SESSION_MAX_STREAMS = 256
 /** A stream's text is copied flat once per this many windows that added to it. */
 const APPENDS_PER_COPY = 64
 
-export type AgentSessionDeltaSnapshot = {
+type AgentSessionDeltaSnapshot = {
   text: string
   observedBytes: number
   truncated: boolean
@@ -36,7 +35,7 @@ export type AgentSessionDeltaCoalescerDeps = {
   schedule?: (run: () => void, ms: number) => () => void
 }
 
-export type AgentSessionDeltaCoalescer = {
+type AgentSessionDeltaCoalescer = {
   /** False means a retained stream could not flush to admit this key. */
   append: (key: string, delta: string) => boolean
   flush: (key: string) => boolean

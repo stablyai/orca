@@ -29,7 +29,3 @@ export function isAiVaultScopeListAskedByPerson(
   const host = parseExecutionHostId(scope)
   return host?.kind === 'runtime' && hasRecentUserGestureFor(host.environmentId)
 }
-
-export function resetAiVaultHostScopeChoiceForTests(): void {
-  hostMenuChoice = null
-}

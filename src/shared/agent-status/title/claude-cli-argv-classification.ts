@@ -11,8 +11,6 @@ import {
   type OptionTable
 } from './claude-cli-option-grammar'
 
-export type { ClaudeArgvKind } from './claude-cli-option-grammar'
-
 function looksLikeOption(token: string): boolean {
   return token.length > 1 && token.startsWith('-')
 }
