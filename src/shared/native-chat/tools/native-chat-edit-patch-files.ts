@@ -26,7 +26,7 @@ export function splitMoveMarker(patch: string): { body: string; movedTo: string 
 
 export type NativeChatEditFileSummary = Pick<
   NativeChatEditFile,
-  'path' | 'oldPath' | 'changeKind' | 'added' | 'removed' | 'truncated'
+  'path' | 'oldPath' | 'changeKind' | 'added' | 'removed' | 'truncated' | 'moreFiles'
 >
 
 /** The Diff call's `paths`: every changed file, in patch order, when its path is a count. */

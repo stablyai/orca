@@ -95,6 +95,17 @@ export function buildNativeChatToolRunRows({
     }
     const edit = editCards.get(block)
     if (edit) {
+      if (block.type === 'tool-call' && block.name === 'Bash') {
+        const lineIdentity = nativeChatToolLineIdentity(block, seen)
+        rows.push({
+          kind: 'line',
+          key: `line:${lineIdentity}`,
+          focusable: true,
+          block,
+          result: resultByCall.get(block),
+          lineIdentity
+        })
+      }
       rows.push({
         kind: 'edit',
         key: `edit:${edit.key}`,

@@ -27,36 +27,61 @@ export function capEditPatchFiles(
   patch: NativeChatEditPatch,
   maxBytes?: number
 ): NativeChatEditPatch {
-  if (maxBytes === undefined || !exceedsBytes(patch, maxBytes)) {
-    return patch
-  }
   const files = patch.files ?? []
   const capped: NativeChatEditPatchFile[] = []
-  let bytesLeft = maxBytes - jsonBytes({ ...patch, hunks: [], files: [] }) - CUT_COUNTS_BYTES
-  let cut = false
-  for (const file of files) {
+  const wholeCut = patch.cut ?? countRows(patch)
+  let bytesLeft =
+    maxBytes === undefined
+      ? Number.POSITIVE_INFINITY
+      : maxBytes - jsonBytes({ ...patch, hunks: [], files: [] }) - CUT_COUNTS_BYTES
+  let cut = patch.cut !== undefined
+  let omitted = 0
+  for (const [index, file] of files.entries()) {
+    if (maxBytes !== undefined && index > 0) {
+      bytesLeft -= 1
+    }
     const filePatch = capEditPatch(
       { filePath: file.filePath, hunks: file.hunks },
-      Math.max(0, bytesLeft)
+      maxBytes === undefined ? undefined : Math.max(0, bytesLeft)
     )
-    bytesLeft -= jsonBytes(filePatch)
-    if (filePatch.hunks.length > 0) {
-      capped.push({
-        filePath: file.filePath,
-        hunks: filePatch.hunks,
-        ...(filePatch.cut ? { cut: filePatch.cut } : {})
-      })
-    }
-    if (filePatch.cut || bytesLeft <= 0) {
+    const fileCut = file.cut ?? filePatch.cut
+    if (filePatch.hunks.length === 0) {
+      omitted += files.length - index
       cut = true
-      if (bytesLeft <= 0) {
-        break
-      }
+      break
+    }
+    const retained: NativeChatEditPatchFile = {
+      filePath: file.filePath,
+      hunks: filePatch.hunks,
+      ...(fileCut ? { cut: fileCut } : {})
+    }
+    bytesLeft -= jsonBytes(retained)
+    capped.push(retained)
+    if (fileCut || filePatch.cut) {
+      cut = true
+    }
+    if (bytesLeft <= 0) {
+      omitted += files.length - index - 1
+      cut = true
+      break
     }
   }
-  const result: NativeChatEditPatch = { ...patch, hunks: [], files: capped }
+  const moreFiles = (patch.moreFiles ?? 0) + omitted
+  const result: NativeChatEditPatch = {
+    ...patch,
+    hunks: [],
+    files: capped,
+    ...(moreFiles > 0 ? { moreFiles } : {})
+  }
   if (cut) {
-    result.cut = patch.cut ?? countRows(result)
+    result.cut = wholeCut
+  }
+  if (maxBytes !== undefined) {
+    while (result.files?.length && jsonBytes(result) > maxBytes) {
+      result.files.pop()
+      result.moreFiles = (result.moreFiles ?? 0) + 1
+      result.cut = wholeCut
+    }
   }
   return result
 }

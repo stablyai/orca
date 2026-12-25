@@ -269,6 +269,10 @@ export function editFilesFromToolPair(pair: {
         return entry.cut ? { ...file, ...entry.cut } : file
       })
     if (files.length > 0) {
+      if (patch.moreFiles) {
+        const last = files.length - 1
+        files[last] = { ...files[last]!, moreFiles: patch.moreFiles }
+      }
       return files
     }
   }

@@ -149,5 +149,6 @@ describe('editFilesFromToolPair', () => {
     expect(files?.map((file) => file.path)).toEqual(['/repo/a.ts', '/repo/b.py'])
     expect(files?.[0]).toMatchObject({ added: 2, removed: 1, lineNumbersKnown: true })
     expect(files?.[1]).toMatchObject({ added: 1, removed: 0, lineNumbersKnown: true })
+    expect(files?.[1]?.lines.find((line) => line.kind === 'add')?.newLineNumber).toBe(5)
   })
 })

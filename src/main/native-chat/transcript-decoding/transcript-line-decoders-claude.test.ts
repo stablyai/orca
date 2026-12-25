@@ -8,6 +8,7 @@ import {
   buildEditSummaries
 } from '../../../shared/native-chat/tools/native-chat-edit-cards'
 import { editFilesFromToolPair } from '../../../shared/native-chat/tools/native-chat-edit-normalize'
+import { claudeEditPatch } from './claude-edit-patch'
 import {
   decodeClaudeChatTranscriptLine,
   decodeClaudeTranscriptLine
@@ -97,6 +98,8 @@ it('turns a Bash bashEditDiff into one multi-file edit patch and cards', () => {
   expect(files?.map((file) => file.path)).toEqual(['/repo/a.ts', '/repo/b.py'])
   expect(files?.[0]).toMatchObject({ added: 2, removed: 1, lineNumbersKnown: true })
   expect(files?.[1]).toMatchObject({ added: 1, removed: 0, lineNumbersKnown: true })
+  expect(files?.[1]?.moreFiles).toBe(1)
+  expect(files?.[1]?.lines.find((line) => line.kind === 'add')?.newLineNumber).toBe(5)
 
   const blocks = [
     { type: 'tool-call', name: 'Bash', callId: 't1', input: { command: 'sed -i ...' } },
@@ -107,6 +110,65 @@ it('turns a Bash bashEditDiff into one multi-file edit patch and cards', () => {
   expect(cards.consumedResults.has(result!)).toBe(true)
   const summaries = buildEditSummaries(blocks)
   expect([...summaries.values()][0]?.files).toHaveLength(2)
+})
+
+it('does not turn non-edit tools into diff cards without a Bash edit patch', () => {
+  const mcpBlocks = [
+    {
+      type: 'tool-call',
+      name: 'mcp__review__preview_changes',
+      callId: 'c1',
+      input: { changes: [{ path: 'a.ts', kind: 'add', diff: 'example' }] }
+    },
+    { type: 'tool-result', callId: 'c1', output: 'No files changed' }
+  ] as NativeChatBlock[]
+  expect(buildEditCards(mcpBlocks).editCards.size).toBe(0)
+  const bashBlocks = [
+    { type: 'tool-call', name: 'Bash', callId: 'c2', input: { command: 'echo ok' } },
+    { type: 'tool-result', callId: 'c2', output: 'ok' }
+  ] as NativeChatBlock[]
+  expect(buildEditCards(bashBlocks).editCards.size).toBe(0)
+})
+
+it('caps multi-file Bash rows while preserving whole-file counts', () => {
+  const lines = Array.from({ length: 2_500 }, (_, index) => `+row ${index}`)
+  const line = JSON.stringify({
+    type: 'user',
+    uuid: 'u1',
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }]
+    },
+    toolUseResult: {
+      bashEditDiff: {
+        files: [
+          {
+            filePath: '/repo/large.ts',
+            hunks: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 2_500, lines }]
+          }
+        ]
+      }
+    }
+  })
+  const result = decodeClaudeTranscriptLine(line, 'fallback')?.blocks.find(isToolResultBlock)
+  const files = editFilesFromToolPair({
+    name: 'Bash',
+    input: { command: 'sed -i ...' },
+    result
+  })
+  expect(files?.[0]?.lines).toHaveLength(2_000)
+  expect(files?.[0]).toMatchObject({ added: 2_500, removed: 0, truncated: true })
+})
+
+it('keeps a multi-file Bash byte cap including file separators', () => {
+  const files = Array.from({ length: 356 }, (_, index) => ({
+    filePath: `/repo/a${String(index).padStart(3, '0')}`,
+    hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-x', '+y'] }]
+  }))
+  const patch = claudeEditPatch({ bashEditDiff: { files } }, 36_864)
+  expect(patch).not.toBeNull()
+  expect(Buffer.byteLength(JSON.stringify(patch))).toBeLessThanOrEqual(36_864)
+  expect(patch?.moreFiles).toBeGreaterThan(0)
 })
 
 describe('decodeClaudeTranscriptLine leading system reminders', () => {
