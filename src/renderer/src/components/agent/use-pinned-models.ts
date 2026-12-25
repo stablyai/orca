@@ -113,11 +113,14 @@ export function usePinnedModels({
 
   const pinnableId = (row: Element | null | undefined): string | null => {
     const id = row?.getAttribute('data-value')
-    return writable && id && listed.has(id) ? id : null
+    return save && id && listed.has(id) ? id : null
   }
   const openMenu = (id: string, x: number, y: number): void => {
-    setOpened({ id, pins: pinned, x, y })
-    setMenuOpen(true)
+    // Ignored while saving, but the row still takes the event: a chat would open its own menu.
+    if (!saving) {
+      setOpened({ id, pins: pinned, x, y })
+      setMenuOpen(true)
+    }
   }
   const arrange = (id: string, next: readonly string[]): void => {
     if (!save || saving) {
