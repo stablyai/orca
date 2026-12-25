@@ -190,7 +190,7 @@ function recordStarts(runtime: Awaited<ReturnType<typeof createRuntime>>['runtim
   runtime.startRestoredPane = async (pane, trigger: RestoredPaneTrigger) => {
     const paneKey = `${pane.tabId}:${pane.leafId}`
     starts.push({ paneKey, launchToken: trigger.launchToken })
-    const name = runtime.sleptPaneHandleForSpawn(paneKey)
+    const name = runtime.sleptAgents.handleForSpawn(paneKey)
     registerBoundPty(runtime, WOKEN_PTY_ID, WORKTREE_ID, null, {
       tabId: TAB_ID,
       leafId: LEAF_ID,

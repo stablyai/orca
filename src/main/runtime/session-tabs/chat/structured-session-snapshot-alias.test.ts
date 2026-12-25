@@ -148,7 +148,7 @@ describe('structured session snapshot worktree alias unification', () => {
     expect(byNfc.tabs.map((tab) => tab.type)).toEqual(['terminal', 'agent-session'])
     expect(byNfd.tabs.map((tab) => tab.type)).toEqual(['terminal', 'agent-session'])
 
-    const reopened = await runtime.reopenMobileSessionTabForClient(
+    const reopened = await runtime.clientTabNavigation.reopenChat(
       NFD_WORKTREE,
       SESSION_ID,
       'phone-1'

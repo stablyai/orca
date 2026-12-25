@@ -144,3 +144,17 @@ it('puts back the shell history an earlier version renamed, before any newer lin
   expect(readFileSync(historyOf(listedId), 'utf8')).toBe('late\nolder')
   expect(existsSync(historyOf(slashedId))).toBe(false)
 })
+
+it('finds earlier distro history under a newly re-keyed editor-only checkout', async () => {
+  const mixed = 'app::C:/trees\\wt'
+  const root = join(testState.dir, 'history')
+  const old = join(root, hashWorktreeId(slashedId))
+  mkdirSync(old, { recursive: true })
+  writeFileSync(join(old, 'bash_history'), 'saved')
+  const session = await restarted(
+    { openFilesByWorktree: { [mixed]: [file(mixed, 'a.ts', 'edit')] } },
+    [root]
+  )
+  expect(session.openFilesByWorktree?.[listedId]).toMatchObject([{ dirtyDraftContent: 'edit' }])
+  expect(readFileSync(join(root, hashWorktreeId(listedId), 'bash_history'), 'utf8')).toBe('saved')
+})

@@ -12,7 +12,7 @@ import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-ses
 import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../runtime/workspaces/startup/runtime-local-worktree-terminal-startup'
-import { OrcaRuntimeWithGroupFolderSetup } from '../runtime/workspaces/creation/runtime-group-folder-setup-host'
+import { CreatedWorktreeTerminals } from '../runtime/workspaces/startup/created-worktree-terminals'
 import { deliverStartupFollowupPrompt } from '../runtime/workspaces/startup/runtime-worktree-startup-readiness'
 import { resolveWorktreeAddTimeoutMs } from '../git/worktrees/worktree-operation-options'
 import {
@@ -139,8 +139,7 @@ describe('a launch step that timed out is withdrawn', () => {
     const readinessReads = vi.fn(() => 'pty-1')
     // The workspace's own terminal startup, through the ports a real create uses.
     const portsHost = {
-      ptyController: { spawn: () => {} },
-      shouldProvisionWorktreeInBackground: () => false,
+      getPtyController: () => ({ spawn: () => {} }),
       createTerminal: async (_selector: string, options: { signal?: AbortSignal }) => {
         terminalSignals.push(options.signal)
         return { handle: 'terminal-1' }
@@ -161,36 +160,34 @@ describe('a launch step that timed out is withdrawn', () => {
           followup,
           options
         ),
-      provisionManagedWorktreeTerminals: async (options: { signal?: AbortSignal }) => {
+      provisionTerminals: async (options: { signal?: AbortSignal }) => {
         provisionSignals.push(options.signal)
         return { setupSpawned: false, setupTerminalHandle: null }
       }
     }
     type Ports = RuntimeLocalWorktreeTerminalPorts
+    type PortsHost = ConstructorParameters<typeof CreatedWorktreeTerminals>[0]
     type TerminalOptions = Parameters<Ports['createTerminal']>[1]
     type Followup = Parameters<Ports['sendFollowup']>[1]
     type Terminal = Parameters<Ports['sendFollowup']>[2]
     type ProvisionArgs = Parameters<Ports['provision']>[0]
+    // Only what each port reads here: the test checks the launch's signal reaches it.
     type TerminalPorts = {
-      localWorktreeTerminalPorts: (
-        args: { signal?: AbortSignal },
-        activate: () => void
-      ) => {
-        // Only what each port reads here: the test checks the launch's signal reaches it.
-        createTerminal: (selector: string, options: Partial<TerminalOptions>) => Promise<unknown>
-        sendFollowup: (handle: string, followup: Followup, terminal: Partial<Terminal>) => void
-        provision: (options: Pick<ProvisionArgs, 'worktreeSelector'>) => Promise<unknown>
-      }
+      createTerminal: (selector: string, options: Partial<TerminalOptions>) => Promise<unknown>
+      sendFollowup: (handle: string, followup: Followup, terminal: Partial<Terminal>) => void
+      provision: (options: Pick<ProvisionArgs, 'worktreeSelector'>) => Promise<unknown>
     }
-    const setupHost = OrcaRuntimeWithGroupFolderSetup.prototype
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ports are protected; built here exactly as a create builds them
-    const portsOf = (setupHost as unknown as TerminalPorts).localWorktreeTerminalPorts
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host answers everything these ports read
+    const terminals = new CreatedWorktreeTerminals(portsHost as unknown as PortsHost)
+    const portsFor = (args: { signal?: AbortSignal }) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrows only what callers here must pass
+      terminals.portsFor(args, () => {}) as unknown as TerminalPorts
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch reads only createManagedWorktree here
     const runtime = {
       createManagedWorktree: async (args: { signal?: AbortSignal }) => {
         createSignals.push(args.signal)
         await created.held
-        const ports = portsOf.call(portsHost, args, () => {})
+        const ports = portsFor(args)
         await ports.createTerminal('id:r1::wt2', {})
         ports.sendFollowup('terminal-1', { agent: 'claude', prompt: 'Check' }, {})
         await ports.provision({ worktreeSelector: 'id:r1::wt2' })

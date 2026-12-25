@@ -253,10 +253,11 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       await vi.advanceTimersByTimeAsync(1_000)
       expect(enterCount(write)).toBe(0)
 
-      // Inject a live keystroke while preparePtyScreenBeforeEnter is awaiting catch-up on the next resume.
+      // Inject a live keystroke while prepareScreenBeforeEnter is awaiting catch-up on the next resume.
       let injectedKeystroke = false
-      const originalPrepare = runtime['preparePtyScreenBeforeEnter'].bind(runtime)
-      vi.spyOn(Object.getPrototypeOf(runtime), 'preparePtyScreenBeforeEnter').mockImplementation(
+      const holds = runtime['terminalInputHolds']
+      const originalPrepare = holds.prepareScreenBeforeEnter.bind(holds)
+      vi.spyOn(holds, 'prepareScreenBeforeEnter').mockImplementation(
         async (ptyId: unknown, options: unknown) => {
           const targetPtyId = String(ptyId)
           const deferred =

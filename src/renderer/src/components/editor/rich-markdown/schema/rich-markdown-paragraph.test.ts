@@ -10,7 +10,7 @@ function withEditor<T>(source: string, run: (editor: Editor) => T): T {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
     element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
+    extensions: createRichMarkdownExtensions({ codec, hidesIndentation: true }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
   })
@@ -129,6 +129,32 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
       commitRichMarkdownSerialization(editor, refs, roundTrip)
       editor.view.dispatch(editor.state.tr.delete(start, start + 1))
       expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(source)
+    })
+  })
+
+  it('saves indented text as the text it shows and leaves the rest of the file alone', () => {
+    const source = 'Title\n=====\n\n* one\n\nend\n'
+    withEditor(source, (editor) => {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      const indented = ['    total = w * h * 2', '    ', '\t- return my_sum'].map((text) => ({
+        type: 'paragraph',
+        content: [{ type: 'text', text }]
+      }))
+      editor.commands.insertContentAt(editor.state.doc.content.size, indented)
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        `${source}\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n`
+      )
+      editor.commands.insertContentAt(secondParagraphStart(editor) + 'one'.length + 2, {
+        type: 'listItem',
+        content: indented.slice(0, 1)
+      })
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        'Title\n=====\n\n- one\n- total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
+      )
     })
   })
 })

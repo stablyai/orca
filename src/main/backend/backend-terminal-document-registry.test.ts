@@ -125,7 +125,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     await expect(connect(popout)).resolves.toEqual({ snapshot, replay: [] })
     const data = 'x'.repeat(65536)
     runtime['terminalStreamConsumers'].publish(ptyId, data, () => ({}))
-    runtime['notifyTerminalResize'](ptyId, {
+    runtime['terminalSizes'].events.notifyResize(ptyId, {
       cols: 90,
       rows: 25,
       displayMode: 'desktop',

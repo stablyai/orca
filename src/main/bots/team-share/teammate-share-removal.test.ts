@@ -129,7 +129,7 @@ it('keeps at startup a teammate’s workspace shared again while the hosts are s
     kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
   })
 
-  await r.runtime.endUnsharedTeammateWorkspaces({ inventory: true })
+  await r.runtime.teammateWorkspaceEnding.endUnshared({ inventory: true })
 
   expect(killed).toEqual([])
   expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
