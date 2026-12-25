@@ -148,7 +148,7 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
 
     this.removeEventListener = this.client.onEvent((raw) => {
       const event = raw as DaemonEvent
-      if (event.type !== 'event') {
+      if (event.type !== 'event' || this.isInterruptedSpawnEvent(event)) {
         return
       }
 

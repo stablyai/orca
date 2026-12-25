@@ -3,11 +3,12 @@ export class DaemonClientListeners<T> {
   private listeners: T[] = []
 
   add(listener: T): () => void {
-    this.listeners.push(listener)
+    // Replaced, never edited: a listener that adds or removes one must not make a running dispatch skip another.
+    this.listeners = [...this.listeners, listener]
     return () => {
       const idx = this.listeners.indexOf(listener)
       if (idx !== -1) {
-        this.listeners.splice(idx, 1)
+        this.listeners = this.listeners.toSpliced(idx, 1)
       }
     }
   }

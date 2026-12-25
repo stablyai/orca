@@ -15,6 +15,10 @@ export type PendingRequest = {
   resolve: (value: unknown) => void
   reject: (reason: Error) => void
   cancelDeadline: () => void
+  /** Has the daemon drop a create it may still run, as it does when the connection closes. */
+  cancelCreate?: () => void
+  /** The daemon keeps this until the connection closes, so it cannot outlive a suspend. */
+  heldByConnection?: boolean
 }
 
 export class DaemonPendingRequests {
@@ -53,6 +57,17 @@ export class DaemonPendingRequests {
         }
       }
     }
+  }
+
+  /** Rejects as a disconnect does, on a connection that stays open; false when that needs a real one. */
+  rejectAllForSuspend(): boolean {
+    const pending = [...this.requests.values()]
+    if (pending.some((request) => request.heldByConnection)) {
+      return false
+    }
+    pending.forEach((request) => request.cancelCreate?.())
+    this.rejectAll('Disconnected')
+    return true
   }
 
   // Keep transport failures distinct from refusal replies: only the former may tear down shared sockets.

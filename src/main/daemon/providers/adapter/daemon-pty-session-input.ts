@@ -130,6 +130,8 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       (this.sessionsAwaitingDaemonRecovery.has(id) || !this.client.isConnected())
     ) {
       this.sessionsAwaitingDaemonRecovery.add(id)
+      // The recovery below treats the stream as lost.
+      this.client.discardSuspended()
       this.reconnectAfterWriteFailure()
       throw new PtyWriteUnavailableError(`Daemon PTY "${id}" is awaiting recovery`)
     }

@@ -10,6 +10,8 @@ export type PendingDaemonSpawnOperation = {
   exitsBySessionId: Map<string, Omit<DaemonPtyRouterExitEvent, 'id'>[]>
   ignoredExitIncarnationIds: Set<string>
   ignoreNextExit: boolean
+  /** It may take over a session that already runs, rather than only start one. */
+  attaches?: boolean
 }
 
 export type HistoryRecoveryContext = {

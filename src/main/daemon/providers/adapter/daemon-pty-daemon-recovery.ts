@@ -302,9 +302,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
         // Broken stderr must never block daemon recovery.
       }
     }
-    this.removeEventListener?.()
-    this.removeEventListener = null
-    this.client.disconnect()
+    this.disconnectForRespawn()
     this.releasePendingRespawnAdoptionLease()
     let lease: (() => void) | void
     try {

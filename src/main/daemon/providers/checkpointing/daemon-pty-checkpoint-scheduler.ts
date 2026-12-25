@@ -11,6 +11,7 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
   }
 
   protected stopCheckpointTimerIfIdle(): void {
+    this.closeSuspendedIfEmpty()
     if (this.dirtySessionVersions.size === 0) {
       this.stopCheckpointTimer()
     }

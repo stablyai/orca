@@ -210,6 +210,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.client)
+      this.interruptedSpawnSessionIds.delete(context.sessionId)
       const created = await this.focusTracker.trackCreateOrAttach(context.sessionId, () =>
         opts.signal
           ? this.client.request<CreateOrAttachResult>(

@@ -96,6 +96,8 @@ export abstract class DaemonPtyRuntimeState {
   protected readonly staleBundleRecheck = new StaleBundleRecheck()
   protected writeRecoveryPromise: Promise<void> | null = null
   protected writeRecoveryAttempted = false
+  /** Spawns a respawn check interrupted; until their retry is sent, the daemon may still stream for them. */
+  protected interruptedSpawnSessionIds = new Set<string>()
   protected dataListeners: ((payload: DaemonPtyRouterDataEvent) => void)[] = []
   protected exitListeners: ((payload: DaemonPtyRouterExitEvent) => void)[] = []
   protected backgroundStreamListeners: ((payload: PtyBackgroundStreamEvent) => void)[] = []

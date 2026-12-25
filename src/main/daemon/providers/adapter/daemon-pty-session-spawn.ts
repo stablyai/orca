@@ -48,7 +48,8 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     const operation: PendingDaemonSpawnOperation = {
       exitsBySessionId: new Map(),
       ignoredExitIncarnationIds: new Set<string>(),
-      ignoreNextExit: false
+      ignoreNextExit: false,
+      attaches: opts.attachOnly === true || opts.agentSessionEnsure !== undefined
     }
     const operations = this.pendingSpawnOperationsBySessionId.get(sessionId) ?? new Set()
     operations.add(operation)
@@ -80,6 +81,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       operations.delete(operation)
       if (operations.size === 0) {
         this.pendingSpawnOperationsBySessionId.delete(sessionId)
+        this.interruptedSpawnSessionIds.delete(sessionId)
       }
     }
   }

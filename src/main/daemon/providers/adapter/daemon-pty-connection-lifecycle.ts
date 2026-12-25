@@ -24,6 +24,7 @@ import { supportsColorQueryReplyColors } from '../../protocol/daemon-protocol-ve
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscriptions {
+  private suspendedForRespawn = false
   private colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
 
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
@@ -52,6 +53,51 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
       // Replacement daemons lack colors; pushes sent while disconnected were dropped.
       this.syncColorQueryReplyColors()
     }
+  }
+
+  /** With live terminals the stream runs on, since the daemon may only be slow. */
+  protected disconnectForRespawn(): void {
+    if (this.activeSessionIds.size > 0 && this.client.isSuspended()) {
+      return
+    }
+    const stopEventRouting = (): void => {
+      this.removeEventListener?.()
+      this.removeEventListener = null
+    }
+    const spawns = [...this.pendingSpawnOperationsBySessionId]
+    // The daemon may still run an attach whose request timed out, and cannot take it back.
+    const hasAttach = spawns.some(([, operations]) => [...operations].some((op) => op.attaches))
+    this.suspendedForRespawn =
+      this.activeSessionIds.size > 0 &&
+      !hasAttach &&
+      this.client.suspend((resumed) => {
+        this.suspendedForRespawn = false
+        if (!resumed) {
+          stopEventRouting()
+        }
+      })
+    if (!this.suspendedForRespawn) {
+      stopEventRouting()
+      this.client.disconnect()
+      return
+    }
+    for (const [sessionId] of spawns) {
+      if (!this.activeSessionIds.has(sessionId)) {
+        this.interruptedSpawnSessionIds.add(sessionId)
+        this.client.notify('detach', { sessionId })
+      }
+    }
+  }
+
+  /** A daemon left without terminals can only be replaced once no client holds a connection. */
+  protected closeSuspendedIfEmpty(): void {
+    if (this.suspendedForRespawn && this.activeSessionIds.size === 0) {
+      this.client.discardSuspended()
+    }
+  }
+
+  protected isInterruptedSpawnEvent(event: { sessionId?: string }): boolean {
+    return event.sessionId !== undefined && this.interruptedSpawnSessionIds.has(event.sessionId)
   }
 
   private syncColorQueryReplyColors(): void {

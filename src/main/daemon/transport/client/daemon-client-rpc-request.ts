@@ -10,6 +10,7 @@ import {
 } from '../../protocol/daemon-errors'
 
 import type { DaemonPendingRequests } from './daemon-client-pending-requests'
+import { isHarmlessWhileSuspended } from './daemon-client-suspended-connection'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
 type DaemonRpcRequestOptions = {
@@ -196,7 +197,23 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             : error
         )
       },
-      cancelDeadline
+      cancelDeadline,
+      heldByConnection: !isHarmlessWhileSuspended(type, payload),
+      ...(typeof createSessionId === 'string'
+        ? {
+            cancelCreate: () => {
+              if (!cancellationStarted) {
+                opts.socket.write(
+                  encodeNdjson({
+                    id: `${NOTIFY_PREFIX}${opts.id}`,
+                    type: 'cancelCreateOrAttach',
+                    payload: { sessionId: createSessionId, requestId: opts.id }
+                  })
+                )
+              }
+            }
+          }
+        : {})
     })
 
     opts.signal?.addEventListener('abort', onAbort, { once: true })
