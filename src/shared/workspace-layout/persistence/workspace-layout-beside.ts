@@ -91,7 +91,8 @@ export type DesktopLayoutView = Pick<WorkspaceSessionState, ViewSessionField> & 
 export const EDITOR_DRAFT_FIELDS = [
   'dirtyDraftContent',
   'lastKnownDiskSignature',
-  'strandedDrafts'
+  'strandedDrafts',
+  'fromProjectMove'
 ] as const
 
 export type EditorDraft = Pick<PersistedOpenFile, (typeof EDITOR_DRAFT_FIELDS)[number]>

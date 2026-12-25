@@ -40,7 +40,7 @@ export type StructuredAgentSessionIdleSweepDeps = {
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
   /** A provider schedule soon starts a turn, which stopping the child would lose. */
   awaitsSchedule?: (sessionId: string, now: number) => boolean
-  /** Settle stale provider child work past its bounded idle hold before checking childWorkOpen. */
+  /** Settle provider child work whose process exited or idle hold elapsed, before checking childWorkOpen. */
   reconcileStaleChildWork?: (sessionId: string) => boolean
   /** Bounded wait for provider writes already admitted; never rejects. */
   drainProviderEvidence: (sessionId: string) => Promise<unknown>
@@ -275,6 +275,9 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.reconcileStaleChildWork?.(sessionId)
     ) {
       await this.deps.drainProviderEvidence(sessionId)
+      // Work settled here was owed until now, so its wake-up gets the full window too.
+      this.deps.sessions.touch(sessionId)
+      return null
     }
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (

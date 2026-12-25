@@ -28,8 +28,8 @@ import { structuredAgentSessionTabId } from '../../../../shared/agent-session/vi
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/agent-session-history-modal'
-import { openBotAutomation } from './bot-automation-open'
-import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
+import { openBotAutomation } from './automations/bot-automation-open'
+import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './work/workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
