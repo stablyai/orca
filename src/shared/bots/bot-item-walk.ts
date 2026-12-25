@@ -1,6 +1,8 @@
 // The items an open item steps through: the section it opened from, filters applied, in list order, fixed
 // when it opened. In Closed, items not paged in yet count toward the total and are read as the walk
 // reaches them; items arriving later (new, or moved since) show in the list after Back.
+import { projectBotItemsBoardColumns } from './bot-item-board-columns'
+import type { BotItemsListRead } from './bot-item-schema'
 import type { BotItem } from './bot-items'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from './bot-item-groups'
 
@@ -9,6 +11,8 @@ export type BotItemWalk = {
   uids: readonly string[]
   /** Members on the host, the unloaded Closed ones included. */
   total: number
+  /** Board columns share the host's Closed cursor. */
+  closedStatus?: 'done' | 'canceled'
 }
 
 export type BotItemWalkStep =
@@ -21,8 +25,21 @@ export type BotItemWalkStep =
 export function botItemWalkOf(
   groups: BotItemGroups,
   closedTotal: number,
-  uid: string
+  uid: string,
+  boardCounts?: BotItemsListRead['counts']
 ): BotItemWalk | null {
+  if (boardCounts) {
+    const board = projectBotItemsBoardColumns(groups, boardCounts)
+    const column = board.columns.find(({ items }) => items.some((item) => item.uid === uid))
+    if (column) {
+      const { id, items, total } = column
+      const uids = items.map((item) => item.uid)
+      return id === 'done' || id === 'canceled'
+        ? { uids, total, closedStatus: id }
+        : { uids, total }
+    }
+    // Snoozed stays a separate section in both views.
+  }
   const id = BOT_ITEM_GROUP_IDS.find((group) => groups[group].some((item) => item.uid === uid))
   if (!id) {
     return null
@@ -66,17 +83,19 @@ export function botItemWalkExtend(
   const known = new Set(walk.uids)
   const unknown = walk.total - walk.uids.length
   const added = page
-    .flatMap((item) => (known.has(item.uid) ? [] : [item.uid]))
+    .flatMap(({ uid, status }) =>
+      known.has(uid) || (walk.closedStatus && status !== walk.closedStatus) ? [] : [uid]
+    )
     .slice(0, Math.max(0, unknown))
   const uids = added.length > 0 ? [...walk.uids, ...added] : walk.uids
   const total = ended ? uids.length : walk.total
-  return uids === walk.uids && total === walk.total ? walk : { uids, total }
+  return uids === walk.uids && total === walk.total ? walk : { ...walk, uids, total }
 }
 
 /** Without a deleted member. */
 export function botItemWalkDrop(walk: BotItemWalk, uid: string): BotItemWalk {
   return walk.uids.includes(uid)
-    ? { uids: walk.uids.filter((entry) => entry !== uid), total: walk.total - 1 }
+    ? { ...walk, uids: walk.uids.filter((entry) => entry !== uid), total: walk.total - 1 }
     : walk
 }
 

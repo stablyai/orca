@@ -32344,6 +32344,20 @@
       "permissionNeeded": "Berechtigung erforderlich"
     },
     "items": {
+      "board": {
+        "board": "Board",
+        "list": "Liste",
+        "view": "Aufgabenansicht",
+        "progress": "{{done}} von {{total}} erledigt",
+        "clear": "Kein Handlungsbedarf",
+        "idle": "Inaktiv",
+        "none": "Keine",
+        "less": "Weniger anzeigen",
+        "expand": "Board erweitern",
+        "restore": "Seitenleistenbreite wiederherstellen",
+        "options": "{{count}} Optionen",
+        "question": "Frage"
+      },
       "view": {
         "activity": "Aktivität",
         "canceledNote": "Abgebrochen:",

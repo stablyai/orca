@@ -32585,6 +32585,20 @@
       "permissionNeeded": "권한 필요"
     },
     "items": {
+      "board": {
+        "board": "보드",
+        "list": "목록",
+        "view": "항목 보기",
+        "progress": "{{total}}개 중 {{done}}개 완료",
+        "clear": "처리할 일 없음",
+        "idle": "유휴 상태",
+        "none": "없음",
+        "less": "접기",
+        "expand": "보드 확장",
+        "restore": "사이드바 너비 복원",
+        "options": "선택지 {{count}}개",
+        "question": "질문"
+      },
       "view": {
         "activity": "활동",
         "canceledNote": "취소됨:",

@@ -31876,6 +31876,20 @@
       "permissionNeeded": "İzin gerekiyor"
     },
     "items": {
+      "board": {
+        "board": "Pano",
+        "list": "Liste",
+        "view": "Öğe görünümü",
+        "progress": "{{total}} öğeden {{done}} tanesi tamamlandı",
+        "clear": "Sorun yok",
+        "idle": "Boşta",
+        "none": "Yok",
+        "less": "Daha az göster",
+        "expand": "Panoyu genişlet",
+        "restore": "Kenar çubuğu genişliğini geri yükle",
+        "options": "{{count}} seçenek",
+        "question": "Soru"
+      },
       "view": {
         "placeOf": "{{index}} / {{total}}",
         "navigation": "Öğe {{index}} / {{total}}",

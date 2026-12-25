@@ -34377,6 +34377,20 @@
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },
     "items": {
+      "board": {
+        "board": "Board",
+        "list": "List",
+        "view": "Item view",
+        "progress": "{{done}} of {{total}} done",
+        "clear": "Clear",
+        "idle": "Idle",
+        "none": "None",
+        "less": "Show less",
+        "expand": "Expand board",
+        "restore": "Restore sidebar width",
+        "options": "{{count}} options",
+        "question": "Question"
+      },
       "activity": {
         "canceled": "canceled this",
         "changed": "changed {{field}}",
