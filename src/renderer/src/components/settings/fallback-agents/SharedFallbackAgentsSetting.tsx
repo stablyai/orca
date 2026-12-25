@@ -1,6 +1,7 @@
 // The shared fallback-agent list; the host that runs a chat moves it, so it lives on that host.
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { appStoreActions } from '@/store/actions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
@@ -64,7 +65,9 @@ export function SharedFallbackAgentsSetting({
       names.reread()
     }
   }
-  const ready = setting.state === 'ready' && !readOnly && hostScope.available
+  // The host takes this list only from a paired desktop app, never from a browser.
+  const webClient = isWebClientLocation()
+  const ready = setting.state === 'ready' && !readOnly && hostScope.available && !webClient
   const [list, editList] = usePendingSettingValue(
     setting.state === 'ready'
       ? readSharedFallbackEntries({
@@ -81,7 +84,11 @@ export function SharedFallbackAgentsSetting({
       setting="sharedFallbackAgents"
       label={title}
       description={
-        setting.state === 'unsupported' ? getHostSettingUnsupportedNote(hostLabel, t) : description
+        setting.state === 'unsupported'
+          ? getHostSettingUnsupportedNote(hostLabel, t)
+          : webClient
+            ? `${description} ${t('settings.fallbackAgents.desktopOnly', 'Change it from the Orca desktop app.')}`
+            : description
       }
       control={null}
       note={

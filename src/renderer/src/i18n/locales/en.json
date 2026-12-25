@@ -3622,6 +3622,7 @@
       "remove": "Remove {{agent}}",
       "add": "Add agent",
       "full": "Up to {{count}} agents.",
+      "desktopOnly": "Change it from the Orca desktop app.",
       "sharedDescription": "Used by bot chats and workers when their agent hits a usage limit, in this order. The same chat continues on the next agent; empty turns it off.",
       "orderTitle": "Fallback order",
       "orderDescription": "Up to five agents, each on its default or a picked model. The same agent may appear again on another model. A bot can use its own list instead in its settings.",

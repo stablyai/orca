@@ -113,6 +113,14 @@ describe('bot fallback agents', () => {
     expect(applyBotUpdates(modeled, { name: 'renamed' }).fallbackEntries).toEqual(
       modeled.fallbackEntries
     )
+    // A model a newer Orca saved, which this build's catalog does not list, survives a rename.
+    const newer = {
+      ...modeled,
+      fallbackEntries: [{ agent: 'gemini', model: 'gemini-9-ultra' } as const]
+    }
+    expect(applyBotUpdates(newer, { name: 'renamed' }).fallbackEntries).toEqual(
+      newer.fallbackEntries
+    )
     const older = applyBotUpdates(modeled, { fallbackAgents: ['codex'] })
     expect([older.fallbackAgents, older.fallbackEntries]).toEqual([['codex'], undefined])
   })

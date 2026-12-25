@@ -250,15 +250,18 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   // An update with a list but no mode comes from a client before modes: a list is own, empty is off.
   // A list of agent names alone (an older client) replaces the saved entries too.
   const sent = updates.fallbackEntries ?? updates.fallbackAgents
-  const listMode = sent?.length ? 'own' : 'off'
-  const fallback = botFallbackFields(
-    updates.fallbackMode ?? (sent ? listMode : next.fallbackMode),
-    sent ?? botOwnFallbackEntries(bot)
-  )
-  delete next.fallbackMode
-  delete next.fallbackAgents
-  delete next.fallbackEntries
-  Object.assign(next, fallback)
+  // Rebuilt only when asked, so a rename keeps a model a newer Orca saved that this one can't read.
+  if (sent !== undefined || updates.fallbackMode !== undefined) {
+    const listMode = sent?.length ? 'own' : 'off'
+    const fallback = botFallbackFields(
+      updates.fallbackMode ?? (sent ? listMode : next.fallbackMode),
+      sent ?? botOwnFallbackEntries(bot)
+    )
+    delete next.fallbackMode
+    delete next.fallbackAgents
+    delete next.fallbackEntries
+    Object.assign(next, fallback)
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

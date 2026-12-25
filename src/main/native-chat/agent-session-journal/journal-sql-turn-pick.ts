@@ -32,12 +32,15 @@ export function queuedCardPickedByPerson(
   card: {
     body: { from?: { kind: string } }
     targetSelection?: JournalSubmissionInput['targetSelection']
+    defaultTarget?: true
   },
   provider: string | undefined
 ): boolean {
+  // Judged against the agent it was queued on; a fallback move since then makes no pin a pick.
   return (
     card.body.from?.kind !== 'agent' &&
     card.targetSelection !== undefined &&
+    card.defaultTarget !== true &&
     !isDefaultClientTarget({ origin: 'client', targetSelection: card.targetSelection }, provider)
   )
 }
@@ -92,13 +95,16 @@ export function clientTargetFields(
   targetSelection: JournalSubmissionInput['targetSelection'],
   provider: string | undefined,
   // The card's own target, before a retry added the chat's options to it.
-  picked: JournalSubmissionInput['targetSelection'] = targetSelection
+  picked: JournalSubmissionInput['targetSelection'] = targetSelection,
+  // The card's target only pinned the agent the chat ran when it was queued.
+  pinnedWhenQueued = false
 ): Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget'> {
   if (!targetSelection) {
     return {}
   }
   const pins =
     picked !== undefined &&
-    isDefaultClientTarget({ origin: 'client', targetSelection: picked }, provider)
+    (pinnedWhenQueued ||
+      isDefaultClientTarget({ origin: 'client', targetSelection: picked }, provider))
   return { targetSelection, ...(pins ? { defaultTarget: true } : {}) }
 }

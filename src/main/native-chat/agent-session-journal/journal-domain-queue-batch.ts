@@ -308,7 +308,8 @@ function batchTargetFields(
   picksApply: boolean,
   provider: string | undefined
 ): Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget'> {
-  const fields = clientTargetFields(run.targetSelection, provider)
+  const pinned = run.cards.length > 0 && run.cards.every((card) => card.defaultTarget === true)
+  const fields = clientTargetFields(run.targetSelection, provider, run.targetSelection, pinned)
   const picked = picksApply
     ? run.cards.find((card) => queuedCardPickedByPerson(card, provider))
     : undefined

@@ -280,6 +280,28 @@ describe('usage-limit provider fallback', () => {
     expect(rig.sends).toHaveLength(3)
   })
 
+  it('gives back the launch of a refused move, so a later chat in the pass still moves', async () => {
+    const rig = harness(['codex'])
+    const chat = (params: unknown) =>
+      (params as { envelope: { sessionId: string } }).envelope.sessionId
+    ;(rig.deps as { send: unknown }).send = async (params: Record<string, unknown>) => {
+      rig.sends.push(params)
+      return chat(params) === 'c'
+        ? { ok: true }
+        : { ok: false, refusal: { details: { reason: 'pickUnavailable' } } }
+    }
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    const budget = { sent: 0 }
+    await runner.remaining(['a', 'b', 'c'], undefined, budget)
+    expect(rig.sends.map(chat)).toEqual(['a', 'b', 'c'])
+    expect(budget.sent).toBe(1)
+  })
+
   it('tries each next agent after a refusal and stops after three refused sends', async () => {
     const rig = harness(['codex', 'gemini', 'grok', 'opencode'])
     let now = RESET_AT
