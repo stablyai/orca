@@ -124,7 +124,7 @@ export function pruneInvalidClaudeRuntimeSelection(
   accounts: ClaudeManagedAccount[]
 ): ClaudeManagedAccountRuntimeSelection {
   const valid = (id: string | null | undefined, target: ClaudeAccountSelectionTarget) => {
-    const account = id ? accounts.find((entry) => entry.id === id) : undefined
+    const account = id ? findClaudeAccount({ claudeManagedAccounts: accounts }, id) : undefined
     return account && matchesTarget(account, target) ? account.id : null
   }
   const nextWsl: Record<string, string | null> = {}
@@ -160,11 +160,35 @@ function normalizeWslDistro(wslDistro: string | null | undefined): string | null
   return trimmed ? trimmed : null
 }
 
+const accountIndex = new WeakMap<
+  readonly ClaudeManagedAccount[],
+  Map<string, ClaudeManagedAccount>
+>()
+
 export function findClaudeAccount(
   settings: Pick<GlobalSettings, 'claudeManagedAccounts'>,
-  accountId: string
+  accountId: string,
+  ignoreCaseOnWin32 = false
 ): ClaudeManagedAccount | undefined {
-  return settings.claudeManagedAccounts.find((account) => account.id === accountId)
+  const accounts = settings.claudeManagedAccounts
+  if (!accounts?.length) {
+    return undefined
+  }
+  let index = accountIndex.get(accounts)
+  if (!index) {
+    index = new Map()
+    for (let i = accounts.length - 1; i >= 0; i--) {
+      const account = accounts[i]
+      index.set(account.id, account)
+      if (process.platform === 'win32') {
+        index.set(`\0${account.id.toLowerCase()}`, account)
+      }
+    }
+    accountIndex.set(accounts, index)
+  }
+  return index.get(
+    ignoreCaseOnWin32 && process.platform === 'win32' ? `\0${accountId.toLowerCase()}` : accountId
+  )
 }
 
 /** The selection for `target` as an accounts state reports it. */

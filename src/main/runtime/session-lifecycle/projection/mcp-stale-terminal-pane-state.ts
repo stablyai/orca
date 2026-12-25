@@ -10,7 +10,10 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { claudeTranscriptConfigDir } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
-import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
+import {
+  findClaudeAccount,
+  normalizeClaudeRuntimeSelection
+} from '../../../claude-accounts/selection/runtime-selection'
 import { claudeOwningResumeFolder } from './claude-host-account-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -88,10 +91,8 @@ export function isUnsavedClaudeProfileFolder(
     restartNote?.session.id === session.id
       ? restartNote.accountId
       : dir && claudeProfileHomeAccountId(getAppEnvironment().getPath('userData'), dir)
-  const fold = (s: string) => (process.platform === 'win32' ? s.toLowerCase() : s)
-  return Boolean(
-    id && !saved.some((a) => a.managedAuthRuntime !== 'wsl' && fold(a.id) === fold(id))
-  )
+  const account = id ? findClaudeAccount({ claudeManagedAccounts: saved }, id, true) : undefined
+  return Boolean(id && (!account || account.managedAuthRuntime === 'wsl'))
 }
 
 /** Whether this host, or the WSL distro the pane runs in, can read the transcript. */

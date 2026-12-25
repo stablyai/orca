@@ -21,6 +21,7 @@ import {
   installClaudeProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
 import { encodeClaudeProjectPaths } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
@@ -153,10 +154,19 @@ it('uses System default without creating folders for an unsaved or wrong-runtime
     writeFileSync(join(profile.home, '..', 'profile.json'), '{"version":1}\n')
     return { outcome: 'prepared' as const, surfaces: {}, warnings: [] }
   })
+  const hostAcct = {
+    ...wslOnly,
+    id: 'host-acct',
+    email: 'host@example.com',
+    managedAuthPath: join(dataRoot, 'claude-profiles', 'host-acct', 'home'),
+    managedAuthRuntime: 'host' as const,
+    wslDistro: undefined
+  }
+  let accounts: (typeof wslOnly | typeof hostAcct)[] = [wslOnly]
   let activeId = 'ghost'
   const router = new ClaudeProfileRouter({
     getSettings: () => ({
-      claudeManagedAccounts: [wslOnly],
+      claudeManagedAccounts: accounts,
       activeClaudeManagedAccountId: activeId,
       activeClaudeManagedAccountIdsByRuntime: { host: activeId, wsl: {} },
       disabledTuiAgents: [],
@@ -179,6 +189,18 @@ it('uses System default without creating folders for an unsaved or wrong-runtime
     expect(existsSync(join(dataRoot, 'claude-profiles', invalidId, 'home'))).toBe(false)
   }
   expect(runSetup).not.toHaveBeenCalled()
+
+  // Replacing the accounts array between lookups invalidates the index immediately; first doubled ID wins.
+  activeId = 'host-acct'
+  accounts = [hostAcct, { ...hostAcct, email: 'second@example.com' }]
+  expect(router.selectedProfile()?.accountId).toBe('host-acct')
+  expect(findClaudeAccount({ claudeManagedAccounts: accounts }, 'host-acct')?.email).toBe(
+    'host@example.com'
+  )
+  accounts = [wslOnly]
+  expect(router.selectedProfile()).toBeNull()
+  accounts = [hostAcct]
+  expect(router.selectedProfile()?.accountId).toBe('host-acct')
 
   // Controls: old unsaved folder history is still listed; provisional sign-in still sets up.
   expect(claudeProfileHistoryDirs('projects')).toContain(orphanProjects)
