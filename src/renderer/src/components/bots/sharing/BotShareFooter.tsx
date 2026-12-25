@@ -5,8 +5,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { BotHostSignInButton } from '../BotHostSignInButton'
 import { OrcaCloudSignInButton } from '../connectors/orca-cloud-sign-in'
+import { useBotHostSignInFromHere } from '../hosts/bot-host-sign-in-from-here'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import type { BotShareContext } from './bot-share-pages'
@@ -68,6 +69,13 @@ export function Contents({
   )
 }
 
+function PairedHostSignIn(
+  props: React.ComponentProps<typeof BotHostSignInButton>
+): React.JSX.Element | null {
+  const signInFromHere = useBotHostSignInFromHere(props.bot.hostId)
+  return signInFromHere === 'start' ? <BotHostSignInButton {...props} /> : null
+}
+
 export function Footer({
   bot,
   state,
@@ -102,11 +110,11 @@ export function Footer({
   const t = useTranslate()
   const busy = phase.kind === 'busy'
   const needsSignIn = read.kind === 'signIn'
-  // This window's Sign in never signs in a paired server.
-  const onThisComputer = bot.hostId === LOCAL_EXECUTION_HOST_ID
-  const hostSignIn = <BotHostSignInButton bot={bot} onClose={onClose} />
+  // This window's Sign in never signs in a paired host.
+  const pairedHostSignIn =
+    bot.hostId === LOCAL_EXECUTION_HOST_ID ? null : <PairedHostSignIn bot={bot} onClose={onClose} />
   const foot = cn(FOOT, needsSignIn && 'flex-wrap')
-  const signInNotice = needsSignIn && onThisComputer && (
+  const signInNotice = needsSignIn && !pairedHostSignIn && (
     <OrcaSignInWaitNotice
       className="basis-full"
       cancelLabel={t('bots.share.cancelSignIn', 'Cancel sign-in')}
@@ -142,11 +150,7 @@ export function Footer({
           {t('bots.share.cancel', 'Cancel')}
         </Button>
         {needsSignIn ? (
-          onThisComputer ? (
-            <OrcaCloudSignInButton onSignedIn={onReload} />
-          ) : (
-            hostSignIn
-          )
+          (pairedHostSignIn ?? <OrcaCloudSignInButton onSignedIn={onReload} />)
         ) : (
           <Button
             type="button"
@@ -238,14 +242,12 @@ export function Footer({
       </Button>
     )
     primary = needsSignIn ? (
-      !onThisComputer ? (
-        hostSignIn
-      ) : (
+      (pairedHostSignIn ?? (
         <OrcaCloudSignInButton disabled={busy} onSignedIn={onReload}>
           <Share2 />
           {t('bots.share.signInToPublish', 'Sign in to publish')}
         </OrcaCloudSignInButton>
-      )
+      ))
     ) : (
       <Button type="button" disabled={off || read.kind !== 'read'} onClick={onPublish}>
         {busy ? <Loader2 className="animate-spin" /> : <Share2 />}

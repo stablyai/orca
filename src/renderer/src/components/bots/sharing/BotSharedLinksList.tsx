@@ -1,5 +1,4 @@
 // Settings → Shared links → Bots: one row per live bot link, with the same actions as its dialog.
-import { ownBotHost } from '@/lib/bot-hosts'
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronRight, Link2Off, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -99,7 +98,6 @@ function BotSharedLinkRow({
 export function BotSharedLinksList(): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()
-  const ownHostId = ownBotHost().hostId
   const [shares, setShares] = useState<BotOwnedShare[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [acting, setActing] = useState<{
@@ -148,11 +146,7 @@ export function BotSharedLinksList(): React.JSX.Element {
         )}
       >
         {sorted.map((share) => {
-          // These are this computer's links: a paired host's bot of the same name is not theirs.
-          const bot =
-            bots.find(
-              (entry) => entry.hostId === ownHostId && botPackageName(entry.id) === share.name
-            ) ?? null
+          const bot = bots.find((entry) => botPackageName(entry.id) === share.name) ?? null
           return (
             <BotSharedLinkRow
               key={share.id}
