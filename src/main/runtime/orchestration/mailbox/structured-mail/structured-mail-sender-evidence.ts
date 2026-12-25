@@ -109,7 +109,7 @@ export function createRunSenderCache(input: {
   let senderRunCached: RunRow | null | undefined
   const getSenderRun = (): RunRow | null => {
     if (senderRunCached === undefined) {
-      senderRunCached = input.db?.getRun(input.address.slice(4)) ?? null
+      senderRunCached = input.db?.runs.getRun(input.address.slice(4)) ?? null
     }
     return senderRunCached
   }
@@ -122,7 +122,10 @@ export function createRunSenderCache(input: {
         return undefined
       }
       if (!questionsByThread.has(message.thread_id)) {
-        questionsByThread.set(message.thread_id, input.db.getQuestion(message.thread_id) ?? null)
+        questionsByThread.set(
+          message.thread_id,
+          input.db.questions.getQuestion(message.thread_id) ?? null
+        )
       }
       const question = questionsByThread.get(message.thread_id)
       if (

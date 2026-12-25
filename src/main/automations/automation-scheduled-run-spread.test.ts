@@ -101,8 +101,12 @@ describe('runOnceDue expiry without a deadline', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
-        getLatestAutomationOccurrence: () => null,
-        getAutomationScheduleSpreadMs: () => 0
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: () => null,
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
       },
       runs: {
         createRun: async (_automation, scheduledFor, trigger = 'scheduled') => {

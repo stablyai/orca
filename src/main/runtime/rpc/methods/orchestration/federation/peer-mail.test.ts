@@ -184,7 +184,7 @@ describe('agent mail between paired Orca servers', () => {
   }
 
   function mailFor(side: Side, handle: string) {
-    return side.db.getUnreadMessages(handle)
+    return side.db.inbox.getUnreadMessages(handle)
   }
 
   /** `sending`: a bot on A whose chat's running turn opened with this message. */
@@ -351,7 +351,7 @@ describe('agent mail between paired Orca servers', () => {
   })
 
   it('refuses mail to a worker another Orca coordinates', async () => {
-    vi.spyOn(b.db, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
+    vi.spyOn(b.db.remoteStops, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
       paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote', state: 'ready' } as never) : undefined
     )
@@ -378,7 +378,7 @@ describe('agent mail between paired Orca servers', () => {
     const [onB] = mailFor(b, 'term_b')
     await mutation(b, 'orchestration.reply', { id: onB!.id, body: 'Kept.', from: 'term_b' })
 
-    b.db.resetTasks()
+    b.db.resets.resetTasks()
 
     a.runtime.ensureOrchestrationFederationRelay()
     await vi.waitFor(() =>

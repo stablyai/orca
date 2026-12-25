@@ -1,5 +1,6 @@
 // The WSL-backed projects (repos and folder workspaces) the usage snapshot counts.
 import type { Store } from '../persistence/loading-store/store'
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
@@ -21,17 +22,13 @@ import {
 
 export type WslUsageStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getProjects'
-  | 'getFolderWorkspaces'
-  | 'getProjectGroups'
-  | 'getAllWorktreeMeta'
-  | 'getHostRepoCatalogSnapshots'
-> & {
-  getSettings: () => Partial<
-    Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir'>
-  >
-}
+  'getRepos' | 'getProjects' | 'getFolderWorkspaces' | 'getProjectGroups' | 'getAllWorktreeMeta'
+> &
+  StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }> & {
+    getSettings: () => Partial<
+      Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir'>
+    >
+  }
 
 export function collectWslProjects(
   store: WslUsageStore,
