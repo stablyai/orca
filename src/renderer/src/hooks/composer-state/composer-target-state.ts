@@ -1,4 +1,5 @@
-import type { ComposerDecisions } from './composer-decisions'
+import { useEffect } from 'react'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import type { ComposerTargetState } from './composer-target-state-contract'
 
 import {
@@ -16,16 +17,13 @@ import { useDraftTargetSync } from './workspace-target/draft-target-sync'
 import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-host-visibility'
 import { resolveComposerAgentRows } from './card-projection/composer-agent-rows-target'
 
-export function useComposerTargetState(
-  options: ComposerStateInput,
-  decisions: ComposerDecisions
-): ComposerTargetState {
-  const composerTargetStore = useComposerTargetStore(options, decisions)
+export function useComposerTargetState(options: ComposerStateInput): ComposerTargetState {
+  useEffect(refreshGitBashBeforeCreate, [])
+  const composerTargetStore = useComposerTargetStore(options)
   const initialTargetSeedState = useComposerInitialTargetState({
     actionableHostIds: composerTargetStore.actionableHostIds,
     activeWorkspaceExecutionHostId: composerTargetStore.activeWorkspaceExecutionHostId,
     defaultWorktreeHostId: composerTargetStore.defaultWorktreeHostId,
-    decisions: composerTargetStore.decisions,
     eligibleRepos: composerTargetStore.eligibleRepos,
     initialProjectGroupId: composerTargetStore.initialProjectGroupId,
     initialRepoId: composerTargetStore.initialRepoId,
@@ -70,7 +68,6 @@ export function useComposerTargetState(
   }
   const sourceContextState = useComposerSourceContextState({
     folderSourceRepos: runtimeTargetSelection.folderSourceRepos,
-    decisions: composerTargetStore.decisions,
     initialLinkedWorkItem: composerTargetStore.initialLinkedWorkItem,
     initialName: composerTargetStore.initialName,
     initialPrompt: composerTargetStore.initialPrompt,
@@ -117,7 +114,6 @@ export function useComposerTargetState(
   const asyncComposerState = useComposerAsyncState({
     agentPrompt: sourceContextState.agentPrompt,
     connectionId: workspaceIdentityState.connectionId,
-    decisions: composerTargetStore.decisions,
     draftLinkedWorkItemSeed: sourceContextState.draftLinkedWorkItemSeed,
     enableIssueAutomation: composerTargetStore.enableIssueAutomation,
     initialGitHubWorkItem: composerTargetStore.initialGitHubWorkItem,

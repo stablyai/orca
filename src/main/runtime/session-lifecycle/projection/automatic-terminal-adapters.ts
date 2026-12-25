@@ -76,7 +76,7 @@ export const liveSnapshotGuards = (
   agent: 'claude' | 'antigravity' | 'codex',
   excludePty?: (id: string) => boolean
 ) => ({
-  ptyIds: function* (): Iterable<string> {
+  *ptyIds(): Iterable<string> {
     for (const [ptyId, pty] of rt.ptysById) {
       if (paneAccounts.isLocalLivePty(pty) && !excludePty?.(ptyId)) {
         yield ptyId

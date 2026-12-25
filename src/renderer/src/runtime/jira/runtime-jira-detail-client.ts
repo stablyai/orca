@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { JIRA_IMAGE_CAPABILITY } from '../../../../shared/jira/jira-attachment-image'
 import { migrateLegacyJiraImages } from './runtime-jira-image-cache'
 import type {
@@ -8,23 +9,23 @@ import type {
   JiraPriority,
   JiraTransition
 } from '../../../../shared/jira/jira-types'
+import type { JiraCommentResult } from '../../../../shared/rpc-contract/jira/jira-rpc-results'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
 } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
+import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-agent-capability'
 import { JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-detail-capabilities'
 import { RuntimeRpcCallError } from '../rpc/calls/runtime-rpc-result'
 import { readRuntimeJiraPayload } from './runtime-jira-payload-stream'
 import { translate } from '@/i18n/i18n'
 
-export type JiraCommentResult = { ok: true; id: string } | { ok: false; error: string }
-
 async function readRemoteJiraPayload<TResult>(
   target: { kind: 'environment'; environmentId: string },
-  streamMethod: string,
-  fallbackMethod: string,
+  streamMethod: RpcMethodName,
+  fallbackMethod: RpcMethodName,
   args: unknown
 ): Promise<TResult> {
   try {
@@ -54,7 +55,7 @@ export async function jiraGetIssueForTarget(
   const issue =
     target.kind === 'environment'
       ? references
-        ? await callRuntimeRpc<JiraIssue | null>(target, 'jira.getIssue', args, {
+        ? await callRuntimeRpc(target, 'jira.getIssue', args, {
             timeoutMs: 30_000
           })
         : await readRemoteJiraPayload<JiraIssue | null>(
@@ -88,9 +89,20 @@ export async function jiraUpdateIssueForTarget(
       )
     )
   }
+  if (updates.labels && updates.labelOperations) {
+    const { labels, labelOperations, ...fields } = updates
+    // An older host drops label operations without an error, so it gets the whole list.
+    const atomic =
+      target.kind === 'local' ||
+      (await runtimeEnvironmentSupportsCapability(
+        target.environmentId,
+        JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY
+      ))
+    updates = { ...fields, ...(atomic ? { labelOperations } : { labels }) }
+  }
   const args = { key, updates, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraMutationResult>(target, 'jira.updateIssue', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.updateIssue', args, { timeoutMs: 30_000 })
     : window.api.jira.updateIssue(args)
 }
 
@@ -102,7 +114,7 @@ export async function jiraAddIssueCommentForTarget(
 ): Promise<JiraCommentResult> {
   const args = { key, body, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraCommentResult>(target, 'jira.addIssueComment', args, {
+    ? callRuntimeRpc(target, 'jira.addIssueComment', args, {
         timeoutMs: 30_000
       })
     : window.api.jira.addIssueComment(args)
@@ -125,7 +137,7 @@ export async function jiraIssueCommentsForTarget(
   const comments =
     target.kind === 'environment'
       ? references
-        ? await callRuntimeRpc<JiraComment[]>(target, 'jira.issueComments', args, {
+        ? await callRuntimeRpc(target, 'jira.issueComments', args, {
             timeoutMs: 30_000
           })
         : await readRemoteJiraPayload<JiraComment[]>(
@@ -146,12 +158,9 @@ export async function jiraListPrioritiesForTarget(
   siteId?: string | null
 ): Promise<JiraPriority[]> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraPriority[]>(
-        target,
-        'jira.listPriorities',
-        siteId ? { siteId } : undefined,
-        { timeoutMs: 30_000 }
-      )
+    ? callRuntimeRpc(target, 'jira.listPriorities', siteId ? { siteId } : undefined, {
+        timeoutMs: 30_000
+      })
     : window.api.jira.listPriorities(siteId ? { siteId } : undefined)
 }
 
@@ -162,6 +171,6 @@ export async function jiraListTransitionsForTarget(
 ): Promise<JiraTransition[]> {
   const args = { key, siteId: siteId ?? undefined, strict: true }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraTransition[]>(target, 'jira.listTransitions', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.listTransitions', args, { timeoutMs: 30_000 })
     : window.api.jira.listTransitions(args)
 }

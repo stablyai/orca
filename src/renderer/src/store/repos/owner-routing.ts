@@ -25,7 +25,7 @@ export async function fetchRuntimeAddProjectPathStatus(args: {
     15_000
   )
   try {
-    const { status } = await callRuntimeRpc<{ status: FolderWorkspacePathStatus }>(
+    const { status } = await callRuntimeRpc(
       args.target,
       'folderWorkspace.getPathStatus',
       { scope: 'path', path: args.path },

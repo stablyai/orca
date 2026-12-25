@@ -234,12 +234,10 @@ async function manage(
       throw new Error('unavailable')
     }
     const access = response.value
-    if (operation === 'allow' && access) {
-      if (!access.readable || access.automation === 'denied') {
-        await window.api.developerPermissions.openSettings({
-          id: access.readable ? 'automation' : 'full-disk-access'
-        })
-      }
+    if (operation === 'allow' && access && (!access.readable || access.automation === 'denied')) {
+      await window.api.developerPermissions.openSettings({
+        id: access.readable ? 'automation' : 'full-disk-access'
+      })
     }
   } finally {
     await imessageState.refresh(hostId)

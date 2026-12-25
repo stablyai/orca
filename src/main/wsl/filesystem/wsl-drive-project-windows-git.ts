@@ -96,7 +96,7 @@ export async function previewWslDriveProjectWindowsGit(
     preview.blockers.push({ kind: 'windows-git-missing' })
     return preview
   }
-  // Already on Git for Windows: D1c's pair view, so inert records and converted pairs aren't listed.
+  // Already on Git for Windows: the conversion's pair view, so inert records and converted pairs aren't listed.
   // From the saved preference, as Repair decides it: a missing distro's runtime names no Git.
   const converted = projectRunsWindowsGit(project)
   for (const repo of repos) {

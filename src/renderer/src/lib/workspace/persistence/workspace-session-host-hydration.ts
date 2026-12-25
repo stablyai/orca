@@ -145,16 +145,6 @@ function listKnownPartitionHostIds(
   return [...hostIds]
 }
 
-/** Read local plus saved/repo runtime and SSH partitions, then merge for hydrators. Skip rejected reads; main already validates corrupt partitions and substitutes defaults. */
-export async function fetchWorkspaceSessionFromHosts(
-  api: SessionReadApi,
-  repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[],
-  additionalRuntimeHostIds: readonly ExecutionHostId[] = []
-): Promise<WorkspaceSessionState> {
-  return (await fetchWorkspaceSessionWithRuntimeHostOwners(api, repos, additionalRuntimeHostIds))
-    .session
-}
-
 export async function fetchWorkspaceSessionWithRuntimeHostOwners(
   api: SessionReadApi,
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[],

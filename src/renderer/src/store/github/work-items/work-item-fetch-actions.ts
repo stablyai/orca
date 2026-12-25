@@ -1,6 +1,5 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { findCachedWorkItemSources } from './work-item-cache-sources'
@@ -35,8 +34,8 @@ import {
 } from './work-item-routing'
 
 export const createWorkItemFetchActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   GitHubSlice,
   | 'getCachedWorkItems'
@@ -198,7 +197,7 @@ export const createWorkItemFetchActions = (
         if (options?.requireComplete && (envelope.errors?.issues || envelope.errors?.prs)) {
           throw new Error('GitHub work-item fetch returned a partial result.')
         }
-        // Why: only surface issues-side errors here; PR-side failures predate the issue-source split (#1076) and are out of scope for this banner (design doc §2).
+        // Why: only surface issues-side errors here; PR-side failures predate the issue-source split (#1076) and are out of scope for this banner.
         const issuesError = envelope.errors?.issues
         // Why: errors.issues without sources.issues has no slug for the banner, so it's dropped from the cache; log it so this rare case is visible in devtools.
         if (issuesError && !envelope.sources.issues) {

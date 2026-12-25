@@ -28,6 +28,7 @@ import {
   unscopedLineLimit,
   type UnscopedLimitLine
 } from './claude-limit-line'
+import { claudeAssistantText } from './claude-auth-error-classification'
 
 const UNTRACKED_REJECTION = Symbol('untracked Claude rejection')
 const MAX_TRACKED_REJECTIONS = 16
@@ -60,18 +61,6 @@ export function claudeStopFailureFact(
 export type ClaudeUsageLimitRow = AgentSessionFailureRowWords & {
   kind: 'status'
   tone: 'warning'
-}
-
-function messageText(message: Record<string, unknown>): string {
-  const content = claudeRecord(message.message)?.content
-  return Array.isArray(content)
-    ? content
-        .flatMap((part) => {
-          const value = claudeRecord(part)
-          return value?.type === 'text' && typeof value.text === 'string' ? [value.text] : []
-        })
-        .join('\n')
-    : ''
 }
 
 export type ClaudeUsageLimitEvidence = {
@@ -150,7 +139,7 @@ export class ClaudeUsageLimits {
       return null
     }
     const typed = claudeText(message.api_error)
-    const text = messageText(message)
+    const text = claudeAssistantText(message)
     const namedPool = message.error ? claudePooledUsageLimit(text, at) : null
     const line = message.error === 'rate_limit' && !typed ? claudeLimitLine(text, at) : null
     const cause =
