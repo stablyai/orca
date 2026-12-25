@@ -1,6 +1,9 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import { needsAcpInteractionMode } from '../options/acp-session-option-write'
+import type { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpSessionSteering } from '../acp-dialects/acp-steering-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
@@ -33,7 +36,20 @@ export type AcpTurnSend = {
   /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
   rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
-export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
+export type AcpSteerMode = 'mail' | 'steer' | 'cancel' | 'wait'
+
+export function acpSteerMode(
+  options: AcpStructuredOptions,
+  input: Pick<StructuredAgentSessionDispatchInput, 'body' | 'executionOptions'>,
+  mail: boolean
+): AcpSteerMode {
+  // A deferred session/set_mode only takes effect on a fresh prompt.
+  const mode = input.executionOptions?.interactionMode
+  if (options.modes && mode && needsAcpInteractionMode(options, mode)) {
+    return 'wait'
+  }
+  return mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+}
 
 export type AcpStructuredTurnsDeps = {
   connection: Pick<

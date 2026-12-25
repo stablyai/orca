@@ -4,10 +4,8 @@ import { expect, it, onTestFinished } from 'vitest'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import { AcpScriptedAgent } from '../acp/process/testing/acp-scripted-agent.test-support'
 import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
-import {
-  applyAcpSessionOption,
-  needsAcpInteractionMode
-} from '../acp/options/acp-session-option-write'
+import { applyAcpSessionOption } from '../acp/options/acp-session-option-write'
+import { acpSteerMode } from '../acp/turns/acp-turn-dispatch-contract'
 import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
 import type { AcpStructuredSession } from '../acp/session/acp-structured-session-contract'
 import { applyAcpMessageOptions } from '../acp/turns/acp-message-execution-options'
@@ -109,7 +107,7 @@ function miniMaxSession() {
   return { agent, connection }
 }
 
-it('requires a matching mode update after Plan admission without changing permissions', async () => {
+it('waits for the requested mode before steering and leaves permissions alone', async () => {
   const spec = MINIMAX_CODE_LAUNCH_SPEC
   const { agent, connection } = miniMaxSession()
   agent.on('session/new', (frame) =>
@@ -145,14 +143,23 @@ it('requires a matching mode update after Plan admission without changing permis
       { key: 'interactionMode', value },
       { agent: spec.agent, timeoutMs: 1000 }
     )
+  const steer = (interactionMode: 'plan' | 'default') =>
+    acpSteerMode(
+      options,
+      {
+        body: { kind: 'message', role: 'user', blocks: [] },
+        executionOptions: { interactionMode }
+      },
+      false
+    )
   await switchTo('plan')
-  expect(needsAcpInteractionMode(options, 'plan')).toBe(true)
+  expect(steer('plan')).toBe('wait')
   options.adoptCurrentMode('plan')
-  expect(needsAcpInteractionMode(options, 'plan')).toBe(false)
+  expect(steer('plan')).toBe('steer')
   await switchTo('default')
-  expect(needsAcpInteractionMode(options, 'default')).toBe(true)
+  expect(steer('default')).toBe('wait')
   options.adoptCurrentMode('default')
-  expect(needsAcpInteractionMode(options, 'default')).toBe(false)
+  expect(steer('default')).toBe('steer')
   expect(options.reportedPermissionMode(spec.permissionModeConfig?.values)).toBe('auto')
   options.adoptSession({})
   await expect(switchTo('plan')).rejects.toThrow('offers no session option')
@@ -190,7 +197,7 @@ it('does not retry an unconfirmed steer or strip attachments to steer text', asy
     { sessionId: 's1', text: 'Keep the README', clientRequestId: 'msg1' }
   ])
   agent.on(method, (frame) => agent.reply(frame, {}))
-  await expect(steering.steer(connection, 's1', send)).resolves.toBeUndefined()
+  await expect(steering.steer(connection, 's1', send)).rejects.toThrow()
   agent.on(method, (frame) => agent.fail(frame, -32602, 'No active turn'))
   await expect(steering.steer(connection, 's1', send)).resolves.toBe('turnEndRequired')
   expect(() => connection.requestExtension('other/session/steer', {})).toThrow()

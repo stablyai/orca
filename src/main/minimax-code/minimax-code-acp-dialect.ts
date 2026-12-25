@@ -53,7 +53,9 @@ export const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
           text: block.text,
           clientRequestId: clientMessageId
         })
-        return steered.safeParse(reply).success ? 'injected' : undefined
+        // An invalid success reply must stay indeterminate, including for mail.
+        steered.parse(reply)
+        return 'injected'
       } catch (error) {
         if (error instanceof AcpAgentError) {
           return 'turnEndRequired'
