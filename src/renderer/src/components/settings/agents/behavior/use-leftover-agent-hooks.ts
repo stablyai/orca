@@ -30,7 +30,8 @@ export function useLeftoverAgentHooks(
     let shown = 0
     let reading: Promise<void> | null = null
     const load = async (): Promise<void> => {
-      const ticket = ++latest
+      latest += 1
+      const ticket = latest
       const rows = await window.api.settings
         .getAgentHookRows?.([...AGENT_HOOK_TARGETS])
         .catch(() => null)
