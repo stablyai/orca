@@ -180,12 +180,10 @@ export async function runSlackQuestionCardPostPass<T>(
   run: (p: SlackQuestionCardPostPass) => Promise<T>
 ): Promise<T> {
   const postPass = createSlackQuestionCardPostPass(isActive)
-  let done = false
   try {
-    const res = await run(postPass)
-    return ((done = true), res)
+    return await run(postPass)
   } finally {
-    postPass.flush(done)
+    postPass.flush(true)
   }
 }
 type CRes = 'posted' | 'failed' | 'queued_unconfirmed'

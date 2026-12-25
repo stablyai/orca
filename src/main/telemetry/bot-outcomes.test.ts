@@ -138,16 +138,29 @@ const makeRt = (deps: unknown, signal: AbortSignal, now = () => 1_000, extra = {
 }
 const drain = (rt: DrainRuntime, store: unknown, signal: AbortSignal) =>
   drainDirtyPages({ rt, store: asStub(store), accountId: 'a1', epoch: 0, signal }, 'h1', new Set())
-async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean) {
+async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean, flip = false) {
   const def = getDefaultWorkspaceCleanupRules()
-  const pol = { ...def, botWorkspaces: { enabled: botRule }, merged: { enabled: !botRule } }
+  const mkPol = (on: boolean) => ({
+    ...def,
+    botWorkspaces: { enabled: on },
+    merged: { enabled: !on }
+  })
   const repo = { id: 'r1', path: tmp, displayName: 'r1', badgeColor: '#0', addedAt: 0 }
-  const s = { ...getDefaultSettings('/home'), workspaceCleanupPolicy: pol }
+  const s = { ...getDefaultSettings('/home'), workspaceCleanupPolicy: mkPol(botRule) }
   const [bots, getRepos] = [hasBot ? [makeTestBot({ id: 'b1' })] : [], vi.fn(() => [repo])]
   const st = O({ getRepos, getProjects: () => [] }, { getBots: () => bots, getSettings: () => s })
+  let onEv: ((e: unknown) => void) | undefined
+  const onScan = () => {
+    if (flip) {
+      s.workspaceCleanupPolicy = mkPol(!botRule)
+      onEv?.({ type: 'settingsChanged', keys: ['workspaceCleanupPolicy'] })
+    }
+    getRepos.mockClear()
+    return rej('scan broke')()
+  }
   const rt = O(
-    { onClientEvent: () => () => {}, notifyWorkspaceCleanupRunFinished: () => {} },
-    { getWorktreePs: () => (getRepos.mockClear(), rej('scan broke')()) }
+    { onClientEvent: (fn: (e: unknown) => void) => ((onEv = fn), () => {}) },
+    { notifyWorkspaceCleanupRunFinished: () => {}, getWorktreePs: onScan }
   )
   const rnr = new WorkspaceCleanupRunner({
     runtime: asStub(rt),
@@ -320,11 +333,11 @@ describe('bot outcome telemetry invariants', () => {
     resetEventSamplingForSession()
     const tmp = mkdtempSync(join(tmpdir(), 'orca-cln-tel-'))
     try {
-      await runCleanupFailPass(tmp, false, true)
+      await runCleanupFailPass(tmp, false, true, true)
       await runCleanupFailPass(tmp, true, false)
       expect(ce()).toHaveLength(1)
       run([k1])
-      await runCleanupFailPass(tmp, true, true)
+      await runCleanupFailPass(tmp, true, true, true)
       run([k2])
     } finally {
       rmSync(tmp, { recursive: true, force: true })
@@ -375,17 +388,29 @@ describe('bot outcome telemetry invariants', () => {
     await drain(rt401, fx401.all, signal)
     expect(acctOn.mock.calls.length).toBe(acctOff.mock.calls.length)
     await Promise.all([drain(rt401, fx401.all, signal), drain(rt401, fx401.all, signal)])
-    const n401 = () => evs('slack_question_card').filter((e) => e.reason === 'unauthorized').length
-    eq([fx401.sync.mock.calls.length, n401()], [3, 1])
+    const u401 = () =>
+      evs('slack_question_card')
+        .filter((e) => e.reason === 'unauthorized')
+        .map((e) => e.failed_count)
+    eq([fx401.sync.mock.calls.length, u401()], [3, [1]])
     const fxP2 = makeSlackFx(401, 'u-p2')
     const p1Rows = Array.from({ length: 100 }, (_, i) => ({ ...fxP2.intent, itemUid: `p-${i}` }))
-    let pg = 0
+    let [pg, stale] = [0, false]
     fxP2.all.slackIntentsDirtyPage = async () => (pg++ ? rej('p2')() : p1Rows)
     await expect(drain(makeRt(fxP2.all, signal), fxP2.all, signal)).rejects.toThrow('p2')
-    expect(n401()).toBe(1)
+    eq(u401(), [1, 100])
     fxP2.all.slackIntentsDirtyPage = async () => [p1Rows[0]!]
     await drain(makeRt(fxP2.all, signal), fxP2.all, signal)
-    expect(n401()).toBe(2)
+    eq(u401(), [1, 100])
+    const qRows = Array.from({ length: 100 }, (_, i) => ({ ...fxP2.intent, itemUid: `q-${i}` }))
+    pg = 0
+    fxP2.all.slackIntentsDirtyPage = async () => (pg++ ? ((stale = true), rej('p2')()) : qRows)
+    const rtStale = makeRt(fxP2.all, signal, () => 1_000, { stale: () => stale })
+    await expect(drain(rtStale, fxP2.all, signal)).rejects.toThrow('p2')
+    eq(u401(), [1, 100])
+    fxP2.all.slackIntentsDirtyPage = async () => [qRows[0]!]
+    await drain(makeRt(fxP2.all, signal), fxP2.all, signal)
+    eq(u401(), [1, 100, 1])
     const fx = makeSlackFx(503, 'u503')
     let now = 1_000
     const reqs: (number | null)[] = [99, null, null]
