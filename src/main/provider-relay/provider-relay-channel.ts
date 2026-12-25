@@ -41,7 +41,7 @@ export type ProviderRelaySink = {
   ackWanted: (seq: number) => void
   /** The stream to the daemon dropped; the daemon detached this relay. */
   disconnected: (explicit: boolean) => void
-  /** This app stopped the daemon, and the agent with it: no `relayExit` will come. */
+  /** The daemon was stopped or replaced, and the agent with it: no `relayExit` will come. */
   hostStopped: () => void
   /** The owner released this binding, possibly replacing it. */
   unbound: () => void
