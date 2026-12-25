@@ -190,9 +190,11 @@ export class ServeBrowserTabs {
 
   /** Closes the client-hosted tabs `drops` names: an unpaired desktop's, or ones no desktop came back for. */
   closeClientHostedTabs(
-    drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean
+    drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean,
+    afterQueuedWrites = false
   ): number {
-    return closeSavedClientHostedTabs(this.deps, this.savedPartitions(), drops, this.closeSaved)
+    const pending = afterQueuedWrites ? this.closes : undefined
+    return closeSavedClientHostedTabs(this.deps, drops, this.closeSaved, pending)
   }
 
   /** Re-stamps saved desktop-only tabs so paired desktops recognise them on reconnect. */

@@ -168,6 +168,74 @@ describe('unpairing a desktop', () => {
       await rpc.stop()
     }
   })
+
+  it('leaves no tabs behind when opens are already queued during unpair, while paired opens still land', async () => {
+    const { directory, store, runtime } = await openServer()
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-client-hosted-tabs-rpc-'))
+    directories.push(userDataPath)
+    const rpc = new OrcaRuntimeRpcServer({
+      runtime,
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0
+    })
+    await rpc.start()
+    try {
+      const pair = (name: string) => {
+        const made = rpc.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name })
+        if (!made.available) {
+          throw new Error('WebSocket pairing unavailable')
+        }
+        rpc.getDeviceRegistry()!.updateLastSeen(made.deviceId)
+        return made.deviceId
+      }
+      const [a, b] = [pair('Desktop A'), pair('Desktop B')]
+      const queued = [
+        openOwnTab(store, 'queued-a-1', {
+          browserHostClientId: 'host-a',
+          pairedDeviceId: a,
+          savedAt: DESKTOP_TAB_KEPT_AT
+        }),
+        store.applyLayoutCommand!({
+          type: 'openBrowserPage',
+          workspace: WT,
+          browserTabId: 'queued-a-1',
+          pageId: 'queued-a-1-page-2'
+        }),
+        openOwnTab(store, 'queued-a-2', {
+          browserHostClientId: 'host-a',
+          pairedDeviceId: a,
+          savedAt: DESKTOP_TAB_KEPT_AT
+        }),
+        openOwnTab(store, 'queued-b-1', {
+          browserHostClientId: 'host-b',
+          pairedDeviceId: b,
+          savedAt: DESKTOP_TAB_KEPT_AT
+        })
+      ]
+      // None of the queued opens have committed yet when unpair runs.
+      expect(savedTabs(store)).toEqual([])
+      expect(rpc.revokeRuntimeAccess(a)).toBe(true)
+
+      await Promise.all(queued)
+      await runtime.serveBrowserTabs.closesSettled()
+      expect(savedTabs(store)).toEqual([{ id: 'queued-b-1', device: b }])
+
+      await openOwnTab(store, 'after-b-2', {
+        browserHostClientId: 'host-b',
+        pairedDeviceId: b,
+        savedAt: DESKTOP_TAB_KEPT_AT
+      })
+      const kept = [
+        { id: 'queued-b-1', device: b },
+        { id: 'after-b-2', device: b }
+      ]
+      expect(savedTabs(store)).toEqual(kept)
+      expect(savedTabs(await reopenTopologyStore(store, directory))).toEqual(kept)
+    } finally {
+      await rpc.stop()
+    }
+  })
 })
 
 describe('a desktop-hosted page whose tab closes while it starts', () => {

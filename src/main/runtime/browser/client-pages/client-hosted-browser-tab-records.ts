@@ -23,7 +23,8 @@ export function forgetPairedDeviceBrowserTabs(
     }
   }
   runtime.serveBrowserTabs.closeClientHostedTabs(
-    (clientHost) => clientHost.pairedDeviceId === pairedDeviceId
+    (clientHost) => clientHost.pairedDeviceId === pairedDeviceId,
+    true
   )
 }
 

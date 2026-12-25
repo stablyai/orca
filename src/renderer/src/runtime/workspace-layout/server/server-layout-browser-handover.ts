@@ -16,10 +16,7 @@ export type DesktopTabHandover = {
   closesByLayout: boolean
 }
 
-/**
- * This desktop's own browser tabs, in tab order: ones the server lists nowhere, and ones it lists as
- * this desktop's, which a repeat open marks as still hosted. A page of a server's is not one.
- */
+/** This desktop's own browser tabs in tab order, omitting `openBrowserTab` for ones already kept on the server. */
 export function desktopOnlyBrowserHandovers(
   state: AppState,
   key: string,

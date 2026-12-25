@@ -73,25 +73,36 @@ export function clientHostedSavedTabs(
 
 /** Closes client-hosted tabs matching `drops`, returning how many were queued. */
 export function closeSavedClientHostedTabs(
-  deps: Pick<ServeBrowserTabsDeps, 'applyLayout'>,
-  saved: readonly SavedPartition[],
+  deps: Pick<
+    ServeBrowserTabsDeps,
+    'applyLayout' | 'afterQueuedWrites' | 'savedWorktreeIds' | 'session'
+  >,
   drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean,
-  closeSaved: (worktreeId: string, close: ServeBrowserClose, applyLayout: LayoutApply) => void
+  closeSaved: (worktreeId: string, close: ServeBrowserClose, applyLayout: LayoutApply) => void,
+  afterQueuedWrites?: PendingLayoutApplies
 ): number {
   // A window keeps no record of these: main's is the only one, so it closes them either way.
   const applyLayout = deps.applyLayout
   if (!applyLayout) {
     return 0
   }
-  // By tab: a desktop's own tab has no page record here.
-  const closes = saved.flatMap(({ worktreeId, session }) =>
-    clientHostedSavedTabs(session, worktreeId, drops).map(
-      (tabId) => () =>
-        closeSaved(worktreeId, serveBrowserClose(session, worktreeId, tabId), applyLayout)
+  const closeNow = (): number => {
+    // By tab: a desktop's own tab has no page record here.
+    const saved = savedPartitionsOf(deps.savedWorktreeIds(), deps.session)
+    const closes = saved.flatMap(({ worktreeId, session }) =>
+      clientHostedSavedTabs(session, worktreeId, drops).map(
+        (tabId) => () =>
+          closeSaved(worktreeId, serveBrowserClose(session, worktreeId, tabId), applyLayout)
+      )
     )
-  )
-  closes.forEach((close) => close())
-  return closes.length
+    closes.forEach((close) => close())
+    return closes.length
+  }
+  const closed = closeNow()
+  if (afterQueuedWrites && deps.afterQueuedWrites) {
+    afterQueuedWrites.track(deps.afterQueuedWrites().then(closeNow, () => {}))
+  }
+  return closed
 }
 
 /** Re-stamps saved desktop-only tabs so paired desktops recognise them and stop re-sending them. */

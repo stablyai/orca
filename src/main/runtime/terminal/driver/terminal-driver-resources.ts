@@ -45,6 +45,7 @@ import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
 import { RuntimeWorktreeRemovalInFlight } from '../../workspaces/removal/runtime-worktree-removal-in-flight'
 import { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
+import { afterQueuedStoreWrites } from '../../browser/headless/serve-browser-layout-applies'
 import { readBrowserTabBar } from '../../browser/tabs/browser-tab-listing'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { peekDesktopBrowserBridgeRegistry } from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
@@ -195,7 +196,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         throw new Error('layout_store_unavailable')
       }
       return store.applyLayoutCommand(command, [hostId])
-    }
+    },
+    afterQueuedWrites: () => afterQueuedStoreWrites(this.store)
   })
 
   serveBrowserPageNavigated(page: ServeBrowserPageState): void {
