@@ -41,7 +41,11 @@ import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
-import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
+import {
+  buildClaudeHookPluginHooks,
+  publishClaudeHookPlugin,
+  removeClaudeHookPlugin
+} from './hooks/claude-hook-plugin'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
@@ -202,11 +206,12 @@ export class ClaudeHookService {
     const plan = this.managedHookPlan(options)
     const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
     const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
+    const scriptFileName = getManagedScriptFileName(this.options.settings)
     let nextConfig = applyManagedHooks(
       config,
       (eventName) =>
         getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, { execForm }),
-      getManagedScriptFileName(this.options.settings),
+      scriptFileName,
       plan,
       process.platform !== 'win32'
     )
@@ -218,11 +223,8 @@ export class ClaudeHookService {
     }
     if (options.configDir === undefined) {
       const merged = nextConfig.hooks ?? {}
-      // applyManagedHooks appends Orca's entry last per event; reuse it so a user's async choice carries over.
       publishClaudeHookPlugin(this.options.agent, () =>
-        Object.fromEntries(
-          plan.install.map(({ eventName }) => [eventName, merged[eventName].slice(-1)])
-        )
+        buildClaudeHookPluginHooks(merged, plan, scriptFileName)
       )
     }
     // Profiles inherit statusLine from the default-home settings copy.
