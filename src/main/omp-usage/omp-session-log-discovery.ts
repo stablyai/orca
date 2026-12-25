@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
+import { isFileMissing } from '../../shared/errors/errno-code'
 import {
   ompProfileSessionsDirs,
   resolveOmpSessionsDir
@@ -17,10 +18,6 @@ export type OmpSessionLogRef = {
   sessionId: string
 }
 
-function isMissingPathError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 async function listEntries(
   dirPath: string,
   options: { reportUnreadable?: boolean } = {}
@@ -35,7 +32,7 @@ async function listEntries(
     }
   } catch (error) {
     // Missing roots mean no data; other unreadable roots must surface scan errors.
-    if (options.reportUnreadable && !isMissingPathError(error)) {
+    if (options.reportUnreadable && !isFileMissing(error)) {
       throw error
     }
     return { dirs: [], transcripts: [] }
