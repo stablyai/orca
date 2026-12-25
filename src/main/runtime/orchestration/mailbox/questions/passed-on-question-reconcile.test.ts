@@ -53,6 +53,7 @@ class Harness {
   homeRunId: string
   running = new Set<string>()
   awaitingOwner = new Set<string>()
+  slowChatReads = new Set<string>()
   receiving = new Set<string>([HOME_SESSION, OTHER_SESSION, CHARLIE_SESSION])
   reconciler!: QuestionReconciler
   stop: () => void = () => undefined
@@ -111,9 +112,12 @@ class Harness {
     this.reconciler = new QuestionReconciler(this.db, {
       reads,
       notices: (taker, messageIds) =>
-        botQuestionNotices(this.runtime(), taker, messageIds, async (sessionId) =>
-          this.awaitingOwner.has(sessionId) ? AWAITING_OWNER : null
-        ),
+        botQuestionNotices(this.runtime(), taker, messageIds, async (sessionId) => {
+          for (let i = 0; this.slowChatReads.has(sessionId) && i < 60; i++) {
+            await Promise.resolve()
+          }
+          return this.awaitingOwner.has(sessionId) ? AWAITING_OWNER : null
+        }),
       sessionParty: (sessionId) => `session:${sessionId}`,
       terminalParty: () => null
     })
@@ -498,6 +502,19 @@ describe('question whose taker asked another bot to answer it', () => {
     )
     harness.setRunning(HOME_SESSION, false)
     await harness.quiesce()
+    expect(harness.askerMessages()).toHaveLength(1)
+  })
+
+  it('tells the asker when a taker that takes no mail decided before the other bot waited on its owner', async () => {
+    const { childId } = await askCharlieAndEndHome()
+
+    harness.receiving.delete(HOME_SESSION)
+    harness.slowChatReads.add(CHARLIE_SESSION)
+    harness.awaitingOwner.add(CHARLIE_SESSION)
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
+
+    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
     expect(harness.askerMessages()).toHaveLength(1)
   })
 

@@ -1,8 +1,8 @@
 // Runs the agent-question decision on every edge that can change it: a take, mail leaving a
 // mailbox a taker was waiting on, a delivery pass or typed pointer ending, a Dispatch or worker
-// start changing, a passed-on request settling, a chat's status observed or closed, a terminal
-// agent's phase, and the database opening. No timers: each edge decides with fresh facts, one
-// decision per taker at a time.
+// start changing, a passed-on request settling or waiting on its owner, a chat's status observed or
+// closed, a terminal agent's phase, and the database opening. No timers: each edge decides with
+// fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
