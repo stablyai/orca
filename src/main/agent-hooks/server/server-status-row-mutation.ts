@@ -15,10 +15,8 @@ import {
   shouldKeepClaudePermissionVisible,
   withHeldChildWaitMainAgent
 } from './server-claude-status-rules'
-import {
-  programBlockKeptByHook,
-  programStartsTurnDuringWait
-} from './program-status/hook-precedence'
+import { noteTerminalTurnDuringWait, withoutEndedWait } from './ended-passive-wait'
+import { programBlockKeptByHook } from './program-status/hook-precedence'
 import { AgentHookServerStatusApplication } from './server-status-application'
 
 export abstract class AgentHookServerStatusRowMutation extends AgentHookServerStatusApplication {
@@ -30,6 +28,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     this.rowFiling.setResolver(resolve)
   }
 
+  /** Every row write passes here, so a wait that a terminal-reported turn ended is dropped here too. */
   protected stripIngestOnlyFields(event: IncomingAgentHookEvent) {
     const {
       authorityRestartId,
@@ -40,7 +39,12 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       spooledAgeMs: _spooledAgeMs,
       ...payload
     } = event
-    return { authorityRestartId, codexRosterAuthority, liftRestartTokenFence, payload }
+    return {
+      authorityRestartId,
+      codexRosterAuthority,
+      liftRestartTokenFence,
+      payload: withoutEndedWait(this.state, payload)
+    }
   }
 
   protected writeAdmittedLegacyStatusRow(
@@ -93,7 +97,10 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     payload: ParsedAgentStatusPayload,
     workingSince: number | undefined
   ): void {
-    if (programStartsTurnDuringWait(previous, payload, workingSince)) {
+    if (
+      noteTerminalTurnDuringWait(this.state, previous, payload, workingSince) &&
+      previous.payload.passiveWaitReason !== undefined
+    ) {
       const { passiveWaitReason: _ended, ...held } = previous.payload
       this.refreshTerminalStatusEvidence({ ...previous, payload: held }, previous, {
         restatesHookRow: true

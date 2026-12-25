@@ -78,21 +78,6 @@ export function programStatusLeaseRenewsHookRow(
   )
 }
 
-/** Work the program began after the wait was recorded is a new turn; `working` re-sent from before it is not. */
-export function programStartsTurnDuringWait(
-  previous: EnrichedAgentHookEventPayload,
-  payload: ParsedAgentStatusPayload,
-  workingSince: number | undefined
-): boolean {
-  return (
-    previous.payload.passiveWaitReason !== undefined &&
-    payload.agentType === previous.payload.agentType &&
-    payload.mainAgent?.state === 'working' &&
-    workingSince !== undefined &&
-    workingSince > previous.receivedAt
-  )
-}
-
 /** Pi-family extensions withhold agent_end while children run, so a held hook row is working and lists them without a done lead. */
 function isPiHookRowHeldByChildren({ payload }: EnrichedAgentHookEventPayload): boolean {
   return (

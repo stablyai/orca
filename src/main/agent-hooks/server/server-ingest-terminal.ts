@@ -10,6 +10,7 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { agentSubagentsEqual } from '../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { AgentHookServerIngestLaunch } from './server-ingest-launch'
+import { noteTerminalTurnDuringWait } from './ended-passive-wait'
 import { withCarriedRowFacts } from './server-terminal-row-carry'
 import {
   antigravityRefusedDoneRetryMs,
@@ -295,6 +296,9 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         (!newRun && previous.providerSessionOnly !== true))
         ? previous.providerSession
         : undefined
+    if (previous) {
+      noteTerminalTurnDuringWait(this.state, previous, payload, workingSince)
+    }
     // Terminal observations cannot establish prompt-sent telemetry.
     this.applyNormalizedStatus(
       {

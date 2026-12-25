@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../../agent-hook-server'
 import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../../server.test-fixtures'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
@@ -78,12 +78,13 @@ it('drops the wait reason once another agent takes the pane', () => {
   expect(row().passiveWaitReason).toBeUndefined()
 })
 
+function program(state: string) {
+  vi.advanceTimersByTime(1000)
+  ingestProgramStatusOsc(server, `\x1b]7501;state=${state}:app=claude-code\x1b\\`)
+}
+
 // Claude reports a new turn over OSC 7501 before its UserPromptSubmit hook lands; the hook row stays the owner.
 it('drops the wait reason when the program starts a turn ahead of its hook', async () => {
-  const program = (state: string) => {
-    vi.advanceTimersByTime(1000)
-    ingestProgramStatusOsc(server, `\x1b]7501;state=${state}:app=claude-code\x1b\\`)
-  }
   program('idle')
   expect(row()).toMatchObject({ state: 'working', passiveWaitReason: 'ci' })
   const heldAt = row().receivedAt
@@ -93,10 +94,89 @@ it('drops the wait reason when the program starts a turn ahead of its hook', asy
     receivedAt: heldAt,
     observation: { origin: 'hook' }
   })
+  // The pop-out tells this restatement from a repeated or older event by its evidence clock.
+  expect(row().evidenceObservedAt).toBeGreaterThan(heldAt)
   expect(row().passiveWaitReason).toBeUndefined()
   repaint()
   expect(row().passiveWaitReason).toBeUndefined()
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'next' })
   expect(row()).toMatchObject({ state: 'working', mainAgent: { state: 'working' } })
   expect(row().passiveWaitReason).toBeUndefined()
+})
+
+const question = {
+  agent_id: 'child',
+  tool_name: 'AskUserQuestion',
+  tool_use_id: 'toolu_child',
+  tool_input: { questions: [{ question: 'Which?', options: [{ label: 'a' }] }] }
+}
+
+async function childAsks() {
+  vi.advanceTimersByTime(1000)
+  await hook({ hook_event_name: 'PreToolUse', ...question })
+  expect(row().state).toBe('waiting')
+}
+
+const answers: [string, () => Promise<void>][] = [
+  [
+    'an inferred answer',
+    async () => {
+      const asked = row()
+      const accepted = server.inferQuestionAnswered({
+        paneKey: PANE,
+        baselineUpdatedAt: asked.receivedAt,
+        baselineStateStartedAt: asked.stateStartedAt,
+        baselinePrompt: asked.prompt,
+        baselineAgentType: asked.agentType
+      })
+      expect(accepted).toBe(true)
+    }
+  ],
+  ['a PostToolUse hook', () => hook({ hook_event_name: 'PostToolUse', ...question })]
+]
+
+describe.each(answers)("a child's question settled by %s", (_how, answer) => {
+  it('restores a wait that no new turn ended', async () => {
+    program('idle')
+    await childAsks()
+    await answer()
+    expect(row()).toMatchObject({ state: 'working', passiveWaitReason: 'subagent' })
+  })
+
+  it.each<[string, () => void]>([
+    ['the program', () => program('working')],
+    ['a terminal prompt', () => repaint({ prompt: 'something else' })]
+  ])('does not bring back a wait %s ended', async (_starter, startTurn) => {
+    program('idle')
+    startTurn()
+    expect(row().passiveWaitReason).toBeUndefined()
+    await childAsks()
+    await answer()
+    expect(row().state).toBe('working')
+    expect(row().passiveWaitReason).toBeUndefined()
+  })
+
+  it('does not bring back a wait the program ended while the question was open', async () => {
+    program('idle')
+    await childAsks()
+    program('working')
+    await answer()
+    expect(row().state).toBe('working')
+    expect(row().passiveWaitReason).toBeUndefined()
+  })
+})
+
+it("names the next turn's own wait even when its prompt hook was lost", async () => {
+  program('idle')
+  program('working')
+  expect(row().passiveWaitReason).toBeUndefined()
+  vi.advanceTimersByTime(1000)
+  await hook({
+    hook_event_name: 'Stop',
+    background_tasks: [{ id: 's', type: 'shell', status: 'running', command: 'sleep 60' }]
+  })
+  expect(row()).toMatchObject({ state: 'working', passiveWaitReason: 'timer' })
+  await childAsks()
+  await hook({ hook_event_name: 'PostToolUse', ...question })
+  expect(row()).toMatchObject({ state: 'working', passiveWaitReason: 'subagent' })
 })
