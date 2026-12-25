@@ -147,6 +147,15 @@ describe('rich markdown typed links', () => {
     expect(typed('~~a@b.com now~~ first')).toBe('~~a@b.com now~~ first')
   })
 
+  it('links a pasted email address that contains a tilde', () => {
+    for (const email of ['foo~bar@example.com', '~~a@b.com']) {
+      const markdown = withEditor((editor) => {
+        editor.view.pasteText(email)
+      }, readMarkdown)
+      expect(markdown).toBe(`[${email}](mailto:${email})`)
+    }
+  })
+
   it('makes an image from a typed alt text and a pasted url', () => {
     const markdown = withEditor((editor) => {
       type(editor, '![alt](')
@@ -154,6 +163,18 @@ describe('rich markdown typed links', () => {
       type(editor, ') first')
     }, readMarkdown)
     expect(markdown).toBe('![alt](https://e.com/a.png) first')
+  })
+
+  it('keeps image markdown literal when its alt text has code', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, ')')
+      },
+      readMarkdown,
+      '![a `b` c](src'
+    )
+    expect(markdown).toBe('!\\[a `b` c\\](src)')
   })
 
   it('makes an image when only its own alt text or address has a link', () => {
@@ -200,6 +221,21 @@ describe('rich markdown typed links', () => {
     for (const link of ['[docs/a.md \\_old](docs/a.md)', '[e.com \\_old](https://e.com)']) {
       expect(typed(`${link.replace('\\', '')} and user_ x`)).toBe(`${link} and user\\_ x`)
     }
+  })
+
+  it('keeps a delimiter in a link label that starts with its url', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '*')
+      },
+      readMarkdown,
+      'see [https://e.com *](https://e.com)a'
+    )
+    expect(markdown).toBe('see [https://e.com *](https://e.com)a*')
+    expect(typed('see [https://e.com *](https://e.com)a* b')).toBe(
+      'see [https://e.com *](https://e.com)a* b'
+    )
   })
 
   it('formats a pasted url when the opening delimiter was typed after another link', () => {

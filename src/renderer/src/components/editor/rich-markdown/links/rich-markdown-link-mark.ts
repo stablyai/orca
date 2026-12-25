@@ -23,12 +23,13 @@ function isFileUri(href: unknown): href is string {
 }
 
 const GFM_AUTOLINK_START = /^(?:[a-z][a-z0-9+-]*:|www\.)/i
-// GFM leaves `~` out of an email, so `~~` typed before one still opens strikethrough.
-const EMAIL_ADDRESS = /^[^\s@/~]+@[^\s@/]+$/
+const EMAIL_ADDRESS = /^[^\s@/]+@[^\s@/]+$/
+// Linkify counts leading tildes in an email, so `~~` typed before one still opens strikethrough.
+const TYPED_EMAIL_ADDRESS = /^(?!~~)[^\s@/]+@[^\s@/]+$/
 
 // Linkify links any name ending in a TLD (README.md, lib.rs); GFM needs a scheme, www. or an email.
-function isGfmAutolinkText(text: string): boolean {
-  return GFM_AUTOLINK_START.test(text) || EMAIL_ADDRESS.test(text)
+function isGfmAutolinkText(text: string, typed = false): boolean {
+  return GFM_AUTOLINK_START.test(text) || (typed ? TYPED_EMAIL_ADDRESS : EMAIL_ADDRESS).test(text)
 }
 
 const { shouldAutoLink: tiptapShouldAutoLink } = Link.options
@@ -36,6 +37,10 @@ const { shouldAutoLink: tiptapShouldAutoLink } = Link.options
 // A url run into CJK prose cannot be shortened, so it stays plain text.
 function shouldLinkUrl(url: string): boolean {
   return findProseUrlEnd(url) === -1 && tiptapShouldAutoLink(url)
+}
+
+function shouldAutoLink(url: string, typed = false): boolean {
+  return isGfmAutolinkText(url, typed) && shouldLinkUrl(url)
 }
 
 // Linkify reads CJK punctuation as part of a url, so pasted text is matched one prose piece at a time.
@@ -89,7 +94,7 @@ export const RichMarkdownLink = Link.extend({
       ...this.parent!(),
       // Tiptap's linkOnPaste shares shouldAutoLink; the selection paste plugin below skips the GFM check.
       linkOnPaste: false,
-      shouldAutoLink: (url) => isGfmAutolinkText(url) && shouldLinkUrl(url)
+      shouldAutoLink: (url) => shouldAutoLink(url, true)
     }
   },
   addProseMirrorPlugins() {
@@ -134,7 +139,18 @@ export const RichMarkdownLink = Link.extend({
     return [delimiterBeforeLinkRule(this.type), ...typedLinkRules]
   },
   addPasteRules() {
-    const rules = this.parent?.() ?? []
+    const pasteRules = getExtensionField<NonNullable<typeof Link.config.addPasteRules>>(
+      Link,
+      'addPasteRules',
+      {
+        ...this,
+        options: {
+          ...this.options,
+          shouldAutoLink: (url: string) => shouldAutoLink(url)
+        }
+      }
+    )
+    const rules = pasteRules?.() ?? []
     for (const rule of rules) {
       rule.find = findBetweenProseTerminators(rule.find)
     }

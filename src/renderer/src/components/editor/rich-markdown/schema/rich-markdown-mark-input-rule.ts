@@ -35,12 +35,13 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
   const link = linkAt(opening.from)
   const linkRange = link && getMarkRange(doc.resolve(opening.from), link.type, link.attrs)
   const linkTextBefore = linkRange ? doc.textBetween(linkRange.from, opening.from) : ''
+  const labelLink = linkAt(labelFrom)
   // Typed after an autolink, or at the end of one link and closed in the next, it only inherited the link.
   const openingIsTyped =
     link !== undefined &&
     linkTextBefore !== '' &&
-    (startsWithAutolink(linkTextBefore, link) ||
-      linkAt(labelFrom)?.isInSet(storedMarks ?? selection.$from.marks()))
+    ((labelLink?.eq(link) === true && startsWithAutolink(linkTextBefore, link)) ||
+      labelLink?.isInSet(storedMarks ?? selection.$from.marks()) === true)
   return (
     rangeHasExistingMark(state, opening, openingIsTyped ? ['code'] : ['link', 'code']) ||
     rangeHasExistingMark(state, closing, ['link', 'code'])

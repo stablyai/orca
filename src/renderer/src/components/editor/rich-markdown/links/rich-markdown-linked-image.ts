@@ -6,9 +6,13 @@ import { hidesLinkAddress } from './rich-markdown-typed-link'
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
 
-/** Whether an image would lose the address of a link that lies wholly in the text it replaces. */
-function losesLinkAddress({ state, range, match }: Parameters<InputRule['handler']>[0]): boolean {
-  const { link } = state.schema.marks
+/** Whether an image would lose a link address or code mark in the text it replaces. */
+function losesProtectedContent({
+  state,
+  range,
+  match
+}: Parameters<InputRule['handler']>[0]): boolean {
+  const { code, link } = state.schema.marks
   const typingMarks = state.storedMarks ?? state.selection.$from.marks()
   const marksBeside = [range.from - 1, range.to].flatMap(
     (pos) => state.doc.nodeAt(pos)?.marks ?? []
@@ -18,7 +22,9 @@ function losesLinkAddress({ state, range, match }: Parameters<InputRule['handler
   state.doc.nodesBetween(range.from, range.to, (node, pos) => {
     // An address pasted and then edited keeps its old link up to the cursor.
     const ownMarks = pos + node.nodeSize > altEnd ? [...marksBeside, ...typingMarks] : marksBeside
-    loses ||= hidesLinkAddress(node, link) && !link.isInSet(node.marks)?.isInSet(ownMarks)
+    loses ||=
+      code.isInSet(node.marks) !== undefined ||
+      (hidesLinkAddress(node, link) && !link.isInSet(node.marks)?.isInSet(ownMarks))
   })
   return loses
 }
@@ -28,7 +34,7 @@ export const RichMarkdownImage = Image.extend({
     return (this.parent?.() ?? []).map((rule) => {
       const { handler } = rule
       // The greedy image pattern spans earlier `![` text, which can swallow a link typed in between.
-      rule.handler = (props) => (losesLinkAddress(props) ? null : handler(props))
+      rule.handler = (props) => (losesProtectedContent(props) ? null : handler(props))
       return rule
     })
   },
