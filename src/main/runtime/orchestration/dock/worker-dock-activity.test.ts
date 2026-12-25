@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WORKER_DOCK_UNVERIFIED_READY_MS } from '../../../../shared/orchestration/dock/worker-dock'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { readWorkerDock } from './worker-dock-read'
-import { refreshWorkerDockActivity } from './worker-dock-activity'
+import { refreshWorkerDockActivity, workerDockActivitySource } from './worker-dock-activity'
+import { subscribeWorkerDock } from './worker-dock-stream'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { FleetSessionObservation } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type * as SessionWorkerLiveness from '../workers/lifecycle/session-worker-liveness'
 
 // The host's verdict on each structured worker's session, as the session-record store would give it.
@@ -31,8 +34,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function readyStructuredWorker(handle: string, sessionId: string): string {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Tidy the release notes' })
+function readyStructuredWorker(
+  handle: string,
+  sessionId: string,
+  runId = 'run_legacy_local'
+): string {
+  const task = db.createTask({ runId, spec: 'Tidy the release notes' })
   const { dispatch } = db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
@@ -101,5 +108,60 @@ describe('worker dock activity verdict', () => {
     const current = readWorkerDock(db, { party, direction: 'around', currentOnly: true })
 
     expect(current.identities.map((row) => row.dispatchId)).toEqual([recent])
+  })
+  it('says a blocked worker waits on its coordinator only while its question is open', async () => {
+    const run = db.createRun({
+      objective: 'Review the release',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab-0:33333333-3333-4333-8333-333333333333'
+    })
+    const dispatchId = readyStructuredWorker('structworker_blocked', 'session-blocked', run.id)
+    const paneKey = 'pane_session-blocked'
+    const status: AgentStatusIpcPayload = {
+      paneKey,
+      state: 'blocked',
+      prompt: '',
+      agentType: 'claude',
+      connectionId: null,
+      receivedAt: Date.now(),
+      stateStartedAt: Date.now()
+    }
+    sessions.set('structworker_blocked', {
+      status: 'live',
+      activity: mintFleetAgentStatusEvidence(status, {
+        kind: 'unresolved',
+        reason: 'pane_not_bound'
+      })
+    })
+    const states: string[] = []
+    const stop = subscribeWorkerDock(
+      db,
+      party,
+      (snapshot) => states.push(snapshot.rows.map((row) => row.state).join()),
+      workerDockActivitySource(db, party, {
+        ...runtime,
+        readAgentStatusOfPanes: () => [status],
+        subscribeAgentStatusRowChanges: () => () => {}
+      }),
+      true,
+      true
+    )
+    const { question } = db.createQuestion({
+      runId: run.id,
+      dispatchId,
+      askerHandle: 'structworker_blocked',
+      question: 'Ship it?'
+    })
+    await Promise.resolve()
+    db.answerQuestion({
+      messageId: question.message_id,
+      runId: run.id,
+      body: 'Yes',
+      consumerGeneration: run.consumer_generation
+    })
+    await Promise.resolve()
+    stop()
+
+    expect(states).toEqual(['coordinator', 'waiting', 'coordinator'])
   })
 })

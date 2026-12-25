@@ -1085,7 +1085,8 @@
         "task": "Tarefa de",
         "update": "Atualização de",
         "message": "Mensagem de",
-        "notSentYet": "ainda não enviada"
+        "notSentYet": "ainda não enviada",
+        "workerWaiting": "Aguardando"
       },
       "kind": {
         "started": "Iniciado",
