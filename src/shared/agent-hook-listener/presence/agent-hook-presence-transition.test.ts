@@ -6,7 +6,10 @@ import {
   readAgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../agent-status/transport/agent-status-legacy-adapter'
-import { withClaudeToolRequestId } from '../claude-tool-request-identity'
+import {
+  hasClaudePluginPermissionOrigin,
+  withClaudeToolRequestId
+} from '../claude-tool-request-identity'
 import { admitLegacyAgentStatus, createHookListenerState } from '../listener-state'
 import { normalizeHookPayload } from '../normalization/normalize-hook-payload'
 import { previewHookPresence } from './agent-hook-presence-transition'
@@ -451,27 +454,32 @@ describe('previewHookPresence owner session updates', () => {
 
     // Seed ambiguous pair (plugin + lead), a single open plugin call, a lead-only call, and an ended plugin call.
     withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S1',
       tool_name: 'Bash',
       tool_input: endedPluginInput,
       tool_use_id: 'toolu_plugin_ended'
     })
-    withClaudeToolRequestId(state, PANE_KEY, 'Stop', {})
+    withClaudeToolRequestId(state, PANE_KEY, 'Stop', { session_id: 'S1' })
     withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S1',
       tool_name: 'Bash',
       tool_input: ambigInput,
       tool_use_id: 'toolu_plugin_ambig'
     })
     withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S1',
       tool_name: 'Bash',
       tool_input: ambigInput,
       tool_use_id: 'toolu_lead_ambig'
     })
     withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S1',
       tool_name: 'Bash',
       tool_input: singlePluginInput,
       tool_use_id: 'toolu_plugin_single'
     })
     withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S1',
       tool_name: 'Bash',
       tool_input: leadOnlyInput,
       tool_use_id: 'toolu_lead_only'
@@ -517,5 +525,85 @@ describe('previewHookPresence owner session updates', () => {
     expect(normalizePermission(singlePluginInput)).toBeNull()
     expect(normalizePermission(leadOnlyInput)?.toolUseId).toBe('toolu_lead_only')
     expect(normalizePermission(unseenLeadInput)?.payload.state).toBe('waiting')
+  })
+
+  it('scopes ended plugin-origin PermissionRequest matches to the Claude session (#78008)', () => {
+    const state = createHookListenerState()
+    const pwdInput = { command: 'pwd' }
+    withClaudeToolRequestId(state, PANE_KEY, 'PreToolUse', {
+      session_id: 'S2',
+      tool_name: 'Bash',
+      tool_input: pwdInput,
+      tool_use_id: 'toolu_plugin_s2_pwd'
+    })
+    withClaudeToolRequestId(state, PANE_KEY, 'Stop', { session_id: 'S2' })
+
+    const s2LatePayload = {
+      hook_event_name: 'PermissionRequest',
+      session_id: 'S2',
+      tool_name: 'Bash',
+      tool_input: pwdInput
+    }
+    const s1ReturnPayload = {
+      hook_event_name: 'PermissionRequest',
+      session_id: 'S1',
+      tool_name: 'Bash',
+      tool_input: pwdInput
+    }
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', s2LatePayload)
+    ).toBe(true)
+    expect(
+      hasClaudePluginPermissionOrigin(state, PANE_KEY, 'PermissionRequest', s1ReturnPayload)
+    ).toBe(false)
+
+    // Active nested Codex under process-less Claude owner S2 with S1 in priorSessions.
+    admitLegacyAgentStatus(
+      state,
+      'main-status-update',
+      {
+        paneKey: PANE_KEY,
+        worktreeId: 'wt-1',
+        connectionId: null,
+        agentPresence: { agent: 'claude', session: 'S2', priorSessions: ['S1'] },
+        providerSession: { key: 'session_id', id: 'codex-1' },
+        hostEvidenceObservedAt: Date.now(),
+        payload: { agentType: 'codex', state: 'working', prompt: 'nested' }
+      },
+      AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+    )
+
+    const normalize = (payload: Record<string, unknown>) =>
+      normalizeHookPayload(
+        state,
+        'claude',
+        { env: 'production', paneKey: PANE_KEY, tabId: 'tab-1', worktreeId: 'wt-1', payload },
+        'production'
+      )
+
+    expect(normalize(s2LatePayload)?.pluginOriginToolRequest).toBe(true)
+    const returned = normalize(s1ReturnPayload)
+    expect(returned).toMatchObject({
+      providerSession: { id: 'S1' },
+      payload: { state: 'waiting' }
+    })
+    expect(returned?.pluginOriginToolRequest).toBeUndefined()
+
+    // With S1 owning and S2 in priorSessions, the late S2 plugin request is rejected.
+    admitLegacyAgentStatus(
+      state,
+      'main-status-update',
+      {
+        paneKey: PANE_KEY,
+        worktreeId: 'wt-1',
+        connectionId: null,
+        agentPresence: { agent: 'claude', session: 'S1', priorSessions: ['S2'] },
+        providerSession: { key: 'session_id', id: 'codex-1' },
+        hostEvidenceObservedAt: Date.now(),
+        payload: { agentType: 'codex', state: 'working', prompt: 'nested' }
+      },
+      AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+    )
+    expect(normalize(s2LatePayload)).toBeNull()
   })
 })

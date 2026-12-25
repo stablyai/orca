@@ -10,6 +10,7 @@ import { isClaudePluginToolUseId } from './providers/claude/lifecycle/claude-too
 
 /** The fields that tie a Claude PermissionRequest to the PreToolUse it is asking about. */
 export type ClaudeToolRequestFields = {
+  sessionId?: string
   toolAgentId?: string
   toolAgentType?: string
   toolName?: string
@@ -42,6 +43,7 @@ export function claudePermissionNamesToolUse(
   permission: ClaudeToolRequestFields
 ): boolean {
   return (
+    toolUse.sessionId === permission.sessionId &&
     toolUse.toolAgentId === permission.toolAgentId &&
     toolUse.toolAgentType === permission.toolAgentType &&
     toolUse.toolName !== undefined &&
@@ -53,6 +55,7 @@ export function claudePermissionNamesToolUse(
 function readRequestFields(hookPayload: Record<string, unknown>): ClaudeToolRequestFields {
   const toolName = readString(hookPayload, 'tool_name')
   return {
+    sessionId: readString(hookPayload, 'session_id'),
     toolAgentId: readFirstString(hookPayload, ['agent_id', 'agentId']),
     toolAgentType: readString(hookPayload, 'agent_type'),
     toolName,
@@ -107,6 +110,7 @@ function recordEndedPluginToolCalls(
   const next = [...existing]
   for (const call of pluginCalls) {
     const fields: ClaudeToolRequestFields = {
+      sessionId: call.sessionId,
       toolAgentId: call.toolAgentId,
       toolAgentType: call.toolAgentType,
       toolName: call.toolName,
