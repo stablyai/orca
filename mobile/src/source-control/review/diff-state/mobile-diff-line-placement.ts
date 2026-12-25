@@ -55,10 +55,13 @@ export function placeMobileDiffRange(
     return null
   }
   // One landmark alone may have been written anew elsewhere, so the next one on a side must have moved too.
+  // The file's end is no landmark once lines shifted: a block added there can end in the same lines.
+  const atEnd = (index: number): boolean => shift !== 0 && index === before.length
+  const next = nextLandmark(above + 1, 1)
   if (
-    above === below &&
+    (above === below || atEnd(below)) &&
     !moved(nextLandmark(above - 1, -1), above) &&
-    !moved(above, nextLandmark(above + 1, 1))
+    (atEnd(next) || !moved(above, next))
   ) {
     return null
   }

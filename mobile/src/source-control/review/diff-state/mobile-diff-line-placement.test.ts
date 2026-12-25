@@ -52,4 +52,14 @@ it('follows picked lines through a reload and never lands on other code', () => 
   expect(place(6, 6, edited, parse, reset)).toBeNull()
   // The picked line was rewritten, and `parse` now has its old text between the same lines.
   expect(place(5, 5, parse.with(4, total[4]), edited, reset)).toBeNull()
+
+  // The same rewrite, with only repeated lines after the old text up to the file's end.
+  const last = ['function a() {', '  const amount = calculate()', '  return 0', '}']
+  const added = last.with(0, 'function b() {')
+  const rewritten = last.with(1, '  const amount = calculate(1)')
+  const placeLast = (line: number, ...blocks: string[][]) =>
+    placeMobileDiffRange({ startLine: line, line }, diffOf(last), diffOf(...blocks))
+  expect(placeLast(2, rewritten, added)).toBeNull()
+  expect(placeLast(3, rewritten, added)).toBeNull()
+  expect(placeLast(2, licence, last)).toEqual({ startLine: 5, line: 5 })
 })

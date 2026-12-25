@@ -1993,7 +1993,6 @@
       "discardChanges": "Descartar cambios",
       "rangeLine": "Línea {{line}}",
       "rangeLines": "Líneas {{startLine}}–{{line}}",
-      "rangeChanged": "Estas líneas cambiaron. Selecciónalas de nuevo para comentar.",
       "rangePlaceholder": "¿Qué debería cambiar aquí?",
       "send": "Enviar",
       "sendTo": "Enviar a",

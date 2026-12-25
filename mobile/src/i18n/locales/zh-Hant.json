@@ -2015,7 +2015,6 @@
       "discardChanges": "放棄變更",
       "rangeLine": "第 {{line}} 行",
       "rangeLines": "第 {{startLine}}–{{line}} 行",
-      "rangeChanged": "這些行已變更。請重新選取後再留言。",
       "rangePlaceholder": "這裡應該如何修改？",
       "send": "傳送",
       "sendTo": "傳送至",

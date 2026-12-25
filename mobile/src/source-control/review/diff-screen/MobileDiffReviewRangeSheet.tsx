@@ -111,16 +111,6 @@ export function MobileDiffReviewRangeSheet({
       />
       <View style={prSheetStyles.body}>
         <PrThreadCode lines={quotedLines(range, lines)} />
-        {placed && diffState.kind !== 'error' ? null : (
-          <Text style={prSheetStyles.error}>
-            {diffState.kind === 'error'
-              ? diffState.message
-              : t(
-                  'components.diffReviewDrawers.rangeChanged',
-                  'These lines changed. Select them again to comment.'
-                )}
-          </Text>
-        )}
         <TextField
           value={controller.composerBody}
           onChangeText={controller.setComposerBody}

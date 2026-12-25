@@ -1929,7 +1929,6 @@
       "discardChanges": "변경 사항 버리기",
       "rangeLine": "{{line}}번 줄",
       "rangeLines": "{{startLine}}–{{line}}번 줄",
-      "rangeChanged": "이 줄이 변경되었습니다. 댓글을 남기려면 다시 선택하세요.",
       "rangePlaceholder": "여기를 어떻게 바꿀까요?",
       "send": "보내기",
       "sendTo": "보낼 대상",

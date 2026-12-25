@@ -1669,7 +1669,6 @@
       "discardChanges": "Discard changes",
       "rangeLine": "Line {{line}}",
       "rangeLines": "Lines {{startLine}}–{{line}}",
-      "rangeChanged": "These lines changed. Select them again to comment.",
       "rangePlaceholder": "What should change here?",
       "send": "Send",
       "sendTo": "Send to",

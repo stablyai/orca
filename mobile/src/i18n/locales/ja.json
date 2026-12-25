@@ -1929,7 +1929,6 @@
       "discardChanges": "変更を破棄",
       "rangeLine": "{{line}} 行目",
       "rangeLines": "{{startLine}}–{{line}} 行目",
-      "rangeChanged": "これらの行は変更されました。コメントするには、もう一度選択してください。",
       "rangePlaceholder": "ここで何を変更しますか？",
       "send": "送信",
       "sendTo": "送信先",

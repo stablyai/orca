@@ -301,14 +301,6 @@ function FileReaderDocument({
             </View>
           </View>
         ) : null}
-        {openNote && activeCommentLine === null && commentDraft.trim() !== '' ? (
-          <Text style={styles.diffNoteLinesChanged}>
-            {t(
-              'components.diffReviewDrawers.rangeChanged',
-              'These lines changed. Select them again to comment.'
-            )}
-          </Text>
-        ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}
           style={styles.filePreviewScroll}

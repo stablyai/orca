@@ -2019,7 +2019,6 @@
       "discardChanges": "放弃更改",
       "rangeLine": "第 {{line}} 行",
       "rangeLines": "第 {{startLine}}–{{line}} 行",
-      "rangeChanged": "这些行已更改。请重新选择后再评论。",
       "rangePlaceholder": "这里应该怎么改？",
       "send": "发送",
       "sendTo": "发送到",

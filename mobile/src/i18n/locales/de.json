@@ -1934,7 +1934,6 @@
       "discardChanges": "Änderungen verwerfen",
       "rangeLine": "Zeile {{line}}",
       "rangeLines": "Zeilen {{startLine}}–{{line}}",
-      "rangeChanged": "Diese Zeilen haben sich geändert. Wähle sie erneut aus, um zu kommentieren.",
       "rangePlaceholder": "Was soll hier geändert werden?",
       "send": "Senden",
       "sendTo": "Senden an",
