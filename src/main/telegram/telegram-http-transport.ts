@@ -71,7 +71,9 @@ function stallSignal(callerSignal: AbortSignal | undefined, timeoutMs: number) {
   }
 }
 
-function networkError(method: string, error: unknown): TelegramApiError {
+function networkError(method: string, thrown: unknown, signal: AbortSignal): TelegramApiError {
+  // Electron reports a timeout partway through a body as a dropped connection.
+  const error = signal.aborted ? signal.reason : thrown
   const message = errorMessage(error)
   return new TelegramApiError({
     method,
@@ -206,7 +208,7 @@ export class TelegramHttpTransport {
       if (signal?.aborted) {
         throw error
       }
-      throw networkError('downloadFile', error)
+      throw networkError('downloadFile', error, stall.signal)
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined)
@@ -224,7 +226,7 @@ export class TelegramHttpTransport {
     return readBoundedResponse(
       response,
       Math.min(maxBytes, TELEGRAM_MAX_INBOUND_FILE_BYTES),
-      stall.onData,
+      stall,
       signal
     )
   }
@@ -248,7 +250,7 @@ export class TelegramHttpTransport {
       if (callerSignal?.aborted) {
         throw error
       }
-      throw networkError(method, error)
+      throw networkError(method, error, effectiveSignal)
     }
     const payload = isTelegramApiResponse<T>(raw) ? raw : null
     if (!response.ok || !payload || !payload.ok || payload.result === undefined) {
@@ -268,7 +270,7 @@ export class TelegramHttpTransport {
 async function readBoundedResponse(
   response: Response,
   maxBytes: number,
-  onData: () => void,
+  stall: ReturnType<typeof stallSignal>,
   callerSignal?: AbortSignal
 ): Promise<Uint8Array> {
   if (!response.body) {
@@ -283,7 +285,7 @@ async function readBoundedResponse(
       if (done) {
         break
       }
-      onData()
+      stall.onData()
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined)
@@ -295,7 +297,7 @@ async function readBoundedResponse(
     if (error instanceof TelegramApiError || callerSignal?.aborted) {
       throw error
     }
-    throw networkError('downloadFile', error)
+    throw networkError('downloadFile', error, stall.signal)
   }
   const out = new Uint8Array(total)
   let offset = 0
