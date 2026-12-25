@@ -57,11 +57,10 @@ export function restoreSavedTerminalDesktopWidth(args: {
 export function wrapDisplayModeAdopter(
   adopt: (displayMode: unknown) => void,
   scope: {
-    hostId?: string
-    worktreeId?: string
-    sessionTabsRef?: { current: readonly TabEntry[] }
-    activeSessionTab?: TabEntry | null
-    deviceTokenRef?: { current: string | null }
+    route: { hostId?: string; worktreeId?: string }
+    tabState: { sessionTabsRef?: { current: readonly TabEntry[] } }
+    selection: { activeSessionTab?: TabEntry | null }
+    connectionRefs: { deviceTokenRef?: { current: string | null } }
   },
   client: RpcClient,
   handle: string,
@@ -75,15 +74,15 @@ export function wrapDisplayModeAdopter(
       restoreSavedTerminalDesktopWidth({
         client,
         handle,
-        hostId: scope.hostId,
-        worktreeId: scope.worktreeId,
+        hostId: scope.route.hostId,
+        worktreeId: scope.route.worktreeId,
         tabId: terminalTabIdForHandle(
-          scope.sessionTabsRef?.current,
+          scope.tabState.sessionTabsRef?.current,
           handle,
-          scope.activeSessionTab
+          scope.selection.activeSessionTab
         ),
         displayMode,
-        deviceToken: scope.deviceTokenRef?.current,
+        deviceToken: scope.connectionRefs.deviceTokenRef?.current,
         isCurrent,
         restoredRef
       })

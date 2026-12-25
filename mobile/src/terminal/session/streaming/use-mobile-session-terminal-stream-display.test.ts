@@ -3,7 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { createInMemoryAsyncStorage } from '../../../test-support/in-memory-async-storage'
 import type { MobileDisplayMode } from '../mobile-terminal-model'
-import type { MobileSessionTerminalSubscriptionModel } from './use-mobile-session-terminal-subscription'
 
 const memory = vi.hoisted(
   (): { current: ReturnType<typeof createInMemoryAsyncStorage> | null } => ({ current: null })
@@ -49,31 +48,55 @@ describe('useMobileSessionTerminalStreamDisplay', () => {
     terminalModes?: Map<string, MobileDisplayMode>
     hostId?: string
     worktreeId?: string
-    activeSessionTab?: MobileSessionTerminalSubscriptionModel['activeSessionTab']
+    activeSessionTab?: Parameters<
+      typeof useMobileSessionTerminalStreamDisplay
+    >[0]['selection']['activeSessionTab']
   }) {
     let result!: ReturnType<typeof useMobileSessionTerminalStreamDisplay>
     const rawScope = {
-      hostId: overrides.hostId ?? 'h1',
-      worktreeId: overrides.worktreeId ?? 'wt1',
-      client: { sendRequest: overrides.sendRequest },
-      activeHandle: 'term-old',
-      coveredStreamRevision: 0,
-      terminalModes: overrides.terminalModes ?? new Map<string, MobileDisplayMode>(),
-      deviceTokenRef: { current: 'dev-1' },
-      viewportRef: { current: null },
-      terminalUnsubsRef: { current: new Map() },
-      subscribingHandlesRef: { current: new Set() },
-      leaseOnlyHandlesRef: { current: new Set() },
-      webReadyHandlesRef: { current: new Set(['term-old']) },
-      sessionTabsRef: overrides.sessionTabsRef,
-      activeSessionTab: overrides.activeSessionTab ?? null,
-      nativeChatInputLeaseReady: false,
-      showNativeChat: false,
-      unsubscribeTerminal: vi.fn(),
-      subscribeToTerminal: vi.fn(() => true)
+      route: {
+        hostId: overrides.hostId ?? 'h1',
+        worktreeId: overrides.worktreeId ?? 'wt1'
+      },
+      connection: {
+        client: { sendRequest: overrides.sendRequest }
+      },
+      tabState: {
+        activeHandle: 'term-old',
+        sessionTabsRef: overrides.sessionTabsRef
+      },
+      terminalState: {
+        coveredStreamRevision: 0,
+        terminalModes: overrides.terminalModes ?? new Map<string, MobileDisplayMode>()
+      },
+      connectionRefs: {
+        deviceTokenRef: { current: 'dev-1' }
+      },
+      panes: {
+        viewportRef: { current: null }
+      },
+      streams: {
+        terminalUnsubsRef: { current: new Map() },
+        subscribingHandlesRef: { current: new Set() },
+        leaseOnlyHandlesRef: { current: new Set() },
+        webReadyHandlesRef: { current: new Set(['term-old']) }
+      },
+      selection: {
+        activeSessionTab: overrides.activeSessionTab ?? null
+      },
+      nativeChat: {
+        nativeChatInputLeaseReady: false,
+        showNativeChat: false
+      },
+      subscriptions: {
+        unsubscribeTerminal: vi.fn()
+      },
+      terminalSubscriber: {
+        subscribeToTerminal: vi.fn(() => true)
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test provides every field read by useMobileSessionTerminalStreamDisplay.
-    let scope = rawScope as unknown as MobileSessionTerminalSubscriptionModel
+    let scope = rawScope as unknown as Parameters<typeof useMobileSessionTerminalStreamDisplay>[0]
 
     function Harness() {
       result = useMobileSessionTerminalStreamDisplay(scope)
@@ -89,10 +112,25 @@ describe('useMobileSessionTerminalStreamDisplay', () => {
       rerender: (next?: {
         hostId?: string
         worktreeId?: string
-        activeSessionTab?: MobileSessionTerminalSubscriptionModel['activeSessionTab']
+        activeSessionTab?: Parameters<
+          typeof useMobileSessionTerminalStreamDisplay
+        >[0]['selection']['activeSessionTab']
       }) => {
         if (next) {
-          scope = { ...scope, ...next }
+          scope = {
+            ...scope,
+            route: {
+              ...scope.route,
+              ...(next.hostId !== undefined ? { hostId: next.hostId } : {}),
+              ...(next.worktreeId !== undefined ? { worktreeId: next.worktreeId } : {})
+            },
+            selection: {
+              ...scope.selection,
+              ...(next.activeSessionTab !== undefined
+                ? { activeSessionTab: next.activeSessionTab }
+                : {})
+            }
+          }
         }
         act(() => {
           tree?.update(createElement(Harness))

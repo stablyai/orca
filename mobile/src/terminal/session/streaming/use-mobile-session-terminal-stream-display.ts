@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useRef, useCallback } from 'react'
 import { terminalDisplayModeSet } from '../mobile-session-terminal-operations'
 import {
@@ -6,52 +7,35 @@ import {
 } from '../../../storage/terminal-display-mode-preferences'
 import { terminalTabIdForHandle } from './terminal-display-mode-restore'
 import { useMobileNativeChatTerminalStream } from '../../../session/native-chat/conversation/use-mobile-native-chat-terminal-stream'
-import type { MobileSessionTerminalSubscriptionModel } from './use-mobile-session-terminal-subscription'
-
-type MobileSessionTerminalStreamDisplayScope = Pick<
-  MobileSessionTerminalSubscriptionModel,
-  | 'client'
-  | 'activeHandle'
-  | 'coveredStreamRevision'
-  | 'terminalModes'
-  | 'deviceTokenRef'
-  | 'viewportRef'
-  | 'getTerminalPaneViewport'
-  | 'terminalUnsubsRef'
-  | 'subscribingHandlesRef'
-  | 'leaseOnlyHandlesRef'
-  | 'webReadyHandlesRef'
-  | 'activeSessionTab'
-  | 'nativeChatInputLeaseReady'
-  | 'showNativeChat'
-  | 'unsubscribeTerminal'
-  | 'subscribeToTerminal'
->
 
 export function useMobileSessionTerminalStreamDisplay(
-  scope: MobileSessionTerminalStreamDisplayScope
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'connectionRefs'
+    | 'panes'
+    | 'streams'
+    | 'selection'
+    | 'nativeChat'
+    | 'subscriptions'
+    | 'terminalSubscriber'
+  >
 ) {
-  const {
-    hostId,
-    worktreeId,
-    client,
-    activeHandle,
-    coveredStreamRevision,
-    terminalModes,
-    deviceTokenRef,
-    viewportRef,
-    getTerminalPaneViewport,
-    terminalUnsubsRef,
-    subscribingHandlesRef,
-    leaseOnlyHandlesRef,
-    webReadyHandlesRef,
-    sessionTabsRef,
-    activeSessionTab,
-    nativeChatInputLeaseReady,
-    showNativeChat,
-    unsubscribeTerminal,
-    subscribeToTerminal
-  } = scope
+  const { hostId, worktreeId } = scope.route
+  const { client } = scope.connection
+  const { activeHandle, sessionTabsRef } = scope.tabState
+  const { coveredStreamRevision, terminalModes } = scope.terminalState
+  const { deviceTokenRef } = scope.connectionRefs
+  const { viewportRef, getTerminalPaneViewport } = scope.panes
+  const { terminalUnsubsRef, subscribingHandlesRef, leaseOnlyHandlesRef, webReadyHandlesRef } =
+    scope.streams
+  const { activeSessionTab } = scope.selection
+  const { nativeChatInputLeaseReady, showNativeChat } = scope.nativeChat
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
   useSyncShellTerminalDisplayModes()
   const nativeChatStream = useMobileNativeChatTerminalStream({
     showNativeChat,
@@ -122,6 +106,3 @@ export function useMobileSessionTerminalStreamDisplay(
     toggleDisplayMode
   }
 }
-
-export type MobileSessionTerminalStreamDisplayModel = MobileSessionTerminalSubscriptionModel &
-  ReturnType<typeof useMobileSessionTerminalStreamDisplay>

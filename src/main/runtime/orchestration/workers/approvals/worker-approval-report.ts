@@ -75,7 +75,9 @@ export function recentOpenApprovalReports(
     )
   return rows.flatMap((row) => {
     const approval = readApprovalReport(row)
-    const dispatch = approval ? db.getDispatchContextById(approval.worker.dispatchId) : undefined
+    const dispatch = approval
+      ? db.dispatches.getDispatchContextById(approval.worker.dispatchId)
+      : undefined
     return approval && dispatch ? [{ approval, dispatch, from: row.from_handle }] : []
   })
 }
@@ -89,7 +91,7 @@ export function closeReportedApproval(
   outcome: WorkerApprovalOutcome,
   deps: Pick<WorkerTurnStopReportDeps, 'notify'>
 ): boolean {
-  const row = db.getMessageById(approvalReportId(dispatch.id, approvalId, 'open'))
+  const row = db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'open'))
   const open = row ? readApprovalReport(row) : null
   if (!row || !open) {
     return true
@@ -100,7 +102,7 @@ export function closeReportedApproval(
     { from: row.from_handle, approval: closedApproval(open, outcome) },
     deps
   )
-  return db.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed')) !== undefined
+  return db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed')) !== undefined
 }
 
 function parseJson(text: string | null): unknown {
