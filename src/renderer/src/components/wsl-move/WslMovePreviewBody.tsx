@@ -180,6 +180,16 @@ export function wslMoveNotMovingLines(
     ...(entry.details ? { details: entry.details } : {}),
     ...(entry.kind === 'repo' && wslMoveRefusalRepairable(entry.reason)
       ? { repairRepoId: entry.id }
+      : {}),
+    ...(entry.hostPath
+      ? {
+          leftOut: {
+            kind: entry.kind === 'repo' ? ('repo' as const) : ('folder' as const),
+            id: entry.id,
+            hostPath: entry.hostPath,
+            onHost: entry.reason === 'host-path-conflict'
+          }
+        }
       : {})
   }))
   if (preview.outcome !== 'ready') {

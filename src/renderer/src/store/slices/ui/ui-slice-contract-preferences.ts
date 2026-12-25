@@ -30,10 +30,10 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
-import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
+import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import type { BotChatFold } from '../../../../../shared/bots/bot-chat-tree'
-import type { BotGroupItemsScope } from '../../../../../shared/bots/bot-group-items-scope'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
+import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
 import type { ProjectGroupMembershipOverride } from '../../../../../shared/project/groups/project-group-membership-overrides'
 
 export type UISlicePreferences = {
