@@ -33,7 +33,7 @@ import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
 import { isLaunchStarting } from './launch-evidence'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
-import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
+import { leavesNoFailedPane } from './leaves-no-failed-pane'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
 import {
   startWindowTabWithInputs,
@@ -44,7 +44,6 @@ import {
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
 export type FailedStartPane = { tabId: string; leafId: string }
 
@@ -330,10 +329,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     ...evidence: TerminalWorkspaceCreationEvidence
   ): Promise<void> {
     const shown = startFailureShown ? startFailureShown(error) : error
-    // Contention: another owner's terminal runs in the pane and the window attaches to it.
-    // Quit: the start was cut short, not failed, and the failure shown is memory only; a tab its
-    // start wrote first restores unstarted and starts on view.
-    if (error instanceof PaneOwnerContentionError || shown === null || isHostShuttingDown()) {
+    if (shown === null || leavesNoFailedPane(error)) {
       return
     }
     // The failed start retains both its captured owner and the same user's act.

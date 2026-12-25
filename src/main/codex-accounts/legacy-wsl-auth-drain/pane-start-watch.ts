@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { TERMINAL_PANE_CLOSED } from '../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -18,8 +19,10 @@ export type PaneStartWatch = {
   paneKey: string
   /** Aborted, with the error to show, once nobody should get this pane's terminal any more. */
   signal: AbortSignal
-  /** Set once the start outwaited a slow WSL; only then does `signal` end it. */
+  /** Set once the start outwaited a slow WSL. */
   waited: boolean
+  /** Throws for an ended start that waited; one that met a quick WSL goes on as it always did. */
+  throwIfEnded: () => void
   stop: () => void
 }
 
@@ -64,17 +67,24 @@ export function watchPaneStart(
         ((gone.kind === 'workspace' && worktreeIdsEqual(gone.workspaceKey, workspace)) ||
           (gone.kind === 'project' && gone.repoId === getRepoIdFromWorktreeId(workspace)))
       ) {
-        left.abort(new Error('The workspace was removed before this terminal started.'))
+        // Its panes went with it.
+        left.abort(new Error(TERMINAL_PANE_CLOSED))
       }
     }),
     onHostShutdown(() => left.abort(new LocalPtyHostShuttingDownError()))
   ]
   leaveIfClosed()
   leaveIfAwaited(pane.tabId)
-  return {
+  const watch: PaneStartWatch = {
     paneKey,
     signal: left.signal,
     waited: false,
+    throwIfEnded: () => {
+      if (watch.waited) {
+        left.signal.throwIfAborted()
+      }
+    },
     stop: () => forgets.forEach((forget) => forget())
   }
+  return watch
 }

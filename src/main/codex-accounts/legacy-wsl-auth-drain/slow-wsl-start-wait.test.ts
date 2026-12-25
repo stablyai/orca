@@ -74,12 +74,12 @@ const ends: [string, () => void, string][] = [
   [
     'the workspace is removed',
     () => notifyWorkspaceOwnershipGone('local', worktreeId),
-    'was removed'
+    'terminal_pane_closed'
   ],
   [
     'the project is removed',
     () => notifyOwnershipItemGone({ kind: 'project', hostId: 'local', repoId: 'repo' }),
-    'was removed'
+    'terminal_pane_closed'
   ],
   // Last: the fence it writes stays.
   ['the pane closes', () => fenceExitClosedPane(paneKey), 'terminal_pane_closed']

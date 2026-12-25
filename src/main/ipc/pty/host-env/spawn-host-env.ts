@@ -46,7 +46,7 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   const watch =
     isWsl && args.slowWslStartPane ? watchPaneStart(args.deps.store, args.slowWslStartPane) : null
   try {
-    const env = await runAsWslLaunchUserAct(
+    return await runAsWslLaunchUserAct(
       {
         isWsl,
         passiveRestore: args.wslPassiveRestore === true,
@@ -54,10 +54,6 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
       },
       () => resolvePtySpawnHostEnvForAct(args, watch ?? undefined)
     )
-    if (watch?.waited) {
-      watch.signal.throwIfAborted()
-    }
-    return env
   } finally {
     watch?.stop()
   }
@@ -137,6 +133,7 @@ async function resolvePtySpawnHostEnvForAct(
       await import('../../../codex/history/index/codex-state-db-backfill-recovery')
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
+  paneStartWatch?.throwIfEnded()
   args.mark?.('codex_home')
   const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
@@ -255,6 +252,7 @@ async function resolvePtySpawnHostEnvForAct(
       // Why: same-protocol daemons from older builds don't add this WSLENV entry themselves.
       addWslEnvKeys(env, [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV])
     }
+    paneStartWatch?.throwIfEnded()
   } catch (err) {
     // Host prep creates hook/extension state; only this request's minted ID is safe to sweep.
     if (args.mintedSessionId) {
