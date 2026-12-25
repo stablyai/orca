@@ -69,7 +69,8 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
     setup.launch?.model,
     ...Object.entries(setup.launch?.options ?? {}).map(([key, value]) => `${key} ${value}`)
   ].filter(Boolean)
-  return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
+  const fallback = target.useBotFallback ? ", then the bot's fallback agents" : ''
+  return `agent: ${[setup.agent, ...choices].join(' · ')} (own${fallback})`
 }
 
 function formatNextRun(automation: Automation, botPaused: boolean): string {

@@ -3,6 +3,8 @@ import type { Bot, BotLastFallback } from '#shared/bot-types'
 import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
 import { remainingBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
 import { botFallbackHoldState, withFallbackHold } from '#shared/bots/fallback/bot-fallback-holds'
+import { botAutomationSetup, botOnSetup } from '#shared/bots/settings/bot-agent-setup'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
@@ -23,6 +25,8 @@ export type BotAgentFallbackDeps = {
   lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
   /** A chat started as a worker follows the worker list, never its bot's. */
   isWorker?: (sessionId: string) => boolean
+  /** The bot target of the automation whose run started the chat, if one did. */
+  automationTargetOf?: (sessionId: string) => AutomationBotTarget | undefined
   /** The host's settings, for the shared list a bot in `shared` mode follows. */
   getSettings?: () => SharedFallbackAgentsSettings & Parameters<typeof botEffectiveLaunchOptions>[0]
   now?: () => number
@@ -86,9 +90,20 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       botFallbackHoldState(bot, session.sessionId, session.provider) === undefined
     )
   }
+  /** The bot a chat's fallback order starts from: a run on an agent its automation pins starts from
+   *  that agent, and moves only when the automation opts in, since a person picked that agent. */
+  const followed = (bot: Bot, sessionId: string): Bot | null => {
+    const target = deps.automationTargetOf?.(sessionId)
+    const setup = target?.botId === bot.id ? botAutomationSetup(target, bot) : null
+    if (!setup?.own) {
+      return bot
+    }
+    return target?.useBotFallback === true ? botOnSetup(bot, setup) : null
+  }
   const fallback: UsageLimitProviderFallback = {
     candidates: (session) => {
-      const bot = deps.botOfRecord(session)
+      const owner = deps.botOfRecord(session)
+      const bot = owner && followed(owner, session.sessionId)
       return !bot ||
         bot.paused ||
         deps.isWorker?.(session.sessionId) ||

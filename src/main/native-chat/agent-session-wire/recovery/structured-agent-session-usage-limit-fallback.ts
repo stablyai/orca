@@ -20,15 +20,21 @@ import { runUsageLimitContinueSweep } from './structured-agent-session-usage-lim
 import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
-import {
-  FALLBACK_MAX_ATTEMPTS,
-  FALLBACK_RETRY_MS,
-  scheduleUnresponsiveRetry
-} from './structured-agent-session-unresponsive-retry'
+import { scheduleUnresponsiveRetry } from './structured-agent-session-unresponsive-retry'
 import {
   hasNextFallbackAgent,
   isMovableCut
 } from './structured-agent-session-usage-limit-fallback-cut'
+import {
+  failedAttempt,
+  FALLBACK_MAX_ATTEMPTS,
+  FALLBACK_RETRY_MS,
+  usageLimitFallbackMoveOf,
+  UsageLimitFallbackMoves,
+  type UsageLimitFallbackAttempt,
+  type UsageLimitFallbackMoveOf,
+  type UsageLimitFallbackOutcome
+} from './structured-agent-session-usage-limit-fallback-move-of'
 import {
   pruneUsageLimitRestarts,
   reserveUsageLimitLaunch,
@@ -39,21 +45,6 @@ import {
 /** Minutes a sent move waits on its agent switch before its chat is left as it is. */
 const FALLBACK_SWITCH_RECHECKS = 10
 
-export type UsageLimitFallbackAttempt = {
-  identity: string
-  count: number
-  at: number
-  sent?: true
-  /** The sent move, which its agent switch may still refuse after the send was taken. */
-  sentMove?: { clientMessageId: string; entry: string; agent: string; sameAgent?: true }
-  /** Entries whose move this cut's host refused; the next attempt tries the one after them. */
-  refused?: readonly string[]
-}
-
-/** 'none': this cut is not one to move on, so the usual continue applies. 'sent' or 'waiting':
- *  the move is made or in the making, and nothing else should send for this cut. */
-export type UsageLimitFallbackOutcome = 'none' | 'sent' | 'waiting'
-
 export async function sendUsageLimitProviderFallback(args: {
   deps: UsageLimitContinueDeps
   cold: UsageLimitColdCuts
@@ -63,6 +54,8 @@ export async function sendUsageLimitProviderFallback(args: {
   /** Takes this pass's launch for the move and returns how to give it back; null leaves the
    *  chat for a later pass. */
   admit?: (id: string) => (() => void) | null
+  /** Where a sent move is noted, for a bot run that follows its chat's move. */
+  moves?: UsageLimitFallbackMoves
   /** Reads the cut again when the move is admitted; a usage-limit cut by default. */
   reread?: (
     id: string
@@ -195,6 +188,7 @@ export async function sendUsageLimitProviderFallback(args: {
         await keepMovedModel(deps, id, to, record.options)
       }
       fallback.sent?.(record, mutation.envelope.clientOperationId)
+      args.moves?.note(id, cut.turnItemId, mutation.envelope.clientOperationId)
       attempts.set(id, {
         ...attempt,
         sent: true,
@@ -237,17 +231,6 @@ export async function sendUsageLimitProviderFallback(args: {
   }
 }
 
-function failedAttempt(
-  deps: Pick<UsageLimitContinueDeps, 'publish'>,
-  attempts: Map<string, UsageLimitFallbackAttempt>,
-  id: string,
-  attempt: UsageLimitFallbackAttempt
-): UsageLimitFallbackOutcome {
-  attempts.set(id, attempt)
-  deps.publish(id)
-  return attempt.count >= FALLBACK_MAX_ATTEMPTS ? 'none' : 'waiting'
-}
-
 /** Keeps each chat's fallback attempts for the sweep, which hands it the chats it is about to read. */
 export class UsageLimitProviderFallbackRunner {
   private readonly attempts = new Map<string, UsageLimitFallbackAttempt>()
@@ -256,6 +239,7 @@ export class UsageLimitProviderFallbackRunner {
   private readonly unresponsiveRetries = new Map<string, ReturnType<typeof setTimeout>>()
   /** Rechecks of each chat's sent move whose switch has not settled, so one that never does stops. */
   private readonly switchRechecks = new Map<string, number>()
+  private readonly moves = new UsageLimitFallbackMoves()
   /** Bumped by clear(), so a move still in flight then never installs a retry. */
   private generation = 0
 
@@ -340,6 +324,7 @@ export class UsageLimitProviderFallbackRunner {
       id,
       cut,
       reread: read,
+      moves: this.moves,
       admit: (next) => reserveUsageLimitLaunch(deps, restarts, { sent: 0 }, next, true)
     })
     // An accepted send can still lose its agent switch, so its move stays pending until it switches.
@@ -385,8 +370,15 @@ export class UsageLimitProviderFallbackRunner {
     return hasNextFallbackAgent(this.deps, id)
   }
 
+  /** Whether the usage limit that ended `turnItemId` moved the chat on, or still may. */
+  moveOf(id: string, turnItemId: string): Promise<UsageLimitFallbackMoveOf> {
+    const { deps, cold, moves, activeCut, attempts } = this
+    return usageLimitFallbackMoveOf({ deps, cold, moves, activeCut, attempts, id, turnItemId })
+  }
+
   clear(): void {
     this.generation += 1
+    this.moves.clear()
     this.attempts.clear()
     this.unresponsiveAttempts.clear()
     this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))
@@ -421,6 +413,7 @@ export class UsageLimitProviderFallbackRunner {
       attempts,
       id,
       cut,
+      moves: this.moves,
       // The move launches a new agent even while the old one still runs.
       admit: (next) => reserveUsageLimitLaunch(deps, restarts, budget, next, true)
     })

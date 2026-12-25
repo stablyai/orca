@@ -121,6 +121,7 @@ export function isSameBotTarget(
     left !== undefined &&
     isSameBotResultsTarget(left, right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
+    Boolean(left.useBotFallback) === Boolean(right.useBotFallback) &&
     isSameBotRun(left, right)
   )
 }

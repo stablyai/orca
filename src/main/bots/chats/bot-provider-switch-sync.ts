@@ -34,6 +34,7 @@ export type BotProviderSwitchSyncOptions = {
   /** The bot whose current group seat this session is; undefined once it left. */
   groupMemberBotId?: (sessionId: string) => string | undefined
   platform?: NodeJS.Platform
+  automationTargetOf?: BotAgentFallbackDeps['automationTargetOf']
 }
 
 export function createBotProviderSwitchSync(
