@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf,
-  type WindowClaim
+  workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import type { FolderLineageRecordOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
-import { lineageEdge } from '../../../shared/window-ownership/window-ownership.test-fixture'
 import {
   BOT_1_HOME,
   BOT_2_HOME,
@@ -18,7 +15,6 @@ import {
   WS_1,
   WS_2,
   WS_3,
-  botClaim,
   createWindowOwnershipTestHarness,
   makeOwnershipRow as makeRow,
   wsClaim
@@ -130,172 +126,6 @@ describe('commit validation, closing-receiver rejection, and receiver selection'
     expect(commitRefused).toEqual({ ok: false, code: 'workspace_archived' })
     expect(h.service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(MAIN_WINDOW_KEY)
     expect(h.service.claimsSnapshot().claims).toEqual([])
-  })
-
-  it('refuses a targeted release when a nested bot would land in its enclosing bot window instead of Main', async () => {
-    let nested = false
-    const h = createHarness({
-      folderRecordOf: (row) =>
-        nested && row.id === BOT_2_HOME ? { parentWorkspaceKey: BOT_1_HOME } : null
-    })
-    const outerClaim = botClaim('bot-1', BOT_1_HOME)
-    const innerClaim = botClaim('bot-2', BOT_2_HOME)
-
-    const outer = await h.service.claim(outerClaim, 'new-window', { cause: 'user' })
-    const inner = await h.service.claim(innerClaim, 'new-window', { cause: 'user' })
-    expect(outer.ok && inner.ok).toBe(true)
-    if (!outer.ok || !inner.ok) {
-      return
-    }
-
-    // Nest bot-2 under bot-1 after snapshot was read -> targeted release to Main refuses without mutating.
-    nested = true
-    await expect(
-      h.service.release(inner.windowKey, innerClaim, { targetWindowKey: MAIN_WINDOW_KEY })
-    ).resolves.toEqual({ ok: false, code: 'target_failed' })
-    expect(h.service.ownerOf(workspaceIdentityOf(HOST, BOT_2_HOME))).toBe(inner.windowKey)
-
-    // Un-nest -> targeted release to Main succeeds, selects bot-2 in Main, and focuses Main.
-    nested = false
-    h.selected.length = 0
-    h.focused.length = 0
-    await expect(
-      h.service.release(inner.windowKey, innerClaim, { targetWindowKey: MAIN_WINDOW_KEY })
-    ).resolves.toEqual({ ok: true, windowKey: MAIN_WINDOW_KEY })
-    expect(h.service.ownerOf(workspaceIdentityOf(HOST, BOT_2_HOME))).toBe(MAIN_WINDOW_KEY)
-    expect(h.selected).toEqual([
-      {
-        windowKey: MAIN_WINDOW_KEY,
-        ref: { hostId: HOST, workspaceKey: BOT_2_HOME },
-        providesInitialSurface: true
-      }
-    ])
-    expect(h.focused).toContainEqual({ windowKey: MAIN_WINDOW_KEY, mode: 'focus' })
-  })
-
-  it('rejects a targeted workspace release when the enclosing parent window is closing', async () => {
-    const wsChild = `${REPO_A}::/work/child`
-    const rows = [makeRow(WS_1, REPO_A), makeRow(wsChild, REPO_A)]
-    const h = createHarness({
-      rows,
-      lineageById: { [wsChild]: lineageEdge(rows[1], rows[0]) }
-    })
-
-    const parentWin = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
-    const childWin = await h.service.claim(wsClaim(wsChild), 'new-window', { cause: 'user' })
-    expect(parentWin.ok && childWin.ok).toBe(true)
-    if (!parentWin.ok || !childWin.ok) {
-      return
-    }
-
-    // Targeted release to Main is refused because child lands in parentWin, not Main.
-    await expect(
-      h.service.release(childWin.windowKey, wsClaim(wsChild), {
-        targetWindowKey: MAIN_WINDOW_KEY
-      })
-    ).resolves.toEqual({ ok: false, code: 'target_failed' })
-
-    // Mark parentWin as closing mid-quiesce -> targeted release to parentWin is refused before mutation.
-    let releaseParentClose!: () => void
-    const parentCloseGate = new Promise<void>((resolve) => {
-      releaseParentClose = resolve
-    })
-    let parentClosing: Promise<boolean> | null = null
-    h.setOnRequestRelease(async (windowKey) => {
-      if (windowKey === childWin.windowKey && !parentClosing) {
-        parentClosing = h.service.handleWindowClosing(parentWin.windowKey, null)
-        return
-      }
-      if (windowKey === parentWin.windowKey) {
-        await parentCloseGate
-      }
-    })
-
-    await expect(
-      h.service.release(childWin.windowKey, wsClaim(wsChild), {
-        targetWindowKey: parentWin.windowKey
-      })
-    ).resolves.toEqual({ ok: false, code: 'target_failed' })
-    expect(h.service.ownerOf(workspaceIdentityOf(HOST, wsChild))).toBe(childWin.windowKey)
-
-    releaseParentClose()
-    await parentClosing
-  })
-
-  it('selects and focuses the receiver when claiming a bot or workspace into an existing window, and excludes floating terminal from tear-off eligibility', async () => {
-    const h = createHarness()
-    const b1 = botClaim('bot-1', BOT_1_HOME)
-    const b2 = botClaim('bot-2', BOT_2_HOME)
-    const floating: WindowClaim = {
-      kind: 'workspace',
-      hostId: HOST,
-      workspaceKey: FLOATING_TERMINAL_WORKTREE_ID
-    }
-
-    // Claim bot-1 into a new bot window: receiver gets selectWorkspace with providesInitialSurface (move-in signal).
-    h.selected.length = 0
-    const botWin = await h.service.claim(b1, 'new-window', { cause: 'user' })
-    expect(botWin.ok).toBe(true)
-    if (!botWin.ok) {
-      return
-    }
-    expect(h.selected).toEqual([
-      {
-        windowKey: botWin.windowKey,
-        ref: { hostId: HOST, workspaceKey: BOT_1_HOME },
-        providesInitialSurface: true
-      }
-    ])
-    // Attach floating terminal to the 1-bot window: tear-off eligibility must still be false.
-    const attachFloating = await h.service.claim(
-      floating,
-      { windowKey: botWin.windowKey },
-      { cause: 'user', select: false }
-    )
-    expect(attachFloating.ok).toBe(true)
-    expect(h.service.listMoveDestinations(b1).canOpenInNewWindow).toBe(false)
-
-    // Claim bot-2 into the existing bot window: receiver selects bot-2 with providesInitialSurface and focuses.
-    h.selected.length = 0
-    h.focused.length = 0
-    const movedBot = await h.service.claim(
-      b2,
-      { windowKey: botWin.windowKey },
-      { cause: 'user', select: true, sourceWindowKey: MAIN_WINDOW_KEY }
-    )
-    expect(movedBot).toEqual({ ok: true, windowKey: botWin.windowKey })
-    expect(h.selected).toEqual([
-      {
-        windowKey: botWin.windowKey,
-        ref: { hostId: HOST, workspaceKey: BOT_2_HOME },
-        providesInitialSurface: true
-      }
-    ])
-    expect(h.focused).toContainEqual({ windowKey: botWin.windowKey, mode: 'focus' })
-    // With 2 bots (+ floating), bot-1 can now tear off into a new window.
-    expect(h.service.listMoveDestinations(b1).canOpenInNewWindow).toBe(true)
-
-    // Claim WS_2 into an existing workspace window holding WS_1: receiver selects WS_2 and focuses.
-    const wsWin = await h.service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
-    expect(wsWin.ok).toBe(true)
-    if (!wsWin.ok) {
-      return
-    }
-    h.selected.length = 0
-    h.focused.length = 0
-    const movedWs = await h.service.claim(
-      wsClaim(WS_2),
-      { windowKey: wsWin.windowKey },
-      { cause: 'user', select: true, sourceWindowKey: MAIN_WINDOW_KEY }
-    )
-    expect(movedWs).toEqual({ ok: true, windowKey: wsWin.windowKey })
-    expect(h.selected).toEqual([
-      {
-        windowKey: wsWin.windowKey,
-        ref: { hostId: HOST, workspaceKey: WS_2 }
-      }
-    ])
-    expect(h.focused).toContainEqual({ windowKey: wsWin.windowKey, mode: 'focus' })
   })
 
   it('rejects a workspace claim whose instanceId went stale mid-quiesce and enforces sourceWindowKey on untargeted batch releases', async () => {

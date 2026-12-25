@@ -164,7 +164,8 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     target: NormalizedCodexAccountSelectionTarget,
     codexHomePath: string | null,
     stateBeforeReset: RateLimitState,
-    outcome: CodexRateLimitResetOutcome
+    outcome: CodexRateLimitResetOutcome,
+    codexGeneration: number
   ): Promise<RateLimitState> {
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
@@ -210,6 +211,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     const currentCodexHome = await this.resolveCodexHome(target)
     // Skips carry no provenance; never publish them as System Default usage.
     const stillActive =
+      codexGeneration === this.codexFetchGeneration &&
       !currentCodexHome.skip &&
       this.isSameCodexTarget(this.codexFetchTarget, target) &&
       this.getCodexProvenance(target, currentCodexHome.homePath) ===

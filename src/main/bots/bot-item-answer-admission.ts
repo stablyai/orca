@@ -18,6 +18,7 @@ import {
 import { parseCanonicalSlackExternalId } from './bot-item-slack-origin'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
+import * as bo from '../telemetry/bot-outcomes'
 
 export type BotItemAnswerDeps = {
   accountId: () => string | null
@@ -37,9 +38,16 @@ export type BotItemAnswerDeps = {
 }
 
 /** Admits a standalone `item_answer` delivery directly into `ownerComment`, with zero chat turn. */
-export async function handleBotItemAnswerDelivery(
+export const handleBotItemAnswerDelivery = (
   deps: BotItemAnswerDeps,
   delivery: ConnectorItemAnswerDelivery
+): Promise<ConnectorDeliveryResult> =>
+  bo.runSlackAnswerWithTelemetry(delivery.deliveryId, (s) => admitAnswer(deps, delivery, s), true)
+
+async function admitAnswer(
+  deps: BotItemAnswerDeps,
+  delivery: ConnectorItemAnswerDelivery,
+  errStage: bo.SlackAnswerErrorStage
 ): Promise<ConnectorDeliveryResult> {
   const place = parseCanonicalSlackExternalId(delivery.originConversation.externalId)
   if (!place) {
@@ -87,6 +95,7 @@ export async function handleBotItemAnswerDelivery(
   // Check duplicate receipts before stale-state rejection so retries after commit stay idempotent.
   const recorded = await deps.ownerCommentByRequest(item.uid, delivery.deliveryId)
   if (recorded !== null) {
+    errStage.reason = 'done'
     deps.sendOwedMail()
     return { outcome: 'accepted' }
   }
@@ -106,8 +115,10 @@ export async function handleBotItemAnswerDelivery(
   if (commentText === null) {
     return { outcome: 'refused', reason: 'invalid_answer' }
   }
+  errStage.reason = 'answer_write_failed'
+  let outcome: Awaited<ReturnType<BotItemAnswerDeps['ownerComment']>>
   try {
-    await deps.ownerComment(
+    outcome = await deps.ownerComment(
       item.uid,
       commentText,
       actor,
@@ -141,6 +152,10 @@ export async function handleBotItemAnswerDelivery(
       }
     }
     throw error
+  }
+  errStage.reason = 'done'
+  if (!outcome?.unchanged) {
+    bo.reportSlackQuestionCardAnswered()
   }
   deps.changed([item])
   deps.sendOwedMail()

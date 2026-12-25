@@ -87,6 +87,9 @@ export async function repairWslDriveProjectWorktreesForRuntime(
   }
   // Per pair, only sides still reading as WSL Git wrote them; already-converted pairs aren't planned.
   const { written } = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
+  if (written === plan.links.length) {
+    return { outcome: 'repaired', repaired: written }
+  }
   // Trust the records: a locked pair, or one changed since the plan, may still name a Linux path.
   const remaining = await convertedWslAuthoredWorktreePaths(deps, repo.path)
   if (written === 0 && remaining.length > 0) {

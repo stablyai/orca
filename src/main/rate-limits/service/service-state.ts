@@ -128,11 +128,25 @@ export abstract class RateLimitServiceState {
   protected lastClaudeCheckCompletedAt: number | null = null
   // Capture account attribution once per cycle instead of rerunning auth preparation on every post.
   protected lastClaudeAuthSnapshot: {
+    checkedAt?: number
+    checkStartedAt?: number
     configDir: string | null
     home: string | undefined
     provenance: string
     readingAccount?: UsageReadingAccount
   } | null = null
+
+  protected recordClaudeCheck(reading: ProviderRateLimits | null): void {
+    this.lastClaudeCheckCompletedAt = reading?.updatedAt ?? null
+    const login = this.lastClaudeAuthSnapshot
+    if (!reading) {
+      delete login?.checkedAt
+    } else if (login && reading.status === 'ok') {
+      const start = Math.min(login.checkStartedAt ?? reading.updatedAt, reading.updatedAt)
+      login.checkedAt = Math.max(login.checkedAt ?? 0, start)
+    }
+  }
+
   /** Where the applied host-runtime Claude/Codex readings were taken. */
   protected usageReadingAccounts: Partial<
     Record<'claude' | 'codex', { home: string; provenance: string }>
@@ -262,6 +276,9 @@ export abstract class RateLimitServiceState {
   protected bindClaudeOutcome = (exp: boolean, t: typeof this.claudeFetchTarget, g: number) => {
     const k = this.claudeTargetKey(t)
     const ok = () => g === this.claudeFetchGeneration && k === this.claudeTargetKey()
+    if (this.lastClaudeAuthSnapshot && ok()) {
+      this.lastClaudeAuthSnapshot.checkStartedAt = Date.now()
+    }
     return icf.bindActiveClaudeOutcome(this.inactiveClaudeCoord, exp, ok)
   }
 
