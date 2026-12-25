@@ -4586,7 +4586,7 @@
     },
     "useDiffReviewSendActions": {
       "sending": "送信中…",
-      "copyFailed": "レビューノートをコピーできませんでした。",
+      "copyFailed": "レビューメモをコピーできませんでした。",
       "inputLocked": "ターミナルへの入力がロックされています。",
       "loadSessionsFailed": "Agent セッションを読み込めませんでした。",
       "notesCopied": "レビューメモをコピーしました。",
@@ -4928,7 +4928,7 @@
       "busy": "別のチャットまたはターミナルを開いています。しばらく待ってから再試行してください。",
       "continueInChat": "新しいチャットで再開",
       "failed": "チャットで続行できませんでした。{{detail}}",
-      "failedAfterClose": "チャットで続行できませんでした。{{detail}} 会話は Agent の履歴にあります。",
+      "failedAfterClose": "チャットで続行できませんでした。{{detail}} 会話は Agent セッション履歴にあります。",
       "otherJob": "このターミナルで {{process}} が実行中です。終了してからチャットで続行してください。",
       "terminalChanged": "Orca が確認している間にこのターミナルが変わりました。再試行してください。",
       "tryAgain": "再試行してください。",
@@ -5315,7 +5315,7 @@
       "publishBranchFirstToSync": "コミットを同期するには、先にブランチを公開してください",
       "resolveConflicts": "コミットする前に競合を解決する",
       "stageFile": "コミットするには、少なくとも 1 つのファイルをステージングしてください",
-      "useCommitAndForcePush": "「コミットとフォースプッシュ」を使用してください — リモートにはローカルコミットの古いコピーしかありません"
+      "useCommitAndForcePush": "「コミットと強制プッシュ」を使用してください — リモートにはローカルコミットの古いコピーしかありません"
     },
     "commitFailurePanel": {
       "fix": "修正",
@@ -5837,7 +5837,7 @@
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
       "reopenThread": "スレッドを再開",
-      "reply": "返事",
+      "reply": "返信",
       "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} の解決済みコメント",
       "resolvedThreadBy": "{{author}} の解決済みスレッド",
@@ -6175,7 +6175,7 @@
       "editComment": "コメントを編集",
       "noComments": "コメントはありません。",
       "reopenThread": "スレッドを再開",
-      "reply": "返事",
+      "reply": "返信",
       "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} のコメント（解決済み）",
       "resolvedThreadBy": "{{author}} のスレッド（解決済み）",
