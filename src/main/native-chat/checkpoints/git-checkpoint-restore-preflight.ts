@@ -289,7 +289,8 @@ export async function preflightSubmoduleCheckpoints(
     if (required && !subCommitOid) {
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
-    if (subCommitOid) {
+    // Nested worktrees share the superproject's refs, so this is its checkpoint, not theirs.
+    if (subCommitOid && subCommitOid !== commitOid) {
       submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
     }
   }

@@ -617,4 +617,30 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await pathExists(path.join(noAttrRepo, 'drop.txt'))).toBe(false)
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
   })
+
+  it('leaves a nested worktree of the same repository untouched on restore', async () => {
+    const repo = await createTempRepo()
+    await writeFile(path.join(repo, 'app.txt'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    const nested = path.join(repo, '.claude', 'worktrees', 'feature')
+    // A global ignore of .claude/ would keep the worktree out of the checkpoint.
+    await git(repo, ['config', 'core.excludesFile', path.join(repo, '.git', 'no-excludes')])
+    await git(repo, ['worktree', 'add', '-q', '-b', 'feature', nested])
+    await writeFile(path.join(nested, 'app.txt'), 'feature-edit\n', 'utf8')
+    await writeFile(path.join(nested, 'draft.txt'), 'feature-draft\n', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/s1/nested-worktree'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+    expect(await git(repo, ['ls-tree', ref, '.claude/worktrees/feature'])).toMatch(/^160000 /)
+    await writeFile(path.join(repo, 'app.txt'), 'v2\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'nested-worktree')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(repo, 'app.txt'), 'utf8')).toBe('v1\n')
+    expect(await readFile(path.join(nested, 'app.txt'), 'utf8')).toBe('feature-edit\n')
+    expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
+  })
 })
