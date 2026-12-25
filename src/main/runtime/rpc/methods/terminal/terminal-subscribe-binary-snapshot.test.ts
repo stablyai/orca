@@ -227,6 +227,7 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
 
   it('flushes seq-covered pendingOutput before tagged SnapshotStart and newer output after SnapshotEnd', async () => {
     const events: string[] = []
+    const batched: string[] = []
     let releaseSnapshot!: () => void
     const snapshotGate = new Promise<void>((resolve) => {
       releaseSnapshot = resolve
@@ -254,8 +255,14 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
       pendingOutputBytes: 0,
       pendingOutputOverflowed: false,
       outputBatcher: {
-        push: (data: string) => events.push(`live:${data}`),
-        flush: () => {},
+        push: (data: string) => {
+          batched.push(data)
+        },
+        flush: () => {
+          for (const data of batched.splice(0)) {
+            events.push(`live:${data}`)
+          }
+        },
         setCadence: () => {},
         dispose: () => {}
       }

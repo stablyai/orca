@@ -60,7 +60,7 @@ it('restores buffer and modes without erasing painted text for an escape-only al
 
   const fromAlt = createFixture()
   try {
-    await writeHeadlessTerminal(fromAlt.term, '\x1b[?1049hTUI FRAME\x1b[4h')
+    await writeHeadlessTerminal(fromAlt.term, '\x1b[?1049hTUI FRAME\x1b[4h\x1b[2;5r')
     await fromAlt.session.applyMainBufferSnapshot({
       data: escapeOnly,
       alternateScreen: true,
@@ -73,6 +73,8 @@ it('restores buffer and modes without erasing painted text for an escape-only al
     expect(fromAlt.term.modes.sendFocusMode).toBe(true)
     expect(fromAlt.term.modes.insertMode).toBe(false)
     expect(fromAlt.term.buffer.active.getLine(0)?.translateToString(true)).toBe('TUI FRAME')
+    await writeHeadlessTerminal(fromAlt.term, '\x1b[5;1H\n')
+    expect(fromAlt.term.buffer.active.cursorY).toBe(5)
     expect(fromAlt.redrawReasons).toEqual(['restore-imageless'])
   } finally {
     fromAlt.term.dispose()

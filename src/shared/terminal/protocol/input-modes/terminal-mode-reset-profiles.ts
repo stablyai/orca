@@ -77,7 +77,7 @@ export const RESET_AFTER_BYTE_GAP = `${ABORT_TRUNCATED_CONTROL_STRING}${RELEASE_
 export const REPLAY_BASELINE_TERMINAL_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?6l\x1b[?7h\x1b[?45l\x1b[4l`
 
 // Margins belong to the buffer; ?1049 carries none and clears them only on a real swap.
-const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'
+export const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'
 
 /** Share the production snapshot baseline with parity/fuzz harnesses (#12101). Switch only when needed: even a no-swap ?1049 restores cursors/swaps Kitty slots.
  * Ground before switching so saveCursor banks defaults, and after so restoreCursor cannot reapply stale state.

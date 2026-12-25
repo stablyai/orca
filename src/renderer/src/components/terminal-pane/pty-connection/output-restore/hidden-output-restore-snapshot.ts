@@ -182,7 +182,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
                   ? '\x1b[?1049l'
                   : ''
             const baselineReset = modeRestoreAnsi
-              ? `${modeResets.ABORT_TRUNCATED_CONTROL_STRING}${modeResets.REPLAY_BASELINE_TERMINAL_RESET}`
+              ? `${modeResets.ABORT_TRUNCATED_CONTROL_STRING}${modeResets.REPLAY_BASELINE_TERMINAL_RESET}${modeResets.REPLAY_BASELINE_BUFFER_RESET}`
               : modeResets.RESET_AFTER_BYTE_GAP
             session.writeReplayData(`${baselineReset}${bufferSwitchAnsi}${modeRestoreAnsi}`)
             session.requestRemoteProgramRedraw('restore-imageless')
