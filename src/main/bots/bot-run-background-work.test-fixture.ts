@@ -245,12 +245,12 @@ export function runStatusFeed({
         publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
         forget: (subject) => server.dropStructuredStatus(subject),
         publishChildWork: (subject, evidence, p, authority) =>
-          server.ingestStructuredChildWork(subject, evidence, p, authority),
-        readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
-        readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-        readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject),
+          server.structuredChildWork.ingest(subject, evidence, p, authority),
+        readChildWork: (subject) => server.structuredChildWork.views(subject),
+        readChildWorkRecords: (subject) => server.structuredChildWork.records(subject),
+        readChildWorkHandles: (subject) => server.structuredChildWork.handles(subject),
         readCommandDetail: (subject, childWorkId) =>
-          server.getStructuredCommandDetail(subject, childWorkId)
+          server.structuredChildWork.commandDetail(subject, childWorkId)
       }
     })
   })
