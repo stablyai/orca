@@ -48,8 +48,13 @@ export function registerFilesystemGitUrlHandlers(
       // Remote URL construction needs the owning SSH host's .git/config.
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
-      return getRemoteCommitUrl(worktreePath, sha)
+      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
+        store,
+        args.worktreePath,
+        worktreePath
+      )
+      await awaitWindowsHostGitEnvironmentReady({ ...gitOptions, cwd: worktreePath })
+      return getRemoteCommitUrl(worktreePath, sha, gitOptions)
     }
   )
 }

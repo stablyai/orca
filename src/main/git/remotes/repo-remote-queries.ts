@@ -18,9 +18,12 @@ import { withRepositoryGitCause } from '../repository-git-cause'
 import { readRemoteUrl } from './remote-url-read-cache'
 import { gitReportedPath } from '../source-control/git-pathspec'
 
-export async function getRemoteUrl(path: string): Promise<string | null> {
+export async function getRemoteUrl(
+  path: string,
+  options: LocalGitExecOptions = {}
+): Promise<string | null> {
   try {
-    const stdout = await readRemoteUrl({ repoPath: path }, 'origin')
+    const stdout = await readRemoteUrl({ repoPath: path, ...options }, 'origin')
     return stdout !== null ? stdout.trim() : null
   } catch {
     return null
@@ -180,12 +183,17 @@ export async function getRemoteFileUrl(
     : null
 }
 
-export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
+export async function getRemoteCommitUrl(
+  repoPath: string,
+  sha: string,
+  options: LocalGitExecOptions = {}
+): Promise<string | null> {
+  const remoteUrl = await getRemoteUrl(repoPath, options)
   if (!remoteUrl) {
     return null
   }
   const remote =
-    parseHostedRemote(remoteUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl))
+    parseHostedRemote(remoteUrl) ??
+    (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl, options))
   return buildHostedRemoteCommitUrl(remote, sha)
 }
