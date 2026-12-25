@@ -143,7 +143,7 @@ export async function continueNativeChatInConnector(
   const lineageIds = [...new Set([sessionId, ...(input.lineageSessionIds ?? [])])]
   const existing = findExistingLink(runtime.store, lineageIds)
   if (existing) {
-    await flushCapturedTurnRetries(existing.externalId)
+    await flushCapturedTurnRetries(existing.externalId, seam.signal)
     return alreadyLinkedResult(bot, existing)
   }
 
@@ -180,7 +180,7 @@ export async function continueNativeChatInConnector(
 
     const raced = findExistingLink(runtime.store, lineageIds)
     if (raced) {
-      await flushCapturedTurnRetries(raced.externalId)
+      await flushCapturedTurnRetries(raced.externalId, seam.signal)
       return alreadyLinkedResult(bot, raced)
     }
 
@@ -218,13 +218,17 @@ export async function continueNativeChatInConnector(
     seam.attachExistingLink(workspace, link, { adoptInFlightTurn: true })
     if (capturedCompletions.length > 0 && runtime.enqueueCapturedTurnReply) {
       const enqueue = runtime.enqueueCapturedTurnReply
+      const isStillLinked = (): boolean => {
+        const current = findExistingLink(runtime.store, lineageIds)
+        return current?.source === link.source && current.externalId === link.externalId
+      }
       const seenTurns = new Set<string>()
       for (const completion of capturedCompletions) {
         if (!seenTurns.has(completion.turnId)) {
           seenTurns.add(completion.turnId)
           let settled = false
           try {
-            settled = (await enqueue(link, completion)) !== false
+            settled = (await enqueue(link, completion, isStillLinked)) !== false
           } catch (error) {
             console.warn(
               '[continue-in-connector] could not persist captured turn reply; queued for retry',
@@ -235,11 +239,8 @@ export async function continueNativeChatInConnector(
             enqueueCapturedTurnRetry({
               link,
               completion,
-              isStillLinked: () => {
-                const current = findExistingLink(runtime.store, lineageIds)
-                return current?.source === link.source && current.externalId === link.externalId
-              },
-              persist: () => enqueue(link, completion),
+              isStillLinked,
+              persist: () => enqueue(link, completion, isStillLinked),
               onSaved: () => adapter.afterLinked?.({ bot, anchor, link, runtime }),
               signal: seam.signal
             })

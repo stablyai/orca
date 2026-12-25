@@ -136,7 +136,15 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
     expect(first.status).toBe('continued')
     expect(attempts).toBe(1)
 
-    const second = await continueNativeChatInConnector(runtime, {
+    // Disposing the seam before retry succeeds must retain the unsaved capture across seam restart.
+    abort.abort()
+    const restartedAbort = new AbortController()
+    const restartedRuntime = {
+      ...runtime,
+      getSeam: () => ({ signal: restartedAbort.signal, attachExistingLink: vi.fn() })
+    }
+
+    const second = await continueNativeChatInConnector(restartedRuntime, {
       bot,
       sessionId: SESSION_ID,
       agent: 'claude',
@@ -177,7 +185,7 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
         persisted.push('a')
         return true
       },
-      signal: abort.signal
+      signal: restartedAbort.signal
     })
     enqueueCapturedTurnRetry({
       link: linkB,
@@ -187,7 +195,7 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
         persisted.push('b')
         return true
       },
-      signal: abort.signal
+      signal: restartedAbort.signal
     })
     enqueueCapturedTurnRetry({
       link: linkRemoved,
@@ -197,17 +205,17 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
         unlinkedCalls += 1
         return true
       },
-      signal: abort.signal
+      signal: restartedAbort.signal
     })
     removedStillLinked = false
-    const flushA = flushCapturedTurnRetries(linkA.externalId)
-    const flushB = flushCapturedTurnRetries(linkB.externalId)
-    const flushRemoved = flushCapturedTurnRetries(linkRemoved.externalId)
+    const flushA = flushCapturedTurnRetries(linkA.externalId, restartedAbort.signal)
+    const flushB = flushCapturedTurnRetries(linkB.externalId, restartedAbort.signal)
+    const flushRemoved = flushCapturedTurnRetries(linkRemoved.externalId, restartedAbort.signal)
     releaseFirstFlush()
     await Promise.all([flushA, flushB, flushRemoved])
     expect(persisted).toEqual(['a', 'b'])
     expect(unlinkedCalls).toBe(0)
-    abort.abort()
+    restartedAbort.abort()
   })
 
   it('bounds captured turn extraction to the completed turn only', async () => {
@@ -306,6 +314,15 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
     expect(capturedAnchors).toMatchObject({ turnIds: ['turn_B'], withoutTurnAhead: true })
     expect(enqueuedRows).toHaveLength(1)
     expect(enqueuedRows[0]!.prose).toBe('Only turn B reply')
+
+    // If the link is removed before journal reads finish, nothing may be written to the outbox.
+    const skipped = await enqueueCapturedSessionTurnReply(
+      link,
+      { sessionId: SESSION_ID, turnId: 'turn_B', completedAt: 25_000 },
+      () => false
+    )
+    expect(skipped).toBe(true)
+    expect(enqueuedRows).toHaveLength(1)
   })
 
   it('reports Lark mirror content refusal notices as delivery failures instead of posted', async () => {
