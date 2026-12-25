@@ -4678,6 +4678,7 @@
         "update": "Update from",
         "message": "Message from",
         "notSentYet": "not sent yet",
+        "workerWaiting": "Waiting",
         "notTakenYet": "Not taken yet",
         "namesAndMore": "{{names}} and {{count}} more"
       },
@@ -6207,7 +6208,7 @@
       "linearTeam": "Linear Team",
       "personalApiKey": "Personal API key",
       "linearSettingsLink": "Open Linear settings",
-      "keySecurityHint": "Your key is encrypted via the host OS keychain and stored locally.",
+      "tasksComputerKeyHint": "Your key is stored on the computer Orca uses for Tasks.",
       "connect": "Connect",
       "createWorkspaceIn": "Create Workspace In",
       "newIssue": "New issue",
@@ -6717,11 +6718,15 @@
       "checkNeutral": "Neutral"
     },
     "jiraConnect": {
+      "savedTitle": "Jira account saved",
+      "refreshFailed": "Couldn't refresh Jira yet.",
+      "refreshStillFailed": "Still couldn't refresh Jira.",
+      "savedTargetMoved": "Jira is saved, but Tasks now uses another computer.",
       "title": "Connect Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian email",
       "apiToken": "API token",
-      "storageHint": "Your token is stored on this host, encrypted where its OS supports it.",
+      "tasksComputerStorageHint": "Your token is stored on the computer Orca uses for Tasks.",
       "createToken": "Create an API token",
       "failed": "Connection failed",
       "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead.",
@@ -10683,7 +10688,7 @@
       "startedTitle": "Deletion started, but hit a problem",
       "startedMessage": "Email help@stably.ai if you need help.",
       "unsureTitle": "Couldn’t confirm deletion",
-      "unsureMessage": "Email help@stably.ai before you try again.",
+      "unsureMessage": "Check your internet connection and try again, or email help@stably.ai.",
       "failedTitle": "Couldn’t delete your account",
       "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
       "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."

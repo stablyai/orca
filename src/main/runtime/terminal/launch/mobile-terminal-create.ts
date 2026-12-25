@@ -249,7 +249,7 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
     if (select) {
       // A teammate's own workspace is selected in as the host keeps it, as any list is.
       const worktreeId = tabList ?? (await resolveWorktreeId())
-      this.applyMobileSessionTabNavigation(
+      this.clientTabNavigation.apply(
         await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
           includeAgentSenders: false
         }),

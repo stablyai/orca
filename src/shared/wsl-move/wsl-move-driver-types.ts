@@ -119,7 +119,7 @@ export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats:
 export type WslMoveRefusal = {
   outcome: 'refused'
   code: WslMoveRefusalCode
-  /** User-facing, for `wsl_move_manifest_too_large`. */
+  /** User-facing, for `wsl_move_manifest_too_large` and `connect_failed`. */
   message?: string
   blockers?: WslMoveBlocker[]
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
@@ -179,6 +179,8 @@ export type WslMoveRefusedProject = {
   kind: 'repo' | 'folder-workspace'
   id: string
   reason: string
+  /** User-facing: which saved state can't move. */
+  details?: string[]
   /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
   outsideWorkspaces?: string[]
 }

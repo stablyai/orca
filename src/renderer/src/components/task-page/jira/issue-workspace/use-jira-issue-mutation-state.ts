@@ -50,7 +50,8 @@ export function useJiraIssueMutationState({
         editedFieldsRef.current.add(field)
       }
       setFullIssue((current) => (current ? { ...current, ...patch } : current))
-      const title = patch.title
+      // A refused save keeps the typed text, so it can be retried or copied.
+      const title = rollback ? undefined : patch.title
       if (title !== undefined) {
         setTitleDraft((draft) => (draft === previous.title ? title : draft))
       }

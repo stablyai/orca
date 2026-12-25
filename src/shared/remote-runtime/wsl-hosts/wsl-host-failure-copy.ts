@@ -8,6 +8,8 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
   distroStopped: '{{distro}} stopped since the list was read. Choose Start and add to start it.',
   distroUnverifiable:
     'WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.',
+  distroListUnavailable:
+    'Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.',
   wsl1: '{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}',
   notRegistered:
     '{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.',

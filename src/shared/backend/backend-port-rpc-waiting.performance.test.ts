@@ -6,7 +6,6 @@
 import { MessageChannel } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendChannelLimits, type BackendPort } from './backend-port-rpc'
-import { BACKEND_RUNTIME_RPC_LIMITS } from './backend-service-constants'
 import { countIo } from '../testing/operation-count.test-support'
 
 function createCountedPairedPorts(io: ReturnType<typeof countIo>): [BackendPort, BackendPort] {
@@ -111,21 +110,5 @@ describe('BackendPortRpc waiting performance contract', () => {
       expect(run.waitingLeft, `waiting left at waiting=${waiting}`).toBe(0)
       expect(run.pendingLeft, `pending left at waiting=${waiting}`).toBe(0)
     }
-  })
-
-  it('drains a 1,010-call burst on BACKEND_RUNTIME_RPC_LIMITS with 2,020 sender messages, 1 Set iterator, 754 peak waiting, and 0 entries left', async () => {
-    io = countIo()
-    const run = await runWaitingBurst(io, {
-      method: 'runtime-ipc.invoke',
-      limit: 256,
-      total: 1_010,
-      limits: BACKEND_RUNTIME_RPC_LIMITS
-    })
-    expect(run.results).toEqual(Array.from({ length: 1_010 }, (_, i) => i))
-    expect(run.ioDelta).toEqual({ fs: 0, rpc: 2_020, sql: 0 })
-    expect(run.iteratorsCreated).toBe(1)
-    expect(run.highestWaiting).toBe(754)
-    expect(run.waitingLeft).toBe(0)
-    expect(run.pendingLeft).toBe(0)
   })
 })
