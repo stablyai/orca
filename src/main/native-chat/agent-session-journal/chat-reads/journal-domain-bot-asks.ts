@@ -6,7 +6,7 @@ import {
   agentJournalItemKey,
   parseAgentJournalItemKey
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { JournalBotAsk } from '../../../../shared/bots/bot-ask-row'
+import type { JournalBotAsk } from '../../../../shared/bots/needs-you/bot-ask-row'
 import type { JournalSqlScope } from './journal-sql-scope'
 
 const PAGE = 64

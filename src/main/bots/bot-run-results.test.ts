@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
-import type { AutomationResultNote } from '../../shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../shared/bots/automations/bot-automation-result-note'
 import { makeTestBot } from './bot.test-fixture'
 import {
   createBotAutomationDispatcher,
