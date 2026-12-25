@@ -7,7 +7,7 @@ export function stopNativeChatHostRestarts(
   history?: true
 ): Promise<string | null> {
   const host = paneAgentHostTerminal(paneKey)
-  return callRuntimeRpc<{ history?: string | null }>(
+  return callRuntimeRpc(
     host ? { kind: 'environment', environmentId: host.environmentId } : { kind: 'local' },
     'terminal.chatAgentState',
     {

@@ -13,6 +13,8 @@ import type {
 } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-terminal-send-contract'
 import type { WindowTabCreateReply } from './window-tab-start-params'
+import type { ChatAgentWatchdogState } from '../../native-chat/agent-presence/chat-agent-watchdog-policy'
+import type { PaneAgentRestartResult } from '../../native-chat/agent-presence/pane-agent-restart-contract'
 
 export type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
@@ -24,6 +26,7 @@ export type ExactTerminalStopResult = {
 export type TerminalRpcResults = {
   'terminal.agentId': { orcaSessionId: OrcaSessionAddress | null }
   'terminal.agentStatus': { agentStatus: RuntimeTerminalAgentStatus }
+  'terminal.chatAgentState': { chatAgent: ChatAgentWatchdogState | null; history?: string | null }
   'terminal.close': { close: RuntimeTerminalClose }
   'terminal.create': WindowTabCreateReply & { frameSeq?: number }
   'terminal.createAgentSession': RuntimeCreateAgentSessionResult
@@ -34,6 +37,7 @@ export type TerminalRpcResults = {
   'terminal.list': RuntimeTerminalListResultWithoutPreview
   'terminal.readKittyFile': TerminalKittyFileResult
   'terminal.resolvePane': { terminal: RuntimeTerminalResolvePane }
+  'terminal.restartAgent': { restart: PaneAgentRestartResult }
   'terminal.restoreFit': { restored: boolean }
   'terminal.send': { send: RuntimeTerminalSend }
   'terminal.stopExact': ExactTerminalStopResult

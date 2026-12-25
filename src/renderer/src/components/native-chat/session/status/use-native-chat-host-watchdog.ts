@@ -18,7 +18,7 @@ export function useNativeChatHostWatchdog(paneKey: string): ChatAgentWatchdogSta
       try {
         const next = host
           ? (
-              await callRuntimeRpc<{ agentStatus: { chatAgent?: ChatAgentWatchdogState } }>(
+              await callRuntimeRpc(
                 { kind: 'environment', environmentId: host.environmentId },
                 'terminal.agentStatus',
                 { terminal: host.handle },
@@ -26,7 +26,7 @@ export function useNativeChatHostWatchdog(paneKey: string): ChatAgentWatchdogSta
               )
             ).agentStatus.chatAgent
           : (
-              await callRuntimeRpc<{ chatAgent: ChatAgentWatchdogState | null }>(
+              await callRuntimeRpc(
                 { kind: 'local' },
                 'terminal.chatAgentState',
                 { paneKey },
