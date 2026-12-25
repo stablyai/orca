@@ -15,6 +15,7 @@ import {
   type MobileFilePreviewHref,
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 const TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
 const RAW_TRANSPORT_DETAIL_PATTERN =
@@ -40,10 +41,6 @@ export type MobileMarkdownHostPathRequest = {
 export type MobileMarkdownHostFileLinkResult =
   | { ok: true; href: MobileFilePreviewHref }
   | { ok: false; kind: 'invalid' | 'directory' | 'not-found' | 'error'; message: string }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
