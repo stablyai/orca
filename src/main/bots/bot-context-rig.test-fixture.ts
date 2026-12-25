@@ -15,9 +15,9 @@ import {
   eventually,
   type RigSendOptions
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { localBotHomeFilesystem } from './bot-home'
+import { localBotHomeFilesystem } from './workspaces/bot-home'
 import { botSessionInstructions } from './bot-session-instructions'
-import { createBotTurnContext } from './bot-turn-context'
+import { createBotTurnContext } from './turns/bot-turn-context'
 
 const HOME_ID = 'pip-home'
 
