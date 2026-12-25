@@ -12,6 +12,7 @@ import type {
 } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { SetupDecision } from '../../shared/worktree/create-types'
+import type { SetupHooksCreateSource } from '../../shared/worktree/setup-hooks-create-source'
 import type { WorktreeDefaultTabsLaunch } from '../../shared/worktree/creation/launch-types'
 
 function getEffectiveHookScript(
@@ -88,6 +89,8 @@ export function shouldRunSetupForCreate(
 export type UnattendedSetupLaunch = {
   decision: Extract<SetupDecision, 'run' | 'skip'>
   approvedSetupHashes?: string[]
+  /** True when the start's own `--setup run` approved the first of those hashes. */
+  approvedByRequest?: true
   /** True when shared orca.yaml hooks were skipped solely because this repo has no recorded approval. */
   skippedUnapprovedSharedHooks?: true
 }
@@ -156,13 +159,64 @@ export function readUnattendedSetupTrustContext(runtime: {
   }
 }
 
+type WorkerSetupRuntime = Parameters<typeof readUnattendedSetupTrustContext>[0] & {
+  getRepoHooks: (
+    repoSelector: string,
+    options: { createSource: SetupHooksCreateSource }
+  ) => Promise<{ hasHooksFile: boolean; setupTrust?: { contentHash: string } }>
+}
+
+/** An explicit `--setup run` approves the setup its base holds now, as `worktree create` does. */
+export async function resolveWorkerSetupLaunch(
+  runtime: WorkerSetupRuntime,
+  repo: WorkspaceHookOwner,
+  request: {
+    repoSelector: string
+    baseBranch?: string
+    setup?: SetupDecision
+    setupSource?: string
+  }
+): Promise<UnattendedSetupLaunch> {
+  const trust = readUnattendedSetupTrustContext(runtime)
+  const launch = resolveUnattendedSetupLaunch(repo, request.setup, trust)
+  // Older coordinators send `run` for a start whose caller chose nothing.
+  if (request.setup !== 'run' || request.setupSource === 'orchestration_default') {
+    return launch
+  }
+  const trustedHooks = trust?.trustedOrcaHooks ?? {}
+  if (canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id)) {
+    return launch
+  }
+  try {
+    const { setupTrust } = await runtime.getRepoHooks(request.repoSelector, {
+      createSource: { kind: 'base', baseBranch: request.baseBranch }
+    })
+    if (!setupTrust) {
+      return launch
+    }
+    const earlier = approvedOrcaHookContentHashes(trustedHooks, repo.id, 'setup')
+    return {
+      ...launch,
+      approvedSetupHashes: [setupTrust.contentHash, ...earlier],
+      approvedByRequest: true
+    }
+  } catch {
+    // Commands nobody could read stay unapproved; the host's own trust decides.
+    return launch
+  }
+}
+
 export function formatUnattendedSetupSkipWarning(args: {
+  approvedByRequest?: boolean
   hookFound?: boolean
   state?: string
   setupTrustMismatch?: boolean
   skippedUnapprovedSharedHooks?: boolean
 }): string | undefined {
   // Check mismatch first so command-only defaultTabs mismatches warn even without scripts.setup.
+  if (args.setupTrustMismatch && args.approvedByRequest) {
+    return "Project setup hook in orca.yaml was skipped because the new worktree's commands differ from the ones --setup run approved; review them in that worktree, then run them there or approve them in Orca."
+  }
   if (args.setupTrustMismatch) {
     return 'Project setup hook in orca.yaml was skipped because its content changed since last approval; re-approve it in Orca or pass --setup run.'
   }

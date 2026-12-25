@@ -8,8 +8,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   formatUnattendedSetupSkipWarning,
-  readUnattendedSetupTrustContext,
-  resolveUnattendedSetupLaunch
+  resolveWorkerSetupLaunch
 } from '../../../workspace-hooks/effective-hook-config'
 import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
@@ -90,11 +89,12 @@ export async function launchFederatedWorkerAgent(args: {
           stage: 'worktree_creating'
         })
         const repoInfo = await runtime.showRepo(repo)
-        const setupLaunch = resolveUnattendedSetupLaunch(
-          repoInfo,
-          params.setup,
-          readUnattendedSetupTrustContext(runtime)
-        )
+        const setupLaunch = await resolveWorkerSetupLaunch(runtime, repoInfo, {
+          repoSelector: repo,
+          baseBranch: params.baseBranch,
+          setup: params.setup,
+          setupSource: args.setupSource
+        })
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
@@ -175,6 +175,7 @@ export async function launchFederatedWorkerAgent(args: {
         createWarning = joinWorkerStartWarnings(
           result.warning,
           formatUnattendedSetupSkipWarning({
+            approvedByRequest: setupLaunch.approvedByRequest,
             hookFound: setup.hookFound,
             state: setup.state,
             setupTrustMismatch: Boolean(result.setupTrustMismatch),

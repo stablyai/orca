@@ -8,8 +8,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   formatUnattendedSetupSkipWarning,
-  readUnattendedSetupTrustContext,
-  resolveUnattendedSetupLaunch
+  resolveWorkerSetupLaunch
 } from '../../../../../../../workspace-hooks/effective-hook-config'
 import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -168,11 +167,11 @@ export async function createWorkerWorktree(args: {
 }> {
   const { runtime, db, dispatchId, requestedWorktree, target, params, effects } = args
   const repo = await runtime.showRepo(target.repoSelector)
-  const setupLaunch = resolveUnattendedSetupLaunch(
-    repo,
-    params.setup,
-    readUnattendedSetupTrustContext(runtime)
-  )
+  const setupLaunch = await resolveWorkerSetupLaunch(runtime, repo, {
+    repoSelector: target.repoSelector,
+    baseBranch: params.baseBranch,
+    setup: params.setup
+  })
   let terminalCreation: RuntimeTerminalCreate | undefined
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
@@ -265,6 +264,7 @@ export async function createWorkerWorktree(args: {
   const warning = joinWorkerStartWarnings(
     created.warning,
     formatUnattendedSetupSkipWarning({
+      approvedByRequest: setupLaunch.approvedByRequest,
       hookFound: setupReceipt.hookFound,
       state: setupReceipt.state,
       setupTrustMismatch: Boolean(created.setupTrustMismatch),
