@@ -10,7 +10,6 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import type { RuntimeFileReadResult } from '../../../../shared/file-content/runtime-file-read'
 import { unsavedDraftFiles } from '../../../../shared/workspace-session/repeated-editor-files'
 import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
 
@@ -55,7 +54,7 @@ async function isWorthOffering({ environmentId, file }: WslMoveKeptEdit): Promis
     return null
   }
   try {
-    const onDisk = await callRuntimeRpc<RuntimeFileReadResult>(
+    const onDisk = await callRuntimeRpc(
       { kind: 'environment', environmentId },
       'files.read',
       { worktree: toRuntimeWorktreeSelector(file.worktreeId), relativePath: file.relativePath },

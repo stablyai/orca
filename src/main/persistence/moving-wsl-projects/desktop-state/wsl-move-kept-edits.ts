@@ -19,8 +19,8 @@ import {
   listWslMoveCutoverChain,
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite'
 import { wslMoveRewriteScope } from './wsl-move-rewrite-scope'
+import { wslMoveDesktopRewriteContext } from './wsl-move-rewrite-step'
 import { isHostSessionSeeded } from './wsl-move-unsaved-edits'
 
 const hasReachedHost = (cutover: WslMoveCutover): boolean =>
