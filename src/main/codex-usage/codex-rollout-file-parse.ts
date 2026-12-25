@@ -12,7 +12,7 @@ import {
   validateJsonlFileReader,
   jsonlPhysicalFileId
 } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
-import { splitTranscriptStreamLines } from '../native-chat/transcript-streaming/transcript-stream-lines'
+import { createTranscriptLineFramer } from '../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   isDeterministicZstdDecodeError,
   isZstdTranscriptPath,
@@ -21,7 +21,11 @@ import {
 import { rolloutTwinPath } from '../codex/history/rollouts/codex-rollout-compressed-twin'
 import { attributeCodexUsageEvent } from './codex-usage-event-attribution'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
-import { parseCodexUsageRecord, type CodexUsageParseContext } from './codex-usage-record-parser'
+import {
+  mayContainCodexUsage,
+  parseCodexUsageRecord,
+  type CodexUsageParseContext
+} from './codex-usage-record-parser'
 import { codexUsageAggregation } from './codex-usage-aggregation'
 import {
   buildCodexRolloutResumeState,
@@ -161,6 +165,41 @@ function createParseContext(
   }
 }
 
+const LINE_FEED = 0x0a
+const MIN_USAGE_PREFILTER_BYTES = 512
+
+async function visitCompressedUsageLines(
+  stream: AsyncIterable<Uint8Array>,
+  visit: (line: string) => void
+): Promise<void> {
+  // Use the streaming decoder across chunks, including split UTF-8 characters.
+  const framer = createTranscriptLineFramer(visit)
+  let partial = false
+  for await (const chunk of stream) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    let start = 0
+    for (let end = bytes.indexOf(LINE_FEED); end !== -1; end = bytes.indexOf(LINE_FEED, start)) {
+      if (partial) {
+        framer.write(bytes.subarray(0, end + 1))
+        partial = false
+      } else if (
+        end - start < MIN_USAGE_PREFILTER_BYTES ||
+        mayContainCodexUsage(bytes.subarray(start, end))
+      ) {
+        visit(bytes.toString('utf8', start, end))
+      }
+      start = end + 1
+    }
+    if (start < bytes.length) {
+      framer.write(start === 0 ? bytes : bytes.subarray(start))
+      partial = true
+    }
+  }
+  if (partial) {
+    framer.end()
+  }
+}
+
 async function parseCompressedCodexUsageFile(
   filePath: string,
   resolveWorktree: UsageWorktreeResolver,
@@ -175,12 +214,12 @@ async function parseCompressedCodexUsageFile(
     // Uncapped like the plain path: line streaming bounds memory, and a cap would drop big rollouts.
     const decoded = zstdTranscriptStream(raw)
     try {
-      for await (const { line } of splitTranscriptStreamLines(decoded)) {
+      await visitCompressedUsageLines(decoded, (line) => {
         const parsed = parseCodexUsageRecord(line, context)
         if (parsed) {
           collector.add(parsed)
         }
-      }
+      })
     } catch (error) {
       if (!isDeterministicZstdDecodeError(error)) {
         throw error

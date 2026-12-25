@@ -62,6 +62,17 @@ function extractModel(value: unknown): string | null {
   return null
 }
 
+// Escaped spellings of the three tags must still reach the JSON parser.
+export function mayContainCodexUsage(line: Buffer): boolean {
+  return (
+    line[0] !== 0x7b ||
+    line.includes('\\u') ||
+    line.includes('"token_count"') ||
+    line.includes('"turn_context"') ||
+    line.includes('"session_meta"')
+  )
+}
+
 export function parseCodexUsageRecord(
   line: string,
   context: CodexUsageParseContext

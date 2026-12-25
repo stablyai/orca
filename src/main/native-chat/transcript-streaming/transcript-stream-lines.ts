@@ -103,7 +103,7 @@ export async function* readTranscriptLines(
 }
 
 /** Frame chunks synchronously so native decoding avoids a promise per record. */
-function createTranscriptLineFramer(
+export function createTranscriptLineFramer(
   emit: (line: string, byteLength: number, terminated: boolean) => void,
   maxRecordBytes = Infinity,
   oversizedLine?: (head: string) => string | undefined
