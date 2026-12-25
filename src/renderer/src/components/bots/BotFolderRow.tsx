@@ -1,6 +1,14 @@
 import { useContext, type PointerEventHandler } from 'react'
-import { ArrowDown, ArrowUp, Ellipsis, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
-import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
+import {
+  ArrowDown,
+  ArrowUp,
+  Ellipsis,
+  FolderInput,
+  Palette,
+  Pencil,
+  Plus,
+  Trash2
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -60,12 +68,12 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
       <PinItem id={row.id} Item={Item} />
       {newBot && (
         <Item onSelect={() => newBot(folder.id)}>
-          <BotFaceIcon />
+          <Plus />
           {t('bots.section.newBot', 'New bot')}
         </Item>
       )}
       <Item onSelect={() => edit({ kind: 'add', folder })}>
-        <Plus />
+        <FolderInput />
         {t('bots.folders.add', 'Add bots or group chats')}
       </Item>
       <Item onSelect={() => edit({ kind: 'icon', folder })}>

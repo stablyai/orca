@@ -18,7 +18,7 @@ import {
   groupDialogLayout,
   type BotDialogDismissRef
 } from './bot-dialog-layout'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotAppsStep } from '../apps/BotAppsCatalog'
 import type { BotGroupMembersDialog } from '../BotGroupMembersDialog'
 import type { AddConnectorDialogBody } from '../connectors/AddConnectorDialog'

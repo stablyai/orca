@@ -100,7 +100,7 @@ async function commitWithDatabaseLock(commit: () => boolean): Promise<boolean> {
 
 export async function saveFolders(
   edit: (layout: FolderLayout) => FolderLayout,
-  recoverOnCreate = false
+  { recoverOnCreate = false, retry }: { recoverOnCreate?: boolean; retry?: () => void } = {}
 ): Promise<boolean> {
   const commit = (): boolean => {
     const raw = localStorage.getItem(key)
@@ -131,7 +131,14 @@ export async function saveFolders(
       ? await navigator.locks.request(key, commit)
       : await commitWithDatabaseLock(commit)
   } catch {
-    toast.error(translate('bots.folders.saveFailed', 'Could not save bot folders on this device.'))
+    toast.error(
+      translate('bots.folders.saveFailed', 'Could not save bot folders on this device.'),
+      {
+        action: retry
+          ? { label: translate('settings.bots.retry', 'Retry'), onClick: retry }
+          : undefined
+      }
+    )
     return false
   }
 }

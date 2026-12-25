@@ -4,12 +4,34 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../shared/bot-types'
-import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
+import type { Bot } from '#shared/bot-types'
+import { botSidebarHostShown } from '#shared/bots/bot-sidebar-host-filter'
 import { placeCreatedBotInFolder } from './bot-folder-create'
 import { saveFolders } from './bot-folder-storage'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
+
+async function savePlacement(
+  folderId: string,
+  sidebarKey: string,
+  order: readonly string[],
+  listRef: RefObject<HTMLDivElement | null> | null
+): Promise<void> {
+  const saved = await saveFolders(
+    (layout) =>
+      placeCreatedBotInFolder(layout, folderId, sidebarKey, order, !isSecondaryAppWindow()),
+    { retry: () => void savePlacement(folderId, sidebarKey, order, listRef) }
+  )
+  if (!saved || !listRef) {
+    return
+  }
+  revealBotSidebarRow({
+    sidebarKey,
+    isCurrent: () => listRef.current !== null,
+    focusName: false,
+    getList: () => listRef.current
+  })
+}
 
 export function useSidebarBotCreation({
   order,
@@ -33,28 +55,19 @@ export function useSidebarBotCreation({
       return
     }
     const sidebarKey = botSidebarEntryKey(bot)
-    const saved = await saveFolders((layout) =>
-      placeCreatedBotInFolder(layout, folderId, sidebarKey, order, !isSecondaryAppWindow())
+    const hidden = !botSidebarHostShown(
+      bot.hostId,
+      useAppStore.getState().botsVisibleHostIds,
+      isSharedBotHost
     )
-    if (!saved) {
-      return
-    }
-    if (
-      !botSidebarHostShown(bot.hostId, useAppStore.getState().botsVisibleHostIds, isSharedBotHost)
-    ) {
+    if (hidden) {
       toast.info(
         t('bots.folders.hiddenByHost', 'The Hosts filter hides {{name}}.', {
           name: bot.name
         })
       )
-      return
     }
-    revealBotSidebarRow({
-      sidebarKey,
-      isCurrent: () => listRef.current !== null,
-      focusName: false,
-      getList: () => listRef.current
-    })
+    await savePlacement(folderId, sidebarKey, order, hidden ? null : listRef)
   }
 
   return {

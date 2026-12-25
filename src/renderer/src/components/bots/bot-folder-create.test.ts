@@ -52,3 +52,14 @@ it('leaves a newly created bot loose without changes when its folder was deleted
     ).rows.map((row) => row.id)
   ).toEqual(['local/new', 'local/c', 'folder:home'])
 })
+
+it('preserves a move made in another window before creation finishes', () => {
+  const layout = {
+    folders: [
+      { id: 'work', name: 'Work', icon: 'Box', folded: true, keys: [] },
+      { id: 'home', name: 'Home', icon: 'Star', folded: true, keys: ['peer/new'] }
+    ],
+    loose: []
+  }
+  expect(placeCreatedBotInFolder(layout, 'work', 'peer/new', [])).toBe(layout)
+})
