@@ -5,6 +5,7 @@ import {
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { signalWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   handleMarkdownPreviewLinkClick,
   type MarkdownPreviewLinkContext
@@ -191,7 +192,7 @@ describe('markdown preview OS handoff of a bare % file name outside every worksp
 describe('same-document Markdown navigation', () => {
   const filePath = '/repo/notes.md'
   const worktreesByRepo = {
-    r: [{ id: 'wt-1', path: '/repo', repoId: 'r', hostId: 'local' }]
+    r: [makeWorktree({ id: 'wt-1', path: '/repo', repoId: 'r', hostId: 'local' })]
   }
 
   beforeEach(() => {
