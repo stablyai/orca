@@ -1,5 +1,6 @@
 import { checkAgentLaunchModelPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { antigravityListedEfforts } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { savedChatAuthIsPersonal } from '../../../../../../../antigravity/antigravity-chat-auth-method'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { WorkerStartInput } from '../worker-start-input'
 
@@ -18,26 +19,30 @@ export async function readWorkerListedEfforts(
     return undefined
   }
   try {
-    if (!(await runtime.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))) {
+    // Any other saved method lists a chat's own account, while a terminal worker runs agy's login.
+    if (
+      !savedChatAuthIsPersonal(runtime.requireStore().getSettings().antigravityChatAuth) ||
+      !(await runtime.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
+    ) {
       return undefined
     }
     const catalog = await runtime.structuredAgentModelCatalog()
+    const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
+    const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {
+      const listing = await catalog?.read({ agent, progress: false, ...options })
+      return !listing ||
+        listing.origin === 'unknown' ||
+        listing.unavailable ||
+        listing.listingInProgress ||
+        listing.waitExpired
+        ? undefined
+        : antigravityListedEfforts(listing.models, model)
+    }
     // An effort the built-in list accepts starts today without a listing, so it never waits for one.
     const needsListing = 'refusal' in checkAgentLaunchModelPreferences({ agent, model, effort })
-    const listing = await catalog?.read({
-      agent,
-      progress: false,
-      ...(needsListing
-        ? { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
-        : { savedOnly: true })
-    })
-    return !listing ||
-      listing.origin === 'unknown' ||
-      listing.unavailable ||
-      listing.listingInProgress ||
-      listing.waitExpired
-      ? undefined
-      : antigravityListedEfforts(listing.models, model)
+    const listed = await read(needsListing ? waiting : { savedOnly: true })
+    // Antigravity listings never expire, so an old one must not refuse a pair the account now has.
+    return listed && !listed.includes(effort) ? await read({ ...waiting, relist: true }) : listed
   } catch {
     // The start itself reports a bad target; an unread listing only leaves the built-in list.
     return undefined
