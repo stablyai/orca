@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { botItemEventId } from '../../shared/bots/bot-items'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
-import { JournalWindowNotIndexed } from '../native-chat/agent-session-journal/journal-operation-window-sends'
+import { JournalWindowNotIndexed } from '../native-chat/agent-session-journal/operation-window/journal-operation-window-sends'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
@@ -221,7 +221,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
         origin: MATCHING_ORIGIN,
         turn,
         newestWindow,
-        isBotRequest: () => false
+        requestIdsOf: () => []
       })
     expect(check({ rootItemId: null, actingOnRequestId: null, requestIds: [] }, [])).toBe(false)
     expect(check(base.turn, [slackMsg()])).toBe(false)

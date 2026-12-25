@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import {
   AlertTriangle,
+  Archive,
   Link2,
   Pencil,
   Plug,
@@ -31,6 +32,11 @@ import {
   runtimePairingRepairRoute
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
+import {
+  openWslHostSetAsideDialog,
+  useWslHostToSetAside
+} from '@/runtime/hosts/wsl/wsl-host-set-aside'
+import { getSetAsideButtonLabel } from '../../../wsl-host-set-aside/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -110,6 +116,7 @@ export function HostSectionHeaderMenuBody({
   const stoppedWslDistro = useAppStore((s) =>
     selectStartableStoppedWslDistro(s, runtimeEnvironmentId)
   )
+  const distroToSetAside = useWslHostToSetAside(runtimeEnvironmentId)
   const model = buildHostHeaderMenuModel({
     kind: row.kind,
     health: row.health,
@@ -117,7 +124,8 @@ export function HostSectionHeaderMenuBody({
     compatibility: row.compatibility,
     blockedReason: row.blockedReason,
     repairableWithAccessLink,
-    wslDistroStopped: stoppedWslDistro !== null
+    wslDistroStopped: stoppedWslDistro !== null,
+    wslLeftoverServerFiles: distroToSetAside !== null
   })
   const removalTarget = resolveHostRemoval(row.hostId)
   // Asleep on its paired machine: nothing automatic wakes it, so the person's Wake is here.
@@ -262,6 +270,22 @@ export function HostSectionHeaderMenuBody({
               {t('components.native-chat.hostOutage.startDistro', 'Start {{distro}}', {
                 distro: stoppedWslDistro
               })}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {model.actions.includes('wsl-set-aside') && runtimeEnvironmentId && distroToSetAside && (
+          <>
+            <DropdownMenuItem
+              onSelect={() =>
+                openWslHostSetAsideDialog({
+                  environmentId: runtimeEnvironmentId,
+                  distro: distroToSetAside
+                })
+              }
+            >
+              <Archive className="size-3.5" />
+              {getSetAsideButtonLabel(t)}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>

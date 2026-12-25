@@ -7,12 +7,9 @@ import {
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
 import {
   launchSystemTaskkill,
-  setDefaultWindowsTaskkillLauncher,
-  WINDOWS_TASKKILL_DEADLINE_MS
+  setDefaultWindowsTaskkillLauncher
 } from '@orca/process-host/windows-tree-kill'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { setTaskkillWorker } from '../pty/process-retirement/windows-process-tree-kill'
-import { isHostStoppingOrShuttingDown } from './quit/host-shutdown-state'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 import {
   launchPlainProcessSpecOnPosixWorker,
@@ -22,7 +19,6 @@ import { waitForSpawnWorkerReady } from '../git/command-runner/process-capture/s
 import {
   workerDisabled,
   WorkerThreadChildProcess,
-  WorkerThreadChildProcessHost,
   isAbandonedWorkerChildError,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
@@ -35,9 +31,6 @@ import {
   canSignalNumericPid,
   liveWorkerRootPid
 } from '../git/command-runner/process-capture/windows-pid-signal-admission'
-
-// Date.now() can trail kernel creation times by one 15.6 ms clock tick.
-const WINDOWS_CLOCK_LAG_MS = 16
 
 async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   const timeout = spec.timeoutMs === undefined ? DEFAULT_PROCESS_TIMEOUT_MS : spec.timeoutMs
@@ -70,80 +63,6 @@ function isWorkerLossError(error: unknown): boolean {
     isAbandonedWorkerChildError(error) ||
     (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
   )
-}
-
-function launchTaskkill(
-  treeRoot: NonNullable<WorkerThreadChildSpec['treeRoot']>,
-  host?: WorkerThreadChildProcessHost
-) {
-  const child = spawnProcessOnWorkerThread(
-    {
-      program: windowsSystem32Binary('taskkill.exe'),
-      args: ['/pid', String(treeRoot.pid), '/t', '/f'],
-      treeRoot
-    },
-    host
-  )
-  child.stdin.end()
-  child.discardOutput()
-  return child
-}
-
-function waitForTaskkill(
-  child: WorkerThreadChildProcess,
-  timeoutMs: number
-): Promise<number | null | 'unavailable'> {
-  return new Promise((resolve) => {
-    function abandon(): void {
-      child.off('spawn', onSpawn)
-      // The worker withdraws a queued launch or stops an already started taskkill.
-      child.kill()
-      resolve(null)
-    }
-    function onSpawn(): void {
-      clearTimeout(timer)
-      timer = setTimeout(abandon, timeoutMs).unref()
-    }
-    let timer = setTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS).unref()
-    child.once('spawn', onSpawn)
-    child.once('close', (code) => {
-      clearTimeout(timer)
-      resolve(code)
-    })
-    child.once('error', (error) => {
-      clearTimeout(timer)
-      resolve(!child.pid && isWorkerLossError(error) ? 'unavailable' : null)
-    })
-  })
-}
-
-export async function prepareWindowsTreeStops(): Promise<void> {
-  if (process.platform !== 'win32' || workerDisabled()) {
-    return
-  }
-  // Keep the native path unless the worker can identify a process before a queued stop.
-  const probe = await queryWindowsDiscovery({ kind: 'identity', pid: process.pid }).catch(
-    () => null
-  )
-  if (probe?.kind !== 'identity' || probe.born === null) {
-    return
-  }
-  // A blocked Git launch must not hold up Stop, or vice versa.
-  const stops = new WorkerThreadChildProcessHost()
-  setTaskkillWorker(async (pid, native, timeoutMs) => {
-    // At quit the process can exit before the worker creates taskkill, stranding the tree.
-    if (isHostStoppingOrShuttingDown() || !stops.available()) {
-      return native()
-    }
-    const target = { pid, createdBefore: Date.now() + WINDOWS_CLOCK_LAG_MS }
-    const code = await waitForTaskkill(launchTaskkill(target, stops), timeoutMs)
-    // A lost worker posts a pid for every process it created, so this launch never ran; keep its cutoff.
-    if (code !== 'unavailable') {
-      return code
-    }
-    const retry = await waitForTaskkill(launchTaskkill(target), timeoutMs)
-    return retry === 'unavailable' ? null : retry
-  })
 }
 
 export function installMainProcessLaunchers(): void {
@@ -209,10 +128,18 @@ export function installMainProcessLaunchers(): void {
     // A native child still holds its PID at admission. Reject any process born since then.
     const creationTimeMs = owned?.creationTimeMs
     const createdBefore = owned ? undefined : Date.now()
-    const launch = (treeRoot: NonNullable<WorkerThreadChildSpec['treeRoot']>) =>
-      Object.assign(launchTaskkill(treeRoot), {
+    const launch = (treeRoot: WorkerThreadChildSpec['treeRoot']) => {
+      const child = spawnProcessOnWorkerThread({
+        program: windowsSystem32Binary('taskkill.exe'),
+        args: ['/pid', String(pid), '/t', '/f'],
+        treeRoot
+      })
+      child.stdin.end()
+      child.discardOutput()
+      return Object.assign(child, {
         fallback: () => killFallbackRoot(root, creationTimeMs == null)
       })
+    }
     const first = launch({ pid, id: owned?.id, creationTimeMs, createdBefore })
     return Object.assign(first, {
       async recover(error: unknown) {

@@ -1723,7 +1723,28 @@
       "taskCount_many": "{{count}} tarefas",
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers",
-      "workerCount_many": "{{count}} workers"
+      "workerCount_many": "{{count}} workers",
+      "workflow": "Fluxo de trabalho",
+      "doneCount": "Concluídos: {{count}}",
+      "endedTitle": "Concluído",
+      "workflowsSection": "Fluxos de trabalho",
+      "workflowFailed": "Falhou",
+      "workflowRunning": "Em execução",
+      "workflowQueued": "Na fila",
+      "workflowStopped": "Interrompido",
+      "workflowUnknown": "Status desconhecido",
+      "workflowNotRun": "Não executado",
+      "workflowDone": "Concluído",
+      "workflowAgents": "Agentes",
+      "workflowMore": "+{{count}} mais",
+      "workflowRunFailed": "A execução falhou",
+      "workflowProgress": "{{done}} de {{total}} agentes designados concluídos",
+      "workflowCount_one": "{{count}} fluxo de trabalho",
+      "workflowCount_other": "{{count}} fluxos de trabalho",
+      "workflowPhaseNumber": "Fase {{number}}",
+      "workflowNotListed": "mais {{count}} não listados",
+      "workflowPhasePosition": "Fase {{position}}/{{phases}}",
+      "workflowCount_many": "{{count}} fluxos de trabalho"
     },
     "liveLine": {
       "waitingOnCommands_one": "Aguardando a conclusão de {{count}} comando",
@@ -5442,7 +5463,8 @@
     },
     "commitRunners": {
       "actionFailed": "Falha na ação de controle de versão",
-      "commitFailed": "Falha no commit"
+      "commitFailed": "Falha no commit",
+      "unconfirmed": "Não confirmado. Verifique os commits antes de fazer commit novamente."
     },
     "conflictAbort": {
       "abortMerge": "Abortar merge",
@@ -5618,6 +5640,7 @@
       "discardButton": "Descartar",
       "discardConfirmMessage": "Descartar alterações em \"{{path}}\"? Esta ação não pode ser desfeita.",
       "discardTitle": "Descartar alteração?",
+      "loadBranchesFailed": "Não foi possível carregar as branches",
       "openPrMessage": "Abrir no seu navegador?",
       "openPrWithWarning": "Abrir no seu navegador?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request Criado",
@@ -6553,6 +6576,7 @@
     "listErrors": {
       "connectJiraFailed": "Falha ao conectar o Jira",
       "connectLinearFailed": "Falha ao conectar o Linear",
+      "createIssueUnconfirmed": "Não confirmado. Verifique as issues antes de criar novamente.",
       "createLinearIssueFailed": "Falha ao criar issue no Linear",
       "createProviderIssueFailed": "Falha ao criar issue no {{provider}}",
       "createTaskFailed": "Falha ao criar tarefa",

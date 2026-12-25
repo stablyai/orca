@@ -1723,7 +1723,28 @@
       "taskCount_many": "{{count}} tâches",
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers",
-      "workerCount_many": "{{count}} workers"
+      "workerCount_many": "{{count}} workers",
+      "workflow": "Workflow",
+      "doneCount": "Terminés : {{count}}",
+      "endedTitle": "Terminé",
+      "workflowsSection": "Workflows",
+      "workflowFailed": "Échec",
+      "workflowRunning": "En cours",
+      "workflowQueued": "En file d’attente",
+      "workflowStopped": "Arrêté",
+      "workflowUnknown": "État inconnu",
+      "workflowNotRun": "Non exécuté",
+      "workflowDone": "Terminé",
+      "workflowAgents": "Agents",
+      "workflowMore": "+{{count}} de plus",
+      "workflowRunFailed": "L’exécution a échoué",
+      "workflowProgress": "{{done}} agents terminés sur {{total}} affectés",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows",
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} de plus non listés",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}",
+      "workflowCount_many": "{{count}} workflows"
     },
     "liveLine": {
       "waitingOnCommands_one": "En attente de la fin de {{count}} commande",
@@ -5441,7 +5462,8 @@
     },
     "commitRunners": {
       "actionFailed": "Échec de l'action de contrôle de code source",
-      "commitFailed": "Échec du commit"
+      "commitFailed": "Échec du commit",
+      "unconfirmed": "Non confirmé. Vérifiez les commits avant d'en refaire un."
     },
     "conflictAbort": {
       "abortMerge": "Abandonner le merge",
@@ -5617,6 +5639,7 @@
       "discardButton": "Abandonner",
       "discardConfirmMessage": "Abandonner les modifications de « {{path}} » ? Cette action est irréversible.",
       "discardTitle": "Abandonner la modification",
+      "loadBranchesFailed": "Impossible de charger les branches",
       "openPrMessage": "L'ouvrir dans votre navigateur ?",
       "openPrWithWarning": "L'ouvrir dans votre navigateur ?\n\n{{warning}}",
       "prCreatedTitle": "Pull request créée",
@@ -6552,6 +6575,7 @@
     "listErrors": {
       "connectJiraFailed": "Échec de la connexion à Jira",
       "connectLinearFailed": "Échec de la connexion à Linear",
+      "createIssueUnconfirmed": "Non confirmé. Vérifiez les tickets avant de le recréer.",
       "createLinearIssueFailed": "Échec de la création de l'issue Linear",
       "createProviderIssueFailed": "Échec de la création de l'issue {{provider}}",
       "createTaskFailed": "Échec de la création de la tâche",
