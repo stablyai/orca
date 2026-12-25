@@ -1,6 +1,7 @@
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { defineFixture } from '@/component-fixtures/component-fixture'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   attachInlineImages,
   captureTerminalInlineImageCell,
@@ -105,7 +106,7 @@ export const unicodeCells = defineFixture({
             }
             raf = requestAnimationFrame(check)
           } catch (error) {
-            const detail = error instanceof Error ? error.message : String(error)
+            const detail = errorMessage(error)
             fail(
               new Error(`Failed sampling virtual Kitty image 71 at row 1: ${detail}`, {
                 cause: error
