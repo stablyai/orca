@@ -36,7 +36,7 @@ export function useJiraIssueMutationState({
   const applyPatch = useEffectEvent(
     (
       patch: Partial<JiraIssue>,
-      _rollback: boolean,
+      rollback: boolean,
       statusSettled: boolean,
       commentsChanged: boolean,
       previous = displayed
@@ -52,7 +52,8 @@ export function useJiraIssueMutationState({
       if (title !== undefined) {
         setTitleDraft((draft) => (draft === previous.title ? title : draft))
       }
-      const labels = patch.labels
+      // A refused save keeps the typed labels for a retry.
+      const labels = rollback ? undefined : patch.labels
       if (labels !== undefined) {
         setLabelsDraft((draft) =>
           draft === previous.labels.join(', ') ? labels.join(', ') : draft
