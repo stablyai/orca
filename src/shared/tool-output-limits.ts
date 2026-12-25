@@ -9,8 +9,8 @@ export const TOOL_OUTPUT_MAX_CHARS = 20_000
 /** A text page leaves room under the cap for Orca's lines and fences around it. */
 export const TOOL_TEXT_PAGE_CHARS = 16_000
 /** The most bytes one answer carries (a download, an attachment): base64 of this fits a paired
- *  server's 4 MiB reply with room to spare. */
-export const TOOL_DOWNLOAD_MAX_BYTES = 2_900_000
+ *  server's reply read in parts, and matches Gmail's 25 MB attachment limit. */
+export const TOOL_DOWNLOAD_MAX_BYTES = 25_000_000
 
 /** One page of a long text from the first whole character at `offset`, and where the next one starts
  *  when there is more. */

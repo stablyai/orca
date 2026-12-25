@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleApi } from './google-api-client'
-import { readGmail } from './google-gmail-read'
+import { downloadGmailAttachment, readGmail } from './google-gmail-read'
 import type { Message } from './google-gmail-message'
 
 const threadId = 'abc123'
@@ -81,5 +81,48 @@ describe('readGmail', () => {
     expect(new Set(attachments).size).toBe(40)
     expect(bodies.get('gmail:msg:start') ?? '').toBe(prefix)
     expect(bodies.get('gmail:msg:end') ?? '').toBe(suffix)
+  })
+})
+
+describe('downloadGmailAttachment', () => {
+  it('downloads an attachment above 2.9 MB up to the 25 MB Gmail cap', async () => {
+    const size = 5_500_000
+    const pdf = Buffer.from('%PDF-1.7 sample')
+    const message: Message = {
+      id: 'deck1',
+      threadId: 'deck1',
+      payload: {
+        partId: '',
+        mimeType: 'application/pdf',
+        filename: 'investor-deck.pdf',
+        body: { attachmentId: 'deck', size }
+      }
+    }
+    const api = fakeApi((url) =>
+      url.includes('/attachments/deck') ? { data: pdf.toString('base64url') } : message
+    )
+
+    const got = await downloadGmailAttachment(api, 'gmail:att:deck1:top')
+    expect(got.name).toBe('investor-deck.pdf')
+    expect(got.size).toBe(size)
+    expect(Buffer.from(got.data, 'base64')).toEqual(pdf)
+  })
+
+  it('still refuses an attachment over the 25 MB Gmail cap', async () => {
+    const message: Message = {
+      id: 'huge1',
+      threadId: 'huge1',
+      payload: {
+        partId: '',
+        mimeType: 'application/zip',
+        filename: 'huge.zip',
+        body: { attachmentId: 'huge', size: 25_000_001 }
+      }
+    }
+    const api = fakeApi(() => message)
+
+    await expect(downloadGmailAttachment(api, 'gmail:att:huge1:top')).rejects.toThrow(
+      'huge.zip is larger than 25 MB'
+    )
   })
 })
