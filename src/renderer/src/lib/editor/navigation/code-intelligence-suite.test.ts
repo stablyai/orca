@@ -127,6 +127,38 @@ describe('tsconfig-paths-resolver & path security', () => {
       'packages/web/src/generated/item.ts'
     )
     expect(buildTsconfigAliasCandidates('#/config/item', config)).toContain('app/config/item.ts')
+
+    const bothAliases = { '@/*': ['src/*'], '@/generated/*': ['generated/*'] }
+    const references = [{ path: './tsconfig.app.json' }, { path: './tsconfig.node.json' }]
+    const generatedItemCandidates = async (projects: Record<string, unknown>) => {
+      clearTsconfigPathsCache()
+      const loaded = await loadWorktreeTsconfigPaths('/repo', async (p) =>
+        projects[p] ? { content: JSON.stringify(projects[p]) } : null
+      )
+      return buildTsconfigAliasCandidates('@/generated/item', loaded)
+    }
+    const repeatedAcrossReferences = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references },
+      '/repo/tsconfig.app.json': { compilerOptions: { paths: bothAliases } },
+      '/repo/tsconfig.node.json': { compilerOptions: { paths: { '@/*': ['./src/*'] } } }
+    })
+    expect(repeatedAcrossReferences[0]).toBe('generated/item.ts')
+    expect(repeatedAcrossReferences).toContain('src/generated/item.ts')
+
+    const repeatedFromRoot = await generatedItemCandidates({
+      '/repo/tsconfig.json': { references, compilerOptions: { paths: bothAliases } },
+      '/repo/tsconfig.app.json': { compilerOptions: { paths: { '@/*': ['src/*'] } } }
+    })
+    expect(repeatedFromRoot).toContain('src/generated/item.ts')
+
+    const overriddenParent = await generatedItemCandidates({
+      '/repo/tsconfig.json': {
+        extends: './tsconfig.base.json',
+        compilerOptions: { paths: bothAliases }
+      },
+      '/repo/tsconfig.base.json': { compilerOptions: { paths: { '@/*': ['src/*'] } } }
+    })
+    expect(overriddenParent.every((candidate) => candidate.startsWith('generated/'))).toBe(true)
   })
 
   it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {

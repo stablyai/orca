@@ -20,8 +20,8 @@ export type TsconfigPathRule = {
   baseUrl: string
   /** Worktree-relative directory that TypeScript 5.5 `${configDir}` expands to for this rule. */
   configDir: string
-  /** The `paths` object this rule came from; TypeScript uses one pattern per object. */
-  pathsMap: object
+  /** Every `paths` object that declares this rule; TypeScript uses one pattern per object. */
+  pathsMaps: object[]
 }
 
 export type TsconfigPathsConfig = {
@@ -125,7 +125,7 @@ export function parseTsconfigPathsJson(
           targets,
           baseUrl,
           configDir: templateConfigDirRel,
-          pathsMap: rawPaths
+          pathsMaps: [rawPaths]
         })
       } else if (!pattern.includes('*', starIdx + 1)) {
         rules.push({
@@ -135,7 +135,7 @@ export function parseTsconfigPathsJson(
           targets,
           baseUrl,
           configDir: templateConfigDirRel,
-          pathsMap: rawPaths
+          pathsMaps: [rawPaths]
         })
       }
     }
@@ -152,29 +152,43 @@ function sortTsconfigRules(rules: TsconfigPathRule[]): void {
   )
 }
 
+function resolveRuleTargets(rule: TsconfigPathRule, capture?: string): (string | null)[] {
+  return rule.targets.map((target) =>
+    resolveTsconfigRuleTarget(rule.baseUrl, rule.configDir, target, capture)
+  )
+}
+
+function sharesTarget(a: TsconfigPathRule, b: TsconfigPathRule): boolean {
+  const targets = resolveRuleTargets(a)
+  return resolveRuleTargets(b).some((target) => target !== null && targets.includes(target))
+}
+
 function mergeTsconfigConfigs(
   primary: TsconfigPathsConfig,
-  secondary: readonly TsconfigPathsConfig[]
+  parents: readonly TsconfigPathsConfig[],
+  references: readonly TsconfigPathsConfig[]
 ): TsconfigPathsConfig {
   const mergedRules: TsconfigPathRule[] = [...primary.rules]
   const ruleKey = (rule: TsconfigPathRule): string =>
     `${rule.prefix}*${rule.suffix}:${rule.hasWildcard}`
-  const seenPattern = new Set(primary.rules.map(ruleKey))
+  const ruleByPattern = new Map(primary.rules.map((rule) => [ruleKey(rule), rule]))
   let { baseUrl, hasExplicitBaseUrl } = primary
 
-  for (const extra of secondary) {
+  for (const extra of [...parents, ...references]) {
     if (!hasExplicitBaseUrl && extra.hasExplicitBaseUrl) {
       baseUrl = extra.baseUrl
       hasExplicitBaseUrl = true
     }
     for (const rule of extra.rules) {
-      if (mergedRules.length >= MAX_RULES) {
-        break
-      }
       const key = ruleKey(rule)
-      if (!seenPattern.has(key)) {
-        seenPattern.add(key)
+      const kept = ruleByPattern.get(key)
+      const isOverridden = parents.includes(extra) && kept && primary.rules.includes(kept)
+      if (!kept && mergedRules.length < MAX_RULES) {
+        ruleByPattern.set(key, rule)
         mergedRules.push(rule)
+      } else if (kept && !isOverridden && sharesTarget(kept, rule)) {
+        // The kept rule still serves this project when another one has a more specific alias.
+        kept.pathsMaps.push(...rule.pathsMaps)
       }
     }
   }
@@ -212,18 +226,14 @@ export function buildTsconfigAliasCandidates(
         specifier.endsWith(rule.suffix)
       : specifier === rule.prefix
     // Rules are ordered most specific first, and TypeScript never tries a broader pattern.
-    if (!matches || matchedMaps.has(rule.pathsMap)) {
+    if (!matches || rule.pathsMaps.every((pathsMap) => matchedMaps.has(pathsMap))) {
       continue
     }
-    matchedMaps.add(rule.pathsMap)
+    rule.pathsMaps.forEach((pathsMap) => matchedMaps.add(pathsMap))
     const capture = rule.hasWildcard
       ? specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length)
       : undefined
-    for (const target of rule.targets) {
-      addBase(
-        resolveTsconfigRuleTarget(rule.baseUrl ?? config.baseUrl, rule.configDir, target, capture)
-      )
-    }
+    resolveRuleTargets(rule, capture).forEach(addBase)
   }
 
   if (matchedMaps.size === 0 && bases.length === 0 && config.hasExplicitBaseUrl) {
@@ -279,16 +289,16 @@ async function loadTsconfigUncached(
   const readSubConfig = async (
     relCandidate: string,
     templateConfigDirRel?: string
-  ): Promise<TsconfigPathsConfig | null> => {
+  ): Promise<TsconfigPathsConfig> => {
     const parentRel = normalizePosixUnderRoot(
       relCandidate.endsWith('.json') ? relCandidate : `${relCandidate}.json`
     )
     if (!parentRel) {
-      return null
+      return EMPTY_CONFIG
     }
     const data = await readFile(joinWorktreePath(worktreePath, parentRel)).catch(() => null)
     if (!data || data.isBinary || data.content.length > MAX_TSCONFIG_BYTES) {
-      return null
+      return EMPTY_CONFIG
     }
     const parentDir = parentRel.includes('/') ? parentRel.slice(0, parentRel.lastIndexOf('/')) : ''
     return parseTsconfigPathsJson(data.content, parentDir, templateConfigDirRel ?? parentDir).config
@@ -310,13 +320,11 @@ async function loadTsconfigUncached(
     if (parsed.extendsPaths.length === 0 && parsed.referencePaths.length === 0) {
       return { config: parsed.config, cacheable: true }
     }
-    const subConfigs = (
-      await Promise.all([
-        ...parsed.extendsPaths.map((p) => readSubConfig(p, '')),
-        ...parsed.referencePaths.map((p) => readSubConfig(p))
-      ])
-    ).filter((c): c is TsconfigPathsConfig => c !== null)
-    return { config: mergeTsconfigConfigs(parsed.config, subConfigs), cacheable: true }
+    const [parents, references] = await Promise.all([
+      Promise.all(parsed.extendsPaths.map((p) => readSubConfig(p, ''))),
+      Promise.all(parsed.referencePaths.map((p) => readSubConfig(p)))
+    ])
+    return { config: mergeTsconfigConfigs(parsed.config, parents, references), cacheable: true }
   }
 
   return { config: EMPTY_CONFIG, cacheable: !sawTransportError }
