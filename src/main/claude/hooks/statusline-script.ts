@@ -34,10 +34,7 @@ export function getManagedStatusLineCommand(scriptPath: string): string {
 }
 
 // Forward live usage without OAuth polling; emit no stdout to preserve the terminal statusline.
-export function getManagedStatusLineScript(
-  target: 'local' | 'posix' = 'local',
-  windowsRuntimePath = process.execPath
-): string {
+export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
@@ -69,7 +66,7 @@ export function getManagedStatusLineScript(
       'set "ELECTRON_RUN_AS_NODE=1"',
       'set "BUN_BE_BUN=1"',
       'set "BUN_OPTIONS="',
-      `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${windowsRuntimePath.replaceAll('%', '%%')}"`,
+      `if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=${process.execPath.replaceAll('%', '%%')}"`,
       // Bun autoloads bunfig.toml and .env from the current folder, which can be an untrusted repo.
       `pushd "%~dp0" >nul 2>nul || goto :${STATUSLINE_CLEANUP_LABEL}`,
       `"%ORCA_AGENT_HOOK_NODE%" "%~dp0${STATUSLINE_STDIN_READER_FILE_NAME}" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul`,
