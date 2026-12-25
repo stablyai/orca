@@ -9405,7 +9405,8 @@
         "todoist": "Añade, ordena y completa tareas",
         "zapier": "Ejecuta acciones en las apps que configuraste en Zapier",
         "granola": "Busca notas y transcripciones de reuniones",
-        "intercom": "Busca conversaciones, contactos y artículos"
+        "intercom": "Busca conversaciones, contactos y artículos",
+        "supermailos": "Lee, busca y envía correos en tus propios dominios"
       },
       "composioLine": {
         "outlook": "Correo, calendario y contactos",

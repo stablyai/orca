@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'supermailos',
+    name: 'SuperMailOS',
+    line: 'Read, search and send email on your own domains',
+    url: 'https://supermailos.com/mcp',
+    signIn: 'browser',
+    category: 'mail'
   }
 ]
