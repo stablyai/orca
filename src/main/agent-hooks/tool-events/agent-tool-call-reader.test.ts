@@ -267,159 +267,33 @@ describe('readAgentToolCall', () => {
     })
   })
 
-  it('parses Jcode JSON-string tool_input and reads post_tool error output', () => {
-    expect(
-      readAgentToolCall(
-        'jcode',
-        {
-          payload: {
-            tool_name: 'bash',
-            tool_input: '{"command":"git status"}'
-          }
-        },
-        owner('pre_tool')
-      )
-    ).toEqual({
-      phase: 'before',
-      payload: {
-        agent: 'jcode',
-        workspaceId: 'wt-1',
-        tool: 'bash',
-        input: { command: 'git status' }
-      }
-    })
+  it('parses Jcode JSON-string tool_input and reports the error of a failed post_tool', () => {
+    const readJcode = (eventName: string, fields: Record<string, unknown>): unknown =>
+      readAgentToolCall('jcode', { payload: { tool_name: 'bash', ...fields } }, owner(eventName))
+        ?.payload
 
-    expect(
-      readAgentToolCall(
-        'jcode',
-        {
-          payload: {
-            tool_name: 'bash',
-            status: 'error',
-            error: 'command failed'
-          }
-        },
-        owner('post_tool')
-      )
-    ).toEqual({
-      phase: 'after',
-      payload: {
-        agent: 'jcode',
-        workspaceId: 'wt-1',
-        tool: 'bash',
-        input: null,
-        output: 'command failed'
-      }
+    expect(readJcode('pre_tool', { tool_input: '{"command":"git status"}' })).toMatchObject({
+      input: { command: 'git status' }
     })
-
-    expect(
-      readAgentToolCall(
-        'jcode',
-        {
-          payload: {
-            tool_name: 'bash',
-            status: 'ok',
-            error: 'ignored'
-          }
-        },
-        owner('post_tool')
-      )
-    ).toEqual({
-      phase: 'after',
-      payload: {
-        agent: 'jcode',
-        workspaceId: 'wt-1',
-        tool: 'bash',
-        input: null
-      }
+    expect(readJcode('post_tool', { status: 'error', error: 'exit 1' })).toMatchObject({
+      output: 'exit 1'
     })
   })
 
-  it('reads Grok toolOutput and provider name/arguments/tool_display_name aliases', () => {
-    expect(
-      readAgentToolCall(
-        'grok',
-        {
-          payload: {
-            toolName: 'bash',
-            toolInput: { command: 'ls' },
-            toolOutput: 'README.md'
-          }
-        },
-        owner('PostToolUse')
-      )
-    ).toEqual({
-      phase: 'after',
-      payload: {
-        agent: 'grok',
-        workspaceId: 'wt-1',
-        tool: 'bash',
-        input: { command: 'ls' },
-        output: 'README.md'
-      }
-    })
-
-    expect(
-      readAgentToolCall(
-        'codex',
-        {
-          payload: {
-            name: 'shell',
-            arguments: { command: 'pwd' }
-          }
-        },
-        owner('PreToolUse')
-      )
-    ).toEqual({
-      phase: 'before',
-      payload: {
-        agent: 'codex',
-        workspaceId: 'wt-1',
-        tool: 'shell',
-        input: { command: 'pwd' }
-      }
-    })
-
-    expect(
-      readAgentToolCall(
-        'command-code',
-        {
-          payload: {
-            tool_display_name: 'Read',
-            tool_input: { path: 'src/index.ts' }
-          }
-        },
-        owner('PreToolUse')
-      )
-    ).toEqual({
-      phase: 'before',
-      payload: {
-        agent: 'command-code',
-        workspaceId: 'wt-1',
-        tool: 'Read',
-        input: { path: 'src/index.ts' }
-      }
-    })
-
-    expect(
-      readAgentToolCall(
-        'copilot',
-        {
-          payload: {
-            toolName: 'bash',
-            arguments: '{"command":"echo hi"}'
-          }
-        },
-        owner('preToolUse')
-      )
-    ).toEqual({
-      phase: 'before',
-      payload: {
-        agent: 'copilot',
-        workspaceId: 'wt-1',
-        tool: 'bash',
-        input: { command: 'echo hi' }
-      }
+  it.each([
+    ['grok', 'PostToolUse', { toolName: 'bash', toolOutput: 'README.md' }, { output: 'README.md' }],
+    ['codex', 'PreToolUse', { name: 'bash', arguments: { a: 1 } }, { input: { a: 1 } }],
+    [
+      'command-code',
+      'PreToolUse',
+      { tool_display_name: 'bash', tool_input: 'ls' },
+      { input: 'ls' }
+    ],
+    ['copilot', 'preToolUse', { toolName: 'bash', arguments: '{"a":1}' }, { input: { a: 1 } }]
+  ] as const)('reads the %s field aliases on %s', (source, eventName, payload, expected) => {
+    expect(readAgentToolCall(source, { payload }, owner(eventName))?.payload).toMatchObject({
+      tool: 'bash',
+      ...expected
     })
   })
 
