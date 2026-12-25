@@ -256,8 +256,9 @@ export class BrowserClientPageMetadataPublisher {
       !state.hasAddress &&
       [guest.openingUrl, page.pendingRestoreUrl, state.addressBefore].some(namesPage)
     const sendable = !held && url.length <= MAX_URL_LENGTH
-    const reopenAt = namesPage(guest.openingUrl) ? guest.openingUrl : sendable ? url : null
-    if (reopenAt && reopenAt.length <= MAX_URL_LENGTH) {
+    const savesOpening = namesPage(guest.openingUrl) && guest.openingUrl.length <= MAX_URL_LENGTH
+    const reopenAt = savesOpening ? guest.openingUrl : sendable ? url : null
+    if (reopenAt) {
       page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, reopenAt)
     }
     if (!sendable) {
