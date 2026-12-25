@@ -1,10 +1,10 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '../../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeHostStatusSnapshot
-} from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 
 type PairedRuntimeParkingCapability = { capabilities?: readonly string[] }
 

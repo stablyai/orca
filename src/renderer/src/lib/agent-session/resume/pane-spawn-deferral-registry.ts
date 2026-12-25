@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import type { SpawnDeferralReason } from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 
 export type PaneSpawnDeferral = {
   reason: SpawnDeferralReason

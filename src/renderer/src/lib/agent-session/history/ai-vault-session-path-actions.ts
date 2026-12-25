@@ -2,9 +2,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { aiVaultSessionLogFilePath } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+} from '../../../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultSessionLogFilePath } from '../../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 
 export function canUseLocalAiVaultSessionPathActions(
