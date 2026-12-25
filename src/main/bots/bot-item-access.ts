@@ -11,7 +11,7 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from './bot-conversation-acts-for'
+} from './access/bot-conversation-acts-for'
 import type { BotItemListQuery } from './bot-items-reads'
 import { type BotTurnAudience, botTurnAudienceOf } from './bot-turn-audience'
 

@@ -157,22 +157,29 @@ export function buildWrappedLogicalLine(
     if (!line) {
       return null
     }
-    const translated = translateLineWithColumns(line)
+    const { text: sourceText, columns } = translateLineWithColumns(line)
+    const nextLine = rowY < endY ? buffer.getLine(rowY + 1) : undefined
+    // A wide glyph moved to the next row leaves an empty cell; an erased cell looks the same but is a real gap.
+    const trim =
+      sourceText.endsWith(' ') &&
+      nextLine?.getCell?.(0)?.getWidth?.() === 2 &&
+      line.getCell?.(line.length - 1)?.getChars?.() === ''
+    const rowText = trim ? sourceText.slice(0, -1) : sourceText
     // Why: terminal hover runs on the renderer interaction path; enormous
     // no-newline blobs are not useful file links and can freeze the window.
-    if (text.length + translated.text.length > MAX_SOFT_WRAPPED_LINK_CHARS) {
+    if (text.length + rowText.length > MAX_SOFT_WRAPPED_LINK_CHARS) {
       return null
     }
     rows.push({
       y: rowY,
-      text: translated.text,
-      sourceText: translated.text,
-      columns: translated.columns,
+      text: rowText,
+      sourceText,
+      columns: trim ? columns.slice(0, -1) : columns,
       startIndex: text.length,
       isWrapped: line.isWrapped,
       lineLength: line.length
     })
-    text += translated.text
+    text += rowText
   }
 
   return toWrappedLogicalLine(rows, text)
