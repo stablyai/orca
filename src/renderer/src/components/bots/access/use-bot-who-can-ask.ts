@@ -83,13 +83,16 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
   const listed = service.listed(bot.members)
-  // The owner is You only when this device runs as the bot's own account; else it is named.
+  // The DingTalk owner can be a different account from this device's user.
   const onOwnAccount = useBotHostOnOwnAccount(bot.hostId)
   const host = useBotHostLabel(bot.hostId)
-  const owner = onOwnAccount
-    ? t('bots.whoCanAsk.you', 'You')
-    : (service.ownerName ??
-      t('bots.whoCanAsk.hostAccount', '{{host}}’s account', { host: host ?? '' }))
+  const owner =
+    service.kind === 'dingtalk' && service.ownerName
+      ? service.ownerName
+      : onOwnAccount
+        ? t('bots.whoCanAsk.you', 'You')
+        : (service.ownerName ??
+          t('bots.whoCanAsk.hostAccount', '{{host}}’s account', { host: host ?? '' }))
 
   const confirmAccess = useConfirmBotAccess()
   const takes = service.accessRequests

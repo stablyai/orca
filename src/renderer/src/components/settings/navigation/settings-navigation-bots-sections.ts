@@ -2,7 +2,7 @@ import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { ACCOUNT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
+import { settingsAccountConnectors } from '@/components/bots/connectors/bot-connectors'
 import {
   BOTS_SETTINGS_SECTION_ID,
   botSettingsSectionId
@@ -77,13 +77,9 @@ export function buildBotSettingsSections({
           translate('settings.bots.notifications', 'Notifications'),
           translate('settings.bots.connectors', 'Connectors'),
           // Not Webhooks or gated connectors: only the host/cloud knows whether they're offered.
-          ...ACCOUNT_CONNECTORS.filter(
-            (connector) =>
-              connector.available &&
-              connector.id !== 'discord' &&
-              connector.id !== 'telegram' &&
-              connector.id !== 'lark'
-          ).map((connector) => connector.label),
+          ...settingsAccountConnectors()
+            .filter((connector) => connector.available && connector.id !== 'discord')
+            .map((connector) => connector.label),
           translate('settings.bots.whoCanAsk', 'Who can ask {{bot}}', { bot: bot.name })
         ]
       }

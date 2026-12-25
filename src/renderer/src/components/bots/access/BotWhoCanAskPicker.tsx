@@ -209,7 +209,7 @@ export function BotWhoCanAskPicker({
         </CommandGroup>
       ) : null}
     </>
-  ) : withAccess.length === 0 && !ownerShown ? (
+  ) : (withAccess.length === 0 && !ownerShown) || (service.kind === 'dingtalk' && !needle) ? (
     <PickerNote {...service.noMatch(query.trim())} />
   ) : null
 

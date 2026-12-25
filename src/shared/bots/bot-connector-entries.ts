@@ -14,7 +14,8 @@ import {
   type BotDiscordServer,
   type BotLarkApp,
   type BotLinear,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWakeConnectionField
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
@@ -62,6 +63,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'dingtalk' }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -116,20 +118,8 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   words: { webhooks: string; viaComposio: string; composioApps: string; titleSeparator: string }
 }
 
-type ConnectorBot = Pick<
-  Bot,
-  | 'slack'
-  | 'slackApps'
-  | 'slackPending'
-  | 'linear'
-  | 'linearWorkspaces'
-  | 'discordServers'
-  | 'telegramBots'
-  | 'larkApps'
-  | 'members'
-  | 'github'
-  | 'google'
->
+/** Every connection that can wake the bot, and what its rows read beside them. */
+type ConnectorBot = Pick<Bot, BotWakeConnectionField | 'slackPending' | 'members' | 'google'>
 
 /** URL servers other than Composio's own, which is drawn as its apps. */
 export function isBotAppTool(tool: AppTool): boolean {
@@ -236,6 +226,12 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
       },
       { service: 'Telegram', place: botTelegramHandle(tg) }
+    )
+  }
+  if (bot.dingtalkApp) {
+    add(
+      { kind: 'dingtalk', key: `dingtalk:${bot.dingtalkApp.clientId}`, needsOwner: false },
+      { service: 'DingTalk', place: null, hints: [bot.dingtalkApp.clientId] }
     )
   }
   for (const app of botLarkApps(bot)) {

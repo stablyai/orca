@@ -85,6 +85,7 @@ export const BOT_ACCESS_COPY = {
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',
   reachTelegram: 'Post in Telegram as {{name}}',
+  reachDingTalk: 'Post in DingTalk as {{name}}',
   reachLark: 'Post in Feishu / Lark as {{name}}',
   reachGitHub: 'Comment, review and push on GitHub as you',
   reachGoogleEmail: 'Read and send your email',

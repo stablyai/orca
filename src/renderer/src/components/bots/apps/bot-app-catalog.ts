@@ -63,6 +63,7 @@ export const DIRECT_APPS: readonly BotDirectApp[] = [
   { route: 'connector', connector: 'telegram', category: 'chat' },
   { route: 'connector', connector: 'imessage', category: 'chat' },
   { route: 'connector', connector: 'lark', category: 'chat' },
+  { route: 'connector', connector: 'dingtalk', category: 'chat' },
   { route: 'connector', connector: 'linear', category: 'docs', composio: ['linear'] },
   { route: 'connector', connector: 'google', category: 'mail', composio: ['gmail'] },
   ...BOT_MCP_APPS.map(
@@ -96,6 +97,11 @@ export function directAppLine(app: BotDirectApp): string {
       return translate('bots.imessage.description', 'Chat through iMessage on a Mac.')
     case 'telegram':
       return translate('bots.apps.line.telegram', 'Groups, topics, and direct messages')
+    case 'dingtalk':
+      return translate(
+        'bots.dingtalk.catalog',
+        'Chat with the bot from DingTalk groups and direct messages.'
+      )
     case 'lark':
       return translate('bots.apps.line.lark', 'Groups, threads, and direct messages')
     case 'linear':

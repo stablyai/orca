@@ -40,6 +40,7 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   discord: true,
   telegram: true,
   lark: true,
+  dingtalk: true,
   imessage: true,
   automation: true,
   side: true
