@@ -28,6 +28,7 @@ export async function installWslGuestHooks(options: {
   getSettings: () => ManagedHookDetectionSettings
   onPolytokenCancelled: () => void
   polytokenProfiles?: Set<string>
+  onLaunchProfile?: (profile: string) => void
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
@@ -52,8 +53,8 @@ export async function installWslGuestHooks(options: {
   try {
     detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
-        commands: buildManagedHookDetectionCommands(settings, 'linux').filter(
-          ({ id }) => id !== 'polytoken' || allowed
+        commands: buildManagedHookDetectionCommands(settings, 'linux').filter(({ id }) =>
+          id === 'polytoken' ? allowed : !options.onLaunchProfile
         ),
         ...(allowed ? { polytokenConfigEnv: polytokenLaunchRoots(settings) } : {})
       })
@@ -66,7 +67,10 @@ export async function installWslGuestHooks(options: {
     )
     return
   }
-  const { agents, claudeVersion, polytokenConfigDir } = detected
+  const { claudeVersion, polytokenConfigDir } = detected
+  const agents = options.onLaunchProfile
+    ? detected.agents.filter((id) => id === 'polytoken')
+    : detected.agents
   if (agents.length === 0) {
     return
   }
@@ -99,7 +103,9 @@ export async function installWslGuestHooks(options: {
   })
   const polytoken = results.find((r) => r.agent === 'polytoken')
   if (polytoken?.state === 'installed' && canInstallPolytoken()) {
-    options.polytokenProfiles?.add(polytokenProfileFiles(polytoken.configPath).id)
+    const id = polytokenProfileFiles(polytoken.configPath).id
+    options.polytokenProfiles?.add(id)
+    options.onLaunchProfile?.(id)
   }
   if (polytoken?.state === 'skipped') {
     options.onPolytokenCancelled()

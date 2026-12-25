@@ -24,6 +24,7 @@ export type WslRelayDistroState = {
   reinstallTimer?: ReturnType<typeof setTimeout>
   lastInstallAt?: number
   polytokenProfiles?: Set<string>
+  polytokenLaunches?: Map<string, { profile: string; token: string }>
   lastOpenCodeSettings?: string
   lastAttemptOpenCodeSettings?: string
   lastInstallMux?: SshChannelMultiplexer

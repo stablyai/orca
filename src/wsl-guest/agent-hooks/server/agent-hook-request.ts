@@ -1,4 +1,6 @@
-import { WSL_POLYTOKEN_ADMISSION_PATH } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { WSL_POLYTOKEN_ADMISSION_PATH } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import type { RelayHookServerOptions } from './agent-hook-server-contract'
 import { checkHookOwnerPresence } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -34,7 +36,7 @@ export async function handleRelayHookRequest(
   options: {
     isCurrent: () => boolean
     token: string
-    allowPolytokenProfile?: (profile: string) => Promise<boolean>
+    allowPolytokenProfile?: RelayHookServerOptions['allowPolytokenProfile']
     forwardClaudeAgentView?: (body: unknown) => Promise<unknown>
     env: string
     state: HookListenerState
@@ -103,6 +105,26 @@ export async function handleRelayHookRequest(
       return
     }
     const hookBody = mergeAgentHookRequestHeaders(body, req.headers)
+    if (source === 'polytoken' && options.allowPolytokenProfile) {
+      const profile = req.headers['x-orca-polytoken-profile']
+      const allowed =
+        typeof profile === 'string' &&
+        /^[a-f0-9]{64}$/.test(profile) &&
+        isPlainRecord(hookBody) &&
+        typeof hookBody.paneKey === 'string' &&
+        typeof hookBody.launchToken === 'string' &&
+        (await options
+          .allowPolytokenProfile(profile, {
+            paneKey: hookBody.paneKey,
+            launchToken: hookBody.launchToken
+          })
+          .catch(() => false))
+      if (!allowed || !options.isCurrent()) {
+        res.writeHead(403)
+        res.end()
+        return
+      }
+    }
     if (await options.ingestTmuxHook?.(source, hookBody)) {
       res.writeHead(204)
       res.end()

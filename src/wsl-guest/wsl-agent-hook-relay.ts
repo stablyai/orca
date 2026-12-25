@@ -65,10 +65,10 @@ async function main(): Promise<void> {
     endpointDir: wslHookRelayEndpointDir(homedir(), instanceKey),
     token,
     preferredPort: windowsPort,
-    allowPolytokenProfile: async (profile) =>
+    allowPolytokenProfile: async (profile, identity) =>
       (await dispatcher.requestPrimary(
         WSL_POLYTOKEN_ADMISSION_METHOD,
-        { profile },
+        { profile, ...identity },
         { timeoutMs: 400 }
       )) === true,
     forwardClaudeAgentView: (body) =>
@@ -95,7 +95,7 @@ async function main(): Promise<void> {
   dispatcher.onRequest(AGENT_HOOK_INSTALL_PLUGINS_METHOD, async (params) => installPlugins(params))
 
   registerWslHookFsHandlers(dispatcher, homedir(), () => ({
-    polytokenAdmission: true,
+    polytokenAdmission: 2,
     portFallback: hookServer.usedPortFallback,
     boundPort: hookServer.getCoordinates().port
   }))

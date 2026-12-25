@@ -19,6 +19,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   codexHomePath?: string | null
   launchAgent?: TuiAgent
   launchCommand?: string
+  launchEnv?: Record<string, string>
   settings?: AgentStatusHooksSettings & ClaudeAgentViewSettings
   timeoutMs?: number
   manager?: Pick<
@@ -38,7 +39,10 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     isAgentStatusHooksEnabledForAgent(args.settings, 'claude') &&
     (args.launchAgent === 'claude' ||
       (!args.launchAgent && getAgentLaunchExecutableName(args.launchCommand) === 'claude'))
-  if (kind !== 'pi' && kind !== 'omp' && !claude) {
+  const polytoken =
+    args.launchAgent === 'polytoken' &&
+    isAgentStatusHooksEnabledForAgent(args.settings, 'polytoken')
+  if (kind !== 'pi' && kind !== 'omp' && !claude && !polytoken) {
     return true
   }
   const distro = args.distro ?? null
@@ -47,6 +51,13 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     return false
   }
   const manager = args.manager ?? wslHookRelayManager
+  if (polytoken) {
+    await manager.ensureForDistro(distro, args.codexHomePath, {
+      command: args.launchCommand,
+      env: args.launchEnv
+    })
+    return Boolean(manager.getGuestEndpointFilePath(distro))
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([

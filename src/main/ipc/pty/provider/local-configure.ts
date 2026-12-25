@@ -90,6 +90,7 @@ export function configureLocalPtyProvider(args: {
       isWsl: ctx?.isWsl === true,
       distro: ctx?.wslDistro,
       codexHomePath: selectedCodexHomePath,
+      launchEnv: ctx?.explicitEnv,
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })

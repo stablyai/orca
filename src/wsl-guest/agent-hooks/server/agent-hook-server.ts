@@ -69,8 +69,6 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   private readonly client: RelayHookServerOptions
   private isPaneSurfaceRetired: (paneKey: string) => boolean
   private getAgentLaunchToken: (paneKey: string) => string | undefined
-  private fixedToken: string | undefined
-  private preferredPort: number
   private portFallbackApplied = false
   private readonly presenceChecks = new RelayAgentPresence(this.state)
   private retryScheduler: AgentHookResultRetryScheduler
@@ -83,8 +81,6 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     this.env = options.env ?? REMOTE_AGENT_HOOK_ENV
     this.endpointDir = options.endpointDir ?? defaultEndpointDir()
     this.endpointFilePath = join(this.endpointDir, getEndpointFileName())
-    this.fixedToken = options.token
-    this.preferredPort = options.preferredPort ?? 0
     this.client = { ...options }
     this.isPaneSurfaceRetired = options.isPaneSurfaceRetired ?? (() => false)
     this.getAgentLaunchToken = options.getAgentLaunchToken ?? (() => undefined)
@@ -119,10 +115,11 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       return
     }
     this.startCanonicalHooks()
-    this.token = this.fixedToken ?? randomUUID()
+    this.token = this.client.token ?? randomUUID()
     this.endpointFileWritten = false
     this.portFallbackApplied = false
     await this.spoolBacklog.drain(this.endpointDir, this.state, this.env, (record) => ({
+      livePolytokenOnly: Boolean(this.client.allowPolytokenProfile),
       providerNormalization: this.providerNormalization,
       checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
       readHookRootEvidence: this.client.readHookRootEvidence,
@@ -139,7 +136,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       return
     }
     await bindRelayHookServer({
-      preferredPort: this.preferredPort,
+      preferredPort: this.client.preferredPort ?? 0,
       isCurrent,
       handleRequest: (req, res) =>
         handleRelayHookRequest(req, res, {
@@ -217,6 +214,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     const { state, lastEnvelopeMetaByPaneKey: metaByPaneKey, isPaneSurfaceRetired } = this
     return (
       this.spoolBacklog.replayAll({
+        livePolytokenOnly: Boolean(this.client.allowPolytokenProfile),
         state,
         metaByPaneKey,
         isPaneSurfaceRetired,

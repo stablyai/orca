@@ -33,11 +33,15 @@ export function polytokenHookScript(directory?: string, wslProfile?: string): st
     'if safe_field "${POLYTOKEN_SESSION_ID:-}"; then meta="\\"session_id\\":\\"$POLYTOKEN_SESSION_ID\\","; fi',
     'if safe_field "${POLYTOKEN_MODEL_NAME:-}"; then meta="$meta\\"model_name\\":\\"$POLYTOKEN_MODEL_NAME\\","; fi',
     'payload="{${meta}${payload#\\{}"',
-    ...buildPosixHookSpoolLines('polytoken', 'POLYTOKEN_HOOK_EVENT'),
-    'spool_transition() {',
-    '  case "${POLYTOKEN_HOOK_EVENT:-}" in pre_tool_use|post_tool_use|post_tool_use_failure) return 0 ;; esac',
-    '  spool_hook_event',
-    '}',
+    ...(wslProfile
+      ? ['spool_transition() { :; }']
+      : [
+          ...buildPosixHookSpoolLines('polytoken', 'POLYTOKEN_HOOK_EVENT'),
+          'spool_transition() {',
+          '  case "${POLYTOKEN_HOOK_EVENT:-}" in pre_tool_use|post_tool_use|post_tool_use_failure) return 0 ;; esac',
+          '  spool_hook_event',
+          '}'
+        ]),
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
@@ -58,7 +62,11 @@ export function polytokenHookScript(directory?: string, wslProfile?: string): st
     '  exit 0',
     'fi',
     '{',
-    ...buildPosixAgentHookPostCommand('polytoken'),
+    ...buildPosixAgentHookPostCommand('polytoken', {
+      curlCommand: wslProfile
+        ? `curl -q -H ${quotePosixShell(`X-Orca-Polytoken-Profile: ${wslProfile}`)}`
+        : undefined
+    }),
     '} >/dev/null 2>&1 || spool_transition',
     'exit 0',
     ''

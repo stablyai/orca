@@ -146,7 +146,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           return
         }
         const source = resolveHookSource(pathname)
-        if (!source) {
+        if (!source || (source === 'polytoken' && process.platform === 'win32')) {
           res.writeHead(404)
           res.end()
           return

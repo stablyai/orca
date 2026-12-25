@@ -169,6 +169,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       isWsl,
       distro: wslDistro,
       codexHomePath: selectedCodexHomePath,
+      launchEnv: baseEnv,
       launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
       launchCommand
     })

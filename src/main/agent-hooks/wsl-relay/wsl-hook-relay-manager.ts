@@ -3,6 +3,11 @@ import {
   installWslRelayGuestFromHome,
   maybeRerunWslRelayGuestInstall
 } from './wsl-hook-relay-guest-install'
+import {
+  prepareWslPolytokenLaunch,
+  guardWslPolytokenIngest,
+  type WslPolytokenLaunch
+} from './wsl-polytoken-launch'
 import { buildWslRelaySpawnEnv, launchWslRelayWithInstall } from './wsl-hook-relay-launch'
 import {
   defaultWslHookRelayDeps,
@@ -57,7 +62,7 @@ export class WslHookRelayManager {
   async ensureForDistro(
     distro: string | null,
     codexHomePath?: string | null,
-    launchKind?: 'pi' | 'omp'
+    launchKind?: 'pi' | 'omp' | WslPolytokenLaunch
   ): Promise<void> {
     if (this.disposed || !isWslHookRelayAllowed(this.deps)) {
       return
@@ -71,9 +76,8 @@ export class WslHookRelayManager {
     return this.states.get(wslHookRelayStateKey(distro ?? this.defaultDistro ?? ''))
   }
   getGuestEndpointFilePath(distro: string | null): string | null {
-    return this.stateFor(distro)?.connectedAt
-      ? (this.stateFor(distro)?.guestEndpointFilePath ?? null)
-      : null
+    const state = this.stateFor(distro)
+    return state?.connectedAt ? (state.guestEndpointFilePath ?? null) : null
   }
   getClaudeAgentView(distro: string | null): { pluginDir: string; configDir: string } | null {
     const state = this.stateFor(distro)
@@ -117,8 +121,15 @@ export class WslHookRelayManager {
   private async ensureInternal(
     requestedDistro: string | null,
     requestedCodexHomePath?: string,
-    launchKind?: 'pi' | 'omp'
-  ): Promise<void> {
+    launchKind?: 'pi' | 'omp' | WslPolytokenLaunch
+  ): Promise<WslRelayDistroState | undefined> {
+    if (typeof launchKind === 'object') {
+      const state = await this.ensureInternal(requestedDistro, requestedCodexHomePath)
+      if (state?.phase === 'running') {
+        await prepareWslPolytokenLaunch(this.deps, state, launchKind)
+      }
+      return state
+    }
     const distro = requestedDistro ?? (await this.resolveDefaultDistro())
     if (!distro || this.disposed) {
       return
@@ -148,12 +159,13 @@ export class WslHookRelayManager {
       }
       if (existing.phase === 'running') {
         await maybeRerunWslRelayGuestInstall(this.deps, existing)
-        return
+        return existing
       }
       if (existing.phase !== 'failed' || Date.now() < existing.cooldownUntil) {
         await existing.startup
         if (this.states.get(key) === existing && existing.connectedAt && existing.mux) {
           await maybeRerunWslRelayGuestInstall(this.deps, existing)
+          return existing
         }
         return
       }
@@ -223,6 +235,7 @@ export class WslHookRelayManager {
       }
     })
     await state.startup
+    return state
   }
   private async connect(
     state: WslRelayDistroState,
@@ -237,7 +250,10 @@ export class WslHookRelayManager {
       mux,
       child,
       distro: state.distro,
-      ingest: this.idle.noteTraffic(state, this.deps.ingest),
+      ingest: this.idle.noteTraffic(
+        state,
+        guardWslPolytokenIngest(this.deps, state, this.deps.ingest)
+      ),
       beginSession: this.deps.beginRelaySession,
       receiveClaudeAgentView: (body) =>
         isWslHookRelayAllowed(this.deps) ? (this.deps.receiveClaudeAgentView?.(body) ?? {}) : {},

@@ -1,7 +1,7 @@
+import { bindWslPolytokenAdmission } from './wsl-polytoken-launch'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   WSL_HOOK_FS_METHODS,
-  WSL_POLYTOKEN_ADMISSION_METHOD,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
@@ -14,7 +14,7 @@ import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multi
 import { openCodePluginSettingsKey } from '../installation/opencode-plugin-settings'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 
-type GuestInstallDeps = {
+export type GuestInstallDeps = {
   installHooks: typeof installRemoteManagedAgentHooks
   installCodex: WslHookRelayManagerDeps['installCodex']
   managedHookSettings: () => ManagedHookDetectionSettings
@@ -199,18 +199,7 @@ export async function installWslRelayGuestFromHome(
       `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${port} (endpoint-file re-coordination)`
     )
   }
-  // Grants belong to this relay, not to a durable script or an unacknowledged rename.
-  const profiles = homeResult.polytokenAdmission === true ? new Set<string>() : undefined
-  state.polytokenProfiles = profiles
-  mux.onRequest(
-    WSL_POLYTOKEN_ADMISSION_METHOD,
-    ({ profile }) =>
-      state.mux === mux &&
-      !mux.isDisposed() &&
-      typeof profile === 'string' &&
-      profiles?.has(profile) === true &&
-      wslPolytokenSettingsKey(deps.managedHookSettings()) !== null
-  )
+  bindWslPolytokenAdmission(deps, state, mux, homeResult.polytokenAdmission === 2)
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
   await runWslRelayGuestInstall(deps, state, mux, homeResult.home)
