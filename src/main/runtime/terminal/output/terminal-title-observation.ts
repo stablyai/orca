@@ -28,8 +28,6 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
   protected abstract collectAgentStatusPaneKeysForPty(ptyId: string): Set<string>
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
-  /** A title moved a terminal agent to another status; worktree.ps rows show it without a hook row. */
-  protected abstract onTitleAgentStatusChanged(): void
 
   observeClaudeTerminalEvidence(ptyId: string, evidence: ClaudeTerminalEvidence): void {
     if (!this.onClaudeTerminalEvidence || this.ptysById.get(ptyId)?.connectionId) {
@@ -163,7 +161,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
         }
       }
       if (prevStatus !== agentStatus || retiresDisplayClear) {
-        this.onTitleAgentStatusChanged()
+        this.onWorktreeRowsChanged()
       }
       if (
         titleBlocksHooks ||
@@ -246,7 +244,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     if (nativeStatus === clearedStatus) {
       return previousTitle !== normalizedTitle
     }
-    this.onTitleAgentStatusChanged()
+    this.onWorktreeRowsChanged()
     const foregroundRefresh = this.ptyForegroundAgent.refresh(ptyId, observedAt)
     if (this.shouldDelayPtyBackedMobileSnapshotForForegroundAgent(pty, normalizedTitle)) {
       this.ptyForegroundAgent.delaySnapshot(ptyId, observedAt, foregroundRefresh)

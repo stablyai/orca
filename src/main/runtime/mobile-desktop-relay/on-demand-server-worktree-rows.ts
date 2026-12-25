@@ -24,7 +24,7 @@ import {
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 
-type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string }
+type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string; contact: AbortSignal }
 
 // A phone's retryTooLarge reads a marked server at most once per this window, however often it is sent.
 export const TOO_LARGE_RETRY_COOLDOWN_MS = 30_000
@@ -163,6 +163,12 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     return cached && cached.fence === fence ? cached.receivedAt : null
   }
 
+  rowsInContact(id: string, rows: readonly MobileRelayServerWorktreeRow[] | null): boolean {
+    const exact = this.slots.exact.get(id)
+    const cached = exact?.rows === rows ? exact : this.slots.coarse.get(id)
+    return cached?.rows === rows && !cached.contact.aborted
+  }
+
   private async fetchAsDesktop(
     host: DescribedRelayHost,
     mode: ServerRowsMode
@@ -175,6 +181,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     const epoch = serverRowsEpoch(await this.hosts.list(), host)
     let refusal: 'size' | 'structure' | undefined
     try {
+      const contact = this.reads.contactSignal(host.environmentId)
       const read = this.reads.forServer(
         host.environmentId,
         (method, params, options) =>
@@ -253,12 +260,15 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         return { published: false, listing: postListing }
       }
       // A late reply never replaces an entry it was not sent against.
+      // Only a reply becoming newest takes over the pending icon notice across slots.
+      const newest = () => newerServerRows(this, host.environmentId, fence)
+      const prior = newest()
       const published = slot.get(host.environmentId) === held
       if (published) {
         // Capture identity before dispatch; transport checks cannot see later re-pairing.
-        slot.set(host.environmentId, { fence, ...fetched })
+        slot.set(host.environmentId, { fence, contact, ...fetched })
       }
-      return { published, listing: postListing }
+      return { published, listing: postListing, snapshot: newest() === fetched.rows ? prior : null }
     } catch {
       return undefined
     }

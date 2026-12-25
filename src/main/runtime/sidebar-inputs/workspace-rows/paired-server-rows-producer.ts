@@ -18,11 +18,12 @@ import {
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type {
   RowsRefresh,
+  ServerRowsListener,
   ServerWorktreeRows
 } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import { fetchPairedServerEntry } from './paired-server-rows-fetch'
+import { refreshPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -39,6 +40,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private listingDirty = false
   private displayedHosts = ''
   private lastListing: MobileDesktopRelayListing | null = null
+  private readonly rowListeners = new Set<ServerRowsListener>()
   readonly revision = new ProducerRevision()
 
   constructor(
@@ -245,11 +247,19 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
           refresh: (id) => this.refresh(id)
         })
       } else if (!inContact) {
+        this.reads.loseContact(entry.environmentId)
         entry.watchSetup = null
         entry.watch?.close()
         entry.watch = null
       }
     }
+  }
+
+  readonly rowsInContact = (id: string) => this.servers.get(id)?.confirmed === true
+
+  onRowsPublished(listener: ServerRowsListener): () => void {
+    this.rowListeners.add(listener)
+    return () => this.rowListeners.delete(listener)
   }
 
   /** Fetches now, or joins the fetch in flight; settles once a fetch stores rows or the last one ends. */
@@ -305,19 +315,9 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
-    do {
-      entry.refreshAgain = false
-      const stored = await this.fetch(hosts, entry)
-      // A failed fetch with another queued leaves its joiners waiting on that one.
-      if (stored || !entry.refreshAgain) {
-        publishRefresh(entry, stored)
-      }
-    } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
-  }
-
-  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
-    return fetchPairedServerEntry({
+  private fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
+    return refreshPairedServerEntry({
+      rowListeners: this.rowListeners,
       hosts,
       reads: this.reads,
       entry,

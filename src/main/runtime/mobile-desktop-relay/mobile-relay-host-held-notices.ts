@@ -1,8 +1,10 @@
+import type { DescribedRelayHost } from './mobile-relay-host-descriptions'
+
 /** A notice held for the read of one row slot; `read` settles true once it published rows or a refusal. */
 export type HeldNotice = { slot: string; read: () => Promise<boolean> }
 
 /** The notice to hold for a read, or null to announce it now. */
-export type RowNoticeGate = (environmentId: string, exact: boolean) => HeldNotice | null
+export type RowNoticeGate = (host: DescribedRelayHost, exact: boolean) => HeldNotice | null
 
 /**
  * A held server's notices waiting on a read, per pairing and row slot: one per slot however many

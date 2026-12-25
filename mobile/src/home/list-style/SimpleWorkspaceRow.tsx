@@ -18,6 +18,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -76,13 +77,10 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
   const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
   const agentKinds = [
-    ...new Map(
-      agents.flatMap((agent) =>
-        agent.agentType
-          ? [[agent.agentType, { paneKey: agent.paneKey, agentType: agent.agentType }]]
-          : []
-      )
-    ).values()
+    ...new Set([
+      ...agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])),
+      ...(emptyChatAgents(item) ?? [])
+    ])
   ]
   const latest = agents[0]
   const latestTitle = latest ? agentListTitle(latest) : null
@@ -229,9 +227,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   <FailedLabel />
                 ) : agentKinds.length > 0 ? (
                   <View style={styles.faces}>
-                    {agentKinds.slice(0, MAX_FACES).map((agent, index) => (
+                    {agentKinds.slice(0, MAX_FACES).map((agentType, index) => (
                       <View
-                        key={agent.paneKey}
+                        key={agentType}
                         style={[
                           styles.face,
                           props.onBase && styles.cellOnBase,
@@ -240,7 +238,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         ]}
                       >
                         <View style={styles.toned}>
-                          <MobileAgentIcon agentId={agent.agentType} size={14} />
+                          <MobileAgentIcon agentId={agentType} size={14} />
                         </View>
                       </View>
                     ))}

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { confirmedChatRows } from '../../worktree/row-presentation/worktree-host-row-identity'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed, useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
 
@@ -11,6 +13,36 @@ type QueryActivity = {
   isPending: boolean
   dataUpdatedAt: number
   errorUpdatedAt: number
+}
+
+// A newer read can finish while the new-workspace sheet still holds the previous rows.
+export function useAppliedChatRows(
+  { hostId, client }: { hostId: string; client: RpcClient | null },
+  query: { data?: { worktrees: readonly Worktree[] }; dataUpdatedAt: number; isSuccess: boolean },
+  shown: readonly Worktree[],
+  deferred = false
+) {
+  const [applied, setApplied] = useState<{ session: string; data: unknown } | null>(null)
+  const connectedAt = client?.getLastConnectedAt() ?? null
+  const session = `${hostId}:${connectedAt}`
+  const { data, dataUpdatedAt } = query
+  if (deferred && applied && applied.data !== data) {
+    setApplied(null)
+  }
+  const rows = useMemo(() => {
+    if (!query.isSuccess || !data || applied?.session !== session) {
+      return null
+    }
+    return applied.data === data ? shown : confirmedChatRows(shown, data.worktrees)
+  }, [query.isSuccess, data, applied, session, shown])
+  function confirm() {
+    if (connectedAt === null || dataUpdatedAt < connectedAt) {
+      setApplied(null)
+    } else if (applied?.session !== session || applied.data !== data) {
+      setApplied({ session, data })
+    }
+  }
+  return { rows, confirm }
 }
 
 /** Subscribes to announced relay hosts and derives initial catalog and relay discovery state without waiting on disabled queries. */

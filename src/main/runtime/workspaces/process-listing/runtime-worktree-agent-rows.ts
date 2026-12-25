@@ -26,6 +26,10 @@ import {
 } from './runtime-worktree-summary-paths'
 import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activity'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { emptyChatTabs } from '../../agent-session/installation/structured-agent-session-empty-chat-rows'
+import { agentSessionStatusSleptAt } from '../../../../shared/agent-session/view/agent-session-status-slept-at'
+import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
 import {
   formatOrcaSessionAddress,
@@ -110,6 +114,7 @@ export function runtimeWorktreeAgentRowNames<T extends Pick<RuntimeWorktreeAgent
 
 export function attachRuntimeWorktreeAgentRows(args: {
   summaries: Map<string, RuntimeWorktreePsSummary>
+  chatHost?: StructuredAgentSessionHost | null
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
   terminalTitleEvidenceByRow: ReadonlyMap<
     RuntimeWorktreePsSummary,
@@ -128,8 +133,12 @@ export function attachRuntimeWorktreeAgentRows(args: {
   const { rowSources } = args
   const now = Date.now()
   const rowsBySummary = new Map<RuntimeWorktreePsSummary, RuntimeWorktreeAgentRow[]>()
+  const listedChats = args.chatHost ? new Set<string>() : null
   const forked = runtimeWorktreeAgentRowForked()
   for (const source of rowSources.values()) {
+    if (source.structuredHost && source.tabId) {
+      listedChats?.add(source.tabId)
+    }
     const { worktreeId } = source
     if (!worktreeId) {
       continue
@@ -202,6 +211,40 @@ export function attachRuntimeWorktreeAgentRows(args: {
       rows.push(row)
     } else {
       rowsBySummary.set(summary, [row])
+    }
+  }
+  // A visible tab can precede its first turn. Keep it out of unread, completion and agent counts.
+  const { chatHost } = args
+  if (chatHost && listedChats) {
+    const multipleAgents = new Map<RuntimeWorktreePsSummary, Set<string>>()
+    const empty = emptyChatTabs.get(chatHost)
+    const { store } = chatHost.deps
+    for (const id of empty?.keys() ?? store.listVisibleSessionIds()) {
+      const location = empty && !empty.get(id) ? null : store.recordLocation(id)
+      const chat = location && chatHost.readStatusSummary(id)
+      if (
+        !location ||
+        chat?.status !== null ||
+        agentSessionStatusSleptAt(chat) !== null ||
+        (listedChats.size > 0 && listedChats.has(structuredAgentSessionTabId(id)))
+      ) {
+        continue
+      }
+      const summary = args.getSummary(location.workspaceId, location.executionHostId, 'exact')
+      const owner = summary?.botOwner
+      if (!summary || summary.bot || summary.botHome || (owner && !owner.released)) {
+        continue
+      }
+      const shown = summary.emptyChatAgentTypes
+      if (!shown) {
+        summary.emptyChatAgentTypes = [chat.agent]
+      } else if (shown[0] !== chat.agent) {
+        const kinds = multipleAgents.get(summary) ?? new Set(shown)
+        multipleAgents.set(summary, kinds.add(chat.agent))
+      }
+    }
+    for (const [summary, kinds] of multipleAgents) {
+      summary.emptyChatAgentTypes = [...kinds].sort()
     }
   }
   for (const [summary, rows] of rowsBySummary) {

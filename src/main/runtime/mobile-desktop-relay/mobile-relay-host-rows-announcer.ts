@@ -44,6 +44,8 @@ type OpenWatch = {
   quietSince: number | null
 }
 
+export type RelayRowsWatch = Readonly<Pick<WatchedServer, 'host'>>
+
 type WatchedServer = {
   host: DescribedRelayHost
   connections: Set<string>
@@ -81,7 +83,7 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        const held = this.sources.noticeGate?.(environmentId, this.heldByPlainReader(server.host))
+        const held = this.sources.noticeGate?.(server.host, this.heldByPlainReader(server.host))
         if (held) {
           this.announceAfterRead(server.host, held, true)
         } else {
@@ -175,14 +177,8 @@ export class RelayHostRowsAnnouncer {
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */
   quietSince(host: DescribedRelayHost): number | null {
     const server = this.servers.get(host.environmentId)
-    if (
-      !server?.open ||
-      !this.watching(server) ||
-      relayHostFence(server.host.identity) !== relayHostFence(host.identity)
-    ) {
-      return null
-    }
-    return server.open.quietSince
+    const same = server && relayHostFence(server.host.identity) === relayHostFence(host.identity)
+    return same && this.watching(server) ? (server.open?.quietSince ?? null) : null
   }
 
   /**
@@ -196,6 +192,15 @@ export class RelayHostRowsAnnouncer {
       announce: () => this.announce(server),
       again: () => this.coalescer.schedule(host.environmentId)
     })
+  }
+
+  watchFor(id: string, state: 'held' | 'live'): RelayRowsWatch | undefined {
+    const server = this.servers.get(id)
+    return server && (state === 'held' || this.watching(server)) ? server : undefined
+  }
+
+  iconNotice(host: DescribedRelayHost, action: 'schedule' | 'cancel' | 'flush' = 'schedule'): void {
+    this.coalescer[action](host.environmentId)
   }
 
   private announce(server: WatchedServer): void {
@@ -249,6 +254,7 @@ export class RelayHostRowsAnnouncer {
             this.servers.get(key) === server &&
             !this.watching(server)
           ) {
+            this.clearUnacknowledgedRelease(server)
             this.open(server, host, true)
           }
         }
@@ -322,7 +328,7 @@ export class RelayHostRowsAnnouncer {
     }
     const timer = setTimeout(() => {
       server.unackedReleaseTimer = null
-      if (this.servers.get(key) === server) {
+      if (this.servers.get(key) === server && this.watching(server)) {
         this.stop(key, server)
       }
     }, UNACKNOWLEDGED_NOTICE_RELEASE_MS)

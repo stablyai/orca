@@ -130,7 +130,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   readonly reconcileHydratedTerminalLimit = (k: string): void =>
     this.terminalUsageLimit.reconcileHydratedPane(k)
 
-  protected onTitleAgentStatusChanged(): void {
+  protected onWorktreeRowsChanged(): void {
     this.worktreeRowsChanges?.changed()
   }
 
