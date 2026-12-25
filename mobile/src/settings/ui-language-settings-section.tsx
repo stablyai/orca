@@ -1,7 +1,8 @@
-import { Pressable, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
-import { SUPPORTED_UI_LOCALES } from '../../../src/shared/ui-locale'
-import { UI_LANGUAGE_NATIVE_NAMES, UI_LANGUAGE_SYSTEM } from '../../../src/shared/ui-language'
+import { useState } from 'react'
+import { ListRow } from '../components/list/ListGroup'
+import { PickerModal } from '../components/sheets/PickerModal'
+import { SUPPORTED_UI_LOCALES } from '../../../src/shared/i18n/ui-locale'
+import { UI_LANGUAGE_NATIVE_NAMES, UI_LANGUAGE_SYSTEM } from '../../../src/shared/i18n/ui-language'
 import { isMobilePseudoLocalizationEnabled, setMobilePseudoLocalization } from '../i18n/mobile-i18n'
 import {
   resolveMobileUiLocale,
@@ -10,20 +11,21 @@ import {
   type MobileUiLanguagePreference
 } from '../i18n/ui-language-preference'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { appearanceSettingsStyles as styles } from './appearance-settings-styles'
+import { SettingsSection } from './settings-screen-frame'
 
 const LANGUAGE_CHOICES: readonly MobileUiLanguagePreference[] = [
   UI_LANGUAGE_SYSTEM,
   ...SUPPORTED_UI_LOCALES
 ]
+// Development-only layout check; never shipped.
+const PSEUDO = 'pseudo'
 
+/** One Language row; the eleven choices open in a picker instead of filling the page. */
 export function UiLanguageSettingsSection() {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const preference = useMobileUiLanguagePreference()
   const pseudo = isMobilePseudoLocalizationEnabled()
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   function label(choice: MobileUiLanguagePreference): string {
     if (choice !== UI_LANGUAGE_SYSTEM) {
@@ -34,59 +36,51 @@ export function UiLanguageSettingsSection() {
     })
   }
 
+  const options = [
+    ...LANGUAGE_CHOICES.map((choice) => ({ value: choice, label: label(choice) })),
+    ...(__DEV__
+      ? [
+          {
+            value: PSEUDO,
+            label: t('settings.uiLanguageSettingsSection.pseudoLanguage', 'Pseudo (en-XA)')
+          }
+        ]
+      : [])
+  ]
+  const selected = pseudo ? PSEUDO : preference
+  const title = t('settings.appearance.language.heading', 'Language')
+
   return (
     <>
-      <Text style={[styles.groupHeading, styles.groupHeadingSpaced]}>
-        {t('settings.appearance.language.heading', 'LANGUAGE')}
-      </Text>
-      <Text style={styles.groupDescription}>
-        {t(
-          'settings.appearance.language.description',
-          'System follows this device’s language. Permission prompts always use the device language.'
+      <SettingsSection
+        footer={t(
+          'settings.appearance.language.footer',
+          'Permission prompts use the device language.'
         )}
-      </Text>
-      <View style={[styles.section, styles.sectionTopGap]} accessibilityRole="radiogroup">
-        {LANGUAGE_CHOICES.map((choice, index) => {
-          const selected = preference === choice && !pseudo
-          return (
-            <View key={choice}>
-              {index > 0 && <View style={styles.separator} />}
-              <Pressable
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                onPress={() => {
-                  setMobilePseudoLocalization(false)
-                  void setMobileUiLanguagePreference(choice).catch(() => {})
-                }}
-              >
-                <Text style={styles.rowLabel}>{label(choice)}</Text>
-                {selected && <Check size={18} color={colors.textPrimary} />}
-              </Pressable>
-            </View>
+      >
+        <ListRow
+          key="language"
+          title={title}
+          value={options.find((option) => option.value === selected)?.label}
+          picker
+          onPress={() => setPickerOpen(true)}
+        />
+      </SettingsSection>
+      <PickerModal<string>
+        visible={pickerOpen}
+        title={title}
+        options={options}
+        selected={selected}
+        onSelect={(choice) => {
+          const isPseudo = choice === PSEUDO
+          setMobilePseudoLocalization(isPseudo)
+          const next = LANGUAGE_CHOICES.find((option) => option === choice)
+          void setMobileUiLanguagePreference(isPseudo ? 'en' : (next ?? UI_LANGUAGE_SYSTEM)).catch(
+            () => {}
           )
-        })}
-        {__DEV__ && (
-          <View>
-            <View style={styles.separator} />
-            <Pressable
-              accessibilityRole="radio"
-              accessibilityState={{ checked: pseudo }}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-              onPress={() => {
-                setMobilePseudoLocalization(true)
-                void setMobileUiLanguagePreference('en').catch(() => {})
-              }}
-            >
-              {/* Development-only layout check; never shipped. */}
-              <Text style={styles.rowLabel}>
-                {t('settings.uiLanguageSettingsSection.pseudoLanguage', 'Pseudo (en-XA)')}
-              </Text>
-              {pseudo && <Check size={18} color={colors.textPrimary} />}
-            </Pressable>
-          </View>
-        )}
-      </View>
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
     </>
   )
 }

@@ -1,5 +1,5 @@
 import type { UserConfig } from 'electron-vite'
-import { DEV_RUNTIME_ENV_KEYS } from '../scripts/dev-rolldown-runtime-env.mjs'
+import { DEV_RUNTIME_ENV_KEYS } from '../scripts/development/launch/dev-rolldown-runtime-env.mjs'
 import { createDevRolldownRuntimeEnvPlugin } from './dev-rolldown-runtime-env'
 import { withBundledRendererDev } from './renderer-bundled-dev'
 
@@ -38,7 +38,12 @@ export function createDevServeConfig(
         build: {
           ...config.main?.build,
           minify: false,
-          sourcemap: env.ORCA_DEV_MAIN_SOURCEMAPS === '0' ? false : config.main?.build?.sourcemap
+          sourcemap:
+            env.ORCA_DEV_MAIN_SOURCEMAPS === '1'
+              ? 'hidden'
+              : env.ORCA_DEV_MAIN_SOURCEMAPS === '0'
+                ? false
+                : config.main?.build?.sourcemap
         }
       }
     },

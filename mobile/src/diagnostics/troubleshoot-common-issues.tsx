@@ -1,35 +1,43 @@
-import { WifiOff, Shield, Monitor, Clock, Globe, Bell, type LucideIcon } from 'lucide-react-native'
 import type { Translate } from '../i18n/mobile-i18n'
+import { endpointPort } from '../transport/hosts/host-endpoint'
 
 export type TroubleshootSection = {
   id: string
-  icon: LucideIcon
   title: string
   steps: string[]
 }
 
-export function troubleshootCommonIssues(t: Translate): TroubleshootSection[] {
+export function troubleshootCommonIssues(
+  t: Translate,
+  endpoints: readonly string[] = []
+): TroubleshootSection[] {
+  const ports = new Set(
+    endpoints.map((endpoint) => {
+      const port = endpointPort(endpoint)
+      if (port) {
+        return port
+      }
+      try {
+        const url = new URL(endpoint)
+        if (url.protocol === 'wss:') {
+          return '443'
+        }
+        if (url.protocol === 'ws:') {
+          return '80'
+        }
+      } catch {
+        // Unreadable legacy endpoints keep the default firewall advice.
+      }
+      return '6768'
+    })
+  )
+  if (ports.size === 0) {
+    ports.add('6768')
+  }
   return [
     {
-      id: 'notifications',
-      icon: Bell,
-      title: t('diagnostics.troubleshootCommonIssues.notificationsTitle', 'Push Notifications'),
-      steps: [
-        t(
-          'diagnostics.troubleshootCommonIssues.allowNotifications',
-          'Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off.'
-        ),
-        t(
-          'diagnostics.troubleshootCommonIssues.notificationNetwork',
-          'Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery.'
-        )
-      ]
-    },
-
-    {
       id: 'wifi',
-      icon: WifiOff,
-      title: t('diagnostics.troubleshootCommonIssues.wifiTitle', 'Different WiFi Networks'),
+      title: t('diagnostics.troubleshootCommonIssues.wifiIssue', 'Not on the same Wi-Fi'),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.sameNetwork',
@@ -45,10 +53,11 @@ export function troubleshootCommonIssues(t: Translate): TroubleshootSection[] {
         )
       ]
     },
-    {
-      id: 'firewall',
-      icon: Shield,
-      title: t('diagnostics.troubleshootCommonIssues.firewallTitle', 'Firewall Blocking Port 6768'),
+    ...Array.from(ports, (port) => ({
+      id: `firewall-${port}`,
+      title: t('diagnostics.troubleshootCommonIssues.firewallIssue', 'Port {{port}} is blocked', {
+        port
+      }),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.macosFirewall',
@@ -58,17 +67,21 @@ export function troubleshootCommonIssues(t: Translate): TroubleshootSection[] {
           'diagnostics.troubleshootCommonIssues.windowsFirewall',
           'Windows: Defender Firewall → Allow app — enable Orca for Private networks.'
         ),
-        'Linux: sudo ufw allow 6768',
+        t('diagnostics.troubleshootCommonIssues.linuxFirewall', 'Linux: sudo ufw allow {{port}}', {
+          port
+        }),
         t(
           'diagnostics.troubleshootCommonIssues.restrictedNetwork',
           'Corporate/school networks may block P2P — try a personal hotspot.'
         )
       ]
-    },
+    })),
     {
       id: 'desktop',
-      icon: Monitor,
-      title: t('diagnostics.troubleshootCommonIssues.desktopTitle', 'Desktop App Not Running'),
+      title: t(
+        'diagnostics.troubleshootCommonIssues.desktopIssue',
+        'Orca isn’t running on the computer'
+      ),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.openDesktop',
@@ -86,8 +99,7 @@ export function troubleshootCommonIssues(t: Translate): TroubleshootSection[] {
     },
     {
       id: 'timeout',
-      icon: Clock,
-      title: t('diagnostics.troubleshootCommonIssues.timeoutTitle', 'Connection Timeout'),
+      title: t('diagnostics.troubleshootCommonIssues.timeoutIssue', 'The connection times out'),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.wifiSignal',
@@ -105,8 +117,7 @@ export function troubleshootCommonIssues(t: Translate): TroubleshootSection[] {
     },
     {
       id: 'tailscale',
-      icon: Globe,
-      title: t('diagnostics.troubleshootCommonIssues.tailscaleTitle', 'Tailscale Host Unreachable'),
+      title: t('diagnostics.troubleshootCommonIssues.tailscaleIssue', 'Tailscale can’t reach it'),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.keepTailscaleOn',
@@ -128,8 +139,7 @@ export function troubleshootCommonIssues(t: Translate): TroubleshootSection[] {
     },
     {
       id: 'vpn',
-      icon: Shield,
-      title: t('diagnostics.troubleshootCommonIssues.vpnTitle', 'Other VPN Interference'),
+      title: t('diagnostics.troubleshootCommonIssues.vpnIssue', 'Another VPN is on'),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.vpnRouting',
@@ -138,6 +148,23 @@ export function troubleshootCommonIssues(t: Translate): TroubleshootSection[] {
         t(
           'diagnostics.troubleshootCommonIssues.disableVpn',
           'Disable that VPN or enable split tunneling / "Allow LAN".'
+        )
+      ]
+    },
+    {
+      id: 'notifications',
+      title: t(
+        'diagnostics.troubleshootCommonIssues.notificationsIssue',
+        'Notifications don’t arrive'
+      ),
+      steps: [
+        t(
+          'diagnostics.troubleshootCommonIssues.allowNotifications',
+          'Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off.'
+        ),
+        t(
+          'diagnostics.troubleshootCommonIssues.notificationNetwork',
+          'Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery.'
         )
       ]
     }

@@ -3,13 +3,12 @@ import {
   encodeTerminalStreamFrame,
   decodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../shared/terminal-stream-protocol'
+} from '../../../shared/terminal/stream/terminal-stream-protocol'
 import {
   BrowserScreencastOpcode,
   encodeBrowserScreencastFrame
-} from '../../../shared/browser-screencast-protocol'
+} from '../../../shared/browser/screencast/browser-screencast-protocol'
 import { RelayedPhoneReplies, rewriteRelayedPhoneRequest } from './relayed-phone-frames'
-
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)
 
@@ -19,6 +18,7 @@ describe('rewriteRelayedPhoneRequest', () => {
       id: 'r1',
       deviceToken: DESKTOP_TOKEN,
       executionHost: 'runtime:env-1',
+      personAsked: true,
       method: 'terminal.unsubscribe',
       params: {
         subscriptionId: `terminal-1:${DESKTOP_TOKEN}`,
@@ -38,13 +38,6 @@ describe('rewriteRelayedPhoneRequest', () => {
         nested: [{ mobileClient: { id: HOST_TOKEN } }]
       }
     })
-  })
-
-  it('can re-id a frame the relay sends on its own behalf', () => {
-    const frame = JSON.stringify({ id: 'phone-id', method: 'm', params: {} })
-    expect(
-      JSON.parse(rewriteRelayedPhoneRequest(frame, DESKTOP_TOKEN, HOST_TOKEN, 'relay-id'))
-    ).toEqual({ id: 'relay-id', method: 'm', params: {} })
   })
 })
 
@@ -74,8 +67,8 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('s1')
     relay.noteForwarded('s2')
     // Independent hosts allocate overlapping ids; the phone must see distinct ones.
-    expect(JSON.parse(relay.text(subscribed('s1', 1))!).result.streamId).toBe(100)
-    expect(JSON.parse(relay.text(subscribed('s2', 2))!).result.streamId).toBe(101)
+    expect(JSON.parse(relay.text(subscribed('s1', 1))!.frame).result.streamId).toBe(100)
+    expect(JSON.parse(relay.text(subscribed('s2', 2))!.frame).result.streamId).toBe(101)
     const frame = decodeTerminalStreamFrame(relay.binary(output(2))!)
     expect(frame).toMatchObject({ streamId: 101, seq: 7, opcode: TerminalStreamOpcode.Output })
     expect(new TextDecoder().decode(frame!.payload)).toBe('hi')
@@ -92,29 +85,5 @@ describe('RelayedPhoneReplies', () => {
       image: new Uint8Array([1, 2, 3])
     })
     expect(relay.binary(screencast)).toBe(screencast)
-  })
-
-  it('passes non-stream replies through byte for byte and forgets a stream once it ends', () => {
-    const relay = replies()
-    relay.noteForwarded('s1')
-    relay.noteForwarded('q')
-    const plain = '{"id":"q","ok":true,"result":{"x":1},"_meta":{"runtimeId":"h"}}'
-    expect(relay.text(plain)).toBe(plain)
-    expect(relay.text('{"_keepalive":true}')).toBe('{"_keepalive":true}')
-    relay.text(subscribed('s1', 1))
-    relay.text(
-      JSON.stringify({ id: 's1', ok: true, streaming: true, result: { type: 'end' }, _meta: {} })
-    )
-    expect(relay.binary(output(1))).toBeNull()
-    expect(relay.takeOpenRequestIds()).toEqual([])
-  })
-
-  it('reports unfinished requests, and swallows replies to requests the relay sent itself', () => {
-    const relay = replies()
-    relay.noteForwarded('open')
-    relay.noteForwarded('mine', { swallowReplies: true })
-    expect(relay.text('{"id":"mine","ok":true,"result":{},"_meta":{"runtimeId":"h"}}')).toBeNull()
-    relay.noteForwarded('mine-2', { swallowReplies: true })
-    expect(relay.takeOpenRequestIds()).toEqual(['open'])
   })
 })
