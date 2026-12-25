@@ -283,7 +283,7 @@ describe('bot outcome telemetry invariants', () => {
       0
     )
     fires[0]?.()
-    await new Promise((r) => setTimeout(r, 10))
+    await new Promise((r) => setImmediate(r))
     eq([evs('slack_question_card').length, acctSpy.mock.calls.length], [0, 4])
   })
   it('gates cleanup before row reads, bounds held digest, gates pass_failed on bot scope, and tracks holds/aborts', async () => {
