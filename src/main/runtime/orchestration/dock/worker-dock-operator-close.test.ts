@@ -142,7 +142,7 @@ it('keeps a chat worker a person closed out of the dock', () => {
   })
 
   expect(db.getDispatchContextById(worker.id)?.termination_reason).toBe('operator_close')
-  expect(coordinatorMail()).toEqual([expect.stringContaining('Worker lost without reporting')])
+  expect(coordinatorMail()).toEqual([expect.stringContaining('Worker closed by the user')])
   expect(dock(true)).toEqual([])
 })
 
