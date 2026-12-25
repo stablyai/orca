@@ -252,10 +252,11 @@ export class WorkspaceCleanupRunner {
     let [trRem, trKept]: [{ reason: string }[], bo.BotCleanupKeptRow[]] = [[], []]
     let trRes: bo.BotCleanupResultRow[] = []
     const { store, runtime } = this.deps
-    const passRules = this.enabledRules
+    let passRules = this.enabledRules
     const passAutomationIndex = botAuto.createPassBotAutomationIndex(store, runtime)
     try {
       const pass = only ? undefined : await this.progress.beginPass(trigger, startedAt)
+      passRules = this.enabledRules
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         only || passRules.size > 0
