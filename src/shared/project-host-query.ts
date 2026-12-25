@@ -13,8 +13,13 @@ export function foldProjectHostText(text: string): string {
   return text.normalize('NFC').toLowerCase()
 }
 
+// The stored form as well: a decomposed "Café" keeps matching its unaccented spelling "cafe".
+function textForms(text: string): [string, string] {
+  return [foldProjectHostText(text), text.toLowerCase()]
+}
+
 function includes(text: string | undefined, needle: string): boolean {
-  return text !== undefined && foldProjectHostText(text).includes(needle)
+  return text !== undefined && textForms(text).some((form) => form.includes(needle))
 }
 
 /**
@@ -27,13 +32,13 @@ export function scoreProjectHostQuery(
   hostLabel?: string
 ): number {
   const query = foldProjectHostText(rawQuery.trim())
-  const name = foldProjectHostText(target.name)
+  const names = textForms(target.name)
   const wordScore = (word: string): number =>
-    name === word
+    names.includes(word)
       ? 100
-      : name.startsWith(word)
+      : names.some((name) => name.startsWith(word))
         ? 80
-        : name.includes(word)
+        : includes(target.name, word)
           ? 60
           : includes(target.detail, word)
             ? 30
@@ -41,7 +46,7 @@ export function scoreProjectHostQuery(
               ? 10
               : 0
   const words = query.split(/\s+/).filter(Boolean)
-  return words.reduce((sum, word) => sum + wordScore(word), name === query ? 50 : 0)
+  return words.reduce((sum, word) => sum + wordScore(word), names.includes(query) ? 50 : 0)
 }
 
 // "build orca" for detail "build/orca": "build" also names a host, and "orca" alone still finds the project.

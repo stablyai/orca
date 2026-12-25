@@ -36,4 +36,10 @@ describe('matchProjectHostQuery', () => {
     expect(matchProjectHostQuery('build docs', orca)).toBeNull()
     expect(matchProjectHostQuery('nowhere', orca)).toBeNull()
   })
+
+  it('matches a decomposed name by its accented and its unaccented spelling', () => {
+    const cafe = { ...orca, name: 'Cafe\u0301', detail: 'Project' }
+    expect(matchProjectHostQuery('build café', cafe)).toEqual({ hostIndexes: [1] })
+    expect(matchProjectHostQuery('build cafe', cafe)).toEqual({ hostIndexes: [1] })
+  })
 })
