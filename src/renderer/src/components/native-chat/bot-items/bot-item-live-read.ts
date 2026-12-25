@@ -13,6 +13,7 @@ import {
 import {
   getLiveItem,
   getTakenAnswer,
+  hasLiveItemReadFailed,
   hasResolvedAsk,
   isLiveItemFresh,
   liveItemKey,
@@ -49,12 +50,21 @@ export function useIsBotItemLiveReadFresh(bot: BotRef, uid: string): boolean {
   return useLiveItem(bot, uid, isLiveItemFresh) === true
 }
 
-/** The answer the host took for an ask, while the live read still shows it waiting. */
-export function useBotAskTakenAnswer(bot: BotRef, uid: string, askId: string): string | null {
+/** Whether the last try to read the item again failed. */
+export function useHasBotItemLiveReadFailed(bot: BotRef, uid: string): boolean {
+  return useLiveItem(bot, uid, hasLiveItemReadFailed) === true
+}
+
+/** The answer the host took for an ask, also while an older live read still shows it waiting. */
+export function useBotAskTakenAnswer(
+  bot: BotRef | null,
+  uid: string,
+  askId: string | undefined
+): string | null {
   return useLiveItem(
     bot,
     uid,
-    useCallback((key: string) => getTakenAnswer(key, askId), [askId])
+    useCallback((key: string) => (askId ? getTakenAnswer(key, askId) : null), [askId])
   )
 }
 

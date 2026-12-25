@@ -25564,7 +25564,8 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered"
+        "answered": "Answered",
+        "unread": "Could not check if this question still waits."
       },
       "botFold": {
         "count": "{{count}} updates",

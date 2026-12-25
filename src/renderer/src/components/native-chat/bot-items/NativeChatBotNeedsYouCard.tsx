@@ -12,14 +12,13 @@ import {
   NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
   NativeChatTimelineRightSlot
 } from '../messages/events/native-chat-timeline-row'
+import { botHostPairsAnswers, botItemInlineAsk, useBotAskOwners } from './bot-item-inline-ask'
 import {
-  botHostPairsAnswers,
-  botItemInlineAsk,
-  useBotAskOwners,
-  type BotItemInlineAsk
-} from './bot-item-inline-ask'
-import { isBotAskedItemWaiting, useBotItemLiveRead } from './bot-item-live-read'
-import { NativeChatBotAskAnswer, useBotAskSend } from './NativeChatBotAskAnswer'
+  isBotAskedItemWaiting,
+  useBotAskTakenAnswer,
+  useBotItemLiveRead
+} from './bot-item-live-read'
+import { NativeChatBotAskAnswer } from './NativeChatBotAskAnswer'
 
 /** An asked item's line: plain row with orange dot + Needs you + always-visible ↗ while waiting; once
  *  resolved (answered, superseded, closed), muted check + Answered + hover-revealed ↗. Full row opens. */
@@ -34,7 +33,7 @@ function NeedsYouLine({
   title: string
   questionLine: string
   waiting: boolean
-  /** What was just answered from this row. */
+  /** The answer the host took on this device. */
   answer?: string | null
   /** Answerable in place, so no word of the question is cut. */
   wraps?: boolean
@@ -121,53 +120,28 @@ function NeedsYouRow({ item, home, itemBot, ownerBotId }: NeedsYouRowProps): Rea
   const live = useBotItemLiveRead(itemBot, item.uid)
   const openItem = home ? () => openBotItem(home, item.uid, ownerBotId) : null
   const ask = itemBot && botHostPairsAnswers(itemBot) ? botItemInlineAsk(item, live) : null
-  if (ask && itemBot) {
-    return (
-      <AnswerableRow
-        item={item}
-        bot={itemBot}
-        ask={ask}
-        lastEventId={live?.lastEventId ?? null}
-        openItem={openItem}
-      />
-    )
-  }
+  const taken = useBotAskTakenAnswer(itemBot, item.uid, item.questionId)
+  const waiting = ask ? taken === null : isBotAskedItemWaiting(item, live)
+  const answerable = waiting ? ask : null
+  // One line through every state, so the keyboard can rest on it.
   return (
-    <NeedsYouLine
-      title={item.question}
-      questionLine={botItemQuestionLine(item.question) || item.question}
-      waiting={isBotAskedItemWaiting(item, live)}
-      openItem={openItem}
-    />
-  )
-}
-
-function AnswerableRow({
-  item,
-  bot,
-  ask,
-  lastEventId,
-  openItem
-}: {
-  item: NativeChatBotAskedItem
-  bot: BotRef
-  ask: BotItemInlineAsk
-  lastEventId: string | null
-  openItem: (() => void) | null
-}): React.JSX.Element {
-  const send = useBotAskSend(bot, item.uid, ask, lastEventId)
-  const waiting = send.answered === null
-  return (
-    <div className="flex flex-col">
+    <div data-bot-needs-you-row="" className="flex flex-col">
       <NeedsYouLine
         title={item.question}
-        questionLine={ask.question}
+        questionLine={ask?.question ?? (botItemQuestionLine(item.question) || item.question)}
         waiting={waiting}
-        answer={send.answered}
-        wraps={waiting}
+        answer={waiting ? null : taken}
+        wraps={answerable !== null}
         openItem={openItem}
       />
-      {waiting ? <NativeChatBotAskAnswer ask={ask} send={send} /> : null}
+      {answerable && itemBot ? (
+        <NativeChatBotAskAnswer
+          bot={itemBot}
+          uid={item.uid}
+          ask={answerable}
+          lastEventId={live?.lastEventId ?? null}
+        />
+      ) : null}
     </div>
   )
 }

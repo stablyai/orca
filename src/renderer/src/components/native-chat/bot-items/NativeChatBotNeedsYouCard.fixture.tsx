@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import { botItemAskText, type BotItemAsk } from '#shared/bots/items/bot-item-ask'
@@ -18,7 +19,12 @@ const owner = {
   worktreeId: folderWorkspaceKey(fixtureCos.folderWorkspaceId)
 }
 
-type Host = { reply?: 'holds' | 'refuses' | 'fails'; waitingAsk?: string }
+type Host = {
+  reply?: 'holds' | 'refuses' | 'fails'
+  waitingAsk?: string
+  /** Reads after the first fail, as when the host goes away, or show the answer. */
+  rereads?: 'fail' | 'answered'
+}
 
 // Live reads are kept for the session, so each fixture asks about its own item.
 let asked = 0
@@ -26,6 +32,9 @@ let asked = 0
 /** One asked item on a host that answers its reads and takes, holds or refuses its answer. */
 function askFixture(ask: BotItemAsk, host: Host = {}, press?: string) {
   const text = botItemAskText(ask)
+  // As the host's note carries it: the prompts, without the context.
+  const question = ask.questions.map(({ prompt }) => prompt).join('\n')
+  let reads = 0
   asked += 1
   const item = makeTestBotItem(asked, {
     owner: { botId: fixtureCos.id, name: fixtureCos.name },
@@ -43,7 +52,15 @@ function askFixture(ask: BotItemAsk, host: Host = {}, press?: string) {
       const { call } = runtime
       Reflect.set(runtime, 'call', async (request: Parameters<typeof call>[0]) => {
         if (request.method === 'bots.items.owner.show') {
-          return { ok: true, result: { item, events: [] } }
+          reads += 1
+          if (reads > 1 && host.rereads === 'fail') {
+            return { ok: false, error: { code: 'runtime_error', message: 'Offline.' } }
+          }
+          const shown =
+            reads > 1 && host.rereads === 'answered'
+              ? { ...item, status: 'working', waitingAsk: null, lastEventId: 'e11' }
+              : item
+          return { ok: true, result: { item: shown, events: [] } }
         }
         if (request.method === 'bots.items.owner.comment') {
           if (host.reply === 'holds') {
@@ -70,9 +87,7 @@ function askFixture(ask: BotItemAsk, host: Host = {}, press?: string) {
             theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light'
           })}
         >
-          <NativeChatBotNeedsYouCards
-            items={[{ uid: item.uid, questionId: 'e4', question: text }]}
-          />
+          <NativeChatBotNeedsYouCards items={[{ uid: item.uid, questionId: 'e4', question }]} />
         </div>
       </NativeChatVisualOwnerContext.Provider>
     ),
@@ -80,7 +95,16 @@ function askFixture(ask: BotItemAsk, host: Host = {}, press?: string) {
       await new Promise((resolve) => setTimeout(resolve, 200))
       if (press) {
         const options = [...frame.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
-        options.find((option) => option.textContent === press)?.click()
+        const option = options.find((candidate) => candidate.textContent === press)
+        option?.focus()
+        option?.click()
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+      if (host.rereads) {
+        emitBotsChangedWindowEvent('local', {
+          kinds: ['items'],
+          itemUids: { [fixtureCos.id]: [item.uid] }
+        })
         await new Promise((resolve) => setTimeout(resolve, 200))
       }
     }
@@ -119,6 +143,8 @@ export const waiting = askFixture(EXPORT)
 export const details = askFixture(LONG)
 export const sending = askFixture(EXPORT, { reply: 'holds' }, 'CSV')
 export const taken = askFixture(EXPORT, {}, 'CSV')
+export const answered = askFixture(EXPORT, { rereads: 'answered' }, 'CSV')
+export const unread = askFixture(EXPORT, { rereads: 'fail' })
 export const refused = askFixture(EXPORT, { reply: 'refuses' }, 'CSV')
 export const notSent = askFixture(EXPORT, { reply: 'fails' }, 'CSV')
 // Answered on its item: today's row, with its arrow.

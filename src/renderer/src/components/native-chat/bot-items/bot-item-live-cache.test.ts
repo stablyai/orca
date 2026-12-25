@@ -5,6 +5,7 @@ import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   getLiveItem,
   getTakenAnswer,
+  hasLiveItemReadFailed,
   isLiveItemFresh,
   liveItemKey,
   rememberTakenAnswer,
@@ -78,8 +79,8 @@ it('takes no answer on a kept item until its reread lands, nor after one that fa
   showRow('kept', row)
   await settle((read) => read.land(waitingOn('e4')))
   expect(isLiveItemFresh(key)).toBe(true)
-  // The same item read again still tells the row it may answer.
-  expect(row).toHaveBeenCalledTimes(1)
+  // Told of the failure, and that the same item read again may take an answer.
+  expect(row).toHaveBeenCalledTimes(2)
 })
 
 it('does not count a read that was under way when the row left', async () => {
@@ -126,7 +127,29 @@ it('takes no answer between a refusal and the read it causes', async () => {
   expect(isLiveItemFresh(key)).toBe(true)
 })
 
-it('keeps a taken answer through older reads, and drops it once a read shows its ask ended', async () => {
+it('says a read failed until one lands, also after a reread asked for from the row', async () => {
+  const named = { kinds: ['items' as const], itemUids: { 'bot-1': ['failed'] } }
+  const key = liveItemKey(bot, 'failed')
+  const row = vi.fn()
+  showRow('failed', row)
+  await settle((read) => read.land(waitingOn('e4')))
+  emitBotsChangedWindowEvent('local', named)
+  row.mockClear()
+  await settle((read) => read.fail())
+  expect(hasLiveItemReadFailed(key)).toBe(true)
+  // The row was held already, and still has to hear why.
+  expect(row).toHaveBeenCalled()
+
+  rereadLiveItem(bot, 'failed')
+  await settle((read) => read.fail())
+  expect(hasLiveItemReadFailed(key)).toBe(true)
+  rereadLiveItem(bot, 'failed')
+  await settle((read) => read.land(waitingOn('e4')))
+  expect(hasLiveItemReadFailed(key)).toBe(false)
+  expect(isLiveItemFresh(key)).toBe(true)
+})
+
+it('keeps a taken answer through older reads and the one that shows its ask ended', async () => {
   const key = liveItemKey(bot, 'taken')
   const row = vi.fn()
   showRow('taken', row)
@@ -140,11 +163,12 @@ it('keeps a taken answer through older reads, and drops it once a read shows its
   expect(getTakenAnswer(key, 'e4')).toBe('CSV')
   rereadLiveItem(bot, 'taken')
   await settle((read) => read.land(answered('e6')))
-  expect(getTakenAnswer(key, 'e4')).toBeNull()
+  expect(getTakenAnswer(key, 'e4')).toBe('CSV')
 
-  // A reply that lands after that read, or for an item no chat row has read, leaves nothing.
-  rememberTakenAnswer(bot, 'taken', 'e4', 'CSV')
-  expect(getTakenAnswer(key, 'e4')).toBeNull()
+  // A reply that lands after the read that shows its ask ended still names the answer.
+  rememberTakenAnswer(bot, 'taken', 'e6', 'JSON')
+  expect(getTakenAnswer(key, 'e6')).toBe('JSON')
+  // One for an item no chat row has read leaves nothing.
   rememberTakenAnswer(bot, 'unread', 'e4', 'CSV')
   expect(getTakenAnswer(liveItemKey(bot, 'unread'), 'e4')).toBeNull()
 })

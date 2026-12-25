@@ -180,7 +180,8 @@ export function useBotItemPendingComments(
       if (!intent) {
         return
       }
-      if (!entry.mayHaveArrived) {
+      // Rows of an ask with several questions name no single answer.
+      if (!entry.mayHaveArrived && intent.shape.decisions.length === 1) {
         rememberTakenAnswer(bot, uid, intent.askId, botItemPendingCommentText(entry))
       }
       if (intent.shape.decisions.length > 1) {
