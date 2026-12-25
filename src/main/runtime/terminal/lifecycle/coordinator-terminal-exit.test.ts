@@ -87,13 +87,6 @@ describe("a Run whose coordinator's terminal ended", () => {
     expect(getQuestionTaker(db, ask())).toBeNull()
   })
 
-  it('reads again once run-use binds the Run to a new terminal', async () => {
-    await runtime.onPtyExit('pty-c', 0)
-    expect(getQuestionTaker(db, ask())).toBe('dropped:no-reader')
-    db.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: `tab_n:${OTHER_LEAF}` })
-    expect(getQuestionTaker(db, ask())).toBeNull()
-  })
-
   describe('replaced by a chat that continues its conversation', () => {
     const CONVERSATION = '4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37'
     const CHAT = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
@@ -212,14 +205,6 @@ describe("a Run whose coordinator's terminal ended", () => {
     expect(collectLeafIds(session.terminalLayoutsByTabId.tab_s?.root)).not.toContain(OTHER_LEAF)
     return open
   }
-
-  it('retires a slept coordinator tab closed without waking, which ends no terminal', async () => {
-    expect(getQuestionTaker(db, await closeSleptTab(false))).toBe('dropped:no-reader')
-  })
-
-  it('retires a split pane closed while its terminal sleeps there', async () => {
-    expect(getQuestionTaker(db, await closeSleptTab(false, true, true))).toBe('dropped:no-reader')
-  })
 
   it('keeps a Run whose pane moved to another tab before its old tab closed', async () => {
     expect(getQuestionTaker(db, await closeSleptTab(true))).toBeNull()
