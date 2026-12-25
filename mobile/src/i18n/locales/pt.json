@@ -3314,6 +3314,8 @@
       "manualAddress": "Manual",
       "showPins": "Mostrar todos os endereços fixados",
       "hidePins": "Mostrar menos endereços fixados",
+      "autoAddressPending": "Auto (pendente)",
+      "autoAddressPendingHelp": "A atualização começa quando o computador confirma este endereço. Toque aqui para permitir novos endereços verificados agora.",
       "autoAddressHelp": "Após a conexão, o Orca solicita novos endereços ao computador e os verifica antes de mudar.",
       "relayFallback": "Se o endereço direto estiver inacessível, você ainda pode se conectar pelo Orca Relay.",
       "noRecord": "Nenhuma conexão direta registrada",

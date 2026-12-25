@@ -3294,6 +3294,8 @@
       "manualAddress": "手动指定",
       "showPins": "展开全部置顶地址",
       "hidePins": "收起置顶地址",
+      "autoAddressPending": "自动更新（待确认）",
+      "autoAddressPendingHelp": "电脑确认当前地址后才会自动更新。点击此项，可直接允许切换到电脑提供且验证通过的新地址。",
       "autoAddressHelp": "连接后，Orca 会向电脑获取最新的直连地址，验证可用后再更新。",
       "relayFallback": "直连地址不可用时，仍可通过 Orca Relay 连接。",
       "noRecord": "暂无直连记录",

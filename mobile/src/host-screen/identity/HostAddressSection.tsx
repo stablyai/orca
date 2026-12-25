@@ -73,12 +73,22 @@ export function HostAddressSection({ host, client, children, onSelect, onPin, sa
     setInput(null)
   }
   const autoTitle = t('host.edit.autoAddress', 'Update automatically')
-  const autoHelp = t(
-    'host.edit.autoAddressHelp',
-    'Once connected, Orca asks your computer for new addresses and verifies them before switching.'
-  )
+  const pending = host.directEndpointOrigin === undefined
+  const autoHelp = pending
+    ? t(
+        'host.edit.autoAddressPendingHelp',
+        'Updates start when your computer confirms this address. Tap here to allow verified replacements now.'
+      )
+    : t(
+        'host.edit.autoAddressHelp',
+        'Once connected, Orca asks your computer for new addresses and verifies them before switching.'
+      )
   const title = t('host.edit.address', 'Address')
-  const mode = automatic ? autoTitle : t('host.edit.manualAddress', 'Manual')
+  const mode = pending
+    ? t('host.edit.autoAddressPending', 'Auto (pending)')
+    : automatic
+      ? autoTitle
+      : t('host.edit.manualAddress', 'Manual')
   const summary = [
     savedAddress && addressLabel(savedAddress),
     activePath && mobileConnectionPathLabel(activePath, t).replaceAll(' ', '\u00a0')
@@ -182,7 +192,7 @@ export function HostAddressSection({ host, client, children, onSelect, onPin, sa
             title={autoTitle}
             subtitle={autoHelp}
             accessibilityLabel={`${autoTitle}. ${autoHelp}`}
-            subtitleLines={4}
+            subtitleLines={6}
             selected={automatic}
             disabled={saving}
             onPress={() => onSelect(null)}

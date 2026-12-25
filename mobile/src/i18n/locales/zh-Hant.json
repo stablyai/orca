@@ -3348,6 +3348,8 @@
       "manualAddress": "手動指定",
       "showPins": "展開所有置頂位址",
       "hidePins": "收合置頂位址",
+      "autoAddressPending": "自動更新（待確認）",
+      "autoAddressPendingHelp": "電腦確認目前位址後才會自動更新。點選此項，即可允許切換到電腦提供且通過驗證的新位址。",
       "autoAddressHelp": "連線後，Orca 會向電腦取得最新的直連位址，確認可用後再更新。",
       "relayFallback": "無法直接連線時，仍可透過 Orca Relay 連線。",
       "noRecord": "尚無直接連線紀錄",

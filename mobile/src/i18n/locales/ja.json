@@ -3228,6 +3228,8 @@
       "manualAddress": "手動指定",
       "showPins": "固定したアドレスをすべて表示",
       "hidePins": "固定したアドレスを折りたたむ",
+      "autoAddressPending": "自動更新（確認待ち）",
+      "autoAddressPendingHelp": "コンピュータが現在のアドレスを確認すると自動更新が始まります。今すぐ検証済みの新しいアドレスへの切り替えを許可するには、ここをタップします。",
       "autoAddressHelp": "接続後、Orca はコンピュータから最新の直接接続先を取得し、接続を確認してから更新します。",
       "relayFallback": "直接接続できない場合も Orca Relay 経由で接続できます。",
       "noRecord": "直接接続の記録なし",

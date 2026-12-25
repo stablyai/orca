@@ -10,7 +10,7 @@ export type HostEdits = {
   personalName?: string | null
   /** null opts back into desktop address updates, omitted leaves the current choice alone. */
   endpoint?: string | null
-  pins?: ReadonlyMap<string, boolean>
+  pin?: Pick<HostAddress, 'address' | 'pinned'>
 }
 
 // Keep routes, query parameters and credentials out of address history.
@@ -34,7 +34,7 @@ export function directAddress(endpoint: string): string | null {
 export function updateAddresses(
   history: readonly HostAddress[] = [],
   connection?: { endpoint: string; at: number },
-  pins?: ReadonlyMap<string, boolean>
+  pin?: HostEdits['pin']
 ): HostAddress[] {
   const entries = new Map(history.map((entry) => [entry.address, entry]))
   if (connection) {
@@ -48,7 +48,8 @@ export function updateAddresses(
       })
     }
   }
-  for (const [address, pinned] of pins ?? []) {
+  if (pin) {
+    const { address, pinned } = pin
     const lastConnected = entries.get(address)?.lastConnected ?? null
     if (!pinned && lastConnected === null) {
       entries.delete(address)
@@ -61,7 +62,7 @@ export function updateAddresses(
 
 export function withAddressEdits(
   current: StoredHostProfile,
-  { endpoint, pins }: HostEdits
+  { endpoint, pin }: HostEdits
 ): StoredHostProfile {
   const updated = { ...current }
   if (endpoint === null) {
@@ -74,8 +75,8 @@ export function withAddressEdits(
     updated.endpoint = endpoint
     updated.directEndpointOrigin = 'manual'
   }
-  if (pins?.size) {
-    updated.addresses = updateAddresses(current.addresses, undefined, pins)
+  if (pin) {
+    updated.addresses = updateAddresses(current.addresses, undefined, pin)
   }
   return updated
 }

@@ -3234,6 +3234,8 @@
       "manualAddress": "Manuell",
       "showPins": "Alle angehefteten Adressen anzeigen",
       "hidePins": "Weniger angeheftete Adressen anzeigen",
+      "autoAddressPending": "Auto (ausstehend)",
+      "autoAddressPendingHelp": "Updates beginnen, wenn der Computer diese Adresse bestätigt. Hier tippen, um geprüfte neue Adressen sofort zuzulassen.",
       "autoAddressHelp": "Nach dem Verbinden fragt Orca neue Adressen beim Computer ab und prüft sie vor dem Wechsel.",
       "relayFallback": "Ist die direkte Adresse nicht erreichbar, kann Orca Relay die Verbindung herstellen.",
       "noRecord": "Keine direkte Verbindung erfasst",

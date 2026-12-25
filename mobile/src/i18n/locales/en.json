@@ -315,6 +315,8 @@
       "manualAddress": "Manual",
       "showPins": "Show all pinned addresses",
       "hidePins": "Show fewer pinned addresses",
+      "autoAddressPending": "Auto (pending)",
+      "autoAddressPendingHelp": "Updates start when your computer confirms this address. Tap here to allow verified replacements now.",
       "autoAddressHelp": "Once connected, Orca asks your computer for new addresses and verifies them before switching.",
       "relayFallback": "Orca Relay can still connect if the direct address is unreachable.",
       "noRecord": "No direct connection recorded",

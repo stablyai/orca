@@ -3234,6 +3234,8 @@
       "manualAddress": "Manuel",
       "showPins": "Sabitlenen tüm adresleri göster",
       "hidePins": "Daha az sabitlenmiş adres göster",
+      "autoAddressPending": "Otomatik (bekliyor)",
+      "autoAddressPendingHelp": "Bilgisayarınız bu adresi onaylayınca güncelleme başlar. Doğrulanmış yeni adreslere şimdi izin vermek için buraya dokunun.",
       "autoAddressHelp": "Orca bağlandıktan sonra bilgisayarınızdan yeni adresleri alır ve geçiş yapmadan önce doğrular.",
       "relayFallback": "Doğrudan adrese ulaşılamıyorsa Orca Relay ile bağlanabilirsiniz.",
       "noRecord": "Doğrudan bağlantı kaydı yok",

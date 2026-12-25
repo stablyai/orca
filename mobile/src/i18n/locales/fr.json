@@ -3313,6 +3313,8 @@
       "manualAddress": "Manuel",
       "showPins": "Afficher toutes les adresses épinglées",
       "hidePins": "Afficher moins d’adresses épinglées",
+      "autoAddressPending": "Auto (en attente)",
+      "autoAddressPendingHelp": "La mise à jour attend que l’ordinateur confirme cette adresse. Touchez ici pour autoriser les nouvelles adresses vérifiées dès maintenant.",
       "autoAddressHelp": "Une fois connecté, Orca demande les nouvelles adresses à votre ordinateur et les vérifie avant de changer.",
       "relayFallback": "Si l’adresse directe est inaccessible, Orca Relay peut prendre le relais.",
       "noRecord": "Aucune connexion directe enregistrée",

@@ -85,7 +85,7 @@ describe('host-store cold-start catalog loading', () => {
     ])
     await Promise.all([
       recordDirectConnection('host-1', 'pk1', lan + '/private?ticket=ignored', 100),
-      updateHostNameAndEndpoint('host-1', { endpoint: lan, pins: new Map([[lan, true]]) }),
+      updateHostNameAndEndpoint('host-1', { endpoint: lan, pin: { address: lan, pinned: true } }),
       recordDirectConnection('host-1', 'pk1', lan, 200),
       recordDirectConnection('host-1', 'pk1', next, 300),
       recordDirectConnection('host-1', 'old-key', next, 500)
@@ -97,7 +97,10 @@ describe('host-store cold-start catalog loading', () => {
       { address: lan, lastConnected: 200, pinned: true },
       { address: next, lastConnected: 300, pinned: false }
     ])
-    await updateHostNameAndEndpoint('host-1', { endpoint: null, pins: new Map([[lan, false]]) })
+    await updateHostNameAndEndpoint('host-1', {
+      endpoint: null,
+      pin: { address: lan, pinned: false }
+    })
     await adoptHostDirectEndpoint('host-1', lan, next)
     const automatic = (await loadStoredHostProfiles())![0]!
     expect(automatic.endpoint).toBe(next)
@@ -127,7 +130,9 @@ describe('host-store cold-start catalog loading', () => {
     expect(rows).toHaveLength(51)
     expect(rows.some((item) => item.address === 'ws://10.0.0.3:6768')).toBe(false)
     expect(rows.find((item) => item.address === 'ws://10.0.0.2:6768')?.pinned).toBe(true)
-    await updateHostNameAndEndpoint('host-1', { pins: new Map([['ws://10.0.0.2:6768', false]]) })
+    await updateHostNameAndEndpoint('host-1', {
+      pin: { address: 'ws://10.0.0.2:6768', pinned: false }
+    })
     const remaining = (await loadStoredHostProfiles())![0]!.addresses!
     expect(remaining).toHaveLength(50)
     expect(remaining.some((item) => item.address === endpoint)).toBe(true)

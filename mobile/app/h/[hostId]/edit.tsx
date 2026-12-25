@@ -139,8 +139,10 @@ export default function EditHostScreen() {
     if (!host || host.id !== hostId || savingRef.current) {
       return
     }
-    const selected = host.directEndpointOrigin === 'manual' ? host.endpoint : null
-    if (updates.endpoint !== undefined && updates.endpoint === selected) {
+    if (
+      (updates.endpoint === null && host.directEndpointOrigin === 'host') ||
+      (updates.endpoint === host.endpoint && host.directEndpointOrigin === 'manual')
+    ) {
       return
     }
     const revision = routeRevision.current
@@ -178,6 +180,12 @@ export default function EditHostScreen() {
     }
   }
 
+  function saveName() {
+    if (canSave) {
+      void saveEdits({ personalName: nameTrimmed || null })
+    }
+  }
+
   async function handleRemove() {
     if (!host) {
       return
@@ -204,7 +212,7 @@ export default function EditHostScreen() {
         trailing={
           <NavBarButton
             icon={Check}
-            onPress={() => void saveEdits({ personalName: nameTrimmed || null })}
+            onPress={saveName}
             disabled={!canSave}
             accessibilityLabel={t('host.edit.save', 'Save')}
           />
@@ -239,7 +247,7 @@ export default function EditHostScreen() {
               client={hostConnection.client}
               saving={saving}
               onSelect={(endpoint) => void saveEdits({ endpoint })}
-              onPin={(target, pinned) => void saveEdits({ pins: new Map([[target, pinned]]) })}
+              onPin={(address, pinned) => void saveEdits({ pin: { address, pinned } })}
             >
               <TextField
                 key="name"
@@ -254,6 +262,7 @@ export default function EditHostScreen() {
                 autoCapitalize="words"
                 autoCorrect={false}
                 returnKeyType="done"
+                onSubmitEditing={saveName}
                 style={groupFieldStyles.line}
               />
             </HostAddressSection>

@@ -3316,6 +3316,8 @@
       "manualAddress": "Manual",
       "showPins": "Ver todas las direcciones fijadas",
       "hidePins": "Ver menos direcciones fijadas",
+      "autoAddressPending": "Auto (pendiente)",
+      "autoAddressPendingHelp": "La actualización empieza cuando el ordenador confirma esta dirección. Toca aquí para permitir ya otras direcciones verificadas.",
       "autoAddressHelp": "Al conectarse, Orca pide al ordenador las nuevas direcciones y las verifica antes de cambiar.",
       "relayFallback": "Si la dirección directa no responde, aún puedes conectarte con Orca Relay.",
       "noRecord": "Sin conexiones directas registradas",
