@@ -73,6 +73,9 @@ export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unkno
   return { id, ok: true, result, _meta: meta }
 }
 
+/** An error answer already stamped with this runtime's id. */
+export type BuildRpcError = (id: string, code: string, message: string) => RpcFailure
+
 export function errorResponse(
   id: string,
   meta: RpcEnvelopeMeta,
