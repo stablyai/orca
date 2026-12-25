@@ -50,7 +50,8 @@ const BRACES = [0, 1].reduce(
   (inner) => `\\{[^{}]*(?:${inner}[^{}]*)*\\}`,
   '\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)*\\}'
 )
-const VALUE = `${BRACES}|"[^"]*"|'[^']*'|[^"'=<>\`\\s]+`
+/** Only one form fits any value, or a tag that never ends would be tried in every combination. */
+const VALUE = `${BRACES}|"[^"]*"|'[^']*'|(?!\\{)[^"'=<>\`\\s]+`
 const ATTRIBUTE = `\\s+(?:[a-z_:@][\\w:.-]*(?:\\s*=\\s*(?:${VALUE}))?|${BRACES})`
 const NAME_PATTERN = '[a-z][\\w:.-]*'
 /** A comment; an HTML or JSX tag, captured; or anything else shaped like a tag, quotes respected where

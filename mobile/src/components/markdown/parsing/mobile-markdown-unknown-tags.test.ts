@@ -26,6 +26,8 @@ describe('tags chat does not draw', () => {
         '<div>\n<Box onClick={() => go()} css={{ a: 1 }}\n  label="$" x={`$${b}`} />\n</div>'
       ),
       after: blocks('<div>\n- one\n  <Row />\n  two\n<Foo />\nAfter\n</div>'),
+      // Trying each value two ways would take this 2^60 steps.
+      unfinished: blocks(`<div>\n<Foo${' a={a}'.repeat(60)}`),
       steps: blocks('<div>\n1. Open\n<Provider>\n2. Save\n</div>'),
       php: blocks('<details>\n<?php echo "<title>"; ?>\n</details>'),
       fence: blocks('<div>```jsx\n<Layout>\n  <Modal />\n</Layout>\n```</div>'),
@@ -46,6 +48,7 @@ describe('tags chat does not draw', () => {
       inequality: ['Use n<max or c>d, i<len now', 'quote'],
       arrow: ['<Box onClick={() => go()} css={{ a: 1 }}\n  label="$" x={`$${b}`} />'],
       after: ['one<Row />two', '<Foo />', 'After'],
+      unfinished: [`<Foo${' a={a}'.repeat(60)}`],
       steps: ['Open\n<Provider>Save'],
       php: ['<?php echo "<title>"; ?>'],
       fence: ['<Layout>\n  <Modal />\n</Layout>'],
