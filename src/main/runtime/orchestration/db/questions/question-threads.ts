@@ -4,6 +4,7 @@ import { exposeQuestionTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
+import { keepAnswerMailWithAsker } from '../owner-inbox/owner-inbox-answer-withdrawal'
 import { everyColumnOf } from '../row-column-lists'
 
 export function createQuestion(
@@ -241,7 +242,8 @@ export function listPendingQuestionIdsForDispatch(
 }
 
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
-  // Every settlement passes here, so transfer helper mail to the Run here too.
+  // Every settlement passes here, so transfer helper mail to the Run here too, answers aside.
+  keepAnswerMailWithAsker(this, dispatchId)
   handHelperMailToRun(this, dispatchId)
   const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
   if (questionIds.length === 0) {

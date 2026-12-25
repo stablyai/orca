@@ -58,6 +58,11 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
   db.fenceUnacknowledgedMailboxDeliveries(mailbox)
   noteRoutedMessagesToRunMailbox(db, handBack.mailbox, handBack.messageIds)
   dropReaderlessRunQuestions(db, runId)
+  offerMailAfterCommit(db, handBack)
+}
+
+/** Wakes a mailbox mail was moved to, once the moving transaction ends. */
+export function offerMailAfterCommit(db: OrchestrationDb, handBack: MailHandBack): void {
   db.pendingMailHandBacks.push(handBack)
   if (db.pendingMailHandBacks.length === 1) {
     // Synchronous settlement lets this microtask run after the outermost commit or rollback.

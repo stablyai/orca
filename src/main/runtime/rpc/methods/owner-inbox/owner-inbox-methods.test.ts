@@ -281,14 +281,15 @@ describe('owner inbox methods', () => {
       expect(db.withdrawUnreadQuestionAnswers({ launchTokenHash: 'launch_a1' })).toEqual(['wt_1'])
       liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
 
-      expect(db.getUnreadMessages('term_live_a')).toEqual([])
+      // Read answer mail goes too: the next agent's `check --all` selects by handle.
+      expect(db.getAllMessagesForHandle('term_live_a')).toEqual([])
       expect(db.getOwnerInboxEntry(unread.id)).toMatchObject({ state: 'open', answerText: null })
       expect(db.getOwnerInboxEntry(read.id)).toMatchObject({ state: 'answered', answerText: 'Yes' })
       expect(db.getOwnerInboxEntry(removed.id)).toMatchObject({ state: 'removed' })
       await expect(
         Promise.resolve().then(() => answer(unread.id, 'Wait', owner))
       ).rejects.toMatchObject({ code: 'asker_unavailable' })
-      expect(answerMails()).toHaveLength(1)
+      expect(answerMails()).toEqual([])
     })
 
     it('takes back an unread answer by the terminal process when Orca no longer holds the launch token', async () => {
@@ -301,6 +302,58 @@ describe('owner inbox methods', () => {
 
       expect(db.getUnreadMessages('term_live_b')).toEqual([])
       expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'open', answerText: null })
+    })
+
+    it('never moves an unread answer to the coordinator when the asking Dispatch settles', async () => {
+      const run = db.createRun({
+        objective: 'Ship it',
+        coordinatorHandle: 'term_boss',
+        coordinatorPaneKey: null
+      })
+      const task = db.createTask({ spec: 'work', runId: run.id })
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: 'term_live_a',
+        assigneePaneKey: PANE_A,
+        creator: { kind: 'system' },
+        maxDepth: 3
+      })
+      const question = await ask(PANE_A, 'Merge now?')
+      await answer(question.id, 'Wait', context('owner'))
+      const mailbox = `dispatch:${dispatch.id}`
+      expect(db.getUnreadMessages(mailbox)).toHaveLength(1)
+      // A federated Dispatch reaches the move with no settlement here.
+      expect(db.routeUnreadDispatchMailboxToRunMailbox(dispatch.id, run.id).routedCount).toBe(0)
+
+      db.completeDispatch(dispatch.id)
+      db.routeUnreadDispatchMailboxToRunMailbox(dispatch.id, run.id)
+
+      expect(db.getAllMessagesForHandle(`run:${run.id}`)).toEqual([])
+      expect(db.getUnreadMessages('term_live_a').map((mail) => mail.id)).toEqual([
+        questionAnswerMailId(question.id)
+      ])
+    })
+
+    it('takes back a coordinator asker answers when another coordinator takes its Run', async () => {
+      const run = db.createRun({
+        objective: 'Ship it',
+        coordinatorHandle: 'term_live_a',
+        coordinatorPaneKey: PANE_A
+      })
+      const unread = await ask(PANE_A, 'Merge now?')
+      const read = await ask(PANE_A, 'Delete branch?')
+      await answer(unread.id, 'Wait', context('owner'))
+      await answer(read.id, 'Yes', context('owner'))
+      db.markAsRead([questionAnswerMailId(read.id)], { kind: 'terminal', handle: 'term_live_a' })
+      // The same coordinator binding again keeps its answers.
+      db.bindRun({ runId: run.id, coordinatorHandle: 'term_new_a', coordinatorPaneKey: PANE_A })
+      expect(db.getAllMessagesForHandle(`run:${run.id}`)).toHaveLength(2)
+
+      db.bindRun({ runId: run.id, coordinatorHandle: 'term_live_b', coordinatorPaneKey: PANE_B })
+
+      expect(db.getAllMessagesForHandle(`run:${run.id}`)).toEqual([])
+      expect(db.getOwnerInboxEntry(unread.id)).toMatchObject({ state: 'open', answerText: null })
+      expect(db.getOwnerInboxEntry(read.id)).toMatchObject({ state: 'answered' })
     })
 
     it('archives a question without answering it, once, with no mail', async () => {

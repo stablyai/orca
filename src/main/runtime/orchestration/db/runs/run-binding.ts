@@ -12,6 +12,7 @@ import {
   runBoundToCoordinator,
   runCoordinatorKey
 } from '../../addressing/orchestration-caller-identity'
+import { withdrawRunAnswersFromOthers } from '../owner-inbox/owner-inbox-answer-withdrawal'
 
 export function bindRun(
   this: OrchestrationDb,
@@ -220,6 +221,7 @@ export function bindRun(
         coordinator.paneKey !== null ||
         coordinator.orcaSessionId !== null
       this.fenceUnacknowledgedMailboxDeliveries(`run:${params.runId}`)
+      withdrawRunAnswersFromOthers(this, params.runId, coordinator)
       if (
         previous.orcaSessionId !== coordinator.orcaSessionId ||
         previous.terminalHandle !== coordinator.terminalHandle

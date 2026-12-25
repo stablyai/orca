@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { questionAnswerMailId } from '../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
+import type { RpcContext } from '../../rpc/core'
+import { ORCHESTRATION_CHECK_METHODS } from '../../rpc/methods/orchestration/messaging/check-methods'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 
 const LEAF = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
@@ -40,7 +42,7 @@ describe('an owner answer its asking agent never read', () => {
   })
   afterEach(() => db.close())
 
-  it('is taken back, and its question reopened, when the asking launch ends with its terminal', async () => {
+  function answerAskedByThisLaunch() {
     const question = db.addOwnerInboxEntry({
       kind: 'question',
       title: 'Merge now?',
@@ -62,10 +64,31 @@ describe('an owner answer its asking agent never read', () => {
       subject: 'Answer: Merge now?',
       orcaAuthored: 'question-answer'
     })
+    return question
+  }
+
+  it('is taken back, and its question reopened, when the asking launch ends with its terminal', async () => {
+    const question = answerAskedByThisLaunch()
 
     await runtime.onPtyExit('pty-c', 0)
 
     expect(db.getUnreadMessages('term_c')).toEqual([])
+    expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'open', answerText: null })
+  })
+
+  it('is still taken back before the next read when the first withdrawal fails', async () => {
+    const question = answerAskedByThisLaunch()
+    vi.spyOn(db, 'withdrawUnreadQuestionAnswers').mockImplementationOnce(() => {
+      throw new Error('database is locked')
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    await runtime.onPtyExit('pty-c', 0)
+    const check = ORCHESTRATION_CHECK_METHODS[0]
+    const context = { runtime } as unknown as RpcContext
+    const read = await check.handler(check.params.parse({ terminal: 'term_c', all: true }), context)
+
+    expect(read).toMatchObject({ count: 0 })
     expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'open', answerText: null })
   })
 })
