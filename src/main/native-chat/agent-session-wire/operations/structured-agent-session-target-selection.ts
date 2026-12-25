@@ -70,7 +70,7 @@ export function resolveAdmittedTargetSelection(
 }
 
 export function refuseUnsupportedTargetPick(
-  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'agents' | 'adapter'>,
+  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'agents' | 'adapter' | 'isBotHome'>,
   record: NonNullable<
     ReturnType<StructuredAgentSessionMutationContext['deps']['store']['getRecord']>
   >,

@@ -7,7 +7,7 @@ import { Callout } from '@/components/docs/prose'
 
 Chat UI is a conversation view with a transcript, composer, and agent controls. Choosing Chat for a supported agent starts eligible new sessions in Orca's **structured chat**, which communicates directly with the agent and keeps session state in Orca so the tab and its conversation can be restored after an app restart.
 
-Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, **Muse Code**, and **DeepSeek Harness**. Agents without a structured implementation, and WSL or SSH sessions, use terminal-backed Chat UI or the terminal instead.
+Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, **Muse Code**, **DeepSeek Harness**, and **OpenClaw**. Agents without a structured implementation, and WSL or SSH sessions, use terminal-backed Chat UI or the terminal instead.
 
 Existing terminal-backed chats use a transcript view over an agent running in a terminal. These keep their original form; changing an agent's Chat or CLI choice does not convert existing sessions.
 
@@ -30,6 +30,7 @@ Structured chat is available for eligible sessions on local macOS, Linux, and na
 - **Kiro**: requires Kiro CLI 3.1.0 or later and uses the host's Kiro sign-in.
 - **Gemini CLI**: requires Gemini CLI 0.68.0 or later; if signed out, sign in through the CLI first.
 - **Goose & Auggie**: Goose Chat uses the provider and credentials configured on the host. Auggie Chat uses the host's Auggie sign-in and does not offer permission modes.
+- **OpenClaw**: needs a running OpenClaw Gateway on the host. The Gateway chooses the model and tools and decides which commands need approval, so these chats do not offer permission modes. With OpenClaw's default settings, commands run without asking. Set `tools.exec.mode` to `ask` in OpenClaw to get approval cards for commands; file edits are never asked about. MCP servers added in Orca don't reach these chats, and bots can't run on OpenClaw yet.
 - **DeepSeek Harness**: runs structured Chat UI and Bots through official `@deepseek-ai/dsh` (`dsh --profile acp`).
 - **Hermes**: requires Hermes 0.23.0 or later on the workspace host. Start it from the New Tab menu or use **Resume in New Chat** on a terminal conversation in [Agent Session History](/docs/agents/session-history); it resumes in its original workspace and profile. Very long imports show recent messages while Hermes retains the full conversation. SSH workspaces do not support Hermes Chat; paired Remote Orca Servers do. The first chat after the Hermes gateway stops can take a minute to start.
 - **Cursor**: uses the Cursor sign-in on the host. Choose **Sign in** if needed, then select a model and its available effort and Fast options in the composer. Ask mode prompts for commands; Full access approves them. See [Cursor CLI in Orca](/docs/agents/cursor-cli).
