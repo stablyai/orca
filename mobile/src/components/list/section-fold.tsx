@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
+import { StyleSheet, View, type HostInstance } from 'react-native'
 import { cssTransition, MotionView } from '../motion/css-transition'
 import {
   REDUCED_MOTION_DISMISS_FADE_MS,
@@ -138,6 +146,7 @@ export function FoldRow({
   reduced: boolean
   children: ReactNode
 }) {
+  const contentRef = useRef<HostInstance>(null)
   const [natural, setNatural] = useState(0)
   // Unframed ("free"), the row is a plain box; it takes a clipped height only while it moves.
   const [frame, setFrame] = useState<'free' | 'open' | 'shut'>(
@@ -146,33 +155,55 @@ export function FoldRow({
   if (phase === 'folding' && frame === 'free') {
     setFrame('open')
   }
+  const framed = frame !== 'free'
   // Keyed on where it heads, so an unfold that turns "shown" when the list lets go keeps its run.
   const target = phase === 'folding' ? 'shut' : 'open'
   const measured = reduced || natural > 0
+  const needsMeasure = frame === 'open' && target === 'shut' && !reduced && natural === 0
+  // Measure on demand only when an idle row starts folding; unfolding rows measure via onLayout.
+  useLayoutEffect(() => {
+    if (!needsMeasure) {
+      return
+    }
+    let cancelled = false
+    contentRef.current?.measure((_x, _y, _width, height) => {
+      if (!cancelled && height > 0) {
+        setNatural(height)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [needsMeasure])
   useEffect(() => {
-    if (frame === 'free' || (target === 'open' && !measured)) {
+    if (frame === 'free') {
       return
     }
     if (frame !== target) {
+      if (!measured) {
+        return
+      }
       // The starting height has to be drawn once for the transition to run from it.
       const start = requestAnimationFrame(() => setFrame(target))
       return () => cancelAnimationFrame(start)
     }
     if (target === 'open') {
-      const settle = setTimeout(() => setFrame('free'), foldHoldMs(reduced))
+      const settle = setTimeout(() => {
+        setFrame('free')
+        setNatural(0)
+      }, foldHoldMs(reduced))
       return () => clearTimeout(settle)
     }
     return undefined
   }, [frame, target, measured, reduced])
-  const framed = frame !== 'free'
   const shut = frame === 'shut'
   // Runs off the JS thread, which is busy mounting the section's rows just as they start to move.
   const frameStyle = framed
     ? [
         styles.clip,
-        reduced ? REDUCED_FOLD : FOLD,
+        measured ? (reduced ? REDUCED_FOLD : FOLD) : null,
         { opacity: shut ? 0 : 1 },
-        reduced ? null : { height: shut ? 0 : natural }
+        reduced || (!shut && natural === 0) ? null : { height: shut ? 0 : natural }
       ]
     : null
   const folding = phase === 'folding'
@@ -185,22 +216,30 @@ export function FoldRow({
       aria-hidden={folding}
     >
       <View
+        ref={contentRef}
+        collapsable={false}
         style={
           !framed || reduced
             ? undefined
             : natural === 0
               ? // Out of flow to be measured: inside the zero-height frame it would measure zero.
-                styles.measured
+                shut
+                ? styles.measured
+                : undefined
               : // Back in flow at its own height: the frame's height can land a frame before or after
                 // React's, and a row between the two then keeps its size instead of blinking shut.
                 { minHeight: natural }
         }
-        onLayout={(event) => {
-          const height = event.nativeEvent.layout.height
-          if (height !== natural) {
-            setNatural(height)
-          }
-        }}
+        onLayout={
+          framed && !reduced
+            ? (event) => {
+                const height = event.nativeEvent.layout.height
+                if (height > 0 && height !== natural) {
+                  setNatural(height)
+                }
+              }
+            : undefined
+        }
       >
         {children}
       </View>

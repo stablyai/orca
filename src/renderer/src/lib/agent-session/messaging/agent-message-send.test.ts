@@ -16,7 +16,12 @@ import { personWorkspaceKey } from '../../../../../shared/workspace/identity/per
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { syntheticGrabPayload } from '@/components/browser-pane/annotate/testing/synthetic-grab-payload.fixture'
-import { resetStructuredAgentSessionSendsForTests } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import {
+  resetStructuredAgentSessionSendsForTests,
+  sendStructuredAgentSessionMessage,
+  stopStructuredAgentSessionSends
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
 import type { StructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
 import {
@@ -557,5 +562,159 @@ describe('sendMessageToAgent structured follow-up delivery', () => {
 
     expect(await sending).toEqual({ status: 'not-writable', code: 'session-send-refused' })
     expect(sentPayloads).toEqual([])
+  })
+
+  it('preserves FIFO send order when a composer message is sent during pending bot-list or capability lookups', async () => {
+    const sentSummaries = () =>
+      sentPayloads.map((payload) => ({
+        text: payload.body.blocks[0]?.type === 'text' ? payload.body.blocks[0].text : null,
+        delivery: payload.delivery
+      }))
+
+    // Pending bot-host listing on an open folder chat (notes arrive first and still honor botFollowUps).
+    const folderId = 'bot-home-order-1'
+    const botWorktreeId = folderWorkspaceKey(folderId)
+    setStoreChat(makeChatTab({ worktreeId: botWorktreeId }), {
+      nativeChatQueueFollowUps: true,
+      botFollowUps: 'steer',
+      botsEnabled: true
+    })
+    setBotHostListing({ hosts: [], updateNeeded: [] }, undefined, false)
+    setBotHostListing(
+      { hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }], updateNeeded: [] },
+      undefined,
+      true
+    )
+    const botRefresh = Promise.withResolvers<void>()
+    vi.spyOn(botHostRefresh, 'refreshBotHost').mockReturnValueOnce(botRefresh.promise)
+    recordSendsWith(makeQueuedReceipt)
+
+    const notesDuringBotRefresh = sendMessageToAgent({
+      worktreeId: botWorktreeId,
+      target: { kind: 'structured-session', sessionId: SESSION_ID },
+      prompt: 'Review notes before composer'
+    })
+    const composerAfterBotNote = sendStructuredAgentSessionMessage({
+      sessionId: SESSION_ID,
+      target: { kind: 'local' },
+      text: 'Composer typed later',
+      delivery: 'queue-if-active'
+    })
+    publishBots(
+      [
+        makeTestBot({
+          id: 'bot-order-1',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          folderWorkspaceId: folderId,
+          chatSessionId: SESSION_ID,
+          agent: 'codex'
+        })
+      ],
+      { threadReplies: false, webhooks: false },
+      LOCAL_EXECUTION_HOST_ID
+    )
+    botRefresh.resolve()
+
+    expect(await notesDuringBotRefresh).toEqual({ status: 'sent' })
+    expect(await composerAfterBotNote!.outcome).toBe('recorded')
+    expect(sentSummaries()).toEqual([
+      { text: 'Review notes before composer', delivery: undefined },
+      { text: 'Composer typed later', delivery: 'queue-if-active' }
+    ])
+
+    // Pending cold remote capability probe (notes arrive first with late-resolved queue-if-active).
+    sentPayloads.length = 0
+    const remoteTarget = { kind: 'environment', environmentId: REMOTE_ENV_ID } as const
+    setStoreChat(makeChatTab({ executionHostId: `runtime:${REMOTE_ENV_ID}` }), {
+      nativeChatQueueFollowUps: true
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: new Map() })
+    clearRuntimeCompatibilityCache()
+    const probe = Promise.withResolvers<RuntimeStatus | null>()
+    rpcMocks.compatible.mockReset()
+    rpcMocks.compatible.mockReturnValueOnce(probe.promise)
+    rpcMocks.compatible.mockResolvedValue(makeRuntimeStatus())
+
+    const notesDuringProbe = sendMessageToAgent({
+      worktreeId: WORKTREE_ID,
+      target: { kind: 'structured-session', sessionId: SESSION_ID },
+      prompt: 'Review notes during probe'
+    })
+    const composerAfterProbeNote = sendStructuredAgentSessionMessage({
+      sessionId: SESSION_ID,
+      target: remoteTarget,
+      text: 'Composer during probe',
+      delivery: 'queue-if-active'
+    })
+    probe.resolve(makeRuntimeStatus())
+
+    expect(await notesDuringProbe).toEqual({ status: 'sent' })
+    expect(await composerAfterProbeNote!.outcome).toBe('recorded')
+    expect(sentSummaries()).toEqual([
+      { text: 'Review notes during probe', delivery: 'queue-if-active' },
+      { text: 'Composer during probe', delivery: 'queue-if-active' }
+    ])
+  })
+
+  it('releases the reserved slot on lookup failure or stop so later composer sends never deadlock', async () => {
+    const remoteTarget = { kind: 'environment', environmentId: REMOTE_ENV_ID } as const
+    setStoreChat(makeChatTab({ executionHostId: `runtime:${REMOTE_ENV_ID}` }), {
+      nativeChatQueueFollowUps: true
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: new Map() })
+    clearRuntimeCompatibilityCache()
+    recordSendsWith(makeQueuedReceipt)
+
+    const failedProbe = Promise.withResolvers<RuntimeStatus | null>()
+    rpcMocks.compatible.mockReset()
+    rpcMocks.compatible.mockReturnValueOnce(failedProbe.promise)
+    rpcMocks.compatible.mockResolvedValue(makeRuntimeStatus())
+
+    const failedNotes = sendMessageToAgent({
+      worktreeId: WORKTREE_ID,
+      target: { kind: 'structured-session', sessionId: SESSION_ID },
+      prompt: 'Notes whose probe fails'
+    })
+    const composerAfterFailure = sendStructuredAgentSessionMessage({
+      sessionId: SESSION_ID,
+      target: remoteTarget,
+      text: 'Composer after failed probe',
+      delivery: 'queue-if-active'
+    })
+    failedProbe.reject(new Error('timeout'))
+
+    expect(await failedNotes).toEqual({ status: 'not-writable', code: 'session-send-refused' })
+    expect(await composerAfterFailure!.outcome).toBe('recorded')
+    expect(
+      sentPayloads.map((p) => (p.body.blocks[0]?.type === 'text' ? p.body.blocks[0].text : null))
+    ).toEqual(['Composer after failed probe'])
+    expect(getStructuredAgentSessionPendingSends(SESSION_ID)).toEqual([])
+
+    sentPayloads.length = 0
+    clearRuntimeCompatibilityCache()
+    const hungProbe = Promise.withResolvers<RuntimeStatus | null>()
+    rpcMocks.compatible.mockReset()
+    rpcMocks.compatible.mockReturnValueOnce(hungProbe.promise)
+    rpcMocks.compatible.mockResolvedValue(makeRuntimeStatus())
+
+    const stoppedNotes = sendMessageToAgent({
+      worktreeId: WORKTREE_ID,
+      target: { kind: 'structured-session', sessionId: SESSION_ID },
+      prompt: 'Notes stopped during probe'
+    })
+    stopStructuredAgentSessionSends(SESSION_ID)
+    expect(await stoppedNotes).toEqual({ status: 'not-writable', code: 'session-send-refused' })
+
+    hungProbe.resolve(makeRuntimeStatus())
+    const composerAfterStop = sendStructuredAgentSessionMessage({
+      sessionId: SESSION_ID,
+      target: remoteTarget,
+      text: 'Composer after stop',
+      delivery: 'queue-if-active'
+    })
+    expect(await composerAfterStop!.outcome).toBe('recorded')
+    expect(
+      sentPayloads.map((p) => (p.body.blocks[0]?.type === 'text' ? p.body.blocks[0].text : null))
+    ).toEqual(['Composer after stop'])
   })
 })

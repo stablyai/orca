@@ -2,6 +2,7 @@
 // sign-in for it is signed out unless another bot on the same account still uses it.
 import { access, rm } from 'node:fs/promises'
 import type { BotToolServer } from '../../shared/bot-tools'
+import { assertBotHomePresent } from './bot-home'
 import { claudeUnmirrorArgs } from './bot-tools-claude'
 import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
 import {
@@ -53,6 +54,8 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
 }
 
 export async function removeBotTool(cli: BotToolsHome, name: string): Promise<void> {
+  // Before the sign-out, which a refused removal could not undo.
+  await assertBotHomePresent(cli.folder)
   const servers = await readBotToolServers(cli.folder)
   await signOut(
     cli,

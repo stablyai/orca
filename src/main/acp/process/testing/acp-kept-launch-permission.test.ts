@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
 import {
@@ -101,6 +102,10 @@ describe('kept ACP launch permission', () => {
     })
     expect(acpPermissionModeRequiresAcquisition(sessionFor(agyStale), 'own')).toBe(true)
     expect(acpPermissionModeRequiresAcquisition(sessionFor(agyMatch), 'own')).toBe(false)
+    // A chat already running with the agent's own bypass restarts once the team blocks it.
+    setAgentFullAccessPolicy(() => true)
+    onTestFinished(() => setAgentFullAccessPolicy(() => false))
+    expect(acpPermissionModeRequiresAcquisition(sessionFor(agyMatch), 'own')).toBe(true)
   })
 
   it('distinguishes env-granted full-access relays from legacy relays and tags them rollback-safely', async () => {

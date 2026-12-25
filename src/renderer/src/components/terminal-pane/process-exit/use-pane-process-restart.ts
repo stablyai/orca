@@ -3,7 +3,7 @@ import { useAppStore } from '../../../store'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { connectPanePty } from '../pty-connection/connect-pane-pty'
 import { releasePaneTransportForRestart } from './pane-restart-transport-handoff'
-import { holdPaneResumeInPlace } from '../session-restore/spawn-deferral/pane-spawn-deferral-registry'
+import { holdPaneResumeInPlace } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { clearPaneTerminalError } from '../errors/terminal-error-accumulation'
 import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
 import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
@@ -12,6 +12,7 @@ import { clearRetainedInlineScrollback } from '../snapshots/terminal-scrollback-
 export function usePaneProcessRestart({
   clearCodexRestartNotice,
   clearExitedPanePtyLayoutBinding,
+  clearPaneProcessExit,
   clearRuntimePaneTitle,
   clearTabPtyId,
   cwd,
@@ -48,6 +49,7 @@ export function usePaneProcessRestart({
   TerminalPaneCloseController,
   | 'clearCodexRestartNotice'
   | 'clearExitedPanePtyLayoutBinding'
+  | 'clearPaneProcessExit'
   | 'clearRuntimePaneTitle'
   | 'clearTabPtyId'
   | 'cwd'
@@ -102,6 +104,7 @@ export function usePaneProcessRestart({
           clearCodexRestartNotice(existingPtyId)
           clearTabPtyId(tabId, existingPtyId)
         }
+        clearPaneProcessExit(paneId)
         panePtyBinding?.dispose()
         panePtyBindingsRef.current.delete(paneId)
         syncPanePtyLayoutBinding(paneId, null)
@@ -137,6 +140,7 @@ export function usePaneProcessRestart({
           onPtyErrorRef,
           onPtyErrorClearedRef,
           onPaneProcessDied: handlePaneProcessDied,
+          clearPaneProcessExit,
           onPtyRecoveryStateRef,
           clearTabPtyId,
           consumeSuppressedPtyExit: useAppStore.getState().consumeSuppressedPtyExit,
@@ -164,6 +168,7 @@ export function usePaneProcessRestart({
     [
       clearCodexRestartNotice,
       clearExitedPanePtyLayoutBinding,
+      clearPaneProcessExit,
       clearRuntimePaneTitle,
       clearTabPtyId,
       cwd,

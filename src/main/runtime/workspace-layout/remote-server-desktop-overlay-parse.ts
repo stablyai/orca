@@ -7,6 +7,7 @@ import type {
   PersistedBrowserPage,
   PersistedOpenFile
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const OVERLAY_VERSION = 1
 export const MIGRATED_WINDOW_KEY = '__migrated__'
@@ -22,15 +23,6 @@ export type PersistedServerOverlay = {
   byWindow: Record<string, WindowOverlayBucket>
 }
 
-export type PersistedOverlayFile = {
-  readonly version: typeof OVERLAY_VERSION
-  readonly servers: Record<string, PersistedServerOverlay>
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function emptyOverlayBucket(): WindowOverlayBucket {
   return { browserPages: {}, browserTabMeta: {}, drafts: {} }
 }
@@ -41,6 +33,10 @@ export function isOverlayBucketEmpty(bucket: WindowOverlayBucket): boolean {
     Object.keys(bucket.browserTabMeta).length === 0 &&
     Object.keys(bucket.drafts).length === 0
   )
+}
+
+export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
+  return !entry.draftsInitialized && Object.keys(entry.byWindow).length === 0
 }
 
 function parseBucket(raw: unknown): WindowOverlayBucket | null {
@@ -106,8 +102,9 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
       }
     }
     const draftsInitialized = serverRaw.draftsInitialized === true
-    if (draftsInitialized || Object.keys(byWindow).length > 0) {
-      out.set(envId, { draftsInitialized, byWindow })
+    const entry = { draftsInitialized, byWindow }
+    if (!isOverlayEntryEmpty(entry)) {
+      out.set(envId, entry)
     }
   }
   return out

@@ -12,9 +12,9 @@ import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automa
 import { botItemMailId, sendBotItemMail } from '../../runtime/rpc/methods/bots-items-mail'
 import { deliverPeerMailToBot } from '../../runtime/rpc/methods/orchestration/federation/peer-mail-bot-delivery'
 import { runtimeBotChats } from '../bot-chat-session'
-import { botHomeOfChat, readBotConversationActsFor } from '../bot-conversation-acts-for'
+import { botHomeOfChat, readBotConversationActsFor } from '../access/bot-conversation-acts-for'
 import { closeMemberChat } from '../bot-mail-chat'
-import { runtimeBotWaits } from '../bot-waits'
+import { runtimeBotWaits } from '../automations/bot-waits'
 import { teammateTabListKey } from './teammate-rules'
 import { bot, sessionCreator, stampedDispatch } from './home-worker-start.test-support'
 import {

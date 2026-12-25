@@ -5,6 +5,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   buildManagedCommandHook,
   MANAGED_HOOK_TIMEOUT_MILLISECONDS,
@@ -60,7 +61,7 @@ function getManagedScriptPath(): string {
 
 function getManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath, { fallbackStdout: '{}' })
+    ? wrapWindowsBatchHookCommand(scriptPath)
     : getPosixManagedCommand(scriptPath)
 }
 
@@ -263,7 +264,7 @@ export class GeminiHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }

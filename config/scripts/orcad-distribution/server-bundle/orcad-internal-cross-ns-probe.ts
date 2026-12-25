@@ -14,7 +14,7 @@ const HELLO_FRAME = Buffer.concat([
   HELLO_PAYLOAD
 ])
 
-/** Mirrors `CROSS_NS_NODE_SOCKET_PROBE` for AOT `orcad` binaries without `BUN_BE_BUN=1`. */
+/** `CROSS_NS_NODE_SOCKET_PROBE` for AOT `orcad` binaries, up to a timeout: on UNKNOWN the guard runs that script, which reads /proc/net. */
 export function runOrcadInternalCrossNsSocketProbe(
   metaPath: string | undefined,
   lockPath: string | undefined,

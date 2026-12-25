@@ -1,18 +1,19 @@
 import type { ChatWorkerRelease } from '../records/runtime-terminal-state-records'
-import { OrcaRuntimeWithAgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles-runtime'
+import { OrcaRuntimeWithWorktreeSleepResumeRecording } from './worktree-sleep-resume-recording'
 import {
   includeTargetResolvedWorktree,
   type ResolvedWorktree
 } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
+import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
 import { sleptNothing } from './worktree-terminal-sleep-result'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import { withoutCwdGuesses } from './worktree-pty-collection'
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
 
-export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends OrcaRuntimeWithAgentGeneratedTabTitles {
+export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends OrcaRuntimeWithWorktreeSleepResumeRecording {
   protected async sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
@@ -77,7 +78,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
     const committedPtyIds = new Set(priorPartialState?.ptyIds ?? [])
     const terminalHandlesByPtyId = { ...priorPartialState?.terminalHandlesByPtyId }
     const handlesOf = (ptyIds: Iterable<string>) =>
-      this.getRecordedTerminalSleepHandles(ptyIds, terminalHandlesByPtyId)
+      recordedTerminalSleepHandles(ptyIds, terminalHandlesByPtyId)
     const pendingPtyIds = new Set<string>()
     let generation = 0
     let fullyCommitted = false
@@ -99,6 +100,10 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       // Why under the lock: any other live terminal here is a user's, and no spawn can slip in now.
       if (soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)) {
         return sleptNothing(livePtyIds)
+      }
+      // The release found no terminal here, so a live one was opened since. A throw keeps the workspace awake.
+      if (workerRelease && livePtyIds.size > 0) {
+        throw new Error('terminal_worktree_sleep_terminal_opened')
       }
       generation = ++this.terminalSleepGeneration
       for (const ptyId of livePtyIds) {

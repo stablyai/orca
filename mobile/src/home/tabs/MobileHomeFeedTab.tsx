@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
   type LayoutAnimationsValues
 } from 'react-native-reanimated'
+import { rowWorks } from '../../agents/agent-list-rows'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -22,6 +23,7 @@ import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
+import { useHomeBotFaces } from '../bots/use-home-bot-pins'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -75,16 +77,21 @@ export function MobileHomeFeedTab(
   // Each section settles once per launch; a later refresh or reconnect never brings placeholders back.
   const botsDone = useLatch(catalogIn && data.bots.firstListed)
   const activeDone = useLatch(catalogIn && !data.activePending)
-  const { asks, askingBotIds, loading } = data.needsYou
-  // Needs you and Working land together, once the chats and the bots' questions are both read; a
-  // slow computer's bots don't hold the chats past the wait.
+  const { asks, askingBotIds, unfetchedAsks, unfetchedBots, unfetchedItemsByBot, loading } =
+    data.needsYou
+  const asksLoading = !botsDone || loading
+  // Ready chats render immediately without waiting on bot item reads; FeedSection keeps its last
+  // settled height until bot asks also settle (or the wait ends) so Computers never jumps twice.
+  const hasReadyContent =
+    asks.length > 0 || data.activeAgents.some((row) => rowWorks(row, data.agentList.now))
   const waitOver = useWaitOver(activeDone, ASKS_WAIT_MS)
-  const agentsDone = useLatch(activeDone && ((botsDone && !loading) || waitOver))
-  const pending = !agentsDone
-  const revealed = useDelayedReveal(pending && props.active)
+  const asksSettled = useLatch(activeDone && (!asksLoading || waitOver))
+  const agentsDone = useLatch(activeDone && (hasReadyContent || asksSettled))
+  const revealed = useDelayedReveal((!agentsDone || !botsDone) && props.active)
   const preview = usePreviewLayout(revealed)
   const [peekedComputers] = useState(() => peekSettledHostList()?.catalog.length)
   const botsTotal = data.bots.rows.length
+  const faces = useHomeBotFaces(data.bots, askingBotIds)
   useEffect(() => {
     if (botsDone) {
       recordFeedPreviewLayout({ botsTotal })
@@ -131,10 +138,10 @@ export function MobileHomeFeedTab(
       </>
     )
   }
-  // Pull to refresh reads every connected computer's agents and workspaces again.
+  // Pull to refresh reads every connected computer's agents, workspaces, and bots again.
   const refresh = () => {
     setRefreshing(true)
-    void data.refreshAgents().finally(() => setRefreshing(false))
+    void data.refreshFeed().finally(() => setRefreshing(false))
   }
   const hasBots = botsTotal > 0 || botPlaceholders > 0
   return (
@@ -162,7 +169,7 @@ export function MobileHomeFeedTab(
             </FeedSection>
             <FeedSection hold={!botsDone} bleed>
               <MobileHomeBotStrip
-                rows={data.bots.rows}
+                rows={faces}
                 placeholders={botPlaceholders}
                 placeholdersHidden={!revealed}
                 askingBotIds={askingBotIds}
@@ -171,20 +178,24 @@ export function MobileHomeFeedTab(
             </FeedSection>
             <FeedSection
               hold={!agentsDone}
-              reserve={agentsDone ? undefined : agentsHeight}
-              onHeight={agentsDone ? recordAgentsHeight : undefined}
+              reserve={asksSettled ? undefined : agentsHeight}
+              onHeight={asksSettled ? recordAgentsHeight : undefined}
               bleed
             >
               <MobileHomeFeedAgents
                 rows={data.activeAgents}
                 pending={!agentsDone}
+                known={data.activeKnown}
                 placeholder={activePlaceholder}
                 hosts={data.sortedHosts}
                 handlers={props.agentHandlers}
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
                 asks={asks}
-                asksLoading={loading}
+                unfetchedAsks={unfetchedAsks}
+                unfetchedBots={unfetchedBots}
+                unfetchedItemsByBot={unfetchedItemsByBot}
+                asksLoading={asksLoading}
                 now={data.agentList.now}
                 onSeeAllAsks={props.onSeeAllAsks}
                 bots={data.bots.rows}
@@ -324,7 +335,7 @@ function FeedSection({
 const BOT_TILES_GUESS = 4
 const COMPUTER_ROWS_SHOWN = 2
 const MAX_SKELETON_ROWS = 6
-// How long Feed's chats wait on the bots' questions once they're in.
+// Cap for holding an empty section's placeholder while bot asks load with no ready chats.
 const ASKS_WAIT_MS = 2500
 // A Simple row: 21 pt title, 19 pt line, 11 pt above and below, the gap between.
 const SIMPLE_ROW_HEIGHT = 63
