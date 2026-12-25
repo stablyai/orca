@@ -16,5 +16,12 @@ it('uses literal launch assignments, not prompt text or shell expansions, as hoo
     '/a b'
   )
   expect(directory("polytoken new --prompt 'POLYTOKEN_CONFIG_PATH=/other'")).toBe('/settings')
+  expect(directory("cd '/tmp/a b' && POLYTOKEN_CONFIG_PATH=/custom /opt/polytoken-dev")).toBe(
+    '/custom'
+  )
+  expect(directory('cd /tmp && env -u POLYTOKEN_CONFIG_PATH XDG_CONFIG_HOME=/xdg polytoken')).toBe(
+    '/xdg/polytoken'
+  )
+  expect(directory('cd /tmp && POLYTOKEN_CONFIG_PATH="$(pwd)" polytoken')).toBeNull()
   expect(directory('POLYTOKEN_CONFIG_PATH="/tmp/$USER" polytoken')).toBeNull()
 })

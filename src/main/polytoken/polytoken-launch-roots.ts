@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
@@ -21,7 +22,7 @@ export function polytokenLaunchRoots(settings?: HookSettings | null) {
     'linux'
   )
   const roots = { POLYTOKEN_CONFIG_PATH, XDG_CONFIG_HOME }
-  const command = settings?.agentCmdOverrides?.polytoken
+  const command = settings?.agentCmdOverrides?.polytoken?.trim()
   if (!command) {
     return roots
   }
@@ -29,15 +30,35 @@ export function polytokenLaunchRoots(settings?: HookSettings | null) {
   if (!parsed.ok) {
     return null
   }
-  for (const [i, token] of parsed.tokens.entries()) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) {
+  const { start } = unwrapAgentCommandSlice(command, 'posix')
+  for (let i = 0; i < parsed.tokens.length; i++) {
+    const token = parsed.tokens[i]
+    const span = parsed.spans[i]
+    if (span.start >= start) {
+      // An unconsumed setup prefix is not a reliable executable boundary.
+      if (token === 'cd' || token === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) {
+        return null
+      }
       break
+    }
+    if (token === 'cd') {
+      i += 2
+      continue
+    }
+    if (token === 'env') {
+      while (parsed.tokens[i + 1] === '-u') {
+        const name = parsed.tokens[i + 2]
+        if (name === 'POLYTOKEN_CONFIG_PATH' || name === 'XDG_CONFIG_HOME') {
+          roots[name] = ''
+        }
+        i += 2
+      }
+      continue
     }
     const key = token.slice(0, token.indexOf('='))
     if (key !== 'POLYTOKEN_CONFIG_PATH' && key !== 'XDG_CONFIG_HOME') {
       continue
     }
-    const span = parsed.spans[i]
     if (
       span.shellExpands ||
       span.divergesFromShell ||
