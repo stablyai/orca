@@ -1,11 +1,29 @@
 /** Route main’s drop markers outside transport data: empty chunks are ambiguous after OSC stripping, and remote-runtime streams never use main’s gate. */
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 
-const ptyModelRestoreNeededHandlers = new Map<string, (event: PtyModelRestoreNeededEvent) => void>()
+type PaneHandlers = {
+  restore: (event: PtyModelRestoreNeededEvent) => void
+  query?: { answer: (data: string) => void; discard: () => void }
+}
+
+const ptyModelRestoreNeededHandlers = new Map<string, PaneHandlers>()
 let modelRestoreNeededChannelAttached = false
 
 function dispatchPtyModelRestoreNeeded(event: PtyModelRestoreNeededEvent): void {
-  ptyModelRestoreNeededHandlers.get(event.id)?.(event)
+  ptyModelRestoreNeededHandlers.get(event.id)?.restore(event)
+}
+
+export function dispatchPtyRendererQuery(id: string, data: string): void {
+  ptyModelRestoreNeededHandlers.get(id)?.query?.answer(data)
+}
+
+export function discardPendingPtyRendererQueries(id: string): void {
+  ptyModelRestoreNeededHandlers.get(id)?.query?.discard()
+}
+
+// An addon can finish loading after a different pane takes over.
+export function ownsPtyRendererQueries(id: string, handler: (data: string) => void): boolean {
+  return ptyModelRestoreNeededHandlers.get(id)?.query?.answer === handler
 }
 
 function ensureModelRestoreNeededChannel(): void {
@@ -28,16 +46,18 @@ function ensureModelRestoreNeededChannel(): void {
 export function registerPtyModelRestoreNeededHandler(
   ptyId: string,
   handler: (event: PtyModelRestoreNeededEvent) => void,
-  onHiddenOutputActivity?: () => void
+  onHiddenOutputActivity?: () => void,
+  query?: PaneHandlers['query']
 ): () => void {
   ensureModelRestoreNeededChannel()
-  ptyModelRestoreNeededHandlers.set(ptyId, handler)
+  const owner = { restore: handler, query }
+  ptyModelRestoreNeededHandlers.set(ptyId, owner)
   const unregisterActivity = onHiddenOutputActivity
     ? registerPtyHiddenOutputActivityHandler(ptyId, onHiddenOutputActivity)
     : undefined
   return () => {
     unregisterActivity?.()
-    if (ptyModelRestoreNeededHandlers.get(ptyId) === handler) {
+    if (ptyModelRestoreNeededHandlers.get(ptyId) === owner) {
       ptyModelRestoreNeededHandlers.delete(ptyId)
     }
   }

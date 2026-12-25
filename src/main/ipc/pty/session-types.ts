@@ -9,6 +9,7 @@ export type PtyDataPayload = {
   transformed?: boolean
   background?: boolean
   droppedOutput?: boolean
+  rendererQuery?: true
   /** The stream is inside an escape (or at an unknown point) where `data` begins, so it cannot resume a stream after a gap. */
   midEscape?: true | 'unknown'
 }

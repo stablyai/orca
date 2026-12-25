@@ -64,6 +64,10 @@ type PtyInputForwardSession = PaneSessionBase &
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
+    if (!wasUserInput && session.hiddenSixelReplies) {
+      session.hiddenSixelReplies.push(data)
+      return
+    }
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
     }

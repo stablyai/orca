@@ -12,6 +12,7 @@ export type PtyStreamEventsApi = {
       transformed?: boolean
       background?: boolean
       droppedOutput?: boolean
+      rendererQuery?: true
       midEscape?: true | 'unknown'
     }) => void
   ) => () => void

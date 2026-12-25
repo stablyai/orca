@@ -106,6 +106,7 @@ type PaneSessionCore = {
   transport: PtyTransport
   interruptedLine: InterruptedLineGuard
   hiddenOutputRestoreUnhideSeq: number | null
+  hiddenSixelReplies?: string[]
   idleCursorReset: TerminalIdleCursorReset
   streamPosition: TerminalStreamPosition
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */

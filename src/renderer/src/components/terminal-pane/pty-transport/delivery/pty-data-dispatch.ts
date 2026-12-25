@@ -1,4 +1,5 @@
 import type { PtyDataMeta } from './pty-dispatcher'
+import { dispatchPtyRendererQuery } from './pty-model-restore-channel'
 import { deliverPtyDataWithDeferredAck } from './terminal-pty-ack-gate'
 import { bufferPreHandlerPtyData } from './pty-pre-handler-buffer'
 import { recordPtyDataReceived } from './terminal-delivery-watchdog'
@@ -18,6 +19,7 @@ export function handleDispatchedPtyData(
     transformed?: boolean
     background?: boolean
     droppedOutput?: boolean
+    rendererQuery?: true
   } & Pick<PtyDataMeta, 'midEscape'>
 ): void {
   let meta: PtyDataMeta | undefined
@@ -46,6 +48,11 @@ export function handleDispatchedPtyData(
   }
   const chars = payload.rawLength ?? payload.data.length
   const dispatch = (): void => {
+    if (payload.rendererQuery) {
+      // An unmounted pane must never buffer a reply for a later process.
+      dispatchPtyRendererQuery(payload.id, payload.data)
+      return
+    }
     if (isPtyDataHandlerShutdownPending(payload.id)) {
       // Why: teardown output is speculative until the owner verifies sleep; retain it so a failed attempt resumes without losing terminal data.
       bufferPtyShutdownData(payload.id, payload.data, meta)

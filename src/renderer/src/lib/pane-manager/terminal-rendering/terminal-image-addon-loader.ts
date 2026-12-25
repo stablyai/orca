@@ -11,6 +11,7 @@ const loader = createLazyXtermAddonLoader<ImageAddonConstructor>({
 
 type TerminalImageAddonLoadHandlers = {
   onLoaded: () => void
+  onFailed: () => void
 }
 
 export function setTerminalImageAddonLoadHandlers(next: TerminalImageAddonLoadHandlers): void {

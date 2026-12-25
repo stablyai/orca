@@ -3,6 +3,24 @@ import { parseTerminalOscColorQuery } from './terminal-osc-color-reply'
 
 export const HIDDEN_STARTUP_RENDERER_QUERY_PENDING_CHARS = 64
 
+// Only the owning pane can answer. Generic drop recovery can have a remote responder.
+const SIXEL_READ_QUERY_PATTERN = '\\u001b\\[\\?([12]);([14])(?:;0){0,2}S'
+export const SIXEL_READ_QUERIES_RE = new RegExp(SIXEL_READ_QUERY_PATTERN, 'g')
+
+export function extractSixelReadQueries(data: string, maxChars: number): string {
+  if (!data.includes('\x1b[?')) {
+    return ''
+  }
+  let queries = ''
+  for (const [query] of data.matchAll(SIXEL_READ_QUERIES_RE)) {
+    if (queries.length + query.length > maxChars) {
+      break
+    }
+    queries += query
+  }
+  return queries
+}
+
 export type ExtractedRendererQueryData = {
   statelessQueryData: string
   statefulQueryData: string

@@ -1,9 +1,17 @@
+import {
+  answerSixelReadQueries,
+  discardDeferredSixelReads
+} from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import * as unhideCoverage from '../output-restore/hidden-unhide-snapshot-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { RESET_AFTER_BYTE_GAP } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { registerPtyModelRestoreNeededHandler } from '../../pty-transport/delivery/pty-model-restore-channel'
+import {
+  ownsPtyRendererQueries,
+  registerPtyModelRestoreNeededHandler
+} from '../../pty-transport/delivery/pty-model-restore-channel'
+import { isPtyDataHandlerShutdownPending } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { HiddenUnhideSnapshotCoverageSession } from '../output-restore/hidden-unhide-snapshot-coverage'
@@ -34,12 +42,16 @@ export type ModelRestoreNeededSubscriptionSession = HiddenOutputTailReplaySessio
 export function bindModelRestoreNeededSubscription(
   session: ModelRestoreNeededSubscriptionSession
 ): (ptyId: string | null) => void {
+  function ownsView(ptyId: string): boolean {
+    return (
+      !session.disposed &&
+      ptyId === session.transport.getPtyId() &&
+      session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport
+    )
+  }
+
   function handleModelRestoreNeededMarker(event: PtyModelRestoreNeededEvent): void {
-    if (
-      session.disposed ||
-      event.id !== session.transport.getPtyId() ||
-      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
-    ) {
+    if (!ownsView(event.id)) {
       return
     }
     const episode = typeof event.hiddenDropEpisode === 'number' ? event.hiddenDropEpisode : null
@@ -121,10 +133,32 @@ export function bindModelRestoreNeededSubscription(
     session.modelRestoreSubscribedPtyId = ptyId
     // Only streams through local main have markers; remote-runtime transports are unaffected.
     if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
+      const answer = (data: string): void => {
+        if (
+          !ownsPtyRendererQueries(ptyId, answer) ||
+          isPtyDataHandlerShutdownPending(ptyId) ||
+          !ownsView(ptyId) ||
+          !session.canSendDesktopQueryReply()
+        ) {
+          return
+        }
+        // The live addon emits onData synchronously, even while xterm is replaying older bytes.
+        const replies: string[] = []
+        session.hiddenSixelReplies = replies
+        try {
+          answerSixelReadQueries(session.pane.terminal, data, answer)
+        } finally {
+          session.hiddenSixelReplies = undefined
+        }
+        if (replies.length) {
+          session.transport.sendHiddenQueryReplies?.(replies.join(''))
+        }
+      }
       session.unregisterModelRestoreNeeded = registerPtyModelRestoreNeededHandler(
         ptyId,
         handleModelRestoreNeededMarker,
-        () => session.agentCompletionCoordinator.observeHiddenOutputActivity()
+        () => session.agentCompletionCoordinator.observeHiddenOutputActivity(),
+        { answer, discard: () => discardDeferredSixelReads(session.pane.terminal) }
       )
     }
   }
