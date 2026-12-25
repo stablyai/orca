@@ -177,6 +177,34 @@ it('preserves definitive terminal evidence through the main-agent status decoder
     window: 'session',
     blockers: [{ provider: 'claude', scope: '5h' }]
   })
+  expect(detectClaude("You've hit your session limit.")).toEqual({
+    window: 'session',
+    blockers: [{ provider: 'claude', scope: '5h' }]
+  })
+  expect(detectClaude("Proxy: You've hit your weekly limit (HTTP 503)")).toBeNull()
+  const jan = Date.parse('2026-01-15T12:00:00.000Z')
+  const janReset = Date.parse('2026-01-15T13:30:00.000Z')
+  expect(
+    detectClaudeTerminalUsageLimit(
+      {
+        ...row,
+        mainAgent: {
+          ...mainAgent,
+          stateStartedAt: jan,
+          failure: {
+            error: 'rate_limit',
+            message:
+              "API Error: Request rejected (429) · Example Gateway: Claude Code: You've hit your 5-hour limit · resets 1:30pm (UTC) (HTTP 429, rate_limit_error)"
+          }
+        }
+      },
+      jan
+    )
+  ).toEqual({
+    window: 'session',
+    resetsAt: janReset,
+    blockers: [{ provider: 'claude', scope: '5h', resetsAt: janReset }]
+  })
   expect(detectClaude("You've hit your session or weekly limit")).toBeNull()
   const limits = mergeCodexRolloutRateLimits(undefined, {
     type: 'event_msg',

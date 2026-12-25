@@ -1,3 +1,4 @@
+import { readCodexReplies } from './journal-domain-codex-replies'
 import { readJournalDomainCodexHistory } from './journal-domain-codex-history'
 import { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import { readClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
@@ -147,6 +148,8 @@ function read(
     case 'fork-marker-group':
     case 'projected-stop-notes':
       return readJournalDomainPublication(scope, operation)
+    case 'codex-replies':
+      return { kind: operation.kind, order: readCodexReplies(scope, operation.input) }
     case 'codex-history':
       return { kind: operation.kind, history: readJournalDomainCodexHistory(scope, operation) }
     case 'pi-history':
