@@ -69,6 +69,14 @@ export function buildBotsPageSettingsSections({
           ...botWorkChoiceCopy(key, translate),
           keywords: botsSearchKeywords()
         })),
+        {
+          title: translate('settings.bots.autoArchive', 'Archive idle chats'),
+          description: translate(
+            'settings.bots.autoArchiveDescription',
+            'Move finished chats to Archived after no activity for this long. Home Chat and the chat on screen stay. New activity brings a chat back.'
+          ),
+          keywords: [translate('bots.chats.archived', 'Archived')]
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

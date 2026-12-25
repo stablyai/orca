@@ -157,7 +157,7 @@ export function BotChatsTab({
   const fold = (chatId: string, open: boolean, limit: number): void =>
     setWorkers((current) => new Map(current).set(chatId, { open, limit }))
   const { hostId, id: botId } = bot
-  const [chatScope, setChatScope, listedChats] = useBotChatArchiveScope(chats, hostId, botId)
+  const [chatScope, setChatScope, listedChats] = useBotChatArchiveScope(chats, bot)
   // The host narrows to the pick before its limit, so a person's matches aren't crowded out. Its own
   // pick object: `pick` is handed on below, which keeps the compiler from memoizing `ask`.
   const person = botChatPickParam(botPersonPick(entries, picked))

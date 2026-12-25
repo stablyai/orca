@@ -3,15 +3,18 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatArchiveOrEmpty,
+  botChatAutoArchiveIdleMs,
   isBotChatArchived,
+  isBotChatAutoArchive,
   withBotChatArchive,
-  type BotChatArchive
+  withBotChatRestored,
+  type BotChatArchive,
+  type BotChatAutoArchive,
+  type BotChatAutoArchiveView
 } from '#shared/bots/chat-tree/bot-chat-archive'
-
-const STORAGE_KEY = 'orca.bot-chat-archive.v1'
-
-let archive: BotChatArchive | null = null
-const listeners = new Set<() => void>()
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { createBotChatLocalPref } from './bot-chat-local-pref'
+import { useBotHomeFrontTab, type BotHomeFrontTab } from '../sidebar/use-bot-sidebar-older-chats'
 
 function sameArchive(a: BotChatArchive, b: BotChatArchive): boolean {
   const aKeys = Object.keys(a)
@@ -19,68 +22,91 @@ function sameArchive(a: BotChatArchive, b: BotChatArchive): boolean {
   return aKeys.length === bKeys.length && aKeys.every((key) => a[key] === b[key])
 }
 
-/** Storage now; null only when storage itself can't be read. Malformed data fails open. */
-function readStorage(): BotChatArchive | null {
-  let raw: string | null
-  try {
-    raw = window.localStorage.getItem(STORAGE_KEY)
-  } catch {
-    return null
-  }
-  if (raw === null) {
-    return {}
-  }
-  try {
-    return botChatArchiveOrEmpty(JSON.parse(raw))
-  } catch {
-    return {}
-  }
-}
-
-function currentArchive(): BotChatArchive {
-  archive ??= readStorage() ?? {}
-  return archive
-}
-
-function publish(next: BotChatArchive): void {
-  if (sameArchive(currentArchive(), next)) {
-    return
-  }
-  archive = next
-  listeners.forEach((listener) => listener())
-}
-
-function onStorage(event: StorageEvent): void {
-  if (event.key !== STORAGE_KEY && event.key !== null) {
-    return
-  }
-  const stored = readStorage()
-  if (stored !== null) {
-    publish(stored)
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  if (listeners.size === 1) {
-    window.addEventListener('storage', onStorage)
-    const stored = readStorage()
-    if (stored !== null) {
-      publish(stored)
-    }
-  }
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0) {
-      window.removeEventListener('storage', onStorage)
-      archive = null
-    }
-  }
-}
+const archivePref = createBotChatLocalPref(
+  'orca.bot-chat-archive.v1',
+  botChatArchiveOrEmpty,
+  sameArchive
+)
+const restoredPref = createBotChatLocalPref(
+  'orca.bot-chat-archive-restored.v1',
+  botChatArchiveOrEmpty,
+  sameArchive
+)
+const autoArchivePref = createBotChatLocalPref<BotChatAutoArchive>(
+  'orca.bot-chat-auto-archive.v1',
+  (stored) => (isBotChatAutoArchive(stored) ? stored : 'off'),
+  (a, b) => a === b
+)
 
 /** The archive map's identity changes only when a watermark does. */
 export function useBotChatArchive(): BotChatArchive {
-  return useSyncExternalStore(subscribe, currentArchive)
+  return useSyncExternalStore(archivePref.subscribe, archivePref.current)
+}
+
+/** The idle window after which finished chats archive themselves, for every bot on this desktop. */
+export function useBotChatAutoArchiveSetting(): BotChatAutoArchive {
+  return useSyncExternalStore(autoArchivePref.subscribe, autoArchivePref.current)
+}
+
+export function setBotChatAutoArchiveSetting(value: BotChatAutoArchive): void {
+  autoArchivePref.write(value)
+}
+
+// One minute clock for every list, running only while something with auto-archive on reads it.
+const CLOCK_TICK_MS = 60_000
+let clockNow = 0
+let stopClock: (() => void) | null = null
+const clockListeners = new Set<() => void>()
+
+function subscribeClock(listener: () => void): () => void {
+  clockListeners.add(listener)
+  if (stopClock === null) {
+    clockNow = Date.now()
+    stopClock = installWindowVisibilityInterval({
+      intervalMs: CLOCK_TICK_MS,
+      run: () => {
+        clockNow = Date.now()
+        clockListeners.forEach((each) => each())
+      }
+    })
+  }
+  return () => {
+    clockListeners.delete(listener)
+    if (clockListeners.size === 0 && stopClock !== null) {
+      stopClock()
+      stopClock = null
+    }
+  }
+}
+
+const readClock = (): number => clockNow || Date.now()
+const noSubscribe = (): (() => void) => () => {}
+const noClock = (): number => 0
+
+/** Auto-archive's view for one bot's lists; undefined while the setting is off. */
+export function useBotChatAutoArchiveView(bot: {
+  hostId: string
+  folderWorkspaceId: string
+}): BotChatAutoArchiveView | undefined {
+  return useBotChatAutoArchiveViewWith(bot.hostId, useBotHomeFrontTab(bot.folderWorkspaceId))
+}
+
+/** The same view from a front tab the caller already reads, so a list reads it once per store write. */
+export function useBotChatAutoArchiveViewWith(
+  hostId: string,
+  front: BotHomeFrontTab | null
+): BotChatAutoArchiveView | undefined {
+  const idleMs = botChatAutoArchiveIdleMs(useBotChatAutoArchiveSetting())
+  const on = idleMs > 0
+  const now = useSyncExternalStore(on ? subscribeClock : noSubscribe, on ? readClock : noClock)
+  const restored = useSyncExternalStore(restoredPref.subscribe, restoredPref.current)
+  // A front tab of unknown host counts as on screen; one stamped with another host never does.
+  const onScreenSessionId =
+    front && (!front.executionHostId || front.executionHostId === hostId) ? front.entityId : null
+  return useMemo(
+    () => (on ? { idleMs, now, restored, onScreenSessionId } : undefined),
+    [on, idleMs, now, restored, onScreenSessionId]
+  )
 }
 
 export function setBotChatArchived(
@@ -89,15 +115,22 @@ export function setBotChatArchived(
   chat: BotChatTreeChat,
   archived: boolean
 ): void {
-  const base = readStorage() ?? currentArchive()
+  const base = archivePref.fresh()
   const next = withBotChatArchive(base, hostId, botId, chat, archived)
-  if (next === base) {
-    return
+  if (next !== base) {
+    archivePref.write(next)
   }
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {}
-  publish(next)
+  const restored = restoredPref.fresh()
+  const nextRestored = withBotChatRestored(
+    restored,
+    hostId,
+    botId,
+    chat,
+    archived ? null : Date.now()
+  )
+  if (nextRestored !== restored) {
+    restoredPref.write(nextRestored)
+  }
 }
 
 export type BotChatsScope = 'active' | 'archived'
@@ -105,17 +138,18 @@ export type BotChatsScope = 'active' | 'archived'
 /** The Chats tab's chosen list and the chats it shows. */
 export function useBotChatArchiveScope(
   chats: readonly BotChatTreeChat[],
-  hostId: string,
-  botId: string
+  bot: { hostId: string; id: string; folderWorkspaceId: string }
 ): [BotChatsScope, (scope: BotChatsScope) => void, BotChatTreeChat[]] {
   const [scope, setScope] = useState<BotChatsScope>('active')
   const archive = useBotChatArchive()
+  const auto = useBotChatAutoArchiveView(bot)
+  const { hostId, id: botId } = bot
   const listed = useMemo(
     () =>
       chats.filter(
-        (chat) => isBotChatArchived(archive, hostId, botId, chat) === (scope === 'archived')
+        (chat) => isBotChatArchived(archive, hostId, botId, chat, auto) === (scope === 'archived')
       ),
-    [chats, archive, hostId, botId, scope]
+    [chats, archive, auto, hostId, botId, scope]
   )
   return [scope, setScope, listed]
 }

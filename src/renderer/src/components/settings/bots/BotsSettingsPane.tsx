@@ -11,6 +11,7 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { BotChatAutoArchiveRow } from './BotChatAutoArchiveRow'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
@@ -106,6 +107,7 @@ export function BotsSettingsPane({
             }}
           />
         ) : null}
+        {enabled ? <BotChatAutoArchiveRow /> : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}

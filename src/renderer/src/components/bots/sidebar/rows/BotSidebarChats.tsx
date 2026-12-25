@@ -41,7 +41,7 @@ import {
   useBotsRevealRequest
 } from '../bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
-import { useBotChatArchive } from '../../chats/use-bot-chat-archive'
+import { useBotChatArchive, useBotChatAutoArchiveViewWith } from '../../chats/use-bot-chat-archive'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -148,12 +148,13 @@ export function BotSidebarChats({
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   const archive = useBotChatArchive()
+  const auto = useBotChatAutoArchiveViewWith(bot.hostId, front)
   const visibleChats = useMemo(
     () =>
       view.chats.filter(
-        (chatView) => !isBotChatArchived(archive, bot.hostId, bot.id, chatView.chat)
+        (chatView) => !isBotChatArchived(archive, bot.hostId, bot.id, chatView.chat, auto)
       ),
-    [view.chats, archive, bot.hostId, bot.id]
+    [view.chats, archive, auto, bot.hostId, bot.id]
   )
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
   // focus first; checked against the chats listed as older now, so a row that lifted out never counts.

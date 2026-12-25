@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BOT_CHAT_AUTO_ARCHIVE_CHOICES,
   botChatArchiveOrEmpty,
+  botChatAutoArchiveIdleMs,
   canArchiveBotChat,
   isBotChatArchived,
   parseBotChatArchive,
   withBotChatArchive,
-  type BotChatArchive
+  withBotChatRestored,
+  type BotChatArchive,
+  type BotChatAutoArchiveView
 } from './bot-chat-archive'
 import { botChatFoldKey, type BotChatTreeChat } from './bot-chat-tree'
 
@@ -117,5 +121,153 @@ describe('bot chat archive', () => {
     expect(parseBotChatArchive({ chat: { at: 100 } })).toBeNull()
     expect(botChatArchiveOrEmpty({ chat: Number.NaN })).toEqual({})
     expect(botChatArchiveOrEmpty({ chat: 100 })).toEqual({ chat: 100 })
+  })
+})
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+
+function autoView(
+  idleMs: number,
+  now: number,
+  extra: Partial<BotChatAutoArchiveView> = {}
+): BotChatAutoArchiveView {
+  return { idleMs, now, restored: {}, onScreenSessionId: null, ...extra }
+}
+
+describe('bot chat auto-archive', () => {
+  it('is off by default and for anything unknown', () => {
+    expect(BOT_CHAT_AUTO_ARCHIVE_CHOICES[0]).toBe('off')
+    expect(botChatAutoArchiveIdleMs('off')).toBe(0)
+    expect(botChatAutoArchiveIdleMs(undefined)).toBe(0)
+    expect(botChatAutoArchiveIdleMs('15m')).toBe(0)
+    expect(botChatAutoArchiveIdleMs(30)).toBe(0)
+    const target = chat('idle', { lastActiveAt: 0 })
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(0, 365 * 24 * HOUR))).toBe(
+      false
+    )
+  })
+
+  it.each([
+    ['30m', 30 * MINUTE],
+    ['2h', 2 * HOUR],
+    ['24h', 24 * HOUR],
+    ['7d', 7 * 24 * HOUR]
+  ])('archives a finished chat once it has been idle for %s', (choice, windowMs) => {
+    const idleMs = botChatAutoArchiveIdleMs(choice)
+    expect(idleMs).toBe(windowMs)
+    const target = chat('idle', { lastActiveAt: 1_000 })
+
+    expect(
+      isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(idleMs, 1_000 + windowMs - 1))
+    ).toBe(false)
+    expect(
+      isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(idleMs, 1_000 + windowMs))
+    ).toBe(true)
+  })
+
+  it('never archives the chat on screen, by its id or its live session', () => {
+    const target = chat('shown', { lastActiveAt: 0, liveSessionId: 'after-clear' })
+    const now = 3 * HOUR
+
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, now))).toBe(true)
+    expect(
+      isBotChatArchived(
+        {},
+        'host-a',
+        'bot-a',
+        target,
+        autoView(HOUR, now, { onScreenSessionId: 'shown' })
+      )
+    ).toBe(false)
+    expect(
+      isBotChatArchived(
+        {},
+        'host-a',
+        'bot-a',
+        target,
+        autoView(HOUR, now, { onScreenSessionId: 'after-clear' })
+      )
+    ).toBe(false)
+    expect(
+      isBotChatArchived(
+        {},
+        'host-a',
+        'bot-a',
+        target,
+        autoView(HOUR, now, { onScreenSessionId: 'other' })
+      )
+    ).toBe(true)
+  })
+
+  it.each([
+    ['home', chat('home', { origin: 'home', lastActiveAt: 0 })],
+    ['replying', chat('replying', { live: 'replying', lastActiveAt: 0 })],
+    ['needs you', chat('needs-you', { live: 'needs-you', lastActiveAt: 0 })],
+    ['unread', chat('unread', { unread: true, lastActiveAt: 0 })],
+    ['unseen', chat('unseen', { unseen: true, lastActiveAt: 0 })],
+    [
+      'unsettled worker',
+      chat('running', {
+        lastActiveAt: 0,
+        running: [{ key: 'w', title: 'worker', state: 'running', startedAt: 0 }]
+      })
+    ],
+    [
+      'terminal run',
+      chat('run', { lastActiveAt: 0, run: { automationId: 'automation', runId: 'run' } })
+    ]
+  ])('never auto-archives a %s row', (_name, target) => {
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, 30 * 24 * HOUR))).toBe(
+      false
+    )
+  })
+
+  it('brings a chat back on new activity until it idles again', () => {
+    const target = chat('busy', { lastActiveAt: 0 })
+    const view = autoView(HOUR, 2 * HOUR)
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, view)).toBe(true)
+
+    const active = { ...target, lastActiveAt: 2 * HOUR - MINUTE }
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', active, view)).toBe(false)
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', active, autoView(HOUR, 3 * HOUR))).toBe(true)
+  })
+
+  it('keeps a restored chat in Active for a full idle window after the restore', () => {
+    const target = chat('restored', { lastActiveAt: 0 })
+    const restoredAt = 5 * HOUR
+    const restored = withBotChatRestored({}, 'host-a', 'bot-a', target, restoredAt)
+    const view = (now: number): BotChatAutoArchiveView => autoView(HOUR, now, { restored })
+
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, restoredAt))).toBe(true)
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, view(restoredAt))).toBe(false)
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, view(restoredAt + HOUR - 1))).toBe(
+      false
+    )
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, view(restoredAt + HOUR))).toBe(true)
+    // The restore mark is scoped like the archive and only holds back that one chat.
+    expect(isBotChatArchived({}, 'host-b', 'bot-a', target, view(restoredAt))).toBe(true)
+  })
+
+  it('archiving clears a restore mark, and old marks drop out on the next restore', () => {
+    const target = chat('target')
+    const other = chat('other')
+    const marked = withBotChatRestored({}, 'host-a', 'bot-a', other, 0)
+    expect(withBotChatRestored(marked, 'host-a', 'bot-a', other, 0)).toBe(marked)
+    expect(withBotChatRestored(marked, 'host-a', 'bot-a', other, null)).toEqual({})
+    expect(withBotChatRestored(marked, 'host-a', 'bot-a', target, null)).toBe(marked)
+
+    const later = withBotChatRestored(marked, 'host-a', 'bot-a', target, 8 * 24 * HOUR)
+    expect(later).toEqual({ [botChatFoldKey('host-a', 'bot-a', 'target')]: 8 * 24 * HOUR })
+  })
+
+  it('keeps manual archive working whatever the idle window', () => {
+    const target = chat('manual')
+    expect(isBotChatArchived(archivedAt(target), 'host-a', 'bot-a', target, autoView(0, 0))).toBe(
+      true
+    )
+    expect(
+      isBotChatArchived(archivedAt(target), 'host-a', 'bot-a', target, autoView(HOUR, 0))
+    ).toBe(true)
   })
 })
