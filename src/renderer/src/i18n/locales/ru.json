@@ -9298,7 +9298,8 @@
           "deleteFailed": "Orca не удалось удалить это из Cloud.",
           "deleted": "Удалено из Cloud",
           "moreActions": "Другие действия для {{name}}",
-          "deletePackage": "Удалить из Cloud"
+          "deletePackage": "Удалить из Cloud",
+          "deleteWithLinks": "Удалить со всеми ссылками"
         },
         "SkillSharedLinksView": {
           "loading": "Загрузка общих ссылок…",

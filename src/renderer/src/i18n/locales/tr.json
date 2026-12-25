@@ -8789,7 +8789,8 @@
           "deleteFailed": "Orca bunu Cloud'dan silemedi.",
           "deleted": "Cloud'dan silindi",
           "moreActions": "{{name}} için diğer işlemler",
-          "deletePackage": "Cloud'dan sil"
+          "deletePackage": "Cloud'dan sil",
+          "deleteWithLinks": "Tüm bağlantılarla birlikte sil"
         },
         "SkillSharedLinksView": {
           "loading": "Paylaşılan bağlantılar yükleniyor…",
