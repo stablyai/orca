@@ -1561,12 +1561,13 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
+2 src/main/startup/animation-offload/animation-offload.ts # startup-only: before ready, reads one tiny file to decide a Chromium feature, and which profile is active if that file has any
+10 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat); +1 one-shot animation offload marker read before ready
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
-11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
+10 src/main/startup/gpu-recovery/gpu-lifecycle.ts
 31 src/main/startup/linux-display/ensure-virtual-display.ts # one-shot pre-ready Linux Xvfb startup and teardown
 3 src/main/startup/linux-display/x-display-artifacts.ts
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown

@@ -1,0 +1,91 @@
+import { powerMonitor } from 'electron'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { GPU_PROCESS_CRASH_REASONS } from '../../shared/telemetry/schemas/telemetry-animation-offload-event-schemas'
+import type { Store } from '../persistence/loading-store/store'
+import { animationOffloadState } from '../startup/animation-offload/animation-offload-launch-state'
+import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
+import { cpuPercentagesBetween, snapshotCpu, type CpuSnapshot } from './app-cpu-usage'
+import { track } from './client'
+import { isHealthSampled } from './event-sampling'
+
+type CpuUsageTrigger = 'half_hour' | 'toggled'
+
+const WINDOW_FALLBACK_MS = 60_000
+// Startup work would drown what animations cost.
+const SETTLE_MS = 2 * 60_000
+const WINDOW_MS = 30 * 60_000
+
+function readCpu(): CpuSnapshot {
+  const env = getAppEnvironment()
+  return snapshotCpu(
+    env.getAppMetrics(),
+    env.getBrowserRendererPids?.() ?? new Set(),
+    performance.now()
+  )
+}
+
+/** A CPU row for the first half hour of a launch and for the time before a toggle, from sampled installs and everyone who uses or tries the setting. */
+export function startAnimationOffloadTelemetry(store: Store): void {
+  let start: CpuSnapshot | null = null
+  let windowEnd: NodeJS.Timeout | undefined
+  let reportedHalfHour = false
+
+  const report = (trigger: CpuUsageTrigger, optedIn: boolean): void => {
+    const state = animationOffloadState()
+    const sampled = isHealthSampled(store.getSettings().telemetry?.installId)
+    if (!start || state === 'unsupported' || (!sampled && !optedIn)) {
+      return
+    }
+    const usage = cpuPercentagesBetween(start, readCpu())
+    if (usage) {
+      track('app_cpu_usage', {
+        animation_offload: state,
+        trigger,
+        sample_group: sampled ? 'health' : 'opt_in',
+        window_minutes: usage.windowMinutes,
+        main_cpu_pct: usage.main,
+        renderer_cpu_pct: usage.renderer,
+        gpu_cpu_pct: usage.gpu
+      })
+    }
+  }
+
+  // Windows keep following each other, so that the row before a toggle is about recent work and as long as others.
+  const beginWindow = (): void => {
+    clearTimeout(windowEnd)
+    start = readCpu()
+    windowEnd = setTimeout(() => {
+      if (!reportedHalfHour) {
+        reportedHalfHour = true
+        report('half_hour', store.getSettings().experimentalAnimationOffload === true)
+      }
+      beginWindow()
+    }, WINDOW_MS)
+    windowEnd.unref()
+  }
+
+  runAfterFirstWindowShown(() => {
+    setTimeout(() => {
+      beginWindow()
+      // The clock may go on while the computer sleeps.
+      powerMonitor.on('resume', beginWindow)
+    }, SETTLE_MS).unref()
+  }, WINDOW_FALLBACK_MS)
+  store.onSettingsChanged((updates) => {
+    if ('experimentalAnimationOffload' in updates) {
+      report('toggled', true)
+      start = null
+    }
+  })
+}
+
+let gpuCrashTracked = false
+
+export function trackGpuProcessCrash(reason: string): void {
+  const known = GPU_PROCESS_CRASH_REASONS.find((candidate) => candidate === reason)
+  if (gpuCrashTracked || !known) {
+    return
+  }
+  gpuCrashTracked = true
+  track('gpu_process_crashed', { animation_offload: animationOffloadState(), reason: known })
+}

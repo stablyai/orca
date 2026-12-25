@@ -152,6 +152,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network
      *  access. Unset means no choice, so a later default can still apply. */
     experimentalMacTerminalHostIdentity?: boolean
+    /** Experimental: spinners and pulses run without waking the renderer for each frame. Restart required. */
+    experimentalAnimationOffload?: boolean
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
   } & WslDriveRuntimeAskSetting &

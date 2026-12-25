@@ -16,6 +16,7 @@ import { useTranslate } from './i18n/use-translate'
 import { useAppStore } from './store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { markDocumentAnimationOffload } from './app-shell/appearance/animation-offload-document'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import { setReactCommitCascadeRendererSurface } from './diagnostics/react-commits/react-commit-cascade-telemetry'
 import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
@@ -29,6 +30,7 @@ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 // Each popout has a separate React root/DOM/JS context; run full renderer bootstrap despite sharing preload/window.api.
 recordRendererCrashBreadcrumb('popout_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics('dashboard-popout')
+markDocumentAnimationOffload()
 setReactCommitCascadeRendererSurface('dashboard-popout')
 
 function applyPopoutFonts(settings: GlobalSettings | null): void {

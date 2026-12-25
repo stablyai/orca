@@ -418,6 +418,7 @@
 3 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
 3 src/main/ssh/system-transport/ssh-control-socket.ts
 3 src/main/ssh/system-transport/system-ssh-binary.ts
+1 src/main/startup/animation-offload/animation-offload-marker.ts # startup-only: one tiny file decides a Chromium feature before the settings Store loads
 3 src/main/startup/cli-launch/cli-launch-redirect.ts
 2 src/main/startup/configure-process.ts
 1 src/main/startup/desktop-core-owner-store.ts # one-shot pre-Store startup read of desktop-core-owner.json

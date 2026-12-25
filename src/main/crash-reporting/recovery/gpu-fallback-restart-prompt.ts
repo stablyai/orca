@@ -24,10 +24,29 @@ export function gpuFallbackRestartOptions(): MessageBoxOptions {
   }
 }
 
+/** For the first try at recovery, which keeps hardware acceleration. */
+export function restartWithoutAnimationOffloadOptions(): MessageBoxOptions {
+  return {
+    ...gpuFallbackRestartOptions(),
+    buttons: [
+      translateMain('gpuFallback.restartWithoutAnimationOffload.restartButton', 'Restart'),
+      translateMain('gpuFallback.restartPrompt.keepRunningButton', 'Keep Running')
+    ],
+    title: translateMain(
+      'gpuFallback.restartWithoutAnimationOffload.title',
+      'Restart Orca Without Low-Power Animations?'
+    ),
+    detail: translateMain(
+      'gpuFallback.restartWithoutAnimationOffload.detail',
+      'Low-power animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings.'
+    )
+  }
+}
+
 export async function promptForGpuFallbackRestart(
-  parentWindow?: BrowserWindow
+  parentWindow?: BrowserWindow,
+  options = gpuFallbackRestartOptions()
 ): Promise<GpuFallbackRestartDecision> {
-  const options = gpuFallbackRestartOptions()
   const { response } = parentWindow
     ? await dialog.showMessageBox(parentWindow, options)
     : await dialog.showMessageBox(options)
