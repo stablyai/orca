@@ -1,8 +1,9 @@
 // A bot chat row's menu, the same from its ⋯ and a right-click, in the Chats tab and the sidebar:
-// Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
-// Home, where the agent's mail and connectors land, has no Delete.
+// Open, Open in center pane for a closed chat (whose Open shows Session History), then Delete chat
+// (stopping it when it runs), off with the reason while it can't go. The live Home, where the agent's
+// mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, PanelTop, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -26,7 +27,11 @@ import {
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import type { Bot } from '../../../../shared/bot-types'
-import { botChatOffersDelete, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import {
+  botChatOffersDelete,
+  botChatOffersOpenInCenter,
+  type BotChatTreeChat
+} from '../../../../shared/bots/bot-chat-tree'
 
 type MenuKind = 'dropdown' | 'context'
 
@@ -34,12 +39,14 @@ function BotChatMenuItems({
   bot,
   chat,
   kind,
-  onOpen
+  onOpen,
+  onOpenInCenter
 }: {
   bot: Bot
   chat: BotChatTreeChat
   kind: MenuKind
   onOpen: () => void
+  onOpenInCenter?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
@@ -53,6 +60,12 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {onOpenInCenter && botChatOffersOpenInCenter(chat) ? (
+        <Item onSelect={onOpenInCenter}>
+          <PanelTop className="size-3.5" />
+          {t('bots.chats.openInCenter', 'Open in center pane')}
+        </Item>
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -105,11 +118,14 @@ export function BotChatContextMenu({
   bot,
   chat,
   onOpen,
+  onOpenInCenter,
   children
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  /** Reopens a closed chat as a tab; absent where the row's Open already does (the sidebar's tabs). */
+  onOpenInCenter?: () => void
   children: React.ReactElement
 }): React.JSX.Element {
   if (!botChatHasMenu(chat)) {
@@ -119,7 +135,13 @@ export function BotChatContextMenu({
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-44">
-        <BotChatMenuItems bot={bot} chat={chat} kind="context" onOpen={onOpen} />
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="context"
+          onOpen={onOpen}
+          onOpenInCenter={onOpenInCenter}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -130,11 +152,13 @@ export function BotChatMoreButton({
   bot,
   chat,
   onOpen,
+  onOpenInCenter,
   className
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  onOpenInCenter?: () => void
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -172,7 +196,13 @@ export function BotChatMoreButton({
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <BotChatMenuItems bot={bot} chat={chat} kind="dropdown" onOpen={onOpen} />
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="dropdown"
+          onOpen={onOpen}
+          onOpenInCenter={onOpenInCenter}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   )
