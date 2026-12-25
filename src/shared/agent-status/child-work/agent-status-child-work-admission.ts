@@ -20,6 +20,7 @@ import {
 } from './agent-status-child-work-admission-operations'
 import { resumeAgentChildWork } from './agent-status-child-work-resume'
 import { authorizeAgentChildWorkStop } from './agent-status-child-work-stop'
+import type { AgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 import type { AgentStatusStore } from '../store/agent-status-store'
 import type { AgentStatusSubject } from '../contracts/agent-status-subject'
 
@@ -46,9 +47,11 @@ export type AgentChildWorkObservationFields = {
   providerTiming?: AgentChildWorkProviderTiming
   parentChildWorkId?: AgentChildWorkId
   residency?: AgentChildWorkResidency
+  startUnsaved?: true
   /** Clamp observedAt to the child evidence window; settled/idle/unverifiable states cannot retain operations. */
   operation?: AgentChildWorkOperation
   lastMessage?: string
+  workflow?: AgentChildWorkWorkflow
   observedAt: number
   stoppable: boolean
   provenance: AgentChildWorkProvenance

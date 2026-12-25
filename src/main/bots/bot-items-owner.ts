@@ -1,7 +1,7 @@
 // The owner's writes from the panel (desktop or phone): comments, which move a Needs you item to In
 // progress (one written while the bot asks is the answer; a plain one while an ask is open leaves it
-// waiting), and any status on any number of items, each
-// owing the item's chat a mail; and snoozes, which mail nobody. A comment or status move brings a snoozed item back.
+// waiting), and any status on any number of items, each owing the item's chat a mail, or for an answer
+// the chat that asked; and snoozes, which mail nobody. A comment or status move brings a snoozed item back.
 import {
   BOT_ITEM_LIMITS,
   botItemEventId,
@@ -29,7 +29,7 @@ import { eventRecordOf } from './bot-items-rows'
 import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
 import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
 import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
-import { chatQuestionsAnswered } from './bot-item-chat-questions'
+import { askingSiblingChat, chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
 
 const OWED_MAIL_PAGE = 50
@@ -326,7 +326,9 @@ export class BotItemsOwner extends BotItemsWrites {
         if (mail) {
           mail.changes.push({ event, item })
         } else {
-          mails.set(key, { id: event.id, ownerBotId, chatId, changes: [{ event, item }] })
+          const askedByChatId = askingSiblingChat(this.db, event, item)
+          const changes = [{ event, item }]
+          mails.set(key, { id: event.id, ownerBotId, chatId, askedByChatId, changes })
         }
       }
     }

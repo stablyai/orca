@@ -2,12 +2,13 @@ import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
-  CONNECTOR_CLOUD_MENTIONED_FEATURE,
-  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
+  leaveThreadCloudFeature
 } from '../../shared/connector-cloud-features'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { takesSharePhones } from './connector-share-phones'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -17,14 +18,14 @@ import type { ConnectorGitHubInstallations } from './connector-github-installati
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
 import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
-import * as shares from '../bots/bot-team-share-deliveries'
+import * as shares from '../bots/sharing/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
 import type { WebhookHostService } from '../webhooks/webhook-host-service'
 import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migration'
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
-import { BotPrWaker } from '../bots/bot-pr-events'
+import { BotPrWaker } from '../bots/automations/bot-pr-events'
 import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
@@ -242,6 +243,7 @@ export function createConnectorCloud({
           },
           delivery
         ),
+      takesSharePhones: () => takesSharePhones(runtime, kind),
       shareDeclined: (delivery) =>
         shares.answerBotShare(runtime.bots, { ...delivery, answer: 'declined' }, Date.now()),
       shareSend: {
@@ -255,8 +257,8 @@ export function createConnectorCloud({
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
       itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
-      helloAnswered: (answer) => {
-        webhooks.helloAnswered(answer)
+      helloAnswered: (answer, webhookEndsTo) => {
+        webhooks.helloAnswered(answer, webhookEndsTo)
         migratePlaces()
         slackDrain.onHello()
         if (teamSharingOn()) {
@@ -308,8 +310,8 @@ function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore)
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.
-    mentionsKnown: () =>
-      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) ?? true,
+    mentionsKnown: (source = 'slack') =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(source)) ?? true,
     queued: (key, work) =>
       runtime.getExternalConversationSeam()?.queued(key, work) ??
       Promise.resolve(work?.()).then(() => undefined)

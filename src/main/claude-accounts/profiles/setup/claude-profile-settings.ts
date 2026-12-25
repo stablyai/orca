@@ -1,3 +1,14 @@
+import {
+  getManagedScriptFileName,
+  getStatusLineSlotState,
+  removeManagedHooks
+} from '../../../claude/hooks/hook-settings'
+import {
+  createManagedCommandMatcher,
+  hookHasManagedCommand,
+  hookDefinitionHasManagedCommand
+} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
+import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -16,18 +27,52 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function digestValue(entry: unknown): string {
+export function digestValue(entry: unknown): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
 }
 
 // Digests, not values, so proxy keys in settings are not stored a second time.
-function digestSettings(value: Record<string, unknown>): Record<string, string> {
+export function digestSettings(value: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
+}
+
+// Keep only the account's managed commands alongside the latest personal user commands.
+function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
+  const filtered = removeManagedHooks(settings)
+  const hooks = filtered.config.hooks ?? {}
+  const matches = createManagedCommandMatcher(getManagedScriptFileName())
+  let changed = filtered.changed
+  for (const [event, definitions] of Object.entries(current.hooks ?? {})) {
+    if (!Array.isArray(definitions)) {
+      continue
+    }
+    for (const definition of definitions) {
+      if (!hookDefinitionHasManagedCommand(definition, matches)) {
+        continue
+      }
+      const managed = { ...definition }
+      for (const key of ['command', 'bash', 'powershell'] as const) {
+        if (!matches(managed[key])) {
+          delete managed[key]
+        }
+      }
+      if (Array.isArray(managed.hooks)) {
+        managed.hooks = managed.hooks.filter((hook) => hookHasManagedCommand(hook, matches))
+      }
+      const user = hooks[event]
+      hooks[event] = [...(Array.isArray(user) ? user : []), managed]
+      changed = true
+    }
+  }
+  if (changed) {
+    if (Object.keys(hooks).length) {
+      settings.hooks = hooks
+    } else {
+      delete settings.hooks
+    }
+  }
 }
 
 // Earlier records hashed either the entire environment or only removed sign-in values.
@@ -118,6 +163,38 @@ function mergeSettings(
   return settings
 }
 
+type StatusLineSync = { copied?: string; pending?: true }
+
+function syncStatusLine(
+  personal: Record<string, unknown>,
+  account: Record<string, unknown>,
+  settings: Record<string, unknown>,
+  copied: string | undefined,
+  held: boolean
+): StatusLineSync {
+  const accountDigest =
+    account.statusLine === undefined ? undefined : digestValue(account.statusLine)
+  const slot = getStatusLineSlotState(personal)
+  const personalDigest =
+    personal.statusLine === undefined ? undefined : digestValue(personal.statusLine)
+  const owned =
+    accountDigest !== undefined && accountDigest !== copied && accountDigest !== personalDigest
+  const pending = held && slot === 'managed'
+  const keepManaged =
+    held && personal.statusLine === undefined && getStatusLineSlotState(account) === 'managed'
+  const keep = owned || pending || keepManaged || personalDigest === copied
+  const value = keep ? account.statusLine : personal.statusLine
+  if (value === undefined) {
+    delete settings.statusLine
+  } else {
+    settings.statusLine = value
+  }
+  return {
+    copied: keep && accountDigest !== personalDigest ? copied : personalDigest,
+    ...(pending && { pending: true })
+  }
+}
+
 /**
  * Apply each top-level key the default home changed since the last sync, and keep the rest of
  * the profile copy so settings Claude saves there itself, like `/model`, survive the next launch.
@@ -126,6 +203,7 @@ export async function syncClaudeProfileSettings(
   source: string,
   target: string,
   record: string,
+  mode: 'normal' | 'defer' | 'resume' = 'normal',
   isPrivateFile = privateProfileFiles(dirname(source))
 ): Promise<ClaudeProfileSurfaceOutcome> {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
@@ -142,20 +220,32 @@ export async function syncClaudeProfileSettings(
     return 'absent'
   }
   const personal = input.kind === 'present' ? input.value : {}
-  const defaults = selectSharedSettings(personal)
+  const skipManagedHooks = mode === 'defer'
+  const defaults = mode === 'resume' ? {} : selectSharedSettings(personal)
   const legacy = {
     env: legacyEnvDigests(personal.env),
     mcpServers: isPlainRecord(personal.mcpServers) ? digestValue(personal.mcpServers) : undefined
   }
   const lastSync = readClaudeProfileObject(record)
+  const previous = lastSync.kind === 'present' ? lastSync.value : null
+  const last = previous?.statusLine
+  const tracked = isPlainRecord(last)
+  if (mode === 'resume' && !tracked) {
+    return 'unchanged'
+  }
+  const copied = tracked ? last.copied : last
   const digests = digestSettings(defaults)
+  const next: Record<string, unknown> = mode === 'resume' ? { ...previous } : { ...digests }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
     // Replace a copy that does not parse, but never one that could not be read.
-    if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
+    if (
+      current.kind === 'unavailable' &&
+      (mode === 'resume' || !(current.error instanceof SyntaxError))
+    ) {
       throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
     }
     const read =
@@ -171,7 +261,23 @@ export async function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync, legacy)
+    const account = current.kind === 'present' ? current.value : {}
+    const settings =
+      mode === 'resume'
+        ? { ...account }
+        : mergeSettings(defaults, digests, current, lastSync, legacy)
+    if (skipManagedHooks && settings.hooks !== account.hooks) {
+      syncUserHooks(settings, account)
+    }
+    if (skipManagedHooks || tracked) {
+      next.statusLine = syncStatusLine(
+        personal,
+        account,
+        settings,
+        typeof copied === 'string' ? copied : undefined,
+        skipManagedHooks
+      )
+    }
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read
@@ -184,10 +290,9 @@ export async function syncClaudeProfileSettings(
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
   }
-  if (
-    JSON.stringify(digests) !== JSON.stringify(lastSync.kind === 'present' ? lastSync.value : null)
-  ) {
-    writeFileAtomically(record, `${JSON.stringify(digests)}\n`, { mode: 0o600 })
+  const serialized = JSON.stringify(next)
+  if (serialized !== JSON.stringify(previous)) {
+    writeFileAtomically(record, `${serialized}\n`, { mode: 0o600 })
   }
   return outcome
 }

@@ -6,21 +6,52 @@ const wheelFits = new WeakMap<WebContents, number>()
 export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): void {
   wheelFits.set(guest, scale)
 }
-type Scale = { scale: number; ready: boolean; failed?: Scale; detach?: () => void; owner?: object }
+export type Confirmation = { ready: boolean }
+export type Owner = {
+  disposed?: boolean
+  resetSubmitted?: boolean
+  recover?: (isCurrent: () => boolean, sharedReset?: Confirmation) => void
+}
+type Scale = {
+  scale: number
+  confirmation: Confirmation
+  reset: boolean
+  failed?: Scale
+  detach?: () => void
+  owner?: Owner
+}
 const scales = new WeakMap<WebContents, Scale>()
 export async function submitGuestCdpInputScale<T>(
   guest: WebContents,
   scale: number,
   send: () => Promise<T>,
-  owner?: (isCurrent: () => boolean) => void
+  owner?: Owner,
+  reset = false,
+  sharedReset?: Confirmation
 ): Promise<T> {
-  let before = scales.get(guest) ?? { scale: 1, ready: true }
-  const attempt = { scale, ready: before.ready && before.scale === scale, owner }
+  if (owner?.disposed && !reset) {
+    throw new Error('Browser stream ended.')
+  }
+  let before: Scale = scales.get(guest) ?? { scale: 1, confirmation: { ready: true }, reset: false }
+  const attempt = {
+    scale,
+    confirmation:
+      reset && sharedReset
+        ? sharedReset
+        : { ready: before.confirmation.ready && before.scale === scale },
+    owner,
+    reset
+  }
+  if (owner) {
+    owner.resetSubmitted = reset
+  }
   rememberScale(guest, attempt)
   try {
-    owner?.(() => scales.get(guest)?.owner === owner)
     const result = await send()
-    attempt.ready = true
+    attempt.confirmation.ready = true
+    if (reset) {
+      attempt.owner = undefined
+    }
     return result
   } catch (error) {
     Object.assign(attempt, { failed: before })
@@ -38,10 +69,38 @@ function rememberScale(guest: WebContents, state: Scale): void {
   state.detach = (): void => clearGuestCdpInputScale(guest)
   scales.set(guest, state)
   guest.debugger.once('detach', state.detach)
+  recoverGuestCdpScale(guest)
+}
+export const guestOwner = (guest: WebContents): Owner | undefined => scales.get(guest)?.owner
+export function ownsGuestCdpMetrics(guest: WebContents, owner: Owner): boolean {
+  const current = scales.get(guest)
+  return current?.owner === owner && !current.reset
+}
+export function recoverGuestCdpScale(guest: WebContents): void {
+  const current = scales.get(guest)
+  const owner = current?.owner
+  if (owner?.disposed && owner.recover) {
+    const recover = owner.recover
+    owner.recover = undefined
+    recover(
+      () => {
+        if (scales.get(guest) === current && current?.owner === owner) {
+          return true
+        }
+        owner.recover = recover
+        if (guestOwner(guest) === owner) {
+          recoverGuestCdpScale(guest)
+        }
+        return false
+      },
+      current?.reset ? current.confirmation : undefined
+    )
+  }
 }
 export function clearGuestCdpInputScale(guest: WebContents): void {
   const current = scales.get(guest)
-  if (current?.detach) {
+  // Accessing guest.debugger throws once the guest is destroyed; detach uses once().
+  if (current?.detach && !guest.isDestroyed()) {
     guest.debugger.removeListener('detach', current.detach)
   }
   scales.delete(guest)
@@ -82,7 +141,7 @@ export function prepareGuestCdpInput(
   }
   const current = !sessionId ? scales.get(guest) : undefined
   if (
-    current?.ready === false &&
+    current?.confirmation.ready === false &&
     ('x' in params ||
       'y' in params ||
       (Array.isArray(params.touchPoints) && params.touchPoints.length > 0)) &&
@@ -111,7 +170,7 @@ export function scaleGuestCdpInput(
   }
   params = prepareGuestCdpInput(guest, method, params, sessionId)!
   const current = !sessionId ? scales.get(guest) : undefined
-  const scale = current?.ready ? current.scale : 1
+  const scale = current?.confirmation.ready ? current.scale : 1
   const wheelFit =
     method === 'Input.dispatchMouseEvent' && params.type === 'mouseWheel'
       ? (wheelFits.get(guest) ?? 1)

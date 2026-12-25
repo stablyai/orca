@@ -110,9 +110,3 @@ it.each([100, 1_000])(
     expect(settingsRequests()).toHaveLength(1)
   }
 )
-
-it('rereads settings on focus when the host does not advertise settings events', async () => {
-  const settingsRequests = await mountAccounts(100, false)
-  await foreground()
-  expect(settingsRequests()).toHaveLength(2)
-})

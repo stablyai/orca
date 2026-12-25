@@ -1,8 +1,10 @@
 // How each bot request ended, as Orca saw it: answered by mail, posted where the asker asked, ended
 // with no answer, or dropped unread. The first outcome stands, but for an answer, which may follow
 // any; Orca tells the sender at most once, and passes on one answer.
+import { ORCHESTRATION_UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { noteQuestionEdge } from '../messages/question-edges'
 import { BOT_REQUEST_QUALIFIED_COLUMNS, type BotRequestRow } from './bot-request-store'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
@@ -34,9 +36,13 @@ export function recordBotRequestOutcome(
 
 /** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
 function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
-  db.db
+  const { changes } = db.db
     .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
     .run(messageId)
+  // A handoff never awaits: it holds its parent until its chat stops, not until its outcome.
+  if (changes > 0) {
+    noteQuestionEdge({ kind: 'settled', id: messageId })
+  }
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);
@@ -44,8 +50,9 @@ function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
  *  the asker but leaves the outcome as it was. */
 export function recordBotAnswer(
   this: OrchestrationDb,
-  messageId: string
-): { posted: boolean } | null {
+  messageId: string,
+  mailbox?: { to: string; runId?: string }
+): { posted: boolean; supersededNotice?: true } | null {
   const before = this.getBotRequestOutcome(messageId)
   if (before === 'answered') {
     return null
@@ -57,6 +64,19 @@ export function recordBotAnswer(
     )
     .run(messageId)
   settleAwaitedQuestion(this, messageId)
+  if (mailbox && (before === 'unanswered' || before === 'dropped')) {
+    const request = this.getMessageById(messageId)
+    if (
+      request &&
+      retireBotRequestNotice(this, messageId, request.thread_id ?? messageId, {
+        sender: request.to_handle,
+        to: mailbox.to,
+        runId: mailbox.runId
+      })
+    ) {
+      return { posted: false, supersededNotice: true }
+    }
+  }
   return { posted: before === 'posted' }
 }
 
@@ -191,4 +211,39 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     listOpenBotHandoffs,
     hasOpenChildBotRequest
   })
+}
+
+export function botRequestNoticePayload(requestId: string): string {
+  return JSON.stringify({ botRequestNotice: requestId })
+}
+
+/** Only a notice the asker already read needs a correction. A later answer supersedes the marker. */
+export function retireBotRequestNotice(
+  db: OrchestrationDb,
+  requestId: string,
+  threadId: string,
+  route: ({ sender: string } | { conversationId: string }) & { to: string; runId?: string }
+): boolean {
+  const notice = db.db
+    .prepare(`SELECT m.id, m.read FROM messages m INDEXED BY idx_thread
+    LEFT JOIN peer_mail_messages peer ON peer.message_id=m.id
+    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status' AND m.payload=?
+      AND m.to_handle=? AND m.run_id=?
+      AND peer.conversation_id IS ? AND (peer.conversation_id IS NOT NULL OR m.from_handle=?)
+    ORDER BY m.rowid DESC LIMIT 1`)
+    .get(
+      threadId,
+      requestId,
+      botRequestNoticePayload(requestId),
+      route.to,
+      route.runId ?? ORCHESTRATION_UNBOUND_RUN_ID,
+      'conversationId' in route ? route.conversationId : null,
+      'sender' in route ? route.sender : null
+    )
+  if (typeof notice?.id !== 'string') {
+    return false
+  }
+  db.db.prepare('UPDATE messages SET payload=NULL WHERE id=?').run(notice.id)
+  db.markAsReadAndDelivered([notice.id], { kind: 'reply' })
+  return notice.read === 1
 }

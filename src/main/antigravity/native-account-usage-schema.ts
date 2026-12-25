@@ -12,6 +12,7 @@ import {
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from './native-credential-codec'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export type StoredAntigravityUsageSource = 'active' | 'inactive'
 
@@ -21,22 +22,24 @@ export type StoredAntigravityUsage = {
   source?: StoredAntigravityUsageSource
 }
 
-export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
-  if (!['consumer', 'oauth-personal'].includes(credential.authMethod) || !credential.refreshToken) {
-    return undefined
-  }
-  return createHash('sha256')
-    .update(`${credential.authMethod}\n${credential.refreshToken}`)
-    .digest('hex')
+/** Digest of any login's grant, which agy's token refreshes keep; never the token itself. */
+export function antigravityLoginGrant(credential: AntigravityNativeCredential): string | undefined {
+  return credential.refreshToken
+    ? createHash('sha256')
+        .update(`${credential.authMethod}\n${credential.refreshToken}`)
+        .digest('hex')
+    : undefined
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
+  return ['consumer', 'oauth-personal'].includes(credential.authMethod)
+    ? antigravityLoginGrant(credential)
+    : undefined
 }
 
 function isWindow(value: unknown): value is RateLimitWindow {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.usedPercent === 'number' &&
     Number.isFinite(value.usedPercent) &&
     value.usedPercent >= 0 &&
@@ -51,7 +54,7 @@ function isWindow(value: unknown): value is RateLimitWindow {
 }
 
 function isBucket(value: unknown): value is RateLimitBucket {
-  if (!isRecord(value) || !isWindow(value)) {
+  if (!isPlainRecord(value) || !isWindow(value)) {
     return false
   }
   const record: Record<string, unknown> = value
@@ -65,7 +68,7 @@ function isBucket(value: unknown): value is RateLimitBucket {
 
 function isRuntimeTarget(value: unknown): value is RateLimitRuntimeTarget {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     (value.runtime === 'host' || value.runtime === 'wsl') &&
     (value.wslDistro === null || typeof value.wslDistro === 'string')
   )
@@ -73,7 +76,7 @@ function isRuntimeTarget(value: unknown): value is RateLimitRuntimeTarget {
 
 function sanitizeStoredRateLimits(value: unknown): ProviderRateLimits | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.provider !== 'antigravity' ||
     value.status !== 'ok' ||
     typeof value.updatedAt !== 'number' ||
@@ -111,7 +114,7 @@ export function sanitizeStoredAntigravityUsage(
   }
   const valid: StoredAntigravityUsage[] = []
   for (const entry of value) {
-    if (!isRecord(entry) || !isRuntimeTarget(entry.target)) {
+    if (!isPlainRecord(entry) || !isRuntimeTarget(entry.target)) {
       continue
     }
     const rateLimits = sanitizeStoredRateLimits(entry.rateLimits)

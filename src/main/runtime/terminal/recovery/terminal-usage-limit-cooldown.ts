@@ -22,7 +22,7 @@ export type CooldownStore<T = unknown> = {
 export function offHostLimitRecorder(
   storeForHost: () => CooldownStore | undefined,
   provider: 'claude' | 'codex' | 'antigravity',
-  hasRecoveredAfter?: (key: string, since: number) => boolean
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): NonNullable<AutomaticSwitchTerminalAdapter['noteOffHostLimit']> {
   return (accountId, resetAt, now, group, limit, turnEndedAt) => {
     const store = storeForHost()
@@ -37,7 +37,7 @@ export function offHostLimitRecorder(
     const [ex, gu] = agy ? [{ ...raw.guessed, ...raw.explicit }, {}] : [raw.explicit, raw.guessed]
     if (!agy && hasRecoveredAfter) {
       for (const [k, u] of Object.entries(gu)) {
-        if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+        if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now)) {
           delete gu[k]
         }
       }
@@ -92,6 +92,12 @@ export const canActOnTerminalLimit = (
   }
   return (
     adapter.provider !== 'antigravity' &&
-    isTerminalAccountSpent(adapter, account, deps.readCooldowns(adapter.provider), now, limit.group)
+    isTerminalAccountSpent(
+      adapter,
+      account,
+      deps.readCooldowns(adapter.provider, now),
+      now,
+      limit.group
+    )
   )
 }

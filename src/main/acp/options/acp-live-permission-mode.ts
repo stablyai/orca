@@ -1,4 +1,5 @@
 import {
+  accessRank,
   isAgentChatPermissionMode,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
@@ -90,7 +91,7 @@ export function syncDeferredAcpCommandPermission(
 
 export type AcpHandshakePermissionResult = {
   deferred?: AgentChatPermissionMode
-  fellBackFromAuto?: true
+  permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
 }
 
 /** Applies the chat's permission mode during session handshake. */
@@ -102,27 +103,32 @@ export async function applyAcpHandshakePermissionMode(input: {
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
+  keepStricterMode?: boolean
   wanted: AgentChatPermissionChoice | undefined
   allowAutoFallback?: boolean
-  launchVersion?: string
-  agentVersion?: string
+  launchVersion: string | undefined
+  agentVersion: string | undefined
   assertStarting: () => void
 }): Promise<AcpHandshakePermissionResult> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
-  const reconciled = reconcileAcpHandshakePermissionChild({
-    child,
-    options,
-    launchVersion: input.launchVersion,
-    agentVersion: input.agentVersion,
-    wanted: input.wanted,
-    kept: Boolean(connection.kept),
-    allowAutoFallback: input.allowAutoFallback,
-    agentName
+  let { fellBackFromAuto } = reconcileAcpHandshakePermissionChild({
+    ...input,
+    kept: Boolean(connection.kept)
   })
-  let fellBackFromAuto = reconciled.fellBackFromAuto
+  // Hermes only lets ACP-created sessions change edit policy. Never grant more on adoption.
+  if (reopen && input.keepStricterMode && isAgentChatPermissionMode(input.wanted)) {
+    const running = acpRunningPermission(child)
+    if (!isAgentChatPermissionMode(running)) {
+      throw new Error('Permission mode could not be confirmed')
+    }
+    if (accessRank(running) < accessRank(input.wanted)) {
+      child.permission = running
+      return { permissionFallback: { from: input.wanted, to: running } }
+    }
+  }
   const outcome = (deferred?: AgentChatPermissionMode): AcpHandshakePermissionResult => ({
     ...(deferred ? { deferred } : {}),
-    ...(fellBackFromAuto ? { fellBackFromAuto: true } : {})
+    ...(fellBackFromAuto ? { permissionFallback: 'ask' } : {})
   })
   const mode = child.spec.permissionModeConfig
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
@@ -152,11 +158,7 @@ export async function applyAcpHandshakePermissionMode(input: {
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
   // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
-  if (
-    reopen &&
-    mode.reopenReportsEnforcedMode === true &&
-    current(options.configOptions) === requested
-  ) {
+  if (reopen && mode.reopenReportsEnforcedMode && current(options.configOptions) === requested) {
     return outcome()
   }
   try {
@@ -169,11 +171,7 @@ export async function applyAcpHandshakePermissionMode(input: {
     })
   } catch (error) {
     assertStarting()
-    if (
-      !reopen ||
-      mode.reopenReportsEnforcedMode !== true ||
-      !isAcpPermissionModeBusy(child, error)
-    ) {
+    if (!reopen || !mode.reopenReportsEnforcedMode || !isAcpPermissionModeBusy(child, error)) {
       throw error
     }
     const reported = options.reportedPermissionMode(child.permissionModes)

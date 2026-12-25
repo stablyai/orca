@@ -1,4 +1,5 @@
-import { RateLimitServiceCursorRefresh } from './service-cursor-refresh'
+import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
+import { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
 import * as cf from './service-claude-freshness'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -11,6 +12,7 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
 import type {
+  CursorAccountStatus,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
@@ -18,14 +20,22 @@ import type {
   CodexRateLimitResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCursorRefresh {
+export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
+  protected readonly cursorSignInRefresh = new CursorSignInRefresh({
+    fetchCursor: () => this.fetchCursorOnly({ force: true }),
+    getState: () => this.getState(),
+    isStopped: () => this.publicationStopped,
+    runWithFetchAbortSignal: (cycle) => this.runWithFetchAbortSignal(cycle)
+  })
+
   /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
   protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
     const active = this.state.claude
     const home = this.usageReadingAccounts.claude?.home
-    // Why idle only: a running refresh keeps the old reading in state until it lands.
-    const settled = active?.status === 'ok' || active?.status === 'error'
-    return new Map(!this.isFetching && home && settled ? [[home, Promise.resolve(active)]] : [])
+    // Why ok + idle only: a running refresh holds old state, and errors must fall through to admission.
+    return new Map(
+      !this.isFetching && home && active?.status === 'ok' ? [[home, Promise.resolve(active)]] : []
+    )
   }
 
   async refresh(
@@ -128,7 +138,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   }
 
   refreshGrok = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchGrokOnly({ force: true }))
+    this.refreshAndRead(this.fetchGrokOnly({ force: true, allowDisabled: true }))
   refreshKimi = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchKimiOnly({ force: true, allowDisabled: true }))
   refreshCopilot = (): Promise<RateLimitState> =>
@@ -142,40 +152,27 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })
     )
 
-  private pendingOrDisabledSnapshot(
-    provider: 'opencode-go' | 'minimax' | 'zcode'
-  ): ProviderRateLimits {
-    return this.isProviderUsageEnabled(provider)
-      ? this.withFetchingStatus(null, provider)
-      : providerDisabledUsageSnapshot(provider)
+  refreshCursor = (options?: { desktopPrompt: boolean }): Promise<RateLimitState> =>
+    this.cursorSignInRefresh.refresh(options)
+
+  getCursorAccountStatus(): Promise<CursorAccountStatus | null> {
+    return this.cursorUsage.getAccountStatus()
   }
 
-  invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
-    this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
-    this.providerUsageGate.clearSuspendedReading('opencode-go')
-    this.opencodeFetchGeneration += 1
-    // Store/env keys survive cookie changes; only clearing the saved override hides its presence.
-    if (options.apiKeyCleared) {
-      this.openCodeGoApiKeyConfigured = false
-    }
-    // Invalidate visible and in-flight usage when credentials change.
-    this.updateState({ ...this.state, opencodeGo: this.pendingOrDisabledSnapshot('opencode-go') })
+  invalidateOpenCodeGoCredentialState(options?: { apiKeyCleared?: boolean }): void {
+    this.openCodeGoUsage.invalidateCredentialState(options)
   }
 
   invalidateMiniMaxCredentialState(): void {
-    this.providerUsageGate.clearSuspendedReading('minimax')
-    this.providerUsageGate.abort('minimax')
-    this.minimaxFetchGeneration += 1
-    // Clear before an old-cookie fetch can return.
-    this.updateState({ ...this.state, minimax: this.pendingOrDisabledSnapshot('minimax') })
+    this.miniMaxUsage.invalidateCredentialState()
   }
 
   invalidateZcodeCredentialState(): void {
-    this.providerUsageGate.clearConfiguredOnlySkipped('zcode')
-    this.providerUsageGate.clearSuspendedReading('zcode')
-    this.zcodeFetchGeneration += 1
-    // Clear before an old-key fetch can return.
-    this.updateState({ ...this.state, zcode: this.pendingOrDisabledSnapshot('zcode') })
+    this.zcodeUsage.invalidateCredentialState()
+  }
+
+  invalidateDeepSeekCredentialState(): void {
+    this.deepSeekUsage.invalidateCredentialState()
   }
 
   private async finishAccountChange(
@@ -254,6 +251,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   }): Promise<CodexRateLimitResetResult> {
     const codexTarget = normalizeCodexAccountSelectionTarget(options.target)
     const codexHomePath = options.codexHomePath
+    const codexGeneration = this.codexFetchGeneration
     const scopedStateBeforeReset = await this.getState()
     const missingWslCodexHome = codexHomePath
       ? null
@@ -275,7 +273,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
         codexTarget,
         codexHomePath,
         scopedStateBeforeReset,
-        outcome
+        outcome,
+        codexGeneration
       )
       return { outcome, state }
     } catch (error) {
@@ -295,6 +294,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.claudeUsageAbortController = new AbortController()
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const same = this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
+    void ((outgoingAccountId || !same) && (this.inactiveClaudeCoord.explicitFreshDenial = null))
     this.claudeFetchTarget = nextTarget
     this.inactiveClaudeAccountsGeneration += 1
     this.pruneInactiveClaudeState()
@@ -316,6 +316,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
       this.claudeFetchGeneration += 1
+      this.inactiveClaudeCoord.explicitFreshDenial = null
       // Outgoing target posts must not land on the incoming target during the switch.
       this.clearAccountObservationState('claude')
     }

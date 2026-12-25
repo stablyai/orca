@@ -1,15 +1,15 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
+import { createHash, randomUUID } from 'node:crypto'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import { escapeRegex } from '../../shared/text/regex-escaping'
 import { resolveLarkCardMentions } from './lark-action-refs'
-import { extractLarkCardText } from './lark-card-text'
+import { extractLarkCardText, isOriginalLarkCard2, larkTextWithAddress } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
 export { extractLarkCardText }
 
-/** A post node's text; an anchor keeps its destination beside a different label (`label (href)`)
- *  so the agent receives the address the label hides, without duplicating an already-visible URL.
+/** A post node's text, with the address a link hides.
  *  An at node yields its mention key ("@_user_1"), as a text message's text does, or nothing for the bot. */
 function postNodeText(record: LarkRawRecord | null, botMentionKeys: ReadonlySet<string>): string {
   if (record?.tag === 'at') {
@@ -17,12 +17,7 @@ function postNodeText(record: LarkRawRecord | null, botMentionKeys: ReadonlySet<
     return botMentionKeys.has(key) ? '' : key
   }
   const text = asLarkString(record?.text) ?? ''
-  const href = record?.tag === 'a' ? asLarkString(record.href) : undefined
-  const label = text.trimEnd()
-  if (!href || label === href) {
-    return text
-  }
-  return label ? `${label} (${href})${text.slice(label.length)}` : href
+  return record?.tag === 'a' ? larkTextWithAddress(text, record.href) : text
 }
 
 /** Joins a post row, keeping a mention key from running into a word or key the next node starts with. */
@@ -126,6 +121,8 @@ export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'sticker'
 ])
 
+const CARD_MENTION = /<at\b[^>]*\bmention_key=["']?(@_user_\d+)[^>]*>[^<]*<\/at>/gi
+
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 
 export function isLarkBroadcastMention(
@@ -204,6 +201,9 @@ export function extractLarkMessageText(
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
+    } else if (msgType === 'interactive') {
+      // Its tags hold the sender's ids; the key each one carries names this app's mention.
+      rawText = extractLarkCardText(content).replace(CARD_MENTION, '$1 ')
     } else if (msgType === 'post') {
       const title = asLarkString(parsed?.title)
       if (!title && !Array.isArray(parsed?.content)) {
@@ -244,8 +244,14 @@ export function formatLarkListedMessage(
     return options?.placeholder ? '[deleted message]' : null
   }
   if (msg.msgType === 'interactive') {
+    const people = (msg.mentions ?? [])
+      .filter((mention) => !isLarkBroadcastMention(mention))
+      .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
+    const text = options?.localCardText || extractLarkCardText(msg.bodyContent)
     return resolveLarkCardMentions(
-      options?.localCardText || extractLarkCardText(msg.bodyContent),
+      // Only Lark's normal form holds mention keys; an original can say "@_user_1" in its own words.
+      isOriginalLarkCard2(msg.bodyContent) ? text : replaceLarkMentionPlaceholders(text, people),
+      people,
       options?.mentionNames
     )
   }
@@ -267,4 +273,20 @@ export function formatLarkListedMessage(
   }
   const text = extracted.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
   return text || (options?.placeholder ? `[${msg.msgType}]` : null)
+}
+
+const LARK_UUID_MAX_CHARS = 50
+
+/** Lark's im/v1 message APIs reject `uuid` longer than 50 chars (code 99992402). */
+export function larkIdempotencyUuid(uuid?: string): string {
+  if (!uuid) {
+    return randomUUID()
+  }
+  if (uuid.length <= LARK_UUID_MAX_CHARS) {
+    return uuid
+  }
+  return `h:${createHash('sha256')
+    .update(uuid)
+    .digest('hex')
+    .slice(0, LARK_UUID_MAX_CHARS - 2)}`
 }

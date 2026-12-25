@@ -1,7 +1,14 @@
 // A worker's permission prompt on its Needs you row: bound summary/detail, then Allow and Deny.
 // The list keeps one approvals stream per coordinator chat with a visible waiting worker (plus any
 // coordinator with an active held worker approval so a same-timestamp follow-up shows immediately).
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { Text, View } from 'react-native'
 import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
 import { workerApprovalOfferedDecisions } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
@@ -33,7 +40,8 @@ import {
   publishWorkerApprovalStream,
   subscribeWorkerApprovalStreams,
   unpublishWorkerApprovalStream,
-  type CoordinatorApprovals
+  type CoordinatorApprovals,
+  type WorkerApprovalScope
 } from './worker-approval-stream-store'
 
 type StreamProps = { client: RpcClient | null; disabled: boolean }
@@ -45,29 +53,45 @@ export type WorkerApprovalPrompt = {
   consent: InlineApprovalConsent
 }
 
-/** One stream per coordinator chat with a waiting worker among the rows shown (not the folded ones). */
-export function WorkerApprovalStreams({
+export function VisibleWorkerApprovals({
   rows,
   shown,
-  ...props
-}: StreamProps & { rows: readonly { key: string; ask?: PhoneAsk }[]; shown: ReadonlySet<string> }) {
-  const coordinators = new Set(
-    rows.flatMap(({ key, ask }) =>
-      shown.has(key) && ask?.open && 'worker' in ask.open && ask.open.worker.dispatchId
-        ? [ask.open.coordinator]
-        : []
-    )
-  )
-  return [...coordinators].map((id) => (
-    <CoordinatorApprovalStream key={id} sessionId={id} {...props} />
-  ))
+  scope
+}: {
+  rows: readonly { key: string; ask?: PhoneAsk }[]
+  shown: ReadonlySet<string>
+  scope: WorkerApprovalScope
+}) {
+  useLayoutEffect(() => {
+    const coordinators = new Set<string>()
+    for (const { key, ask } of rows) {
+      const target = ask?.open
+      if (shown.has(key) && target && 'worker' in target && target.worker.dispatchId) {
+        coordinators.add(target.coordinator)
+      }
+    }
+    scope.setVisible(coordinators)
+  }, [scope, rows, shown])
+  useLayoutEffect(() => () => scope.setVisible(new Set()), [scope])
+  return null
 }
 
-/** Keeps streams alive only for coordinators with an active held/sent worker approval, so a second
- *  approval at the same timestamp surfaces immediately even after the last visible row hid. */
-export function HeldWorkerApprovalStreams(props: StreamProps) {
-  const coordinators = useHeldWorkerApprovalCoordinators()
-  return coordinators.map((id) => <CoordinatorApprovalStream key={id} sessionId={id} {...props} />)
+/** A second stream would publish an empty list on mount and hide the follow-up that mounted it. */
+export function HeldWorkerApprovalStreams({
+  scope,
+  disabled
+}: {
+  scope: WorkerApprovalScope
+  disabled: boolean
+}) {
+  const held = useHeldWorkerApprovalCoordinators()
+  // Publish both sets during layout so Undo can transfer a stream without disconnecting it.
+  useLayoutEffect(() => scope.setHeld(held), [scope, held])
+  useLayoutEffect(() => () => scope.setHeld([]), [scope])
+  const coordinators = useSyncExternalStore(scope.subscribe, scope.getSnapshot, scope.getSnapshot)
+  return coordinators.map((id) => (
+    <CoordinatorApprovalStream key={id} sessionId={id} client={scope.client} disabled={disabled} />
+  ))
 }
 
 export function CoordinatorApprovalStream({
