@@ -1,16 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { DIAGNOSTICS_HANDLERS } from '../../cli/diagnostics/diagnostics'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
-import type { RpcContext } from '../runtime/rpc/core'
-import { DIAGNOSTICS_METHODS } from '../runtime/rpc/methods/host-management/diagnostics'
-import { collectMemorySnapshot } from './collector'
+import { DIAGNOSTICS_HANDLERS } from '../../../../src/cli/diagnostics/diagnostics'
+import type { FolderWorkspace } from '../../../../src/shared/folder-workspaces/folder-workspace-types'
+import type { SessionInfo } from '../../../../src/main/daemon/protocol/daemon-session-info'
+import type { RpcContext } from '../../../../src/main/runtime/rpc/core'
+import { DIAGNOSTICS_METHODS } from '../../../../src/main/runtime/rpc/methods/host-management/diagnostics'
+import { collectMemorySnapshot } from '../../../../src/main/memory/collector'
 import {
   hydrateLocalPtyRegistryAtBoot,
   LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS
-} from './hydrate-local-pty-registry'
-import { getRegisteredPtyPid, unregisterPty } from './pty-registry'
+} from '../../../../src/main/memory/hydrate-local-pty-registry'
+import { getRegisteredPtyPid, unregisterPty } from '../../../../src/main/memory/pty-registry'
 
 const inventory = vi.hoisted(() => {
   const listConnectedSessions = vi.fn<() => Promise<SessionInfo[]>>()
@@ -26,10 +26,10 @@ const inventory = vi.hoisted(() => {
     })
   }
 })
-vi.mock('../daemon/providers/lifecycle/daemon-provider-state', () => ({
+vi.mock('../../../../src/main/daemon/providers/lifecycle/daemon-provider-state', () => ({
   getDaemonProvider: () => inventory.provider
 }))
-vi.mock('../daemon/providers/lifecycle/daemon-provider-routing', () => ({
+vi.mock('../../../../src/main/daemon/providers/lifecycle/daemon-provider-routing', () => ({
   getAllDaemonAdapters: () => [inventory]
 }))
 

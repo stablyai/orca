@@ -42,6 +42,7 @@ export type DaemonRequestRouterOptions = {
 }
 
 import { startInventoryExitWatch, stopInventoryExitWatch } from './inventory-exit-watch'
+import { listSessionInventoryReply } from './daemon-session-inventory-reply'
 
 export class DaemonRequestRouter {
   private readonly health: DaemonHealthRequests
@@ -204,12 +205,7 @@ export class DaemonRequestRouter {
         // A malformed target lists everything: a caller filtering the reply still finds its rows.
         const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         const exitWatchId = startInventoryExitWatch(client, request.payload?.exitWatchId)
-        return {
-          sessions: this.options.host.listSessions(targeted ? ids : undefined),
-          ...(exitWatchId ? { exitWatchId } : {}),
-          // Targeted reads ask about named PTYs only; skipping relay counts avoids walking every relay per lookup.
-          ...(targeted ? {} : this.options.relays.sessionCounts())
-        }
+        return listSessionInventoryReply(this.options, targeted ? ids : undefined, exitWatchId)
       }
       case 'stopInventoryExitWatch':
         stopInventoryExitWatch(client, request.payload?.watchId)
