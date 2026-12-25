@@ -10,7 +10,7 @@ import { usePortalContainer } from './portal-container-context'
 import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
-import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { applyWheelScroll } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
@@ -272,11 +272,7 @@ export function CommandList({
       return
     }
     const onWheel = (e: WheelEvent): void => {
-      if (el.scrollHeight <= el.clientHeight) {
-        return
-      }
-      e.preventDefault()
-      el.scrollTop += getWheelScrollDeltaY(e, el.clientHeight)
+      applyWheelScroll(el, e)
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)

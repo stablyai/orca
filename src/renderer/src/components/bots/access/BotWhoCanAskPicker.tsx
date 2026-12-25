@@ -249,7 +249,10 @@ export function BotWhoCanAskPicker({
     ) : null
 
   return (
-    <Command shouldFilter={false} className="h-auto min-h-0 overflow-y-auto scrollbar-sleek">
+    <Command
+      shouldFilter={false}
+      className="h-auto min-h-0 overflow-y-auto overscroll-contain scrollbar-sleek"
+    >
       <CommandInput
         autoFocus
         wrapperClassName="shrink-0"

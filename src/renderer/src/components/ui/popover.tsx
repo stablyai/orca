@@ -7,7 +7,7 @@ import { cva } from 'class-variance-authority'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
-import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { applyWheelScroll } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
@@ -61,24 +61,6 @@ function PopoverAnchor(props: React.ComponentProps<typeof PopoverPrimitive.Ancho
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
 }
 
-/** Find the nearest scrollable element from the wheel target through popover content, inclusive. */
-function resolvePopoverScroller(
-  target: EventTarget | null,
-  content: HTMLElement
-): HTMLElement | null {
-  let node = target instanceof Node ? target : null
-  while (node && node !== content.parentNode) {
-    if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight) {
-      const overflowY = getComputedStyle(node).overflowY
-      if (overflowY === 'auto' || overflowY === 'scroll') {
-        return node
-      }
-    }
-    node = node.parentNode
-  }
-  return null
-}
-
 function handlePopoverWheel(event: WheelEvent, content: HTMLDivElement): void {
   if (
     event.defaultPrevented ||
@@ -97,19 +79,17 @@ function handlePopoverWheel(event: WheelEvent, content: HTMLDivElement): void {
     return
   }
 
-  const el = resolvePopoverScroller(event.target, content)
-  if (!el) {
-    return
-  }
-
-  const delta = getWheelScrollDeltaY(event, el.clientHeight)
-  const maxScrollTop = el.scrollHeight - el.clientHeight
-  const nextScrollTop = Math.max(0, Math.min(maxScrollTop, el.scrollTop + delta))
-
-  // Why: Radix dialog scroll-lock swallows native wheel scrolling in portaled popovers.
-  if (nextScrollTop !== el.scrollTop) {
-    event.preventDefault()
-    el.scrollTop = nextScrollTop
+  // Walk past saturated inner scrollers so boundary wheel events chain to an outer popover scroller.
+  let node: Node | null = event.target
+  while (node && node !== content.parentNode) {
+    if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight) {
+      const overflowY = getComputedStyle(node).overflowY
+      // Why: Radix dialog scroll-lock swallows native wheel scrolling in portaled popovers.
+      if ((overflowY === 'auto' || overflowY === 'scroll') && applyWheelScroll(node, event)) {
+        return
+      }
+    }
+    node = node.parentNode
   }
 }
 

@@ -10,3 +10,21 @@ export function getWheelScrollDeltaY(
   }
   return event.deltaY
 }
+
+/** Consume vertical wheel delta if `el` can still scroll that way; return false at boundaries so ancestors can chain. */
+export function applyWheelScroll(el: HTMLElement, event: WheelEvent): boolean {
+  const maxScrollTop = el.scrollHeight - el.clientHeight
+  if (maxScrollTop <= 0) {
+    return false
+  }
+  const nextScrollTop = Math.max(
+    0,
+    Math.min(maxScrollTop, el.scrollTop + getWheelScrollDeltaY(event, el.clientHeight))
+  )
+  if (nextScrollTop === el.scrollTop) {
+    return false
+  }
+  event.preventDefault()
+  el.scrollTop = nextScrollTop
+  return true
+}
