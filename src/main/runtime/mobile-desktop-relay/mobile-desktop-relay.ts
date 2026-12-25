@@ -1,8 +1,8 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
 import { randomUUID } from 'node:crypto'
-import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import type { RpcRequest } from '../rpc/core'
 import {
   failure,
   linkKey,
@@ -14,7 +14,7 @@ import {
   type OpenedRelayLink,
   type RelayedPhone,
   type RelayedRequestAsk,
-  type RelayedRequestTags
+  type RelayedRpcRequest
 } from './mobile-desktop-relay-link'
 import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
@@ -88,9 +88,7 @@ export class MobileDesktopRelay {
   async forward(
     phone: RelayedPhone,
     environmentId: string,
-    request: Pick<RpcRequest, 'id' | 'method' | 'params' | 'binaryChannel'> & {
-      idlePassive?: unknown
-    } & RelayedRequestTags,
+    request: RelayedRpcRequest,
     frame: string
   ): Promise<void> {
     const refusal = this.binaryLanes.refusal(phone, request)
@@ -132,7 +130,6 @@ export class MobileDesktopRelay {
     })
     link.opened.then(
       async ({ socket, hostToken, host }) => {
-        // An opening link may already have ended and answered; never send its request late.
         if (!this.isCurrent(link) || pendingGeneration?.canceled) {
           this.binaryLanes.release(link, request.id)
           if (pendingGeneration) {
@@ -187,7 +184,6 @@ export class MobileDesktopRelay {
       if (link.phone.connectionId !== connectionId) {
         continue
       }
-      // The phone already has the desktop reply for its original id.
       const id = `relay-capabilities:${randomUUID()}`
       link.replies.noteForwarded(id, { swallowReplies: true })
       link.opened.then(
