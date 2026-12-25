@@ -181,7 +181,7 @@ export async function readBotChatTreeParts(
           ...(params.finishedAfter ? { after: params.finishedAfter } : {})
         }
       : undefined
-  // Handed-over agents, under Home.
+  // Handed-over agents, under the chat that took them over, else Home.
   const extras: BotChatTreeExtra[] = []
   // Unreadable worker records must not hide the chats.
   const dispatchIds = workerRecordDispatchIds(shownChats, placed, extras, page)
@@ -207,7 +207,7 @@ export async function readBotChatTreeParts(
     return []
   })
 
-  // A page read is one chat's finished workers: handed-over agents only ever run, under Home.
+  // A page read is one chat's finished workers: handed-over agents only ever run.
   if (!page) {
     // The bot's own workers by every pane they show under: a chat worker's record names none, so its
     // session's status pane counts too, read or not.
