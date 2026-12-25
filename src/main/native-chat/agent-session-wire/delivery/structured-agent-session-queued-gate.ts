@@ -43,7 +43,8 @@ export function canSteerStructuredQueuedMessage(
     stopping: boolean
     adapter: StructuredAgentSessionAdapter
   },
-  card: QueuedMessageRow
+  card: QueuedMessageRow,
+  options?: { allowDifferentTurnOptions?: boolean }
 ): boolean {
   const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
@@ -53,6 +54,7 @@ export function canSteerStructuredQueuedMessage(
       card.steerIntoTurnItemId === input.work.activeTurn()?.item.itemId) &&
     input.child &&
     structuredAgentSessionChildAcceptsInput({ ...input, current: true }) &&
-    !codexTurnOptionsDiffer(input.record, effectiveOptions, input.child, input.adapter)
+    (options?.allowDifferentTurnOptions ||
+      !codexTurnOptionsDiffer(input.record, effectiveOptions, input.child, input.adapter))
   )
 }

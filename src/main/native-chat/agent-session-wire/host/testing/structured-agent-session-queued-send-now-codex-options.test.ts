@@ -112,3 +112,30 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
   await finish()
   await expectSentWithEffort(current, 'mismatched', 'high')
 })
+
+it('steers a queued message with a switched model into the running Codex turn', async () => {
+  const current = await createQueuedMessageTestRig({
+    reportsModel: 'gpt-6.1-sol',
+    reportsEffort: 'xhigh'
+  })
+  rig = current
+  const openerId = await current.workingSend({
+    carried: { model: 'gpt-6.1-sol', effort: 'xhigh' }
+  })
+  const finish = await openTurnFor(current, openerId)
+
+  const queued = await current.send('steer after model switch', 'queue-if-active', {
+    carried: { model: 'gpt-6.3-astra', effort: 'xhigh' }
+  }).result
+  expect(queued).toMatchObject({ ok: true, value: { queued: { state: 'waiting' } } })
+  const messageId = queued.ok && 'queued' in queued.value ? queued.value.queued.messageId : ''
+  expect(messageId).not.toBe('')
+
+  const callsBefore = current.dispatch.mock.calls.length
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(callsBefore + 1))
+  expect(current.dispatch.mock.calls.at(-1)?.[0]).toMatchObject({
+    liveTurnId: 'opened-turn'
+  })
+  await finish()
+})

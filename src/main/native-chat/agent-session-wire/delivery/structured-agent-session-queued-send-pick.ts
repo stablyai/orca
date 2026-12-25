@@ -18,7 +18,6 @@ import {
   codexChoicesDifferFromOpeningSends,
   codexSteerNeedsNewTurn
 } from '../options/structured-agent-session-message-options'
-import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   filterSupportedSwitchOptions,
   providerDisplayName
@@ -29,10 +28,7 @@ import {
 } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
-import {
-  interruptStructuredSessionTurn,
-  structuredSessionSupportsTurnInterrupt
-} from '../operations/structured-agent-session-turn-interrupt'
+export { interruptTurnForPick } from '../operations/structured-agent-session-turn-interrupt'
 
 /** Whether a manual Send must switch agents first, exactly as the queue would at dispatch. */
 export function queuedCardPicksOtherAgent(
@@ -198,6 +194,7 @@ export async function prepareQueuedSendDispatch(args: {
   | {
       kind: 'send'
       switchesAgent: boolean
+      liveTurnId?: string
       options?: Record<string, string>
       targetSelection?: QueuedMessageRow['targetSelection']
     }
@@ -225,21 +222,42 @@ export async function prepareQueuedSendDispatch(args: {
   const sentRow = returned
     ? { ...retargeted, ...(options && { options }), ...(targetSelection && { targetSelection }) }
     : row
+  const child = context.sessions.get(sessionId)?.child
+  const activeTurnId = work.activeTurnId()
   const needsNewTurn =
     !picksOtherAgent &&
-    (await codexSteerNeedsNewTurn(
-      record,
+    (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
+  if (
+    needsNewTurn &&
+    !returned &&
+    activeTurnId !== null &&
+    canSteerStructuredQueuedMessage(
+      {
+        record,
+        work,
+        child,
+        stopping: await context.readStopping(sessionId),
+        adapter: context.deps.adapter
+      },
+      row,
+      { allowDifferentTurnOptions: true }
+    )
+  ) {
+    assertUpdateAllowsSend(context, sessionId, picksOtherAgent)
+    return {
+      kind: 'send',
+      switchesAgent: picksOtherAgent,
+      liveTurnId: activeTurnId,
       options,
-      context.sessions.get(sessionId)?.child,
-      async () => work,
-      context.deps.adapter
-    ))
+      targetSelection
+    }
+  }
   // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
   const turnOpening =
     !picksOtherAgent &&
     !returned &&
     record?.provider === 'codex' &&
-    work.activeTurnId() === null &&
+    activeTurnId === null &&
     codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
   if (
     needsNewTurn ||
@@ -257,19 +275,11 @@ export async function prepareQueuedSendDispatch(args: {
         )
       }
     }
-    if (needsNewTurn) {
-      // Release any hold so the drain sends it after the turn; reuse Send all's translated words.
-      await journal.queuedMessages.steerWhenReady(row.messageId, true)
-      return {
-        kind: 'refused',
-        refusal: refuseUnclassified(
-          'agent_session_operation_invalid',
-          QUEUE_BATCH_BLOCK_COPY.settings
-        )
-      }
-    }
     const card =
-      (await journal.queuedMessages.steerWhenReady(row.messageId, picksOtherAgent)) ?? row
+      (await journal.queuedMessages.steerWhenReady(
+        row.messageId,
+        picksOtherAgent || needsNewTurn
+      )) ?? row
     const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
     return { kind: 'wait', card, interruptTurnId }
   }
@@ -288,43 +298,4 @@ async function turnToInterrupt(
   }
   const next = await journal.queuedMessages.nextInputCard()
   return next?.messageId === row.messageId ? work.activeTurnId() : null
-}
-
-/** A turn-only interrupt writes no Stop, so no pause holds the pick once the turn ends. */
-export function interruptTurnForPick(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string,
-  turnId: string | null
-): void {
-  const { store, adapter, logger } = context.deps
-  if (turnId === null || !structuredSessionSupportsTurnInterrupt(store, adapter, sessionId)) {
-    return
-  }
-  void interruptStructuredSessionTurn({
-    sessions: context.sessions,
-    adapter,
-    // The turn is named, so its current work is never read.
-    currentWork: async () => null,
-    sessionId,
-    turnId
-  }).then(
-    // Refused, the card keeps its place and its button, and still goes when the turn ends.
-    (outcome) => {
-      if (!outcome.cancelled && !outcome.refusal?.turnNotRunning) {
-        logger.warn('the agent refused to interrupt its turn for a picked card', {
-          scope: 'queued-send',
-          sessionId,
-          // Flags only: a provider's own words can carry secrets.
-          turnMayOpen: outcome.refusal?.turnMayOpen === true
-        })
-      }
-    },
-    (error: unknown) =>
-      logger.warn('interrupting the turn for a picked card failed', {
-        scope: 'queued-send',
-        sessionId,
-        // The name only: a provider's exit message can carry its output.
-        error: error instanceof Error ? error.name : typeof error
-      })
-  )
 }

@@ -76,6 +76,28 @@ export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
   }
 }
 
+export function hasLiveBatchTurn(journal: AgentSessionJournal, id: string): boolean {
+  return liveBatchTurns.get(journal)?.has(id) ?? false
+}
+
+export async function runWithLiveBatchTurn<T>(
+  journal: AgentSessionJournal,
+  submissionId: string,
+  liveTurnId: string | undefined,
+  isCommitted: (() => boolean) | undefined,
+  run: () => Promise<T>
+): Promise<T> {
+  bindLiveBatchTurn(journal, submissionId, liveTurnId)
+  try {
+    return await run()
+  } catch (error) {
+    if (liveTurnId !== undefined && !isCommitted?.()) {
+      unbindLiveBatchTurn(journal, submissionId)
+    }
+    throw error
+  }
+}
+
 /** A live batch keeps its turn until its handover starts or it is rejected; a throw keeps it queued. */
 export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
   journal: AgentSessionJournal,
