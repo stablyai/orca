@@ -7,7 +7,10 @@ import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { PushGatewayClient } from '../push-gateway-client'
 import { resolveHostLiveActivitySession } from './host-live-activity-session'
 import { deliverHostLiveActivity } from './host-live-activity-delivery'
-import { refreshHostLiveActivityCensus } from './host-live-activity-census'
+import {
+  refreshHostLiveActivityCensus,
+  type LiveActivityCensusRuntime
+} from './host-live-activity-census'
 
 const LIFETIME_MS = 8 * 60 * 60_000
 
@@ -17,13 +20,8 @@ export class HostLiveActivities {
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
-    private readonly runtime: Pick<
-      OrcaRuntimeService,
-      | 'listAllMobileSessionTabsInventory'
-      | 'onMobileSessionTabsChanged'
-      | 'projectLocalAgentSessionTabs'
-      | 'restoreStructuredAgentSessionTabs'
-    >,
+    private readonly runtime: LiveActivityCensusRuntime &
+      Pick<OrcaRuntimeService, 'onMobileSessionTabsChanged' | 'projectLocalAgentSessionTabs'>,
     private readonly registry: DeviceRegistry,
     private readonly gateway: Pick<
       PushGatewayClient,

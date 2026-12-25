@@ -32,7 +32,9 @@ it('does not acknowledge a replacement bootstrap rejected after an earlier succe
   const phone = registry.addDevice('Phone', 'mobile')
   const host = new HostLiveActivities(
     {
-      listAllMobileSessionTabsInventory: async () => ({ snapshots: [], authoritative: true }),
+      sessionTabsInventory: {
+        listInventory: async () => ({ snapshots: [], authoritative: true })
+      },
       projectLocalAgentSessionTabs: (frame) => ({ frame, complete: true }),
       restoreStructuredAgentSessionTabs: async () => {},
       onMobileSessionTabsChanged: () => () => {}
@@ -72,14 +74,16 @@ it('retains a published frame when a repeat registration overlaps the initial ce
   const pushes: LiveActivityPush[] = []
   const host = new HostLiveActivities(
     {
-      listAllMobileSessionTabsInventory: async () => {
-        if (census++ === 0) {
-          entered.resolve()
-          await firstCensus.promise
-        } else {
-          await overlappingCensus.promise
+      sessionTabsInventory: {
+        listInventory: async () => {
+          if (census++ === 0) {
+            entered.resolve()
+            await firstCensus.promise
+          } else {
+            await overlappingCensus.promise
+          }
+          return { snapshots: [], authoritative: true }
         }
-        return { snapshots: [], authoritative: true }
       },
       projectLocalAgentSessionTabs: (frame) => ({ frame, complete: true }),
       restoreStructuredAgentSessionTabs: async () => {},

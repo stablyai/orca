@@ -41,7 +41,7 @@ import { PushObservability } from './push-observability.js'
 import { reserveRequestConnection } from './database/push-background-database.js'
 import { createPushReadiness } from './http/push-readiness.js'
 import { PushRequestDrain } from './http/push-request-drain.js'
-import { LiveActivityBootstrapSchema, LiveActivityContributionSchema } from '@orca-cloud/push-contract/live-activity-messages'
+import { registerLiveActivityRoutes } from './http/live-activity-routes.js'
 import { LiveActivityOverviewStore } from './delivery/live-activity-overview-store.js'
 import { LiveActivityOverviewWorker } from './delivery/live-activity-overview-worker.js'
 
@@ -52,7 +52,7 @@ export type PushServerOptions = {
   fcmAccessToken?: () => Promise<string>
 }
 
-type PushVariables = { hostFingerprint: string }
+export type PushVariables = { hostFingerprint: string }
 
 export function readBearer(header: string | undefined): string | null {
   if (!header) return null
@@ -80,23 +80,14 @@ export function createPushServer(
   const backgroundDatabase = reserveRequestConnection(database, config.databasePoolMax)
   const deliveryStore = new DurablePushStore(database, now, backgroundDatabase)
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
-  const liveActivityApns = config.apns && apnsTransport
+  const apns = config.apns && apnsTransport
     ? new ApnsClient({ topic: config.apnsTopic, credentials: config.apns, transport: apnsTransport, now })
     : null
   const liveActivityStore = new LiveActivityOverviewStore(database, now)
-  const overviewWorker = new LiveActivityOverviewWorker(new LiveActivityOverviewStore(backgroundDatabase, now), liveActivityApns)
+  const overviewWorker = new LiveActivityOverviewWorker(new LiveActivityOverviewStore(backgroundDatabase, now), apns)
   const dispatcher = new PushDispatcher({
     devices,
-    ...(config.apns && apnsTransport
-      ? {
-          apns: new ApnsClient({
-            topic: config.apnsTopic,
-            credentials: config.apns,
-            transport: apnsTransport,
-            now
-          })
-        }
-      : {}),
+    ...(apns ? { apns } : {}),
     fcm: new FcmClient({
       now,
       projectId: config.fcmProjectId,
@@ -198,21 +189,7 @@ export function createPushServer(
   app.use('/v1/live-activities/send', limitAuthenticatedIp, bearerSession)
   app.use('/v1/live-activities/register', limitAuthenticatedIp, bearerSession)
 
-  app.post('/v1/live-activities/register', limitBody, async (context) => {
-    const body = LiveActivityBootstrapSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
-    if (!liveActivityApns) return context.json({ error: 'apns_not_configured' }, 503)
-    const registered = await liveActivityStore.register(context.get('hostFingerprint'), body.data)
-    return context.json({ registered })
-  })
-
-  app.post('/v1/live-activities/send', limitBody, async (context) => {
-    const body = LiveActivityContributionSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
-    if (!liveActivityApns) return context.json({ error: 'apns_not_configured' }, 503)
-    const status = await liveActivityStore.contribute(context.get('hostFingerprint'), body.data)
-    return context.json({ status })
-  })
+  registerLiveActivityRoutes(app, limitBody, liveActivityStore, apns !== null)
 
   app.post('/v1/host/challenge', limitUnauthenticatedIp, limitBody, async (context) => {
     const body = PushHostChallengeRequestSchema.safeParse(

@@ -47,11 +47,13 @@ it('keeps known sessions from a partial census but discards unrefreshed frames a
   const wire: LiveActivityPush[] = []
   const host = new HostLiveActivities(
     {
-      listAllMobileSessionTabsInventory: async () => {
-        if (failed) {
-          throw new Error('Inventory unavailable')
+      sessionTabsInventory: {
+        listInventory: async () => {
+          if (failed) {
+            throw new Error('Inventory unavailable')
+          }
+          return { snapshots: [frame] }
         }
-        return { snapshots: [frame] }
       },
       projectLocalAgentSessionTabs: (snapshot) => ({ frame: snapshot, complete: true }),
       restoreStructuredAgentSessionTabs: async () => {},

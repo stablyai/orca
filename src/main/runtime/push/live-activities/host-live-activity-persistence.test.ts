@@ -20,7 +20,9 @@ function fixture() {
   const phone = registry.addDevice('Phone', 'mobile')
   const host = new HostLiveActivities(
     {
-      listAllMobileSessionTabsInventory: async () => ({ snapshots: [], authoritative: true }),
+      sessionTabsInventory: {
+        listInventory: async () => ({ snapshots: [], authoritative: true })
+      },
       projectLocalAgentSessionTabs: (frame) => ({ frame, complete: true }),
       restoreStructuredAgentSessionTabs: async () => {},
       onMobileSessionTabsChanged: () => () => {}

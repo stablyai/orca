@@ -48,7 +48,9 @@ it('keeps overlapping registrations accepted and delivers the newest terminal st
   const wire: LiveActivityPush[] = []
   const host = new HostLiveActivities(
     {
-      listAllMobileSessionTabsInventory: async () => ({ snapshots: [frame], authoritative: true }),
+      sessionTabsInventory: {
+        listInventory: async () => ({ snapshots: [frame], authoritative: true })
+      },
       projectLocalAgentSessionTabs: (snapshot) => ({ frame: snapshot, complete: true }),
       restoreStructuredAgentSessionTabs: async () => {},
       onMobileSessionTabsChanged: (listener) => {
@@ -130,7 +132,9 @@ it('never sends a contribution against a bootstrap superseded while registration
   const deliveries: string[] = []
   const host = new HostLiveActivities(
     {
-      listAllMobileSessionTabsInventory: async () => ({ snapshots: [], authoritative: true }),
+      sessionTabsInventory: {
+        listInventory: async () => ({ snapshots: [], authoritative: true })
+      },
       projectLocalAgentSessionTabs: (frame) => ({ frame, complete: true }),
       restoreStructuredAgentSessionTabs: async () => {},
       onMobileSessionTabsChanged: () => () => {}
@@ -198,13 +202,15 @@ it('registers a replacement bootstrap before sending after an in-flight census',
   const deliveries: string[] = []
   const host = new HostLiveActivities(
     {
-      listAllMobileSessionTabsInventory: async () => {
-        if (census++ > 0) {
-          entered.resolve()
-          await release.promise
-          return { snapshots: [] }
+      sessionTabsInventory: {
+        listInventory: async () => {
+          if (census++ > 0) {
+            entered.resolve()
+            await release.promise
+            return { snapshots: [] }
+          }
+          return { snapshots: [], authoritative: true }
         }
-        return { snapshots: [], authoritative: true }
       },
       projectLocalAgentSessionTabs: (frame) => ({ frame, complete: true }),
       restoreStructuredAgentSessionTabs: async () => {},

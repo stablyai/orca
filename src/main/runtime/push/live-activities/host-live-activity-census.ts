@@ -3,18 +3,22 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 
+export type LiveActivityCensusRuntime = Pick<
+  OrcaRuntimeService,
+  'restoreStructuredAgentSessionTabs'
+> & {
+  readonly sessionTabsInventory: Pick<OrcaRuntimeService['sessionTabsInventory'], 'listInventory'>
+}
+
 export async function refreshHostLiveActivityCensus(
   entry: TrackedActivity,
-  runtime: Pick<
-    OrcaRuntimeService,
-    'restoreStructuredAgentSessionTabs' | 'listAllMobileSessionTabsInventory'
-  >
+  runtime: LiveActivityCensusRuntime
 ): Promise<void> {
   const updates = new Map<string, RuntimeMobileSessionTabsResult>()
   entry.collecting = updates
   try {
     await runtime.restoreStructuredAgentSessionTabs()
-    const inventory = await runtime.listAllMobileSessionTabsInventory(
+    const inventory = await runtime.sessionTabsInventory.listInventory(
       entry.principal.deviceId,
       AbortSignal.timeout(5000),
       { includeAgentSenders: false }
