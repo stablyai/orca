@@ -104,15 +104,15 @@ export function translatePreparedAcpSessionUpdate(
 ): ProviderTimelineEvent[] {
   const { standard, turn, at, join } = input
   const { update } = standard
-  const { ownership, numbersMessages } = context
   // Keep the envelope's turn and usage events, but don't switch text channels for a placeholder.
   if (context.dialect.isPlaceholderThought?.(update)) {
     return []
   }
   const running = context.running()
-  const prepared = ownership.prepareUpdate({ turn, update, running, join, numbersMessages })
+  const { numbersMessages } = context
+  const prepared = context.ownership.prepareUpdate({ turn, update, running, join, numbersMessages })
   const emitted = acpSessionUpdate(standard, turn, at, {
-    tools: ownership.tools,
+    tools: context.ownership.tools,
     usage: context.usage,
     dialect: context.dialect,
     backgroundTasks: context.backgroundTasks,
@@ -121,13 +121,13 @@ export function translatePreparedAcpSessionUpdate(
     failures: context.failures,
     messageKey: prepared.messageKey,
     planSnapshotKey:
-      context.dialect.structuredPlanTasks && hasStructuredPlanSteps(update)
-        ? ownership.messages.planSnapshotKey(turn, running)
+      context.dialect.structuredPlanTasks && hasStructuredPlanSteps(standard.update)
+        ? context.ownership.messages.planSnapshotKey(turn, running)
         : undefined
   })
   context.failures.provisional.observeEmitted(
     turn,
-    update,
+    standard.update,
     emitted.some((event) => event.type === 'text.delta')
   )
   return [...prepared.events, ...emitted]

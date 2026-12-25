@@ -265,8 +265,6 @@ export type AcpDialect = AcpDialectBase & {
   childSessionStop?: { supported(initialized: InitializeResponse): boolean }
   backgroundTaskStop?: AcpBackgroundTaskStop
   injectedPromptIdentity?: true
-  /** Empty reasoning fields can accompany each answer delta without starting a new message. */
-  isPlaceholderThought?(update: SessionUpdate): boolean
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
