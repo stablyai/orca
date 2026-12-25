@@ -14,7 +14,7 @@ const record = (tag) => q.stateFiles(tag).filter((f) => f.endsWith('wsl-move-orc
 const hosts = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state])`).catch(String), projects = () => js(`return g().repos.map(r=>[r.path,r.executionHostId||'local'])`).catch(String)
 const say = async (t, tag, n) => { log(`${t}: calls\n  ${since(n).join('\n  ')}`); log(`RESULT ${t}: ${sum(since(n))}; record ${short(record(tag))}; hosts ${short(await hosts())}; projects ${short(await projects())}; server ${server()}`) }
 const until = async (ok, ms, every = 2000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ok()) return Date.now() - t; await sleep(every) } return null }
-const movedNow = (w) => js(`return g().repos.some(r=>r.path==='/home/u/'+A.w+'/cw')`, { w }).catch(() => false)
+const movedNow = (w, P = `/home/u/${w}/cw`) => js(`return g().repos.some(r=>r.path===A.P)`, { P }).catch(() => false)
 const cases = {
   // 1 and 4
   async connect(w, tag) {
@@ -33,8 +33,8 @@ const cases = {
   },
   // 3
   async drive(w, tag) {
-    log('Z: ' + q.cmd('net use Z: \\\\wsl.localhost\\qarun /persistent:no')); log(q.letter('Z')); await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('add project', () => q.addProject(`Z:\\home\\u\\${w}\\cw`, 'git')); log('projects ' + short(await projects())); await step('quit', () => q.quitApp())
-    await step('start, automatic moves on', () => q.startApp(tag, ON)); log('user away: ' + short(await presence(false))); const n = calls().length; await step('add host', () => q.addHost('qarun'), 300); const at = await until(() => movedNow(w), 480000); await sleep(8000); await say(`3 only project on Z:, moved after ${at} ms`, tag, n); await q.shot(tag + '-three')
+    log('Z: ' + q.cmd('net use Z: \\\\wsl.localhost\\qarun /persistent:no')); log(q.letter('Z')); await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `mkdir -p ~/${w}/plain && echo x > ~/${w}/plain/x.txt && ls -A ~/${w}/plain`)); await step('add folder', () => q.addProject(`Z:\\home\\u\\${w}\\plain`, 'folder')); const had = await projects(); log('projects ' + short(had)); if (!Array.isArray(had) || !had.some(([p]) => /^z:[\\/]home/i.test(p))) return log('SETUP: the folder is not stored with its letter, case not run'); await step('quit', () => q.quitApp())
+    await step('start, automatic moves on', () => q.startApp(tag, ON)); log('user away: ' + short(await presence(false))); const n = calls().length; await step('add host', () => q.addHost('qarun'), 300); const at = await until(() => movedNow(w, `/home/u/${w}/plain`), 480000); await sleep(8000); await say(`3 only project on Z:, moved after ${at} ms`, tag, n); await q.shot(tag + '-three')
   }
 }
 export async function run(name) {

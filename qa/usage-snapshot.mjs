@@ -13,7 +13,7 @@ async function snapshot(t, tag) {
 export async function run() {
   app(); const w = 'u' + Date.now().toString(36).slice(-4), tag = 'us' + w; try {
     q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); log('Z: ' + q.cmd('net use Z: \\\\wsl.localhost\\qarun /persistent:no')); log(q.letter('Z'))
-    await snapshot('no project of the distro', tag); await step('settings', q.basics); await step('add project', () => q.addProject(`Z:\\home\\u\\${w}\\cw`, 'git')); await sleep(5000); await step('quit', () => q.quitApp())
+    await snapshot('no project of the distro', tag); await step('settings', q.basics); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `mkdir -p ~/${w}/plain && echo x > ~/${w}/plain/x.txt && ls -A ~/${w}/plain`)); await step('add folder', () => q.addProject(`Z:\\home\\u\\${w}\\plain`, 'folder')); await sleep(5000); const had = await js(`return g().repos.map(r=>r.path)`); log('stored ' + short(had)); if (!had.some((p) => /^z:[\\/]home/i.test(p))) return log('SETUP: the folder is not stored with its letter, case not run'); await step('quit', () => q.quitApp())
     await snapshot('one project on Z:', tag); await step('add host', () => q.addHost('qarun'), 300); await step('quit', () => q.quitApp()); await snapshot('one project on Z:, WSL host added', tag); await step('quit', () => q.quitApp()); await snapshot('one project on Z:, again', tag)
   } catch (e) { log('CASE THREW ' + e.stack) } try { await q.quitApp() } catch {} log('Z: ' + q.dropLetter('Z')); process.exit(0)
 }

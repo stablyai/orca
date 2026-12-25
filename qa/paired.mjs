@@ -4,8 +4,8 @@ import * as C from './lib.mjs?second'
 import { app } from './repoint.mjs'
 import { texts } from './retired-texts.mjs'
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { networkInterfaces } from 'node:os'
 const { step, log, guest, sleep } = H, HOST = { ORCA_WSL_MOVE_AUTO: '0', ORCA_E2E_ORCAD_IDLE_TIMEOUT_MS: '90000' }, OFF = { ORCA_WSL_MOVE_AUTO: '0' }
 const root = (s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 40000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
@@ -128,6 +128,21 @@ let R
 const retired = () => R ??= texts({ X: C, tag: 'pc' + W0, row: 'desk', w: W0, open: () => openOnClient(W0, 6000), repair: () => pair('repair') })
 Object.assign(cases, Object.fromEntries(['one', 'two', 'three', 'four', 'five', 'changed'].map((k) => ['texts' + k, async () => { log(root(`su - u -c 'echo base b > ~/${W0}/cw/b.txt'`)); await retired()[k]() }])))
 Object.assign(cases, { async textssix() { await retired().six(); await step('server Orca ends', () => H.quitApp()); await H.killApp().catch(() => ''); await step('start, server gone', () => C.startApp('pc' + W0, OFF)); await sleep(20000); log('row ' + short(await R.page())); await R.remove('6 server unreachable') } })
+// `orca environment rm` on the second computer: connected, after Disconnect, and with Orca closed
+Object.assign(cases, { async textscli() {
+  const T = retired(), tag = 'pc' + W0, node = (a, env) => { const r = spawnSync(process.execPath, a, { cwd: H.root, env, encoding: 'utf8', timeout: 600000, windowsHide: true }); return `exit ${r.status} | ${`${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(-900)}` }
+  log(root(`su - u -c 'echo base b > ~/${W0}/cw/b.txt'`)); log('build the command ' + node(['config/scripts/cli-build/build-cli.mjs'], process.env)); log(node(['config/scripts/cli-build/verify-cli-bin.mjs', '--fix-executable', '--fix-package-json'], process.env))
+  const overlay = () => C.stateFiles(tag).find((f) => f.endsWith('remote-server-desktop-overlay.json')), names = (id) => { const f = overlay(); return f ? readFileSync(f, 'utf8').includes(id) : 'no file' }
+  const orca = (...a) => { const env = {}; for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|GITHUB_|ACTIONS_|RUNNER_|QA_|GH_)/i.test(k)) env[k] = v; return node(['out/cli/index.js', ...a], { ...env, ORCA_USER_DATA_PATH: dirname(overlay()) }) }
+  for (const how of ['connected', 'disconnected', 'Orca closed']) {
+    if (how !== 'connected') { log('paired anew ' + short(await pair())); await sleep(6000); if (!await openOnClient(W0)) { log(`SETUP ${how}: the project is not shown, case not run`); continue } }
+    await T.type('a.txt', 'TEXTA' + W0); await T.type('b.txt', 'TEXTB' + W0); const id = await C.js(`return (await window.api.runtimeEnvironments.list()).find(x=>!/^wsl/.test(x.id))?.id`); for (let i = 0; i < 30 && names(id) !== true; i++) await sleep(2000); await T.look(`7 ${how}, typed`); if (names(id) !== true) { log(`SETUP 7 ${how}: the file does not name the server before, case not run`); continue }
+    if (how === 'disconnected' && !await T.disconnect()) { log('SETUP: no Disconnect, case not run'); continue }
+    if (how === 'Orca closed') { await step('quit', () => C.quitApp()); await C.killApp().catch(() => ''); await sleep(3000) }
+    log(`the file names the server before ${names(id)}`); log(`RESULT 7 ${how}: ${orca('environment', 'rm', '--environment', id)}`); const t0 = Date.now(); if (how === 'Orca closed') { log(`Orca closed, the file names the server ${names(id)}`); await step('start', () => C.startApp(tag, OFF)) }
+    while (names(id) === true && Date.now() - t0 < 60000) await sleep(500); log(`RESULT 7 ${how}: the file names the server ${names(id)} after ${Math.round((Date.now() - t0) / 1000)} s; list ${orca('environment', 'list').slice(0, 300)}`); await sleep(4000); await T.look(`7 ${how}, removed`)
+  }
+} })
 // a pane may start a new terminal at once, which would keep the host awake: end them until none is left
 const endTerms = async () => { for (let i = 0; i < 5; i++) { log('terminals ended ' + root(`for x in $(ps -eo pid=,comm= | awk '$2 ~ /^orca-terminal/ {print $1}'); do kill -9 $x && echo $x; done; pkill -KILL -f shell-ready/bash/rcfile; echo done`)); await sleep(8000); const l = ps(); log('left ' + l); if (!/orca-terminal|shell-ready/.test(l)) break } }
 const ps = () => root(`ps -eo pid,user,tty,comm,args | grep -vE 'ps -eo|grep' | cut -c1-170 | tail -25`)
