@@ -14,4 +14,10 @@ describe('agentMessagePreviewLine inline code spans', () => {
     )
     expect(agentMessagePreviewLine('[`__init__`](https://example.com)').line).toBe('__init__')
   })
+
+  it('drops single emphasis that touches a code span', () => {
+    expect(agentMessagePreviewLine('*`a`* b').line).toBe('a b')
+    expect(agentMessagePreviewLine('_`a`_ b').line).toBe('a b')
+    expect(agentMessagePreviewLine('*Done `x`* go').line).toBe('Done x go')
+  })
 })

@@ -8,6 +8,16 @@ const OPEN = String.fromCharCode(1)
 const CLOSE = String.fromCharCode(2)
 const PLACEHOLDER = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g')
 const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
+// Single emphasis, as in *Done* or *`x`*, but not a lone star such as 5 * 3.
+const SINGLE_STAR_EMPHASIS = new RegExp(
+  String.raw`(^|[^\w*])\*(?=[\p{L}\p{N}${OPEN}])([^*]*?[\p{L}\p{N}${CLOSE}])\*(?![\w*])`,
+  'gu'
+)
+// Single underscore emphasis, as in _Done_, but not the underscores inside names such as term_0.
+const SINGLE_UNDERSCORE_EMPHASIS = new RegExp(
+  String.raw`(^|[^\p{L}\p{N}_])_(?=[\p{L}\p{N}${OPEN}])([^_]*?[\p{L}\p{N}${CLOSE}])_(?![\p{L}\p{N}_])`,
+  'gu'
+)
 
 export type AgentMessagePreviewLine = {
   /** The first line with words, as plain text; empty when the message has none outside code. */
@@ -56,10 +66,8 @@ function plainMarkdownLine(line: string): string {
       /(?<![\p{L}\p{N}_])__(?=[^\s*/])((?:(?!__).)+?)(?<=[^\s*/])__(?!_*[\p{L}\p{N}])/gu,
       '$1'
     )
-    // Single emphasis, as in *Done*, but not a lone star such as 5 * 3.
-    .replace(/(^|[^\w*])\*(?=[\p{L}\p{N}])([^*]*?[\p{L}\p{N}])\*(?![\w*])/gu, '$1$2')
-    // Single underscore emphasis, as in _Done_, but not the underscores inside names such as term_0.
-    .replace(/(^|[^\p{L}\p{N}_])_(?=[\p{L}\p{N}])([^_]*?[\p{L}\p{N}])_(?![\p{L}\p{N}_])/gu, '$1$2')
+    .replace(SINGLE_STAR_EMPHASIS, '$1$2')
+    .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1$2')
   return unmarked
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .replace(/\s+/g, ' ')
