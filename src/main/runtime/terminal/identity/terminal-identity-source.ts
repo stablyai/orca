@@ -36,10 +36,12 @@ export class TerminalIdentitySource {
   private epoch = 0
   private _revision = 0
   private _graphStructureVersion = 0
-  /** Follows `revision`, minus graph restatements and surface re-stamps that move no terminal's identity. */
+  /** Follows `revision`, minus replaced tabs and leaves that move no terminal's identity. */
   bindingRevision = 0
 
   readonly handleTouches = new TerminalHandleTouches()
+  watchPtyChanges = (listener: (id: string | null) => void) =>
+    this.handleTouches.listenPty(listener)
   private readonly bumpStructureVersion = (): void => {
     this._graphStructureVersion += 1
   }
@@ -80,6 +82,7 @@ export class TerminalIdentitySource {
   get rendererGraphEpoch(): number {
     return this.epoch
   }
+  /** Moves when a stored terminal fact does; a graph restating the same facts only advances `graphSequence`. */
   get revision(): number {
     return this._revision
   }
@@ -92,6 +95,10 @@ export class TerminalIdentitySource {
     this._revision += 1
     this.bindingRevision += binding ? 1 : 0
     this.handleTouches.touchPty(touchedPtyId)
+    this.notifyRetire()
+  }
+
+  private notifyRetire(): void {
     try {
       this.retire()
     } catch {
@@ -146,7 +153,7 @@ export class TerminalIdentitySource {
   }
 
   setPtyConnectionId = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
-    this.setPtyField(record, 'connectionId', value)
+    this.setPtyField(record, 'connectionId', value, record.ptyId)
   setPtyConnected(record: RuntimePtyWorktreeRecord, value: boolean): void {
     this.setPtyField(record, 'connected', value, record.ptyId)
     this.handleTouches.touch(this.ptyBindings.get(record.ptyId))
@@ -154,9 +161,9 @@ export class TerminalIdentitySource {
   setPtyTabId = (record: RuntimePtyWorktreeRecord, value: string | null | undefined): void =>
     this.setPtyField(record, 'tabId', value)
   setPtyIsWsl = (record: RuntimePtyWorktreeRecord, value: boolean | null): void =>
-    this.setPtyField(record, 'isWsl', value)
+    this.setPtyField(record, 'isWsl', value, record.ptyId)
   setPtyWslDistro = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
-    this.setPtyField(record, 'wslDistro', value)
+    this.setPtyField(record, 'wslDistro', value, record.ptyId)
 
   removePty(id: string): boolean {
     this.paneCandidates.removePty(id)
@@ -247,7 +254,7 @@ export class TerminalIdentitySource {
   }
   advanceGraphSequence(): void {
     this.sequence += 1
-    this.changed(false)
+    this.notifyRetire()
   }
   advanceRendererEpoch(): void {
     this.epoch += 1

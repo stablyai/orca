@@ -8,6 +8,7 @@ export const CONNECTOR_FAILURE_CATEGORIES = [
   'usage_limit',
   'not_set_up',
   'folder_missing',
+  'model_unavailable',
   'agent_error',
   // The machine lost track of the request (a restart it can't account for): it may have finished.
   'unconfirmed'

@@ -6,12 +6,33 @@ import { RESET_AFTER_BYTE_GAP } from '../../../../../../shared/terminal/protocol
 import { registerPtyModelRestoreNeededHandler } from '../../pty-transport/delivery/pty-model-restore-channel'
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { replayHiddenOutputTail } from '../output-restore/hidden-output-tail-replay'
+import type { HiddenUnhideSnapshotCoverageSession } from '../output-restore/hidden-unhide-snapshot-coverage'
+import {
+  replayHiddenOutputTail,
+  type HiddenOutputTailReplaySession
+} from '../output-restore/hidden-output-tail-replay'
 import { retainsHiddenGraphics } from './hidden-graphics-delivery'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 
+export type ModelRestoreNeededSubscription = {
+  modelRestoreSubscribedPtyId: string | null
+  unregisterModelRestoreNeeded: (() => void) | null
+}
+
+export type ModelRestoreNeededSubscriptionSession = HiddenOutputTailReplaySession &
+  HiddenUnhideSnapshotCoverageSession &
+  ModelRestoreNeededSubscription &
+  Pick<
+    ConnectPanePtySession,
+    | 'hiddenOutputRestoreLatestDropEpisode'
+    | 'hiddenOutputRestoreDisclosedGap'
+    | 'writePtyOutputToXterm'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'agentCompletionCoordinator'
+  >
+
 export function bindModelRestoreNeededSubscription(
-  session: ConnectPanePtySession
+  session: ModelRestoreNeededSubscriptionSession
 ): (ptyId: string | null) => void {
   function handleModelRestoreNeededMarker(event: PtyModelRestoreNeededEvent): void {
     if (

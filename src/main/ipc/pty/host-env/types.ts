@@ -36,6 +36,7 @@ export type BuildPtyHostEnvOptions = {
   /** Per-agent opt-out; disabled agents must not receive managed extensions. */
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings
+  explicitEnv?: Readonly<Record<string, string>>
   /** Headless paired runtimes hand browser launches to the client-hosted Orca browser. */
   routeBrowserOpensToClient?: boolean
   /** True when this host has authenticated paired remote clients that may later attach to local terminals (#74772). */
@@ -47,6 +48,8 @@ export type BuildPtyHostEnvOptions = {
 }
 
 export type CodexHomeLaunchContext = {
+  assertHome?: (home: string | null) => void | Promise<void>
+  reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
   /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */

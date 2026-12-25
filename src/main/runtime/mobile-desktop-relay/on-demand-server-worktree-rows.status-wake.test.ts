@@ -1,4 +1,4 @@
-// E9: a phone's row poll or a row notice reads a relayed WSL host's rows (worktree.ps) on the
+// A phone's row poll or a row notice reads a relayed WSL host's rows (worktree.ps) on the
 // phone's behalf, but nobody asked for it. Untagged, the phone gate took it for a person's call:
 // it reset the status read's once-per-interval wake allowance and counted as host use, so status
 // probes woke an idle-stopped host again and again (as #66661 found for grant syncs).

@@ -176,7 +176,8 @@ async function readClaudeKeychainCredentials(
   )
 }
 export async function readClaudeOAuthCredentials(
-  options?: ClaudeOAuthCredentialReadOptions
+  options?: ClaudeOAuthCredentialReadOptions,
+  signal?: AbortSignal
 ): Promise<ClaudeOAuthCredentialReadResult> {
   const keychain =
     process.platform === 'darwin'
@@ -194,7 +195,7 @@ export async function readClaudeOAuthCredentials(
           options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude'),
           '.credentials.json'
         ),
-        'utf8'
+        { encoding: 'utf8', signal }
       ),
       'credentials-file'
     )

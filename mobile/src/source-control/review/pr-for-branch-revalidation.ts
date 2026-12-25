@@ -11,7 +11,7 @@ export type GitHubPrForBranchRead =
 // Open reads keep the host's short reuse of its own lookup; a return to the app reads fresh; the
 // screen's timer lets the host answer from its last read and say when to read again.
 export function prForBranchIntentParams(args: { refresh?: boolean; intent?: HostReadIntent }) {
-  // An action's read alone may start the host's stopped WSL distro (E9).
+  // An action's read alone may start the host's stopped WSL distro.
   if (args.refresh) {
     return { userRefresh: true, wakeWslDistro: true }
   }
