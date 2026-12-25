@@ -32,8 +32,11 @@ export function configuredCatalogChoice(
       ? models.find((row) => row.id === namedRow.resolvedModel)
       : undefined) ?? namedRow
   const modelId = configuredRow?.id ?? configuredModel
+  const runs = configuredRow?.resolvedModel ?? modelId
   const sameModelIds = models
-    .filter((row) => row.id !== modelId && row.resolvedModel === modelId)
+    .filter(
+      (row) => row.id !== modelId && (row.resolvedModel === modelId || row.resolvedModel === runs)
+    )
     .map((row) => row.id)
   return { modelId, ...(sameModelIds.length > 0 ? { sameModelIds } : {}) }
 }
