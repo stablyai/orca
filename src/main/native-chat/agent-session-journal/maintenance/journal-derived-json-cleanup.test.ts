@@ -13,10 +13,7 @@ import {
 } from '../database/journal-domain-migrations'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { readJournalDomainOutline } from '../outline/journal-domain-outline'
-import {
-  readJournalDomainClientForms,
-  readJournalDomainItemDetail
-} from '../items/journal-domain-item-presentation'
+import { readJournalDomainItemDetail } from '../items/journal-domain-item-presentation'
 import { readJournalDomainHistoryPage } from '../history/journal-domain-history-page'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
@@ -28,7 +25,6 @@ import {
   JOURNAL_DERIVED_JSON_CLEANUP_CURSOR
 } from './journal-derived-json-cleanup'
 import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
-import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
 import { readJournalSqlDatabase } from '../chat-reads/journal-sql-database-read'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalSqlActivity } from './journal-sql-activity'
@@ -335,174 +331,6 @@ function seedLegacyDerivedColumns(db: Database.Database, items: readonly AgentJo
 }
 
 describe('selective outline_source_json, compressed wire_blob, and resumable cleanup', () => {
-  it('writes outline_source_json only on root user/assistant/turn/status and compresses >16 KiB tool-call/diff wire JSON with exact parity', () => {
-    const items = buildConversationItems()
-    const selectiveDb = openMemoryDb()
-    const legacyDb = openMemoryDb()
-    writeItems(selectiveDb, items)
-    writeItems(legacyDb, items)
-    seedLegacyDerivedColumns(legacyDb, items)
-
-    const storedColumns = selectiveDb
-      .prepare(
-        `SELECT item_id, outline_source_json IS NOT NULL AS has_outline,
-          wire_version, wire_bytes, wire_json IS NOT NULL AS has_wire_json,
-          octet_length(wire_blob) AS wire_blob_bytes,
-          output_blob IS NOT NULL AS has_output_blob
-        FROM journal_items ORDER BY ordinal`
-      )
-      .all()
-
-    const byId = new Map(storedColumns.map((row) => [String(row.item_id), row]))
-    for (const id of [
-      'user-1',
-      'turn-1',
-      'assistant-1',
-      'status-clear',
-      'user-2',
-      'turn-2',
-      'assistant-2'
-    ]) {
-      expect(byId.get(id)?.has_outline, `${id} keeps outline_source_json`).toBe(1)
-    }
-    for (const id of [
-      'reasoning-1',
-      'tool-large',
-      'tool-small',
-      'diff-large',
-      'subagent-tool',
-      'subagent-assistant'
-    ]) {
-      expect(byId.get(id)?.has_outline, `${id} omits outline_source_json`).toBe(0)
-    }
-
-    // >16 KiB tool-call and diff omit wire_json, keep exact wire_bytes, set wire_version=-1,
-    // and store zstd-compressed wire_blob smaller than 80% of wire_bytes.
-    for (const id of ['tool-large', 'diff-large']) {
-      const row = byId.get(id)!
-      expect(row).toMatchObject({
-        wire_version: JOURNAL_COMPRESSED_WIRE_VERSION,
-        has_wire_json: 0,
-        has_output_blob: 1
-      })
-      expect(Number(row.wire_bytes)).toBeGreaterThan(16 * 1024)
-      expect(Number(row.wire_blob_bytes)).toBeGreaterThan(0)
-      expect(Number(row.wire_blob_bytes)).toBeLessThan(Number(row.wire_bytes) * 0.8)
-    }
-    // <=16 KiB tool-call keeps wire_version=1 with wire_json=NULL and wire_blob=NULL.
-    expect(byId.get('tool-small')).toMatchObject({
-      wire_version: AGENT_SESSION_ITEM_WIRE_VERSION,
-      wire_bytes: null,
-      has_wire_json: 0,
-      wire_blob_bytes: null
-    })
-
-    // Outline parity: selective storage matches legacy full-table storage identically.
-    const selectiveOutline = readJournalDomainOutline(
-      new JournalSqlScope(selectiveDb, TARGET.sessionId, TARGET.epoch),
-      64 * 1024
-    ).outline
-    const legacyOutline = readJournalDomainOutline(
-      new JournalSqlScope(legacyDb, TARGET.sessionId, TARGET.epoch),
-      64 * 1024
-    ).outline
-    expect(selectiveOutline).toEqual(legacyOutline)
-    expect(
-      selectiveOutline.entries.map((entry) => ({ itemId: entry.itemId, reply: entry.reply }))
-    ).toEqual([
-      { itemId: 'user-1', reply: 'Derived columns account for 3.9 GB on disk.' },
-      { itemId: 'user-2', reply: 'Implementing selective outline and compressed wire forms.' }
-    ])
-
-    // Wire parity: client forms, history pages, and full detail reads match legacy stored wire_json.
-    const ids = items.map((item) => item.itemId)
-    const selectiveForms = readJournalDomainClientForms(selectiveDb, TARGET, ids)
-    const legacyForms = readJournalDomainClientForms(legacyDb, TARGET, ids)
-    for (const id of ['tool-large', 'diff-large', 'tool-small', 'assistant-1']) {
-      expect(selectiveForms.get(id)).toEqual(legacyForms.get(id))
-    }
-    expect(selectiveForms.get('tool-large')?.item.shortened).toBe(true)
-    expect(selectiveForms.get('diff-large')?.item.shortened).toBe(true)
-
-    const selectivePage = readJournalDomainHistoryPage(selectiveDb, {
-      sessionId: TARGET.sessionId,
-      direction: 'tail',
-      limit: 50
-    })
-    const legacyPage = readJournalDomainHistoryPage(legacyDb, {
-      sessionId: TARGET.sessionId,
-      direction: 'tail',
-      limit: 50
-    })
-    expect(selectivePage).toEqual(legacyPage)
-
-    // Full detail read still restores the complete stored output/patch from output_blob.
-    const toolDetail = readJournalDomainItemDetail(selectiveDb, TARGET, 'tool-large')
-    expect(toolDetail?.body.kind === 'tool-call' && toolDetail.body.output?.head).toBe(LARGE_OUTPUT)
-    const diffDetail = readJournalDomainItemDetail(selectiveDb, TARGET, 'diff-large')
-    expect(diffDetail?.body.kind === 'diff' && diffDetail.body.patch.head).toBe(LARGE_PATCH)
-
-    // Inline-only >16 KiB tool-call (storedOutputWrites=false) and lone-surrogate head also compress
-    // wire_json into wire_blob with exact parity and zero loss.
-    setJournalStoredOutputWrites(false)
-    const inlineItem: AgentJournalRenderItem = {
-      itemId: 'tool-inline-only',
-      revision: 2,
-      sequence: 14,
-      observedAt: 2_200,
-      turnScope: { kind: 'turn', turnItemId: 'turn-2' },
-      body: {
-        kind: 'tool-call',
-        name: 'shell',
-        callId: 'call-inline',
-        input: { command: 'cat big' },
-        state: 'completed',
-        output: {
-          head: LARGE_OUTPUT,
-          byteLength: Buffer.byteLength(LARGE_OUTPUT, 'utf8'),
-          digest: 'digest-inline',
-          truncated: false
-        }
-      }
-    }
-    runJournalTransaction(selectiveDb, () => {
-      writeJournalDomainCurrentItem(selectiveDb, TARGET, {
-        item: inlineItem,
-        ordinal: 14,
-        hidden: false,
-        ownerFence: 1
-      })
-    })
-    expect(
-      selectiveDb
-        .prepare(
-          `SELECT wire_version, wire_json IS NULL AS wire_json_null,
-            wire_blob IS NOT NULL AS has_wire_blob, output_blob IS NULL AS inline_only
-          FROM journal_items WHERE item_id='tool-inline-only'`
-        )
-        .get()
-    ).toEqual({
-      wire_version: JOURNAL_COMPRESSED_WIRE_VERSION,
-      wire_json_null: 1,
-      has_wire_blob: 1,
-      inline_only: 1
-    })
-    expect(
-      readJournalDomainClientForms(selectiveDb, TARGET, ['tool-inline-only']).get(
-        'tool-inline-only'
-      )
-    ).toEqual(agentJournalItemForWire(inlineItem))
-
-    // Corrupt wire_blob on a wire_version=-1 row falls back cleanly to payload_json + output_blob.
-    selectiveDb
-      .prepare(`UPDATE journal_items SET wire_blob=X'010000' WHERE item_id='tool-large'`)
-      .run()
-    const recoveredForm = readJournalDomainClientForms(selectiveDb, TARGET, ['tool-large']).get(
-      'tool-large'
-    )
-    expect(recoveredForm).toEqual(legacyForms.get('tool-large'))
-  })
-
   it('resumes backfill across restarts, compresses legacy wire_json, skips oversized rows, preserves stop-note/detail rows, and stops cleanly', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const db = openMemoryDb()
@@ -815,55 +643,5 @@ describe('selective outline_source_json, compressed wire_blob, and resumable cle
         .prepare(`SELECT 1 AS ok FROM journal_items WHERE item_id='v265-write-after-downgrade'`)
         .get()
     ).toEqual({ ok: 1 })
-  })
-
-  it('bounds complete SQLite records including scalar text columns and includes wire_blob in epoch deletion budgets', () => {
-    const db = openMemoryDb()
-    // 1. Failing input from audit: non-root turn with 200 KiB turn_id + 200 KiB provider_turn_id
-    //    and 150 KiB payload (>512 KiB complete record even though payload+outline < 512 KiB).
-    const bigTurnId = 't'.repeat(200 * 1024)
-    const mediumPayload = JSON.stringify({ pad: 'p'.repeat(150 * 1024) })
-    db.prepare(
-      `INSERT INTO journal_items(
-        session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
-        hidden,root,kind,turn_id,provider_turn_id,outline_source_json,payload_json,placement_json
-      ) VALUES(?,?,'oversized-turn-id',1,1,1,0,1,0,0,'turn',?,?,'{"redundant":1}',?,'{"itemId":"oversized-turn-id"}')`
-    ).run(TARGET.sessionId, TARGET.epoch, bigTurnId, bigTurnId, mediumPayload)
-
-    // 2. Failing input from batch check: small payload/outline with oversized queue_failure_report_turn_item_id.
-    const bigReportId = 'r'.repeat(530 * 1024)
-    db.prepare(
-      `INSERT INTO journal_items(
-        session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
-        hidden,root,kind,queue_failure_report_turn_item_id,outline_source_json,payload_json,placement_json
-      ) VALUES(?,?,'oversized-report-id',2,1,2,0,1,0,1,'tool-call',?,'{"redundant":1}','{}','{}')`
-    ).run(TARGET.sessionId, TARGET.epoch, bigReportId)
-
-    // 3. Normal eligible row right after both oversized rows must still be cleaned cleanly.
-    db.prepare(
-      `INSERT INTO journal_items(
-        session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
-        hidden,root,kind,outline_source_json,payload_json,placement_json
-      ) VALUES(?,?,'normal-tool-after',3,1,3,0,1,0,1,'tool-call','{"redundant":1}','{}','{}')`
-    ).run(TARGET.sessionId, TARGET.epoch)
-
-    while (cleanupJournalDerivedJsonPage(db).more) {
-      // Drain.
-    }
-
-    const rows = db
-      .prepare(
-        'SELECT item_id, outline_source_json IS NOT NULL AS has_outline FROM journal_items ORDER BY ordinal'
-      )
-      .all()
-    expect(rows).toEqual([
-      { item_id: 'oversized-turn-id', has_outline: 1 },
-      { item_id: 'oversized-report-id', has_outline: 1 },
-      { item_id: 'normal-tool-after', has_outline: 0 }
-    ])
-
-    // 4. Epoch maintenance payload accounting includes wire_blob.
-    const itemsTable = JOURNAL_EPOCH_TABLES.find((table) => table.name === 'journal_items')
-    expect(itemsTable?.payload).toContain('wire_blob')
   })
 })

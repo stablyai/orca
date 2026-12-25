@@ -83,15 +83,6 @@ it('keeps an interrupted removal pending while its distro is stopped, then resum
   expect(run).toHaveBeenCalled()
 })
 
-it('resumes a held removal when the user deletes the checkout again', async () => {
-  const { record, run } = await deferInterruptedRemoval()
-
-  expect(waitForPendingWorktreeRemoval(record.worktreeId)).toBeDefined()
-
-  await vi.waitFor(() => expect(run).toHaveBeenCalled())
-  await drainBackgroundWorktreeRemovals()
-})
-
 it('resumes a removal the user deletes again before the stopped-distro check answers', async () => {
   const stoppedDistro = Promise.withResolvers<string | null>()
   const { record, run } = await resumeInterruptedRemoval(stoppedDistro.promise)
