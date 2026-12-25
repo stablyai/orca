@@ -16,11 +16,14 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 const OPEN_TIMEOUT_MS = 10_000
+const OPEN_LATE_GRACE_MS = 5_000
+const OPEN_STALE_MS = OPEN_TIMEOUT_MS + OPEN_LATE_GRACE_MS
 
 type CountOpenSender = (count: OpenPerformanceCountInput) => void
 
 // In-flight local transcript loads only, deleted on settle/dispose so split panes never double-count.
 const activeChatOpens = new Set<string>()
+let activeWorkspaceWatch: { dispose: () => void } | null = null
 
 const countOpenSender = (): CountOpenSender | undefined =>
   globalThis.window?.api?.telemetryCountOpen
@@ -72,11 +75,12 @@ function chatFailureReason(
 }
 
 function createOpenPaintWatch(opts: {
-  onPainted: () => void
-  onTimeout: () => void
+  startedAt: number
+  onResult: (band: OpenTimingBand | null) => void
   onDispose?: () => void
 }) {
   let settled = false
+  let paintScheduled = false
   let frameId: number | undefined
   let afterFrameId: number | undefined
   let timeoutId: number | undefined
@@ -106,6 +110,15 @@ function createOpenPaintWatch(opts: {
     }
   }
 
+  const finishTiming = (): void => {
+    const elapsed = performance.now() - opts.startedAt
+    if (elapsed > OPEN_STALE_MS) {
+      dispose()
+      return
+    }
+    finishIfVisible(() => opts.onResult(timingBand(elapsed)))
+  }
+
   const onVisibilityChange = (): void => {
     if (!isVisibleWindow()) {
       dispose()
@@ -113,16 +126,24 @@ function createOpenPaintWatch(opts: {
   }
 
   document.addEventListener('visibilitychange', onVisibilityChange)
-  timeoutId = window.setTimeout(() => finishIfVisible(opts.onTimeout), OPEN_TIMEOUT_MS)
-
-  const schedulePaint = (): void => {
-    if (settled || frameId !== undefined) {
+  timeoutId = window.setTimeout(() => {
+    // Drop when content was already ready (only the frame is missing) or the timer fired far late (sleep/suspend).
+    if (paintScheduled || performance.now() - opts.startedAt > OPEN_STALE_MS) {
+      dispose()
       return
     }
+    finishIfVisible(() => opts.onResult(null))
+  }, OPEN_TIMEOUT_MS)
+
+  const schedulePaint = (): void => {
+    if (settled || paintScheduled) {
+      return
+    }
+    paintScheduled = true
     frameId = window.requestAnimationFrame(() => {
       frameId = undefined
       if (!settled) {
-        afterFrameId = window.setTimeout(() => finishIfVisible(opts.onPainted), 0)
+        afterFrameId = window.setTimeout(finishTiming, 0)
       }
     })
   }
@@ -160,11 +181,9 @@ export function beginChatOpen(
     }
     activeChatOpens.add(sessionId)
     const watch = createOpenPaintWatch({
-      onPainted: () => {
-        const band = timingBand(performance.now() - startedAt)
-        send(band ? { kind: 'chat', band } : { kind: 'chat_failed', reason: 'timed_out' })
-      },
-      onTimeout: () => send({ kind: 'chat_failed', reason: 'timed_out' }),
+      startedAt,
+      onResult: (band) =>
+        send(band ? { kind: 'chat', band } : { kind: 'chat_failed', reason: 'timed_out' }),
       onDispose: () => {
         stopOwner()
         activeChatOpens.delete(sessionId)
@@ -206,9 +225,10 @@ export function beginWorkspaceOpen(
   }
   const state = useAppStore.getState()
   const targetHostId = executionHostId ?? null
+  const activeHostId = state.activeWorkspaceExecutionHostId ?? null
   if (
     state.activeWorktreeId === workspaceId &&
-    (state.activeWorkspaceExecutionHostId ?? null) === targetHostId &&
+    (!targetHostId || !activeHostId || activeHostId === targetHostId) &&
     state.activePendingCreationId === null
   ) {
     return undefined
@@ -226,15 +246,16 @@ export function beginWorkspaceOpen(
       }
       return
     }
+    activeWorkspaceWatch?.dispose()
     if (!isWorkspaceStillActive(workspaceId, targetHostId)) {
       return
     }
     const watch = createOpenPaintWatch({
-      onPainted: () => {
+      startedAt,
+      onResult: (band) => {
         if (!isWorkspaceStillActive(workspaceId, targetHostId)) {
           return
         }
-        const band = timingBand(performance.now() - startedAt)
         send(
           band
             ? {
@@ -246,12 +267,13 @@ export function beginWorkspaceOpen(
             : { kind: 'workspace_failed', reason: 'stalled' }
         )
       },
-      onTimeout: () => {
-        if (isWorkspaceStillActive(workspaceId, targetHostId)) {
-          send({ kind: 'workspace_failed', reason: 'stalled' })
+      onDispose: () => {
+        if (activeWorkspaceWatch === watch) {
+          activeWorkspaceWatch = null
         }
       }
     })
+    activeWorkspaceWatch = watch
     watch.schedulePaint()
   }
 }

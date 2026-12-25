@@ -2,6 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionState } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
@@ -119,13 +122,36 @@ describe('open-timing renderer rules', () => {
 
     const slow = makeOwner()
     const stopSlow = beginChatOpen('chat-slow', slow, true, true)!()
+    now += 10_000
     vi.advanceTimersByTime(10_000)
     stopSlow()
 
-    // Hidden mid-load drops cleanly.
+    // Ready chat with missing frame drops instead of timing out; late timer or paint (sleep) drops too.
+    const noFrame = makeOwner()
+    const stopNoFrame = beginChatOpen('chat-no-frame', noFrame, true, true)!()
+    noFrame.emit({ status: 'ready', epoch: 'ep-nf' })
+    now += 10_000
+    vi.advanceTimersByTime(10_000)
+    stopNoFrame()
+
+    const sleptTimer = makeOwner()
+    const stopSleptTimer = beginChatOpen('chat-slept-timer', sleptTimer, true, true)!()
+    now += 20_000
+    vi.advanceTimersByTime(10_000)
+    stopSleptTimer()
+
+    const sleptPaint = makeOwner()
+    const stopSleptPaint = beginChatOpen('chat-slept-paint', sleptPaint, true, true)!()
+    sleptPaint.emit({ status: 'ready', epoch: 'ep-sp' })
+    now += 20_000
+    flushPaint()
+    stopSleptPaint()
+
+    // Hiding mid-load and returning visible before ready/paint drops via the visibilitychange listener.
     const hidden = makeOwner()
     const stopHidden = beginChatOpen('chat-hidden', hidden, true, true)!()
     setVisibility('hidden')
+    setVisibility('visible')
     hidden.emit({ status: 'ready', epoch: 'ep-2' })
     flushPaint()
     stopHidden()
@@ -171,12 +197,41 @@ describe('open-timing renderer rules', () => {
     useAppStore.setState({ activeWorktreeId: 'wt-2' })
     flushPaint()
 
-    // Repeat switch to wt-1 stalls at >= 10s.
+    // Repeat switch to wt-1 stalls at >= 10s, while missing frame or sleep (> 15s) drops.
     now = 2_000
     const finishStalled = beginWorkspaceOpen('wt-1', undefined, 'user-open')!
     useAppStore.setState({ activeWorktreeId: 'wt-1' })
     finishStalled({ opened: { primaryTabId: null } })
     now = 12_500
+    flushPaint()
+
+    now = 13_000
+    const finishNoFrame = beginWorkspaceOpen('wt-2', undefined, 'user-open')!
+    useAppStore.setState({ activeWorktreeId: 'wt-2' })
+    finishNoFrame({ opened: { primaryTabId: null } })
+    now = 23_000
+    vi.advanceTimersByTime(10_000)
+
+    now = 24_000
+    const finishSlept = beginWorkspaceOpen('wt-1', undefined, 'user-open')!
+    useAppStore.setState({ activeWorktreeId: 'wt-1' })
+    finishSlept({ opened: { primaryTabId: null } })
+    now = 45_000
+    flushPaint()
+
+    // A -> B -> A before a frame counts only the last switch once (using its own start time).
+    now = 46_000
+    const finishFirstA = beginWorkspaceOpen('wt-2', undefined, 'user-open')!
+    useAppStore.setState({ activeWorktreeId: 'wt-2' })
+    finishFirstA({ opened: { primaryTabId: null } })
+    const finishB = beginWorkspaceOpen('wt-1', undefined, 'user-open')!
+    useAppStore.setState({ activeWorktreeId: 'wt-1' })
+    finishB({ opened: { primaryTabId: null } })
+    now = 46_400
+    const finishSecondA = beginWorkspaceOpen('wt-2', undefined, 'user-open')!
+    useAppStore.setState({ activeWorktreeId: 'wt-2' })
+    finishSecondA({ opened: { primaryTabId: null } })
+    now = 46_450
     flushPaint()
 
     // Refusals: missing and path_blocked count without workspaceCountBucket; owned-by-other-window drops.
@@ -193,8 +248,57 @@ describe('open-timing renderer rules', () => {
     expect(sent).toEqual([
       { kind: 'workspace', first: true, band: 'lt_100ms', workspaceCountBucket: '1_5' },
       { kind: 'workspace_failed', reason: 'stalled' },
+      { kind: 'workspace', first: false, band: 'lt_100ms', workspaceCountBucket: '1_5' },
       { kind: 'workspace_failed', reason: 'missing' },
       { kind: 'workspace_failed', reason: 'path_blocked' }
+    ])
+  })
+
+  it('ignores clicking the already-open Git or folder workspace when only one side knows the host', () => {
+    const folder = makeFolderWorkspace({ id: 'f1' })
+    const folderKey = folderWorkspaceKey('f1')
+    useAppStore.setState({
+      worktreesByRepo: {
+        r1: [makeWorktree({ id: 'wt-1', repoId: 'r1' }), makeWorktree({ id: 'wt-2', repoId: 'r1' })]
+      },
+      folderWorkspaces: [folder],
+      activeRepoId: 'r1',
+      activeWorktreeId: 'wt-1',
+      activeWorkspaceExecutionHostId: 'local',
+      activePendingCreationId: null,
+      activeView: 'terminal',
+      everActivatedWorktreeIds: new Set(['wt-1'])
+    })
+
+    // Git workspace: host-less open (e.g. Back/Forward) followed by local sidebar click is one switch.
+    activateAndRevealWorkspaceWithOutcome('wt-2', { navigationIntent: 'user-open' })
+    now += 40
+    flushPaint()
+    activateAndRevealWorkspaceWithOutcome('wt-2', {
+      navigationIntent: 'user-open',
+      executionHostId: 'local'
+    })
+    now += 40
+    flushPaint()
+
+    // Folder workspace: same sequence counts once, and host-less click on a local-host open ignores too.
+    activateAndRevealWorkspaceWithOutcome(folderKey, { navigationIntent: 'user-open' })
+    now += 40
+    flushPaint()
+    activateAndRevealWorkspaceWithOutcome(folderKey, {
+      navigationIntent: 'user-open',
+      executionHostId: 'local'
+    })
+    now += 40
+    flushPaint()
+    useAppStore.setState({ activeWorkspaceExecutionHostId: 'local' })
+    expect(beginWorkspaceOpen(folderKey, undefined, 'user-open')).toBeUndefined()
+    // Two different known hosts still count as a switch.
+    expect(beginWorkspaceOpen(folderKey, 'ssh:remote-1', 'user-open')).toBeDefined()
+
+    expect(sent).toEqual([
+      { kind: 'workspace', first: true, band: 'lt_100ms', workspaceCountBucket: '1_5' },
+      { kind: 'workspace', first: true, band: 'lt_100ms', workspaceCountBucket: '1_5' }
     ])
   })
 })

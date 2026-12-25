@@ -176,9 +176,14 @@ describe('open_performance_summary', () => {
     initTelemetry(makeStore(SAMPLED_ID), () => {})
     expect(recordOpenPerformanceCount({ kind: 'chat', band: 'lt_100ms' })).toBe(true)
     await setOptIn('settings', false)
-    expect(recordOpenPerformanceCount({ kind: 'chat', band: 'lt_300ms' })).toBe(false)
-    // Opting back in must not resurrect counts cleared by the earlier opt-out.
+    // Opting right back in (without another IPC write) must not resurrect counts cleared by opt-out.
     await setOptIn('settings', true)
+    await shutdownTelemetry()
+    expect(summaryRows()).toEqual([])
+
+    initTelemetry(makeStore(SAMPLED_ID), () => {})
+    await setOptIn('settings', false)
+    expect(recordOpenPerformanceCount({ kind: 'chat', band: 'lt_300ms' })).toBe(false)
     await shutdownTelemetry()
     expect(summaryRows()).toEqual([])
 
