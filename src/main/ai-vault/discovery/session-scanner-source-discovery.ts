@@ -21,7 +21,7 @@ import { scopeOnlyScan, scopeWalksAgentFiles } from '../scope/session-scope-cwd'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../session-scanner-types'
 import type { UnlimitedSessionIndex } from '../scan-paging/unlimited-session-index'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { isClaudeSessionArchived } from '../scanners/claude/session-scanner-claude-archive'
+import { claudeArchiveFilter } from '../scanners/claude/session-scanner-claude-archive'
 
 export async function discoverAiVaultSessionSources(args: {
   options: AiVaultScanOptions
@@ -118,7 +118,8 @@ async function agentDiscoveries(
         : agent === 'codex' && rootDirs.length > 1
           ? unlimitedIndex?.codexSink(rootDir)
           : unlimitedIndex?.sink(agent, rootDir)
-    const discovery = await discoverFiles({
+    const archives = agent === 'claude' && excludeArchivedClaude ? claudeArchiveFilter() : undefined
+    const discovery: SessionFileDiscovery = await discoverFiles({
       rootDir,
       limit: overflow ? 0 : limit,
       agent,
@@ -128,13 +129,16 @@ async function agentDiscoveries(
       selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
       directoryPredicate: source.directoryPredicate,
-      excludeFile:
-        agent === 'claude' && excludeArchivedClaude ? isClaudeSessionArchived : undefined,
+      excludeFile: archives?.excludeFile,
+      onDirectoryEntries: archives?.onDirectoryEntries,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       overflow,
       statCache: options.statCache,
       signal: options.signal
     })
+    if (archives) {
+      discovery.archivedSessionIds = archives.archivedSessionIds
+    }
     const aliasRootDirs = aliases?.get(rootDir)
     return aliasRootDirs?.length ? { ...discovery, aliasRootDirs } : discovery
   }

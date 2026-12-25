@@ -21,7 +21,7 @@ import {
   writeJsonlFile
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../../session-scanner'
-import { isClaudeJournalRowArchived } from './session-scanner-claude-archive'
+import { archivedClaudeJournalSessions } from './session-scanner-claude-archive'
 import { claudeProjectBuckets } from './claude-project-dir-encoding'
 
 describe('Claude archives with an Orca journal row', () => {
@@ -41,162 +41,65 @@ describe('Claude archives with an Orca journal row', () => {
     await disposeRealOrcaJournalWorker()
   })
 
+  const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
+  const cwd = '/work/project'
+  const ownBucket = '-work-project'
+
+  async function writeCopy(rootDir: string, bucket: string, archived: boolean): Promise<void> {
+    await writeJsonlFile(join(rootDir, bucket, `${id}.jsonl`), [
+      {
+        type: 'user',
+        sessionId: id,
+        timestamp: '2026-01-01T00:00:00.000Z',
+        message: { role: 'user', content: 'A prompt' }
+      }
+    ])
+    if (archived) {
+      await mkdir(join(rootDir, bucket, id))
+      await writeFile(
+        join(rootDir, bucket, id, 'archived.json'),
+        JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z' })
+      )
+    }
+  }
+
+  it.each([
+    { name: 'its own bucket', archived: ownBucket, live: null },
+    { name: 'a moved bucket', archived: 'moved', live: null },
+    { name: 'its own bucket, live copy elsewhere', archived: ownBucket, live: 'first/z-live' },
+    { name: 'two moved buckets, one live', archived: 'a-stale', live: 'first/z-live' },
+    { name: 'another bucket, live in its own', archived: 'a-stale', live: `first/${ownBucket}` },
+    { name: 'one root, live in a later root', archived: ownBucket, live: `second/${ownBucket}` }
+  ])('hides a Journal chat only without a live copy: $name', async ({ archived, live }) => {
+    const roots = [join(root, 'first'), join(root, 'second')]
+    await writeCopy(roots[0], archived, true)
+    if (live) {
+      await writeCopy(root, live, false)
+    }
+    const expected = new Set(live ? [] : [id])
+    expect(await archivedClaudeJournalSessions([{ nativeId: id, cwd }], roots)).toEqual(expected)
+    expect(await archivedClaudeJournalSessions([{ nativeId: id, cwd: null }], roots)).toEqual(
+      expected
+    )
+  })
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'keeps a Journal chat visible when another Claude root is unreadable',
     async () => {
-      const archivedRoot = join(root, 'archives')
       const unreadableRoot = join(root, 'another-profile')
-      const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
-      const bucket = join(archivedRoot, 'moved-project')
-      await writeJsonlFile(join(bucket, `${id}.jsonl`), [])
-      await mkdir(join(bucket, id), { recursive: true })
-      await writeFile(
-        join(bucket, id, 'archived.json'),
-        JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z' })
-      )
-      const row = { nativeId: id, cwd: null }
-      const roots = [archivedRoot, unreadableRoot]
-      await expect(isClaudeJournalRowArchived(row, roots)).resolves.toBe(true)
-
+      await writeCopy(join(root, 'archives'), 'moved', true)
       await mkdir(unreadableRoot)
       await chmod(unreadableRoot, 0)
       try {
-        await expect(isClaudeJournalRowArchived(row, roots)).resolves.toBe(false)
+        const roots = [join(root, 'archives'), unreadableRoot]
+        expect(await archivedClaudeJournalSessions([{ nativeId: id, cwd }], roots)).toEqual(
+          new Set()
+        )
       } finally {
         await chmod(unreadableRoot, 0o700)
       }
     }
   )
-
-  it('lets a live copy in another bucket override an archived copy in the cwd bucket', async () => {
-    const roots = isolatedScanRoots(root)
-    const cwd = join(root, 'project')
-    const cwdBucket = join(roots.claudeProjectsDir, cwd.replace(/[^a-zA-Z0-9]/g, '-'))
-    const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
-    const stamp = '2026-01-01T00:00:00.000Z'
-    const turn = {
-      type: 'user',
-      sessionId: id,
-      cwd,
-      timestamp: stamp,
-      message: { role: 'user', content: 'Active conversation' }
-    }
-    await writeJsonlFile(join(cwdBucket, `${id}.jsonl`), [turn])
-    await mkdir(join(cwdBucket, id), { recursive: true })
-    await writeFile(
-      join(cwdBucket, id, 'archived.json'),
-      JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z', by: 'sdk' })
-    )
-    // The live copy sits in a bucket the recorded cwd does not name.
-    await writeJsonlFile(join(roots.claudeProjectsDir, 'z-live', `${id}.jsonl`), [turn])
-    await expect(
-      isClaudeJournalRowArchived({ nativeId: id, cwd }, [roots.claudeProjectsDir])
-    ).resolves.toBe(false)
-  })
-
-  it('lets a live relocated copy override an archived relocated copy in the same root', async () => {
-    const roots = isolatedScanRoots(root)
-    const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
-    const stamp = '2026-01-01T00:00:00.000Z'
-    const turn = {
-      type: 'user',
-      sessionId: id,
-      cwd: join(root, 'elsewhere'),
-      timestamp: stamp,
-      message: { role: 'user', content: 'Active conversation' }
-    }
-    // Both copies sit outside the row cwd bucket, archived one first in directory order.
-    const archivedBucket = join(roots.claudeProjectsDir, 'a-stale')
-    const liveBucket = join(roots.claudeProjectsDir, 'z-live')
-    await writeJsonlFile(join(archivedBucket, `${id}.jsonl`), [turn])
-    await mkdir(join(archivedBucket, id), { recursive: true })
-    await writeFile(
-      join(archivedBucket, id, 'archived.json'),
-      JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z', by: 'sdk' })
-    )
-    await writeJsonlFile(join(liveBucket, `${id}.jsonl`), [turn])
-    await expect(
-      isClaudeJournalRowArchived({ nativeId: id, cwd: join(root, 'recorded') }, [
-        roots.claudeProjectsDir
-      ])
-    ).resolves.toBe(false)
-  })
-
-  it('still filters an archived row whose record has no resolvable cwd', async () => {
-    const roots = isolatedScanRoots(root)
-    const id = 'd3129807-c843-41ad-8c05-bcf22267da66'
-    const bucket = join(roots.claudeProjectsDir, '-somewhere')
-    await writeJsonlFile(join(bucket, `${id}.jsonl`), [
-      {
-        type: 'user',
-        sessionId: id,
-        cwd: join(root, 'somewhere'),
-        timestamp: '2026-01-01T00:00:00.000Z',
-        message: { role: 'user', content: 'Archived conversation' }
-      }
-    ])
-    await mkdir(join(bucket, id), { recursive: true })
-    await writeFile(
-      join(bucket, id, 'archived.json'),
-      JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z', by: 'sdk' })
-    )
-    await expect(
-      isClaudeJournalRowArchived({ nativeId: id, cwd: null }, [roots.claudeProjectsDir])
-    ).resolves.toBe(true)
-  })
-
-  it('lets a live transcript in a later root override an archived copy in an earlier one', async () => {
-    const cwd = join(root, 'project')
-    const bucketName = cwd.replace(/[^a-zA-Z0-9]/g, '-')
-    const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
-    const stamp = '2026-01-01T00:00:00.000Z'
-    const turn = {
-      type: 'user',
-      sessionId: id,
-      cwd,
-      timestamp: stamp,
-      message: { role: 'user', content: 'Active conversation' }
-    }
-    const archivedRoot = join(root, 'archived-home')
-    const liveRoot = join(root, 'live-home')
-    await writeJsonlFile(join(archivedRoot, bucketName, `${id}.jsonl`), [turn])
-    await mkdir(join(archivedRoot, bucketName, id), { recursive: true })
-    await writeFile(
-      join(archivedRoot, bucketName, id, 'archived.json'),
-      JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z', by: 'sdk' })
-    )
-    await writeJsonlFile(join(liveRoot, bucketName, `${id}.jsonl`), [turn])
-    await expect(
-      isClaudeJournalRowArchived({ nativeId: id, cwd }, [archivedRoot, liveRoot])
-    ).resolves.toBe(false)
-  })
-
-  it('settles an active row from its own bucket, ignoring a stale archived copy elsewhere', async () => {
-    const roots = isolatedScanRoots(root)
-    const cwd = join(root, 'project')
-    const bucket = join(roots.claudeProjectsDir, cwd.replace(/[^a-zA-Z0-9]/g, '-'))
-    const id = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
-    const stamp = '2026-01-01T00:00:00.000Z'
-    const turn = {
-      type: 'user',
-      sessionId: id,
-      cwd,
-      timestamp: stamp,
-      message: { role: 'user', content: 'Active conversation' }
-    }
-    await writeJsonlFile(join(bucket, `${id}.jsonl`), [turn])
-    // A leftover copy of the same session id must not outrank the live transcript.
-    const staleBucket = join(roots.claudeProjectsDir, '-unrelated')
-    await writeJsonlFile(join(staleBucket, `${id}.jsonl`), [{ ...turn, cwd: join(root, 'old') }])
-    await mkdir(join(staleBucket, id), { recursive: true })
-    await writeFile(
-      join(staleBucket, id, 'archived.json'),
-      JSON.stringify({ archived: true, at: '2026-01-01T02:00:00.000Z', by: 'sdk' })
-    )
-    await expect(
-      isClaudeJournalRowArchived({ nativeId: id, cwd }, [roots.claudeProjectsDir])
-    ).resolves.toBe(false)
-  })
 
   it.each(['all sessions', 'project sessions'])(
     'keeps an archived Claude chat whose transcript moved to another bucket out of the %s scan',

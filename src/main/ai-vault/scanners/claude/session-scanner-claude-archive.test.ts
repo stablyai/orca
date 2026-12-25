@@ -79,6 +79,13 @@ it.each(['all sessions', 'project sessions'])(
 
       await appendFile(transcript, `${jsonLines([assistantOutput])}\n`)
       expect(await list()).toEqual(['A real prompt', 'Active conversation'])
+
+      const rearchivedAt = '2026-01-01T03:00:00.000Z'
+      await writeFile(marker, JSON.stringify({ archived: true, at: rearchivedAt, by: 'sdk' }))
+      expect(await list()).toEqual(['Active conversation'])
+      const sdkTurn = { ...userTurn, timestamp: '2026-01-01T04:00:00.000Z', turnOrigin: 'sdk' }
+      await appendFile(transcript, `${jsonLines([sdkTurn])}\n`)
+      expect(await list()).toEqual(['A real prompt', 'Active conversation'])
     } finally {
       await rm(root, { recursive: true, force: true })
     }

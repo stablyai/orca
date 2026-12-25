@@ -22,9 +22,8 @@ import {
   nativeSearchableCoverage
 } from './session-scanner-orca-journal-coverage'
 import { discoverOrcaJournalRowsViaWorker } from './session-scanner-orca-journal-worker'
-import { isClaudeJournalRowArchived } from '../claude/session-scanner-claude-archive'
+import { archivedClaudeJournalSessions } from '../claude/session-scanner-claude-archive'
 import { claudeProjectsRootDirs } from '../../discovery/session-scanner-roots'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 // Embedded ACP sessions for these providers do not write searchable external transcript files.
 const JOURNAL_PRIMARY_AGENTS = new Set<AiVaultAgent>(['devin', 'cursor'])
@@ -144,26 +143,9 @@ export async function orcaJournalDiscoveries(
     )
   })
 
-  // Full-text indexing does not opt in, so it keeps skipping the archive lookup entirely.
-  const archivedClaudeRows = new Set<string>()
-  if (excludeArchivedClaude) {
-    const claudeProjectRoots = claudeProjectsRootDirs({
-      claudeProjectsDir: options.claudeProjectsDir,
-      wslHomeDirs: options.wslHomeDirs,
-      claudeProfileProjectsDirs: options.claudeProfileProjectsDirs
-    })
-    for (const sessionId of await mapWithConcurrency(uncoveredRows, 4, async (row) =>
-      row.agent === 'claude' &&
-      (await isClaudeJournalRowArchived(row, claudeProjectRoots, options.signal))
-        ? row.sessionId
-        : null
-    )) {
-      if (sessionId !== null) {
-        archivedClaudeRows.add(sessionId)
-      }
-    }
-  }
-  const rows = uncoveredRows.filter((row) => !archivedClaudeRows.has(row.sessionId))
+  const rows = excludeArchivedClaude
+    ? await withoutArchivedClaudeRows(uncoveredRows, options, nativeDiscoveries)
+    : uncoveredRows
 
   const byAgent = new Map<AiVaultAgent, OrcaJournalDiscoveryRow[]>()
   for (const row of rows) {
@@ -201,4 +183,30 @@ export async function orcaJournalDiscoveries(
     discoveries.push({ agent: 'devin', rootDir, orcaJournal: true, sqliteContainer, files: [] })
   }
   return discoveries
+}
+
+/** The native walk already named every archived session; only a scope-only scan, which walks none, checks each row. */
+async function withoutArchivedClaudeRows(
+  rows: OrcaJournalDiscoveryRow[],
+  options: AiVaultScanOptions,
+  nativeDiscoveries: readonly SessionFileDiscovery[]
+): Promise<OrcaJournalDiscoveryRow[]> {
+  const walked = nativeDiscoveries.flatMap((discovery) => discovery.archivedSessionIds ?? [])
+  const suspects = rows.filter(
+    ({ agent, nativeId }) =>
+      agent === 'claude' &&
+      nativeId !== null &&
+      (walked.length === 0 || walked.some((ids) => ids.has(nativeId)))
+  )
+  if (suspects.length === 0) {
+    return rows
+  }
+  const archived = await archivedClaudeJournalSessions(
+    suspects,
+    claudeProjectsRootDirs(options),
+    options.signal
+  )
+  return rows.filter(
+    ({ agent, nativeId }) => agent !== 'claude' || nativeId === null || !archived.has(nativeId)
+  )
 }

@@ -251,7 +251,10 @@ export async function collectBucketFiles(args: {
       const fileStat = await wslGatedStat(path, 'scan', args.signal)
       if (
         args.agent === 'claude' &&
-        (await isClaudeSessionArchived({ path, sizeBytes: fileStat.size }, args.signal))
+        (await isClaudeSessionArchived(
+          { path, mtimeMs: fileStat.mtimeMs, sizeBytes: fileStat.size },
+          args.signal
+        ))
       ) {
         continue
       }

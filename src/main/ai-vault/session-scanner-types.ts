@@ -155,6 +155,8 @@ export type SessionFileDiscovery = {
   antigravityConversationIds?: ReadonlySet<string>
   // Isolated slot history path -> (conversationId -> journal cwd) for active journal-backed slots.
   antigravitySlotJournalCwds?: ReadonlyMap<string, ReadonlyMap<string, string>>
+  // Archived Claude sessions this walk left out of `files`; absent when it did not look.
+  archivedSessionIds?: ReadonlySet<string>
   // Declared roots not walked because they resolve to rootDir; rows under them are stale.
   aliasRootDirs?: readonly string[]
 }

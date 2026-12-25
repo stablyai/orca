@@ -1,4 +1,6 @@
+import type { Dirent } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
@@ -18,72 +20,118 @@ import { claudeProjectBuckets } from './claude-project-dir-encoding'
 
 const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const ARCHIVE_MARKER_BYTES = 4096
+const ARCHIVE_LOOKUP_CONCURRENCY = 4
+const PROMPT_TAIL_BYTES = 64 * 1024
+// Prompts sent through the Claude SDK, as Orca's own chats do, also unarchive a session.
+const PROMPT_TURN_ORIGINS = new Set<unknown>([undefined, 'human', 'sdk', 'unknown'])
 const LEGACY_NON_PROMPT = /^(?:<[a-z][\w-]*[\s>]|\[Request interrupted by user[^\]]*\])/
 
-/**
- * Orca's journal keeps a row for an embedded Claude chat whose transcript the archive check hides.
- * Resolve that row's transcript under the Claude project roots and apply the same marker read, so
- * the fallback cannot restore an archived session in a capped, unlimited or scoped scan.
- */
-export async function isClaudeJournalRowArchived(
-  row: { nativeId: string | null; cwd: string | null },
+type ClaudeTranscriptFile = Pick<FileWithMtime, 'path' | 'mtimeMs' | 'sizeBytes'>
+
+/** Hides archived transcripts from one root's walk; only sessions with a folder can hold a marker. */
+export function claudeArchiveFilter(): {
+  archivedSessionIds: Set<string>
+  onDirectoryEntries: (dirPath: string, entries: readonly Dirent[]) => void
+  excludeFile: (file: ClaudeTranscriptFile, signal?: AbortSignal) => Promise<boolean>
+} {
+  const archivedSessionIds = new Set<string>()
+  const sessionDirs = new Set<string>()
+  return {
+    archivedSessionIds,
+    onDirectoryEntries: (dirPath, entries) => {
+      for (const entry of entries) {
+        if (entry.isDirectory() && CLAUDE_SESSION_UUID.test(entry.name)) {
+          sessionDirs.add(join(dirPath, entry.name))
+        }
+      }
+    },
+    excludeFile: async (file, signal) => {
+      const id = basename(file.path, extname(file.path))
+      if (
+        !sessionDirs.delete(join(dirname(file.path), id)) ||
+        !(await isClaudeSessionArchived(file, signal))
+      ) {
+        return false
+      }
+      archivedSessionIds.add(id)
+      return true
+    }
+  }
+}
+
+/** Journal sessions whose every Claude transcript is archived; a live or unreadable copy keeps one visible. */
+export async function archivedClaudeJournalSessions(
+  rows: readonly { nativeId: string | null; cwd: string | null }[],
   projectRootDirs: readonly string[],
   signal?: AbortSignal
-): Promise<boolean> {
-  if (!row.nativeId || !CLAUDE_SESSION_UUID.test(row.nativeId)) {
-    return false
-  }
-  const fileName = `${row.nativeId}.jsonl`
-  const verdictAt = async (bucket: string): Promise<'archived' | 'visible' | 'missing'> => {
-    const path = join(bucket, fileName)
+): Promise<Set<string>> {
+  const archived = new Set<string>()
+  const pending = new Set<string>()
+  const checkCopy = async (bucket: string, id: string): Promise<void> => {
+    const path = join(bucket, `${id}.jsonl`)
     try {
       const stats = await wslGatedLstat(path, 'scan', signal)
-      if (!stats.isFile() || !(await wslGatedLstat(bucket, 'scan', signal)).isDirectory()) {
-        return 'missing'
+      if (!stats.isFile()) {
+        return
       }
-      return (await isClaudeSessionArchived({ path }, signal)) ? 'archived' : 'visible'
-    } catch (error) {
-      return isMissingTranscriptPathError(error) || errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
-        ? 'missing'
-        : 'visible'
-    }
-  }
-  // A live or unreadable copy keeps the row visible even if another copy is archived.
-  let archivedCopy = false
-  const cwdBuckets = row.cwd ? claudeProjectBuckets(row.cwd) : null
-  for (const rootDir of projectRootDirs) {
-    for (const bucket of cwdBuckets ?? []) {
-      const verdict = await verdictAt(join(rootDir, bucket))
-      if (verdict === 'visible') {
-        return false
-      }
-      archivedCopy ||= verdict === 'archived'
-    }
-    // A moved or copied transcript keeps its recorded cwd, so a live copy can sit in another
-    // bucket. A visible row already returned above, so only unsettled rows list the root.
-    try {
-      const entries = await wslGatedReaddir(rootDir, 'scan', signal)
-      for (const entry of entries) {
-        if (!entry.isDirectory() || cwdBuckets?.has(entry.name)) {
-          continue
-        }
-        const verdict = await verdictAt(join(rootDir, entry.name))
-        if (verdict === 'visible') {
-          return false
-        }
-        archivedCopy ||= verdict === 'archived'
+      const file = { path, mtimeMs: stats.mtimeMs, sizeBytes: stats.size }
+      if (await isClaudeSessionArchived(file, signal)) {
+        archived.add(id)
+      } else {
+        pending.delete(id)
       }
     } catch (error) {
-      if (!isMissingTranscriptPathError(error)) {
-        return false
+      if (!isMissingTranscriptPathError(error) && errnoCodeOrUnknown(error) !== 'ENAMETOOLONG') {
+        pending.delete(id)
       }
     }
   }
-  return archivedCopy
+  await mapWithConcurrency(rows, ARCHIVE_LOOKUP_CONCURRENCY, async ({ nativeId, cwd }) => {
+    if (!nativeId || !CLAUDE_SESSION_UUID.test(nativeId)) {
+      return
+    }
+    pending.add(nativeId)
+    for (const bucket of cwd ? claudeProjectBuckets(cwd) : []) {
+      for (const rootDir of projectRootDirs) {
+        if (pending.has(nativeId)) {
+          await checkCopy(join(rootDir, bucket), nativeId)
+        }
+      }
+    }
+  })
+  // A moved transcript sits outside its recorded cwd's bucket, so list the roots once for all such rows.
+  try {
+    for (const rootDir of pending.size > 0 ? projectRootDirs : []) {
+      const buckets = (await listExisting(rootDir, signal)).filter((entry) => entry.isDirectory())
+      await mapWithConcurrency(buckets, ARCHIVE_LOOKUP_CONCURRENCY, async ({ name }) => {
+        const bucket = join(rootDir, name)
+        for (const entry of await listExisting(bucket, signal)) {
+          const id = basename(entry.name, '.jsonl')
+          if (id !== entry.name && pending.has(id)) {
+            await checkCopy(bucket, id)
+          }
+        }
+      })
+    }
+  } catch {
+    return new Set()
+  }
+  return new Set([...archived].filter((id) => pending.has(id)))
+}
+
+async function listExisting(dirPath: string, signal?: AbortSignal): Promise<Dirent[]> {
+  try {
+    return await wslGatedReaddir(dirPath, 'scan', signal)
+  } catch (error) {
+    if (isMissingTranscriptPathError(error)) {
+      return []
+    }
+    throw error
+  }
 }
 
 export async function isClaudeSessionArchived(
-  file: Pick<FileWithMtime, 'path' | 'sizeBytes'>,
+  file: ClaudeTranscriptFile,
   signal?: AbortSignal
 ): Promise<boolean> {
   const id = basename(file.path, extname(file.path))
@@ -116,7 +164,8 @@ export async function isClaudeSessionArchived(
     }
     const archivedAt = Date.parse(archive.at)
     return (
-      Number.isFinite(archivedAt) && !(await hasLaterClaudePrompt(file.path, archivedAt, signal))
+      file.mtimeMs <= archivedAt ||
+      (Number.isFinite(archivedAt) && !(await hasLaterClaudePrompt(file, archivedAt, signal)))
     )
   } catch {
     // Discovery handles cancellation when it consumes the file or batch.
@@ -125,37 +174,46 @@ export async function isClaudeSessionArchived(
 }
 
 async function hasLaterClaudePrompt(
-  path: string,
+  { path, sizeBytes = 0 }: ClaudeTranscriptFile,
   archivedAt: number,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const input = openTranscriptReadStream(path, {}, 'scan', signal)
-  try {
-    // An oversized record leaves the session visible because it could contain a newer prompt.
-    for await (const { line } of splitTranscriptStreamLines(
-      input,
-      MAX_SESSION_TRANSCRIPT_RECORD_BYTES
-    )) {
-      if (isLaterClaudePrompt(line, archivedAt)) {
-        return true
+  // Records are appended in time order, so widen from the end until the window predates the archive.
+  for (let bytes = PROMPT_TAIL_BYTES; ; bytes *= 4) {
+    const start = Math.max(0, sizeBytes - bytes)
+    const input = openTranscriptReadStream(path, { start }, 'scan', signal)
+    let cutRecord = start > 0
+    let oldestAt = Number.NaN
+    try {
+      // An oversized record leaves the session visible because it could contain a newer prompt.
+      for await (const { line } of splitTranscriptStreamLines(
+        input,
+        MAX_SESSION_TRANSCRIPT_RECORD_BYTES
+      )) {
+        if (cutRecord) {
+          cutRecord = false
+          continue
+        }
+        const mayBePrompt = line.includes('"user"') || line.includes('"queued_command"')
+        const row = mayBePrompt || Number.isNaN(oldestAt) ? parseJsonObject(line) : null
+        const recordedAt =
+          typeof row?.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
+        if (row && mayBePrompt && recordedAt > archivedAt && isClaudePromptRecord(row)) {
+          return true
+        }
+        oldestAt = Number.isNaN(oldestAt) ? recordedAt : oldestAt
       }
+    } finally {
+      input.destroy()
     }
-    return false
-  } finally {
-    input.destroy()
+    if (start === 0 || oldestAt <= archivedAt) {
+      return false
+    }
   }
 }
 
-function isLaterClaudePrompt(line: string, archivedAt: number): boolean {
-  if (!line.includes('"user"') && !line.includes('"queued_command"')) {
-    return false
-  }
-  const row = parseJsonObject(line)
-  if (
-    typeof row?.timestamp !== 'string' ||
-    !(Date.parse(row.timestamp) > archivedAt) ||
-    row.isSidechain === true
-  ) {
+function isClaudePromptRecord(row: Record<string, unknown>): boolean {
+  if (row.isSidechain === true) {
     return false
   }
   if (row.type === 'attachment') {
@@ -174,10 +232,10 @@ function isLaterClaudePrompt(line: string, archivedAt: number): boolean {
     row.isVisibleInTranscriptOnly !== true &&
     row.textNotTyped !== true &&
     row.handedOff !== true &&
-    row.toolUseResult === undefined &&
+    (row.toolUseResult ?? null) === null &&
     row.wakeupSource === undefined &&
     row.scheduledTaskId === undefined &&
-    (row.turnOrigin === undefined || row.turnOrigin === 'human') &&
+    PROMPT_TURN_ORIGINS.has(row.turnOrigin) &&
     isClaudePrompt(asRecord(row.message)?.content, row.origin)
   )
 }
