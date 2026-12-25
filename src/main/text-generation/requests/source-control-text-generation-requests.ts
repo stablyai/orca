@@ -107,6 +107,7 @@ export async function generateCommitMessage(input: {
           branch: context.branch ?? '(detached)',
           stagedFiles: context.stagedSummary,
           stagedPatch: context.stagedPatch,
+          commitHistory: context.commitHistory ?? '',
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildCommitMessagePrompt(context, params.customPrompt ?? '', diffBudget)

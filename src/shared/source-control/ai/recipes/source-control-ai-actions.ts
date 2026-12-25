@@ -13,6 +13,7 @@ import {
   normalizeSourceControlActionLaunchPreferences,
   readActionModelSelection
 } from './source-control-action-model-selection'
+import { SOURCE_CONTROL_ACTION_TEMPLATE_VARIABLE_RE } from './source-control-ai-action-variables'
 
 // Keep the variable registry separate for max-lines headroom; no re-export so consumer searches stay complete.
 
@@ -284,7 +285,7 @@ export function renderSourceControlActionCommandTemplate(
   variables: Record<string, string | null | undefined>
 ): string {
   return template.replace(
-    /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}|\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}/g,
+    SOURCE_CONTROL_ACTION_TEMPLATE_VARIABLE_RE,
     (match, doubleName, singleName) => {
       const name = (doubleName ?? singleName) as string
       // Only own keys are variables; inherited names such as constructor must remain literal placeholders.

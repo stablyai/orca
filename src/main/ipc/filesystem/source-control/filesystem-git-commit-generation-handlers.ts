@@ -91,7 +91,8 @@ export function registerFilesystemGitCommitGenerationHandlers(
           try {
             context = await getStagedCommitContext(worktreePath, {
               ...gitOptions,
-              admissionTier: 'interactive'
+              admissionTier: 'interactive',
+              commandInputTemplate: resolvedSettings.params.commandInputTemplate
             })
           } catch (error) {
             console.error('[filesystem] Failed to read staged commit context:', error)

@@ -96,7 +96,8 @@ export class RuntimeGitGenerationCommands {
         try {
           context = await getStagedCommitContext(target.worktree.path, {
             ...localGitOptionsForTarget(target),
-            admissionTier: 'interactive'
+            admissionTier: 'interactive',
+            commandInputTemplate: resolvedSettings.params.commandInputTemplate
           })
         } catch (error) {
           console.error('[runtime-git] Failed to read staged commit context:', error)
