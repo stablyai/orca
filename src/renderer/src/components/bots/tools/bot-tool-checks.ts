@@ -90,7 +90,7 @@ function useKeptWhileLoading(view: BotToolsView, reader: string): BotToolsView {
 export function useBotTools(
   bot: BotRef | null,
   check: BotToolsCheck = 'check'
-): { view: BotToolsView } {
+): { view: BotToolsView; refreshing: boolean } {
   const current = useSyncExternalStore(subscribe, toolsRevision)
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const botId = bot?.id ?? null
@@ -202,7 +202,8 @@ export function useBotTools(
     return finishedView(list, finished)
   }, [list, finished])
   const view = passive ? passiveView : result?.request === request ? result.view : LOADING
-  return { view: useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check])) }
+  const shown = useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check]))
+  return { view: shown, refreshing: shown !== view }
 }
 
 export function readFinishedTools(bot: BotRef): BotToolsView {
