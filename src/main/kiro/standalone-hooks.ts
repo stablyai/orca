@@ -68,7 +68,7 @@ function buildStandaloneHooksStatus(
   if (raw === null) {
     return config
       ? standaloneStatus(configPath, 'not_installed', null)
-      : standaloneStatus(configPath, 'error', 'Could not read the Orca Kiro hooks file')
+      : hooksJsonErrorStatus('kiro', configPath, 'Could not read the Orca Kiro hooks file', false)
   }
   return getExistingFileStatus(configPath, config, unparsable)
 }
@@ -111,11 +111,9 @@ export async function installKiroStandaloneHooksRemote(
   }
 }
 
-/** Returns the error when the file could not be checked for Orca's hooks. */
-export function removeKiroStandaloneHooks(): AgentHookInstallStatus | null {
+export function removeKiroStandaloneHooks(): AgentHookInstallStatus {
   const configPath = getKiroStandaloneHooksFilePath()
-  const snapshot = readHooksJsonWithRaw(configPath)
-  const { raw, config, unparsable } = snapshot
+  const { config } = readHooksJsonWithRaw(configPath)
   if (config && readManagedKiroStandaloneTriggers(config).size > 0) {
     if (getKiroStandaloneHooksFileConflict(config) === null) {
       unlinkSync(configPath)
@@ -123,8 +121,7 @@ export function removeKiroStandaloneHooks(): AgentHookInstallStatus | null {
       writeHooksJson(configPath, removeManagedKiroStandaloneHooks(config))
     }
   }
-  const unchecked = unparsable || (raw === null && !config)
-  return unchecked ? buildStandaloneHooksStatus(configPath, snapshot) : null
+  return getKiroStandaloneHooksStatus()
 }
 
 export function appendKiroStatusDetail(detail: string | null, extra: string): string {
@@ -136,6 +133,9 @@ export function withKiroStandaloneHooksStatus(
   primary: AgentHookInstallStatus,
   standalone: AgentHookInstallStatus
 ): AgentHookInstallStatus {
+  if (primary.state === 'not_installed' && standalone.state === 'error' && standalone.failureKind) {
+    return standalone
+  }
   const standaloneIncomplete = standalone.state === 'partial' || standalone.state === 'error'
   const state: AgentHookInstallState =
     (primary.state === 'not_installed' && standalone.managedHooksPresent) ||

@@ -1,5 +1,6 @@
 import type * as NodeOs from 'node:os'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempDisposableSync,
@@ -74,6 +75,18 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
 })
+
+const chatExcept = (...keep: string[]) =>
+  Object.fromEntries(
+    AGENT_HOOK_WRITE_TARGETS.filter((id) => !keep.includes(id)).map((id) => [id, true])
+  )
+
+const runStartup = (store: ReturnType<typeof createStore>) =>
+  reconcileStartupManagedAgentHooks({
+    getSettings: () => store.getSettings(),
+    isQuitting: () => false,
+    shouldHydrateShellPath: false
+  })
 
 function chatStore() {
   const store = createStore()
@@ -157,14 +170,7 @@ it.each(['override', 'global'])(
   (mode) => {
     const store = chatStore()
     if (mode === 'global') {
-      store.updateSettings({
-        nativeChatProviders: Object.fromEntries(
-          AGENT_HOOK_WRITE_TARGETS.filter((agent) => agent !== 'hermes').map((agent) => [
-            agent,
-            true
-          ])
-        )
-      })
+      store.updateSettings({ nativeChatProviders: chatExcept('hermes') })
     }
     const before = store.getSettings()
     const change = agentHookTransition(
@@ -243,12 +249,7 @@ it.each(['row', 'master', 'late install'])(
     const settings = store.getSettings()
     expect(settings.agentStatusHooksEnabled).toBe(false)
     expect(settings.agentHookAdmission).toEqual({ version: 3, phase: 'settled', autoOff: true })
-    const startup = () =>
-      reconcileStartupManagedAgentHooks({
-        getSettings: () => store.getSettings(),
-        isQuitting: () => false,
-        shouldHydrateShellPath: false
-      })
+    const startup = () => runStartup(store)
     if (command === 'late install') {
       await startup()
       const missing = hermesHookService.getStatus()
@@ -308,12 +309,7 @@ it('installs hooks for both agents inheriting a global switch to CLI and skips C
   const commands = store.getSettings().agentCmdOverrides
   store.updateSettings({
     agentCmdOverrides: { ...commands, gemini: commands.kimi },
-    nativeChatProviders: Object.fromEntries(
-      AGENT_HOOK_WRITE_TARGETS.filter((id) => id !== 'kimi' && id !== 'cursor').map((id) => [
-        id,
-        true
-      ])
-    )
+    nativeChatProviders: chatExcept('kimi', 'cursor')
   })
   await new RuntimeClientSettingsController(store).update({ agentDefaultSurface: 'terminal' })
   await serializeManagedAgentHookWork(store.getSettings(), async () => {})
@@ -615,9 +611,7 @@ it.skipIf(process.platform === 'win32')(
     store.updateSettings({
       claudeSubagentNavigationEnabled: false,
       agentCmdOverrides: { claude: command },
-      nativeChatProviders: Object.fromEntries(
-        AGENT_HOOK_WRITE_TARGETS.filter((id) => id !== 'claude').map((id) => [id, true])
-      )
+      nativeChatProviders: chatExcept('claude')
     })
     await new RuntimeClientSettingsController(store).update({
       agentDefaultSurface: 'terminal',
@@ -766,11 +760,7 @@ it.each(['chat', 'terminal'] as const)(
       await saved.hookResult
       store.updateOnboarding({ lastCompletedStep: 1 })
       await advanceAgentHookAdmission(store)
-      await reconcileStartupManagedAgentHooks({
-        getSettings: () => store.getSettings(),
-        isQuitting: () => false,
-        shouldHydrateShellPath: false
-      })
+      await runStartup(store)
       expect(existsSync(join(home.path, '.kimi-code', 'config.toml'))).toBe(false)
       expect(store.getSettings().agentHookAdmission).toMatchObject({ version: 3, phase: 'waiting' })
     }
@@ -827,26 +817,37 @@ it('reads only the agents a switch-off failed on as still hooked, and nothing pu
 
   // A repaired file shows what it holds, and a restart never writes to it.
   writeFileSync(file, hooked)
-  await reconcileStartupManagedAgentHooks({
-    getSettings: () => store.getSettings(),
-    isQuitting: () => false,
-    shouldHydrateShellPath: false
-  })
+  await runStartup(store)
   expect(readFileSync(file, 'utf8')).toBe(hooked)
   expect(await setAgentHookRow(store, retry)).toEqual([])
   expect(await present()).toEqual(['cursor'])
 
   // Kiro's own hooks file is separate from its agents, and failing to clear it is a failure too.
   const kiroHooks = join(home.path, '.kiro', 'hooks', 'orca-agent-status.json')
+  const kiroOff = () => setAgentHookRow(store, { agents: ['kiro'], enabled: false })
+  const kiroErr = { agent: 'kiro', state: 'error', configPath: kiroHooks }
   writeFileSync(kiroHooks, '{ oops')
   writeFileSync(file, '{')
   const failed = await setAgentHookRow(store, { agents: ['gemini', 'kiro'], enabled: false })
-  expect(failed).toMatchObject([{ agent: 'gemini' }, { state: 'error', configPath: kiroHooks }])
+  expect(failed).toMatchObject([{ agent: 'gemini' }, { ...kiroErr, failureKind: 'parse' }])
+  expect(await present()).toEqual(['gemini', 'cursor', 'kiro'])
 
-  // Repaired files read off, and a later error in one is not the old failure.
+  // Repaired files (including a conflict file someone else wrote) read off, and a later error is not the old failure.
   writeFileSync(kiroHooks, '{}')
   writeFileSync(file, '{}')
   expect(await present()).toEqual(['cursor'])
+  expect(await kiroOff()).toEqual([])
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    chmodSync(kiroHooks, 0o000)
+    try {
+      expect(await kiroOff()).toMatchObject([{ ...kiroErr, failureKind: 'read' }])
+      expect(await present()).toEqual(['cursor', 'kiro'])
+    } finally {
+      chmodSync(kiroHooks, 0o600)
+    }
+    expect(await present()).toEqual(['cursor'])
+  }
+  writeFileSync(kiroHooks, '{')
   writeFileSync(file, '{')
   expect(await present()).toEqual(['cursor'])
 })
