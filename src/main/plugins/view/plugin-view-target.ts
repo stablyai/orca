@@ -4,7 +4,7 @@ import {
 } from '../../../shared/plugins/approval/plugin-cli-approval'
 import { matchPluginFile } from '../../../shared/plugins/contributions/plugin-file-match'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import { pluginFrameContentRevision } from '../development/plugin-dev-revision'
+import { pluginFrameGuestRevision } from '../development/plugin-frame-revision'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 /** What `plugins.open` / `plugins.shot` need of the plugin service; a fake in tests. */
@@ -76,7 +76,7 @@ export async function resolvePluginViewPanel(
     panelId: panel.id,
     title: panel.title,
     ui: panel.ui === 'components' ? 'components' : 'html',
-    guestRevision: pluginFrameContentRevision(plugin)
+    guestRevision: pluginFrameGuestRevision(plugin)
   }
 }
 

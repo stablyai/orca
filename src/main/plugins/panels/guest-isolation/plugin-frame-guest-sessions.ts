@@ -12,7 +12,7 @@ import {
 import type { PluginFrameGuest } from '../../../../shared/plugins/frames/plugin-frame-bridge'
 import type { PluginFrameSurface } from '../../../../shared/plugins/frames/plugin-panel-shell'
 import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
-import { pluginFrameContentRevision } from '../../development/plugin-dev-revision'
+import { pluginFrameGuestRevision } from '../../development/plugin-frame-revision'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { createPluginFrameRequestHandler } from '../plugin-frame-protocol'
 import { pluginFrameAttachKey } from './plugin-frame-request-policy'
@@ -167,9 +167,9 @@ function contributionUrl(
       : pluginFrameUrl(frameKey, panel.entry)
 }
 
-// Part of the guest URL, so an update or a dev edit remounts the guest, and nothing else does.
+// Part of the guest URL, so an app upgrade, an update or a dev edit remounts the guest.
 const withRevision = (url: string, plugin: ValidDiscoveredPlugin): string =>
-  `${url}${url.includes('?') ? '&' : '?'}rev=${encodeURIComponent(pluginFrameContentRevision(plugin))}`
+  `${url}${url.includes('?') ? '&' : '?'}rev=${encodeURIComponent(pluginFrameGuestRevision(plugin))}`
 
 /** Where a desktop frame loads; null when isolation is unavailable (the caller fails closed). */
 export async function preparePluginFrameGuest(
