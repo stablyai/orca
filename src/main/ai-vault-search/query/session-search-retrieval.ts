@@ -14,7 +14,7 @@ import {
 } from './session-search-query-planner'
 import {
   innerWordsExpression,
-  sentencePhraseExpression,
+  sentenceEndExpression,
   writesInnerWords
 } from './session-search-inner-words'
 import type { SessionRowFilter } from './session-search-row-filter'
@@ -66,8 +66,11 @@ export type RetrievalScope = {
   candidateLimit: number
 }
 
-/** Rows for the words as typed, then rows holding them inside longer words. */
-type MatchWithInner = (exact: string, inner: string, words: readonly string[]) => MessageRow[]
+type SearchRoutes = {
+  match: (expression: string) => MessageRow[]
+  /** Rows holding the words inside longer ones, such as a file name inside a path. */
+  matchInner: (words: readonly string[]) => MessageRow[]
+}
 
 export type Retrieved = {
   sessions: SessionRow[]
@@ -108,23 +111,23 @@ export class SessionSearchRetrieval {
     }
     // Its own allowance, so this wider look never takes rows from the routes after it.
     const innerPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
-    const matchWithInner: MatchWithInner = (exact, inner, words) => {
-      const rows = match(exact)
-      if (rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
-        return rows
+    const matchInner = (words: readonly string[]): MessageRow[] => {
+      const expression = innerWordsExpression(words, scope.scope)
+      if (expression === null) {
+        return []
       }
-      const candidates = this.match(inner, { ...scope, scope: 'all' }, innerPostings)
+      const candidates = this.match(expression, { ...scope, scope: 'all' }, innerPostings)
       incomplete ||=
         innerPostings.exhausted || candidates.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       const writesThem = writesInnerWords(this.db, words)
-      const found = candidates.filter((row) => writesThem(row.rowid))
-      return [...rows, ...found.map((row) => ({ ...row, score: row.score - INNER_WORD_PENALTY }))]
+      return candidates.filter((row) => writesThem(row.rowid))
     }
+    const routes: SearchRoutes = { match, matchInner }
     const sessionsFor = (rows: MessageRow[]): SessionRow[] =>
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
-    const exact = this.phraseThenAnd(plan, matchWithInner)
+    const exact = this.phraseThenAnd(plan, routes)
     if (exact) {
       return {
         ...exact,
@@ -137,7 +140,7 @@ export class SessionSearchRetrieval {
     const vocabulary = new SessionSearchVocabularyBudget()
     const repaired = this.repair(plan, scope.scope, postings, vocabulary)
     const attempted = repaired
-      ? (this.phraseThenAnd(repaired, matchWithInner) ?? {
+      ? (this.phraseThenAnd(repaired, routes) ?? {
           rows: match(orExpression(repaired.terms)),
           route: 'or' as const
         })
@@ -269,25 +272,30 @@ export class SessionSearchRetrieval {
   /** Try phrase/AND for prose too, before common OR terms can crowd out an exact sentence. */
   private phraseThenAnd(
     plan: SessionSearchQueryPlan,
-    match: MatchWithInner
+    { match, matchInner }: SearchRoutes
   ): { rows: MessageRow[]; route: 'phrase' | 'and' } | null {
     const tokens = plan.phrase
     // Single-token literals get an exact attempt before identifier expansion; single prose words go to OR.
     if (tokens.length === 0 || (tokens.length < 2 && !plan.literal)) {
       return null
     }
-    const phrase = match(
-      phraseExpression(tokens),
-      tokens.length > 1 ? sentencePhraseExpression(tokens) : innerWordsExpression(tokens),
-      tokens
-    )
+    const phrase = match(phraseExpression(tokens))
+    if (phrase.length < SESSION_SEARCH_MESSAGE_CANDIDATES) {
+      const more = match(sentenceEndExpression(tokens))
+      if (tokens.length < 2) {
+        more.push(...matchInner(tokens))
+      }
+      phrase.push(...more.map((row) => ({ ...row, score: row.score - INNER_WORD_PENALTY })))
+    }
     if (phrase.length > 0) {
       return { rows: phrase, route: 'phrase' }
     }
     if (tokens.length < 2) {
       return null
     }
-    const and = match(andExpression(tokens), innerWordsExpression(tokens), tokens)
+    const exact = match(andExpression(tokens))
+    // Only where the search would otherwise widen to OR, so exact hits cost no second broad search.
+    const and = exact.length > 0 ? exact : matchInner(tokens)
     return and.length > 0 ? { rows: and, route: 'and' } : null
   }
 

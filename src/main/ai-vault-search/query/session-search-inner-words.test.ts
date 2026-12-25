@@ -21,6 +21,17 @@ it('finds words written inside a path or before a full stop, after those written
     expect(ids('billing/refundService.ts')).toEqual(['2'])
     expect(ids('rounding refundService.ts')).toEqual(['2'])
     expect(ids('retry queue')).toEqual(['4', '5'])
+
+    addSyntheticSession(index.db, { id: 7, text: 'Done', toolText: 'retry queue.' })
+    addSyntheticSession(index.db, {
+      id: 8,
+      text: 'See src/billing/refundService.ts',
+      toolText: 'rounding'
+    })
+    const conversationIds = (query: string): string[] =>
+      index.engine.search({ query, scope: 'conversation' }).hits.map((hit) => hit.sessionId)
+    expect(conversationIds('retry queue')).toEqual(['4', '5'])
+    expect(conversationIds('rounding refundService.ts')).toEqual(['2'])
   } finally {
     await index.close()
   }
