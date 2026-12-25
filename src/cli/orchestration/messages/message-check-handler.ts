@@ -21,7 +21,6 @@ import { ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY } from '../../../shared
 import { startCheckKeepalive } from './check-keepalive'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   flushOrchestrationStdout,
   resolveCompatibilityCliCommand
@@ -66,20 +65,11 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     const ack = getPresentNonBlankStringFlag(flags, 'ack')
     await refuseAgentServerRoute('check', ctx)
-    const terminalFlag = getPresentNonBlankStringFlag(flags, 'terminal')
-    const terminalFlags = new Map(flags)
-    if (terminalFlag && terminalFlag !== readInjectedAgentSessionId()) {
-      terminalFlags.set(
-        'terminal',
-        await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
-      )
-    }
-    const terminal = await resolveOrchestrationTerminalHandle(
-      terminalFlags,
-      cwd,
-      client,
-      'terminal'
-    )
+    const caller = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
+    const terminal =
+      caller && flags.has('terminal')
+        ? await resolveRecipientReference(client, caller, { flag: '--terminal' })
+        : caller
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
       flags.has('terminal') || terminal === undefined ? undefined : readCallerPaneKey(process.env)
