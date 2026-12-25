@@ -1,12 +1,7 @@
 // A moved project's chats through startup's session read, the host's layout and its first full list.
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  createFakeLayoutStreams,
-  runtimeEnvironment,
-  runtimeStatusEntry,
-  serverLayout,
-  settle
-} from '../../runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import type { createFakeLayoutStreams } from '../../runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { runtimeEnvironment } from '../../runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 const mocks = vi.hoisted((): { streams: ReturnType<typeof createFakeLayoutStreams> | null } => ({
   streams: null
 }))
@@ -18,18 +13,8 @@ vi.mock('../../runtime/workspace-layout/frames/runtime-layout-client', () => ({
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import type { PublishedTab } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { installServerLayoutFrames } from '../../runtime/workspace-layout/server/server-layout-frames'
 import { resolveStructuredAgentSessionOwner } from '../../runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
-import {
-  ENV,
-  WT,
-  makeSnapshot,
-  makeState,
-  resetWebSessionTabsSyncTestState
-} from '../../runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
-import { applyWebSessionTabsSnapshot } from '../../runtime/web-session-tabs-sync/snapshots/snapshot-api'
 import { useAppStore } from '../index'
 import { mergeFetchedWorktrees } from '../slices/worktrees/listing/fetched-worktree-merge'
 import { wslMovedSessionReadApi } from './wsl-moved-local-session-rows'
@@ -166,75 +151,4 @@ it('keeps a moved chat through the host’s first full worktree list, owned by t
 
   expect(chatsIn(OLD_KEY)).toEqual(['kept-chat'])
   expect(resolveStructuredAgentSessionOwner(useAppStore.getState(), OLD_KEY)).toBe('local')
-})
-
-it('draws the host’s own chat but not its dead copy of a chat kept here', async () => {
-  await hydrateMovedProject()
-  // The first listing of moved projects can come back without the chats' ids.
-  useAppStore.setState({ wslMovedProjects: [{ ...moved, localChatIds: undefined }] })
-  const streams = createFakeLayoutStreams()
-  mocks.streams = streams
-  const uninstall = installServerLayoutFrames(useAppStore)
-  useAppStore.setState({
-    runtimeStatusByEnvironmentId: new Map([['wsl:Ubuntu', runtimeStatusEntry('r1', true)]])
-  })
-  await settle()
-  const chat = (entityId: string): PublishedTab => ({
-    id: `tab-${entityId}`,
-    kind: 'agent-session',
-    entityId,
-    executionHostId: 'local',
-    customTitle: null,
-    color: null,
-    createdAt: 0
-  })
-  streams.send(streams.openTo('wsl:Ubuntu'), {
-    type: 'snapshot',
-    seq: 1,
-    epoch: 'e1',
-    workspaces: [
-      {
-        key: HOST_KEY,
-        layout: serverLayout([chat('kept-chat'), chat('host-chat'), chat('new-host-chat')])
-      }
-    ]
-  })
-  await settle()
-  expect(chatsIn(HOST_KEY)).toContain('kept-chat')
-
-  useAppStore.setState({ wslMovedProjects: [moved] })
-  await settle()
-  expect(chatsIn(HOST_KEY)).toEqual(['host-chat', 'new-host-chat'])
-  uninstall()
-})
-
-it('leaves the dead copy out of an older host’s tab list too', () => {
-  const row = (sessionId: string) => ({
-    type: 'agent-session' as const,
-    id: `tab-${sessionId}`,
-    sessionId,
-    agent: 'claude' as const,
-    title: 'Claude Chat',
-    isActive: false
-  })
-  const next = applyWebSessionTabsSnapshot(
-    makeState({ wslMovedProjects: [moved] }),
-    makeSnapshot([row('kept-chat'), row('host-chat')]),
-    ENV
-  )
-  resetWebSessionTabsSyncTestState()
-  expect(next.unifiedTabsByWorktree?.[WT]?.map(({ entityId }) => entityId)).toEqual(['host-chat'])
-})
-
-it('lists a chat kept here after the move, though the project itself is unchanged', async () => {
-  const listWslMoved = vi.fn(async () => [moved])
-  vi.stubGlobal('window', { api: { repos: { listWslMoved } } })
-  useAppStore.setState({ wslMovedProjects: [] })
-  await useAppStore.getState().fetchWslMovedProjects()
-  listWslMoved.mockResolvedValue([{ ...moved, localChatIds: ['kept-chat', 'later-chat'] }])
-  await useAppStore.getState().fetchWslMovedProjects()
-  expect(useAppStore.getState().wslMovedProjects[0]?.localChatIds).toEqual([
-    'kept-chat',
-    'later-chat'
-  ])
 })

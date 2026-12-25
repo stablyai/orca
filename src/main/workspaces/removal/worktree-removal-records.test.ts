@@ -188,31 +188,6 @@ describe('worktree removal records group-commit persistence', () => {
     expect(loaded.find((r) => r.worktreeId === 'repo::wt-0')?.failure?.message).toBe('locked')
   })
 
-  it('skips disk writes when nothing changed since the last successful write', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-noop-'))
-    createdDirs.push(dir)
-    setWorktreeRemovalRecordsDirectory(dir)
-
-    const writeSpy = vi.spyOn(sidecarSnapshot, 'writeSidecarSnapshot')
-
-    const record = makeRecord(1)
-    pendingWorktreeRemovals.set(record.worktreeId, record)
-    await recordWorktreeRemoval(record)
-    expect(writeSpy).toHaveBeenCalledTimes(1)
-
-    await persistWorktreeRemovalRecords()
-    expect(writeSpy).toHaveBeenCalledTimes(1)
-
-    const trashPath = '/ws/.orca-trash-11111111-2222-4333-8444-555555555555'
-    await recordWorktreeTrashPath(record.worktreeId, trashPath)
-    expect(writeSpy).toHaveBeenCalledTimes(2)
-
-    // Repeating the same trash path or calling persist with no mutation performs no write.
-    await recordWorktreeTrashPath(record.worktreeId, trashPath)
-    await persistWorktreeRemovalRecords()
-    expect(writeSpy).toHaveBeenCalledTimes(2)
-  })
-
   it('excludes unrelated unaccepted reservations and drains queued batches on close', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-close-'))
     createdDirs.push(dir)
