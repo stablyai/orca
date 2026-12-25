@@ -1,4 +1,5 @@
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
+import { PrunedRemoteScreens } from '../output/pruned-remote-screens'
 import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
@@ -292,6 +293,12 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts.
   protected headlessHydrationState = new Map<string, 'pending' | 'done'>()
+  protected readonly prunedRemoteScreens = new PrunedRemoteScreens(
+    this.headlessTerminals,
+    this.ptyOutputSequenceById,
+    this.providerSnapshotPreferredPtys,
+    this.headlessHydrationState
+  )
 
   // Key transient fit overrides by stable PTY, not reissued handle; restart must drop them.
   protected terminalFitOverrides = new Map<
