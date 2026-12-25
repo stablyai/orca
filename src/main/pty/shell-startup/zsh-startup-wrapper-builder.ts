@@ -161,8 +161,8 @@ ${joinBlocks([
   ),
   `  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
     # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
-    # fc -p assigns HISTSIZE; restoring a readonly one would abort this hook.
-    if [[ -o share_history && -r "$_orca_histfile" && "\${(t)HISTSIZE}" != *readonly* ]]; then
+    # fc -p assigns both sizes: an unset one would become 0, and restoring a readonly HISTSIZE would abort this hook.
+    if (( $+HISTSIZE && $+SAVEHIST )) && [[ -o share_history && -r "$_orca_histfile" && "\${(t)HISTSIZE}" != *readonly* ]]; then
       # Only fc -p records where share_history's next import starts, or it would list this file again.
       local _orca_startup_histfile="\${HISTFILE:-}" _orca_histsize="$HISTSIZE"
       HISTFILE=""
