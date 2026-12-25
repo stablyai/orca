@@ -30,6 +30,8 @@ import {
 
 const CLOUD_SESSION_REFRESH_SKEW_MS = 60_000
 
+type ActiveProfile = Pick<ActiveOrcaProfileState, 'profile'>
+
 export type FreshCloudSessionResult =
   | { status: 'found'; session: OrcaCloudSession }
   | { status: 'reconnect-required' }
@@ -86,6 +88,10 @@ function refreshAttemptKey(
   return `${orcaCloudSessionKey(profileId, userDataPath)}\0${session.refreshToken}`
 }
 
+/** Whether a rotation of `session`'s token is still being answered. */
+export const isCloudSessionRefreshInFlight = (...of: Parameters<typeof refreshAttemptKey>) =>
+  inflightCloudSessionRefreshes.has(refreshAttemptKey(...of))
+
 class StaleCloudSessionMutationError extends Error {
   constructor() {
     super('stale_cloud_session_mutation')
@@ -96,7 +102,7 @@ class CloudSessionGoneError extends Error {}
 
 /** The session that replaced `session`, or null while `session` is still the stored one. */
 function readReplacementSession(
-  { profile }: ActiveOrcaProfileState,
+  { profile }: ActiveProfile,
   userDataPath: string,
   session: OrcaCloudSession
 ): OrcaCloudSession | null {
@@ -151,7 +157,7 @@ function isRetryableCloudRefreshRejection(error: unknown): boolean {
 async function attemptCloudSessionRefresh(
   key: string,
   config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
+  active: ActiveProfile,
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<CloudSessionRefreshAttempt> {
@@ -187,7 +193,7 @@ async function attemptCloudSessionRefresh(
 
 async function refreshStoredCloudSession(
   config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
+  active: ActiveProfile,
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<OrcaCloudSession> {
@@ -237,7 +243,7 @@ async function refreshStoredCloudSession(
 
 export async function readFreshOrcaCloudSession(
   config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
+  active: ActiveProfile,
   userDataPath: string
 ): Promise<FreshCloudSessionResult> {
   const session = readCloudSession(active.profile.id, userDataPath)
@@ -255,7 +261,7 @@ export async function readFreshOrcaCloudSession(
 
 export async function forceRefreshOrcaCloudSession(
   config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
+  active: ActiveProfile,
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult> {
@@ -279,7 +285,7 @@ export async function forceRefreshOrcaCloudSession(
 
 export async function runWithFreshOrcaCloudSession<T>(
   config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
+  active: ActiveProfile,
   userDataPath: string,
   operation: (session: OrcaCloudSession) => Promise<T>
 ): Promise<CloudSessionOperationResult<T>> {
@@ -316,7 +322,7 @@ export async function runWithFreshOrcaCloudSession<T>(
  */
 export async function refreshAfterRejectedAccessToken(
   config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
+  active: ActiveProfile,
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult | { status: 'skipped' }> {

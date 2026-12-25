@@ -25,7 +25,9 @@ import {
   previewCurrentOrcaAccountDeletion,
   startCurrentOrcaAccountDeletion
 } from './cloud-auth/account-deletion-service'
+import { confirmCloudSignInEnded } from './cloud-auth/ended-cloud-sign-in'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
+import { onOrcaCloudSessionInvalidated } from './cloud-session/profile-cloud-session-invalidation'
 import { openOrcaCloudConsole } from './cloud-console/cloud-console-link'
 import type {
   OrcaCloudConsoleOpenResult,
@@ -45,6 +47,8 @@ export type OrcaAccountLifecycleHooks = {
   onAuthMutation?: () => void
   /** After `onAuthMutation`, for a completed sign-in only (never a refresh), even as the same account. */
   onSignedIn?: () => void
+  /** In place of `onAuthMutation` when auth ended the sign-in and its invalidation already told the windows. */
+  onSignInEnded?: () => void
   /** Before sign-out touches the network, so nothing keeps running as the old account. */
   onBeforeSignOut?: () => void
   onAfterSignOut?: () => void
@@ -70,6 +74,12 @@ export type AccountBoundLinks = {
   holders?: (profileUserId: string | null) => { ownerUserIds: string[]; botNames: string[] }
 }
 
+// Sign-ins auth has ended in this process, so checks that overlap can tell they saw the same one.
+let endings = 0
+onOrcaCloudSessionInvalidated(() => {
+  endings++
+})
+
 /** One Orca account per host; Electron-free so desktop and orcad share it. */
 export class OrcaAccountService {
   private readonly openBrowser: (url: string) => Promise<void>
@@ -77,6 +87,7 @@ export class OrcaAccountService {
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
+  private handledEnding = 0
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -174,9 +185,28 @@ export class OrcaAccountService {
     return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
   }
 
+  /** False when an overlapping check already ran the account effects for an ending since `before`. */
+  private claimEnding(before: number): boolean {
+    if (endings > before && endings === this.handledEnding) {
+      return false
+    }
+    this.handledEnding = endings
+    return true
+  }
+
+  /** The web console ended `signInId`. Any other sign-in, or one auth still accepts, is untouched. */
+  async signInEndedOnWeb(signInId: string): Promise<void> {
+    const before = endings
+    await confirmCloudSignInEnded(this.userDataPath(), signInId)
+    if (endings > before && this.claimEnding(before)) {
+      this.hooks.onSignInEnded?.()
+    }
+  }
+
   async refreshAuth(options?: {
     notifyUnchanged?: boolean
   }): Promise<RefreshCurrentOrcaProfileAuthResult> {
+    const before = endings
     const previous = options?.notifyUnchanged === false ? this.getAuthStatus() : undefined
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
     const statusChanged =
@@ -185,7 +215,12 @@ export class OrcaAccountService {
       (result.status === 'failed' &&
         previous !== undefined &&
         previous.managedGate?.blocked !== result.auth.managedGate?.blocked)
-    if (statusChanged && (!previous || authPolicyChanged(previous, result.auth))) {
+    if (
+      statusChanged &&
+      (!previous || authPolicyChanged(previous, result.auth)) &&
+      // A refresh that succeeded is its own change, even if another sign-in ended meanwhile.
+      (result.status === 'refreshed' || this.claimEnding(before))
+    ) {
       this.hooks.onAuthMutation?.()
     }
     return result
