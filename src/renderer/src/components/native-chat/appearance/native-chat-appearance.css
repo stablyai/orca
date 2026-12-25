@@ -204,7 +204,11 @@
   margin-bottom: calc(var(--native-chat-dock-gap) * -1);
 }
 
-:is([data-composer-field], [data-native-chat-composer-tray-stack]) {
+:is(
+  [data-composer-field],
+  [data-native-chat-composer-tray-stack],
+  [data-native-chat-pinned-prompts]
+) {
   --composer-atomic-width: calc(var(--spacing) * 10);
 }
 
