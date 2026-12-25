@@ -8,6 +8,7 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
+import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
 import { RUNTIME_RESTART_WAIT_BUDGET_MS } from '../../runtime/connection/runtime-restart-wait'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -121,7 +122,10 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         return start(
           new Map([...flags, ['retry-request', requestId]]),
           RUNTIME_RESTART_WAIT_BUDGET_MS
-        )
+        ).catch((retryError: unknown) => {
+          // A retry that never left says nothing about the first send, whose error names its request ID.
+          throw isRequestUnsent(retryError) ? error : retryError
+        })
       })
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

@@ -1,4 +1,5 @@
 import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+import { OrchestrationError } from '../../orchestration-error'
 import { serverAnswered } from './remote-owed-actions'
 import { failedBeforeSending } from './remote-owned-answers'
 
@@ -19,7 +20,7 @@ export async function resendLostStart(
       const unsent = failedBeforeSending(error)
       if (!unsent && error instanceof RemoteRuntimeClientError) {
         lost = error
-      } else if (!lost || (!unsent && serverAnswered(error))) {
+      } else if (!lost || (!unsent && serverAnswered(error) && !refusedByContract(error))) {
         throw error
       }
       const mayRecover = unsent || (error === lost && lost.code === 'remote_runtime_unavailable')
@@ -30,4 +31,9 @@ export async function resendLostStart(
       await new Promise((resolve) => setTimeout(resolve, RESEND_DELAY_MS))
     }
   }
+}
+
+/** Refused before the start is looked at, so it says nothing about the send whose reply was lost. */
+function refusedByContract(error: unknown): boolean {
+  return error instanceof OrchestrationError && error.code === 'orchestration_migration_required'
 }

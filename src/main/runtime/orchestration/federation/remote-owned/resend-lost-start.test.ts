@@ -12,6 +12,7 @@ import {
   deferred,
   type WorkerReleaseFixture
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
+import { OrchestrationError } from '../../orchestration-error'
 import { sendResult } from '../federation-send-interrupt-capability'
 import { startRemoteOwnedWorker } from './remote-owned-start'
 
@@ -19,7 +20,7 @@ const EVENT_WAIT = { timeout: 20_000, interval: 50 }
 
 let home: WorkerReleaseFixture
 let server: WorkerReleaseFixture
-let replies: ('lost' | 'answered' | 'unreachable')[]
+let replies: ('lost' | 'answered' | 'unreachable' | 'refused')[]
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -43,6 +44,11 @@ beforeEach(() => {
       if (reply === 'unreachable') {
         throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
           pairingStage: 'connect'
+        })
+      }
+      if (reply === 'refused') {
+        throw new OrchestrationError('orchestration_migration_required', 'Older contract.', {
+          effectsApplied: false
         })
       }
       const answer = dispatcher.dispatch(
@@ -111,8 +117,11 @@ it('joins the start still running on the server when its connection drops', asyn
   expect(server.runtime.createTerminal).toHaveBeenCalledTimes(1)
 })
 
-it('keeps the Task held when the server never comes back after a sent start', async () => {
-  replies = ['lost', 'unreachable']
+it.each([
+  ['never comes back', 'unreachable'],
+  ['refuses the resend by contract', 'refused']
+] as const)('keeps the Task held when the server %s after a sent start', async (_case, next) => {
+  replies = ['lost', next]
   const failed = expect(start()).rejects.toMatchObject({
     code: 'remote_runtime_unavailable',
     message: 'Connection closed.'
