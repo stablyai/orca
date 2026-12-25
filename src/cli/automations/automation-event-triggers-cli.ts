@@ -1,6 +1,7 @@
 // The CLI side of bot automations' event triggers: --on, the event-only create schedule, and trigger-options.
 import {
   EVENT_ONLY_SCHEDULE,
+  isWebhookTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
 import { offeredEvents, parseAutomationEventTrigger } from './automation-event-trigger-spec'
@@ -62,7 +63,15 @@ export function getEventTriggersFlag(flags: Flags): AutomationEventTrigger[] | u
     }
     return []
   }
-  const triggers = new Map(specs.map(parseAutomationEventTrigger).map((t) => [t.id, t]))
+  const triggers = new Map<string, AutomationEventTrigger>()
+  for (const spec of specs) {
+    const trigger = parseAutomationEventTrigger(spec)
+    // New webhooks share an empty id until the host creates the hook, even with different filters.
+    if (isWebhookTrigger(trigger) && triggers.has(trigger.id)) {
+      throw new RuntimeClientError('invalid_argument', 'An automation can have only one webhook.')
+    }
+    triggers.set(trigger.id, trigger)
+  }
   return [...triggers.values()]
 }
 
