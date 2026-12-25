@@ -15046,6 +15046,7 @@
           "forceUpdate": "强制更新",
           "chip": "WSL",
           "notStartedAsWslHost": "此服务器由 SSH 主机启动，因此无法将项目移到这里。请将其作为 WSL 主机重启以解决此问题",
+          "distroIdUnproven": "此服务器启动时缺少 Windows 为此发行版分配的 ID，因此无法将项目移到这里。请重启它以解决此问题",
           "restartAsWslHost": {
             "button": "作为 WSL 主机重启",
             "title": "要作为 WSL 主机重启吗？",
@@ -22333,11 +22334,11 @@
           "off": "关闭",
           "fast": "快速",
           "minimal": "最小",
-          "low": "低",
-          "medium": "中",
-          "high": "高",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
           "xhigh": "极高",
-          "max": "最大",
+          "max": "Max",
           "ultra": "极致",
           "persistent": "持续",
           "standard": "标准",
@@ -22394,7 +22395,7 @@
         "commandAttachmentsUnsupported": "使用聊天会话命令前，请先移除附件",
         "optionValueShort": {
           "minimal": "最小",
-          "medium": "中",
+          "medium": "Med",
           "xhigh": "极高"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
@@ -27663,10 +27664,10 @@
     "thinking": {
       "off": "关闭",
       "minimal": "最小",
-      "low": "低",
-      "medium": "中",
-      "high": "高",
-      "max": "最大",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "max": "Max",
       "xhigh": "极高"
     },
     "variables": {
@@ -30389,6 +30390,7 @@
       "automationsPendingMany": "主机上有 {{n}} 个自动化暂时处于关闭状态。Orca 会持续请求主机将其重新开启",
       "reset": "移动已停止，所有内容均已还原。这些项目会像之前一样在此电脑上工作；已暂停的终端会在你打开时重新启动",
       "resetReason": "停止原因：{{detail}}",
+      "resetHostNotProven": "{{distro}} 中的 Orca 服务器无法确认自己运行在此发行版中。请退出并重新打开 Orca，然后在设置中连接 {{distro}} 主机。如果该主机显示“作为 WSL 主机重启”，请选择它，然后重试",
       "waiting": "此次移动可能已到达 {{distro}} 主机，但主机没有响应。在主机响应之前，这些项目在此处保持只读。请在设置中连接该主机，然后再次打开此对话框并开始移动：Orca 会先完成或撤销这次移动",
       "reloading": "正在重新加载…",
       "reload": "立即重新加载",
@@ -30422,6 +30424,7 @@
       "hostUpdateRequired": "{{distro}} 主机运行的是旧版 Orca。请在设置中更新它，然后重试",
       "hostLaunchUnproven": "{{distro}} 中的 Orca 服务器运行的是此版本的 Orca，但无法接收这些项目，因此更新也无济于事。它可能是在 WSL 主机之外启动的，例如由 SSH 主机启动。请在设置中移除 {{distro}} 主机，然后重新添加",
       "hostNotWslLaunched": "{{distro}} 中的 Orca 服务器不是作为 WSL 主机启动的（通常是此发行版的 SSH 主机启动了它），因此无法接收这些项目。更新也无济于事。请在设置中对 {{distro}} 主机选择“作为 WSL 主机重启”，然后重试",
+      "hostDistroIdUnproven": "{{distro}} 中的 Orca 服务器启动时缺少 Windows 为此发行版分配的 ID，因此无法接收这些项目。请在设置中对 {{distro}} 主机选择“作为 WSL 主机重启”，然后重试",
       "terminalsBlocked": "这些项目中的部分终端、智能体或自动化正忙。未移动任何内容",
       "exportIncomplete": "这些项目中的部分已保存状态暂时无法移动，因此未移动任何内容：",
       "exportIncompletePreview": "这些项目中的部分已保存状态暂时无法移动：",
@@ -30444,7 +30447,8 @@
       "mappedDriveUnverifiable": "Orca 无法检查部分项目所在的驱动器号。请确保该驱动器已连接，然后重试",
       "nothingMovable": "这些项目暂时都无法移到 {{distro}} 主机。每个项目都会说明原因",
       "unsavedTextNotKept": "未移动任何内容，因为移动无法保留这些文件中未保存的更改。请保存或关闭它们后重试：",
-      "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试"
+      "windowNotSaved": "未移动任何内容，因为有 Orca 窗口未能及时保存其未保存的文本。请重试",
+      "windowNotPaused": "未移动任何内容，因为 Orca 无法暂停其窗口“{{window}}”。请重试。如果问题持续出现，请先关闭该窗口"
     },
     "step": {
       "preparing": "准备中",
