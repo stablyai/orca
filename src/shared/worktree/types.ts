@@ -233,12 +233,6 @@ export type AutomationWorkspaceProvenance = {
   origin?: 'client'
 }
 
-/** What another owner sends a host; the host stamps `createdAt` and `origin` itself. */
-export type ClientAutomationWorkspaceProvenance = Omit<
-  AutomationWorkspaceProvenance,
-  'kind' | 'createdAt' | 'origin'
->
-
 export type AutomationWorkspaceProvenanceRequest = {
   automationId: string
   automationRunId: string
@@ -273,7 +267,7 @@ export type GitHubPrStartPoint = {
 
 export type WorktreeOwnership = 'orca-managed' | 'external' | 'unknown-legacy' | 'agent-scratch'
 
-export type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
+type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
 
 export type DetectedWorktree = Worktree & {
   ownership: WorktreeOwnership

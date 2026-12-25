@@ -3,7 +3,7 @@ import { isPlainRecord } from '../../validation/plain-record'
 
 /** `person`: written by the provider for whoever reads the chat, shown inline. `log`: a stderr
  *  tail or exit status, shown only behind Details. */
-export type ProviderDiagnosticAudience = 'person' | 'log'
+type ProviderDiagnosticAudience = 'person' | 'log'
 
 export type ProviderDiagnostic = {
   text: string

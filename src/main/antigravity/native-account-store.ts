@@ -23,8 +23,6 @@ import { sanitizeDriftingAccountIds } from './native-account-drift'
 import { sanitizeRemovedLoginGrants } from './native-account-removed-logins'
 import { isPlainRecord } from '../../shared/validation/plain-record'
 
-export type { StoredAntigravityUsage }
-
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
   /** Last-known successful quota readings cached per runtime target so inactive rows never swap agy's login. */

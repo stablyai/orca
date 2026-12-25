@@ -35,9 +35,9 @@ import {
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 import { installWorkspaceAccountPinStore } from './workspace-account-pin'
 
-export { installStatusBarUsagePolicySync, type ProviderAccountStatusBarVisibilitySource }
+export type { ProviderAccountStatusBarVisibilitySource }
 
-export type ProviderAccountServices = {
+type ProviderAccountServices = {
   rateLimits: RateLimitService
   codexRuntimeHome: CodexRuntimeHomeService
   codexAccounts: CodexAccountService

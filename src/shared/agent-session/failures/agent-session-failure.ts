@@ -33,17 +33,15 @@ import {
 } from './agent-session-provider-diagnostic'
 export {
   MAX_PROVIDER_DIAGNOSTIC_CHARS,
-  isProviderDiagnostic,
   providerDiagnostic,
   providerDiagnosticOf,
   withProviderDiagnostic,
-  type ProviderDiagnostic,
-  type ProviderDiagnosticAudience
+  type ProviderDiagnostic
 } from './agent-session-provider-diagnostic'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
-export const AGENT_SESSION_FAILURE_KINDS = [
+const AGENT_SESSION_FAILURE_KINDS = [
   /** Only an observed exit: the provider stopped while starting. */
   'providerStartFailed',
   'savedConversationMissing',
@@ -143,7 +141,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
 
-export function isAgentSessionFailureKind(value: unknown): value is AgentSessionFailureKind {
+function isAgentSessionFailureKind(value: unknown): value is AgentSessionFailureKind {
   return typeof value === 'string' && AGENT_SESSION_FAILURE_KINDS.some((kind) => kind === value)
 }
 
@@ -159,12 +157,10 @@ export function isSubmissionRejectionKind(key: unknown): key is SubmissionReject
   )
 }
 
-export {
-  AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS,
-  type AgentSessionAgentSwitchFailure,
-  type AgentSessionAgentSwitchFailureCause,
-  type AgentSessionAttachmentProblem,
-  type AgentSessionAttachmentProblemReason
+export type {
+  AgentSessionAgentSwitchFailureCause,
+  AgentSessionAttachmentProblem,
+  AgentSessionAttachmentProblemReason
 } from './agent-session-failure-details'
 
 /** What the provider said it is retrying, in its own fields. */
@@ -221,7 +217,7 @@ export type AgentSessionFailureFact = {
   predictionPermissionDenied?: true
 }
 
-export type AgentSessionBackgroundStop = 'task' | 'all'
+type AgentSessionBackgroundStop = 'task' | 'all'
 
 /** Persisted kinds may be newer; place them only through readAgentSessionFailureFact or the rejection classifier. */
 export type UnreadAgentSessionFailureFact = { kind: string }
