@@ -8,7 +8,8 @@ import type { AiVaultSearchRequest } from '../../shared/ai-vault/search/ai-vault
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -35,7 +36,7 @@ function readEnum<TValue extends string>(
   name: string,
   allowed: readonly TValue[]
 ): TValue | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentNonBlankStringFlag(flags, name)
   if (value === undefined) {
     return undefined
   }
@@ -56,7 +57,8 @@ function isAiVaultAgent(value: string): value is AiVaultAgent {
 }
 
 function readAgents(flags: Map<string, string | boolean>): AiVaultAgent[] | undefined {
-  const agents = getRepeatedStringFlag(flags, 'agent')
+  // A blank --agent (an unset variable) must fail, not widen the search to every agent.
+  const agents = getPresentNonBlankRepeatedStringFlag(flags, 'agent')
   if (agents.length === 0) {
     return undefined
   }
@@ -71,7 +73,8 @@ function readAgents(flags: Map<string, string | boolean>): AiVaultAgent[] | unde
 }
 
 function readScopePaths(flags: Map<string, string | boolean>): string[] | undefined {
-  const paths = getRepeatedStringFlag(flags, 'path')
+  // A blank --path must fail, not widen the search to every path on the host.
+  const paths = getPresentNonBlankRepeatedStringFlag(flags, 'path')
   if (paths.length === 0) {
     return undefined
   }
@@ -86,7 +89,7 @@ function readScopePaths(flags: Map<string, string | boolean>): string[] | undefi
 
 // Reuse the host schema so timestamp offset requirements cannot drift.
 function readSince(flags: Map<string, string | boolean>): string | undefined {
-  const since = getOptionalStringFlag(flags, 'since')
+  const since = getPresentNonBlankStringFlag(flags, 'since')
   if (since === undefined) {
     return undefined
   }
@@ -126,6 +129,15 @@ function readFilters(
   return Object.keys(filters).length > 0 ? filters : undefined
 }
 
+// A present but blank --limit must fail, not fall back to the host's default page size.
+function readLimit(flags: Map<string, string | boolean>): number | undefined {
+  const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+  if (limit === undefined && flags.has('limit')) {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --limit')
+  }
+  return limit
+}
+
 export function parseSearchCommand(flags: Map<string, string | boolean>): SearchCommand {
   if (flags.has('index-status')) {
     const conflicting = QUERY_ONLY_FLAGS.filter((flag) => flags.has(flag))
@@ -140,8 +152,9 @@ export function parseSearchCommand(flags: Map<string, string | boolean>): Search
 
   const query = readQuery(flags)
   const scope = readEnum(flags, 'scope', ['conversation', 'all'] as const)
-  const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-  const cursor = getOptionalStringFlag(flags, 'cursor')
+  const limit = readLimit(flags)
+  // A blank --cursor must fail, not silently re-read page 1.
+  const cursor = getPresentNonBlankStringFlag(flags, 'cursor')
   const filters = readFilters(flags)
   return {
     kind: 'search',
