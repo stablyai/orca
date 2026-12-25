@@ -20726,6 +20726,7 @@
           "kernelCreatingVenv": "Создание .venv…",
           "createVenvItem": "Создать виртуальное окружение…",
           "trustFirst": "Сначала выполните ячейку, чтобы отметить блокнот доверенным",
+          "stopEditingCell": "Завершить редактирование ячейки",
           "kernelStartFailed": "Не удалось запустить ядро.",
           "noPython": "Python не найден на этом компьютере. Установите его с [python.org](https://www.python.org/downloads/) и выполните ячейку снова.",
           "kernelDied": "Ядро завершило работу.",

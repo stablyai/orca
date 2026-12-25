@@ -19953,6 +19953,7 @@
           "kernelCreatingVenv": ".venv oluşturuluyor…",
           "createVenvItem": "Sanal ortam oluştur…",
           "trustFirst": "Önce bu not defterine güvenmek için bir hücre çalıştırın",
+          "stopEditingCell": "Hücreyi düzenlemeyi bitir",
           "kernelStartFailed": "Çekirdek başlatılamadı.",
           "noPython": "Bu bilgisayarda Python bulunamadı. [python.org](https://www.python.org/downloads/) adresinden yükleyin, ardından hücreyi yeniden çalıştırın.",
           "kernelDied": "Çekirdek sonlandı.",

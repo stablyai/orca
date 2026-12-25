@@ -18857,6 +18857,7 @@
           "interrupt": "中断",
           "restart": "カーネルを再起動",
           "trustFirst": "先にセルを実行して、このノートブックを信頼してください",
+          "stopEditingCell": "セルの編集を終了",
           "runAll": "すべて実行",
           "clearAll": "すべての出力をクリア",
           "notResponding": "応答がありません。カーネルを再起動してください",

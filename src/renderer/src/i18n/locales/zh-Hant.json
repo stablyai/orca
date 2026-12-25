@@ -20044,6 +20044,7 @@
           "kernelCreatingVenv": "正在建立 .venv…",
           "createVenvItem": "建立虛擬環境…",
           "trustFirst": "請先執行一個儲存格以信任此筆記本",
+          "stopEditingCell": "停止編輯儲存格",
           "kernelStartFailed": "核心啟動失敗。",
           "noPython": "在此電腦上未找到 Python。請從 [python.org](https://www.python.org/downloads/) 安裝，然後重新執行儲存格。",
           "kernelDied": "核心已停止。",

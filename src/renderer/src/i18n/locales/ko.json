@@ -18893,6 +18893,7 @@
           "interrupt": "중단",
           "restart": "커널 다시 시작",
           "trustFirst": "먼저 셀을 실행하여 이 노트북을 신뢰하세요",
+          "stopEditingCell": "셀 편집 종료",
           "runAll": "모두 실행",
           "clearAll": "모든 출력 지우기",
           "notResponding": "응답 없음. 커널을 다시 시작하세요",

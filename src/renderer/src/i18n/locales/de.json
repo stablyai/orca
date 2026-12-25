@@ -20012,6 +20012,7 @@
           "kernelCreatingVenv": ".venv wird erstellt…",
           "createVenvItem": "Virtuelle Umgebung erstellen…",
           "trustFirst": "Zuerst eine Zelle ausführen, um dieses Notebook als vertrauenswürdig einzustufen",
+          "stopEditingCell": "Zellenbearbeitung beenden",
           "kernelStartFailed": "Der Kernel konnte nicht gestartet werden.",
           "noPython": "Python wurde auf diesem Computer nicht gefunden. Python von [python.org](https://www.python.org/downloads/) installieren und die Zelle dann erneut ausführen.",
           "kernelDied": "Der Kernel ist abgestürzt.",

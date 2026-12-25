@@ -16891,6 +16891,7 @@
           "kernelCreatingVenv": "Criando .venv…",
           "createVenvItem": "Criar ambiente virtual…",
           "trustFirst": "Execute uma célula para primeiro marcar este notebook como confiável",
+          "stopEditingCell": "Parar de editar a célula",
           "kernelStartFailed": "Não foi possível iniciar o kernel.",
           "noPython": "O Python não foi encontrado neste computador. Instale-o pelo [python.org](https://www.python.org/downloads/) e execute a célula novamente.",
           "kernelDied": "O kernel parou.",

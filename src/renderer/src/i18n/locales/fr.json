@@ -19811,6 +19811,7 @@
           "interrupt": "Interrompre",
           "restart": "Redémarrer le kernel",
           "trustFirst": "Exécutez une cellule pour d'abord faire confiance à ce notebook",
+          "stopEditingCell": "Arrêter de modifier la cellule",
           "runAll": "Tout exécuter",
           "clearAll": "Effacer toutes les sorties",
           "notResponding": "Ne répond pas. Redémarrez le kernel",
