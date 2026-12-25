@@ -6,6 +6,10 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remot
 import { useAppStore } from '@/store/index'
 import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import { buildWorkspaceSessionKeyedWrite } from '@/lib/workspace/persistence/workspace-session-keyed-write'
+import { createUnifiedTabSessionCache } from '@/lib/workspace/persistence/workspace-session-unified-tabs'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { buildMobileSessionTabSnapshots } from '../../sync-runtime-graph/mobile-session-snapshots'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -480,5 +484,64 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     })
     mirrorSnapshot(store, DESKTOP, desktopFrame(['srv', 'own'], 1))
     expect(rows().pages).toEqual([['own', DESKTOP]])
+  })
+
+  describe('in a workspace an older server’s session tabs draw', () => {
+    const OLDER_SERVERS = [
+      { ...CAPABLE, capable: false },
+      { ...CAPABLE, environmentId: DESKTOP, capable: false }
+    ]
+    const drawnIds = (store: ReturnType<typeof createTestStore>) => ({
+      browserTabs: (store.getState().browserTabsByWorktree[WT] ?? []).map((tab) => tab.id),
+      rows: (store.getState().unifiedTabsByWorktree[WT] ?? []).map((tab) => tab.id)
+    })
+    function storeShowingDesktopPages(pages: string[]) {
+      const store = harness.mirroredStore()
+      harness.setServers(store, OLDER_SERVERS)
+      store.setState({ worktreesByRepo: useAppStore.getState().worktreesByRepo })
+      mirrorSnapshot(store, DESKTOP, desktopFrame(pages, 1))
+      return store
+    }
+
+    it('saves none of the other desktop’s tabs, so a restart shows only what its next frame lists', () => {
+      const store = storeShowingDesktopPages(['own', 'other'])
+      store.setState({ activeBrowserTabIdByWorktree: { [WT]: 'tab-own' } })
+      const saved = buildWorkspaceSessionPayload(store.getState())
+      expect(saved.browserPagesByWorkspace).toEqual({})
+      expect(saved.activeBrowserTabIdByWorktree).toEqual({ [WT]: null })
+      const activeTabWrite = buildWorkspaceSessionKeyedWrite(
+        store.getState(),
+        new Map([['activeBrowserTabIdByWorktree', new Set([WT])]]),
+        createUnifiedTabSessionCache()
+      )
+      expect(activeTabWrite?.entries).toEqual({ activeBrowserTabIdByWorktree: { [WT]: null } })
+
+      const restarted = createTestStore()
+      harness.setServers(restarted, OLDER_SERVERS)
+      restarted.setState({ worktreesByRepo: useAppStore.getState().worktreesByRepo })
+      restarted.getState().hydrateTabsSession(saved)
+      restarted.getState().hydrateBrowserSession(saved)
+      const terminalOnly = { browserTabs: [], rows: ['web-terminal-host-tab-1'] }
+      expect(drawnIds(restarted)).toEqual(terminalOnly)
+
+      mirrorSnapshot(restarted, DESKTOP, desktopFrame(['other'], 2))
+      expect(drawnIds(restarted)).toEqual({
+        browserTabs: ['tab-other'],
+        rows: ['web-terminal-host-tab-1', 'row-other']
+      })
+      mirrorSnapshot(restarted, DESKTOP, desktopFrame([], 3))
+      expect(drawnIds(restarted)).toEqual(terminalOnly)
+    })
+
+    it('keeps the streamed tab when the workspace moves into this window', () => {
+      const store = storeShowingDesktopPages(['own'])
+      const drawn = drawnIds(store)
+      expect(drawn.browserTabs).toEqual(['tab-own'])
+      const saved = buildWorkspaceSessionPayload(store.getState())
+      store.getState().hydrateTabsSession(saved, { replaceWorkspaceKeys: [WT] })
+      store.getState().hydrateBrowserSession(saved, { replaceWorkspaceKeys: [WT] })
+      expect(drawnIds(store)).toEqual(drawn)
+      expect(store.getState().remoteBrowserPageHandlesByPageId.own?.environmentId).toBe(DESKTOP)
+    })
   })
 })

@@ -43,7 +43,6 @@ export const browserWorkspaceSchema: z.ZodType<BrowserWorkspace> = lazyZodSchema
       activePageId: z.string().nullable().optional(),
       pageIds: z.array(z.string()).optional(),
       clientHost: browserTabClientHostSchema.optional(),
-      isPairedDesktopPage: z.literal(true).optional(),
       url: z.string(),
       title: z.string(),
       loading: z.boolean(),
