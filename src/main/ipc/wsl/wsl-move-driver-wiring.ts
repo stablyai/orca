@@ -53,6 +53,7 @@ import {
 import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-shell-history-blobs'
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
 import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
@@ -204,7 +205,8 @@ export function createWslMoveDriverDeps(
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces(),
       projectGroups: store.getProjectGroups(),
-      savedTabs: wslMoveOpenableTabs(store)
+      savedTabs: wslMoveOpenableTabs(store),
+      gitDistroOf: (repo) => getWorktreeMirrorDistro(store, repo)
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
