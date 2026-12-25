@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  ORCHESTRATION_CONTRACT_VERSION,
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { RpcDispatcher } from '../../../rpc/dispatcher'
+import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
+import {
+  createWorkerReleaseFixture,
+  deferred,
+  type WorkerReleaseFixture
+} from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
+import { sendResult } from '../federation-send-interrupt-capability'
+import { startRemoteOwnedWorker } from './remote-owned-start'
+
+const EVENT_WAIT = { timeout: 20_000, interval: 50 }
+
+let home: WorkerReleaseFixture
+let server: WorkerReleaseFixture
+let replies: ('lost' | 'answered' | 'unreachable')[]
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  home = createWorkerReleaseFixture()
+  server = createWorkerReleaseFixture()
+  vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+  vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+    environmentId: 'env_server',
+    name: 'server',
+    peerFingerprint: 'fp_server',
+    homePeerFingerprint: 'fp_home',
+    pairingRevision: 1
+  })
+  const dispatcher = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
+  vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+    async (_server, method, params, _timeoutMs, envelope) => {
+      if (method === 'status.get') {
+        return { capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY] }
+      }
+      const reply = replies.shift() ?? 'unreachable'
+      if (reply === 'unreachable') {
+        throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
+          pairingStage: 'connect'
+        })
+      }
+      const answer = dispatcher.dispatch(
+        {
+          id: 'start',
+          authToken: 'fixture',
+          method,
+          params: JSON.parse(JSON.stringify(params)),
+          ...envelope,
+          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+        },
+        {
+          authenticatedCallerFingerprint: 'fp_home',
+          pairedDeviceId: 'device_home',
+          clientKind: 'runtime'
+        }
+      )
+      if (reply === 'lost') {
+        await vi.waitFor(() => expect(server.runtime.createTerminal).toHaveBeenCalled(), EVENT_WAIT)
+        throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed.', {
+          pairingStage: 'runtime'
+        })
+      }
+      return sendResult(await answer)
+    }
+  )
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  home.db.close()
+  server.db.close()
+})
+
+const start = () =>
+  startRemoteOwnedWorker(
+    home.runtime,
+    WorkerStartParams.parse({
+      from: 'term_coord',
+      on: 'server',
+      worktree: 'id:repo::worktree',
+      spec: 'Fix the login page',
+      agent: 'codex'
+    }),
+    { runtime: home.runtime },
+    'request_1'
+  )
+
+// Each check also moves the fake clock on, so the delay between resends passes.
+const repliesUsed = () => vi.waitFor(() => expect(replies).toEqual([]), EVENT_WAIT)
+
+it(
+  'joins the start still running on the server when its connection drops',
+  { timeout: 30_000 },
+  async () => {
+    const workerTerminal = deferred<void>()
+    const terminal = { handle: 'term_worker', worktreeId: 'repo::worktree', title: 'worker' }
+    vi.mocked(server.runtime.createTerminal).mockImplementation(async () => {
+      await workerTerminal.promise
+      return terminal
+    })
+    replies = ['lost', 'unreachable', 'answered']
+    const started = start()
+    await repliesUsed()
+    workerTerminal.resolve()
+
+    expect(await started).toMatchObject({ state: 'ready' })
+    expect(server.runtime.createTerminal).toHaveBeenCalledTimes(1)
+  }
+)
+
+it(
+  'keeps the Task held when the server never comes back after a sent start',
+  { timeout: 30_000 },
+  async () => {
+    replies = ['lost', 'unreachable']
+    const failed = expect(start()).rejects.toMatchObject({
+      code: 'remote_runtime_unavailable',
+      message: 'Connection closed.'
+    })
+    await repliesUsed()
+    await vi.advanceTimersByTimeAsync(100_000)
+    await failed
+
+    expect(home.db.db.prepare('SELECT state, never_sent_at FROM remote_placements').all()).toEqual([
+      { state: 'reserved', never_sent_at: null }
+    ])
+  }
+)

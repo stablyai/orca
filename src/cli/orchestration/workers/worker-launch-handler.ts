@@ -8,6 +8,7 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
+import { RUNTIME_RESTART_WAIT_BUDGET_MS } from '../../runtime/connection/runtime-restart-wait'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -20,7 +21,7 @@ import {
   WORKER_START_VIEW,
   type WorkerStartAgentReceipt
 } from './worker-start-agent-view'
-import { reconcileWorkerStartTimeout } from './worker-start-timeout'
+import { lostReplyRequestId, reconcileWorkerStartTimeout } from './worker-start-timeout'
 import {
   printOrchestrationResult,
   renderOrchestrationArgv,
@@ -101,12 +102,27 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
-    const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
-      client,
-      flags,
-      'orchestration.workerStart',
-      params
-    )
+    const start = (startFlags = flags, retryBudgetMs = 0) =>
+      callOrchestrationMutation<WorkerStartAgentReceipt>(
+        client,
+        startFlags,
+        'orchestration.workerStart',
+        params,
+        undefined,
+        retryBudgetMs
+      )
+    const result = await start()
+      .catch((error: unknown) => {
+        const requestId = lostReplyRequestId(error)
+        if (!requestId) {
+          throw error
+        }
+        // Under the same request ID, Orca replays or joins a start it already took.
+        return start(
+          new Map([...flags, ['retry-request', requestId]]),
+          RUNTIME_RESTART_WAIT_BUDGET_MS
+        )
+      })
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {
           const recovered = await reconcileWorkerStartTimeout(client, flags, error)
