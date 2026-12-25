@@ -1564,6 +1564,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Resaltar caracteres ambiguos",
+      "ambiguousCharactersDescription": "Enmarca las letras que se parecen a caracteres ASCII comunes, como la i sin punto del turco. El Markdown nunca se enmarca.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambiguo",
+      "ambiguousCharactersKeywordConfusable": "confundible",
+      "ambiguousCharactersKeywordHighlight": "resaltar",
       "settingsFile": {
         "edit": "Editar archivo",
         "unreadable": "Orca no puede leer este archivo, así que sigue usando la configuración anterior.",
@@ -3737,6 +3743,11 @@
           "copilotNoWslSignIn": "No se encontró ningún inicio de sesión de GitHub Copilot CLI en WSL ({{distro}}): ejecuta `copilot login` allí.",
           "copilotUnexpectedUsageResponse": "Respuesta inesperada de la API de uso de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Se encontró el inicio de sesión de Copilot CLI, pero aún no se pudieron leer los créditos de IA. Ejecuta un comando de Copilot CLI o inicia sesión en la misma cuenta con `gh auth login`.",
+          "copilotCachedGhSignedOut": "Se muestra el uso en caché de Copilot CLI. Inicia sesión con `gh auth login` para actualizarlo.",
+          "copilotCachedGhMissing": "Se muestra el uso en caché de Copilot CLI. Instala GitHub CLI e inicia sesión para actualizarlo.",
+          "copilotCachedGhMismatch": "Se muestra el uso en caché de Copilot CLI para @{{copilotLogin}}. GitHub CLI tiene la sesión iniciada como @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI no pudo actualizar el uso en caché de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Se muestra el uso en caché de Copilot CLI desde WSL ({{distro}}). Inicia sesión en GitHub CLI de Windows como @{{login}} para actualizarlo.",
           "grokRefreshCancelled": "Se canceló la actualización del uso de Grok.",
           "grokCapabilityCheckFailed": "Error en la comprobación de capacidades de Grok CLI",
           "grokUsageTimedOut": "Se agotó el tiempo de espera de la solicitud de uso de Grok",
@@ -30987,6 +30998,7 @@
       "unknownTerminalService": "No se movió nada porque Orca no puede determinar si otra versión de su servicio de terminales sigue en ejecución. Vuelve a intentarlo en un minuto. Si sigue ocurriendo, reinicia el equipo.",
       "scopeChanged": "Un proyecto cambió mientras se preparaba el traslado, así que no se movió nada. Revisa los proyectos e inténtalo de nuevo.",
       "cancelled": "Traslado cancelado. No se movió nada.",
+      "earlierMoveWaitsForText": "Este traslado no se inició. Orca aún está terminando un traslado anterior a {{distro}}, que espera por los cambios sin guardar de los archivos siguientes. Guarda o deshaz esos cambios e inténtalo de nuevo. Si un archivo no está abierto, vuelve a abrir la vista de cambios donde lo editaste, como Todos los cambios. Reiniciar Orca también termina el traslado anterior, pero puede descartar estos cambios.",
       "cancelledAfterPause": "Traslado cancelado. No se movió nada. Las terminales en pausa se reinician al abrirlas.",
       "finishedEarlierMove": "Orca terminó primero un traslado anterior a {{distro}}. Recarga la ventana y vuelve a iniciar este traslado.",
       "hostLaunchUnproven": "El servidor de Orca en {{distro}} ejecuta esta versión de Orca, pero no puede aceptar estos proyectos, así que actualizar no servirá. Puede que se iniciara fuera de los hosts WSL, por ejemplo desde un host SSH. Quita el host {{distro}} en Ajustes y vuelve a agregarlo.",
@@ -30994,7 +31006,7 @@
       "hostDistroIdUnproven": "El servidor de Orca en {{distro}} se inició sin el ID que Windows asigna a esta distribución, así que no puede aceptar estos proyectos. Elige Reiniciar como host WSL en el host {{distro}} en Ajustes y vuelve a intentarlo.",
       "mappedDriveUnverifiable": "Orca no pudo comprobar una letra de unidad en la que están guardados algunos proyectos. Asegúrate de que la unidad esté conectada y vuelve a intentarlo.",
       "nothingMovable": "Ninguno de estos proyectos puede moverse todavía al host {{distro}}. Cada uno indica por qué.",
-      "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de estos archivos. Guárdalos o ciérralos e inténtalo de nuevo:",
+      "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de los archivos siguientes. Guarda o deshaz esos cambios e inténtalo de nuevo. Si un archivo no está abierto, vuelve a abrir la vista de cambios donde lo editaste, como Todos los cambios. Reiniciar Orca también permite volver a iniciar el traslado, pero puede descartar estos cambios.",
       "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo.",
       "windowNotPaused": "No se movió nada, porque Orca no pudo pausar su ventana «{{window}}». Inténtalo de nuevo. Si sigue ocurriendo, cierra antes esa ventana."
     },

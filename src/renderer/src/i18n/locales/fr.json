@@ -2220,6 +2220,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Mettre en évidence les caractères ambigus",
+      "ambiguousCharactersDescription": "Encadrer les lettres qui ressemblent à des caractères ASCII courants, comme le i sans point turc. Le Markdown n'est jamais encadré.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambigu",
+      "ambiguousCharactersKeywordConfusable": "confusion",
+      "ambiguousCharactersKeywordHighlight": "surligner",
       "settingsFile": {
         "edit": "Modifier le fichier",
         "unreadable": "Orca ne peut pas lire ce fichier et conserve donc les paramètres précédents.",
@@ -4344,6 +4350,11 @@
           "copilotNoWslSignIn": "Aucune connexion GitHub Copilot CLI trouvée dans WSL ({{distro}}) — exécutez `copilot login` à cet endroit.",
           "copilotUnexpectedUsageResponse": "Réponse inattendue de l'API d'utilisation de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Connexion Copilot CLI trouvée, mais les crédits IA n'ont pas encore pu être lus. Exécutez une commande Copilot CLI ou connectez-vous au même compte avec `gh auth login`.",
+          "copilotCachedGhSignedOut": "Affichage de l'utilisation en cache de Copilot CLI. Connectez-vous avec `gh auth login` pour l'actualiser.",
+          "copilotCachedGhMissing": "Affichage de l'utilisation en cache de Copilot CLI. Installez GitHub CLI et connectez-vous pour l'actualiser.",
+          "copilotCachedGhMismatch": "Affichage de l'utilisation en cache de Copilot CLI pour @{{copilotLogin}}. GitHub CLI est connecté en tant que @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI n'a pas pu actualiser l'utilisation en cache de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Affichage de l'utilisation en cache de Copilot CLI depuis WSL ({{distro}}). Connectez GitHub CLI de Windows en tant que @{{login}} pour l'actualiser.",
           "grokRefreshCancelled": "L'actualisation de l'utilisation de Grok a été annulée.",
           "grokCapabilityCheckFailed": "Échec de la vérification des capacités de Grok CLI",
           "grokUsageTimedOut": "Délai d'attente dépassé pour la requête d'utilisation de Grok",
@@ -30990,11 +31001,12 @@
       "unknownTerminalService": "Rien n'a été déplacé, car Orca ne peut pas déterminer si une autre version de son service de terminaux est encore en cours d'exécution. Réessayez dans une minute. Si le problème persiste, redémarrez votre ordinateur.",
       "scopeChanged": "Un projet a changé pendant la préparation du déplacement : rien n'a donc été déplacé. Vérifiez les projets et réessayez.",
       "cancelled": "Déplacement annulé. Rien n'a été déplacé.",
+      "earlierMoveWaitsForText": "Ce déplacement n'a pas démarré. Orca termine encore un déplacement précédent vers {{distro}}, qui attend les modifications non enregistrées des fichiers ci-dessous. Enregistrez ou annulez ces modifications, puis réessayez. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications. Redémarrer Orca termine aussi le déplacement précédent, mais peut supprimer ces modifications.",
       "cancelledAfterPause": "Déplacement annulé. Rien n'a été déplacé. Les terminaux en pause redémarrent quand vous les ouvrez.",
       "finishedEarlierMove": "Orca a d'abord terminé un déplacement précédent vers {{distro}}. Rechargez la fenêtre, puis relancez ce déplacement.",
       "mappedDriveUnverifiable": "Orca n'a pas pu vérifier une lettre de lecteur sur laquelle certains projets sont enregistrés. Assurez-vous que le lecteur est connecté, puis réessayez.",
       "nothingMovable": "Aucun de ces projets ne peut encore être déplacé vers l'hôte {{distro}}. Chacun indique pourquoi.",
-      "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver les modifications non enregistrées de ces fichiers. Enregistrez-les ou fermez-les, puis réessayez :",
+      "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver les modifications non enregistrées des fichiers ci-dessous. Enregistrez ou annulez ces modifications, puis réessayez. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications. Redémarrer Orca permet aussi de relancer le déplacement, mais peut supprimer ces modifications.",
       "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez.",
       "windowNotPaused": "Rien n'a été déplacé, car Orca n'a pas pu mettre en pause sa fenêtre « {{window}} ». Réessayez. Si cela se reproduit, fermez d'abord cette fenêtre."
     },
