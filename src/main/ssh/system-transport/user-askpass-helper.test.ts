@@ -18,6 +18,7 @@ import {
   clearSshCredentialDeclined,
   isSshCredentialDeclined
 } from '../authentication/ssh-credential-decline'
+import type { SshConnection } from '../connection/ssh-connection'
 import { SshConnectionManager } from '../connection/ssh-connection-manager'
 import { createSystemSshAskpassBridge, type SystemSshAskpassBridge } from './system-ssh-askpass'
 import { runUserAskpass, type UserAskpassRequest } from './user-askpass-helper'
@@ -179,16 +180,23 @@ describe.skipIf(process.platform === 'win32')('a helper answer the host refuses'
       sshPath,
       `#!/bin/sh
 [ "$1" = -G ] && exit 1
-if [ "$("$SSH_ASKPASS" "password:")" = "$(cat "${join(dir, 'accepted')}")" ]; then
-  echo ORCA-SYSTEM-SSH-OK
-  exit 0
-fi
+for try in 1 2 3; do
+  if [ "$("$SSH_ASKPASS" "password:")" = "$(cat "${join(dir, 'accepted')}")" ]; then
+    echo ORCA-SYSTEM-SSH-OK
+    [ -f "${join(dir, 'session')}" ] && . "${join(dir, 'session')}"
+    exit 0
+  fi
+  [ "$try" = 3 ] || echo 'Permission denied, please try again.' >&2
+done
 echo 'dev@host.example: Permission denied (password).' >&2
 exit 255
 `,
       { mode: 0o700 }
     )
-    const helper = writeLoggingHelper('echo stored')
+    const mistyped = join(dir, 'mistyped')
+    const helper = writeLoggingHelper(
+      `if [ -f "${mistyped}" ]; then rm "${mistyped}"; echo wrong; else echo stored; fi`
+    )
     prompts = helper.prompts
     vi.stubEnv('ORCA_SYSTEM_SSH_PATH', sshPath)
     vi.stubEnv('SSH_ASKPASS', helper.helperPath)
@@ -198,36 +206,76 @@ exit 255
 
   afterEach(() => manager.disconnect(TARGET))
 
+  const runCommand = async (connection: SshConnection): Promise<unknown> => {
+    const channel = await connection.exec('true')
+    channel.resume()
+    return (await once(channel, 'close'))[0]
+  }
+
   it('is not sent again by background connects, only by an explicit one', async () => {
     acceptPassword('changed')
     await expect(manager.connect(target)).rejects.toThrow('Permission denied')
-    expect(prompts()).toBe('password:\n')
+    const refusedPrompts = 'password:\npassword:\npassword:\n'
+    expect(prompts()).toBe(refusedPrompts)
 
     await expect(manager.connect(target)).rejects.toThrow('needs you to sign in')
-    expect(prompts()).toBe('password:\n')
+    expect(prompts()).toBe(refusedPrompts)
 
     // What an explicit Connect does first.
     clearSshCredentialDeclined(TARGET)
     acceptPassword('stored')
     await manager.connect(target)
-    expect(prompts()).toBe('password:\npassword:\n')
+    expect(prompts()).toBe(`${refusedPrompts}password:\n`)
     expect(isSshCredentialDeclined(TARGET)).toBe(false)
   })
 
   it('is not sent again by later commands of a live connection', async () => {
     acceptPassword('stored')
     const connection = await manager.connect(target)
-    const run = async (): Promise<unknown> => {
-      const channel = await connection.exec('true')
-      channel.resume()
-      return (await once(channel, 'close'))[0]
-    }
-    expect(await run()).toBe(0)
+    expect(await runCommand(connection)).toBe(0)
 
     acceptPassword('changed')
     const promptsBefore = prompts()
-    expect(await run()).toBe(255)
-    expect(await run()).toBe(255)
-    expect(prompts()).toBe(`${promptsBefore}password:\n`)
+    expect(await runCommand(connection)).toBe(255)
+    expect(await runCommand(connection)).toBe(255)
+    expect(prompts()).toBe(`${promptsBefore}password:\npassword:\n`)
+    expect(isSshCredentialDeclined(TARGET)).toBe(true)
+  })
+
+  it('is not assumed when a signed-in command fails like a refused sign-in', async () => {
+    acceptPassword('stored')
+    const connection = await manager.connect(target)
+    const session = join(dir, 'session')
+
+    writeFileSync(session, "echo 'deploy@inner: Permission denied (publickey).' >&2\nexit 255\n")
+    expect(await runCommand(connection)).toBe(255)
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
+
+    writeFileSync(join(dir, 'mistyped'), '')
+    writeFileSync(session, "echo 'client_loop: send disconnect: Broken pipe' >&2\nexit 255\n")
+    expect(await runCommand(connection)).toBe(255)
+    expect(existsSync(join(dir, 'mistyped'))).toBe(false)
+    expect(isSshCredentialDeclined(TARGET)).toBe(false)
+
+    rmSync(session)
+    expect(await runCommand(connection)).toBe(0)
+  })
+
+  it('allows the repeats that one sign-in needed', async () => {
+    acceptPassword('stored')
+    const sshPath = join(dir, 'ssh')
+    writeFileSync(
+      sshPath,
+      readFileSync(sshPath, 'utf8').replace(
+        'for try',
+        '"$SSH_ASKPASS" "password:" >/dev/null\nfor try'
+      )
+    )
+    const connection = await manager.connect(target)
+    expect(await runCommand(connection)).toBe(0)
+
+    acceptPassword('changed')
+    expect(await runCommand(connection)).toBe(255)
+    expect(isSshCredentialDeclined(TARGET)).toBe(true)
   })
 })

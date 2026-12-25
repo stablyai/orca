@@ -11,6 +11,7 @@ import {
   POSIX_ASKPASS_WRAPPER,
   supportsSystemSshAskpass
 } from './system-ssh-askpass-prompt'
+import { SystemSshAskpassPromptWindow } from './system-ssh-askpass-prompt-window'
 import { findForcedUserAskpass, type UserAskpassRequest } from './user-askpass-helper'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
@@ -20,8 +21,6 @@ export {
   type SystemSshAskpassClassification
 } from './system-ssh-askpass-prompt'
 
-const MAX_SYSTEM_SSH_ASKPASS_PROMPTS_PER_WINDOW = 8
-const PROMPT_WINDOW_MS = 60_000
 const MAX_ACTIVE_ASKPASS_SOCKETS = 16
 const ASKPASS_PREAUTH_TIMEOUT_MS = 10_000
 
@@ -51,6 +50,8 @@ export type CreateSystemSshAskpassBridgeOptions = {
     /** Set when the user's own helper must answer instead of Orca's dialog. */
     userAskpass?: UserAskpassRequest
   ) => Promise<string | null | undefined>
+  /** The host refused the user's helper after sign-in, so later commands must not run it again. */
+  onUserAskpassRefused?: () => void
   onInteractionStart?: () => void
   onInteractionComplete?: () => void
   execPath?: string
@@ -105,37 +106,15 @@ export async function createSystemSshAskpassBridge(
   const token = randomBytes(32).toString('hex')
   const expectedToken = Buffer.from(token, 'utf8')
   const activeSockets = new Set<Socket>()
-  let inProbe = true
   let probeHooks: SystemSshAskpassProbeHooks = {
     onInteractionStart: options.onInteractionStart,
     onInteractionComplete: options.onInteractionComplete
   }
-  let probePromptCount = 0
-  let recentPromptTimestamps: number[] = []
+  const promptWindow = new SystemSshAskpassPromptWindow()
   let cancelled = false
   let disposed = false
   let disposePromise: Promise<void> | null = null
   let promptQueue: Promise<void> = Promise.resolve()
-
-  const admitPromptBudget = (): boolean => {
-    if (cancelled) {
-      return false
-    }
-    if (inProbe) {
-      if (probePromptCount >= MAX_SYSTEM_SSH_ASKPASS_PROMPTS_PER_WINDOW) {
-        return false
-      }
-      probePromptCount += 1
-      return true
-    }
-    const now = Date.now()
-    recentPromptTimestamps = recentPromptTimestamps.filter((ts) => now - ts < PROMPT_WINDOW_MS)
-    if (recentPromptTimestamps.length >= MAX_SYSTEM_SSH_ASKPASS_PROMPTS_PER_WINDOW) {
-      return false
-    }
-    recentPromptTimestamps.push(now)
-    return true
-  }
 
   const handleRequest = async (
     socket: Socket,
@@ -159,6 +138,8 @@ export async function createSystemSshAskpassBridge(
     }
     const prompt = typeof parsed.prompt === 'string' ? parsed.prompt : ''
     const promptType = typeof parsed.promptType === 'string' ? parsed.promptType : ''
+    // Pid 1 means that ssh died and its askpass was reparented.
+    const sshPid = typeof parsed.ssh === 'number' && parsed.ssh > 1 ? parsed.ssh : null
     const classification = classifySystemSshAskpassPrompt(
       prompt,
       promptType,
@@ -177,7 +158,8 @@ export async function createSystemSshAskpassBridge(
       writeJsonReply(socket, { ok: true, value: '' })
       return
     }
-    if (disposed || !admitPromptBudget()) {
+    const admitted = disposed || cancelled ? null : promptWindow.admit(sshPid, prompt)
+    if (!admitted) {
       writeJsonReply(socket, { ok: false })
       return
     }
@@ -205,6 +187,12 @@ export async function createSystemSshAskpassBridge(
       return
     }
     if (answer === undefined) {
+      writeJsonReply(socket, { ok: false })
+      return
+    }
+    if (helperPath && promptWindow.isRefusedAnswer(admitted, answer)) {
+      cancelled = true
+      options.onUserAskpassRefused?.()
       writeJsonReply(socket, { ok: false })
       return
     }
@@ -311,16 +299,14 @@ export async function createSystemSshAskpassBridge(
   return {
     env,
     beginProbe: (hooks = {}) => {
-      inProbe = true
-      probePromptCount = 0
+      promptWindow.beginProbe()
       cancelled = false
       probeHooks = hooks
     },
     markConnected: () => {
-      inProbe = false
+      promptWindow.markConnected()
       cancelled = false
       probeHooks = {}
-      recentPromptTimestamps = []
     },
     wasCancelled: () => cancelled,
     dispose

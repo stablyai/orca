@@ -1,4 +1,3 @@
-import type { ClientChannel } from 'ssh2'
 import { recordSshSignInAwaited } from '../authentication/ssh-credential-decline'
 import { getOrcaControlSocketPath } from '../system-transport/system-ssh-args'
 import { createSystemSshAskpassBridge } from '../system-transport/system-ssh-askpass'
@@ -20,8 +19,6 @@ import { spawnTrackedSystemSshChannel } from './channels/ssh-connection-session-
 import type { SshCredentialKind } from './ssh-connection-callbacks'
 import { cloneResolvedConfig, waitForSystemSshProbe } from './ssh-system-ssh-probe'
 import { SshConnectionTeardown } from './ssh-connection-teardown'
-
-const MAX_SIGN_IN_STDERR_CHARS = 4096
 
 export abstract class SshConnectionSystemTransport extends SshConnectionTeardown {
   private userAskpassAnswers = 0
@@ -56,28 +53,6 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     } finally {
       this.openCredentialPrompts -= 1
     }
-  }
-
-  /** The helper would give the same refused answer to every later command, unseen by the user. */
-  protected async stopUserAskpassOnRefusal(
-    opening: Promise<ClientChannel>
-  ): Promise<ClientChannel> {
-    const answersBefore = this.userAskpassAnswers
-    const channel = await opening
-    let stderrTail = ''
-    channel.stderr.on('data', (chunk: Buffer) => {
-      stderrTail = (stderrTail + chunk.toString()).slice(-MAX_SIGN_IN_STDERR_CHARS)
-    })
-    channel.once('close', (code: number | null) => {
-      if (
-        code === 255 &&
-        this.userAskpassAnswers !== answersBefore &&
-        isAuthError(new Error(stderrTail))
-      ) {
-        recordSshSignInAwaited(this.target.id)
-      }
-    })
-    return channel
   }
 
   private async doSystemSshProbe(connectGeneration: number): Promise<void> {
@@ -175,7 +150,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         ? await createSystemSshAskpassBridge({
             fallbackHostDetail: this.target.host || this.target.label,
             requestCredential: (kind, detail, echo, abandoned, userAskpass) =>
-              this.requestCredential(kind, detail, connectGeneration, echo, abandoned, userAskpass)
+              this.requestCredential(kind, detail, connectGeneration, echo, abandoned, userAskpass),
+            onUserAskpassRefused: () => recordSshSignInAwaited(this.target.id)
           }).catch((err: unknown) => {
             console.warn('[ssh] Failed to start SSH_ASKPASS bridge:', err)
             return null
