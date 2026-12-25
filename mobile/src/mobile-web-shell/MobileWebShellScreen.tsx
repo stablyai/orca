@@ -423,7 +423,7 @@ export function MobileWebShellScreen({
         onLoadState={(event) => {
           const parsed = parseMobileWebShellLoadState(event.nativeEvent)
           if (parsed?.state === 'failed') {
-            openTarget.pageLost(parsed.reclaimed === true)
+            openTarget.pageLost(parsed.offScreen === true)
             reportShellFailure(parsed.reason, parsed.reclaimed === true)
           } else if (parsed?.state === 'ready') {
             // Load completion proves only response commit; start waiting for the page’s own first paint here.
