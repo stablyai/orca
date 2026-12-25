@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isRecord } from '../../../shared/validation/record'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import type { AcpBackgroundTaskUpdate, AcpDialectNotification } from './acp-dialect'
+import type { AcpBackgroundTaskUpdate } from './acp-dialect'
 
 // OpenCode v2 reports background shells as completed calls with running metadata and no end notice.
 const backgroundShellSchema = lazyZodSchema(() =>
@@ -26,16 +25,6 @@ const cancelInputSchema = lazyZodSchema(() => z.object({ ids: z.array(z.string()
 const STOPPED_SHELL_STATUSES = new Set(['killed', 'cancelled'])
 const FAILED_SHELL_STATUSES = new Set(['failed', 'timeout'])
 const DONE_SHELL_STATUSES = new Set(['completed', 'exited'])
-// anomalyco/opencode#67647 reports settled background shells on session_info_update metadata.
-const SHELL_NOTICE_META = 'opencode/shell'
-const shellNoticeSchema = lazyZodSchema(() =>
-  z.looseObject({
-    shellID: z.string().trim().min(1),
-    state: z.string().optional().catch(undefined),
-    exit: z.number().int().nullable().optional().catch(undefined),
-    killed: z.boolean().optional().catch(undefined)
-  })
-)
 
 function parseShellMetadata(rawOutput: unknown) {
   if (typeof rawOutput !== 'object' || rawOutput === null || !('metadata' in rawOutput)) {
@@ -148,32 +137,4 @@ export function opencodeToolBackgroundTasks(
   }
   const state = shellTerminalState(metadata)
   return state ? [settledShell(metadata.shellID, state, at)] : []
-}
-
-// Settles a tracked wake-pinned shell when OpenCode's completion notice arrives, instead of
-// waiting for the next reactive wake to downgrade it to unverifiable.
-export function openCodeShellNotification(
-  method: string,
-  params: unknown,
-  at: number
-): AcpDialectNotification | undefined {
-  if (method !== 'session/update') {
-    return undefined
-  }
-  const update = isRecord(params) && isRecord(params.update) ? params.update : undefined
-  const meta = update?.sessionUpdate === 'session_info_update' ? update._meta : undefined
-  if (!isRecord(meta) || !Object.hasOwn(meta, SHELL_NOTICE_META)) {
-    return undefined
-  }
-  const notice = shellNoticeSchema.safeParse(meta[SHELL_NOTICE_META]).data
-  if (!notice) {
-    return { disposition: 'ignore' }
-  }
-  const state = shellTerminalState({ ...notice, status: notice.state })
-  return state
-    ? {
-        disposition: 'map',
-        backgroundTasks: [{ taskId: notice.shellID, state, knownOnly: true, settledAt: at }]
-      }
-    : { disposition: 'ignore' }
 }
