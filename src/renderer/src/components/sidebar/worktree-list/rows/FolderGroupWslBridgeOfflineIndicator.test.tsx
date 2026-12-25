@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Slice 10: a folder-backed project group under \\wsl.localhost shows offline on its header, with
+// A folder-backed project group under \\wsl.localhost shows offline on its header, with
 // Move (preselecting the group's bridge folder workspaces) and Remove, once the bridge is offline.
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

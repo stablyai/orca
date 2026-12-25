@@ -137,7 +137,7 @@ export class CellReserveBook {
     booking.unit.release()
   }
 
-  // The hello's rule 1: a booking for this host at exactly this epoch admits it once.
+  // At hello, a booking for this host at exactly this epoch admits it once.
   take(userId: string, relayHostId: string, epoch: number): CellBooking | null {
     const key = hostKey(userId, relayHostId)
     const booking = this.bookings.get(key)

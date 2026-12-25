@@ -1,4 +1,4 @@
-// Shared readable diffing and error type for the switch-on layout cache oracle.
+// Shared readable diffing and error type for the layout cache oracle.
 
 import { sameJson, stableJson } from './persistence/workspace-layout-load-report'
 import { isPlainRecord } from '../validation/plain-record'
