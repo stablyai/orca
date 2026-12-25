@@ -5,7 +5,7 @@ import {
   hasWorkspaceKanbanSidebarDropBoard,
   updateWorkspaceKanbanSidebarDropTargetVisual
 } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
-import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
+import { updateSidebarDragPreviewPosition } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import {
   getPointerDragTarget,
   isMultiCardDrag,

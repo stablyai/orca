@@ -285,7 +285,7 @@ describe('Telegram group and topic context isolation', () => {
           album: [
             { message_id: 903, date, ...TOPIC, caption: 'first' },
             {
-              message_id: 904,
+              message_id: 950,
               date,
               ...TOPIC,
               caption: `${HANDLE} compare these`,

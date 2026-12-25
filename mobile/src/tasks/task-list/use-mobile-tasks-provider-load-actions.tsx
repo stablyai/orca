@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import {
@@ -21,19 +20,11 @@ import { useCallback } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
 import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
-import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
-import {
-  githubWorkItemCountRead,
-  linearAccountStatusRead,
-  linearWorkspaceTeamListRead
-} from './mobile-task-list-operations'
+import { githubWorkItemCountRead } from './mobile-task-list-operations'
+import { useLinearWorkspaceContext } from './use-linear-workspace-context'
 import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
-import {
-  resolveLinearStatusWorkspaceId,
-  syncTaskHydrationLinearWorkspace
-} from '../screen-state/task-queries'
 import {
   fetchGitHubItemsBatchRequest,
   fetchGitHubItemsPageRequest,
@@ -83,15 +74,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     jiraAccountBindingRef,
     setJiraConnection,
     jiraStatusRequestIdRef,
-    setLinearConnected,
-    setLinearTeams,
-    setLinearWorkspaces,
-    setSelectedLinearTeamIds,
-    setSelectedLinearWorkspaceId,
     taskUiReady,
     tasksSupported
   } = model
-  const queryClient = useQueryClient()
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
@@ -149,36 +134,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     ]
   )
 
-  const loadLinearContext = useCallback(async (): Promise<void> => {
-    if (!client || connState !== 'connected' || !tasksSupported) {
-      return
-    }
-    // Untagged like the team and issue reads, so all of them follow the same host; account writes only
-    // go out once the bound host is confirmed as that same tracker host.
-    const statusReply = await linearAccountStatusRead.request(client)
-    const status = linearAccountStatusRead.interpret(statusReply)
-    setLinearConnected(status.connected === true)
-    if (status.connected !== true) {
-      setLinearWorkspaces([])
-      setLinearTeams([])
-      setSelectedLinearTeamIds(new Set())
-      setSelectedLinearWorkspaceId(null)
-      syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
-      return
-    }
-    const workspaces = status.workspaces ?? []
-    const workspaceId = resolveLinearStatusWorkspaceId(status)
-    setLinearWorkspaces(workspaces)
-    setSelectedLinearWorkspaceId(workspaceId)
-    syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
-
-    const teamsReply = await linearWorkspaceTeamListRead.request(client, {
-      workspaceId: workspaceId ?? undefined
-    })
-    const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
-    setLinearTeams(teams)
-    setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
-  }, [client, connState, hostId, queryClient, tasksSupported])
+  const { beginLinearWorkspaceSwitch, loadLinearContext } = useLinearWorkspaceContext(model)
 
   const persistLinearTeamSelection = useCallback(
     (teamIds: Set<string>, allTeams: LinearTeam[]) => {
@@ -286,6 +242,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     ...model,
     refreshJiraConnection,
     connectJiraAccount,
+    beginLinearWorkspaceSwitch,
     loadLinearContext,
     persistLinearTeamSelection,
     fetchGitHubItemsPage,

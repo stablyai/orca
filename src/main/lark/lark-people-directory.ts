@@ -25,17 +25,27 @@ type CachedDirectory = {
   complete: boolean
 }
 
-type LoadedDirectory = CachedDirectory & {
-  hadFailure: boolean
+/** Member lists read so far, by chat id. */
+type MemberReads = Map<string, Awaited<ReturnType<typeof listLarkChatMemberPage>>>
+
+type DirectoryEntry = {
+  /** Never later than its oldest member read, so a retry cannot keep one past the TTL. */
+  at: number
+  directory: Promise<CachedDirectory>
+  /** Set once a request failed: the next query lists the groups again but keeps these. */
+  retryWith?: MemberReads
 }
 
-const directoryByApp = new Map<string, { at: number; directory: Promise<CachedDirectory> }>()
+const directoryByApp = new Map<string, DirectoryEntry>()
 
 export function invalidateLarkDirectory(appId: string): void {
   directoryByApp.delete(appId)
 }
 
-async function loadDirectory(client: DirectoryClient): Promise<LoadedDirectory> {
+async function loadDirectory(
+  client: DirectoryClient,
+  reads: MemberReads
+): Promise<{ loaded: CachedDirectory; hadFailure: boolean }> {
   const byMemberId: CachedDirectory['members'] = new Map()
   const byChatId = new Map<string, ConnectorLarkGroup>()
   let pageToken: string | undefined
@@ -67,14 +77,15 @@ async function loadDirectory(client: DirectoryClient): Promise<LoadedDirectory> 
   let complete = !hasMore && groups.length <= MAX_MEMBER_CHATS
   let hadFailure = groupsCutShort
   for (const chat of groups.slice(0, MAX_MEMBER_CHATS)) {
-    const members = await listLarkChatMemberPage(client, chat.chatId).catch(() => {
+    const members =
+      reads.get(chat.chatId) ??
+      (await listLarkChatMemberPage(client, chat.chatId).catch(() => null))
+    if (!members) {
       complete = false
       hadFailure = true
-      return null
-    })
-    if (!members) {
       continue
     }
+    reads.set(chat.chatId, members)
     if (members.hasMore) {
       complete = false
     }
@@ -83,11 +94,7 @@ async function loadDirectory(client: DirectoryClient): Promise<LoadedDirectory> 
     }
   }
   return {
-    members: byMemberId,
-    groups,
-    groupsComplete: !hasMore,
-    groupsCutShort,
-    complete,
+    loaded: { members: byMemberId, groups, groupsComplete: !hasMore, groupsCutShort, complete },
     hadFailure
   }
 }
@@ -98,32 +105,34 @@ function cachedDirectory(
   now: number
 ): Promise<CachedDirectory> {
   const cached = directoryByApp.get(appId)
-  if (cached && now - cached.at < DIRECTORY_TTL_MS) {
-    return cached.directory
+  const fresh = cached && now - cached.at < DIRECTORY_TTL_MS ? cached : undefined
+  if (fresh && !fresh.retryWith) {
+    return fresh.directory
   }
-  // A load with any failed request is not kept: partial/seen results still answer, and the next query retries.
-  const directory = loadDirectory(client).then(
-    ({ hadFailure, ...loaded }) => {
-      if (hadFailure && directoryByApp.get(appId)?.directory === directory) {
-        directoryByApp.delete(appId)
+  const reads: MemberReads = fresh?.retryWith ?? new Map()
+  const entry: DirectoryEntry = {
+    at: fresh && reads.size > 0 ? fresh.at : now,
+    directory: loadDirectory(client, reads).then(
+      ({ loaded, hadFailure }) => {
+        if (hadFailure) {
+          entry.retryWith = reads
+        }
+        return loaded
+      },
+      () => {
+        entry.retryWith = reads
+        return {
+          members: new Map(),
+          groups: [],
+          groupsComplete: false,
+          groupsCutShort: true,
+          complete: false
+        }
       }
-      return loaded
-    },
-    () => {
-      if (directoryByApp.get(appId)?.directory === directory) {
-        directoryByApp.delete(appId)
-      }
-      return {
-        members: new Map(),
-        groups: [],
-        groupsComplete: false,
-        groupsCutShort: true,
-        complete: false
-      }
-    }
-  )
-  directoryByApp.set(appId, { at: now, directory })
-  return directory
+    )
+  }
+  directoryByApp.set(appId, entry)
+  return entry.directory
 }
 
 /** `groupsComplete`: every group the bot is in was listed; `complete` also needs their members.
@@ -158,10 +167,22 @@ export async function listLarkDirectory(
       (p) =>
         !needle || p.name.toLowerCase().includes(needle) || p.openId.toLowerCase().includes(needle)
     )
-  const groups = (dir?.groups ?? []).filter(
-    (g) =>
-      !needle || g.name.toLowerCase().includes(needle) || g.chatId.toLowerCase().includes(needle)
-  )
+  // From every listed group, so a query that finds one of two namesakes still says so.
+  const names = new Set<string>()
+  const sharedNames = new Set<string>()
+  for (const { name } of dir?.groups ?? []) {
+    const key = name.trim()
+    if (names.has(key)) {
+      sharedNames.add(key)
+    }
+    names.add(key)
+  }
+  const groups = (dir?.groups ?? [])
+    .filter(
+      (g) =>
+        !needle || g.name.toLowerCase().includes(needle) || g.chatId.toLowerCase().includes(needle)
+    )
+    .map((g) => (sharedNames.has(g.name.trim()) ? { ...g, nameShared: true as const } : g))
   return {
     people,
     groups,

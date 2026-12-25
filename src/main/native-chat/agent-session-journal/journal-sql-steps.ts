@@ -18,6 +18,8 @@ import { journalDomainTimelineReads } from './journal-domain-timeline-reads'
 import {
   applyJournalDomainLifecycle,
   hasJournalDomainSettlement,
+  claimJournalSettlementFence,
+  recordSettlement,
   journalDomainLifecycleCommit,
   type JournalDomainLifecycleCommit
 } from './journal-domain-lifecycle'
@@ -146,12 +148,7 @@ function writeStep(
       ) {
         return { outcome: { kind: 'dropped' } }
       }
-      const bytes =
-        journalHistoryResolutionBytes(
-          step.settlementId,
-          resolution.serializedMutations,
-          resolution.expectedItems
-        ) + 512
+      const bytes = journalHistoryResolutionBytes(step.settlementId, resolution) + 512
       if (bytes > step.reservedBytes) {
         throw new Error('structured agent-session transition step exceeded its reserved size')
       }
@@ -177,6 +174,14 @@ function writeStep(
           return { outcome: { kind: 'dropped' } }
         }
         seen.add(canonical)
+      }
+      if (resolution.toolTurns) {
+        claimJournalSettlementFence(db, target, step.fence)
+        for (const [key, turn] of resolution.toolTurns) {
+          if (!view.settlementValue?.(key)) {
+            recordSettlement(db, target, `${key}:${turn}`)
+          }
+        }
       }
       mutations = historyMutations
     } else {
@@ -208,7 +213,7 @@ function writeStep(
   let identity
   let body
   let options = step.options
-  let stopped: true | undefined
+  let details
   if (step.kind === 'creation-fact') {
     const key = agentJournalItemKey(step.identity)
     if (
@@ -232,12 +237,19 @@ function writeStep(
       step.reservedBytes
     )
     if (resolved.kind === 'dropped') {
+      if ('settlementId' in resolved && resolved.settlementId) {
+        const { settlementId, ...outcome } = resolved
+        claimJournalSettlementFence(db, target, step.options.fence)
+        recordSettlement(db, target, settlementId)
+        return { outcome }
+      }
       return { outcome: resolved }
     }
-    identity = resolved.item.identity
-    body = resolved.item.body
-    options = { ...options, turnScope: resolved.item.turnScope ?? options.turnScope }
-    stopped = resolved.stopped
+    const { kind: _kind, item, ...facts } = resolved
+    identity = item.identity
+    body = item.body
+    options = { ...options, turnScope: item.turnScope ?? options.turnScope }
+    details = facts
   } else {
     identity = step.identity
     body = step.body
@@ -262,7 +274,7 @@ function writeStep(
         ? [{ kind: 'item', epoch: target.epoch, seq: written.cursor.sequence }]
         : []
   }
-  return { commit, outcome: { ...written.outcome, ...(stopped ? { stopped } : {}) } }
+  return { commit, outcome: { ...written.outcome, ...details } }
 }
 
 function canonicalItemId(

@@ -7545,7 +7545,6 @@
             "earlierReading": "Relevé antérieur du {{time}}",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
             "resetsIn": "Réinitialisation dans {{duration}}",
-            "resetsNow": "Réinitialisation maintenant",
             "refreshProvider": "Actualiser l’utilisation de {{provider}}",
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7732,8 +7731,6 @@
             "accounts": "Comptes"
           },
           "InlineUsageBars": {
-            "now": "maintenant",
-            "resetsNow": "réinitialisation maintenant",
             "resetsIn": "réinitialisation dans {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -18926,6 +18923,7 @@
           "description": "Il sera déconnecté d’Orca et ne pourra plus ouvrir vos ordinateurs.",
           "remove": "Retirer",
           "removedHere": "Retiré de cet ordinateur",
+          "signOutUnsaved": "Orca n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Orca continuera d’essayer, mais seulement jusqu’à ce que vous quittiez Orca.",
           "stillSignedIn": "Orca n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Orca continuera d’essayer.",
           "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
           "removed": "Téléphone retiré",
@@ -23802,10 +23800,8 @@
         "byteCount_many": "{{count}} octets"
       },
       "backgroundTasks": {
-        "monitoring": "Surveillance des tâches en arrière-plan",
         "stop": "Arrêter",
         "stopTask": "Arrêter {{value0}}",
-        "stopAll": "Arrêter les tâches en arrière-plan",
         "agent": "Agent d'arrière-plan",
         "workflow": "Flux de travail en arrière-plan",
         "command": "Commande d'arrière-plan",
@@ -23813,7 +23809,6 @@
         "task": "Tâche en arrière-plan",
         "outputFile": "Sortie : {{value0}}",
         "detailsUnavailable": "Les détails des tâches ne sont pas disponibles pour cette session.",
-        "countShellCommandOne": "1 commande shell",
         "stateWorking": "fonctionnement",
         "stateMonitoring": "surveillance",
         "stateWaiting": "en attendant",
@@ -23828,53 +23823,6 @@
         "groupMonitors": "Moniteurs",
         "groupWorkflows": "Flux de travail",
         "groupTasks": "Tâches",
-        "countAgents_one": "{{count}} agent",
-        "countAgents_other": "{{count}} agents",
-        "countAgents_many": "{{count}} agents",
-        "countShell_one": "{{count}} shell",
-        "countShell_other": "{{count}} shells",
-        "countShell_many": "{{count}} shells",
-        "countMonitors_one": "{{count}} moniteur",
-        "countMonitors_other": "{{count}} moniteurs",
-        "countMonitors_many": "{{count}} moniteurs",
-        "countWorkflows_one": "{{count}} flux de travail",
-        "countWorkflows_other": "{{count}} flux de travail",
-        "countWorkflows_many": "{{count}} flux de travail",
-        "countTasks_one": "{{count}} tâche",
-        "countTasks_other": "{{count}} tâches",
-        "countTasks_many": "{{count}} tâches",
-        "headerTotal_one": "{{count}} tâche en arrière-plan",
-        "headerTotal_other": "{{count}} tâches en arrière-plan",
-        "headerTotal_many": "{{count}} tâches en arrière-plan",
-        "stateWorkingCount_one": "{{value0}} en cours",
-        "stateWorkingCount_other": "{{value0}} en cours",
-        "stateWorkingCount_many": "{{value0}} en cours",
-        "stateMonitoringCount_one": "{{value0}} en surveillance",
-        "stateMonitoringCount_other": "{{value0}} en surveillance",
-        "stateMonitoringCount_many": "{{value0}} en surveillance",
-        "stateWaitingCount_one": "{{value0}} en attente",
-        "stateWaitingCount_other": "{{value0}} en attente",
-        "stateWaitingCount_many": "{{value0}} en attente",
-        "stateBlockedCount_one": "{{value0}} à l'état bloqué",
-        "stateBlockedCount_other": "{{value0}} à l'état bloqué",
-        "stateBlockedCount_many": "{{value0}} à l'état bloqué",
-        "stateDoneCount_one": "{{value0}} à l'état terminé",
-        "stateDoneCount_other": "{{value0}} à l'état terminé",
-        "stateDoneCount_many": "{{value0}} à l'état terminé",
-        "stateIdleCount_one": "{{value0}} à l'état arrêté",
-        "stateIdleCount_other": "{{value0}} à l'état arrêté",
-        "stateIdleCount_many": "{{value0}} à l'état arrêté",
-        "stateUnverifiableCount_one": "{{value0}} au statut indisponible",
-        "stateUnverifiableCount_other": "{{value0}} au statut indisponible",
-        "stateUnverifiableCount_many": "{{value0}} au statut indisponible",
-        "headerTotal": "{{value0}} tâches en arrière-plan",
-        "stateBlockedCount": "{{value0}} à l'état bloqué",
-        "stateDoneCount": "{{value0}} à l'état terminé",
-        "stateIdleCount": "{{value0}} à l'état arrêté",
-        "stateMonitoringCount": "{{value0}} en surveillance",
-        "stateUnverifiableCount": "{{value0}} au statut indisponible",
-        "stateWaitingCount": "{{value0}} en attente",
-        "stateWorkingCount": "{{value0}} en cours",
         "openAgent": "Ouvrir {{value0}}"
       },
       "railLabel": "Vos messages",
@@ -27099,6 +27047,24 @@
       "web": {
         "pairFromTerminal": "Pour appairer un téléphone avec ce serveur, ouvrez un terminal et exécutez `orca pair --mobile`."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} installé",
+        "addedToPhotos": "{{name}} ajouté à Photos",
+        "savedToDownloads": "{{name}} enregistré dans Téléchargements",
+        "adding": "Ajout à {{device}}…",
+        "addingFile": "Ajout de {{name}}…",
+        "addingFileOfMany": "Ajout de {{name}}… ({{position}} sur {{total}})",
+        "unknownSource": "Faites glisser ces fichiers depuis l'explorateur de fichiers pour les ajouter.",
+        "serverCannotReceive": "Impossible de copier les fichiers sur l'ordinateur qui exécute cet appareil. Les espaces de travail sur un hôte SSH ne sont pas pris en charge.",
+        "otherComputer": "Ces fichiers se trouvent sur un autre ordinateur que cet appareil et ne peuvent donc pas être ajoutés.",
+        "addedCount": "{{count}} fichiers ajoutés",
+        "addedCount_one": "{{count}} fichier ajouté",
+        "addedCount_other": "{{count}} fichiers ajoutés",
+        "moreFailures": "…et {{count}} de plus",
+        "addedCount_many": "{{count}} fichiers ajoutés"
+      }
     }
   },
   "dashboardPopout": {
@@ -27559,7 +27525,28 @@
         "installLockWaitGivesUp_one": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minute.",
         "installLockWaitGivesUp_other": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minutes.",
         "installLockWaitGivesUp_many": "En attente de la fin d’une autre installation d’Orca dans cette distribution. Sinon, Orca cesse d’attendre dans environ {{count}} minutes.",
-        "installLockWaitHolderGone": "L’autre installation d’Orca dans cette distribution s’est arrêtée. Orca prend le relais dans quelques secondes."
+        "installLockWaitHolderGone": "L’autre installation d’Orca dans cette distribution s’est arrêtée. Orca prend le relais dans quelques secondes.",
+        "setAsideServerRunning": "Un serveur Orca est toujours en cours d’exécution dans {{distro}} (processus {{pid}}). Fermez Orca partout ailleurs où il est connecté à {{distro}}. Si le serveur continue de s’exécuter, arrêtez-le avec `kill {{pid}}` dans {{distro}}. Cela ferme aussi ses terminaux et agents ouverts. Réessayez ensuite.",
+        "setAsidePortHere": "Un programme dans {{distro}} utilise le port {{port}}. Fermez-le, puis réessayez.",
+        "setAsidePortOtherDistro": "Un programme dans une autre distribution WSL utilise le port {{port}}. Fermez-le, puis réessayez.",
+        "setAsidePortInUse": "Un programme dans {{distro}} ou dans une autre distribution WSL utilise le port {{port}}. Fermez-le, puis réessayez.",
+        "setAsideHolderUnproven": "Orca ne peut pas confirmer que le dernier serveur utilisant ces données s’est arrêté. Fermez Orca partout ailleurs où il est connecté à {{distro}}, puis réessayez.",
+        "setAsideOtherDisk": "Les données d’Orca pour {{distro}} se trouvent sur un disque distinct qu’une autre distribution utilise peut-être. Déplacez {{folder}} vers le disque de la distribution, puis réessayez.",
+        "setAsideNoNetworkList": "Orca n’a pas pu vérifier {{distro}} : ses connexions réseau n’ont pas pu être lues. Rien n’a été modifié. Si cela se reproduit, essayez `wsl --shutdown` dans Windows, puis reconnectez-vous. Cela arrête aussi toutes les autres distributions et Docker Desktop.",
+        "setAsideNoProcessList": "Orca n’a pas pu vérifier {{distro}} : ses programmes en cours d’exécution n’ont pas pu être lus. Rien n’a été modifié. Si cela se reproduit, essayez `wsl --shutdown` dans Windows, puis reconnectez-vous. Cela arrête aussi toutes les autres distributions et Docker Desktop.",
+        "setAsideContainer": "Orca n’a pas pu vérifier {{distro}} : Orca s’y exécute aussi dans un conteneur. Rien n’a été modifié. Fermez-le dans le conteneur, puis réessayez.",
+        "setAsideUnanswered": "Orca n’a pas pu vérifier {{distro}} : l’ancien serveur n’a pas donné de réponse claire. Rien n’a été modifié. Fermez Orca partout ailleurs où il est connecté à {{distro}}, puis réessayez. Si cela se reproduit, exécutez `wsl --shutdown` dans Windows, puis reconnectez-vous. Cela arrête aussi toutes les autres distributions et Docker Desktop.",
+        "setAsideMoveFailed": "Orca n’a pas pu vérifier {{distro}} : les anciens fichiers n’ont pas pu être déplacés. Rien n’a été modifié. Vérifiez que son disque n’est ni plein ni en lecture seule, puis réessayez.",
+        "setAsideUnfinished": "Orca n’a pas pu vérifier {{distro}} : quelque chose a changé pendant la vérification. Rien n’a été modifié. Réessayez."
+      },
+      "setAside": {
+        "button": "Mettre de côté les anciens fichiers du serveur…",
+        "accessibleLabel": "Mettre de côté les anciens fichiers du serveur dans {{distro}}…",
+        "needed": "Orca ne peut pas savoir si un ancien serveur dans {{distro}} s’est arrêté.",
+        "title": "Mettre de côté les anciens fichiers du serveur ?",
+        "description": "Orca ne peut pas savoir si un ancien serveur dans {{distro}} s’est arrêté. Si c’est le cas, Orca met de côté les fichiers laissés par ce serveur et se connecte. Rien n’est supprimé, et rien de ce qui est en cours d’exécution n’est arrêté.",
+        "cancel": "Annuler",
+        "action": "Mettre de côté et connecter"
       }
     },
     "agentSummary": {
@@ -31486,7 +31473,15 @@
       "scrcpyDownloadFailed": "Impossible de télécharger le serveur scrcpy : {{detail}}",
       "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué.",
       "simulatorNotResponding": "Le simulateur ne répond plus (délai dépassé pour simctl {{command}}). Redémarrez le simulateur, puis réessayez.",
-      "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien."
+      "simulatorChanged": "Cet espace de travail n’utilise plus ce simulateur, rien n’a donc été modifié. Réessayez sur le simulateur actuel.",
+      "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien.",
+      "foldersUnsupported": "Les dossiers ne peuvent pas être ajoutés à un appareil.",
+      "uninstallableFile": "Les fichiers {{extension}} ne peuvent pas être installés ici.",
+      "androidAppOnIos": "Les applications Android ne peuvent pas s'exécuter sur un iOS Simulator.",
+      "iosAppOnAndroid": "Les applications iOS ne peuvent pas s'exécuter sur un émulateur Android.",
+      "droppedFileMissing": "Fichier introuvable.",
+      "noFilesStorage": "Ce simulateur n'a pas de stockage Fichiers.",
+      "mediaScanFailed": "{{name}} a été enregistré, mais Photos pourrait ne pas l'afficher : l'analyse des médias a échoué."
     },
     "pane": {
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
@@ -31538,6 +31533,22 @@
       "keywordCopy": "copier",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Affichage graphique Android",
+      "androidGpuDescription": "Moteur de rendu des appareils virtuels Android démarrés par Orca. « Réglage de l'AVD » suit toujours le mode graphique de chaque appareil. « Automatique » aussi, sauf sous macOS, où il utilise le GPU de l'hôte pour les appareils dont le mode est automatique ou non défini.",
+      "gpuAuto": "Automatique",
+      "gpuHost": "GPU de l'hôte",
+      "gpuAvd": "Réglage de l'AVD",
+      "androidGpuSearch": "Choisissez si les appareils virtuels Android utilisent le GPU de l'hôte pour le rendu.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "rendu"
+    },
+    "iosClipboard": {
+      "label": "Copier de l'iOS Simulator vers cet ordinateur",
+      "description": "Synchronise avec cet ordinateur le texte copié dans les simulateurs ouverts à partir de maintenant.",
+      "searchDescription": "Place le texte copié sur un simulateur iOS dans le presse-papiers de cet ordinateur.",
+      "keywordIos": "simulateur ios"
+    },
     "control": {
       "updateServer": "Mettez à jour Orca sur {{host}} pour utiliser cette fonction.",
       "updateOrca": "Redémarrez Orca pour utiliser cette fonction."
@@ -31565,6 +31576,21 @@
       "recent": "Liens récents",
       "clearRecent": "Effacer",
       "invalid": "Saisissez un lien complet sans espaces, comme https://example.com ou myapp://path."
+    },
+    "keyboard": {
+      "menu": "Clavier",
+      "failed": "Impossible de modifier le clavier du simulateur.",
+      "sendEscape": "Envoyer Échap",
+      "toggleSoftware": "Afficher ou masquer le clavier virtuel",
+      "simulateHardware": "Simuler un clavier physique",
+      "capture": "Capture du clavier"
+    },
+    "frame": {
+      "label": "Cadre de l'appareil",
+      "match": "Selon l'appareil",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Sans cadre"
     }
   },
   "ephemeralVm": {
@@ -32424,6 +32450,7 @@
       "sortSmartDescription": "Les bots qui ont besoin de vous passent en premier, puis le tri se fait par activité récente.",
       "manualSortSwitchDescription": "Avec le tri « Manuel », les bots restent là où vous les déposez.",
       "hidePaused": "Masquer les bots en pause",
+      "workerDisplay": "Affichage des workers",
       "hideSleepingWorkers": "Masquer les workers en veille",
       "hideSleepingWorkersAria": "Masquer les espaces de travail de workers d’un bot dans lesquels rien ne s’exécute",
       "hideShared": "Masquer les agents partagés",
@@ -36913,5 +36940,13 @@
     "noticeSettingsLink": "Paramètres › Agents",
     "turnOff": "Désactiver",
     "gotIt": "Compris"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "Le clonage s’exécute sans interaction (BatchMode=yes) sur la machine qui hébergera le dépôt, avec les clés SSH et l’agent de la machine cible plutôt que ceux de cet ordinateur.",
+      "sshPassphrase": "Une clé protégée par une phrase secrète ne peut pas la demander sur la machine cible. Chargez-la donc dans un agent sur la machine cible (ssh-add), puis réessayez.",
+      "untrustedHostKey": "La machine cible ne fait pas encore confiance à cette clé d’hôte — connectez-vous une fois depuis un shell sur la machine cible pour l’enregistrer dans son fichier known_hosts.",
+      "httpsSignIn": "Ce clonage ne peut pas vous demander de vous connecter. Git a donc besoin d’identifiants de connexion enregistrés pour cet hôte sur la machine qui effectue le clonage (pour GitHub, connectez-vous avec gh auth login, puis exécutez gh auth setup-git). Si plusieurs comptes sont enregistrés, indiquez celui à utiliser dans l’URL : https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }
