@@ -313,9 +313,6 @@ describe('typed ordered list markers', () => {
       markdown: '[1](docs/a.md)[2](docs/b.md). next',
       blockType: 'paragraph'
     })
-  })
-
-  it('still turns a typed number into an ordered list', () => {
     expect(typed('1. item')).toEqual({ markdown: '1. item', blockType: 'orderedList' })
   })
 })
