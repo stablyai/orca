@@ -81,6 +81,7 @@ export function ExpandableMarkdownImage({
           <img
             src={src}
             alt={alt ?? ''}
+            decoding="async"
             className={cn(className, 'pointer-events-none')}
             onError={onError}
             onLoad={onLoad}

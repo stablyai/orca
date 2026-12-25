@@ -12,6 +12,7 @@ import { readKeptTaskHydration } from '../screen-state/task-queries'
 import { useMobileTasksRuntimeHydration } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../query/host-query-persistence', async (importOriginal) => {
@@ -49,10 +50,6 @@ const WS_B_ISSUE = makeLinearIssue('ws-b', 'team-b', 'OPS-2', 'Workspace B task'
 const NOOP = () => {}
 const EMPTY_REPOS = async () => []
 const DISCONNECTED_JIRA = { connected: false, sites: [], selection: null, credentialError: null }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function makeRpcClient(
   sent: RecordedCall[],

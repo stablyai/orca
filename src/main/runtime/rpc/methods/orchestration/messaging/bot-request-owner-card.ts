@@ -2,8 +2,11 @@
 // or why it wasn't, never the bot's. Connector conversations' turns, workers' requests, group rooms
 // and status mail get none.
 import { writeInChat } from '../../../../../bots/bot-chat-status-line'
-import { answeredOnCard, type BotRequestRecord } from '../../../../../bots/bot-request-view'
-import { isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import {
+  answeredOnCard,
+  type BotRequestRecord
+} from '../../../../../bots/requests/bot-request-view'
+import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
 import {
   botRequestCardBody,
   type BotRequestCard

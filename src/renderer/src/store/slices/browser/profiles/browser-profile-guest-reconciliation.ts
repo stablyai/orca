@@ -6,10 +6,10 @@ import { resolveBrowserPagePartition } from '@/lib/browser/profiles/browser-page
 import {
   sshWorkspaceBrowserRouteKey,
   verifiedPartitionByRoute
-} from '@/components/browser-pane/assemble-chrome/profile-routing/ssh-workspace-browser-verified-routes'
+} from '@/store/slices/browser/profiles/ssh-workspace-browser-verified-routes'
 import { webviewRegistry } from '@/components/browser-pane/host-guest/webview-registry'
 import { replacePersistentWebview } from '@/components/browser-pane/host-guest/browser-webview-disposal'
-import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
+import { admitBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import type { AppStoreGet } from '../../../types'
 
 export function reconcileBrowserProfileGuests(get: AppStoreGet, workspaceId: string): void {
