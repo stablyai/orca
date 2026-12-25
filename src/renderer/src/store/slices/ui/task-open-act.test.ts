@@ -1,4 +1,4 @@
-// Entering Tasks records the source it shows; that source's first list pass may wake its distro (E9).
+// Entering Tasks records the source it shows; that source's first list pass may wake its distro.
 import { beforeEach, expect, it } from 'vitest'
 
 import { useAppStore } from '@/store/index'
