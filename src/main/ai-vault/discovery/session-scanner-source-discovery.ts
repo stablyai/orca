@@ -17,6 +17,7 @@ import {
 import { AI_VAULT_AGENT_SOURCES, type AiVaultAgentSource } from './session-scanner-agent-sources'
 import { normalizedWslHomeDirs, realDirAliases } from './session-scanner-roots'
 import { configureOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import { ClaudeProjectSamples } from '../scope/session-scanner-claude-project-cache'
 import { scopeOnlyScan, scopeWalksAgentFiles } from '../scope/session-scope-cwd'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../session-scanner-types'
 import type { UnlimitedSessionIndex } from '../scan-paging/unlimited-session-index'
@@ -113,7 +114,10 @@ async function agentDiscoveries(
         : agent === 'codex' && rootDirs.length > 1
           ? unlimitedIndex?.codexSink(rootDir)
           : unlimitedIndex?.sink(agent, rootDir)
+    const samples =
+      agent === 'claude' && options.scopePaths?.length ? new ClaudeProjectSamples() : undefined
     const discovery = await discoverFiles({
+      onFileObserved: samples?.observe,
       rootDir,
       limit: overflow ? 0 : limit,
       agent,
@@ -128,6 +132,7 @@ async function agentDiscoveries(
       statCache: options.statCache,
       signal: options.signal
     })
+    samples?.commit()
     const aliasRootDirs = aliases?.get(rootDir)
     return aliasRootDirs?.length ? { ...discovery, aliasRootDirs } : discovery
   }
