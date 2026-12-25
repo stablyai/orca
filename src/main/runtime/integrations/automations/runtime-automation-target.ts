@@ -164,6 +164,10 @@ type BotOwnedSettings = {
   repo?: string
   workspace?: string
   workspaceMode?: string
+  baseBranch?: string | null
+  setupDecision?: Automation['setupDecision']
+  setupTrustHash?: string
+  launchSetupPatch?: unknown
 }
 
 /** The agent a bot automation's runs start on, as its record keeps it; refused when the target
@@ -188,7 +192,11 @@ export function assertNoBotOwnedSettings(input: BotOwnedSettings, botAgent: stri
     input.sourceContext ||
     input.repo !== undefined ||
     input.workspace !== undefined ||
-    (input.workspaceMode !== undefined && input.workspaceMode !== 'existing')
+    (input.workspaceMode !== undefined && input.workspaceMode !== 'existing') ||
+    Boolean(input.baseBranch?.trim()) ||
+    input.setupDecision !== undefined ||
+    Boolean(input.setupTrustHash?.trim()) ||
+    input.launchSetupPatch !== undefined
   ) {
     throw new Error("A bot automation runs with the bot's own agent, session and folder.")
   }
