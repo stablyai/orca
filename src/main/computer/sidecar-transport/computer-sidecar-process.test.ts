@@ -103,7 +103,12 @@ describe('ComputerSidecarProcess runtime selection', () => {
 
   it('moves a window pick to the Electron sidecar when the helper refuses the Bun peer', async () => {
     setPlatform('darwin')
-    spawnProcess.mockImplementation(() => answeringChild(PEER_REFUSED))
+    spawnProcess.mockImplementation(() =>
+      answeringChild({
+        code: 'permission_denied',
+        message: 'computer-use agent peer is not authorized'
+      })
+    )
     sidecar = new ComputerSidecarProcess(ENTRY_PATH)
 
     await expect(sidecar.pick('Appshot', new AbortController().signal)).resolves.toBeNull()
