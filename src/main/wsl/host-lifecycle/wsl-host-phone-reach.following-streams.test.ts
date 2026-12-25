@@ -1,4 +1,4 @@
-// E9: a paired client's own stream to an idle-stopped WSL host never wakes it (waking may boot
+// A paired client's own stream to an idle-stopped WSL host never wakes it (waking may boot
 // the distro); a person's call through the same relay still does.
 import { describe, expect, it, vi } from 'vitest'
 import { noteWslHostIdleStop } from './wsl-host-idle-stop'
