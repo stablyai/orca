@@ -5,9 +5,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 
 type Owner = Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'connectionId' | 'incarnationId'>
-export type HeadlessExitHold = { count: number; exited: RuntimeHeadlessTerminal | null }
 type SavedScreen = {
-  hold: HeadlessExitHold | undefined
   connectionId: string | null
   incarnationId: Owner['incarnationId']
   model: RuntimeHeadlessTerminal
@@ -23,14 +21,10 @@ export function disposeHeadlessEmulator(state: RuntimeHeadlessTerminal): void {
   void state.writeChain.then(dispose, dispose)
 }
 
-function release({ model, hold }: SavedScreen): void {
+function release({ model }: SavedScreen): void {
   model.emulator.disableQueryReplyForwarding()
   model.ownership.dispose()
-  if (hold && hold.count > 0 && !hold.exited) {
-    hold.exited = model
-  } else {
-    disposeHeadlessEmulator(model)
-  }
+  disposeHeadlessEmulator(model)
 }
 
 export class PrunedRemoteScreens {
@@ -46,7 +40,7 @@ export class PrunedRemoteScreens {
     private readonly hydration: Map<string, 'pending' | 'done'>
   ) {}
 
-  save({ ptyId, connectionId, incarnationId }: Owner, hold?: HeadlessExitHold): void {
+  save({ ptyId, connectionId, incarnationId }: Owner): void {
     const model = this.live.get(ptyId)
     if (!model) {
       return
@@ -56,23 +50,10 @@ export class PrunedRemoteScreens {
     this.live.delete(ptyId)
     this.hydration.delete(ptyId)
     this.forget(ptyId)
-    this.screens.set(ptyId, { connectionId, incarnationId, model, received, preferProvider, hold })
-  }
-
-  heldFrame(ptyId: string, hold: HeadlessExitHold): RuntimeHeadlessTerminal | undefined {
-    const saved = this.screens.peek(ptyId)
-    return saved?.hold === hold ? saved.model : undefined
+    this.screens.set(ptyId, { connectionId, incarnationId, model, received, preferProvider })
   }
 
   forget(ptyId: string): void {
-    const saved = this.screens.peek(ptyId)
-    if (saved) {
-      saved.hold = undefined
-      this.retire(ptyId)
-    }
-  }
-
-  retire(ptyId: string): void {
     const saved = this.screens.peek(ptyId)
     if (saved) {
       this.screens.delete(ptyId)

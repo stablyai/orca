@@ -123,6 +123,12 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     const processDeathCertified =
       pty?.connectionId === null ||
       this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited'
+    const hold = this.headlessExitHolds.get(ptyId)
+    if (pty && !processDeathCertified && hold && this.headlessTerminals.has(ptyId)) {
+      // Recheck after publication: a partial SSH inventory can reconnect the owner in the meantime.
+      hold.afterRelease ??= () => this.pruneDisconnectedPtyRecords()
+      return
+    }
     if (processDeathCertified) {
       this.agentStatusPublisher.clearLiveFacet(ptyId)
       this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
@@ -142,7 +148,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
       this.disposeHeadlessTerminalOnExit(ptyId)
     } else {
-      this.prunedRemoteScreens.save(pty, this.headlessExitHolds.get(ptyId))
+      this.prunedRemoteScreens.save(pty)
     }
     this.forgetRetiredPtyOutput(ptyId)
     this.terminalRunFacts.delete(ptyId)
