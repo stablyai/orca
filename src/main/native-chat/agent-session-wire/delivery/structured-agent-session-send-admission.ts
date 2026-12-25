@@ -208,7 +208,7 @@ export async function admitStructuredAgentSessionSend(
           ),
           context.sessions.get(ctx.sessionId)?.child,
           () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
-          context.deps.adapter,
+          context.deps,
           params.steerWithRunningTurnOptions
         )
       : requested

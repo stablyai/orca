@@ -286,6 +286,15 @@ async function chooseForNextTurn(
   })
 }
 
+async function chooseApproval(current: QueuedMessageTestRig, permissionMode: string) {
+  await current.store.replaceSessionOptions({
+    sessionId: CHAT,
+    fence: current.store.getRecord(CHAT)!.lease.runtimeFence,
+    permissionMode,
+    now: HOST_TEST_NOW
+  })
+}
+
 it('--now joins the running Codex turn after the chat was set to another effort for its next one', async () => {
   const { send, rig: current } = await start('codex', 'xhigh')
   await liveTurn(current, 'turn-running')
@@ -318,6 +327,28 @@ it('--now waits for its own turn when the chat was set to Plan during a normal C
     deliveryMode: 'queue',
     options: { effort: 'high', interactionMode: 'plan' }
   })
+})
+
+it('--now waits for its own turn when the chat was set to another approval mode during a Codex turn', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  current.adapter.runningPermissionMode = () => 'ask'
+  await liveTurn(current, 'turn-running')
+  await chooseApproval(current, 'ask')
+  await chooseForNextTurn(current, { effort: 'high' })
+  const joined = receiptOf(await send(REQUEST_A, 'steer me in', { now: true }))
+  const joinedHandoff = await handoffOf(current, joined.chat.operationId)
+  // Held as a steer when the pick lands, so its claim decides; the next one's admission does.
+  const held = receiptOf(await send(REQUEST_B, 'me too', { now: true }))
+  await chooseApproval(current, 'full-access')
+  const after = receiptOf(await send(REQUEST_C, 'and me', { now: true }))
+  const ownTurn = { state: 'waiting', deliveryMode: 'queue', options: { effort: 'high' } }
+  const card = (id: string) => current.journal().queuedMessages.get(id)
+  expect(await card(after.chat.operationId)).toMatchObject(ownTurn)
+
+  await current.settleAccepted(joinedHandoff, 'steer-echo')
+
+  await eventually(async () => expect(await card(held.chat.operationId)).toMatchObject(ownTurn))
+  expect(await card(after.chat.operationId)).toMatchObject(ownTurn)
 })
 
 it('--now that could not join before the Codex turn ended runs on the effort the chat was set to', async () => {

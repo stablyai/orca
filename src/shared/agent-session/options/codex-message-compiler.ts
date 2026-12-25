@@ -31,6 +31,8 @@ export type StructuredMessageSteeringInputs =
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
       /** A steer now would cut off the answer the model is writing. */
       writingAnswer?: true
+      /** The chat's approval mode is no longer the running turn's, so a steer now would stop that turn. */
+      approvalModeDiffers?: true
     }
 
 export function codexServiceTierForFastMode(
@@ -102,13 +104,13 @@ export function codexMessageInputOptions(
   return next
 }
 
-/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode
- *  differs: it decides what the agent may do, so it is never set aside. */
+/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode or
+ *  the approval mode differs: they decide what the agent may do, so they are never set aside. */
 export function codexRunningTurnOptions(
   input: StructuredMessageSteeringInputs,
   options: AgentSessionExecutionOptions | undefined
 ): AgentSessionExecutionOptions | null {
-  if (input.kind !== 'codex') {
+  if (input.kind !== 'codex' || input.approvalModeDiffers) {
     return null
   }
   const { activeInput, defaults } = input.compiler
