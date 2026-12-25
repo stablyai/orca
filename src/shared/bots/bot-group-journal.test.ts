@@ -208,13 +208,21 @@ function sentTurns(
   }))
   return indexBotGroupJournal({ items, submissions: [] })
 }
-const said = (role: 'user' | 'assistant', text: string): AgentJournalRenderItem['body'] => ({
+const said = (
+  role: 'user' | 'assistant' | 'system',
+  text: string
+): AgentJournalRenderItem['body'] => ({
   kind: 'message',
   role,
   blocks: [{ type: 'text', text }]
 })
-const ended = (turnId: string, userItemId?: string): AgentJournalRenderItem['body'] => ({
+const ended = (
+  turnId: string,
+  userItemId?: string,
+  outcome?: 'success' | 'failure'
+): AgentJournalRenderItem['body'] => ({
   kind: 'turn',
+  ...(outcome === undefined ? {} : { outcome }),
   turnId,
   state: 'completed',
   ...(userItemId === undefined ? {} : { userItemId })
@@ -320,6 +328,8 @@ type SentTurn = {
   host?: true
   command?: true
   failed?: true
+  /** It holds only Orca's notices: the member wrote nothing. */
+  quiet?: true
   steers?: readonly { send: string; host?: true }[]
 }
 
@@ -362,8 +372,9 @@ function sentJournal(turns: readonly SentTurn[], provider: 'orca' | 'codex' = 'o
       send(turn.send, 'start', turn.host)
       add(openerRow, said('user', turn.send))
     }
-    add(turnItemId, ended(String(at), openerRow))
-    add(`${turn.send}:reply`, said('assistant', turn.send))
+    const outcome = turn.failed ? 'failure' : 'success'
+    add(turnItemId, ended(String(at), openerRow, turn.quiet ? outcome : undefined))
+    add(`${turn.send}:reply`, said(turn.quiet ? 'system' : 'assistant', turn.send))
     for (const steer of turn.steers ?? []) {
       send(steer.send, 'steer', steer.host)
       add(agentJournalSubmissionKey(steer.send), said('user', steer.send))
@@ -487,6 +498,20 @@ it.each<[string, ReturnType<typeof sentJournal>, Record<string, string[]>]>([
   [
     'a woken turn, whose own room line it goes on in',
     sentJournal([post('a'), post('w', { woken: true, failed: true }), goesOn('c1'), goesOn('c2')]),
+    { a: ['a'] }
+  ],
+  [
+    'past a woken turn that only took in notices',
+    sentJournal([
+      post('a', { failed: true }),
+      post('w', { woken: true, quiet: true }),
+      goesOn('c1')
+    ]),
+    { a: ['a', 'c1'] }
+  ],
+  [
+    'a woken turn that failed with only notices',
+    sentJournal([post('a'), post('w', { woken: true, quiet: true, failed: true }), goesOn('c1')]),
     { a: ['a'] }
   ],
   [

@@ -17,6 +17,7 @@ import {
 import {
   botGroupOrcaContinue,
   botGroupTurnNamesSend,
+  botGroupWakeDidNoWork,
   indexAnsweredTurns
 } from './bot-group-turn-operations'
 
@@ -117,7 +118,9 @@ function buildBotGroupJournalIndex(
         turnAnchors,
         openers,
         (turnId) => lastTakeover(turnId) !== undefined,
-        (turnId) => !botGroupTurnNamesSend(items.get(turnId))
+        (turnId) =>
+          !botGroupTurnNamesSend(items.get(turnId)) &&
+          !botGroupWakeDidNoWork(items.get(turnId), byTurn.get(turnId) ?? [])
       )
     : undefined
   for (const send of continues) {

@@ -7,6 +7,11 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '../agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  isStructuredAgentSessionWakeNoticeRow,
+  isStructuredAgentSessionWakeTurn
+} from '../agent-session/requests/structured-agent-session-wake-turn'
 import { structuredAgentSessionCommandTurn } from '../agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import {
@@ -70,6 +75,18 @@ export function botGroupTurnNamesSend(record: AgentJournalRenderItem | undefined
   )
 }
 
+/** A woken turn that succeeded on Orca's notices alone: no answer of its own to carry on. */
+export function botGroupWakeDidNoWork(
+  record: AgentJournalRenderItem | undefined,
+  rows: readonly AgentJournalRenderItem[]
+): boolean {
+  return (
+    record !== undefined &&
+    isStructuredAgentSessionWakeTurn(record.itemId, readAgentJournalTurn(record.body)) &&
+    rows.every((row) => row.itemId === record.itemId || isStructuredAgentSessionWakeNoticeRow(row))
+  )
+}
+
 /** The turn the member opened on its own whose answer Orca's continue carries on in this one, by
  *  `indexAnsweredTurns`'s rule: its reply belongs to that woken turn's room line, not to the post
  *  before it. Null where a person's post steered into the woken turn, whose reply it then is. */
@@ -99,7 +116,11 @@ export function botGroupCarriedOnWokenTurn(
     if (botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)) {
       return null
     }
-    if (!botGroupTurnNamesSend(snapshot.items.find(({ itemId }) => itemId === turns[at]))) {
+    const record = snapshot.items.find(({ itemId }) => itemId === turns[at])
+    if (
+      !botGroupTurnNamesSend(record) &&
+      !botGroupWakeDidNoWork(record, rowsOfTurn(snapshot, turns[at]))
+    ) {
       return turns[at]
     }
   }
