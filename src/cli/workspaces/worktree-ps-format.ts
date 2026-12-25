@@ -132,7 +132,7 @@ function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, 
 }
 
 function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>): string {
-  const owner = row.botHome ? `home of bot ${row.bot}` : row.bot ? `under bot ${row.bot}` : null
+  const owner = row.bot ? `${row.botHome ? 'home of' : 'under'} bot ${row.bot}` : null
   const active = ago(worktreePsLastActive(row), now)
   const header = [
     `${row.displayName || row.branch}`,

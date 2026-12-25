@@ -244,19 +244,21 @@ export function buildRuntimeWorktreePsSummaries(args: {
 }
 
 type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId' | 'lineage'>>
+type BotOwnerSummary = { bot?: string; botHome: boolean }
 
-/** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
+/** Disabling bots hides owner names but leaves their home folders registered. */
 function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
   const bots = store?.getBots?.() ?? []
   if (bots.length === 0) {
-    return (): { bot?: string; botHome?: true } => ({})
+    return (): BotOwnerSummary => ({ botHome: false })
   }
   const botByHome = new Map(bots.map((b) => [folderWorkspaceKey(b.folderWorkspaceId), b.name]))
   const homeOf = botHomeLookup(store, worktrees)
-  return (key: WorkspaceKey, worktree: BotLookupRow): { bot?: string; botHome?: true } => {
+  return (key: WorkspaceKey, worktree: BotLookupRow): BotOwnerSummary => {
     const home = homeOf(key, worktree)
     const bot = home ? botByHome.get(home) : undefined
-    return bot ? (home === key ? { bot, botHome: true } : { bot }) : {}
+    const botHome = botByHome.has(key)
+    return bot ? { bot, botHome } : { botHome }
   }
 }
 

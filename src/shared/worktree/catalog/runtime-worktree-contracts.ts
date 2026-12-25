@@ -160,8 +160,8 @@ export type RuntimeWorktreePsSummary = {
   automationCreated?: true
   /** The bot this workspace is under (its workers made it, or it was handed to it). Old hosts omit it. */
   bot?: string
-  /** A bot's own home folder, not a workspace of work. Old hosts omit it. */
-  botHome?: true
+  /** True for a bot's own home folder, false for other workspaces. Older hosts may omit it. */
+  botHome?: boolean
   /** The automation's name when it made the row; older hosts send only `automationCreated`. */
   automationName?: string
   cliCreated?: true

@@ -93,7 +93,7 @@ const PsList = lazyZodSchema(() =>
   z.object({
     worktrees: z.array(
       z.object({
-        botHome: z.literal(true).optional(),
+        botHome: z.boolean().optional(),
         agents: z.array(z.object({ address: z.string().optional() }))
       })
     )
