@@ -9,9 +9,6 @@ import {
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import '../../../orchestration/db/orchestration-db'
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
-import '../../../orchestration/db/messages/mailbox-routing-page'
-import '../../../orchestration/db/dispatch-row-writer'
-import '../../../orchestration/db/attempt-outcome-projection'
 import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId } from './messaging/message-payload'
 import { federatedMessageNamesOnlyHome } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
@@ -79,8 +76,11 @@ export function resolveMessageRun(
   }
 
   const dispatch = dispatchId
-    ? db.getDispatchContextById(dispatchId)
-    : db.getActiveDispatchForIdentity(params.sender.address, params.sender.paneKey ?? undefined)
+    ? db.dispatches.getDispatchContextById(dispatchId)
+    : db.dispatchLookup.getActiveDispatchForIdentity(
+        params.sender.address,
+        params.sender.paneKey ?? undefined
+      )
   if (params.to?.startsWith('dispatch:') && !dispatch) {
     throw new OrchestrationError(
       'dispatch_not_found',
@@ -104,11 +104,11 @@ export function resolveMessageRun(
     }
   }
   const resolvedRunId = params.runId ?? targetRunId ?? dispatch?.run_id
-  let run = resolvedRunId ? db.getRun(resolvedRunId) : undefined
+  let run = resolvedRunId ? db.runs.getRun(resolvedRunId) : undefined
 
   // Why: an explicit --run that does not exist must fail, not reroute into the sender's own Run.
   if (!run && !params.runId) {
-    run = db.getCurrentRunForCoordinator(params.sender)
+    run = db.runs.getCurrentRunForCoordinator(params.sender)
   }
   if (resolvedRunId && (!run || run.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${resolvedRunId} was not found.`)
@@ -130,12 +130,12 @@ export function resolveMessageRun(
     !(dispatch && (payloadNamesDispatch || isDispatchMutationMessageType(params.type)))
   ) {
     const taskId = parseMessageTaskId(params.payload)
-    const task = taskId ? db.getTask(taskId) : undefined
+    const task = taskId ? db.tasks.getTask(taskId) : undefined
     // Nested coordinators reporting child-Run Tasks still reach their parent.
     const senderCoordinatesTaskRun =
       dispatch !== undefined &&
       task?.run_id != null &&
-      db.runsBoundToCoordinator(params.sender).some((bound) => bound.id === task.run_id)
+      db.runs.runsBoundToCoordinator(params.sender).some((bound) => bound.id === task.run_id)
     if (task?.run_id && task.run_id !== run.id && !senderCoordinatesTaskRun) {
       // Offer Dispatch-bound senders only their own Run; another would fail dispatch_run_mismatch.
       const nextStep = dispatch
@@ -161,13 +161,13 @@ export function legacyWorkerDeliveryContract(
   if (!recipient.startsWith('dispatch:')) {
     return runtime
       .getOrchestrationDb()
-      .resolveLegacyWorkerCandidate({ runId, terminalHandle: recipient })
+      .legacyCandidates.resolveLegacyWorkerCandidate({ runId, terminalHandle: recipient })
       ? 'legacy_direct'
       : undefined
   }
   const dispatch = runtime
     .getOrchestrationDb()
-    .getDispatchContextById(recipient.slice('dispatch:'.length))
+    .dispatches.getDispatchContextById(recipient.slice('dispatch:'.length))
   return dispatch?.run_id === runId &&
     dispatch.contract_version === LEGACY_CONTRACT_VERSION &&
     (dispatch.status === 'pending' || dispatch.status === 'dispatched')
@@ -198,7 +198,7 @@ export function rejectRemotelyHomedRun(
   db: ReturnType<OrcaRuntimeService['getOrchestrationDb']>,
   runId: string
 ): void {
-  if (db.getRun(runId)?.home_database === 'remote') {
+  if (db.runs.getRun(runId)?.home_database === 'remote') {
     throw remoteRunHomeUnreachable(db, runId)
   }
 }
@@ -207,7 +207,7 @@ export function remoteRunHomeUnreachable(
   db: ReturnType<OrcaRuntimeService['getOrchestrationDb']>,
   runId: string
 ): OrchestrationError {
-  const dispatchId = db.findRemoteAttachmentForHomeRun(runId)?.dispatch_id
+  const dispatchId = db.remoteAttachments.findRemoteAttachmentForHomeRun(runId)?.dispatch_id
   const detached = dispatchId
     ? `this terminal is no longer attached to its Dispatch ${dispatchId}`
     : 'this terminal is not attached to one of its Dispatches'

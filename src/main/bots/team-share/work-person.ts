@@ -21,7 +21,7 @@ import {
   readBotConversationActsFor,
   readBotConversationActsForMany,
   type BotConversationActsForSources
-} from '../bot-conversation-acts-for'
+} from '../access/bot-conversation-acts-for'
 import { chatWorkPerson, type WorkPerson } from './chat-work-person'
 
 export { chatWorkPerson, type WorkPerson }
@@ -61,7 +61,9 @@ export function workPersonOfSession(sources: WorkPersonSources, sessionId: strin
     return 'owner'
   }
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const run = worker ? db.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  const run = worker
+    ? db.dispatchLookup.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
+    : undefined
   if (worker && run) {
     return runWorkPerson(run.starter_person)
   }
@@ -88,7 +90,10 @@ export function workPersonOfPane(
   }
   const run = sources
     .getExistingOrchestrationDb()
-    ?.findActiveDispatchForAssignee(sources.getTerminalHandleForPaneKey?.(paneKey) ?? '', paneKey)
+    ?.dispatchLookup.findActiveDispatchForAssignee(
+      sources.getTerminalHandleForPaneKey?.(paneKey) ?? '',
+      paneKey
+    )
   return run ? runWorkPerson(run.starter_person) : 'owner'
 }
 

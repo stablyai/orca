@@ -2,6 +2,7 @@
 
 import { ONBOARDING_FINAL_STEP } from '../../shared/onboarding/onboarding-defaults'
 import type { OnboardingCohort } from '../../shared/telemetry/telemetry-event-classification'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
 
 let storeRef: Store | null = null
@@ -27,7 +28,7 @@ export function getOnboardingCohortAtEmit(): { cohort: OnboardingCohort | undefi
     }
     if (existedBefore === true) {
       // Backfill and live completion share this canonical shape; classification is therefore ambiguous.
-      const onboarding = storeRef.getOnboarding()
+      const onboarding = storeRef.parts.preferences.getOnboarding()
       if (
         onboarding.outcome === 'completed' &&
         onboarding.lastCompletedStep === ONBOARDING_FINAL_STEP
@@ -38,7 +39,7 @@ export function getOnboardingCohortAtEmit(): { cohort: OnboardingCohort | undefi
     }
     return { cohort: undefined }
   } catch (err) {
-    warnOnce(err instanceof Error ? err.message : String(err))
+    warnOnce(errorMessage(err))
     return { cohort: undefined }
   }
 }

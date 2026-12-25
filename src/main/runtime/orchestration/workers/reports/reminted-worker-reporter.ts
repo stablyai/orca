@@ -58,13 +58,14 @@ function recordedReporter(
 ): RecordedReporter | null {
   // Two working owners, in either store, are never unambiguous, whatever newer finished records hide
   // them. A request naming a server-owned record selects only between finished histories.
-  const working = db.findWorkingDispatchesForTerminal(handle)
+  const working = db.remoteStops.findWorkingDispatchesForTerminal(handle)
   if (working.local.length + working.remote.length > 1) {
     return null
   }
   // Same order as admission: the handle's working Dispatch, else the last one it finished.
   const dispatch =
-    db.getActiveDispatchForIdentity(handle) ?? db.getLatestDispatchForTerminal(handle)
+    db.dispatchLookup.getActiveDispatchForIdentity(handle) ??
+    db.dispatchLookup.getLatestDispatchForTerminal(handle)
   const local: RecordedReporter | null = dispatch
     ? {
         dispatchId: dispatch.id,
@@ -78,8 +79,8 @@ function recordedReporter(
     : null
   const workingRemote = working.remote[0]
   const attachment = workingRemote
-    ? db.getRemoteDispatchAttachment(workingRemote)
-    : db.findLatestRemoteAttachmentForTerminal(handle)
+    ? db.remoteAttachments.getRemoteDispatchAttachment(workingRemote)
+    : db.remoteStops.findLatestRemoteAttachmentForTerminal(handle)
   const remote: RecordedReporter | null = attachment
     ? {
         dispatchId: attachment.dispatch_id,
@@ -89,7 +90,9 @@ function recordedReporter(
         paneKey: attachment.pane_key,
         processIncarnation: attachment.process_incarnation,
         // The attachment records no host; its terminal resource records the one it attached on.
-        hostScope: db.getWorkerTerminalResourceByOwner(attachment.dispatch_id)?.host_scope ?? null,
+        hostScope:
+          db.workerTerminals.getWorkerTerminalResourceByOwner(attachment.dispatch_id)?.host_scope ??
+          null,
         createdAt: attachment.created_at
       }
     : null
@@ -113,8 +116,8 @@ function ownsPaneNow(
   paneKey: string,
   staleHandle: string
 ): boolean {
-  const activeLocal = db.getActiveDispatchForIdentity(handle, paneKey)
-  const activeRemote = db.findActiveRemoteAttachmentForPane(paneKey)
+  const activeLocal = db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)
+  const activeRemote = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
   if (recorded.active) {
     return recorded.store === 'local'
       ? activeLocal?.id === recorded.dispatchId && !activeRemote
@@ -123,8 +126,8 @@ function ownsPaneNow(
   if (activeLocal || activeRemote) {
     return false
   }
-  const latestLocal = db.getLatestDispatchForTerminal(handle, paneKey)
-  const latestRemote = db.findLatestRemoteAttachmentForPane(paneKey)
+  const latestLocal = db.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey)
+  const latestRemote = db.remoteStops.findLatestRemoteAttachmentForPane(paneKey)
   // A finished owner keeps the pane only while no later Dispatch from the other store ran there. The
   // stores share no sequence and their clocks step by seconds, so a tie with another terminal's record
   // is refused; a record of this same stale handle was already weighed when this one was chosen.
@@ -199,8 +202,8 @@ export function resolveRemintedWorkerReporter(
   const current = { dispatchId: recorded.dispatchId, paneKey, processIncarnation }
   const exact =
     recorded.store === 'local'
-      ? db.isDispatchProcessCurrent(current)
-      : db.isRemoteAttachmentProcessCurrent(current)
+      ? db.workerStops.isDispatchProcessCurrent(current)
+      : db.remoteAuthority.isRemoteAttachmentProcessCurrent(current)
   if (!exact || !ownsPaneNow(db, recorded, handle, paneKey, from)) {
     return null
   }
@@ -230,10 +233,12 @@ function isRecordedStaleWorkerHandle(
   ) {
     return false
   }
-  const local = db.getActiveDispatchForIdentity(from) ?? db.getLatestDispatchForTerminal(from)
+  const local =
+    db.dispatchLookup.getActiveDispatchForIdentity(from) ??
+    db.dispatchLookup.getLatestDispatchForTerminal(from)
   return Boolean(
     local?.process_incarnation ||
-    db.findLatestRemoteAttachmentForTerminal(from)?.process_incarnation
+    db.remoteStops.findLatestRemoteAttachmentForTerminal(from)?.process_incarnation
   )
 }
 

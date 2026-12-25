@@ -108,11 +108,11 @@ const isCandidate = (row: CandidateRow) => row.may_run === 1 || row.may_owe_acti
  * withholds status evidence. Only pages holding a candidate are read, so settled history is not.
  */
 export function listWorkerReportWaitCandidates(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   runId: string
 ): string[][] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  const seededRows = this.db.prepare(SEED_SQL).all(runId) as CandidateRow[]
+  const seededRows = connection.db.prepare(SEED_SQL).all(runId) as CandidateRow[]
   // UNION ALL skips four de-duplicating sorts; a row two seeds name arrives twice.
   const seeded = [...new Map(seededRows.map((row) => [row.dispatch_id, row])).values()]
   // Without a possibly running worker the hint cannot apply, so nothing needs projecting.
@@ -121,7 +121,7 @@ export function listWorkerReportWaitCandidates(
   }
   const candidates = seeded.filter(isCandidate)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  const positions = this.db.prepare(RUN_POSITION_SQL).all(
+  const positions = connection.db.prepare(RUN_POSITION_SQL).all(
     JSON.stringify(candidates.map((row) => row.database_id)),
     runId,
     candidates.reduce((min, row) => Math.min(min, row.database_id), Infinity)
@@ -145,7 +145,7 @@ export function listWorkerReportWaitCandidates(
     }
     const rowAt = (sql: string, from: number, offset: number) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects one rowid.
-      (this.db.prepare(sql).get(runId, from, offset) as { database_id: number } | undefined)
+      (connection.db.prepare(sql).get(runId, from, offset) as { database_id: number } | undefined)
         ?.database_id
     const top = rowAt(
       NEWER_ROW_SQL,
@@ -159,7 +159,7 @@ export function listWorkerReportWaitCandidates(
         [...keys].flatMap((key) => (key.startsWith(prefix) ? [key.slice(prefix.length)] : []))
       )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-    const owners = this.db
+    const owners = connection.db
       .prepare(PAGE_OWNER_SQL)
       .all(
         values('handle:'),

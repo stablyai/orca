@@ -45,7 +45,8 @@ export function createAgentStatusEventApplicator(
   const {
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
-    enqueuePendingAgentStatus
+    enqueuePendingAgentStatus,
+    missedPanes
   } = args
   const attributionDiagnostics = new AgentHookAttributionDiagnostics()
   return (
@@ -57,7 +58,9 @@ export function createAgentStatusEventApplicator(
       return 'dropped'
     }
     const authorityRestartId =
-      options?.replay !== true && data.agentType === 'omp' ? data.authorityRestartId : undefined
+      (options?.replay !== true || options.retry === true) && data.agentType === 'omp'
+        ? data.authorityRestartId
+        : undefined
     if (isAgentStatusForRecentlyClosedTab(store, data.paneKey, authorityRestartId)) {
       return 'dropped'
     }
@@ -111,6 +114,7 @@ export function createAgentStatusEventApplicator(
           }
           return 'pending'
         }
+        missedPanes.note([{ data }])
         return 'dropped'
       }
       if (options?.retry !== true) {
@@ -258,7 +262,7 @@ export function createAgentStatusEventApplicator(
     }
     if (options?.batch) {
       if (!options.batch.transaction.apply(update)) {
-        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator (F4).
+        // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator.
         if (data.ownerWindowClosed === true && resolvedPayload.state === 'working') {
           options.batch.notificationEffects.push(applyPostCommitNotification)
           return 'applied'
@@ -292,6 +296,7 @@ export function createAgentStatusEventApplicator(
       applyResolvedAgentTerminalTitleToTab(useAppStore.getState(), paneKey, tabTitle, terminalTitle)
       applyPostCommitNotification()
     }
+    missedPanes.settled(data.paneKey)
     return 'applied'
   }
 }

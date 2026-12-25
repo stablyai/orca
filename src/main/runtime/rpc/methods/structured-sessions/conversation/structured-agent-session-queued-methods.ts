@@ -1,7 +1,7 @@
 import {
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // Do not gate queued-card actions on queued-messages.v2: hosts without it still publish unsent cards. Older pre-queue/edit hosts lack the methods.
 
 import { defineMethod } from '../../../core'
@@ -15,9 +15,10 @@ import {
   QueuedMessageActionParams,
   QueuedMessagesResumeParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { QueuedMessagesSendAllParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+import {
+  QueuedMessageSendParams,
+  QueuedMessagesSendAllParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   QueuedMessageMoveParams,
   QueuedMessageUpdateParams,
@@ -63,7 +64,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageSend',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    params: QueuedMessageActionParams,
+    params: QueuedMessageSendParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessageSend(
         sendCallerFor(ctx),

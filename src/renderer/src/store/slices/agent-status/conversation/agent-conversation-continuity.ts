@@ -40,88 +40,41 @@ export function classifyConversationContinuity(
   if (source.identityOnly || source.observation?.kind === 'identity-only' || !source.state) {
     return { successor: false, continuity: previous }
   }
-  const before = previous?.observation
-  const after = source.observation
-  const comparable = before && after ? before.authorityId === after.authorityId : !before && !after
-  const ordered = before && after && comparable
-  const sameTurn = Boolean(
-    previous &&
-    ((source.turnStartedAt !== undefined &&
-      comparable &&
-      source.turnStartedAt === previous.turnStartedAt) ||
-      (source.promptInteractionKey &&
-        source.promptInteractionKey === previous.promptInteractionKey))
-  )
-  const newTurn = Boolean(
-    previous &&
-    ((source.turnStartedAt !== undefined &&
-      previous.turnStartedAt !== undefined &&
-      comparable &&
-      source.turnStartedAt > previous.turnStartedAt) ||
-      (source.promptInteractionKey &&
-        previous.promptInteractionKey &&
-        source.promptInteractionKey !== previous.promptInteractionKey))
-  )
-  const incarnationChanged = Boolean(ordered && after.incarnation > before.incarnation)
-  const replay = after?.kind === 'snapshot' || (source.isReplay && after?.kind !== 'transition')
-  const staleRevision = Boolean(
-    ordered &&
-    (after.incarnation < before.incarnation ||
-      (after.incarnation === before.incarnation && after.revision <= before.revision))
-  )
-  const stalePhase = Boolean(
-    previous &&
-    comparable &&
-    !incarnationChanged &&
-    !newTurn &&
-    (!ordered || replay) &&
-    source.stateStartedAt !== undefined &&
-    previous.stateStartedAt !== undefined &&
-    source.stateStartedAt <= previous.stateStartedAt
-  )
-  if (staleRevision || stalePhase) {
+  if (!previous) {
+    return {
+      successor: !confirmedProvider && isBoundaryTransition(source.observation),
+      continuity: continuityFrom(source, source.state)
+    }
+  }
+  const order = compareObservations(previous.observation, source.observation)
+  const clocksComparable = order !== 'incomparable'
+  const turnClockAdvanced =
+    clocksComparable && isLater(source.turnStartedAt, previous.turnStartedAt)
+  const newTurn = turnClockAdvanced || startsNewPromptInteraction(previous, source)
+  if (order === 'stale' || (!newTurn && repeatsPhase(previous, source, order))) {
     return { successor: false, continuity: previous, stale: true }
   }
-  const newTurnStartedAt =
-    previous &&
-    comparable &&
-    source.turnStartedAt !== undefined &&
-    previous.turnStartedAt !== undefined &&
-    source.turnStartedAt > previous.turnStartedAt
-      ? source.turnStartedAt
-      : undefined
-  const sourceAdvanced = Boolean(
-    previous &&
-    comparable &&
-    source.stateStartedAt !== undefined &&
-    previous.stateStartedAt !== undefined &&
-    source.stateStartedAt > previous.stateStartedAt
-  )
-  const transition = !source.isReplay && source.observation?.kind !== 'snapshot'
-  const phaseSuccessor =
-    previous?.state === 'done' && source.state !== 'done' && (transition || sourceAdvanced)
   const commandCodeTurn = isCommandCodeNewTurnWhileWorking({
     agentType,
-    previousState: previous?.state,
+    previousState: previous.state,
     incomingState: source.state,
-    previousPrompt: previous?.prompt,
+    previousPrompt: previous.prompt,
     incomingPrompt: source.prompt?.trim().slice(0, 1024) ?? '',
-    previousPromptInteractionKey: previous?.promptInteractionKey,
+    previousPromptInteractionKey: previous.promptInteractionKey,
     incomingPromptInteractionKey: source.promptInteractionKey
   })
-  const boundary = Boolean(after?.boundary && after.kind === 'transition')
-  const successor =
-    !confirmedProvider &&
-    Boolean(
-      incarnationChanged ||
-      newTurn ||
-      (!sameTurn && (phaseSuccessor || commandCodeTurn || boundary))
-    )
+  const newConversationEvidence =
+    order === 'new-incarnation' ||
+    newTurn ||
+    (!continuesTurn(previous, source, clocksComparable) &&
+      (leavesDone(previous, source, clocksComparable) ||
+        commandCodeTurn ||
+        isBoundaryTransition(source.observation)))
+  const successor = !confirmedProvider && newConversationEvidence
   const meaningful =
-    !previous ||
     successor ||
     newTurn ||
-    incarnationChanged ||
+    order === 'new-incarnation' ||
     previous.state !== source.state ||
     commandCodeTurn
   if (!meaningful) {
@@ -129,22 +82,113 @@ export function classifyConversationContinuity(
   }
   return {
     successor,
-    newTurnStartedAt,
-    continuity: {
-      state: source.state,
-      ...(source.stateStartedAt !== undefined ? { stateStartedAt: source.stateStartedAt } : {}),
-      ...(source.turnStartedAt !== undefined ? { turnStartedAt: source.turnStartedAt } : {}),
-      ...(source.promptInteractionKey ? { promptInteractionKey: source.promptInteractionKey } : {}),
-      ...(source.prompt?.trim() ? { prompt: source.prompt.trim().slice(0, 1024) } : {}),
-      ...(after
-        ? {
-            observation: {
-              authorityId: after.authorityId,
-              incarnation: after.incarnation,
-              revision: after.revision
-            }
+    newTurnStartedAt: turnClockAdvanced ? source.turnStartedAt : undefined,
+    continuity: continuityFrom(source, source.state)
+  }
+}
+
+/** `unordered`: neither side was observed, so only their clocks compare. */
+type ObservationOrder = 'incomparable' | 'unordered' | 'stale' | 'new-revision' | 'new-incarnation'
+
+function compareObservations(
+  before: AgentConversationContinuity['observation'],
+  after: AgentStatusObservation | undefined
+): ObservationOrder {
+  if (!before && !after) {
+    return 'unordered'
+  }
+  if (!before || !after || before.authorityId !== after.authorityId) {
+    return 'incomparable'
+  }
+  if (after.incarnation > before.incarnation) {
+    return 'new-incarnation'
+  }
+  const older =
+    after.incarnation < before.incarnation ||
+    (after.incarnation === before.incarnation && after.revision <= before.revision)
+  return older ? 'stale' : 'new-revision'
+}
+
+function isLater(next: number | undefined, prior: number | undefined): boolean {
+  return next !== undefined && prior !== undefined && next > prior
+}
+
+function startsNewPromptInteraction(
+  previous: AgentConversationContinuity,
+  source: AgentConversationSource
+): boolean {
+  return Boolean(
+    source.promptInteractionKey &&
+    previous.promptInteractionKey &&
+    source.promptInteractionKey !== previous.promptInteractionKey
+  )
+}
+
+function continuesTurn(
+  previous: AgentConversationContinuity,
+  source: AgentConversationSource,
+  clocksComparable: boolean
+): boolean {
+  return Boolean(
+    (clocksComparable &&
+      source.turnStartedAt !== undefined &&
+      source.turnStartedAt === previous.turnStartedAt) ||
+    (source.promptInteractionKey && source.promptInteractionKey === previous.promptInteractionKey)
+  )
+}
+
+/** A replay, or an unordered report, whose phase began no later than the one already held. */
+function repeatsPhase(
+  previous: AgentConversationContinuity,
+  source: AgentConversationSource,
+  order: ObservationOrder
+): boolean {
+  const kind = source.observation?.kind
+  const replay = kind === 'snapshot' || (source.isReplay && kind !== 'transition')
+  return Boolean(
+    (order === 'unordered' || (order === 'new-revision' && replay)) &&
+    source.stateStartedAt !== undefined &&
+    previous.stateStartedAt !== undefined &&
+    source.stateStartedAt <= previous.stateStartedAt
+  )
+}
+
+function leavesDone(
+  previous: AgentConversationContinuity,
+  source: AgentConversationSource,
+  clocksComparable: boolean
+): boolean {
+  return (
+    previous.state === 'done' &&
+    source.state !== 'done' &&
+    ((!source.isReplay && source.observation?.kind !== 'snapshot') ||
+      (clocksComparable && isLater(source.stateStartedAt, previous.stateStartedAt)))
+  )
+}
+
+function isBoundaryTransition(observation: AgentStatusObservation | undefined): boolean {
+  return Boolean(observation?.boundary && observation.kind === 'transition')
+}
+
+function continuityFrom(
+  source: AgentConversationSource,
+  state: AgentStatusEntry['state']
+): AgentConversationContinuity {
+  const { observation } = source
+  return {
+    state,
+    ...(source.stateStartedAt !== undefined ? { stateStartedAt: source.stateStartedAt } : {}),
+    ...(source.turnStartedAt !== undefined ? { turnStartedAt: source.turnStartedAt } : {}),
+    ...(source.promptInteractionKey ? { promptInteractionKey: source.promptInteractionKey } : {}),
+    ...(source.prompt?.trim() ? { prompt: source.prompt.trim().slice(0, 1024) } : {}),
+    ...(observation
+      ? {
+          observation: {
+            authorityId: observation.authorityId,
+            incarnation: observation.incarnation,
+            revision: observation.revision
           }
-        : {})
-    }
+        }
+      : {})
   }
 }
