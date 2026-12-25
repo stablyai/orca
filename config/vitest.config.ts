@@ -7,6 +7,7 @@ import { configDefaults, defaultExclude, defineConfig, type ViteUserConfig } fro
 import {
   UNIT_INCLUDE,
   UNIT_EXCLUDE,
+  VENDORED_XTERM_TESTS,
   UNIT_SETUP_FILES
 } from './scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 import TimingSequencer from './scripts/ci/sharding/ci-unit-sequencer.mjs'
@@ -172,7 +173,10 @@ const testOptions = {
   fsModuleCache: Boolean(moduleCachePath),
   ...(moduleCachePath ? { fsModuleCachePath: moduleCachePath } : {}),
   env: { ...testEnv, ORCA_VITEST_RUNTIME: 'node' },
-  server: { deps: { inline: ['zod'] } },
+  // Vite reaches vendored xterm by its path in src/, so name its built files as a dependency.
+  server: {
+    deps: { inline: ['zod'], external: [/\/src\/packages\/xterm\/(?:.+\/)?lib(?:-headless)?\//] }
+  },
   // Node's storage globals and V8 retention checks require the existing child flags.
   execArgv: [
     '--no-experimental-webstorage',
@@ -182,7 +186,7 @@ const testOptions = {
   ],
   setupFiles: UNIT_SETUP_FILES.map((file) => resolve(file)),
   include: UNIT_INCLUDE,
-  exclude: balancedShards ? UNIT_EXCLUDE : defaultExclude,
+  exclude: balancedShards ? UNIT_EXCLUDE : [...defaultExclude, VENDORED_XTERM_TESTS],
   hookTimeout: 60_000,
   testTimeout: 30_000,
   // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.

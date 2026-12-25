@@ -801,13 +801,13 @@ M 330 src/main/runtime/rpc/callers/teammate-method-classes.json
 F 330 0 b0 - 1:1
 M 331 src/shared/remote-runtime/session-graph/runtime-navigation.ts
 F 331 0 b0 - 1:1
-M 332 src/shared/bots/bot-agents.ts
+M 332 src/shared/bots/core/bot-agents.ts
 F 332 0 b0 - 1:1
-M 333 src/shared/bots/bot-team-shares.ts
+M 333 src/shared/bots/sharing/bot-team-shares.ts
 F 333 0 b0 - 1:1
 M 334 src/shared/bots/access/bot-acts-for.ts
 F 334 0 b0 - 1:1
-M 335 src/shared/bots/bot-home-of.ts
+M 335 src/shared/bots/chats/bot-home-of.ts
 F 335 0 b0 - 1:1
 M 336 src/main/bots/team-share/teammate-rules.ts
 F 336 0 b0 - 1:1
@@ -2954,7 +2954,7 @@ M 1339 src/shared/bots/soul-memory/bot-tidy-up.ts
 F 1339 0 b0 - 1:1
 F 1339 13 e0 - 23:81
 F 1339 13 b0 - 23:81
-M 1340 src/shared/bots/bot-failure-copy.ts
+M 1340 src/shared/bots/core/bot-failure-copy.ts
 F 1340 0 b0 - 1:1
 F 1340 6 b0 - 136:1
 M 1341 src/shared/bots/look-around/bot-look-around-off-note.ts
@@ -2999,7 +2999,7 @@ M 1360 src/shared/connector-bot-telegram-contract.ts
 F 1360 0 b0 - 1:1
 M 1361 src/shared/connector-bot-lark-contract.ts
 F 1361 0 b0 - 1:1
-M 1362 src/shared/bots/bot-record-schemas.ts
+M 1362 src/shared/bots/core/bot-record-schemas.ts
 F 1362 0 b0 - 1:1
 F 1362 1 b0 - 28:79
 M 1363 src/shared/bots/folders/bot-folder-name.ts
@@ -3081,7 +3081,7 @@ M 1399 src/shared/bots/groups/bot-group-mention-starts.ts
 F 1399 0 b0 - 1:1
 M 1400 src/shared/bots/groups/bot-group-reply-address.ts
 F 1400 0 b0 - 1:1
-M 1401 src/shared/bots/bot-group-mentions.ts
+M 1401 src/shared/bots/groups/bot-group-mentions.ts
 F 1401 0 b0 - 1:1
 M 1402 src/shared/agent-session/view/revised-in-place-lists.ts
 F 1402 0 b0 - 1:1
@@ -3089,21 +3089,21 @@ M 1403 src/shared/native-chat/transcript/turns/native-chat-provider-turn-start.t
 F 1403 0 b0 - 1:1
 M 1404 src/shared/native-chat/transcript/turns/native-chat-turn-grouping.ts
 F 1404 0 b0 - 1:1
-M 1405 src/shared/bots/bot-group-turn-takeovers.ts
+M 1405 src/shared/bots/groups/bot-group-turn-takeovers.ts
 F 1405 0 b0 - 1:1
-M 1406 src/shared/bots/bot-group-turn-operations.ts
+M 1406 src/shared/bots/groups/bot-group-turn-operations.ts
 F 1406 0 b0 - 1:1
-M 1407 src/shared/bots/bot-group-journal.ts
+M 1407 src/shared/bots/groups/bot-group-journal.ts
 F 1407 0 b0 - 1:1
 M 1408 src/shared/bots/groups/bot-group-record-schema.ts
 F 1408 0 b0 - 1:1
-M 1409 src/shared/bots/bot-group-schema.ts
+M 1409 src/shared/bots/groups/bot-group-schema.ts
 F 1409 0 b0 - 1:1
 M 1410 src/shared/bots/groups/bot-group-command-schemas.ts
 F 1410 0 b0 - 1:1
 M 1411 src/shared/bots/groups/bot-group-turn-end.ts
 F 1411 0 b0 - 1:1
-M 1412 src/shared/bots/bot-group.ts
+M 1412 src/shared/bots/groups/bot-group.ts
 F 1412 0 b0 - 1:1
 M 1413 src/main/runtime/window-ownership/window-ownership-resume.ts
 F 1413 0 b0 - 1:1
@@ -3125,7 +3125,7 @@ M 1421 src/main/ipc/workspace-cleanup/workspace-cleanup-pr-backfill.ts
 F 1421 0 b0 - 1:1
 M 1422 src/shared/folder-workspaces/thread-home.ts
 F 1422 0 b0 - 1:1
-M 1423 src/main/bots/profile-state-root.ts
+M 1423 src/main/bots/core/profile-state-root.ts
 F 1423 0 b0 - 1:1
 M 1424 src/main/runtime/repositories/thread-home.ts
 F 1424 0 b0 - 1:1
@@ -4456,7 +4456,7 @@ M 2051 src/main/native-chat/agent-session-wire/recovery/structured-agent-session
 F 2051 0 b0 - 1:1
 M 2052 src/shared/bots/sidebar/bot-row-line.ts
 F 2052 0 b0 - 1:1
-M 2053 src/shared/bots/bot-usage-limit-stop.ts
+M 2053 src/shared/bots/core/bot-usage-limit-stop.ts
 F 2053 0 b0 - 1:1
 M 2054 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition.ts
 F 2054 0 b0 - 1:1
@@ -4655,13 +4655,13 @@ M 2148 src/shared/agent-session/lifecycle/provider-handles/antigravity-session-o
 F 2148 0 b0 - 1:1
 M 2149 src/main/native-chat/agent-launch/structured-agent-arguments-error.ts
 F 2149 0 b0 - 1:1
-M 2150 src/main/antigravity/antigravity-chat-user-skills.ts
+M 2150 src/main/antigravity/chat/antigravity-chat-user-skills.ts
 F 2150 0 b0 - 1:1
-M 2151 src/main/antigravity/antigravity-process-cwd.ts
+M 2151 src/main/antigravity/acp/antigravity-process-cwd.ts
 F 2151 0 b0 - 1:1
-M 2152 src/main/antigravity/antigravity-cli-settings.ts
+M 2152 src/main/antigravity/orca-home/antigravity-cli-settings.ts
 F 2152 0 b0 - 1:1
-M 2153 src/main/antigravity/agy-non-google-auth.ts
+M 2153 src/main/antigravity/login/agy-non-google-auth.ts
 F 2153 0 b0 - 1:1
 M 2154 src/shared/agent-accounts/antigravity/antigravity-chat-auth-config.ts
 F 2154 0 b0 - 1:1
@@ -4675,31 +4675,31 @@ M 2158 src/main/acp/launch/acp-launch-gate.ts
 F 2158 0 b0 - 1:1
 M 2159 src/shared/agent-accounts/managed-account-display-names.ts
 F 2159 0 b0 - 1:1
-M 2160 src/main/antigravity/agy-login-key.ts
+M 2160 src/main/antigravity/login/agy-login-key.ts
 F 2160 0 b0 - 1:1
-M 2161 src/main/antigravity/agy-account-process-tracker.ts
+M 2161 src/main/antigravity/accounts/agy-account-process-tracker.ts
 F 2161 0 b0 - 1:1
-M 2162 src/main/antigravity/agy-account-selection.ts
+M 2162 src/main/antigravity/accounts/agy-account-selection.ts
 F 2162 0 b0 - 1:1
 F 2162 26 b0 - 28:14
 F 2161 9 b0 - 5:14
-M 2163 src/main/antigravity/antigravity-agent-platform-project.ts
+M 2163 src/main/antigravity/chat/antigravity-agent-platform-project.ts
 F 2163 0 b0 - 1:1
-M 2164 src/main/antigravity/antigravity-chat-account.ts
+M 2164 src/main/antigravity/chat/antigravity-chat-account.ts
 F 2164 0 b0 - 1:1
 F 2158 3 b0 - 80:14
 F 2156 2 b0 - 15:14
-M 2165 src/main/antigravity/antigravity-chat-auth-publication.ts
+M 2165 src/main/antigravity/chat/antigravity-chat-auth-publication.ts
 F 2165 0 b0 - 1:1
-M 2166 src/main/antigravity/antigravity-chat-auth-method.ts
+M 2166 src/main/antigravity/chat/antigravity-chat-auth-method.ts
 F 2166 0 b0 - 1:1
-M 2167 src/main/antigravity/antigravity-host-acp-version.ts
+M 2167 src/main/antigravity/acp/antigravity-host-acp-version.ts
 F 2167 0 b0 - 1:1
 M 2168 src/main/acp/transport/acp-errors.ts
 F 2168 0 b0 - 1:1
 M 2169 src/main/acp/launch/acp-auth-error-classifier.ts
 F 2169 0 b0 - 1:1
-M 2170 src/main/antigravity/antigravity-oauth-network-error.ts
+M 2170 src/main/antigravity/login/antigravity-oauth-network-error.ts
 F 2170 0 b0 - 1:1
 M 2171 src/main/native-chat/conversation-files/native-chat-visuals-skill-location.ts
 F 2171 0 b0 - 1:1
@@ -4988,7 +4988,7 @@ M 2312 src/main/opencode/opencode-instructions-config-dir.ts
 F 2312 0 b0 - 1:1
 M 2313 src/main/acp/launch/acp-instructions.ts
 F 2313 0 b0 - 1:1
-M 2314 src/main/antigravity/antigravity-host-acp-auth-retry.ts
+M 2314 src/main/antigravity/acp/antigravity-host-acp-auth-retry.ts
 F 2314 0 b0 - 1:1
 M 2315 src/main/credentials/protected-secret-async-cache.ts
 F 2315 0 b0 - 1:1
@@ -4996,49 +4996,49 @@ M 2316 src/shared/secure-storage/integration-credential-errors.ts
 F 2316 0 b0 - 1:1
 M 2317 src/main/credentials/integration-credential-file.ts
 F 2317 0 b0 - 1:1
-M 2318 src/main/antigravity/native-credential-codec.ts
+M 2318 src/main/antigravity/credentials/native-credential-codec.ts
 F 2318 0 b0 - 1:1
 M 2319 src/shared/agent-accounts/antigravity/antigravity-account-types.ts
 F 2319 0 b0 - 1:1
-M 2320 src/main/antigravity/native-file-credential-stage.ts
+M 2320 src/main/antigravity/credentials/native-file-credential-stage.ts
 F 2320 0 b0 - 1:1
 M 2321 src/shared/host-copy/host-copy-error.ts
 F 2321 0 b0 - 1:1
-M 2322 src/main/antigravity/native-credential-slot.ts
+M 2322 src/main/antigravity/credentials/native-credential-slot.ts
 F 2322 0 b0 - 1:1
-M 2323 src/main/antigravity/native-macos-credentials.ts
+M 2323 src/main/antigravity/credentials/native-macos-credentials.ts
 F 2323 0 b0 - 1:1
-M 2324 src/main/antigravity/macos-default-keychain-lock.ts
+M 2324 src/main/antigravity/credentials/macos-default-keychain-lock.ts
 F 2324 0 b0 - 1:1
-M 2325 src/main/antigravity/native-file-credential-exchange.ts
+M 2325 src/main/antigravity/credentials/native-file-credential-exchange.ts
 F 2325 0 b0 - 1:1
-M 2326 src/main/antigravity/native-file-credential-lock.ts
+M 2326 src/main/antigravity/credentials/native-file-credential-lock.ts
 F 2326 0 b0 - 1:1
-M 2327 src/main/antigravity/native-file-credential-switch-wait.ts
+M 2327 src/main/antigravity/credentials/native-file-credential-switch-wait.ts
 F 2327 0 b0 - 1:1
-M 2328 src/main/antigravity/native-file-credential-publish.ts
+M 2328 src/main/antigravity/credentials/native-file-credential-publish.ts
 F 2328 0 b0 - 1:1
-M 2329 src/main/antigravity/native-file-credentials.ts
+M 2329 src/main/antigravity/credentials/native-file-credentials.ts
 F 2329 0 b0 - 1:1
-M 2330 src/main/antigravity/agy-launch-credential-authority.ts
+M 2330 src/main/antigravity/credentials/agy-launch-credential-authority.ts
 F 2330 0 b0 - 1:1
-M 2331 src/main/antigravity/antigravity-host-acp.ts
+M 2331 src/main/antigravity/acp/antigravity-host-acp.ts
 F 2331 0 b0 - 1:1
 M 2332 src/main/linux-secret-service/session-bus-environment.ts
 F 2332 0 b0 - 1:1
-M 2333 src/main/antigravity/native-linux-credentials.ts
+M 2333 src/main/antigravity/credentials/native-linux-credentials.ts
 F 2333 0 b0 - 1:1
-M 2334 src/main/antigravity/native-windows-token-decode.ts
+M 2334 src/main/antigravity/credentials/native-windows-token-decode.ts
 F 2334 0 b0 - 1:1
-M 2335 src/main/antigravity/native-windows-credentials.ts
+M 2335 src/main/antigravity/credentials/native-windows-credentials.ts
 F 2335 0 b0 - 1:1
-M 2336 src/main/antigravity/native-linux-file-fallback.ts
+M 2336 src/main/antigravity/credentials/native-linux-file-fallback.ts
 F 2336 0 b0 - 1:1
-M 2337 src/main/antigravity/native-credential-backend.ts
+M 2337 src/main/antigravity/credentials/native-credential-backend.ts
 F 2337 0 b0 - 1:1
-M 2338 src/main/antigravity/agy-stranded-login.ts
+M 2338 src/main/antigravity/login/agy-stranded-login.ts
 F 2338 0 b0 - 1:1
-M 2339 src/main/antigravity/agy-credential-presence.ts
+M 2339 src/main/antigravity/login/agy-credential-presence.ts
 F 2339 0 b0 - 1:1
 M 2340 src/main/native-chat/agent-model-catalog/agent-model-catalog-seen-rows.ts
 F 2340 0 b0 - 1:1
@@ -5061,15 +5061,15 @@ F 2348 0 b0 - 1:1
 F 2348 1 b0 - 88:14
 F 2348 24 b0 - 67:14
 F 2342 3 b0 - 50:14
-M 2349 src/main/antigravity/antigravity-chat-route.ts
+M 2349 src/main/antigravity/chat/antigravity-chat-route.ts
 F 2349 0 b0 - 1:1
-M 2350 src/main/antigravity/agy-acp-auth-state.ts
+M 2350 src/main/antigravity/acp/agy-acp-auth-state.ts
 F 2350 0 b0 - 1:1
-M 2351 src/main/antigravity/agy-login-copy-slot.ts
+M 2351 src/main/antigravity/login/agy-login-copy-slot.ts
 F 2351 0 b0 - 1:1
-M 2352 src/main/antigravity/antigravity-brain-paths.ts
+M 2352 src/main/antigravity/transcripts/antigravity-brain-paths.ts
 F 2352 0 b0 - 1:1
-M 2353 src/main/antigravity/antigravity-installation-id.ts
+M 2353 src/main/antigravity/orca-home/antigravity-installation-id.ts
 F 2353 0 b0 - 1:1
 M 2354 src/main/claude/configuration/claude-global-config-lock.ts
 F 2354 0 b0 - 1:1
@@ -5091,37 +5091,37 @@ M 2362 src/main/claude-accounts/sign-in/claude-account-folder.ts
 F 2362 0 b0 - 1:1
 M 2363 src/main/acp/discovery/acp-listing-refused.ts
 F 2363 0 b0 - 1:1
-M 2364 src/main/antigravity/antigravity-chat-home.ts
+M 2364 src/main/antigravity/chat/antigravity-chat-home.ts
 F 2364 0 b0 - 1:1
-M 2365 src/main/antigravity/antigravity-chat-api-key-store.ts
+M 2365 src/main/antigravity/chat/antigravity-chat-api-key-store.ts
 F 2365 0 b0 - 1:1
-M 2366 src/main/antigravity/antigravity-orca-home-config-sync.ts
+M 2366 src/main/antigravity/orca-home/antigravity-orca-home-config-sync.ts
 F 2366 0 b0 - 1:1
 M 2367 src/shared/agent-accounts/codex/codex-auth-errors.ts
 F 2367 0 b0 - 1:1
-M 2368 src/main/antigravity/native-account-usage-reading.ts
+M 2368 src/main/antigravity/accounts/native-account-usage-reading.ts
 F 2368 0 b0 - 1:1
-M 2369 src/main/antigravity/native-account-drift.ts
+M 2369 src/main/antigravity/accounts/native-account-drift.ts
 F 2369 0 b0 - 1:1
-M 2370 src/main/antigravity/native-account-removed-logins.ts
+M 2370 src/main/antigravity/accounts/native-account-removed-logins.ts
 F 2370 0 b0 - 1:1
-M 2371 src/main/antigravity/native-account-store.ts
+M 2371 src/main/antigravity/accounts/native-account-store.ts
 F 2371 0 b0 - 1:1
 M 2372 src/main/codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader.ts
 F 2372 0 b0 - 1:1
-M 2373 src/main/antigravity/native-wsl-credentials.ts
+M 2373 src/main/antigravity/credentials/native-wsl-credentials.ts
 F 2373 0 b0 - 1:1
 M 2374 src/shared/agent-accounts/provider-account-order.ts
 F 2374 0 b0 - 1:1
-M 2375 src/main/antigravity/native-account-state.ts
+M 2375 src/main/antigravity/accounts/native-account-state.ts
 F 2375 0 b0 - 1:1
-M 2376 src/main/antigravity/native-account-login-view.ts
+M 2376 src/main/antigravity/accounts/native-account-login-view.ts
 F 2376 0 b0 - 1:1
-M 2377 src/main/antigravity/native-account-launch-restore.ts
+M 2377 src/main/antigravity/accounts/native-account-launch-restore.ts
 F 2377 0 b0 - 1:1
-M 2378 src/main/antigravity/native-account-selection-commit.ts
+M 2378 src/main/antigravity/credentials/native-account-selection-commit.ts
 F 2378 0 b0 - 1:1
-M 2379 src/main/antigravity/native-account-service.ts
+M 2379 src/main/antigravity/accounts/native-account-service.ts
 F 2379 0 b0 - 1:1
 M 2380 src/shared/agent-accounts/antigravity/antigravity-account-verification.ts
 F 2380 0 b0 - 1:1
@@ -5129,19 +5129,19 @@ M 2381 src/shared/agent-accounts/antigravity/antigravity-sign-in-sentences.ts
 F 2381 0 b0 - 1:1
 M 2382 src/main/network/system-proxy-pac-rules.ts
 F 2382 0 b0 - 1:1
-M 2383 src/main/antigravity/antigravity-sign-in-url.ts
+M 2383 src/main/antigravity/login/antigravity-sign-in-url.ts
 F 2383 0 b0 - 1:1
-M 2384 src/main/antigravity/antigravity-sign-in-failure.ts
+M 2384 src/main/antigravity/login/antigravity-sign-in-failure.ts
 F 2384 0 b0 - 1:1
-M 2385 src/main/antigravity/antigravity-chat-sign-in.ts
+M 2385 src/main/antigravity/chat/antigravity-chat-sign-in.ts
 F 2385 0 b0 - 1:1
-M 2386 src/main/antigravity/native-account-host.ts
+M 2386 src/main/antigravity/accounts/native-account-host.ts
 F 2386 0 b0 - 1:1
 F 2162 3 o1 - 53:3
 F 2162 3 b0 - 53:3
-M 2387 src/main/antigravity/agy-terminal-authority.ts
+M 2387 src/main/antigravity/credentials/agy-terminal-authority.ts
 F 2387 0 b0 - 1:1
-M 2388 src/main/antigravity/native-account-launch.ts
+M 2388 src/main/antigravity/accounts/native-account-launch.ts
 F 2388 0 b0 - 1:1
 F 2162 23 b0 - 340:3
 M 2389 src/main/agent-hooks/installation/configuration/hook-config-schema.ts
@@ -5182,30 +5182,30 @@ M 2402 src/main/agent-hooks/installation/commands/managed-hook-command-ownership
 F 2402 0 b0 - 1:1
 M 2403 src/main/agent-hooks/installation/commands/managed-hook-command-matching.ts
 F 2403 0 b0 - 1:1
-M 2404 src/main/antigravity/hook-events.ts
+M 2404 src/main/antigravity/hooks/hook-events.ts
 F 2404 0 b0 - 1:1
 F 2404 2 o1 - 46:38
 F 2404 2 b0 - 46:38
-M 2405 src/main/antigravity/hook-timeout-policy.ts
+M 2405 src/main/antigravity/hooks/hook-timeout-policy.ts
 F 2405 0 b0 - 1:1
-M 2406 src/main/antigravity/antigravity-agy-orca-home.ts
+M 2406 src/main/antigravity/orca-home/antigravity-agy-orca-home.ts
 F 2406 0 b0 - 1:1
 F 2406 10 b0 - 138:1
 M 2407 src/main/acp/launch/acp-account-binding.ts
 F 2407 1 b0 - 62:1
-M 2408 src/main/antigravity/antigravity-plugin-bin.ts
+M 2408 src/main/antigravity/sessions/antigravity-plugin-bin.ts
 F 2408 0 b0 - 1:1
-M 2409 src/main/antigravity/antigravity-swarm-members.ts
+M 2409 src/main/antigravity/subagents/antigravity-swarm-members.ts
 F 2409 0 b0 - 1:1
-M 2410 src/main/antigravity/antigravity-session-migration.ts
+M 2410 src/main/antigravity/sessions/antigravity-session-migration.ts
 F 2410 0 b0 - 1:1
 M 2411 src/main/ai-vault/scanners/antigravity/session-scanner-antigravity-paths.ts
 F 2411 0 b0 - 1:1
-M 2412 src/main/antigravity/antigravity-session-slot-lookup.ts
+M 2412 src/main/antigravity/sessions/antigravity-session-slot-lookup.ts
 F 2412 0 b0 - 1:1
-M 2413 src/main/antigravity/antigravity-session-store.ts
+M 2413 src/main/antigravity/sessions/antigravity-session-store.ts
 F 2413 0 b0 - 1:1
-M 2414 src/main/antigravity/antigravity-session-slot-cleanup.ts
+M 2414 src/main/antigravity/sessions/antigravity-session-slot-cleanup.ts
 F 2414 0 b0 - 1:1
 M 2415 src/main/native-chat/conversation-context/agent-session-context-snapshots.ts
 F 2415 0 b0 - 1:1
@@ -5695,55 +5695,55 @@ M 2652 src/main/ai-vault/scanners/antigravity/antigravity-slot-discovery.ts
 F 2652 0 b0 - 1:1
 M 2653 src/main/ai-vault/scanners/antigravity/session-scanner-antigravity-sources.ts
 F 2653 0 b0 - 1:1
-M 2654 src/main/antigravity/antigravity-transcript-import.ts
+M 2654 src/main/antigravity/transcripts/antigravity-transcript-import.ts
 F 2654 0 b0 - 1:1
-M 2655 src/main/antigravity/antigravity-transcript-reconcile-cache.ts
+M 2655 src/main/antigravity/transcripts/antigravity-transcript-reconcile-cache.ts
 F 2655 0 b0 - 1:1
 M 2656 src/shared/bot-items-ui.ts
 F 2656 0 b0 - 1:1
-M 2657 src/main/antigravity/antigravity-orca-host-prompt.ts
+M 2657 src/main/antigravity/acp/antigravity-orca-host-prompt.ts
 F 2657 0 b0 - 1:1
-M 2658 src/main/antigravity/antigravity-acp-environment-sanitizer.ts
+M 2658 src/main/antigravity/acp/antigravity-acp-environment-sanitizer.ts
 F 2658 0 b0 - 1:1
-M 2659 src/main/antigravity/antigravity-agy-orca-home-environment.ts
+M 2659 src/main/antigravity/orca-home/antigravity-agy-orca-home-environment.ts
 F 2659 0 b0 - 1:1
-M 2660 src/main/antigravity/agy-direct-login-revision.ts
+M 2660 src/main/antigravity/login/agy-direct-login-revision.ts
 F 2660 0 b0 - 1:1
-M 2661 src/main/antigravity/agy-unified-flag-watch.ts
+M 2661 src/main/antigravity/credentials/agy-unified-flag-watch.ts
 F 2661 0 b0 - 1:1
-M 2662 src/main/antigravity/agy-login-store-snapshot.ts
+M 2662 src/main/antigravity/login/agy-login-store-snapshot.ts
 F 2662 0 b0 - 1:1
-M 2663 src/main/antigravity/agy-login-change-watch.ts
+M 2663 src/main/antigravity/login/agy-login-change-watch.ts
 F 2663 0 b0 - 1:1
-M 2664 src/main/antigravity/agy-usage-limit-accounts.ts
+M 2664 src/main/antigravity/accounts/agy-usage-limit-accounts.ts
 F 2664 0 b0 - 1:1
-M 2665 src/main/antigravity/agy-discovery-home.ts
+M 2665 src/main/antigravity/acp/agy-discovery-home.ts
 F 2665 0 b0 - 1:1
-M 2666 src/main/antigravity/agy-session-model-discovery.ts
+M 2666 src/main/antigravity/acp/agy-session-model-discovery.ts
 F 2666 0 b0 - 1:1
-M 2667 src/main/antigravity/antigravity-chat-naming-home.ts
+M 2667 src/main/antigravity/chat/antigravity-chat-naming-home.ts
 F 2667 0 b0 - 1:1
-M 2668 src/main/antigravity/antigravity-subagent-metadata.ts
+M 2668 src/main/antigravity/subagents/antigravity-subagent-metadata.ts
 F 2668 0 b0 - 1:1
-M 2669 src/main/antigravity/antigravity-child-state.ts
+M 2669 src/main/antigravity/subagents/antigravity-child-state.ts
 F 2669 0 b0 - 1:1
-M 2670 src/main/antigravity/antigravity-child-roster.ts
+M 2670 src/main/antigravity/subagents/antigravity-child-roster.ts
 F 2670 0 b0 - 1:1
-M 2671 src/main/antigravity/antigravity-child-transcript-codec.ts
+M 2671 src/main/antigravity/subagents/antigravity-child-transcript-codec.ts
 F 2671 0 b0 - 1:1
-M 2672 src/main/antigravity/antigravity-child-parent-directives.ts
+M 2672 src/main/antigravity/subagents/antigravity-child-parent-directives.ts
 F 2672 0 b0 - 1:1
-M 2673 src/main/antigravity/antigravity-subagent-kill-watch.ts
+M 2673 src/main/antigravity/subagents/antigravity-subagent-kill-watch.ts
 F 2673 0 b0 - 1:1
-M 2674 src/main/antigravity/antigravity-swarm-kill-reconciliation.ts
+M 2674 src/main/antigravity/subagents/antigravity-swarm-kill-reconciliation.ts
 F 2674 0 b0 - 1:1
-M 2675 src/main/antigravity/antigravity-child-directive-handler.ts
+M 2675 src/main/antigravity/subagents/antigravity-child-directive-handler.ts
 F 2675 0 b0 - 1:1
-M 2676 src/main/antigravity/antigravity-child-transcript-emitter.ts
+M 2676 src/main/antigravity/subagents/antigravity-child-transcript-emitter.ts
 F 2676 0 b0 - 1:1
-M 2677 src/main/antigravity/antigravity-child-session-observer.ts
+M 2677 src/main/antigravity/subagents/antigravity-child-session-observer.ts
 F 2677 0 b0 - 1:1
-M 2678 src/main/antigravity/agy-conversation-backend.ts
+M 2678 src/main/antigravity/sessions/agy-conversation-backend.ts
 F 2678 0 b0 - 1:1
 M 2679 src/main/mcp-servers/agent-configs/agent-config-held-recovery.ts
 F 2679 0 b0 - 1:1
@@ -5763,19 +5763,19 @@ M 2686 src/shared/mcp/agent-mcp-bridge-entry.ts
 F 2686 0 b0 - 1:1
 M 2687 src/main/mcp-servers/agent-configs/agent-mcp-config-read.ts
 F 2687 0 b0 - 1:1
-M 2688 src/main/antigravity/antigravity-own-mcp-servers.ts
+M 2688 src/main/antigravity/orca-home/antigravity-own-mcp-servers.ts
 F 2688 0 b0 - 1:1
-M 2689 src/main/antigravity/antigravity-session-store-hooks.ts
+M 2689 src/main/antigravity/sessions/antigravity-session-store-hooks.ts
 F 2689 0 b0 - 1:1
 M 2690 src/shared/native-chat/transcript/turns/native-chat-retry-status.ts
 F 2690 0 b0 - 1:1
 M 2691 src/main/native-chat/agent-session-wire/providers/provider-retry-activity.ts
 F 2691 0 b0 - 1:1
-M 2692 src/main/antigravity/antigravity-turn-retry-parser.ts
+M 2692 src/main/antigravity/transcripts/antigravity-turn-retry-parser.ts
 F 2692 0 b0 - 1:1
-M 2693 src/main/antigravity/antigravity-turn-retries.ts
+M 2693 src/main/antigravity/transcripts/antigravity-turn-retries.ts
 F 2693 0 b0 - 1:1
-M 2694 src/main/antigravity/antigravity-acp-launch-spec.ts
+M 2694 src/main/antigravity/acp/antigravity-acp-launch-spec.ts
 F 2694 0 b0 - 1:1
 F 249 8 b0 - 156:5
 M 2695 src/shared/native-chat/tools/native-chat-edit-patch-files.ts
