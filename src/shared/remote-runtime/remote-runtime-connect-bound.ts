@@ -50,7 +50,7 @@ export function isRemoteRuntimeConnectTimeout(error: unknown): boolean {
   return error instanceof Error && error.message === WS_HANDSHAKE_TIMEOUT_MESSAGE
 }
 
-/** Loss of contact leaves remote work unverifiable; never imply its terminals stopped (ssh-execution-boundary.md). */
+/** Loss of contact leaves remote work unverifiable; never imply its terminals stopped (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function remoteRuntimeConnectFailureMessage(error: unknown, endpoint: string): string {
   if (!isRemoteRuntimeConnectTimeout(error)) {
     return `${REMOTE_RUNTIME_CONNECT_FAILURE_PHRASE}.`

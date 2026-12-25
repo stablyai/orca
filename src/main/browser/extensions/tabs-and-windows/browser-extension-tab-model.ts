@@ -92,24 +92,21 @@ export function replaceActivatedBrowserTabId(removedTabId: number, addedTabId: n
  * Reads only the live guest map (never discarded saved-session scans).
  */
 export function getActiveBrowserExtensionTabIds(sess: Electron.Session): number[] {
-  const ids: number[] = []
+  const ids = new Set<number>()
   if (getBrowserExtensionMainWindow() && activeBrowserPageId) {
     const mainTabId = browserManager.getGuestWebContentsId(activeBrowserPageId)
     const mainContents = liveContents(mainTabId)
     if (mainContents && mainContents.session === sess) {
-      ids.push(mainContents.id)
+      ids.add(mainContents.id)
     }
   }
   for (const popout of listPopoutWindowsInSession(sess)) {
     if (popout.webContents.isDestroyed()) {
       continue
     }
-    const id = popout.webContents.id
-    if (!ids.includes(id)) {
-      ids.push(id)
-    }
+    ids.add(popout.webContents.id)
   }
-  return ids
+  return [...ids]
 }
 
 /** The active page's tab: its guest, else (shown but not yet loaded) its discarded tab. */

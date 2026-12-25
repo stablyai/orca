@@ -190,7 +190,7 @@ export class UsageLimitRelaunchedCuts {
       return undefined
     }
     relaunch.seenAt = reading.updatedAt
-    if (!demandEval.demandReadingShowsRoom(reading, demand)) {
+    if (!demandEval.demandReadingShowsRoom(reading, demand, now)) {
       relaunch.room = undefined
       return undefined
     }

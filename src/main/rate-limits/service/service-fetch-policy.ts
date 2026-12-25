@@ -1,11 +1,8 @@
+import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceLiveUsage } from './service-live-usage'
-import {
-  hasKnownProvenanceChange,
-  hasUsageWindows,
-  withoutResetWindows
-} from './service-result-policy'
+import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import {
   MIN_REFETCH_MS,
   normalizeClaudeConfigDir,
@@ -196,7 +193,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     if (!this.isClaudeOAuthUsageEnabled()) {
       return this.claudeUsageWithoutOAuth()
     }
-    this.lastClaudeCheckCompletedAt = fresh.updatedAt
+    this.recordClaudeCheck(fresh)
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
     const current = this.state.claude
     if (
@@ -215,10 +212,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     }
     // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
     const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
-    if (keptLive) {
-      return keptLive
-    }
-    return this.applyFetchAlongsideLive(fresh, previous, current)
+    return keptLive ?? this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
   /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
@@ -228,7 +222,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
     return (
       !!reading &&
-      (hasUsageWindows(reading) || usageSignedOutAt(reading) !== undefined) &&
+      (hasUsageData(reading) || usageSignedOutAt(reading) !== undefined) &&
       (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
     )
   }
@@ -325,7 +319,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     ) {
       this.liveClaudeUsage = null
     }
-    this.lastClaudeAuthSnapshot = snapshot
+    const last = this.lastClaudeAuthSnapshot
+    this.lastClaudeAuthSnapshot =
+      last?.provenance === snapshot.provenance && last.configDir === snapshot.configDir
+        ? { ...snapshot, checkedAt: last.checkedAt }
+        : snapshot
   }
 
   protected claudeWatchConfigDir(

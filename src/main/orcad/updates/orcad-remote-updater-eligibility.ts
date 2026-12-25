@@ -24,10 +24,8 @@ import {
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
 import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
-import type {
-  gcStandaloneOrcadSlots,
-  stageAndPreflightOrcadRelease
-} from './orcad-remote-updater-staging'
+import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
@@ -73,7 +71,7 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** Node base tarballs, a desktop package's unpacked server (`package-template`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
+/** Every kind but `none` is eligible for supervised updates. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
   | 'package-template'
@@ -203,10 +201,7 @@ export async function configureOrcadRemoteUpdaterForLaunch(
   }
   try {
     const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
-    if (
-      (kind !== 'node-tarball' && kind !== 'package-template' && kind !== 'activated-slot') ||
-      !(await probeOrcadRemoteStoreWritable(options.userDataPath))
-    ) {
+    if (kind === 'none' || !(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
       markManualStandalone()
       return false
     }

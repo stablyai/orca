@@ -26,13 +26,14 @@ import type { DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import type { MobileSessionDocumentReadersModel } from '../../../files/session-documents/use-mobile-session-document-readers'
 import { recomputeOn } from '../../../hooks/recompute-on'
+import type { MobileSessionDiffCommentsScope } from './mobile-session-diff-comments-scope'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
 // Why: delivered notes must still clear after a reconnect, or they could be sent again.
 const DELIVERED_CLEANUP_REQUEST_OPTIONS: SendRequestOptions = {}
 
-export function useMobileSessionDiffComments(scope: MobileSessionDocumentReadersModel) {
+export function useMobileSessionDiffComments(scope: MobileSessionDiffCommentsScope) {
   const {
     worktreeId,
     activeSessionTabIdRef,

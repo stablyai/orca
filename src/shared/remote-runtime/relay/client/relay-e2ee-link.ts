@@ -148,6 +148,11 @@ export class RelayE2eeLink {
     return !this.closed && this.channel.sendBinary(plaintext)
   }
 
+  /** Sent or queued here, and not yet on the wire. */
+  backlogBytes(): number {
+    return this.socket.bufferedAmount + this.channel.queuedBytes()
+  }
+
   getTranscriptHashB64(): string | null {
     return this.channel.getTranscriptHashB64()
   }

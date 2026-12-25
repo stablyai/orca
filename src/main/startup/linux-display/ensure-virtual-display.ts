@@ -14,8 +14,10 @@ import {
 import {
   createVirtualDisplayAuthFile,
   readRunningXvfbAuthPath,
+  removeAbandonedVirtualDisplayAuthFiles,
   removeVirtualDisplayAuthFile
 } from './xvfb-xauthority'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Linux offscreen serve needs X11 before ready; Electron headless/Ozone-headless also crash on page load, so provision Xvfb when absent.
 
@@ -43,14 +45,18 @@ function hasSwitch(name: string): boolean {
   )
 }
 
+const DISABLE_SERVE_GPU_SWITCHES = [
+  'disable-gpu',
+  'disable-gpu-sandbox',
+  'no-sandbox',
+  'in-process-gpu'
+]
+
 function configureHeadlessServeChromiumFlags(): void {
   // Small sandbox /dev/shm mounts can exhaust and crash Chromium utility services; use disk-backed temp.
   app.commandLine.appendSwitch('disable-dev-shm-usage')
-  if (
-    process.env.ORCA_DISABLE_GPU === '1' ||
-    ['disable-gpu', 'disable-gpu-sandbox', 'no-sandbox'].some((name) => hasSwitch(name))
-  ) {
-    // Explicit opt-out or an unsandboxed GPU process wins over hardware and software WebGL paths.
+  if (process.env.ORCA_DISABLE_GPU === '1' || DISABLE_SERVE_GPU_SWITCHES.some(hasSwitch)) {
+    // Explicit opt-out, unsandboxed, or in-process GPU wins over hardware and software WebGL paths.
     app.disableHardwareAcceleration()
     if (!hasSwitch('disable-gpu')) {
       app.commandLine.appendSwitch('disable-gpu')
@@ -264,25 +270,19 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
   try {
     authFilePath = createVirtualDisplayAuthFile(displayNumber)
     xvfbAuthFilePath = authFilePath
-    xvfbProcess = spawn(
-      'Xvfb',
-      [
-        display,
-        '-auth',
-        authFilePath,
-        '-screen',
-        '0',
-        '1280x1024x24',
-        '-nolisten',
-        'tcp',
-        '-terminate'
-      ],
-      {
-        stdio: 'ignore',
-        // Foreground Ctrl+C must not kill Xvfb before Electron disconnects.
-        detached: true
-      }
-    )
+    const args = [
+      display,
+      '-auth',
+      authFilePath,
+      '-screen',
+      '0',
+      '1280x1024x24',
+      '-nolisten',
+      'tcp',
+      '-terminate'
+    ]
+    // Foreground Ctrl+C must not kill Xvfb before Electron disconnects.
+    xvfbProcess = spawn('Xvfb', args, { stdio: 'ignore', detached: true })
     const ownedAuthPath = authFilePath
     xvfbProcess.once('exit', () => {
       removeVirtualDisplayAuthFile(ownedAuthPath)
@@ -303,10 +303,7 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
   } catch (error) {
     removeVirtualDisplayAuthFile(authFilePath)
     xvfbAuthFilePath = null
-    console.warn(
-      '[serve] Could not start Xvfb:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[serve] Could not start Xvfb:', errorMessage(error))
     return 'unavailable'
   }
 
@@ -333,7 +330,12 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
 
   // -terminate waits for a first client; retain explicit cleanup until Electron is ready.
   process.once('exit', stopVirtualDisplay)
-  app.once('ready', () => process.removeListener('exit', stopVirtualDisplay))
+  app.once('ready', () => {
+    process.removeListener('exit', stopVirtualDisplay)
+    void removeAbandonedVirtualDisplayAuthFiles(authFilePath).catch((error: unknown) => {
+      console.warn('[serve] Could not clear old Xauthority files:', errorMessage(error))
+    })
+  })
 
   return 'ready'
 }

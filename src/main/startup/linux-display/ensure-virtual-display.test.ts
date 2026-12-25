@@ -183,6 +183,22 @@ describe('ensureVirtualDisplayForHeadlessServe GPU flags', () => {
     expect(appendedSwitch('use-angle')).toBeUndefined()
   })
 
+  it('keeps WebGL off when --in-process-gpu is set', () => {
+    setPlatform('linux')
+    process.argv = [...ORIGINAL_ARGV, '--in-process-gpu']
+    process.env.DISPLAY = ':0'
+    process.env.ORCA_SERVE_GPU = '1'
+    mockLiveXDisplay()
+
+    expect(ensureVirtualDisplayForHeadlessServe({ isServeMode: true })).toBe(true)
+
+    expect(appMock.disableHardwareAcceleration).toHaveBeenCalledOnce()
+    expect(appendedSwitch('disable-gpu')).toBeDefined()
+    expect(appendedSwitch('enable-unsafe-swiftshader')).toBeUndefined()
+    expect(appendedSwitch('use-gl')).toBeUndefined()
+    expect(appendedSwitch('use-angle')).toBeUndefined()
+  })
+
   it('leaves non-Linux serve unchanged', () => {
     setPlatform('darwin')
 
