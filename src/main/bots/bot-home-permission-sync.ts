@@ -1,11 +1,12 @@
 // Carry a bot's Permissions choice into its existing Home chats and group seats, through the composer pill's own path.
+import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-values'
 import type { Bot } from '../../shared/bot-types'
 import type { BotHomeFollowChanges } from './bot-controller-store'
 import {
   readBotGroupPermissionSessions,
   type BotGroupPermissionLookup
 } from './bot-group-permission-sessions'
-import { isBotGroupMemberSession, type BotGroupMember } from '../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
@@ -77,12 +78,12 @@ async function applyBotPermission(
     const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
-      : await (await import('./bot-structured-host')).requireStructuredHost(runtime)
+      : await (await import('./hosts/bot-structured-host')).requireStructuredHost(runtime)
     if (!host || host.deps.store.readOnly) {
       return changes
     }
     const [
-      { configuredChatPermissionMode, isAgentChatPermissionChoice },
+      { configuredChatPermissionMode },
       { isAgentFullAccessBlocked },
       { resolveCompatiblePermissionMode }
     ] = await Promise.all([
@@ -142,42 +143,58 @@ async function applyBotPermission(
   return changes
 }
 
-function saveFollowed(
+async function saveFollowed(
   runtime: Pick<HomePermissionRuntime, 'bots'>,
   changes: ReadonlyMap<string, BotHomeFollowChanges>
 ): Promise<void> {
-  return runtime.bots
-    .setHomePermissionFollowed(changes)
-    .catch((error: unknown) =>
-      console.warn('[bots] could not record the Home chats and seats permission', error)
-    )
+  try {
+    await runtime.bots.setHomePermissionFollowed(changes)
+  } catch (error: unknown) {
+    console.warn('[bots] could not record the Home chats and seats permission', error)
+  }
 }
 
-/** A Default bot's new seats record the mode each started on, as a new Home does, so they follow the
- *  default; one left unrecorded is adopted conservatively by the next pass. Never rejects, so a group
- *  operation can start it without waiting on the bot controller. */
-export async function followNewBotGroupSeats(
-  runtime: Pick<HomePermissionRuntime, 'bots'>,
-  bots: readonly Bot[],
-  members: readonly BotGroupMember[]
-): Promise<void> {
-  try {
-    const store = getStructuredAgentSessionHost()?.deps.store
-    const { isAgentChatPermissionChoice } =
-      await import('../../shared/agent-launch/permissions/agent-chat-permission-mode')
-    const changes = new Map<string, BotHomeFollowChanges>()
-    for (const { botId, sessionId } of members) {
-      const mode = store?.getRecord(sessionId)?.permissionMode
-      const bot = bots.find((entry) => entry.id === botId)
-      if (bot && !bot.permissionMode && isAgentChatPermissionChoice(mode)) {
-        changes.set(botId, { entries: { [sessionId]: mode } })
+export type NewBotGroupSeatPermissions = {
+  /** Call as each seat starts: its mode may be changed while other rooms start. */
+  record(bot: Bot, sessionId: string): void
+  /** Call once the roster naming the seats is saved; a failed join saves nothing. */
+  save(): void
+}
+
+/** Default bots' new seats record the mode each started on, as a new Home does, so they follow the
+ *  default; one left unrecorded is adopted conservatively by the next pass. Never throws. */
+export function newBotGroupSeatPermissions(
+  runtime: Pick<HomePermissionRuntime, 'bots'>
+): NewBotGroupSeatPermissions {
+  const modes = new Map<string, BotHomeFollowChanges>()
+  return {
+    record(bot, sessionId) {
+      if (bot.permissionMode) {
+        return
+      }
+      try {
+        const mode =
+          getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.permissionMode
+        if (isAgentChatPermissionChoice(mode)) {
+          const seats = modes.get(bot.id) ?? { entries: {} }
+          seats.entries[sessionId] = mode
+          modes.set(bot.id, seats)
+        }
+      } catch (error: unknown) {
+        console.warn('[bots] could not read the new group seat permission', bot.id, error)
+      }
+    },
+    save() {
+      if (modes.size === 0) {
+        return
+      }
+      // Not awaited: the save waits on the bot controller, whose delete waits on the group's queue.
+      const saved = saveFollowed(runtime, modes)
+      // A pass that reads the new roster waits for it, or would take these seats as picked.
+      for (const botId of modes.keys()) {
+        void runKeyedSerializedOperation(permissionSyncQueues, botId, () => saved)
       }
     }
-    if (changes.size > 0) {
-      await saveFollowed(runtime, changes)
-    }
-  } catch (error: unknown) {
-    console.warn('[bots] could not record the new group seats permission', error)
   }
 }
 
@@ -274,15 +291,14 @@ export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): P
 }
 
 async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
+  const defaults = runtime.bots.list().filter((bot) => !bot.permissionMode)
+  if (defaults.length === 0) {
+    return
+  }
   const groupLookup = readBotGroupPermissionSessions(runtime)
   const found = await Promise.all(
-    runtime.bots
-      .list()
-      .filter(
-        (bot) =>
-          !bot.permissionMode &&
-          (botHomes(bot).length > 0 || (groupLookup.byBotId.get(bot.id)?.length ?? 0) > 0)
-      )
+    defaults
+      .filter((bot) => botHomes(bot).length > 0 || groupLookup.byBotId.has(bot.id))
       .map((listed) =>
         runKeyedSerializedOperation(permissionSyncQueues, listed.id, async () => {
           const bot = botById(runtime.bots, listed.id)

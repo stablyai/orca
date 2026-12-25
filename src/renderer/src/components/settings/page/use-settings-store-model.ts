@@ -4,7 +4,7 @@ import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
 import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { SettingsRepoHooksMap } from '../navigation/use-settings-repo-hooks-inspection'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
@@ -48,7 +48,7 @@ import { resolveSettingsHostScope } from '../host-scope/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {
-  blockRemovalForUnsavedFiles,
+  blockRemovalForUnsavedFilesInAnyWindow,
   projectRemovalTargets
 } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
 import { appStoreActions } from '@/store/actions'
@@ -112,7 +112,7 @@ export function useSettingsStoreModel() {
         setups.map((setup) => ({ repoId: setup.repoId, hostId: setup.hostId }))
       )
       const name = setups[0]?.displayName ?? ''
-      if (!blockRemovalForUnsavedFiles(useAppStore.getState, targets, name)) {
+      if (!(await blockRemovalForUnsavedFilesInAnyWindow(useAppStore.getState, targets, name))) {
         await removeSettingsProjectFromAllHosts(setups, removeProject)
       }
     },
@@ -167,7 +167,6 @@ export function useSettingsStoreModel() {
   const [activeSectionId, setActiveSectionId] = useState(() =>
     settingsNavigationTarget ? 'general' : useAppStore.getState().lastSettingsSectionId
   )
-  useEffect(() => appStoreActions.setLastSettingsSectionId(activeSectionId), [activeSectionId])
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
   const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)

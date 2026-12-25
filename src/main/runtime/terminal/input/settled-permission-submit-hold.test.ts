@@ -15,18 +15,22 @@ const composer = (rows: string[]): string =>
   }G`
 // Claude wraps the typed lead line and shows the pasted brief as its chip.
 const HELD_BRIEF = composer([ORCA_DISPATCH_PROMPT_LEAD_LINE, '[Pasted text #1 +4 lines]'])
+const HELD_PASTE = composer(['[Pasted text #1 +4 lines]'])
 const UNKNOWN_MENU =
   '\x1b[2J\x1b[HPick how to go on with this session.\r\n\u276f 1. Yes\r\n  2. No\r\n'
-const KNOWN_DIALOG =
-  '\x1b[2J\x1b[HCodex found new hooks in this project.\r\n\u203a 1. Trust and run them\r\n  2. Skip\r\nPress enter to continue\r\n'
 
 /** Sends the brief to an idle Claude pane, feeding `afterPaste` once it is typed. */
 async function sendBrief(
   afterPaste: string[],
   {
-    workerBrief = true,
+    leadLine = ORCA_DISPATCH_PROMPT_LEAD_LINE,
+    withholdSubmitOnDialog = true,
     menuBeforeEnter = false
-  }: { workerBrief?: boolean; menuBeforeEnter?: boolean } = {}
+  }: {
+    leadLine?: string | null
+    withholdSubmitOnDialog?: boolean
+    menuBeforeEnter?: boolean
+  } = {}
 ) {
   vi.useFakeTimers()
   const runtime = new OrcaRuntimeService()
@@ -67,8 +71,8 @@ async function sendBrief(
       acceptQueued: true,
       observationTimeoutMs: 0,
       requestId: 'req-1',
-      leadLine: ORCA_DISPATCH_PROMPT_LEAD_LINE,
-      withholdSubmitOnDialog: workerBrief,
+      leadLine: leadLine ?? undefined,
+      withholdSubmitOnDialog,
       beforeWrite: () => {
         if (menuBeforeEnter && writes.length > 0) {
           // The last screen check runs before the model has applied this output.
@@ -124,9 +128,15 @@ describe('a permission signal that settled before Enter (#79369)', () => {
     })
   })
 
-  it('refuses a plain send on the counter alone', async () => {
+  it.each([
+    ['a plain send', false, 'agent_prompt_blocked'],
+    ['a send that reports dialogs but is no worker brief', true, 'agent-approval-prompt']
+  ])('keeps the strict rule for %s', async (_send, withholdSubmitOnDialog, refusal) => {
     expect(
-      await sendBrief([PERMISSION_TITLE, KNOWN_DIALOG, IDLE_TITLE], { workerBrief: false })
-    ).toEqual({ entered: false, refusal: 'agent_prompt_blocked' })
+      await sendBrief([PERMISSION_TITLE, IDLE_TITLE, HELD_PASTE], {
+        leadLine: null,
+        withholdSubmitOnDialog
+      })
+    ).toEqual({ entered: false, refusal })
   })
 })

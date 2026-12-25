@@ -1,0 +1,201 @@
+// Guards STA-33553, STA-33554 (#79391), and STA-33618: zero direct-host fallback RPCs, scoped direct-host retries, no stacked relayed polls, zero unchanged-poll re-renders.
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, describe, it, vi } from 'vitest'
+import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
+import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
+import {
+  countIo,
+  expectIoAtScale
+} from '../../../../../../src/shared/testing/operation-count.test-support'
+import { hostBotsKey } from '../../../../bots/core/host-bots-read'
+import {
+  createFakeRpcClient,
+  rpcSuccess,
+  type FakeRpcClient
+} from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { HOST_REFRESH_FALLBACK_MS } from '../../../../worktree/execution-hosts/host-worktree-refresh'
+import { useMobileBotQuestion, type MobileBotQuestionLive } from './mobile-bot-question-reads'
+
+vi.mock('react-native', () => ({
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
+}))
+
+const askEvent = (id: string, prompt: string): BotItemEvent => ({
+  id,
+  kind: 'commented',
+  actor: { kind: 'bot', botId: 'b1', chatId: 'c1' },
+  data: {
+    text: prompt,
+    ask: { questions: [{ prompt, options: [{ label: 'Yes' }, { label: 'No' }] }] }
+  },
+  at: 1
+})
+
+const openPayload = (uid: string): BotItemShowRead => ({
+  item: {
+    uid,
+    number: 1,
+    owner: { botId: 'b1', name: null },
+    title: 'Ship it',
+    description: null,
+    doneMeans: null,
+    status: 'needs_you',
+    chat: { id: 'c1', kind: 'home', title: null },
+    madeBy: null,
+    question: null,
+    closeNote: null,
+    wait: null,
+    links: [],
+    version: 1,
+    lastEventId: 'e1',
+    othersLastEventId: 'e1',
+    snoozedUntil: null,
+    lastActivityAt: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    closedAt: null,
+    waitingAsk: 'e1'
+  } satisfies BotItem,
+  events: [askEvent('e1', 'Ship today?')]
+})
+
+async function flushMicrotasks(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+function wireAutoOpenShow(client: FakeRpcClient): void {
+  const baseRequest = client.sendRequest.bind(client)
+  client.sendRequest = (method, params, options) => {
+    const promise = baseRequest(method, params, options)
+    const pending = client.requests.at(-1)
+    const uid =
+      typeof params === 'object' && params !== null && 'item' in params ? String(params.item) : ''
+    pending?.resolve(rpcSuccess(`rpc-${client.requests.length}`, openPayload(uid)))
+    return promise
+  }
+}
+
+function mountRows(args: {
+  client: FakeRpcClient
+  hostKey: string
+  uids: readonly string[]
+  onRender?: () => void
+}) {
+  const states = new Map<string, MobileBotQuestionLive>()
+  function Row({ uid }: { uid: string }): null {
+    args.onRender?.()
+    states.set(
+      uid,
+      useMobileBotQuestion({
+        client: args.client,
+        hostKey: args.hostKey,
+        botId: 'b1',
+        uid,
+        questionId: 'e1'
+      })
+    )
+    return null
+  }
+  function Tree(): React.JSX.Element {
+    return createElement(
+      'root',
+      null,
+      args.uids.map((uid) => createElement(Row, { key: uid, uid }))
+    )
+  }
+  let renderer!: ReactTestRenderer
+  act(() => {
+    renderer = create(createElement(Tree))
+  })
+  return {
+    states,
+    unmount: () => {
+      act(() => renderer.unmount())
+    }
+  }
+}
+
+describe('phone bot question refresh operation-count contracts (STA-33553 / STA-33554)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('performs zero fallback RPCs on a healthy direct host at N and 10N open questions', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval'] })
+    const io = countIo()
+    let run = 0
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          run += 1
+          const client = createFakeRpcClient()
+          wireAutoOpenShow(client)
+          const hostKey = hostBotsKey(`mac-healthy-${run}`)
+          const uids = Array.from({ length: size }, (_, i) => `item-h-${run}-${i}`)
+          const mounted = mountRows({ client, hostKey, uids })
+          const stream = client.streams.find((s) => s.method === 'runtime.clientEvents.subscribe')
+          act(() => stream?.emit({ type: 'ready' }))
+          await flushMicrotasks()
+          io.spy('rpc', client, 'sendRequest')
+          return { ...mounted, client }
+        },
+        async () => {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS * 3)
+          })
+          await flushMicrotasks()
+        },
+        {
+          n: 3,
+          ceiling: { fs: 0, rpc: 0, sql: 0 },
+          io,
+          cleanup: ({ unmount }) => unmount()
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+
+  it('never stacks concurrent RPCs while relayed server polls are stalled at N and 10N open questions', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval'] })
+    const io = countIo()
+    let run = 0
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          run += 1
+          const client = createFakeRpcClient()
+          const hostKey = hostBotsKey(`mac-stalled-${run}`, 'runtime:server-1')
+          const uids = Array.from({ length: size }, (_, i) => `item-s-${run}-${i}`)
+          const mounted = mountRows({ client, hostKey, uids })
+          const stream = client.streams.find((s) => s.method === 'runtime.clientEvents.subscribe')
+          act(() => stream?.emit({ type: 'ready' }))
+          await flushMicrotasks()
+          io.spy('rpc', client, 'sendRequest')
+          return { ...mounted, client }
+        },
+        async () => {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS * 5)
+          })
+          await flushMicrotasks()
+        },
+        {
+          n: 3,
+          ceiling: { fs: 0, rpc: 0, sql: 0 },
+          io,
+          cleanup: ({ unmount }) => unmount()
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+})

@@ -140,7 +140,7 @@ export async function readDrive(
     ...(page.nextOffset !== undefined || (args.offset ?? 0) > 0
       ? {
           part: {
-            from: Math.min(args.offset ?? 0, text.length),
+            from: page.from,
             to: page.nextOffset ?? text.length,
             of: text.length
           }
