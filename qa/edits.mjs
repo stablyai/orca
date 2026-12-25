@@ -297,6 +297,13 @@ async function movewin(tag, w, what) {
   }
   if (what !== 'kill') { await q.sleep(5000); await q.shot(tag + '-end'); await allTexts('before the restart', w); if (what === 'discardquit') { await q.sleep(8000); log('normal quit: ' + (await q.quitApp()).slice(0, 80)); await q.killApp().catch(() => '') } else await kill() } q.hold('qarun'); await step('restart', () => q.startApp(tag, off)); await q.sleep(14000); await windowsNow('after a restart'); await allTexts('after a restart', w); await kill()
 }
-const EXTRA = { movewin, plainwindow, never, earlywindow, firstmount, downgrade, towindow, selected, real, switching, slow, early, shared, failed, back }
+// #81710: one project with a workspace on C: and two inside the distro, one terminal and one unsaved file each; the setup in which a first move was refused with "cannot check a terminal"
+async function mixed(tag, w) {
+  await begin(tag, w); const t0 = Date.now(); await step('move', () => q.moveAll('qarun'), 900); const ms = Date.now() - t0, moved = await js(`return Object.values(g().worktreesByRepo).flat().filter(x=>x.path.startsWith('/home/u/'+A.w+'/')||x.path==='/mnt/c/t'+A.w+'/wt').length`, { w }), says = await js(`return [...document.querySelectorAll('[role=dialog]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`)
+  const lines = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).flatMap((f) => readFileSync(join(q.out, f), 'utf8').split('\n').filter((l) => /Failed to verify PTY|timed out after|wsl-move|Sleep folder|awake/i.test(l))); log('LOG LINES\n' + lines.map((l) => l.slice(0, 260)).join('\n'))
+  let again = 'not needed'; if (moved < 3) { log('REFUSED ' + JSON.stringify(says)); await q.sleep(6000); await q.leaveSettings(); await step('move again', () => q.moveAll('qarun'), 900); again = await js(`return Object.values(g().worktreesByRepo).flat().filter(x=>x.path.startsWith('/home/u/'+A.w+'/')).length`, { w }) }
+  log(`RESULT mixed: ${moved} of 3 workspaces moved in ${ms} ms, refusal ${/cannot check a terminal/i.test(JSON.stringify(says))}, verify lines ${lines.filter((l) => /Failed to verify PTY/.test(l)).length}, second try ${again}`); await kill(1000)
+}
+const EXTRA = { mixed, movewin, plainwindow, never, earlywindow, firstmount, downgrade, towindow, selected, real, switching, slow, early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
 export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
