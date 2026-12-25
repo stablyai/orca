@@ -31431,7 +31431,11 @@
         "rerunPermissionDenied": "No tienes permiso para volver a ejecutar checks en este repositorio. Comprueba los alcances de tu token de GitHub.",
         "rerunTargetNotFound": "No se encontró el recurso de GitHub que se iba a volver a ejecutar — puede que haya caducado o se haya eliminado.",
         "rerunRejected": "No se pudieron volver a ejecutar los checks — {{detail}}",
-        "rerunFailed": "No se pudieron volver a ejecutar los checks: {{detail}}"
+        "rerunFailed": "No se pudieron volver a ejecutar los checks: {{detail}}",
+        "reviewBodyRequired": "Escribe un comentario para enviar esta revisión.",
+        "reviewHeadChanged": "Actualiza el pull request y revisa su último commit antes de enviar.",
+        "reviewOwnPullRequest": "GitHub no te permite aprobar ni solicitar cambios en tu propio pull request.",
+        "reviewPendingElsewhere": "Tienes una revisión en curso en GitHub para este pull request. Envíala o descártala primero en GitHub."
       },
       "gitlab": {
         "projectUnresolved": "No se pudo determinar el proyecto de GitLab para este repositorio",
