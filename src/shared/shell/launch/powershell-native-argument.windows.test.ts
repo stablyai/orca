@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import './agents/powershell-agent-wrappers'
+import { getPowerShellOmpShellWrapper } from '../../../main/pty/shell-startup/omp-shell-wrapper'
 import { getPowerShellCodexShellLaunchPreflight } from './agents/codex-shell-function'
 import {
   getPowerShellEscapeNativeArgsFunction,
@@ -148,5 +149,156 @@ describe.each(POWERSHELLS)(
         await rm(root, { recursive: true, force: true })
       }
     })
+
+    it.skipIf(!available)(
+      'preserves empty arguments for native executables and cmd metacharacters for .cmd shims',
+      async () => {
+        const root = await mkdtemp(join(tmpdir(), 'orca-ps-native-cmd-'))
+        try {
+          const capturePath = join(root, 'argv.json')
+          const scriptPath = join(root, 'capture.js')
+          await writeFile(
+            scriptPath,
+            `require('node:fs').writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(process.argv.slice(2)))`
+          )
+          // Match npm's IF EXIST (...) shim where an unquoted ) closes the parenthesized block early.
+          const shimPath = join(root, 'agent.cmd')
+          await writeFile(
+            shimPath,
+            [
+              '@IF EXIST "%~dp0\\node.exe" (',
+              `  "${process.execPath}" "${scriptPath}" %*`,
+              ') ELSE (',
+              `  "${process.execPath}" "${scriptPath}" %*`,
+              ')',
+              ''
+            ].join('\r\n')
+          )
+
+          const emptyArgCases = [
+            ['--system-prompt', '', 'fix the bug'],
+            ['', ''],
+            ['', 'spaced arg', '']
+          ]
+          for (const expected of emptyArgCases) {
+            const literalArgs = expected.map(quotePowerShellLiteral).join(' ')
+            const exeArgv = await captureNativeArgv(
+              root,
+              powershell,
+              (native) =>
+                `${prelude}\n${getPowerShellEscapeNativeArgsFunction()}\n` +
+                `function agent { $a = @(__OrcaEscapeNativeArgs 'node.exe' $args); ${native} @a }\n` +
+                `agent ${literalArgs}`
+            )
+            expect(exeArgv).toEqual(expected)
+          }
+
+          const cmdArgCases = [
+            [
+              '--allowedTools',
+              'Bash(git:*)',
+              '--system-prompt',
+              '',
+              'https://example.com/?a=1&b=2'
+            ],
+            ['a^b', 'foo|bar', 'a<b', 'a>b', '(foo)', 'Read,Edit', 'a;b', 'key=value'],
+            ['a "b" & c', 'foo&bar\\', 'arg with spaces & ampersand']
+          ]
+          for (const expected of cmdArgCases) {
+            const literalArgs = expected.map(quotePowerShellLiteral).join(' ')
+            const result = await runProcess({
+              program: powershell,
+              args: [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                [
+                  prelude,
+                  getPowerShellEscapeNativeArgsFunction(),
+                  `$exe = ${quotePowerShellLiteral(shimPath)}`,
+                  `function agent { $a = @(__OrcaEscapeNativeArgs $exe $args); & $exe @a }`,
+                  `agent ${literalArgs}`,
+                  'exit $LASTEXITCODE'
+                ].join('\n')
+              ],
+              cwd: root
+            })
+            expect(result.code, JSON.stringify(result)).toBe(0)
+            expect(JSON.parse(await readFile(capturePath, 'utf8'))).toEqual(expected)
+          }
+        } finally {
+          await rm(root, { recursive: true, force: true })
+        }
+      }
+    )
+  }
+)
+
+it.skipIf(!isWindows)(
+  'preserves single-line quotes, empty arguments and cmd metacharacters in the PowerShell omp wrapper',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-ps-omp-single-'))
+    try {
+      const capturePath = join(root, 'argv.json')
+      const scriptPath = join(root, 'capture.js')
+      await writeFile(
+        scriptPath,
+        `require('node:fs').writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(process.argv.slice(2)))`
+      )
+      await writeFile(
+        join(root, 'omp.cmd'),
+        [
+          '@IF EXIST "%~dp0\\node.exe" (',
+          `  "${process.execPath}" "${scriptPath}" %*`,
+          ') ELSE (',
+          `  "${process.execPath}" "${scriptPath}" %*`,
+          ')',
+          ''
+        ].join('\r\n')
+      )
+      const expected = ['--flag', '', 'say "hi"', 'https://example.com/?a=1&b=2', 'Bash(git:*)']
+      const literalArgs = expected.map(quotePowerShellLiteral).join(' ')
+      const result = await runProcess({
+        program: 'powershell.exe',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          [
+            `$env:PATH = ${quotePowerShellLiteral(`${root};`)} + $env:PATH`,
+            getPowerShellOmpShellWrapper(),
+            getPowerShellEscapeNativeArgsFunction(),
+            `omp ${literalArgs}`,
+            'exit $LASTEXITCODE'
+          ].join('\n')
+        ],
+        cwd: root,
+        env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ORCA_')))
+      })
+      expect(result.code, JSON.stringify(result)).toBe(0)
+      expect(JSON.parse(await readFile(capturePath, 'utf8'))).toEqual(expected)
+
+      const emptyRun = await runProcess({
+        program: 'powershell.exe',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          [
+            `$env:PATH = ${quotePowerShellLiteral(`${root};`)} + $env:PATH`,
+            getPowerShellOmpShellWrapper(),
+            getPowerShellEscapeNativeArgsFunction(),
+            'omp',
+            'exit $LASTEXITCODE'
+          ].join('\n')
+        ],
+        cwd: root,
+        env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ORCA_')))
+      })
+      expect(emptyRun.code, JSON.stringify(emptyRun)).toBe(0)
+      expect(JSON.parse(await readFile(capturePath, 'utf8'))).toEqual([])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   }
 )

@@ -38,9 +38,9 @@ export function escapePowerShellNativeArgQuotesExpression(variable: string): str
   return String.raw`${variable} -replace '(\\*)"', '$1$1\"'`
 }
 
-/** Runtime PowerShell mode decides argv escaping: 5.1/pre-7.3 legacy modes drop embedded quotes, while newer modes escape them.
+/** Runtime PowerShell mode decides argv escaping: 5.1/pre-7.3 legacy modes drop empty args and embedded quotes, while newer modes escape them.
  * For cmd/naive quote counting, double quotes; backslash-quote changes cmd parity
- * and could expose a later & as an operator. */
+ * and could expose a later & as an operator. Quote cmd metacharacters/separators on .bat/.cmd shims so cmd.exe cannot split or redirect unspaced args. */
 export function getPowerShellEscapeNativeArgsFunction(): string {
   return `function Global:__OrcaEscapeNativeArgs([string]$Program, [object[]]$Arguments) {
     Set-StrictMode -Off
@@ -49,7 +49,9 @@ export function getPowerShellEscapeNativeArgsFunction(): string {
     if ($mode -eq 'Standard' -or ($mode -eq 'Windows' -and -not $cmd)) { return $Arguments }
     $selfQuote = $cmd -or $PSVersionTable.PSVersion.Major -lt 6
     foreach ($arg in $Arguments) {
-        if ($arg -isnot [string] -or $arg -notmatch '["\\\\]') { $arg; continue }
+        if ($arg -isnot [string]) { $arg; continue }
+        if ($arg -eq '') { '""'; continue }
+        if ($arg -notmatch '["\\\\]' -and (-not $cmd -or $arg -notmatch '[&|<>^(),;=]')) { $arg; continue }
         if ($selfQuote) { ${selfQuotePowerShellNativeArgExpression('$arg')} }
         else { ${escapePowerShellNativeArgQuotesExpression('$arg')} }
     }
