@@ -125,6 +125,7 @@ export async function handleMarkdownPreviewLinkClick({
   } = context
 
   if (href.startsWith('#')) {
+    beginLinkOpenRequest()
     void scrollToAnchor(href.slice(1))
     return
   }
@@ -134,11 +135,7 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   const target = resolveMarkdownPreviewHref(href, filePath)
-  if (!target) {
-    return
-  }
-
-  if (target.protocol === 'http:' || target.protocol === 'https:') {
+  if (target?.protocol === 'http:' || target?.protocol === 'https:') {
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
@@ -147,7 +144,7 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  if (target.protocol !== 'file:') {
+  if (target?.protocol !== 'file:') {
     return
   }
 
@@ -155,14 +152,17 @@ export async function handleMarkdownPreviewLinkClick({
   if (!classified || (classified.kind !== 'markdown' && classified.kind !== 'file')) {
     return
   }
-  const absolutePath = classified.absolutePath
-  const lineTarget =
-    classified.line !== undefined ? { line: classified.line, column: classified.column } : null
+  const { absolutePath, line, column } = classified
+  const lineTarget = line === undefined ? null : { line, column }
   const anchor = target.hash ? target.hash.slice(1) : null
 
-  // Why: same-file anchors need no ownership resolution.
-  if (anchor && !lineTarget && absolutePath === normalizeMarkdownLinkSourcePath(filePath)) {
-    void scrollToAnchor(anchor)
+  const isCurrent = beginLinkOpenRequest()
+  // Why: headings such as "L1" share the fragment syntax for source lines.
+  if (
+    anchor &&
+    absolutePath === normalizeMarkdownLinkSourcePath(filePath) &&
+    (scrollToAnchor(anchor) || !lineTarget)
+  ) {
     return
   }
 
@@ -170,7 +170,6 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  const isCurrent = beginLinkOpenRequest()
   if (sourceOwner.kind === 'ssh') {
     // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
     await openRemoteMarkdownPreviewLink({

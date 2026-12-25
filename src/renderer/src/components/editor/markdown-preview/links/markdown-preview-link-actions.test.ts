@@ -188,6 +188,67 @@ describe('markdown preview OS handoff of a bare % file name outside every worksp
   })
 })
 
+describe('same-document Markdown navigation', () => {
+  const filePath = '/repo/notes.md'
+  const worktreesByRepo = {
+    r: [{ id: 'wt-1', path: '/repo', repoId: 'r', hostId: 'local' }]
+  }
+
+  beforeEach(() => {
+    app.state = { worktreesByRepo, repos: [{ id: 'r' }], activeWorktreeId: 'wt-1' }
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+    statRuntimePathMock.mockReset()
+  })
+
+  it.each([true, false])('prefers the L1 heading only when it exists (%s)', async (hasHeading) => {
+    statRuntimePathMock.mockResolvedValue({ isDirectory: false })
+    const context = createContext({
+      worktreesByRepo,
+      scrollToAnchor: vi.fn(() => hasHeading),
+      openFile: vi.fn().mockResolvedValue(undefined)
+    })
+    await handleMarkdownPreviewLinkClick({
+      event: createClickEvent(),
+      href: './notes.md#l1',
+      filePath,
+      context
+    })
+
+    expect(context.scrollToAnchor).toHaveBeenCalledExactlyOnceWith('l1')
+    if (hasHeading) {
+      expect(context.openFile).not.toHaveBeenCalled()
+    } else {
+      expect(context.openFile).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ filePath, mode: 'edit' }),
+        { requireSelectionForResult: true }
+      )
+    }
+  })
+
+  it.each(['#summary', './notes.md#summary'])(
+    'supersedes a pending file open with %s',
+    async (href) => {
+      const stat = Promise.withResolvers<{ isDirectory: boolean }>()
+      statRuntimePathMock.mockReturnValueOnce(stat.promise)
+      const context = createContext({ worktreesByRepo, scrollToAnchor: vi.fn(() => true) })
+      const pendingOpen = handleMarkdownPreviewLinkClick({
+        event: createClickEvent(),
+        href: './another.md',
+        filePath,
+        context
+      })
+      expect(statRuntimePathMock).toHaveBeenCalledOnce()
+
+      await handleMarkdownPreviewLinkClick({ event: createClickEvent(), href, filePath, context })
+      stat.resolve({ isDirectory: false })
+      await pendingOpen
+
+      expect(context.scrollToAnchor).toHaveBeenCalledExactlyOnceWith('summary')
+      expect(context.openMarkdownPreview).not.toHaveBeenCalled()
+    }
+  )
+})
+
 const stay = () => {}
 const select = (activeWorktreeId: string) => {
   Object.assign(app.state, { activeWorktreeId })
