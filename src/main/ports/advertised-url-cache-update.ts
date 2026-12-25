@@ -63,6 +63,13 @@ export function considerAdvertisedUrl(args: {
   ) {
     return []
   }
+  // Strict per-PTY ownership backs the check above up for slots without listener evidence yet:
+  // while the slot is occupied, only the PTY that produced the stored origin refreshes it.
+  // A URL another terminal merely printed (compose files, docs, curl output) fills an empty
+  // slot but never replaces, and teardown keeps freeing rows owned by the departing PTY.
+  if (existing && existing.ptyId !== candidate.ptyId) {
+    return []
+  }
   if (
     existing &&
     (reprint
