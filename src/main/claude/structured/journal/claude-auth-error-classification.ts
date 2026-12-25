@@ -125,8 +125,7 @@ export function isUpstreamNonAuthErrorText(text: string): boolean {
 export function claudeAuthFailureKind(
   message: Record<string, unknown>,
   text: string,
-  externalAuth: boolean,
-  source: 'chat' | 'stopFailure' = 'chat'
+  externalAuth: boolean
 ): 'notSignedIn' | 'providerResponseFailed' {
   if (isFirstPartySignInApiError(message)) {
     return 'notSignedIn'
@@ -147,8 +146,7 @@ export function claudeAuthFailureKind(
   ) {
     return 'providerResponseFailed'
   }
-  // StopFailure has no assistant frame or final result to corroborate a bare error tag.
-  if (externalAuth || (source === 'stopFailure' && status === null)) {
+  if (externalAuth) {
     // An unstatused local no-credential notice (no request sent) still asks the user to sign in.
     if (status === null && (apiError === 'no_credential' || LOCAL_NOT_LOGGED_IN_TEXT.test(text))) {
       return 'notSignedIn'
@@ -160,19 +158,34 @@ export function claudeAuthFailureKind(
 
 export function claudeStopFailureAuthKind(
   failure: AgentTurnFailure | undefined
-): 'notSignedIn' | 'denied' | null {
-  if (!failure) {
+): 'notSignedIn' | 'conversationDenied' | null {
+  if (failure?.error !== 'authentication_failed') {
+    return failure?.error === 'oauth_org_not_allowed' ? 'notSignedIn' : null
+  }
+  // Older clients prefix even a conversation refusal with a login prompt.
+  const text = failure.message?.trim() ?? ''
+  const refusal =
+    /^(?:Please run \/login · )?API Error: 403 This conversation belongs to another (?:organization|account)\.?$/i
+  if (refusal.test(text)) {
+    return 'conversationDenied'
+  }
+  if (/^(?:API Error: 403 )?permission_error\.?$/i.test(text)) {
     return null
   }
-  const message = { api_error: failure.error }
-  if (failure.error !== 'authentication_failed' && !isFirstPartySignInApiError(message)) {
-    return null
-  }
-  const text = failure.message ?? ''
-  if (claudeAuthFailureKind(message, text, false, 'stopFailure') === 'notSignedIn') {
+  const prefix = 'API Error: 403 '
+  if (!text.startsWith(`${prefix}{`)) {
     return 'notSignedIn'
   }
-  return claudeMessageHttpStatus(message, text) === 403 ? 'denied' : null
+  try {
+    const error = claudeRecord(claudeRecord(JSON.parse(text.slice(prefix.length)))?.error)
+    const message = claudeText(error?.message) ?? ''
+    return error?.type === 'permission_error' &&
+      /^(?:Permission denied|Request forbidden)\.?$/i.test(message)
+      ? null
+      : 'notSignedIn'
+  } catch {
+    return 'notSignedIn'
+  }
 }
 
 export function claudeAssistantText(message: Record<string, unknown>): string {

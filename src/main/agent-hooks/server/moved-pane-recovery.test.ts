@@ -179,14 +179,7 @@ function remember(pending: Pending) {
     cut
   )
 }
-function signedOut(
-  pending: Pending,
-  paneKey: string,
-  failure: { error: string; message?: string } = {
-    error: 'authentication_failed',
-    message: 'API Error: 401'
-  }
-) {
+function signedOut(pending: Pending, paneKey: string) {
   return takeTerminalOnward(
     pending,
     paneKey,
@@ -196,76 +189,112 @@ function signedOut(
         state: 'done',
         stateStartedAt: NOW,
         outcome: 'failure',
-        failure
+        failure: { error: 'authentication_failed', message: 'signed out' }
       }
     }),
     { provider: 'claude', terminal: {} }
   )
 }
 
-it('requires evidence before treating a Claude hook as a sign-out', () => {
-  const pending = new Map()
-  const onward = (error: string, message?: string) => {
+// StopFailure messages captured from Claude Code 2.1.332, 2.1.341 and 2.1.358.
+it.each<[string, string, string?]>([
+  ['API Error: 403 This conversation belongs to another organization.', 'refusal'],
+  [
+    'Please run /login · API Error: 403 This conversation belongs to another organization.',
+    'refusal'
+  ],
+  ['Login expired · Please run /login', 'sign-out'],
+  ['OAuth token revoked · Please run /login', 'sign-out'],
+  [
+    'Your organization has disabled API key authentication · Run /login to sign in with your claude.ai account',
+    'sign-out'
+  ],
+  ['Please run /login · API Error: 401 Invalid authentication credentials', 'sign-out'],
+  ['Please run /login · API Error: 403 OAuth access token has been revoked.', 'sign-out'],
+  [
+    'Please run /login · API Error: 403 Account is no longer a member of the organization associated with this token.',
+    'sign-out'
+  ],
+  ['API Error: 403 This organization has been disabled.', 'sign-out'],
+  ['API Error: 403 Just a moment', 'sign-out'],
+  [
+    "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)",
+    'sign-out',
+    'oauth_org_not_allowed'
+  ],
+  // Additional boundary cases.
+  ['API Error: 403 This conversation belongs to another account.', 'refusal'],
+  ['API Error: 403 permission_error', 'request'],
+  ['API Error: 403 {"error":{"type":"permission_error","message":"Permission denied"}}', 'request'],
+  [
+    'API Error: 403 {"error":{"type":"permission_error","message":"This organization has been disabled."}}',
+    'sign-out'
+  ],
+  ['API Error: 403 permission_error: OAuth access token has been revoked.', 'sign-out'],
+  ['', 'sign-out']
+])(
+  'handles a moved Claude worker once for "%s"',
+  async (message, outcome, error = 'authentication_failed') => {
+    const pending = new Map()
     remember(pending)
-    return signedOut(pending, PANE, { error, message })
-  }
-  expect(onward('authentication_failed')).toBeNull()
-  expect(onward('authentication_failed', 'API Error: 401 Bad Gateway')).toBeNull()
-  expect(onward('token_revoked', 'API Error: 403')).toMatchObject({ accountId: 'b' })
-  expect(onward('api_key_auth_disabled', 'API Error: 403')).toMatchObject({ accountId: 'b' })
-})
+    await report()
+    await postHookEvent(
+      server,
+      buildBody({
+        session_id: session.providerSession.id,
+        hook_event_name: 'StopFailure',
+        error,
+        last_assistant_message: message
+      })
+    )
+    const row = server.getStatusSnapshotForPane(PANE)[0]!
+    const onward = takeTerminalOnward(pending, PANE, row, { provider: 'claude', terminal: {} })
+    if (outcome === 'sign-out') {
+      expect(onward).toMatchObject({ accountId: 'b', signedOutAt: row.mainAgent?.stateStartedAt })
+    } else {
+      expect(onward).toBeNull()
+    }
+    expect(pending.size).toBe(0)
 
-it('stops a moved Claude worker on a denied conversation and reports the refusal once', async () => {
-  const pending = new Map()
-  remember(pending)
-  await report()
-  await postHookEvent(
-    server,
-    buildBody({
-      session_id: session.providerSession.id,
-      hook_event_name: 'StopFailure',
-      error: 'authentication_failed',
-      last_assistant_message: 'API Error: 403 This conversation belongs to another organization.'
-    })
-  )
-  const row = server.getStatusSnapshotForPane(PANE)[0]!
-  expect(row.mainAgent?.failure?.error).toBe('authentication_failed')
-  expect
-    .soft(takeTerminalOnward(pending, PANE, row, { provider: 'claude', terminal: {} }))
-    .toBeNull()
-  expect(pending.size).toBe(0)
-
-  const db = new OrchestrationDb(':memory:')
-  try {
-    const run = db.createRun({
-      objective: 'work',
-      coordinatorHandle: 'term_coord',
-      coordinatorPaneKey: GOOD_PANE
-    })
-    createRootDispatch(db, db.createTask({ spec: 'read', runId: run.id }).id, 'term_worker', PANE)
-    const stops = new TerminalWorkerTurnStops({
-      getDb: () => db,
-      getHandle: () => 'term_worker',
-      getProcessIncarnation: () => 'pty:inc',
-      readHookRow: () => row,
-      setTimer: unrefTimer,
-      isWaitingForMail: () => false,
-      readScreen: async () => {
-        throw new Error('disconnected')
-      },
-      takeOpenApproval: async () => null,
-      markApprovalReported: () => {},
-      notify: () => {}
-    })
-    await stops.reportRestingPane(PANE)
-    await stops.reportRestingPane(PANE)
-    const mail = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
-    expect(mail).toHaveLength(1)
-    expect(mail[0].body).toContain('Claude refused this conversation on this account')
-  } finally {
-    db.close()
+    const screen = message || 'No message'
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const run = db.createRun({
+        objective: 'work',
+        coordinatorHandle: 'term_coord',
+        coordinatorPaneKey: GOOD_PANE
+      })
+      createRootDispatch(db, db.createTask({ spec: 'read', runId: run.id }).id, 'term_worker', PANE)
+      const stops = new TerminalWorkerTurnStops({
+        getDb: () => db,
+        getHandle: () => 'term_worker',
+        getProcessIncarnation: () => 'pty:inc',
+        readHookRow: () => row,
+        setTimer: unrefTimer,
+        isWaitingForMail: () => false,
+        readScreen: async (handle) => ({
+          handle,
+          status: 'running',
+          tail: [screen],
+          truncated: false,
+          nextCursor: null
+        }),
+        takeOpenApproval: async () => null,
+        markApprovalReported: () => {},
+        notify: () => {}
+      })
+      await stops.reportRestingPane(PANE)
+      await stops.reportRestingPane(PANE)
+      const mail = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
+      expect(mail).toHaveLength(1)
+      expect(mail[0].body).toContain(
+        outcome === 'refusal' ? 'Claude refused this conversation on this account' : screen
+      )
+    } finally {
+      db.close()
+    }
   }
-})
+)
 
 async function startCodex(transcript?: string, exported: string = PANE) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
