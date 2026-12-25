@@ -198,8 +198,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   dismissPrompt: NonNullable<Adapter['dismissPrompt']> = async (input) =>
     this.owner(input.sessionId).dismissPrompt?.(input)
 
-  readCommands: NonNullable<Adapter['readCommands']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.readCommands?.(sessionId)
+  readCommands = (id: string) => this.liveOwnerOrNull(id)?.readCommands?.(id)
+  commandsPending = (id: string, includeRecovery?: boolean) =>
+    this.liveOwnerOrNull(id)?.commandsPending?.(id, includeRecovery)
   refreshCommands = async (id: string) => this.liveOwnerOrNull(id)?.refreshCommands?.(id)
 
   atRestCommands: StructuredAgentSessionAtRestCommands = {

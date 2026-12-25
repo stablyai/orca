@@ -1,4 +1,4 @@
-// Each user open of a GitHub item, even of the one already shown, is a new act its dialog wakes for once (E9).
+// Each user open of a GitHub item, even of the one already shown, is a new act its dialog wakes for once.
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/workspace/ownership/window-ownership-client', () => ({ isMainWindow: () => true }))
@@ -12,6 +12,7 @@ it('stamps a new open act on every open of a GitHub item', () => {
     worktreeNavHistoryIndex: -1,
     recordViewVisit: () => {},
     recordFeatureInteraction: () => {},
+    recordTaskOpenAct: () => {},
     activeView: 'terminal',
     settings: { defaultTaskSource: 'github' },
     taskResumeState: { githubMode: 'project' }

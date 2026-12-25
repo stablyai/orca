@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -15,6 +16,7 @@ export type AgentSessionResumeHold = ResumedAgentSession & {
 
 /** Unsettled creates have no PTY/release; ptys watch exits; ambiguous requests may have spawned and need retry reconciliation. */
 type Hold = AgentSessionResumeHold & {
+  exclusive?: boolean
   unsettled: number
   ptys: Map<string, () => void>
   ambiguous: Map<string, number>
@@ -30,7 +32,7 @@ export type AgentSessionResumeClaim = {
 
 /** Claim before awaiting spawn: SSH/in-flight resumes lack hook rows, so hook-only checks could admit two writers. */
 export class AgentSessionResumeClaims {
-  private readonly holds = new Set<Hold>()
+  private readonly holds = new Map<string, Set<Hold>>()
   private stopWatchingReports: (() => void) | null = null
 
   constructor(
@@ -44,16 +46,21 @@ export class AgentSessionResumeClaims {
     }
   ) {}
 
+  isHeld(session: ResumedAgentSession): boolean {
+    return !!this.find(session, false)
+  }
+
   /** Null while another pane holds this session. Retries share a request identity to reconcile lost replies without another spawn. */
   claim(
     session: ResumedAgentSession,
     paneKey: string,
-    request?: string
+    request?: string,
+    exclusive = false
   ): AgentSessionResumeClaim | null {
     const held = this.find(session)
     if (held) {
       // Why: overlapping opens of one pane resume alongside each other (claimSleepRecordForPane).
-      if (held.paneKey !== paneKey) {
+      if (exclusive || held.exclusive || !isEquivalentPaneKey(held.paneKey, paneKey)) {
         return null
       }
       held.unsettled += 1
@@ -63,25 +70,42 @@ export class AgentSessionResumeClaims {
       ...session,
       paneKey,
       claimedAt: Date.now(),
+      exclusive,
       unsettled: 1,
       ptys: new Map(),
       ambiguous: new Map()
     }
-    this.holds.add(hold)
+    const id = session.providerSession.id
+    const group = this.holds.get(id) ?? new Set<Hold>()
+    group.add(hold)
+    this.holds.set(id, group)
     // Transfer ownership to hook reports eagerly, before agent exit removes the row and leaves only a live shell.
     this.stopWatchingReports ??=
       this.lifecycle.watchReports?.(() => {
-        for (const held of this.holds) {
-          if (this.reportCoversHold(held)) {
-            this.end(held)
+        for (const group of this.holds.values()) {
+          for (const held of group) {
+            if (this.reportCoversHold(held)) {
+              this.end(held)
+            }
           }
         }
       }) ?? null
     return this.share(hold, request)
   }
 
-  private find(session: ResumedAgentSession): Hold | undefined {
-    for (const hold of this.holds) {
+  holdsPty(ptyId: string): boolean {
+    for (const group of this.holds.values()) {
+      for (const hold of group) {
+        if (hold.ptys.has(ptyId)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  private find(session: ResumedAgentSession, releaseCovered = true): Hold | undefined {
+    for (const hold of this.holds.get(session.providerSession.id) ?? []) {
       if (
         hold.agent !== session.agent ||
         !agentProviderSessionsEqual(hold.agent, hold.providerSession, session.providerSession)
@@ -90,7 +114,9 @@ export class AgentSessionResumeClaims {
       }
       // Hosts without report notifications release holds on the next claim.
       if (this.reportCoversHold(hold)) {
-        this.end(hold)
+        if (releaseCovered) {
+          this.end(hold)
+        }
         continue
       }
       return hold
@@ -107,7 +133,11 @@ export class AgentSessionResumeClaims {
     for (const stopWatching of hold.ptys.values()) {
       stopWatching()
     }
-    this.holds.delete(hold)
+    const id = hold.providerSession.id
+    const group = this.holds.get(id)
+    if (group?.delete(hold) && !group.size) {
+      this.holds.delete(id)
+    }
     if (this.holds.size === 0) {
       this.stopWatchingReports?.()
       this.stopWatchingReports = null
@@ -133,7 +163,7 @@ export class AgentSessionResumeClaims {
           hold.ambiguous.delete(request)
         }
         // Watch every overlapping spawn: any PTY may still write.
-        if (this.holds.has(hold) && !hold.ptys.has(ptyId)) {
+        if (this.holds.get(hold.providerSession.id)?.has(hold) && !hold.ptys.has(ptyId)) {
           hold.ptys.set(ptyId, () => {})
           const stopWatching = this.lifecycle.watchExit(ptyId, () => {
             hold.ptys.get(ptyId)?.()
@@ -153,6 +183,7 @@ export class AgentSessionResumeClaims {
           return
         }
         if (dispatched && !exitedDuringStart) {
+          hold.exclusive = false
           // Held until a retry of the same request binds the create it reconciles, or forever.
           if (request) {
             open = false

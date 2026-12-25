@@ -18,7 +18,7 @@ vi.mock('../../window/ownership/workspace-selection', () => ({ selectWorkspace }
 const { openNotificationClickRoute, resolveChatNoticeClickRoute, resolveOwnerNoticeClickTarget } =
   await import('./notification-click-route')
 const { notifyBotItemQuestion } = await import('../../bots/bot-item-question-notice')
-const { notifyBotCouldNotFinish } = await import('../../bots/bot-could-not-finish')
+const { notifyBotCouldNotFinish } = await import('../../bots/automations/bot-could-not-finish')
 
 describe('resolveChatNoticeClickRoute', () => {
   beforeEach(() => {
@@ -32,12 +32,13 @@ describe('resolveChatNoticeClickRoute', () => {
 
     assert(route, 'chat notices route their click')
     await openNotificationClickRoute(route)
-    expect(send).toHaveBeenCalledExactlyOnceWith('ui:focusEditorTab', {
-      tabId: parsePaneKey(paneKey)?.tabId,
-      worktreeId,
-      paneKey,
-      userInitiated: true
-    })
+    expect(send.mock.calls).toEqual([
+      ['ui:dismissWorkspaceOverlays'],
+      [
+        'ui:focusEditorTab',
+        { tabId: parsePaneKey(paneKey)?.tabId, worktreeId, paneKey, userInitiated: true }
+      ]
+    ])
     expect(
       resolveChatNoticeClickRoute(
         worktreeId,

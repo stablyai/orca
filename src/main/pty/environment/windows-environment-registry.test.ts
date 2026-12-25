@@ -472,22 +472,28 @@ describe('windows-environment-registry', () => {
     expect(spawn3).toEqual({ USER_DROP: 'restored', KEEP: '1' })
   })
 
-  it('does not let HKLM overwrite inherited values when HKCU cannot be read', () => {
+  it('does not let HKLM overwrite inherited values or emit delta updates when HKCU cannot be read', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    __setWindowsEnvironmentRegistryLoaderForTests(() =>
-      makeRegistry({
-        hklm: {
-          SHARED: regSz('SHARED', 'machine'),
-          ABSENT_MACHINE: regSz('ABSENT_MACHINE', 'added')
-        },
-        hkcu: new Error('ERROR_ACCESS_DENIED')
-      })
-    )
+    let hkcu: MockHive = { SHARED: regSz('SHARED', 'from-user-initial') }
+    let hklm: MockHive = { SHARED: regSz('SHARED', 'machine-old') }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hklm, hkcu }))
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hklm = {
+      SHARED: regSz('SHARED', 'machine'),
+      ABSENT_MACHINE: regSz('ABSENT_MACHINE', 'added')
+    }
+    hkcu = new Error('ERROR_ACCESS_DENIED')
+    invalidatePersistedWindowsPathCache()
 
     const env: NodeJS.ProcessEnv = { SHARED: 'from-user-inherited' }
     applyWindowsRegistryEnvironment(env)
 
     expect(env).toEqual({ SHARED: 'from-user-inherited', ABSENT_MACHINE: 'added' })
+
+    const deltaEnv: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(deltaEnv, { SHARED: 'from-user-inherited' })
+    expect(deltaEnv).toEqual({})
   })
 
   it('preserves launch-time inherited values until the persisted baseline value changes, including REG_EXPAND_SZ chains', () => {
