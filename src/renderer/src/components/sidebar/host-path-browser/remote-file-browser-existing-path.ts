@@ -22,6 +22,22 @@ function isMissingBrowseDirectoryError(error: unknown): boolean {
   )
 }
 
+// Remote browsers accept Windows home-relative ~\ paths, which host-browse-paths treats as posix.
+function parentBrowseFallbackPath(path: string, pathFlavor: FilesystemPathFlavor): string {
+  if (path === '~') {
+    return path
+  }
+  if (path.startsWith('~\\')) {
+    const trimmed = path.replace(/[\\/]+$/, '')
+    const sepIndex = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'))
+    if (sepIndex <= 1) {
+      return '~'
+    }
+    return trimmed.slice(0, sepIndex).replace(/[\\/]+$/, '') || '~'
+  }
+  return parentHostBrowsePath(path, pathFlavor)
+}
+
 /** Opens the requested folder, or its nearest existing parent/home when that folder is missing. */
 export async function fetchExistingBrowseListing(
   dirPath: string,
@@ -37,7 +53,7 @@ export async function fetchExistingBrowseListing(
     const pathFlavor: FilesystemPathFlavor = isDrivePath(dirPath) ? 'win32' : 'posix'
     let path = dirPath
     for (;;) {
-      const parent = parentHostBrowsePath(path, pathFlavor)
+      const parent = parentBrowseFallbackPath(path, pathFlavor)
       if (parent === path || tried.has(parent)) {
         break
       }
