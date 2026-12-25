@@ -97,7 +97,7 @@ export function PluginDeclarativePanel({
     frame?.addEventListener('did-start-loading', resetDocument)
     return () => frame?.removeEventListener('did-start-loading', resetDocument)
   }, [frameKey, resetDocument])
-  const loadImage = usePluginDeclarativeImages(sessionToken)
+  const { loadImage, releaseImage } = usePluginDeclarativeImages(sessionToken)
   const sessionTokenRef = useRef(sessionToken)
   useLayoutEffect(() => {
     sessionTokenRef.current = sessionToken
@@ -186,6 +186,7 @@ export function PluginDeclarativePanel({
         onEvent={onEvent}
         onOpenLink={onOpenLink}
         onLoadImage={loadImage}
+        onReleaseImage={releaseImage}
         gestures={gestures}
       />
     </div>

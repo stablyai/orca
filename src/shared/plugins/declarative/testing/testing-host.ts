@@ -9,6 +9,11 @@ import { PLUGIN_HOST_API_MAJOR } from '../../workers/plugin-host-api-major'
 import { missingPluginParamCapability } from '../../capabilities/plugin-capability-gate'
 
 import { hostError } from './testing-host-error'
+import {
+  answerImagesRegister,
+  REGISTERED_IMAGE_REFUSAL,
+  registeredImageBytes
+} from './testing-registered-image'
 import { resolvePluginEditorTypography } from '../../workers/plugin-host-api-editor-typography'
 import {
   createMockPluginData,
@@ -59,6 +64,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'notifications.show': { delivered: true },
   'shell.openExternal': { opened: true },
   'files.saveAs': { status: 'saved' },
+  'images.register': answerImagesRegister,
   'agents.list': { agents: [] },
   'project.list': { projects: [], truncated: false },
   // Echoes the request, as a host that changed the copy does.
@@ -160,6 +166,11 @@ export function createMockHost(
         'capability_denied',
         `${method} with ${missing.param} needs the ${missing.capability} capability`
       )
+    }
+    // Orca's own check of the bytes; a result the test configured stands in for all of it.
+    if (method === 'images.register' && !results.has(method)) {
+      const data = registeredImageBytes(parsedParams.data)
+      return data ? { data } : refuse('invalid_params', REGISTERED_IMAGE_REFUSAL)
     }
     return parsedParams.data
   }

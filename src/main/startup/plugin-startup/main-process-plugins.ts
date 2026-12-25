@@ -28,6 +28,7 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
+import { PluginRegisteredImages } from '../../plugins/media/plugin-registered-images'
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import {
   createPluginEditorTypographySource,
@@ -141,6 +142,7 @@ export async function initializeMainProcessPlugins(
       (cleanup) => rollbacks.push(cleanup)
     )
     rollbacks.push(watchPluginEditorTypography({ store, events: () => core.pluginService }))
+    const registeredImages = new PluginRegisteredImages()
     core.pluginService = new PluginService({
       userDataPath: app.getPath('userData'),
       hostVersion: pluginHostVersion(app.getVersion()),
@@ -160,11 +162,13 @@ export async function initializeMainProcessPlugins(
       hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
       getDesktopFrameServices: getPluginDesktopFrameServices,
       statusBar: new PluginStatusBarState(),
+      registeredImages,
       appearance,
       editorTypography: createPluginEditorTypographySource(store),
       bundledPluginRoot
     })
     const pluginService = core.pluginService
+    rollbacks.push(registeredImages.pruneOnChange(pluginService))
     setPluginChordSource(pluginServiceChordSource(() => core.pluginService))
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,

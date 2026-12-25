@@ -1,6 +1,7 @@
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
+import type { PluginImagesServices } from './plugin-host-images-binding'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
@@ -56,6 +57,7 @@ export function bindPluginHostServices(input: {
   pluginsDataDir: string
   desktop?: PluginDesktopFrameServices | null
   panels?: PluginPanelBridgeServices | null
+  images?: PluginImagesServices | null
   renderer?: PluginHostRendererActions | null
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
@@ -74,6 +76,7 @@ export function bindPluginHostServices(input: {
     desktop: input.desktop ?? null,
     confirm: input.desktop?.confirm ?? null,
     panels: input.panels ?? null,
+    images: input.images ?? null,
     statusBar: input.statusBar
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,

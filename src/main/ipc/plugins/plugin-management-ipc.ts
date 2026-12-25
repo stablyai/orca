@@ -79,7 +79,11 @@ export function registerPluginManagementHandlers(
     return readPluginPanelImage(
       {
         resolveComponentsPanelRoot: (token) =>
-          pluginService.panels.componentsPanelRoot(owner, token)
+          pluginService.panels.componentsPanelRoot(owner, token),
+        resolveComponentsPanelPlugin: (token) =>
+          pluginService.panels.componentsPanelPlugin(owner, token),
+        readRegisteredImage: (pluginKey, sha256) =>
+          pluginService.options.registeredImages?.read(pluginKey, sha256) ?? null
       },
       args
     )
