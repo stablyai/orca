@@ -32,6 +32,7 @@ export function layoutFrameSourceHolds(
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,
+    arrivingFiles: source.arrivingFiles,
     isSplitAcrossWindows: (key) => {
       const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
       const { splitByWorkspace } = getWindowOwnershipSnapshot()

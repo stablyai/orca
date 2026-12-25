@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
@@ -78,6 +79,11 @@ const send = (windowKey: string, patch: PureClientDesktopOverlayPatch): boolean 
   )
 const type = (windowKey: string, text: string): boolean =>
   send(windowKey, { draftsSet: { [KEY]: { ...file, dirtyDraftContent: text } } })
+/** Typed over a clean copy, by a window that never had the text main stores. */
+const typeOverClean = (windowKey: string, text: string): boolean =>
+  send(windowKey, {
+    draftsSet: { [KEY]: { ...file, dirtyDraftContent: text, startedHere: true } }
+  })
 const leave = (windowKey: string): boolean => send(windowKey, { draftsRemove: [KEY] })
 const saveOrDiscard = (windowKey: string): boolean =>
   send(windowKey, { draftsRemove: [KEY], draftsEnded: [KEY] })
@@ -180,4 +186,76 @@ it('keeps both texts when two windows held different ones for a file', async () 
     dirtyDraftContent: 'second text',
     strandedDrafts: [{ dirtyDraftContent: 'main text' }]
   })
+})
+
+it('keeps the stored text beside one typed over a clean copy, also once that one is saved', async () => {
+  showFileIn('g-2')
+  type(MAIN_WINDOW_KEY, 'stored')
+  leave(MAIN_WINDOW_KEY)
+  showFileIn('g-1')
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'all' } }
+  typeOverClean(MAIN_WINDOW_KEY, 'x')
+  typeOverClean(MAIN_WINDOW_KEY, 'xy')
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'xy',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'xy',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+
+  typeOverClean(MAIN_WINDOW_KEY, 'xyz')
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptFile()?.strandedDrafts ?? [keptFile()]).toMatchObject([
+    { dirtyDraftContent: 'stored' }
+  ])
+})
+
+it('makes no second copy of a text the new window took over before the old one let go', () => {
+  showFileIn('g-2')
+  typeOverClean(MAIN_WINDOW_KEY, 'moved')
+  type(POP_OUT, 'moved')
+  type(POP_OUT, 'moved, typed on')
+  leave(MAIN_WINDOW_KEY)
+  type(POP_OUT, 'moved, typed on more')
+  expect(keptFile()).toMatchObject({ dirtyDraftContent: 'moved, typed on more' })
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
+})
+
+it.each([
+  ['main', typeOverClean, type],
+  ['the tab window', type, typeOverClean]
+])(
+  'keeps both texts when a tab comes back and %s typed over a clean copy',
+  async (_, inMain, inTab) => {
+    showFileIn('g-1', 'g-2')
+    inMain(MAIN_WINDOW_KEY, 'typed')
+    inTab(POP_OUT, 'typed there')
+    showFileIn('g-1')
+    shares = { [MAIN_WINDOW_KEY]: { kind: 'all' }, [POP_OUT]: { kind: 'none' } }
+    leave(POP_OUT)
+    inMain(MAIN_WINDOW_KEY, 'typed here')
+    await restartOrca()
+    expect(keptFile()).toMatchObject({
+      dirtyDraftContent: 'typed here',
+      strandedDrafts: [{ dirtyDraftContent: 'typed there' }]
+    })
+  }
+)
+
+it("does not take a saved session's older text over one a window stored before the first settle", async () => {
+  type(POP_OUT, 'newer')
+  await restartOrca()
+  const stored = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: { [WS]: [{ ...file, dirtyDraftContent: 'older' }] }
+  }
+  for (const windowKey of [MAIN_WINDOW_KEY, POP_OUT]) {
+    partitions.setHandoverSettled(ENV, true, {}, stored, windowKey)
+  }
+  expect(keptFile()).toMatchObject({ dirtyDraftContent: 'newer' })
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
 })

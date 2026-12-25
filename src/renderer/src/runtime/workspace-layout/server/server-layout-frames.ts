@@ -210,6 +210,7 @@ function openServerFrames(
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
     },
+    arrivingFiles: translator.arrivingFiles,
     onStatus: (status) => {
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {

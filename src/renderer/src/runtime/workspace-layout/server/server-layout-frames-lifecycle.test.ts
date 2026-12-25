@@ -151,4 +151,68 @@ describe('paired server layout frames lifecycle', () => {
     expect(removal?.draftsRemove).toEqual([pureClientDraftTabKey(WT, file.filePath)])
     expect(removal).not.toHaveProperty('draftsEnded')
   })
+
+  it('shows the text of a tab that comes back to a strip where the file was opened again clean', async () => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const file = {
+      filePath: '/srv/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: WT,
+      language: 'plaintext'
+    }
+    const fileTab = (id: string, entityId: string, createdAt: number): PublishedTab => ({
+      id,
+      kind: 'editor',
+      entityId,
+      executionHostId: 'local',
+      createdAt,
+      customTitle: null,
+      color: null
+    })
+    const terminalTab = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+    // The server names the file by path for the moved tab and by owned id for the new one, so its strip
+    // takes both and this window draws them as one.
+    const clean = fileTab('opened-again', ownedEditorFileId(file.filePath, WT, undefined), NOW + 1)
+    const returning = fileTab('moved-tab', file.filePath, NOW)
+    const layoutOf = (...tabs: PublishedTab[]) => ({
+      ...serverLayout([terminalTab, ...tabs]),
+      editorFiles: tabs.length > 0 ? [file] : []
+    })
+    const withText = (dirtyDraftContent: string) => ({
+      ...layoutOf(clean, returning),
+      editorDrafts: { [ownedEditorFileId(file.filePath, '', ENV)]: { dirtyDraftContent } }
+    })
+    const layouts = [layoutOf(), layoutOf(clean), withText('typed there')]
+    for (const [index, layout] of layouts.entries()) {
+      mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, index + 1))
+      await settle()
+    }
+    const [shown] = store.getState().openFiles
+    expect(store.getState().openFiles).toHaveLength(1)
+    expect(shown?.isDirty).toBe(true)
+    expect(store.getState().editorDrafts[shown!.id]).toBe('typed there')
+
+    // Main may repeat the stored text after this window changed or discarded it.
+    store.getState().setEditorDraft(shown!.id, 'typed on')
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withText('typed there') }, 4))
+    await settle()
+    expect(store.getState().editorDrafts[shown!.id]).toBe('typed on')
+    store.getState().clearEditorDraft(shown!.id)
+    store.getState().markFileDirty(shown!.id, false)
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withText('typed there') }, 5))
+    await settle()
+    expect(store.getState().editorDrafts[shown!.id]).toBeUndefined()
+
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layoutOf(clean) }, 6))
+    await settle()
+    store.getState().setEditorDraft(shown!.id, 'typed here')
+    store.getState().markFileDirty(shown!.id, true)
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: withText('typed there') }, 7))
+    await settle()
+    expect(store.getState().editorDrafts[shown!.id]).toBe('typed here')
+  })
 })

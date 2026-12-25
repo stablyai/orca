@@ -2,7 +2,10 @@
 
 import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { PureClientDesktopBrowserTabMeta } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type {
+  PureClientDesktopBrowserTabMeta,
+  PureClientDraft
+} from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
 import type {
   PersistedBrowserPage,
@@ -33,7 +36,7 @@ export const isStagedDraftsKey = (windowKey: string): boolean =>
 export type WindowOverlayBucket = {
   browserPages: Record<string, readonly BrowserPage[]>
   browserTabMeta: Record<string, PureClientDesktopBrowserTabMeta>
-  drafts: Record<string, PersistedOpenFile>
+  drafts: Record<string, PureClientDraft>
 }
 
 export type PersistedServerOverlay = {
@@ -118,7 +121,7 @@ function withoutWindowOwners(byWindow: PersistedServerOverlay['byWindow']): type
     const { browserPages, browserTabMeta, drafts } = byWindow[key]!
     Object.assign(shared.browserPages, browserPages)
     Object.assign(shared.browserTabMeta, browserTabMeta)
-    for (const [tabKey, file] of Object.entries(drafts)) {
+    for (const [tabKey, { startedHere: _startedHere, ...file }] of Object.entries(drafts)) {
       const older = shared.drafts[tabKey]
       shared.drafts[tabKey] = older ? foldRepeatedEditorFile(file, older) : file
     }
@@ -167,10 +170,11 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
   return out
 }
 
-export function sameOverlayDraft(a: PersistedOpenFile | undefined, b: PersistedOpenFile): boolean {
+export function sameOverlayDraft(a: PureClientDraft | undefined, b: PureClientDraft): boolean {
   return (
     a !== undefined &&
     a.dirtyDraftContent === b.dirtyDraftContent &&
+    a.startedHere === b.startedHere &&
     a.filePath === b.filePath &&
     a.relativePath === b.relativePath &&
     a.worktreeId === b.worktreeId &&

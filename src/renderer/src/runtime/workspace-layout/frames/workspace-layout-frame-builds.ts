@@ -43,6 +43,8 @@ import type {
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { LayoutFrameSource } from './layout-frame-stream'
+import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
 
@@ -59,6 +61,7 @@ export type LayoutFrameBuildHolds = {
   bindsRows?: boolean
   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
   draftsOnArrivalOnly?: boolean
+  arrivingFiles?: LayoutFrameSource['arrivingFiles']
   isSplitAcrossWindows?: (workspaceKey: string) => boolean
 }
 
@@ -115,7 +118,13 @@ function patchFromSlices(
     holds.keepsTerminalLayout,
     holds.newRowFields,
     heldWithLocalEmptyGroups(state, keys, holds.held),
-    holds.draftsOnArrivalOnly,
+    holds.draftsOnArrivalOnly &&
+      arrivingEditorFiles(
+        state.unifiedTabsByWorktree,
+        built.unifiedTabsByWorktree,
+        keys,
+        holds.arrivingFiles
+      ),
     holds.isSplitAcrossWindows
   )
 }

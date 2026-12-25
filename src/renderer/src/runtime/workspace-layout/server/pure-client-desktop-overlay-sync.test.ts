@@ -155,7 +155,17 @@ describe('createPureClientDesktopOverlaySync', () => {
     expect(sentAfter(clean, base)).toMatchObject({ atOnce: ended, last: ended })
     // Main may have handed this window a text that ended before the first send of it.
     const cleanAgain = { ...clean, openFiles: [...clean.openFiles] }
-    expect(sentAfter(clean, unsaved, cleanAgain)).toMatchObject({ last: ended, sent: 3 })
+    const handed = {
+      ...unsaved,
+      frameEditorDraftsByFileId: {
+        [FILE]: { draft: { dirtyDraftContent: 'typed' }, locallyEdited: false }
+      }
+    }
+    expect(sentAfter(clean, handed, cleanAgain)).toMatchObject({ last: ended, sent: 3 })
+    // Main's stored text is not this window's to end or replace when it typed over a clean copy.
+    expect(sentAfter(clean, unsaved, cleanAgain)).toMatchObject({ last: ended, sent: 2 })
+    expect(sentAfter(clean, handed).last?.draftsSet?.[KEY]).not.toHaveProperty('startedHere')
+    expect(sentAfter(clean, unsaved).last?.draftsSet?.[KEY]).toMatchObject({ startedHere: true })
   })
 
   it('lets only the main window forget the stored texts of files it starts with clean', () => {

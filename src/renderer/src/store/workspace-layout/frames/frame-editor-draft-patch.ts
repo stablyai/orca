@@ -20,14 +20,20 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
     >
   >
 
-/** The files a frame brings a tab of that this window does not draw yet. */
+/** The files a frame brings a tab of that this window did not have yet. */
 export function arrivingEditorFiles(
   drawn: AppState['unifiedTabsByWorktree'],
   built: AppState['unifiedTabsByWorktree'],
-  keys: readonly string[]
+  keys: readonly string[],
+  /** Also names a tab drawn as one already here; null: only the drawn tabs tell. */
+  arrivingFiles: (key: string) => readonly string[] | null = () => null
 ): ReadonlySet<string> {
   return new Set(
     keys.flatMap((key) => {
+      const arriving = arrivingFiles(key)
+      if (arriving) {
+        return arriving
+      }
       const drawnTabIds = new Set(drawn[key]?.map((tab) => tab.id))
       return (built[key] ?? []).flatMap((tab) => (drawnTabIds.has(tab.id) ? [] : [tab.entityId]))
     })

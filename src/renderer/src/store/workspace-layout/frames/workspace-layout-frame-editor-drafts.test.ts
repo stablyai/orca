@@ -276,38 +276,6 @@ describe('layout-frame editor draft hydration across window moves', () => {
     expect(win.store.getState().openFiles.find((f) => f.id === FILE_A)?.isDirty).toBe(true)
   })
 
-  it("a paired server's file opened here clean takes the text its tab arrives with, and no older one later", () => {
-    const win = createWindow('main')
-    const file = { filePath: FILE_A, relativePath: 'server.ts' }
-    const deliver = (dirtyDraftContent: string): void =>
-      win.store.setState(
-        workspaceLayoutFrameBuildPatch(
-          win.store.getState(),
-          { [WS_KEY]: publishFromMainSession(buildMainSession([{ ...file, dirtyDraftContent }])) },
-          [WS_KEY],
-          { ...NO_HOLDS, draftsOnArrivalOnly: true }
-        )
-      )
-    deliverOwnerTransfer(null, win, buildMainSession([file]))
-    const [opened] = win.store.getState().openFiles
-    win.store.setState({ unifiedTabsByWorktree: {} })
-    deliver('typed in the tab window')
-    expect(win.store.getState().editorDrafts[FILE_A]).toBe('typed in the tab window')
-    expect(win.store.getState().openFiles.map((open) => open.isDirty)).toEqual([true])
-    assertEditorBufferInvariant(win.store.getState())
-
-    win.store.getState().markFileDirty(opened!.id, false)
-    win.store.getState().clearEditorDraft(opened!.id)
-    deliver('typed in the tab window')
-    expect(win.store.getState().editorDrafts[FILE_A]).toBeUndefined()
-
-    win.store.getState().markFileDirty(opened!.id, true)
-    win.store.getState().setEditorDraft(opened!.id, 'typed here')
-    win.store.setState({ unifiedTabsByWorktree: {} })
-    deliver('typed in the tab window')
-    expect(win.store.getState().editorDrafts[FILE_A]).toBe('typed here')
-  })
-
   it('late frame draft updates from main apply to an untouched receiving window without clobbering local typing', () => {
     const winA = createWindow('main')
     const winB = createWindow('workspace-b')

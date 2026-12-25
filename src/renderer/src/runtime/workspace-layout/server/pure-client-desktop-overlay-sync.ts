@@ -9,7 +9,7 @@ import type {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import { trackEndedDrafts } from './ended-editor-drafts'
+import { trackDraftChanges } from './ended-editor-drafts'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
@@ -65,6 +65,7 @@ export function createPureClientDesktopOverlaySync(
   let timer: ReturnType<typeof setTimeout> | null = null
   const sentDrafts = new Map<string, TrackedDraft>()
   const endedDrafts = new Set<string>()
+  const startedDrafts = new Set<string>()
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentSelection = new Map<string, PureClientTabSelection>()
@@ -77,13 +78,20 @@ export function createPureClientDesktopOverlaySync(
   }
 
   /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then. */
-  const noteEndedDrafts = (state: AppState): void => {
+  const noteDraftChanges = (state: AppState): void => {
     if (
       lastSeenOpenFiles &&
       lastSeenDrafts &&
       (state.openFiles !== lastSeenOpenFiles || state.editorDrafts !== lastSeenDrafts)
     ) {
-      trackEndedDrafts(lastSeenOpenFiles, lastSeenDrafts, state, environmentId, endedDrafts)
+      trackDraftChanges(
+        lastSeenOpenFiles,
+        lastSeenDrafts,
+        state,
+        environmentId,
+        endedDrafts,
+        startedDrafts
+      )
     }
   }
 
@@ -106,7 +114,8 @@ export function createPureClientDesktopOverlaySync(
         sentDrafts,
         // Only the main window reads the stored texts at start; elsewhere a clean file may have one waiting.
         !initializedSent && currentWindowKey() === MAIN_WINDOW_KEY,
-        endedDrafts
+        endedDrafts,
+        startedDrafts
       )
     }
     endedDrafts.clear()
@@ -162,7 +171,7 @@ export function createPureClientDesktopOverlaySync(
       state.groupsByWorktree !== flushedGroups ||
       state.activeGroupIdByWorktree !== flushedActiveGroups
     ) {
-      noteEndedDrafts(state)
+      noteDraftChanges(state)
       lastSeenPages = state.browserPagesByWorkspace
       lastSeenHandles = state.remoteBrowserPageHandlesByPageId
       lastSeenAnnotations = state.browserAnnotationsByPageId
@@ -206,7 +215,7 @@ export function createPureClientDesktopOverlaySync(
       ) {
         return
       }
-      noteEndedDrafts(state)
+      noteDraftChanges(state)
       lastSeenPages = state.browserPagesByWorkspace
       lastSeenHandles = state.remoteBrowserPageHandlesByPageId
       lastSeenAnnotations = state.browserAnnotationsByPageId

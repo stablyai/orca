@@ -6,6 +6,7 @@ import {
   pureClientDraftTabKey,
   type PureClientDesktopBrowserTabMeta,
   type PureClientDesktopOverlayPatch,
+  type PureClientDraft,
   type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
@@ -136,9 +137,10 @@ export function diffDraftOverlayEntries(
   environmentId: string,
   sentDrafts: Map<string, TrackedDraft>,
   forgetsCleanFiles: boolean,
-  ended: ReadonlySet<string>
+  ended: ReadonlySet<string>,
+  started: Set<string>
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
-  const draftsSet: Record<string, PersistedOpenFile> = {}
+  const draftsSet: Record<string, PureClientDraft> = {}
   const draftsRemove: string[] = []
   const { drafts, cleanKeys } = heldDraftEntries(state, environmentId)
   for (const [tabKey, entry] of drafts) {
@@ -148,7 +150,7 @@ export function diffDraftOverlayEntries(
       continue
     }
     sentDrafts.set(tabKey, { draft, entry })
-    draftsSet[tabKey] = entry
+    draftsSet[tabKey] = started.has(tabKey) ? { ...entry, startedHere: true } : entry
   }
   for (const tabKey of sentDrafts.keys()) {
     if (!drafts.has(tabKey)) {
@@ -156,10 +158,15 @@ export function diffDraftOverlayEntries(
       draftsRemove.push(tabKey)
     }
   }
-  // One that ended before it was sent may still be the text main handed this window.
+  // One that ended before it was sent may still be the text main handed this window, unless it started here.
   for (const tabKey of [...ended, ...(forgetsCleanFiles ? cleanKeys : [])]) {
-    if (!drafts.has(tabKey) && !draftsRemove.includes(tabKey)) {
+    if (!drafts.has(tabKey) && !started.has(tabKey) && !draftsRemove.includes(tabKey)) {
       draftsRemove.push(tabKey)
+    }
+  }
+  for (const tabKey of started) {
+    if (!drafts.has(tabKey)) {
+      started.delete(tabKey)
     }
   }
   const draftsEnded = draftsRemove.filter((tabKey) => ended.has(tabKey))
