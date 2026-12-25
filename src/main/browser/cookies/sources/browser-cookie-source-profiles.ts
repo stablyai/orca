@@ -5,6 +5,7 @@ import {
   discoverFirefoxProfilesWithFs,
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
+import { readArdiaProfileNames } from './ardia-profile-names'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
@@ -48,6 +49,8 @@ export type ChromiumBrowserDef = {
   macRoot?: string
   winRoot?: string
   linuxRoot?: string
+  // Display names by profile directory, for browsers that don't keep them in Local State.
+  readProfileNames?: (browserRoot: string) => Promise<ReadonlyMap<string, string>>
 }
 
 export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
@@ -141,6 +144,15 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     linuxPortalAppIds: ['com.vivaldi.Vivaldi', 'org.chromium.Chromium', ''],
     linuxFlatpakId: 'com.vivaldi.Vivaldi',
     linuxSnapRoots: ['snap/vivaldi/current/.config/vivaldi']
+  },
+  {
+    family: 'ardia',
+    label: 'Ardia',
+    keychainService: 'Ardia Safe Storage',
+    keychainAccount: 'Ardia',
+    macRoot: 'com.ardia.browser/Chromium',
+    readProfileNames: readArdiaProfileNames
+    // Only the macOS install is verified.
   }
 ]
 

@@ -33,7 +33,8 @@ const BROWSER_FAMILY_LABELS: Partial<Record<BrowserSessionProfileSource['browser
     safari: 'Safari',
     comet: 'Comet',
     helium: 'Helium',
-    vivaldi: 'Vivaldi'
+    vivaldi: 'Vivaldi',
+    ardia: 'Ardia'
   }
 
 export type BrowserAuthNoticeProfile = {

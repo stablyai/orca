@@ -153,6 +153,7 @@ async function detectChromiumBrowser(
   }
   const requireCookies = options?.requireCookies !== false
   const { profiles: candidates, preferredDirectories } = discoverChromiumProfiles(root)
+  const profileNames = await browser.readProfileNames?.(root)
   const probed = await Promise.all(
     candidates.map(async (profile) => {
       const profileDir = join(root, profile.directory)
@@ -193,7 +194,10 @@ async function detectChromiumBrowser(
     keychainAccount: browser.keychainAccount,
     cookiesPath:
       defaultEntry.cookiesPath ?? join(root, defaultEntry.profile.directory, 'Network', 'Cookies'),
-    profiles: eligibleEntries.map((entry) => entry.profile),
+    profiles: eligibleEntries.map(({ profile }) => ({
+      ...profile,
+      name: profileNames?.get(profile.directory) ?? profile.name
+    })),
     selectedProfile: defaultEntry.profile.directory,
     rootPath: root
   }
