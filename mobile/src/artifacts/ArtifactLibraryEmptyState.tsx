@@ -81,9 +81,11 @@ export function useArtifactPaginationAnnouncement(
   const announce = useAccessibilityAnnouncer()
   const [message, setMessage] = useState('')
   const startedOn = useRef<object | undefined>(undefined)
+  const announcementVersion = useRef(0)
   function speak(text: string) {
+    const version = ++announcementVersion.current
     void announce(text).then((spoken) => {
-      if (!spoken) {
+      if (!spoken && announcementVersion.current === version) {
         setMessage(text)
       }
     })
@@ -93,6 +95,9 @@ export function useArtifactPaginationAnnouncement(
     startedOn.current = undefined
     if (started && started === firstPage && result) {
       speak(result)
+    } else if (started) {
+      announcementVersion.current++
+      setMessage('')
     }
   })
   useEffect(() => {
