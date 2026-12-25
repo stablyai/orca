@@ -213,9 +213,13 @@ export function createPureClientDesktopOverlaySync(
 }
 
 const frozenOverlayFlushes = new Set<() => void>()
+/** A slow server can take this long to move a tab, whose text the user may still be typing. */
+const TAB_MOVE_WINDOW_MS = 15_000
+let sendAtOnceUntil = 0
 
 /** Sends every paired server's unsent texts now: a tab leaving this window takes main's copy along. */
 export function flushPureClientDesktopOverlays(): void {
+  sendAtOnceUntil = performance.now() + TAB_MOVE_WINDOW_MS
   frozenOverlayFlushes.forEach((flush) => flush())
 }
 
@@ -225,6 +229,8 @@ export function createPureClientFreezeController(
 ): {
   settle: (live: boolean, hasPendingHandover: boolean) => void
   onStoreChange: (state: AppState, live: boolean) => void
+  /** Sends at once what a frame brought or took, so main's copy follows the tab. */
+  flush: () => void
   unfreeze: (notifyMain: boolean) => void
   close: (returnWorkspaces: boolean) => void
 } {
@@ -288,9 +294,10 @@ export function createPureClientFreezeController(
     },
     onStoreChange: (state, live) => {
       if (live && frozen) {
-        overlaySync.sync(state)
+        overlaySync.sync(state, performance.now() < sendAtOnceUntil)
       }
     },
+    flush: flushOverlay,
     unfreeze: (notifyMain) => {
       if (handoverReported || frozen) {
         handoverReported = false

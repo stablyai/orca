@@ -206,6 +206,7 @@ function openServerFrames(
       return translated
     },
     onFlushed: (keys) => {
+      pureFreeze.flush()
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
     },

@@ -238,6 +238,12 @@ describe('flushPureClientDesktopOverlays', () => {
     expect(Object.values(patches[0]?.draftsSet ?? {})).toMatchObject([
       { filePath, dirtyDraftContent: 'typed' }
     ])
+    // The server may take a moment to move the tab: typing until then goes along too.
+    state = { ...state, editorDrafts: { [filePath]: 'typed more' } }
+    controller.onStoreChange(state, true)
+    expect(Object.values(patches[1]?.draftsSet ?? {})).toMatchObject([
+      { filePath, dirtyDraftContent: 'typed more' }
+    ])
     controller.close(false)
   })
 })
