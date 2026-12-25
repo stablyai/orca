@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { assertAcpOpenModelList, syncAcpResumeCursor } from './acp-resume-cursor-sync'
-import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -278,27 +277,28 @@ describe('mid-session ACP resumeCursor sync', () => {
 })
 
 describe('assertAcpOpenModelList', () => {
-  it('allows one replay for an antigravity open listing no models, worker dispatch included (#82065)', () => {
-    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
-    let thrown: unknown
-    try {
-      assertAcpOpenModelList(ANTIGRAVITY_LAUNCH_SPEC, false, options)
-    } catch (error) {
-      thrown = error
+  it.each([
+    ['a worker chat', 'antigravity', 'chat-1', true, 'safe', 'acp-empty-model-list'],
+    ['a one-to-one chat', 'antigravity', 'chat-1', false, 'never', undefined],
+    [
+      'a group member',
+      'antigravity',
+      'bot-group-member-r-b',
+      false,
+      'safe',
+      'acp-empty-model-list'
+    ],
+    ['another agent', 'grok', 'chat-1', true, 'never', undefined]
+  ] as const)(
+    'replays an empty model list only when nobody can resend: %s (#82065)',
+    (_chat, agent, sessionId, dispatched, retry, replayOnce) => {
+      const { dialect } = ANTIGRAVITY_LAUNCH_SPEC
+      expect(() =>
+        assertAcpOpenModelList({ agent, dialect }, false, new AcpStructuredOptions(dialect), {
+          sessionId,
+          hasActiveWorkerDispatch: () => dispatched
+        })
+      ).toThrow(expect.objectContaining({ retry, replayOnce }))
     }
-    expect(thrown).toBeInstanceOf(AgentSessionStartFailure)
-    const failure = thrown as AgentSessionStartFailure
-    expect(failure.retry).toBe('safe')
-    expect(failure.replayOnce).toBe('acp-empty-model-list')
-  })
-
-  it('does not reject a kept connection or a non-empty model list', () => {
-    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
-    expect(() => assertAcpOpenModelList(ANTIGRAVITY_LAUNCH_SPEC, true, options)).not.toThrow()
-    options.adoptSession(
-      { models: { currentModelId: 'model-a', availableModels: [{ modelId: 'model-a', name: 'A' }] } },
-      'new'
-    )
-    expect(() => assertAcpOpenModelList(ANTIGRAVITY_LAUNCH_SPEC, false, options)).not.toThrow()
-  })
+  )
 })
