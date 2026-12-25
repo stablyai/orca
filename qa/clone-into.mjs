@@ -1,0 +1,29 @@
+// #83132: clone through the app's own call into a folder of the distro and once on C:, from bare repositories on this runner; no network
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 700) => JSON.stringify(x)?.slice(0, n)
+const root = (s, ms = 120000) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: ms, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
+const git = (...a) => { const r = spawnSync('git', a, { encoding: 'utf8', windowsHide: true, timeout: 120000 }); return `${r.stdout}${r.stderr}`.trim() }
+export async function run() {
+  app(); const id = Date.now().toString(36).slice(-4), tag = 'cl' + id, D = `/home/u/cl${id}`, U = `\\\\wsl.localhost\\qarun\\home\\u\\cl${id}`, C = `C:\\qa-clone-${id}`
+  try {
+    q.hold('qarun'); log('source in the distro ' + root(`su - u -c 'mkdir -p ${D} ~/src${id}; cd ~/src${id}; git init -q -b main small; cd small; echo one > a.txt; git add -A; git -c user.name=qa -c user.email=qa@example.invalid commit -qm one; cd ..; git clone -q --bare small small.git; git init -q -b main big; cd big; for i in $(seq 1 60); do head -c 10000000 /dev/urandom > f$i; done; git add -A; git -c user.name=qa -c user.email=qa@example.invalid -c gc.auto=0 commit -qm big; cd ..; git clone -q --bare big big.git; rm -rf big; du -sh big.git; mkdir -p ${D}/there; echo mine > ${D}/there/mine.txt; mkdir ${D}/there/sub; echo two > ${D}/there/sub/b.txt; mkdir ${D}/empty'`, 300000))
+    mkdirSync(join(C, 'there', 'sub'), { recursive: true }); writeFileSync(join(C, 'there', 'mine.txt'), 'mine'); writeFileSync(join(C, 'there', 'sub', 'b.txt'), 'two'); log('source on C: ' + git('init', '-q', '-b', 'main', join(C, 'src')) + git('-C', join(C, 'src'), '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'one') + git('clone', '-q', '--bare', join(C, 'src'), join(C, 'small.git')))
+    await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
+    const url = (n) => `file:///home/u/src${id}/${n}.git`, win = `file:///${C.replaceAll('\\', '/')}/small.git`
+    const clone = (u, dest, name) => js(`return await window.api.repos.clone({url:A.u,destination:A.d,folderName:A.n,name:A.n}).then(r=>({made:r.path}),e=>({error:String(e.message).slice(0,500)}))`, { u, d: dest, n: name })
+    const see = (n) => root(`cd ${D}; if [ -e ${n} ]; then echo there: $(ls -A ${n} | tr '\\n' ' '); su u -c 'git -C ${D}/${n} log --oneline 2>&1 | head -2'; else echo ABSENT; fi; echo "all: $(ls -A | tr '\\n' ' ')"`), sum = () => root(`cd ${D}/there && find . -type f | sort | xargs sha256sum; stat -c '%i %a %U' .`), left = () => root(`find ${D} -maxdepth 2 -name '.orca-clone-*'`) || 'none'
+    const log1 = (t, r, n) => log(`RESULT distro, ${t}: ${short(r)} | ${see(n)} | leftover folders ${left()}`), base = (u) => u.split('/').at(-1).replace(/\.git$/, '')
+    log1('normal', await clone(url('small'), U), 'small'); log1('wrong URL', await clone(`file:///home/u/src${id}/nothere.git`, U), 'nothere')
+    const before = sum(); root(`su - u -c 'cp -r ~/src${id}/small.git ~/src${id}/there.git'`); let r = await clone(url('there'), U); log1(`over an existing folder with files, unchanged ${sum() === before}`, r, 'there'); r = await clone(`file:///home/u/src${id}/none/there.git`, U); log1(`the same with a wrong URL, unchanged ${sum() === before}`, r, 'there')
+    const seen = [], going = clone(url('big'), U); let staged = ''; const t0 = Date.now(); while (Date.now() - t0 < 60000) { staged = root(`cd ${D}; for x in .orca-clone-* big; do [ -e "$x" ] && echo "$x $(du -sk "$x" | cut -f1)"; done; echo .`); if (staged !== seen.at(-1)) seen.push(staged); if (Number(staged.match(/ (\d+)$/m)?.[1]) > 5000) break; if (await Promise.race([going.then(() => true), sleep(20)])) break }
+    log('while it clones ' + short(seen)); const done = await Promise.race([going.then((x) => x), sleep(1).then(() => null)]); if (done) log(`SETUP: the clone ended before Cancel, case not run ${short(done)}`); else { log('Cancel ' + short(await js(`return await window.api.repos.cloneAbort()`))); r = await going; await sleep(5000); log1(`Cancel after ${Date.now() - t0} ms`, r, 'big'); log1('the same clone again after Cancel', await clone(url('big'), U), 'big') }
+    const cwin = () => readdirSync(C).join(' ') + ' | there: ' + readdirSync(join(C, 'there'), { recursive: true }).join(' ') + ' ' + readFileSync(join(C, 'there', 'mine.txt'), 'utf8')
+    mkdirSync(join(C, 'into')); r = await clone(win, join(C, 'into')); log(`RESULT C:, normal: ${short(r)} | ${git('-C', join(C, 'into', 'small'), 'log', '--oneline')} | ${readdirSync(join(C, 'into')).join(' ')}`); r = await clone(win.replace('small', 'nothere'), join(C, 'into')); log(`RESULT C:, wrong URL: ${short(r)} | ${readdirSync(join(C, 'into')).join(' ')}`)
+    git('clone', '-q', '--bare', join(C, 'src'), join(C, 'x', 'there.git')); const c0 = cwin(); r = await clone(`file:///${C.replaceAll('\\', '/')}/x/there.git`, C); log(`RESULT C:, over an existing folder with files: unchanged ${cwin() === c0} ${short(r)} | ${cwin()}`)
+    log(`RESULT listed projects ${short(await js(`return g().repos.map(r=>r.path)`))}`); log(`RESULT leftover .orca-clone-* folders anywhere: distro ${root("find /home/u -name '.orca-clone-*'") || 'none'}, C: ${readdirSync(C, { recursive: true }).filter((f) => /\.orca-clone-/.test(f)).join(' ') || 'none'}`)
+  } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
+}
