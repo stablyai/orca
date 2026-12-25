@@ -10,6 +10,7 @@ import {
   discardInitialHomeProject
 } from '../../persistence/loading-store/profile-loading/initial-home-workspace'
 import { LoadedCohortMigrationOperations } from '../../persistence/loading-store/profile-loading/loaded-cohort-migrations'
+import { ProfileLoadFindings } from '../../persistence/loading-store/profile-loading/profile-load-findings'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
 import { isSqliteAvailable } from '../../sqlite/sync-database'
 import { migrateProfileStateToSqlite } from '../../persistence/profile-state/startup/profile-state-migration'
@@ -36,7 +37,7 @@ export async function initializeNewOrcaProfileState(
       return
     }
     const defaults = getDefaultPersistedState(homedir())
-    const cohorts = new LoadedCohortMigrationOperations({ loadNeedsSave: false })
+    const cohorts = new LoadedCohortMigrationOperations({ load: new ProfileLoadFindings() })
     // Inherited consent belongs to an install that already existed, so its milestone cohort is not fresh.
     const initial = cohorts.migrateCohortSeeds(
       telemetry

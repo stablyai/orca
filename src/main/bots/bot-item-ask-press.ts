@@ -14,24 +14,23 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { slackActionArgs } from '../connector-cloud/connector-slack-text'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { BotItemError } from './bot-item-error'
-import * as fmt from './bot-item-answer-format'
+import { BotItemError } from './items/bot-item-error'
+import * as fmt from './items/bot-item-answer-format'
 import {
   botItemQuestionOriginEnabled,
   isBotItemAskChoicePostId,
   parseBotItemAskChoice,
   slackActionRef,
-  type ParsedBotItemAskChoice,
   type SlackChannelThreadPlace
-} from './bot-item-question-origin-card'
-import * as originRt from './bot-item-question-origin-runtime'
-import { parseCanonicalSlackExternalId } from './bot-item-slack-origin'
+} from './items/bot-item-question-origin-card'
+import * as originRt from './items/bot-item-question-origin-runtime'
+import { parseCanonicalSlackExternalId } from './items/bot-item-slack-origin'
 import type { BotItemOwnerActor } from './bot-items-input'
-import type { BotItemsRemote } from './bot-items-ops'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemsRemote } from './items/bot-items-ops'
+import type { BotItemRecord } from './items/bot-items-schema'
 import * as bo from '../telemetry/bot-outcomes'
 
-export { parseBotItemAskChoice, type ParsedBotItemAskChoice }
+export { parseBotItemAskChoice }
 
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123

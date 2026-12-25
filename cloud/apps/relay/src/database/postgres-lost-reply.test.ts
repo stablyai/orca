@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PostgresDatabase } from './database.js'
+import { PostgresDatabase } from './postgres-database.js'
 import { POSTGRES_READ_TIMEOUT_MESSAGE } from './relay-database-rejection-fence.js'
 
 // pg's query_timeout firing: the statement's reply never arrived.

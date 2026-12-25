@@ -21,12 +21,10 @@ export class DispatcherClientWriter {
   private readonly inFlight = new Set<DispatcherWriterEntry>()
   private readonly settleOnDrain = new Set<DispatcherWriterEntry>()
   private readonly capacityListeners = new Set<() => void>()
-  private readonly idleWaiters = new Set<() => void>()
   private readonly drain = new DispatcherWriterDrainArm()
   private saturated = false
   private livenessBypassOutstanding = false
   private pumping = false
-  private retiredCapacity = false
   private closed = false
   private closeNotified = false
 
@@ -40,20 +38,8 @@ export class DispatcherClientWriter {
     this.sink = new DispatcherWriterSink(write, sinkOptions)
   }
 
-  get retainedProducerBytes(): number {
-    return this.admission.retainedProducerBytes
-  }
-
   get producerFrameCapacity(): number {
     return this.sink.producerFrameCapacity
-  }
-
-  canEnqueueControl(bytes: number): boolean {
-    return !this.closed && this.admission.canAdmitControl(bytes)
-  }
-
-  get fixedFrameCapacity(): number {
-    return this.sink.frameCapacity('fixed-bulk', this.saturated)
   }
 
   canEnqueueProducer(bytes: number): boolean {
@@ -65,20 +51,12 @@ export class DispatcherClientWriter {
     return () => this.capacityListeners.delete(listener)
   }
 
-  waitForIdle(): Promise<void> {
-    if (this.isIdle()) {
-      return Promise.resolve()
-    }
-    return new Promise((resolve) => this.idleWaiters.add(resolve))
-  }
-
   enqueue(
     lane: DispatcherWriterLane,
     encode: () => Buffer,
     estimatedBytes: number,
     onSettled: (result: SinkWriteSettlement) => void = () => {},
-    overflowIsNonFatal = false,
-    isStillAdmitted?: () => boolean
+    overflowIsNonFatal = false
   ): boolean {
     if (this.closed) {
       onSettled({ ok: false, error: new Error('Relay writer is closed') })
@@ -87,7 +65,6 @@ export class DispatcherClientWriter {
     const entry: DispatcherWriterEntry = {
       lane,
       encode,
-      isStillAdmitted,
       estimatedBytes,
       onSettled: onceDispatcherWriterSettlement(onSettled),
       settled: false,
@@ -126,7 +103,6 @@ export class DispatcherClientWriter {
     }
     this.settleOnDrain.clear()
     this.capacityListeners.clear()
-    this.notifyIdle()
     try {
       this.sink.close()
     } catch {}
@@ -154,11 +130,6 @@ export class DispatcherClientWriter {
       }
     } finally {
       this.pumping = false
-    }
-    // Coalesce retirement notifications: a deep queue changes capacity once, not once per dropped entry.
-    if (this.retiredCapacity && !this.closed) {
-      this.retiredCapacity = false
-      this.notifyCapacity()
     }
   }
 
@@ -190,11 +161,6 @@ export class DispatcherClientWriter {
   }
 
   private writeEntry(entry: DispatcherWriterEntry): void {
-    if (entry.isStillAdmitted && !entry.isStillAdmitted()) {
-      this.releaseEntry(entry, { ok: false, error: new Error('PTY publication retired') })
-      this.retiredCapacity = true
-      return
-    }
     this.laneScheduler.recordWrite(entry.lane)
     this.inFlight.add(entry)
     let callbackResult: SinkWriteSettlement | undefined
@@ -279,24 +245,11 @@ export class DispatcherClientWriter {
     this.settleOnDrain.delete(entry)
     this.admission.release(entry)
     entry.onSettled(result)
-    this.notifyIdle()
   }
 
   private notifyCapacity(): void {
     for (const listener of this.capacityListeners) {
       listener()
-    }
-  }
-
-  private isIdle = (): boolean => this.inFlight.size === 0 && this.admission.queuedEntries === 0
-
-  private notifyIdle(): void {
-    if (!this.isIdle()) {
-      return
-    }
-    for (const resolve of Array.from(this.idleWaiters)) {
-      this.idleWaiters.delete(resolve)
-      resolve()
     }
   }
 }

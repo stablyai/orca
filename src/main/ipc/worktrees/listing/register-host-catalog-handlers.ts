@@ -137,7 +137,7 @@ export function registerHostCatalogHandlers(
         forgottenWorktreeIds.push(worktreeId)
       }
       if (targetsToRemove.length > 0) {
-        store.removeWorktreeMetaBatch(targetsToRemove)
+        store.parts.metadata.removeWorktreeMetaBatch(targetsToRemove)
         for (const worktreeId of forgottenWorktreeIds) {
           // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
           agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)

@@ -37,10 +37,10 @@ export function setWorkerStopTurnProven(
   dispatchId: string,
   proven: boolean
 ): void {
-  if (db.getWorkerDispatch(dispatchId)?.state !== 'stopping') {
+  if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'stopping') {
     return
   }
-  db.transitionLifecycle({
+  db.lifecycle.transitionLifecycle({
     entity: 'worker',
     id: dispatchId,
     from: 'stopping',
