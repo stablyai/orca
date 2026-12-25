@@ -25,7 +25,7 @@ import {
   agentPromptSentSchema,
   agentStartedSchema,
   activityBarPositionChangedSchema,
-  appOpenedSchema,
+  appLaunchEventSchemas,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
   repoAddedSchema,
@@ -33,9 +33,7 @@ import {
   workspaceCreatedSchema
 } from './schemas/telemetry-app-event-schemas'
 import {
-  agentHookInstallFailedSchema,
-  agentHookTransportBlockedSchema,
-  agentHookUnattributedSchema,
+  agentHookEventSchemas,
   codexTrustGrantSchema,
   daemonAdoptedSchema,
   daemonAsyncIoHealthSchema,
@@ -157,7 +155,7 @@ export const eventSchemas = {
   agent_dashboard_active: agentDashboardActiveSchema,
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
-  app_opened: appOpenedSchema,
+  ...appLaunchEventSchemas,
   activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
@@ -182,9 +180,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
-  agent_hook_install_failed: agentHookInstallFailedSchema,
-  agent_hook_unattributed: agentHookUnattributedSchema,
-  agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  ...agentHookEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,

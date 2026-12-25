@@ -18,7 +18,7 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { probeClaudeHookInstall } from '../../claude/hooks/windows-hook-files'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
@@ -54,6 +54,7 @@ type InstallOptions = {
   shouldContinue?: (agent: AgentHookWriteTarget) => boolean
   agents?: readonly AgentHookWriteTarget[]
   skipCliCheck?: boolean
+  probeHelper?: boolean
 }
 
 type ApplyOptions = InstallOptions & {
@@ -206,9 +207,7 @@ async function installHooks(
       continue
     }
     const cliVersion =
-      agent === 'claude' && presence?.executablePath
-        ? await probeClaudeCliVersion(presence.executablePath)
-        : null
+      agent === 'claude' ? await probeClaudeHookInstall(presence?.executablePath, options) : null
     if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }
