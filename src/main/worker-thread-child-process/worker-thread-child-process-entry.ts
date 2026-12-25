@@ -21,8 +21,7 @@ function helperProcessPort(): WorkerThreadChildPort {
   const post = (event: unknown): void => void send(event, undefined, undefined, () => {})
   return {
     on: (event, listener) =>
-      process.on(event, (message) => {
-        const request = message as WorkerThreadChildRequest | typeof HELPER_PING
+      process.on(event, (request: WorkerThreadChildRequest | typeof HELPER_PING) => {
         if (request === HELPER_PING) {
           post(HELPER_PONG)
         } else {

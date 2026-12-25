@@ -1,5 +1,5 @@
-import { fork, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { forkProcess } from '@orca/process-host/fork-process'
 import type { WorkerRequestTransport } from '../worker-threads/worker-thread-transport'
 import type {
   WorkerThreadChildRequest,
@@ -49,7 +49,7 @@ function unrefHandle(handle: object | null | undefined): void {
 
 /** Runs the child-process worker entry in a small process: a fork copies the caller's page tables, so it must not come from the server. */
 export class ChildProcessHelperTransport extends EventEmitter implements WorkerRequestTransport {
-  private readonly helper: ChildProcess
+  private readonly helper: ReturnType<typeof forkProcess>
   private readonly exited = Promise.withResolvers<number>()
   private answered = false
   private exitCode: number | null = null
@@ -63,7 +63,9 @@ export class ChildProcessHelperTransport extends EventEmitter implements WorkerR
   constructor(entryPath: string, onLost: (answered: boolean) => void) {
     super()
     // Same cwd and process group as the caller, so children inherit what a direct launch would give them.
-    const helper = fork(entryPath, [], {
+    const helper = forkProcess({
+      modulePath: entryPath,
+      args: [],
       execArgv: 'bun' in process.versions ? [] : ['--max-semi-space-size=1'],
       serialization: 'advanced',
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
@@ -92,8 +94,7 @@ export class ChildProcessHelperTransport extends EventEmitter implements WorkerR
         end(this.exitCode)
       }
     }
-    helper.on('message', (message) => {
-      const event = message as WorkerThreadServerEvent | typeof HELPER_PONG
+    helper.on('message', (event: WorkerThreadServerEvent | typeof HELPER_PONG) => {
       this.answered = true
       clearTimeout(bootTimer)
       this.missedPings = 0
