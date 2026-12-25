@@ -140,7 +140,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
         readiness: this.getWorktreeStartupReadinessHost(),
         waiters: this.terminalWaiters,
         readPty: (ptyId) => this.ptysById.get(ptyId),
-        lifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),
+        lifecycleSignal: (ptyId) => this.ptyGenerations.signal(ptyId),
         isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
         readForeground: (ptyId, agent) =>
           this.ptysById.get(ptyId)?.connectionId

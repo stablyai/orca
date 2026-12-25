@@ -112,7 +112,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.leavesByPtyId.clear()
     this.terminalIdentity.clearHandles()
     this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
+    this.terminalHandleRetirement.clearIncarnations()
     this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
     this.refreshWritableFlags()
   }

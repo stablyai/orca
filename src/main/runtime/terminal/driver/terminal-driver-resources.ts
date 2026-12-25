@@ -284,4 +284,12 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     this.remoteFetches,
     () => this.notifier
   )
+
+  getBrowserRemoteViewerPages(): string[] {
+    return this.edgeCommands.getBrowserRemoteViewerPages()
+  }
+
+  emulatorPortsWatchedBy(device: string): ReadonlySet<number> {
+    return this.edgeCommands.emulatorPortsWatchedBy(device)
+  }
 }

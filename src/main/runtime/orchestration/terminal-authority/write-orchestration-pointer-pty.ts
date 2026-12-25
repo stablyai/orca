@@ -1,4 +1,3 @@
-import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { unmountedSleptLeafHandle } from '../mailbox/routing/unmounted-slept-leaf'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness } from '../../terminal/lifecycle/floating-session-liveness'
@@ -29,11 +28,6 @@ import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tai
 import { unshownPtyTitle } from '../../terminal/query/unshown-pty-title'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
-  protected abstract issueHandle(
-    leaf: RuntimeLeafRecord,
-    context?: TerminalIdentityReadContext
-  ): string
-
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
       writePty: (ptyId, data) =>

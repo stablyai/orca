@@ -108,7 +108,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       graphWasReady: args.graphWasReady,
       hasOrchestrationDb: Boolean(this._orchestrationDb),
       hasDispatchContexts: Boolean(this._orchestrationDb?.hasAnyDispatchContexts()),
-      adoptPreAllocatedHandle: (leaf) => this.adoptPreAllocatedHandle(leaf),
+      adoptPreAllocatedHandle: (leaf) => this.terminalHandles.adoptPreAllocated(leaf),
       issueHandle: (leaf) => this.issueHandle(leaf),
       deliverPendingMessagesForPty: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
     })
@@ -236,7 +236,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       },
       retainOrInvalidateLeafHandle: (leafKey, nextLeaf, previousPtyId, ptyId, ptyGeneration) => {
         if (!this.sleptLeafHandles.retain(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
-          this.invalidateLeafHandle(leafKey)
+          this.terminalHandleRetirement.retireLeaf(leafKey)
         }
       },
       reconcileRemovedLeaf: (oldLeafKey, oldLeaf, nextPtyIds, upsertedRecords, removedSet) =>
@@ -253,10 +253,10 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
           unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
           carrySleptLeafHandle: (leafKey) =>
             this.sleptLeafHandles.carryIncremental(leafKey, upsertedRecords, removedSet),
-          invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
+          invalidateLeafHandle: (leafKey) => this.terminalHandleRetirement.retireLeaf(leafKey)
         }),
       followExportedPaneKeys: () => this.followExportedPaneKeys(),
-      reconcilePtyIncarnationHandles: () => this.reconcilePtyIncarnationHandles(),
+      reconcilePtyIncarnationHandles: () => this.terminalHandles.reconcileIncarnations(),
       bumpGraphOnlyMobileChangedWorktrees: (visibleChanged, changedMobile) =>
         windowGraphLeaves.bumpGraphOnlyMobileChangedWorktrees(
           visibleChanged,

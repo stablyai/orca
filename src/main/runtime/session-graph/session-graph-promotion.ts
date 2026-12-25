@@ -1,9 +1,7 @@
 import type { OrcaRuntimeWithResolveExitWaiters as ResolveExitWaitersMethods } from '../terminal/wait/terminal-wait-settlements'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { OrcaRuntimeWithSessionGraphReload as SessionGraphReloadMethods } from './session-graph-reload-lifecycle'
-import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../terminal/identity/terminal-handle-bindings'
 import type { OrcaRuntimeWithGetPtyRecordForPaneKey as GetPtyRecordForPaneKeyMethods } from '../orchestration/mailbox/routing/terminal-pane-mail-routing'
-import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiableMethods } from '../terminal/layout/terminal-input-floor'
 import type { OrcaRuntimeWithRecordPtyWorktree as RecordPtyWorktreeMethods } from '../terminal/identity/pty-worktree-record'
 import type { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness as RefreshFloatingWorkspacePtyLivenessMethods } from '../terminal/lifecycle/floating-session-liveness'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../session-tabs/publication/session-tabs-change-publication'
@@ -144,25 +142,9 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     ...args: Parameters<SessionGraphReloadMethods['beginGraphReload']>
   ): ReturnType<SessionGraphReloadMethods['beginGraphReload']>
 
-  protected abstract adoptFirstPtyForLeafHandle(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['adoptFirstPtyForLeafHandle']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['adoptFirstPtyForLeafHandle']>
-
-  protected abstract adoptPreAllocatedHandle(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['adoptPreAllocatedHandle']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['adoptPreAllocatedHandle']>
-
   protected abstract deliverPendingMessagesForPty(
     ...args: Parameters<ResolveExitWaitersMethods['deliverPendingMessagesForPty']>
   ): ReturnType<ResolveExitWaitersMethods['deliverPendingMessagesForPty']>
-
-  abstract getPtyLivenessVerdict(
-    ...args: Parameters<MarkPtyLivenessUnverifiableMethods['getPtyLivenessVerdict']>
-  ): ReturnType<MarkPtyLivenessUnverifiableMethods['getPtyLivenessVerdict']>
-
-  protected abstract invalidateLeafHandle(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['invalidateLeafHandle']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['invalidateLeafHandle']>
 
   protected abstract makeRuntimePaneKey(
     ...args: Parameters<RecordPtyWorktreeMethods['makeRuntimePaneKey']>
@@ -179,10 +161,6 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   protected abstract rebuildLeafPtyIndex(
     ...args: Parameters<RefreshFloatingWorkspacePtyLivenessMethods['rebuildLeafPtyIndex']>
   ): ReturnType<RefreshFloatingWorkspacePtyLivenessMethods['rebuildLeafPtyIndex']>
-
-  protected abstract reconcilePtyIncarnationHandles(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['reconcilePtyIncarnationHandles']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['reconcilePtyIncarnationHandles']>
 
   protected abstract recordPtyWorktree(
     ...args: Parameters<RecordPtyWorktreeMethods['recordPtyWorktree']>

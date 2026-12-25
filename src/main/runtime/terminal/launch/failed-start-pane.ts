@@ -107,7 +107,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           !this.isPtyStopRequested(ptyId) &&
           !this.paneStartStatuses.peek(paneKey) &&
           (this.ptysById.get(ptyId)?.connected === true ||
-            this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable'),
+            this.getPtyLivenessVerdict(ptyId)?.status === 'unverifiable'),
         holdsPaneStart: (workspace, tabId) => this.isRemovingTabWorkspace(workspace, tabId),
         hasLiveStart: (key) => this.paneStarter().hasLiveOrPendingStart(worktreeId, key),
         isStartConsumed: (paneKey: string, ptyId: string | undefined) => {

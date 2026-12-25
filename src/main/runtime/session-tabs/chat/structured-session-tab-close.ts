@@ -82,7 +82,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
 
   protected readonly sessionRowTerminals = new SessionRowTerminals({
     findPty: (...row) => this.findPtyForMobileTerminalTab(...row),
-    handleOfPty: (ptyId) => this.handleByPtyId.get(ptyId) ?? this.findHandleForPtyRecord(ptyId),
+    handleOfPty: (ptyId) => this.handleByPtyId.get(ptyId) ?? this.terminalHandles.findForPty(ptyId),
     leafPtyIdsOf: (row) => this.getMobileTerminalLeafPtyIds(row),
     paneKeyOf: (row) => this.getMobileTerminalPaneKey(row),
     getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId)

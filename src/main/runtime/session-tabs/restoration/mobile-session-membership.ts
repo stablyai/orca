@@ -12,7 +12,6 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSess
 import { SessionTitlePublishers } from '../publication/session-title-publisher'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../../terminal/query/pty-terminal-summary'
-import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../../terminal/identity/terminal-handle-bindings'
 import { tabListOfPty } from '../person/person-workspace-target'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import type { MobileSessionTabSubscription } from '../../construction/runtime-identity-state'
@@ -101,7 +100,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     getStore: () => this.store,
     getSessionHostId: (worktreeId) => this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId),
     getTerminalHandle: (ptyId) =>
-      this.handleByPtyId.get(ptyId) ?? this.findHandleForPtyRecord(ptyId) ?? undefined,
+      this.handleByPtyId.get(ptyId) ?? this.terminalHandles.findForPty(ptyId) ?? undefined,
     getSnapshots: () => this.mobileSessionTabsByWorktree,
     getTopologyRevisions: () => this.terminalTopologyRevisionByRepoId,
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
@@ -198,10 +197,6 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected abstract getPtyManualTitle(
     ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
   ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
-
-  protected abstract findHandleForPtyRecord(
-    ...args: Parameters<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
-  ): ReturnType<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
 
   refreshAuthoritativeTerminalInventory(): ReturnType<LocalTerminalCensus['refresh']> {
     return this.localTerminalCensus.refresh()

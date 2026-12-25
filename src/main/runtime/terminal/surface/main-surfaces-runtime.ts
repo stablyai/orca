@@ -205,7 +205,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       routeListingToken: () => this.getTwinRepoRouteListingToken(),
       isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
-      exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',
+      exited: (ptyId) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited',
       onPtyStateChanged: (listener) => this.terminalIdentity.handleTouches.listenPty(listener),
       isLeafBoundToPty: (tabId, leafId, ptyId) => {
         const leaf = this.leaves.get(this.getLeafKey(tabId, leafId))

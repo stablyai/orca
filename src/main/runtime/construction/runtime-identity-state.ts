@@ -26,27 +26,19 @@ import {
 import { ClientHostedPageReconciliationWindow } from '../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
 import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
-import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
-
 import type { KeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
 import { createMobileSessionTabsNotifyCoalescer } from '../session-lifecycle/publication/mobile-session-tabs-notify-coalescer'
-
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { createMobileSessionTabsAgentStatusHeartbeat } from '../session-lifecycle/publication/mobile-session-tabs-agent-status-heartbeat'
 import type { RuntimePtyController } from '../terminal/lifecycle/runtime-pty-controller-contract'
-import type {
-  RuntimeLeafRecord,
-  PtyRegistrationClaim
-} from '../terminal/records/runtime-terminal-state-records'
+import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { MailPointerRepointScheduler } from '../orchestration/mailbox/notifications/mail-pointer-repoint-scheduler'
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
 import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { TerminalIntentionalStops } from '../terminal/stop/terminal-intentional-stops'
 import { WorktreeTerminalLeases } from '../terminal/stop/worktree-terminal-leases'
-import {
-  TerminalRunFactsRegister,
-  type TerminalSpawnCommit
-} from '../terminal/lifecycle/terminal-run-facts'
+import { TerminalRunFactsRegister } from '../terminal/lifecycle/terminal-run-facts'
+import type { TerminalSpawnCommit } from '../terminal/lifecycle/terminal-run-facts'
 import type { TuiIdleEvidenceSource } from '../terminal/wait/tui-idle-evidence-source'
 import {
   awaitsTerminalLaunchPaint,
@@ -57,13 +49,13 @@ import {
   TUI_IDLE_QUIESCENCE_MS
 } from '../terminal/wait/terminal-idle-policy'
 import { LazyRuntimeTerminalWait, LazyRuntimeTerminalWriter } from './lazy-runtime-terminal-io'
-import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { TerminalHandleAccess } from '../agent-senders/runtime-agent-sender-associations'
 import type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
-export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 import { RuntimeBotConstructionHooks } from './runtime-bot-construction-hooks'
 import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
 import { AttachedWindowPublishers } from '../session-graph/attached-window-publishers'
+import type { PtyLiveness } from '../terminal/lifecycle/pty-liveness'
+
+export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 
 export type ClientHostedPageObservation = MobileSessionTabSubscription | symbol
 
@@ -73,7 +65,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   }
   protected abstract claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
   protected abstract readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
-  protected abstract terminalHandleAccess(): TerminalHandleAccess
   protected readonly runtimeId = randomUUID()
 
   protected readonly startedAt = Date.now()
@@ -208,9 +199,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   // Per-repo watermarks replace closed-pane fences while retaining stale-write protection.
   protected terminalTopologyRevisionByRepoId = new Map<string, number>()
 
-  // The candidate receipt owns its exit evidence until publication or cancellation.
-  protected pendingPtyRegistrationIncarnations = new Map<string, PtyRegistrationClaim>()
-
   readonly intentionalPtyStops = new TerminalIntentionalStops((...s) => this.onPtyStopSettled(...s))
 
   readonly terminalRunFacts = new TerminalRunFactsRegister()
@@ -264,22 +252,10 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected abstract readonly handleByPtyIncarnation: TerminalIdentitySource['incarnations']
 
-  // Fence predecessor aliases until the announced replacement's spawn commit binds its pane.
-  protected pendingPtyHandleReplacementFences = new Map<
-    string,
-    {
-      incarnationId: PtyIncarnationId
-      staleHandles: Set<string>
-      pendingRegistration: boolean
-    }
-  >()
-
   protected readonly mailPointerRepointScheduler = new MailPointerRepointScheduler(
     (handle) => this.repointPendingMessagesForHandle(handle),
     (handle) => this.repointRestoredMessagesForHandle(handle)
   )
-
-  protected abstract readonly syntheticTerminalHandles: TerminalIdentitySource['synthetic']
 
   protected detachedPreAllocatedLeaves = new Map<string, RuntimeLeafRecord>()
 
@@ -330,7 +306,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
           : this.getTerminalPtyForHandle(handle),
       exitUnsettled: (pty) =>
         pty.lastExitCode === null &&
-        mainBindsUnendedTerminal(this, pty.ptyId, this.ptyLivenessVerdictByPtyId.get(pty.ptyId)),
+        mainBindsUnendedTerminal(this, pty.ptyId, this.ptyLiveness.tracked(pty.ptyId)),
       startVisibleReadProbe: (waiter, waiterTimeoutMs, agent) =>
         this.startTuiIdleVisibleReadProbe(waiter, waiterTimeoutMs, agent)
     },
@@ -355,13 +331,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     }
   )
 
+  protected abstract readonly ptyLiveness: PtyLiveness
+
   protected ptyControllerGeneration = 0
   protected ptyController: RuntimePtyController | null = null
-
-  protected readonly ptyLivenessVerdictByPtyId = new Map<
-    string,
-    { verdict: PtyLivenessVerdict; observedAt: number }
-  >()
-
-  protected ptyLivenessObservationSequence = 0
 }

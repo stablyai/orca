@@ -273,7 +273,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     const incarnationId = pty?.incarnationId
     const outputClockAt = this.reattachedAgentStatus.readOutputClockAt(ptyId)
     const sequence = this.getPtyOutputSequence(ptyId)
-    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const generation = this.ptyGenerations.of(ptyId)
     const foreground = await this.readRestTitleForeground(pty, ptyId, agent)
     if (
       foreground !== 'agent' ||
@@ -281,7 +281,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       this.ptysById.get(ptyId) !== pty ||
       // Why: an in-place rebind keeps the record, generation and clock but runs another process.
       pty.incarnationId !== incarnationId ||
-      this.getPtyLifecycleGeneration(ptyId) !== generation ||
+      this.ptyGenerations.of(ptyId) !== generation ||
       this.reattachedAgentStatus.readOutputClockAt(ptyId) !== outputClockAt ||
       this.getPtyOutputSequence(ptyId) !== sequence ||
       reattachedRestTitleAgent(pty) !== agent

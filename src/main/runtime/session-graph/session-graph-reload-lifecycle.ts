@@ -13,10 +13,25 @@ export abstract class OrcaRuntimeWithSessionGraphReload extends OrcaRuntimeWithW
     }
   }
 
-  protected abstract clearPtyIncarnationHandles(): void
-  protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
-  protected abstract refreshWritableFlags(): void
-  protected abstract rememberDetachedPreAllocatedLeaves(): void
+  protected refreshWritableFlags(): void {
+    const ready = this.graphStatus === 'ready'
+    const groups = this.leavesByPtyId.values()
+    for (const group of groups) {
+      for (const leaf of group) {
+        leaf.writable = ready && leaf.connected && leaf.ptyId !== null
+      }
+    }
+  }
+
+  protected rememberDetachedPreAllocatedLeaves(): void {
+    for (const leaf of this.leaves.values()) {
+      if (leaf.ptyId && this.handleByPtyId.has(leaf.ptyId)) {
+        // Agent identity via ORCA_TERMINAL_HANDLE must survive renderer graph loss while the PTY lives.
+        this.detachedPreAllocatedLeaves.set(leaf.ptyId, leaf)
+      }
+    }
+  }
+
   protected abstract restoreHeadlessGraphAuthority(): void
   protected abstract shouldRestoreHeadlessGraph(windowId: number): boolean
   protected abstract transitionGraphReloadToTerminalState(windowId: number): void
@@ -97,7 +112,7 @@ export abstract class OrcaRuntimeWithSessionGraphReload extends OrcaRuntimeWithW
     // A null incarnation is safe within one graph diff, but cannot prove a same-id PTY survived a renderer reload.
     for (const [ptyId, retained] of this.handleByPtyIncarnation) {
       if (retained.incarnationId === null) {
-        this.invalidatePtyIncarnationHandle(ptyId)
+        this.terminalHandleRetirement.retireIncarnation(ptyId)
       }
     }
     this.terminalIdentity.clearHandles()
@@ -133,9 +148,9 @@ export abstract class OrcaRuntimeWithSessionGraphReload extends OrcaRuntimeWithW
       this.windowPublishers.markReady(windowId)
       this.terminalSideEffects.setConsumerAvailable(true)
       for (const leaf of this.leaves.values()) {
-        this.adoptPreAllocatedHandle(leaf)
+        this.terminalHandles.adoptPreAllocated(leaf)
       }
-      this.reconcilePtyIncarnationHandles()
+      this.terminalHandles.reconcileIncarnations()
       this.refreshWritableFlags()
       if (restoresPublishedInventory) {
         this.sessionTabsInventoryPublication.markPublished()
@@ -257,7 +272,7 @@ export abstract class OrcaRuntimeWithSessionGraphReload extends OrcaRuntimeWithW
     this.leavesByPtyId.clear()
     this.terminalIdentity.clearHandles()
     this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
+    this.terminalHandleRetirement.clearIncarnations()
     // Keep pre-allocated CLI handles for reconnect adoption.
     this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
     this.releaseUnseededPhoneFrames()

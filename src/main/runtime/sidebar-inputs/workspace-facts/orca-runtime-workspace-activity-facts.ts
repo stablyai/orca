@@ -1,19 +1,14 @@
 import { OrcaRuntimeWithAgentTransitions } from '../../construction/orca-runtime-agent-transitions'
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
   WorkspaceActivityFactsSnapshot,
   WorkspaceTerminalLiveness
 } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
-import {
-  buildWorkspaceReviewFacts,
-  type WorkspaceReviewFactsSnapshot
-} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { buildWorkspaceReviewFacts } from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { WorkspaceReviewFactsSnapshot } from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { SidebarClock } from '../sidebar-clock'
-import {
-  WorkspaceActivityFactsProducer,
-  type WorkspaceSurfaceActivity
-} from './workspace-activity-facts-producer'
+import { WorkspaceActivityFactsProducer } from './workspace-activity-facts-producer'
+import type { WorkspaceSurfaceActivity } from './workspace-activity-facts-producer'
 
 type Runtime = OrcaRuntimeWithAgentTransitions
 
@@ -151,13 +146,8 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     return result
   }
 
-  protected override rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
-    const before = this.getPtyLivenessVerdict(ptyId)?.status
-    super.rememberPtyLivenessVerdict(ptyId, verdict)
-    // An inventory sweep re-confirms every PTY; only a changed verdict can change a fact.
-    if (before !== verdict.status) {
-      this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
-    }
+  protected override onPtyLivenessChanged(ptyId: string): void {
+    this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
   }
 
   protected override async refreshPtyWorktreeRecordsWithControllerInventory(
