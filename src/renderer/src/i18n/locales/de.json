@@ -29744,6 +29744,21 @@
       "title": "Projektverschiebung wird abgeschlossen…",
       "giveBackTitle": "Projekte werden für die erneute Verschiebung vorbereitet…",
       "description": "Nicht gespeicherter Text bleibt erhalten. Gleich kann wieder getippt werden. Terminals und Chats laufen weiter."
+    },
+    "leftOut": {
+      "remove": "Von diesem Computer entfernen",
+      "nowOnHost": "Der Ordner ist jetzt ein Projekt auf dem {{distro}}-Host.",
+      "removeFolderConfirm": "Dadurch wird {{name}} nur aus Orca auf diesem Computer entfernt. Die Dateien bleiben, wo sie sind, und das Archivierungsskript der Gruppe wird nicht ausgeführt.",
+      "adding": "Wird hinzugefügt…",
+      "openChats_one": "{{count}} offener Chat in diesem Projekt wird geschlossen.",
+      "openChats_other": "{{count}} offene Chats in diesem Projekt werden geschlossen.",
+      "openTerminals_one": "{{count}} offenes Terminal in diesem Projekt wird geschlossen.",
+      "openTerminals_other": "{{count}} offene Terminals in diesem Projekt werden geschlossen.",
+      "addConfirm": "Dadurch wird derselbe Ordner als neues Projekt auf dem {{distro}}-Host geöffnet und {{distro}} gestartet, falls es gestoppt ist. Chats, Verlauf und Automatisierungen bleiben auf diesem Computer und werden nicht übernommen. Die Kopie hier bleibt, bis du sie entfernst, kann aber nicht mehr auf den Host verschoben werden.",
+      "addFolderConfirm": "Dadurch wird derselbe Ordner als neues Ordnerprojekt auf dem {{distro}}-Host geöffnet, außerhalb seiner Gruppe hier, und {{distro}} gestartet, falls es gestoppt ist. Chats, Verlauf und Automatisierungen bleiben auf diesem Computer und werden nicht übernommen. Die Kopie hier bleibt, bis du sie entfernst.",
+      "removeFailed": "{{name}} konnte nicht aus Orca entfernt werden",
+      "removeLeavesHistory": "Auf dem {{distro}}-Host ändert sich nichts. Die Tabs und der Terminalverlauf dieser Kopie werden aus Orca entfernt, und ihre Chats erscheinen nicht mehr unter einem Projekt. Ihre Automatisierungen bleiben aufgeführt, laufen aber nicht mehr. Nichts davon wird auf den Host übertragen.",
+      "nowInHostProject": "Auf dem {{distro}}-Host öffnet sich der Ordner im Projekt unter {{path}}."
     }
   },
   "onboarding": {

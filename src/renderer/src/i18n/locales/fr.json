@@ -31183,6 +31183,23 @@
       "title": "Finalisation du déplacement du projet…",
       "giveBackTitle": "Préparation de vos projets pour un nouveau déplacement…",
       "description": "Votre texte non enregistré est conservé. Vous pourrez de nouveau écrire dans un instant. Les terminaux et les discussions continuent."
+    },
+    "leftOut": {
+      "remove": "Retirer de cet ordinateur",
+      "nowOnHost": "Son dossier est maintenant un projet sur l’hôte {{distro}}.",
+      "removeFolderConfirm": "Cela retire seulement {{name}} d’Orca sur cet ordinateur. Ses fichiers restent où ils sont, et le script d’archivage de son groupe ne s’exécute pas.",
+      "adding": "Ajout…",
+      "openChats_one": "{{count}} chat ouvert dans ce projet sera fermé.",
+      "openChats_other": "{{count}} chats ouverts dans ce projet seront fermés.",
+      "openTerminals_one": "{{count}} terminal ouvert dans ce projet sera fermé.",
+      "openTerminals_other": "{{count}} terminaux ouverts dans ce projet seront fermés.",
+      "addConfirm": "Cela ouvre le même dossier comme nouveau projet sur l’hôte {{distro}} et démarre {{distro}} s’il est arrêté. Ses chats, son historique et ses automatisations restent sur cet ordinateur et ne suivent pas. La copie ici reste jusqu’à ce que vous la retiriez, mais ne peut plus être déplacée vers l’hôte.",
+      "addFolderConfirm": "Cela ouvre le même dossier comme nouveau projet de dossier sur l’hôte {{distro}}, hors de son groupe ici, et démarre {{distro}} s’il est arrêté. Ses chats, son historique et ses automatisations restent sur cet ordinateur et ne suivent pas. La copie ici reste jusqu’à ce que vous la retiriez.",
+      "removeFailed": "Impossible de retirer {{name}} d’Orca",
+      "removeLeavesHistory": "Rien ne change sur l’hôte {{distro}}. Les onglets et l’historique de terminal de cette copie sont retirés d’Orca, et ses chats n’apparaissent plus sous un projet. Ses automatisations restent listées mais ne s’exécutent plus. Rien de tout cela ne va sur l’hôte.",
+      "nowInHostProject": "Sur l’hôte {{distro}}, son dossier s’ouvre dans le projet situé à {{path}}.",
+      "openTerminals_many": "{{count}} terminaux ouverts dans ce projet seront fermés.",
+      "openChats_many": "{{count}} chats ouverts dans ce projet seront fermés."
     }
   },
   "automations": {
