@@ -8,8 +8,8 @@ import {
   isOpenBotItemStatus,
   type BotItemCommentImage,
   type BotItemCommentSkill
-} from '../../shared/bots/bot-items'
-import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/bot-item-snooze'
+} from '../../shared/bots/items/bot-items'
+import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/items/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
 import {
   BOT_ITEM_EVENT_NOT_BY_VIEWER,
@@ -74,7 +74,7 @@ export class BotItemsOwner extends BotItemsWrites {
       const item = this.requireItem(uid)
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
-        return { uid, eventId: made }
+        return { uid, eventId: made, unchanged: true }
       }
       const question =
         item.status === 'needs_you' && item.questionEvent !== null

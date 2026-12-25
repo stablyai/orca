@@ -11,13 +11,13 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { journalWslMove } from '../manifest-scope/wsl-move-delta-plan'
 import { hasUnsettledWslMoveDriveTabs } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
+import type { WslMovePrepared } from './wsl-move-driver-plan'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
   manifestTooLargeRefusal,
-  refusal,
-  type WslMovePrepared
-} from './wsl-move-driver-plan'
+  refusal
+} from './wsl-move-driver-plan-export'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
 import { wslMoveInFlightAutomationBlockers } from '../quiescence/wsl-move-in-flight-automations'
 import {
@@ -42,10 +42,16 @@ export async function journalSleptWslMove(
     const exported = deps.exportManifest(
       exportRequestOf(prepared, migrationId, startedAt, daemonHistoryLeafOf(slept))
     )
-    const { repoIds, mappedDrives = [] } = prepared.plan
+    const { distro, repoIds, mappedDrives = [] } = prepared.plan
     const { savedTabs } = deps.readCatalog()
     if (
-      hasUnsettledWslMoveDriveTabs(savedTabs, mappedDrives, repoIds, prepared.settledDrivePaths)
+      hasUnsettledWslMoveDriveTabs(
+        savedTabs,
+        distro,
+        mappedDrives,
+        repoIds,
+        prepared.settledDrivePaths
+      )
     ) {
       // Opened since the plan, which never checked that the host lists it: the next one does.
       return refusal('wsl_move_scope_changed')

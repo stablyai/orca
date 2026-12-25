@@ -129,7 +129,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const qReply = replyTo(question.message.id)
     const asker = qReply.to_handle
     expect(qReply.thread_id).toBe(question.message.id)
-    expect(mail.db.getBotRequestOutcome(handoff.message.id)).toBeNull()
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(handoff.message.id)).toBeNull()
     expect(outcomeOf(handoff.message.id)).toMatchObject({ outcome: null, answer: null })
 
     // The refusal names the open handoff it would answer, never the answered question's thread.
@@ -152,10 +152,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
     const asker = replyTo(asked.message.id).to_handle
     expect(wakesOf(asker)).toBe(1)
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
 
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'done: PR #42' })
-    expect(mail.db.getBotRequestOutcome(asked.message.id)).toBe('answered')
+    expect(mail.db.botRequestOutcomes.getBotRequestOutcome(asked.message.id)).toBe('answered')
     expect(outcomeOf(asked.message.id)).toMatchObject({
       outcome: 'answered',
       answer: 'done: PR #42'
