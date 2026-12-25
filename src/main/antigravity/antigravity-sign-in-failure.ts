@@ -16,6 +16,7 @@ import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { isProxyAuthenticationError } from '../network/system-proxy-pac-rules'
 import { agyLoginLink } from './antigravity-sign-in-url'
 
 export const SIGN_IN_FAILED = 'Google sign-in for Antigravity failed. Start sign-in again.'
@@ -39,6 +40,8 @@ const AGY_ERROR_LINE_PATTERN = /^Error:(?:\s*couldn't log in:)?\s*(.*)$/i
 // Go's url.Error prefix, e.g. `Post "https://oauth2.googleapis.com/token": `. The redactor reads
 // `token": dial` as a credential assignment and garbles the reason, and the URL adds nothing.
 const GO_POST_URL_ERROR_PREFIX = /\bPost "(?:[^"\\\r\n]|\\.)*":\s*/g
+const NETWORK_FAILURE_DETAIL_PATTERN =
+  /\b(?:dial tcp|lookup\s+\S+|i\/o timeout|context deadline exceeded|connection refused|connection reset|network is unreachable|no such host|proxyconnect|socks connect|tls handshake|eof|network error)\b/i
 
 /** Strips ANSI/control chars and redacts tokens, sensitive URLs, and emails from agy output. */
 function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
@@ -170,7 +173,7 @@ function verificationFailureInfo(
 /** Structured failure details from a failed `agy login` or `agy acp --login`. */
 export function agyLoginFailureInfo(
   output: string,
-  options?: { beforeLink?: boolean; truncated?: boolean }
+  options?: { beforeLink?: boolean; truncated?: boolean; proxyFallbackReason?: string }
 ): AgyLoginFailureInfo {
   const verification = verificationFailureInfo(output, options)
   if (verification) {
@@ -179,15 +182,7 @@ export function agyLoginFailureInfo(
   return { error: agyLoginFailure(output, options) }
 }
 
-/** What a failed `agy login` or `agy acp --login` says, from its output. */
-export function agyLoginFailure(
-  output: string,
-  options?: { beforeLink?: boolean; truncated?: boolean }
-): string {
-  const verification = verificationFailureInfo(output, options)
-  if (verification) {
-    return verification.error
-  }
+export function agyLoginRefusal(output: string): string | null {
   if (output.includes('SUBSCRIPTION_REQUIRED')) {
     return ANTIGRAVITY_SUBSCRIPTION_REQUIRED
   }
@@ -211,6 +206,25 @@ export function agyLoginFailure(
   if (/access_denied|denied access|cancelled/i.test(output)) {
     return 'Google sign-in for Antigravity was not approved. Start sign-in again.'
   }
+  return null
+}
+
+/** What a failed `agy login` or `agy acp --login` says, from its output. */
+export function agyLoginFailure(
+  output: string,
+  options?: { beforeLink?: boolean; truncated?: boolean; proxyFallbackReason?: string }
+): string {
+  const verification = verificationFailureInfo(output, options)
+  if (verification) {
+    return verification.error
+  }
+  const refusal = agyLoginRefusal(output)
+  if (refusal) {
+    return refusal
+  }
+  if (isProxyAuthenticationError(output)) {
+    return 'Google sign-in for Antigravity failed: the network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.'
+  }
   if (options?.beforeLink) {
     const detail = agyPreLinkFailureDetail(output, options.truncated)
     if (detail) {
@@ -218,8 +232,11 @@ export function agyLoginFailure(
     }
   } else {
     const detail = agyPostLinkFailureDetail(output, options?.truncated)
+    if (options?.proxyFallbackReason && detail && NETWORK_FAILURE_DETAIL_PATTERN.test(detail)) {
+      return options.proxyFallbackReason
+    }
     if (detail) {
-      return `Google sign-in for Antigravity failed: ${detail}. Start sign-in again.`
+      return `Google sign-in for Antigravity failed: ${detail.replace(/\.+$/, '')}. Start sign-in again.`
     }
   }
   return SIGN_IN_FAILED
@@ -234,8 +251,8 @@ export type AgyLoginExit = null | {
   exited: boolean
 }
 
-export const agyLoginExitFailure = (exit: AgyLoginExit): string | null =>
-  exit && agyLoginFailure(exit.tail, exit)
-
-export const agyLoginExitFailureInfo = (exit: AgyLoginExit): AgyLoginFailureInfo | null =>
-  exit && agyLoginFailureInfo(exit.tail, exit)
+export const agyLoginExitFailureInfo = (
+  exit: AgyLoginExit,
+  proxyFallbackReason?: string
+): AgyLoginFailureInfo | null =>
+  exit && agyLoginFailureInfo(exit.tail, { ...exit, proxyFallbackReason })

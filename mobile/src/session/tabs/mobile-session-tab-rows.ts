@@ -13,7 +13,6 @@ import { OMP_ASK_TOOL } from '../../../../src/shared/native-chat/input/questions
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   getMobileSessionTabTitle,
-  getMobileTerminalTabHostAgentIdentity,
   resolveMobileTerminalTabAgentId
 } from './mobile-terminal-tab-agent'
 import {
@@ -27,13 +26,13 @@ import type { MobileSessionTab } from './mobile-session-tabs'
 
 export type MobileSessionTabGroup = 'needs-you' | 'working' | 'other'
 
-/** What the tab bar draws for every tab; cheap enough to rebuild on each tab snapshot and clock tick. */
+/** The tab data shared by the header and sidebar. */
 export type MobileSessionTabSummary = {
   tab: MobileSessionTab
   title: string
   /** The agent whose icon marks the tab; null draws the tab kind's icon. */
   agentId: string | null
-  /** The bot's avatar when this tab is its Home chat; replaces `agentId` in the tab mark. */
+  /** The bot's avatar when this tab is its Home chat, which has no close; replaces `agentId` in the tab mark. */
   botAvatar?: MobileBotAvatarSource
   dotState: AgentDotState | undefined
   group: MobileSessionTabGroup
@@ -43,8 +42,10 @@ export type MobileSessionTabSummary = {
 
 /** A row of the all-tabs sheet: the summary plus what only the open sheet shows. */
 export type MobileSessionTabRow = MobileSessionTabSummary & {
-  /** The agent's state, drawn in its colour before the content; empty with no live state. */
+  /** The agent's state, spoken before the content; empty with no live state. */
   stateWord: string
+  /** The parsed ask's lead ("Asks", "Allow Bash?"), drawn before the content; empty for a bare state. */
+  askWord: string
   /** What the tab is doing or showing; empty when the title already says it. */
   content: string
   timeAt: number | null
@@ -68,16 +69,13 @@ export function isForkedChatTab(tab: MobileSessionTab): boolean {
   return tab.type === 'agent-session' && tab.forked === true
 }
 
-export function mobileSessionTabDotState(
-  tab: MobileSessionTab,
-  now: number
-): AgentDotState | undefined {
+export function mobileSessionTabStatus(tab: MobileSessionTab) {
   // Why: a status restored across a host restart is unconfirmed, so like desktop it shows no live state.
   if (tab.type === 'terminal' && tab.agentStatus && !tab.agentStatus.restoredUnconfirmed) {
-    return agentDotState(tab.agentStatus, now)
+    return tab.agentStatus
   }
   if (tab.type === 'agent-session' && tab.chatStatus) {
-    return agentDotState(tab.chatStatus, now)
+    return tab.chatStatus
   }
   return undefined
 }
@@ -113,8 +111,6 @@ function tabContent(
   }
 }
 
-type HostTerminals = readonly { handle: string; agentIdentity?: string }[]
-
 function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined): string | null {
   return tab.type === 'agent-session'
     ? tab.agent
@@ -123,19 +119,22 @@ function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined
       : null
 }
 
-/** The agent whose icon marks the tab; null draws the tab kind's icon. */
+/** One tab as the header and sidebar draw it. */
 export function buildMobileSessionTabSummary(
   tab: MobileSessionTab,
-  terminals: HostTerminals,
+  identities: ReadonlyMap<string, string | undefined>,
   now: number,
   t: Translate
 ): MobileSessionTabSummary {
-  const hostAgentIdentity = getMobileTerminalTabHostAgentIdentity(tab, terminals)
-  const dotState = mobileSessionTabDotState(tab, now)
+  const hostAgentIdentity =
+    tab.type === 'terminal' && tab.terminal ? identities.get(tab.terminal) : undefined
+  const agentId = tabAgentId(tab, hostAgentIdentity)
+  const status = mobileSessionTabStatus(tab)
+  const dotState = status ? agentDotState(status, now) : undefined
   return {
     tab,
-    title: getMobileSessionTabTitle(tab, t, hostAgentIdentity),
-    agentId: tabAgentId(tab, hostAgentIdentity),
+    title: getMobileSessionTabTitle(tab, t, agentId),
+    agentId,
     dotState,
     group: tabGroup(dotState),
     unread: (tab.type === 'terminal' || tab.type === 'agent-session') && tab.unread === true
@@ -151,7 +150,7 @@ export const isPathTitle = (title: string) =>
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 // Question tools wait for an answer, not a permission; Copilot reports its ask_user as blocked.
-const isQuestionTool = (toolName: string | undefined) =>
+export const isQuestionTool = (toolName: string | undefined) =>
   isAskUserQuestionTool(toolName) ||
   toolName === CODEX_ASYNC_QUESTION_TOOL ||
   toolName === OMP_ASK_TOOL ||
@@ -215,11 +214,11 @@ export function buildMobileSessionTabRow(
       : tab.type === 'agent-session' && tab.chatStatus
         ? tab.chatStatus.updatedAt
         : null
-  return { ...summary, stateWord, content, timeAt }
+  return { ...summary, stateWord, askWord: ask?.stateWord ?? '', content, timeAt }
 }
 
 // The phone gets one tab per split pane; panes of one desktop tab share its id as parentTabId.
-function desktopTabKey(tab: MobileSessionTab): string {
+export function desktopTabKey(tab: { id: string; type?: string; parentTabId?: string }): string {
   return tab.type === 'terminal' ? (tab.parentTabId ?? tab.id) : tab.id
 }
 
@@ -278,9 +277,23 @@ export function groupMobileSessionSplitTabs<T extends MobileSessionTabSummary>(
   return entries
 }
 
+/** The pane a split opens on from outside: the desktop's active pane, else the split's focused leaf, else its first. */
+export function mobileSessionSplitDefaultPane<T extends MobileSessionTabSummary>(
+  panes: readonly T[]
+): T {
+  return (
+    panes.find((pane) => pane.tab.isActive) ??
+    panes.find(
+      ({ tab }) =>
+        tab.type === 'terminal' && !!tab.leafId && tab.leafId === tab.parentLayout?.activeLeafId
+    ) ??
+    panes[0]
+  )
+}
+
 /**
  * The tabs a swipe steps to, in the desktop's tab order and wrapping at both ends. A split is one
- * stop that lands on the pane last open in it, else the desktop's active pane, else its first; a
+ * stop that lands on the pane last open in it, else the desktop's active or focused pane, else its first; a
  * lone desktop tab has no stops. `lastPane` (by split key) is updated here and keeps only live splits.
  */
 export function mobileSessionSwipeStops<T extends MobileSessionTabSummary>(
@@ -307,9 +320,7 @@ export function mobileSessionSwipeStops<T extends MobileSessionTabSummary>(
     return { previous: undefined, next: undefined }
   }
   const stop = ([key, panes]: [string, T[]]): T =>
-    panes.find((pane) => pane.tab.id === lastPane.get(key)) ??
-    panes.find((pane) => pane.tab.isActive) ??
-    panes[0]
+    panes.find((pane) => pane.tab.id === lastPane.get(key)) ?? mobileSessionSplitDefaultPane(panes)
   return {
     previous: stop(groups[(index - 1 + groups.length) % groups.length]),
     next: stop(groups[(index + 1) % groups.length])

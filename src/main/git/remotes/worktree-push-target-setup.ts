@@ -1,3 +1,4 @@
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import {
   findGitRemoteNameByFetchUrl,
@@ -5,6 +6,7 @@ import {
 } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
 import {
   remoteHasOrcaProvenance,
@@ -214,14 +216,14 @@ export async function prepareWorktreePushTargetWithExec(
   }
 
   try {
-    await execGit(
+    await fetchDespiteSubmoduleFailure(
       [
         'fetch',
         '--end-of-options',
         remoteName,
         buildNarrowForkFetchRefspec(remoteName, target.branchName)
       ],
-      repoPath
+      (args) => execGit(args, repoPath)
     )
   } catch (error) {
     // Failed creation has no future removal event; roll back only this call's remote, preserving reused siblings.
@@ -247,7 +249,12 @@ export async function restoreUpstreamAfterMaterialize(
     return target
   }
   const checkedOutBranch = await resolveCheckedOutBranchName(execGit, worktreePath)
-  if (!checkedOutBranch) {
+  if (
+    !checkedOutBranch ||
+    (target.localBranchName &&
+      canonicalHostedReviewBranchIdentity(checkedOutBranch) !==
+        canonicalHostedReviewBranchIdentity(target.localBranchName))
+  ) {
     return target
   }
   return configureCreatedWorktreePushTargetWithExec(execGit, worktreePath, checkedOutBranch, target)

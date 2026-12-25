@@ -1,3 +1,4 @@
+import type { TerminalUrlHandlers } from './terminal-url-hover'
 import { rangeForParsedLinkOnRow } from '../../../../../../shared/terminal/links/terminal-link-row-range'
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm'
 import {
@@ -10,7 +11,7 @@ import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal
 
 export function createWrappedTerminalHttpLinkProvider(
   terminal: Pick<Terminal, 'buffer'>,
-  handlers: Pick<ILink, 'activate' | 'hover' | 'leave'>
+  handlers: TerminalUrlHandlers
 ): ILinkProvider {
   return {
     provideLinks(bufferLineNumber, callback) {
@@ -50,6 +51,7 @@ export function createWrappedTerminalHttpLinkProvider(
             text: parsed.url,
             range: rowRange,
             ...handlers,
+            hover: (event: MouseEvent) => handlers.hover(event, parsed.url, range),
             isBufferValid: () =>
               logicalLine.rows.every((row) => {
                 const line = terminal.buffer.active.getLine(row.y)

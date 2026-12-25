@@ -1,14 +1,11 @@
 /**
- * IPC for converting UNC Windows-drive projects to their drive paths (D1c), and what the last
+ * IPC for converting UNC Windows-drive projects to their drive paths, and what the last
  * startup did with a journaled conversion. Refused off Windows and while the internal WSL hosts
  * gate is closed, before anything is read.
  */
 import { randomUUID } from 'node:crypto'
 import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import type {
-  WslDriveUncConversionRequest,
-  WslDriveUncConversionResult
-} from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+import type { WslDriveUncConversionResult } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
@@ -18,6 +15,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_UNC_CONVERSION_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
+import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
@@ -31,10 +29,8 @@ import {
 import { WSL_DRIVE_UNC_MAIN_STORE_IDS } from '../../wsl/filesystem/wsl-drive-unc-conversion-stores'
 import type { WslDriveUncPendingRendererRewrite } from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
-import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
-
-export { WSL_DRIVE_UNC_CONVERSION_CHANNELS }
+import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
@@ -53,9 +49,11 @@ export function registerWslDriveUncConversionHandlers(
       if (!isAvailable() || !wslHostsOptedIn(store.getSettings())) {
         throw new Error('wsl_drive_unc_unavailable')
       }
-      const request = parseRequest(args)
+      const request = parseWslDriveUncConversionRequest(args)
       const userDataPath = app.getPath('userData')
       const { activeProfileId } = getOrcaProfileListState()
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
+      let restarting = false
       return startWslDriveUncConversion(
         {
           userDataPath,
@@ -65,13 +63,12 @@ export function registerWslDriveUncConversionHandlers(
             await store.flushPendingOrThrowAsync()
             return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
           },
-          pause: (scope) =>
-            pauseWslMoveScope(createWslMoveDriverDeps(store, runtime, 'user'), scope),
+          pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
           // Host Git on purpose: Git for Windows must be able to own the converted project.
           runWindowsGit: async (gitArgs, cwd) =>
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,
-          readWorktreeLinks,
           restart: () => {
+            restarting = true
             if (!event.sender.isDestroyed()) {
               event.sender.send('app:restart-committed')
             }
@@ -85,7 +82,11 @@ export function registerWslDriveUncConversionHandlers(
           now: () => new Date()
         },
         request
-      )
+      ).finally(async () => {
+        if (!restarting) {
+          pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
+        }
+      })
     }
   )
   // The rest follow the journal, which only Windows writes, so they answer on any platform.
@@ -119,24 +120,4 @@ export function registerWslDriveUncConversionHandlers(
 
 function isAvailable(): boolean {
   return process.platform === 'win32' && wslHostsGateOpen()
-}
-
-function parseRequest(value: unknown): WslDriveUncConversionRequest {
-  const record = typeof value === 'object' && value !== null ? value : {}
-  const distro = 'distro' in record ? record.distro : undefined
-  const repoIds = 'repoIds' in record ? record.repoIds : undefined
-  const folderWorkspaceIds = 'folderWorkspaceIds' in record ? record.folderWorkspaceIds : []
-  if (
-    typeof distro !== 'string' ||
-    !distro ||
-    !isIdList(repoIds) ||
-    !isIdList(folderWorkspaceIds)
-  ) {
-    throw new Error('wsl_drive_unc_invalid_args')
-  }
-  return { distro, repoIds, folderWorkspaceIds }
-}
-
-function isIdList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((id) => typeof id === 'string' && id.length > 0)
 }

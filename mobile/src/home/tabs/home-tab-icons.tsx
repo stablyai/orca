@@ -1,6 +1,8 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg'
-import type { HomeBarTabId } from './home-tabs'
+import Svg, { Circle, Path } from 'react-native-svg'
+import { Bell, Files, ListTodo, Zap, type LucideIcon } from 'lucide-react-native'
+import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/avatars/bot-face-glyph'
+import type { HomeBarItemId } from './home-tabs'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
 
@@ -33,42 +35,39 @@ function FeedIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-// Why one evenodd path for the solid face: the eyes cut out without a mask id per instance.
-const BOT_FACE = 'M40 128a88 88 0 1 0 176 0a88 88 0 1 0-176 0Z'
-const BOT_EYES =
-  'M83 122a11 15 0 1 0 22 0a11 15 0 1 0-22 0ZM151 122a11 15 0 1 0 22 0a11 15 0 1 0-22 0Z'
+// The bar draws the face smaller than its 24 grid, to weigh the same as the glyphs beside it.
+const BOTS_VIEW_BOX = '-2.54545 -2.54545 29.09091 29.09091'
+const BOTS_STROKE = 1.81818
 
 function BotsIcon({ size, color, active }: HomeTabIconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 256 256">
+    <Svg width={size} height={size} viewBox={BOTS_VIEW_BOX}>
       {active ? (
-        <Path fill={color} fillRule="evenodd" d={BOT_FACE + BOT_EYES} />
+        // One evenodd path, so the eyes cut out without a mask id per instance.
+        <Path fill={color} fillRule="evenodd" d={BOT_FACE_PATH + BOT_EYES_PATH} />
       ) : (
         <>
-          <Path d={BOT_FACE} fill="none" stroke={color} strokeWidth={16} />
-          <Ellipse cx={94} cy={122} rx={11} ry={15} fill={color} />
-          <Ellipse cx={162} cy={122} rx={11} ry={15} fill={color} />
+          <Path d={BOT_FACE_PATH} fill="none" stroke={color} strokeWidth={BOTS_STROKE} />
+          <Path d={BOT_EYES_PATH} fill={color} />
         </>
       )}
     </Svg>
   )
 }
 
-function AgentsIcon({ size, color, active }: HomeTabIconProps) {
+function SessionsIcon({ size, color, active }: HomeTabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {active ? (
         <Path
           fill={color}
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M2.25 6a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3V6Zm3.97.97a.75.75 0 0 1 1.06 0l2.25 2.25a.75.75 0 0 1 0 1.06l-2.25 2.25a.75.75 0 0 1-1.06-1.06l1.72-1.72-1.72-1.72a.75.75 0 0 1 0-1.06Zm4.28 4.28a.75.75 0 0 0 0 1.5h3a.75.75 0 0 0 0-1.5h-3Z"
+          d="M4.848 2.771A49.144 49.144 0 0 1 12 2.25c2.43 0 4.817.178 7.152.52 1.978.292 3.348 2.024 3.348 3.97v6.02c0 1.946-1.37 3.678-3.348 3.97a48.901 48.901 0 0 1-3.476.383.39.39 0 0 0-.297.17l-2.755 4.133a.75.75 0 0 1-1.248 0l-2.755-4.133a.39.39 0 0 0-.297-.17 48.9 48.9 0 0 1-3.476-.384c-1.978-.29-3.348-2.024-3.348-3.97V6.741c0-1.946 1.37-3.68 3.348-3.97Z"
         />
       ) : (
         <Path
           {...OUTLINE}
           stroke={color}
-          d="m6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z"
+          d="M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.068.157 2.148.279 3.238.364.466.037.893.281 1.153.671L12 21l2.652-3.978c.26-.39.687-.634 1.153-.67 1.09-.086 2.17-.208 3.238-.365 1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"
         />
       )}
     </Svg>
@@ -98,15 +97,36 @@ function UsageIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-/** The Bots tab's glyph, for rows that start or name a bot. */
-export function HomeBotIcon({ size, color }: { size: number; color: string }) {
-  return <BotsIcon size={size} color={color} active={false} />
+function lucideTabIcon(Icon: LucideIcon) {
+  return function LucideTabIcon({ size, color, active }: HomeTabIconProps) {
+    return <Icon size={size} color={color} strokeWidth={1.5} fill={active ? color : 'none'} />
+  }
 }
 
-export const HOME_TAB_ICONS: Record<HomeBarTabId, (props: HomeTabIconProps) => React.JSX.Element> =
+// Three bare dots; they grow a touch when active, standing in for the other glyphs' solid state.
+const dots = (r: number) =>
+  [5, 12, 19]
+    .map((x) => `M${x - r} 12a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0-${2 * r} 0Z`)
+    .join('')
+const DOTS_IDLE = dots(1.75)
+const DOTS_ACTIVE = dots(2.125)
+
+export function MoreIcon({ size, color, active }: HomeTabIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path fill={color} d={active ? DOTS_ACTIVE : DOTS_IDLE} />
+    </Svg>
+  )
+}
+
+export const HOME_TAB_ICONS: Record<HomeBarItemId, (props: HomeTabIconProps) => React.JSX.Element> =
   {
     feed: FeedIcon,
     bots: BotsIcon,
-    agents: AgentsIcon,
-    usage: UsageIcon
+    agents: SessionsIcon,
+    usage: UsageIcon,
+    activity: lucideTabIcon(Bell),
+    automations: lucideTabIcon(Zap),
+    tasks: lucideTabIcon(ListTodo),
+    artifacts: lucideTabIcon(Files)
   }

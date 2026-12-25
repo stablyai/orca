@@ -35,11 +35,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
-import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/workspaces/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
-import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
-import { useBotGroupMembers } from '../../bots/use-bot-group-members'
+import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
+import { useBotGroupMembers } from '../../bots/groups/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
 export type RightSidebarActivityItems = {
@@ -48,7 +48,10 @@ export type RightSidebarActivityItems = {
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
-  isBotPage: boolean
+  /** Bot pages and group homes lead with Home and arrange from the bot-page order. */
+  showsHomeTab: boolean
+  isGroupHome: boolean
+  groupMembers: readonly Bot[]
 }
 
 /** Counts from the bot's reads (`useBotNow`), which only the loaded sidebar pays for. */
@@ -112,7 +115,7 @@ export function useRightSidebarActivityItems({
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
   // A bot's first tab is Home: its badge counts Orca's asks and items in Needs you. A group's counts
-  // its members' as their own tabs do, published by its open panel.
+  // its members' as their own tabs do, even while a plugin replaces Home.
   const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
   const needsYou = isGroupHome ? groupNeedsYou : botBadges.needsYou
   const showsHomeTab = isBot || isGroupHome
@@ -173,7 +176,7 @@ export function useRightSidebarActivityItems({
         builtInTabNames(builtInItems, t)
       ).map((item) => ({
         ...item,
-        labeledTab: isBot
+        labeledTab: showsHomeTab
       }))
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
@@ -229,6 +232,8 @@ export function useRightSidebarActivityItems({
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage: isBot
+    showsHomeTab,
+    isGroupHome,
+    groupMembers
   }
 }

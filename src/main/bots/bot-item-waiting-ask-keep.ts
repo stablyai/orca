@@ -7,10 +7,15 @@ import type SyncDatabase from '../sqlite/sync-database'
 import {
   botItemQuestionPairing,
   botItemWaitingAsk
-} from '../../shared/bots/bot-item-question-answers'
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemEventId, parseBotItemEventId, type BotItemActor } from '../../shared/bots/bot-items'
-import { eventRecordOf, eventViewOf, optionalInteger } from './bot-items-rows'
+} from '../../shared/bots/items/bot-item-question-answers'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import {
+  botItemEventId,
+  parseBotItemEventId,
+  type BotItemActor
+} from '../../shared/bots/items/bot-items'
+import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
+import { eventRecordOf, eventViewOf, optionalInteger } from './items/bot-items-rows'
 
 /** The pairing rules a kept ask was worked out by; bump it with any change to what
  *  `botItemQuestionPairing` pairs. Kept asks are also keyed by the build (its commit, or on the server,
@@ -90,6 +95,15 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
           .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id <= ? ORDER BY id')
           .all(uid, upToId)
   return rows.map(eventRecordOf)
+}
+
+const ASKED_TEXT_MAX = 2_500
+
+/** What a question comment asks, for a reader that never saw it: its question lines, else its prose. */
+export function askedTextOf(data: Record<string, unknown>): string {
+  const { body, decisions } = botItemQuestionShape(data)
+  const asked = decisions.map(({ question }) => question).join('\n') || body.trim()
+  return ellipsizeCodeUnits(asked, ASKED_TEXT_MAX)
 }
 
 /** The ask's questions, by their first line, at the skipped indices still open once the owner's

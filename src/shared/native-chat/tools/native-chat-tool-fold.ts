@@ -7,6 +7,7 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
+import { isAskWrittenInProse } from '../input/questions/native-chat-ask-row'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
@@ -84,6 +85,11 @@ export type NativeChatToolFoldKind =
   | 'pass'
   | 'boundary'
 
+export type NativeChatToolFoldKinds = Pick<
+  ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  'get'
+>
+
 export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatToolFoldKind {
   if (message.unpairedToolResults) {
     return 'orphan'
@@ -109,7 +115,7 @@ export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatTo
 export function foldToolMessages(
   messages: readonly NativeChatMessage[],
   allocatedIds?: ReadonlySet<string>,
-  kinds?: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds?: NativeChatToolFoldKinds,
   recordOrphan?: (origin: NativeChatOrphanOrigin) => void
 ): NativeChatMessage[] {
   const output: NativeChatMessage[] = []
@@ -176,14 +182,27 @@ export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {
   prose: NativeChatBlock[]
   tools: NativeChatBlock[]
 } {
-  const prose: NativeChatBlock[] = []
-  const tools: NativeChatBlock[] = []
-  for (const block of blocks) {
-    if (isToolCallBlock(block) || isToolResultBlock(block)) {
-      tools.push(block)
-    } else {
-      prose.push(block)
+  let prose: NativeChatBlock[]
+  let tools: NativeChatBlock[]
+  if (blocks.length === 1) {
+    const block = blocks[0]!
+    const tool = isToolCallBlock(block) || isToolResultBlock(block)
+    prose = tool ? [] : [block]
+    tools = tool ? [block] : []
+  } else {
+    prose = []
+    tools = []
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i]!
+      if (isToolCallBlock(block) || isToolResultBlock(block)) {
+        tools.push(block)
+      } else {
+        prose.push(block)
+      }
     }
   }
-  return { prose, tools }
+  return {
+    prose,
+    tools: tools.filter((block) => !isAskWrittenInProse(block, blocks))
+  }
 }
