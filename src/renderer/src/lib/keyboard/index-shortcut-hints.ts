@@ -4,6 +4,7 @@ import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import type { MainKeyInput } from '../../../../shared/keybindings/main-key-input'
 import { useAppStore } from '@/store/index'
 import { getShortcutPlatform } from './shortcut-platform'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 export type IndexShortcutAction = 'workspace.selectByIndex' | 'tab.selectByIndex'
 export type IndexShortcutHints = Readonly<Record<IndexShortcutAction, boolean>>
@@ -36,9 +37,11 @@ export function heldIndexShortcutActions(
   }
   const fires = (action: IndexShortcutAction): boolean =>
     matchKeybindingDigitIndex(action, input, platform, keybindings) !== null
+  const workspace = fires('workspace.selectByIndex')
+  // A chord bound to both jumps workspaces, as main resolves it, so only that one is advertised.
   return {
-    'workspace.selectByIndex': fires('workspace.selectByIndex'),
-    'tab.selectByIndex': fires('tab.selectByIndex')
+    'workspace.selectByIndex': workspace,
+    'tab.selectByIndex': !workspace && fires('tab.selectByIndex')
   }
 }
 
@@ -173,6 +176,10 @@ function detach(): void {
 }
 
 function subscribe(listener: () => void): () => void {
+  // The paired web client routes no digit jumps, so its hints would advertise keys that do nothing.
+  if (isPairedWebClientWindow()) {
+    return () => {}
+  }
   if (listeners.size === 0) {
     attach()
   }
