@@ -202,7 +202,7 @@ export function BotSidebarRow({
             // Two lines' height, so a bot with no activity yet doesn't grow on its first.
             'min-h-12',
             hasCurrentChat && BOT_CURRENT_RAIL_CLASS_NAME,
-            hasCurrentChat && 'border-worktree-sidebar-foreground/50 before:left-0',
+            hasCurrentChat && 'border-worktree-sidebar-foreground/50 after:left-0',
             isWindowMarker
               ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
@@ -289,10 +289,7 @@ export function BotSidebarRow({
                     dimReadTitle={!isWindowMarker}
                     className={cn(
                       'text-[13px] leading-5',
-                      !isWindowMarker &&
-                        (isUnread
-                          ? 'text-worktree-sidebar-foreground'
-                          : 'text-worktree-sidebar-foreground/80')
+                      !isWindowMarker && 'text-worktree-sidebar-foreground'
                     )}
                     editingClassName="flex-1"
                     editingPresentation="field"

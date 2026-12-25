@@ -365,7 +365,7 @@ function BotSidebarChat({
             'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
             active && BOT_CURRENT_RAIL_CLASS_NAME,
-            active && 'relative bg-sidebar-accent before:-left-0.5'
+            active && 'relative bg-sidebar-accent after:-left-0.5'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {

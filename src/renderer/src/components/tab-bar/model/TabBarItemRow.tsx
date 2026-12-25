@@ -264,7 +264,7 @@ function TabBarItemRow({
           customTitle: customLabel,
           color: chatTab.color
         }}
-        titleIsUserNamed={showsUserName}
+        titleIsUserNamed={ownHome || showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
         isExpanded={false}
