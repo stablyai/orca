@@ -14,8 +14,8 @@ export const RENDERER_RECOVERY_LOAD_TIMEOUT_MS = 45_000
 export const RENDERER_RECOVERY_DEV_LOAD_TIMEOUT_MS = 180_000
 // Retry once before handing recovery back to the user.
 const RENDERER_RECOVERY_LOAD_ATTEMPTS = 2
-// Windows can reject loadFile shortly before render-process-gone schedules launch backoff.
-const WINDOWS_LAUNCH_FAILURE_GRACE_MS = 150
+// Windows reported launch failure up to 187 ms after loadFile rejected.
+const WINDOWS_LAUNCH_FAILURE_GRACE_MS = 200
 // Milestones may extend the budget, but cannot postpone the prompt indefinitely.
 const RENDERER_RECOVERY_LOAD_CAP_FACTOR = 2
 
