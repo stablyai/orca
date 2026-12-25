@@ -72,7 +72,7 @@ it('names the folder the server already has when it refuses the new projects', a
     }
   })
   const store = createSqliteTestStore(Store, { dataFile: join(userDataPath, 'orca-data.json') })
-  store.addSshTarget(TARGET)
+  store.parts.sshTargets.addSshTarget(TARGET)
   store.addRepo(repoAt('moved', '/srv/moved'))
   const claims = new SshTargetOrcadClaims(store)
   const destination = fakeOrcadMigrationDestination()
@@ -94,7 +94,7 @@ it('names the folder the server already has when it refuses the new projects', a
 
   store.addRepo(repoAt('new', '/srv/new'))
   const changed = { environmentId: ENV, sourceChangedAt: '2026-12-25T00:00:00.000Z' }
-  store.updateSshTarget(TARGET.id, { orcadFence: changed })
+  store.parts.sshTargets.updateSshTarget(TARGET.id, { orcadFence: changed })
   destination.stage.mockRejectedValue(
     new Error('orcad_migration_stage_failed:orcad_migration_repository_path_conflict:/srv/new')
   )
