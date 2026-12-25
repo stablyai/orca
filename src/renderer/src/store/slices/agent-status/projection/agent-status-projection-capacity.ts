@@ -68,7 +68,10 @@ export function projectionEvictionKeys(
   }
   const classify = classifyPaneKeyLiveness(layouts, data.represented, data.tabWorktrees)
   const reported = statuses.get(protectedKey)
-  if (!reported || !classifyEvictionCandidate(reported, classify(protectedKey))) {
+  if (
+    (!reported || !classifyEvictionCandidate(reported, classify(protectedKey))) &&
+    data.deadCandidates.size + data.freshCandidates.size + data.liveDoneCandidates.size <= max
+  ) {
     return []
   }
   let draft = drafts.get(statuses)

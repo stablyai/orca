@@ -147,6 +147,60 @@ it('keeps unfinished open terminals (with and without layouts) over 500 while ca
   for (let i = 100; i < 600; i++) {
     expect(statuses.has(chatKeys[i])).toBe(true)
   }
+
+  // 601 unfinished open, 600 lose their place, the last one reports: at most 500 forgettable rows stay.
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  const displacedTabs: TerminalTab[] = []
+  const displacedLayouts: ReturnType<typeof useAppStore.getState>['terminalLayoutsByTabId'] = {}
+  const displacedKeys: string[] = []
+  for (let i = 0; i < 601; i++) {
+    const tabId = `tab-lost-${i}`
+    const leafId = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
+    displacedTabs.push(makeTerminalTab(tabId, 'wt-bg', i))
+    if (i % 2 === 0) {
+      displacedLayouts[tabId] = {
+        root: { type: 'leaf', leafId },
+        activeLeafId: leafId,
+        expandedLeafId: null
+      }
+    }
+    displacedKeys.push(`${tabId}:${leafId}`)
+  }
+  useAppStore.setState({
+    tabsByWorktree: { 'wt-bg': displacedTabs },
+    terminalLayoutsByTabId: displacedLayouts
+  })
+  const resetStore = useAppStore.getState()
+  for (let i = 0; i < 601; i++) {
+    resetStore.setAgentStatus(
+      displacedKeys[i],
+      { state: 'working', prompt: 'working' },
+      undefined,
+      { updatedAt: FIXED_TIME + i },
+      { worktreeId: 'wt-bg' }
+    )
+  }
+  expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(601)
+
+  const keptTab = displacedTabs[600]
+  const keptKey = displacedKeys[600]
+  useAppStore.setState({
+    tabsByWorktree: { 'wt-bg': [keptTab] },
+    terminalLayoutsByTabId: { [keptTab.id]: displacedLayouts[keptTab.id] }
+  })
+  useAppStore
+    .getState()
+    .setAgentStatus(
+      keptKey,
+      { state: 'working', prompt: 'still-working' },
+      undefined,
+      { updatedAt: FIXED_TIME + 601 },
+      { worktreeId: 'wt-bg' }
+    )
+
+  const trimmed = useAppStore.getState().agentStatusByPaneKey
+  expect(trimmed.has(keptKey)).toBe(true)
+  expect(trimmed.size).toBe(501)
 })
 
 it('forgets dead panes then oldest finished rows across terminals and chats, keeping floating and active workspaces last', () => {
