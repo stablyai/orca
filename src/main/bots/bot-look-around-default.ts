@@ -1,6 +1,10 @@
 // Look around's host-wide default, applied to the bots whose owner never chose on or off.
 import type { Bot } from '../../shared/bot-types'
 import {
+  isImmutableBotSnapshot,
+  markImmutableBotSnapshot
+} from '../../shared/bots/bot-lookup-index'
+import {
   hostLookAroundDefault,
   resolveLookAround,
   type LookAroundDefault
@@ -48,7 +52,12 @@ export class BotLookAroundResolver {
     this.current()
     // The store hands back the same array until a bot changes.
     if (this.listed?.from !== bots) {
-      this.listed = { from: bots, bots: bots.map((bot) => this.one(bot)) }
+      const listed = bots.map((bot) => this.one(bot))
+      // Keeps bot lookups by id and home constant-time, as on the store's own array.
+      this.listed = {
+        from: bots,
+        bots: isImmutableBotSnapshot(bots) ? markImmutableBotSnapshot(listed) : listed
+      }
     }
     return this.listed.bots
   }

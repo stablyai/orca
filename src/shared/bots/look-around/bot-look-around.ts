@@ -137,7 +137,10 @@ export function patchLookAround(
   byDefault?: LookAroundDefault
 ): BotLookAround {
   const on = (patch.on === null ? byDefault?.on : patch.on) ?? setting.on
-  const followsDefault = patch.on === undefined ? setting.followsDefault : patch.on === null
+  // An older host sends no `followsDefault`; an optimistic edit must not suggest it has a default.
+  const hasDefault = byDefault !== undefined || setting.followsDefault !== undefined
+  const followsDefault =
+    patch.on === undefined || !hasDefault ? setting.followsDefault : patch.on === null
   const since = on && !setting.on ? now : setting.since
   return {
     on,
