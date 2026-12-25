@@ -3,7 +3,7 @@ import type { AgentSessionStatusSummary } from '../agent-session/agent-session-w
 import type { AgentSessionStatusSnapshot } from '../agent-session/view/agent-session-status-snapshot-fold'
 import { formatUsageLimitResetClock } from '../agent-session/failures/agent-session-usage-limit'
 import type { BotChatTranslate as Translate } from './bot-chat-tree'
-import { botOwnChatPlaceName, type BotRowLine, type BotRowLineChat } from './bot-row-line'
+import { botOwnChatPlaceName, type BotRowLine, type BotRowLineChat } from './sidebar/bot-row-line'
 import { chatPaneKey } from '../agent-session/view/chat-pane-address'
 
 /** `at`: when Orca continues it (`auto`), else when the limit resets. */

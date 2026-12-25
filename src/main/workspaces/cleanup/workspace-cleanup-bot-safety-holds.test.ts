@@ -19,7 +19,7 @@ import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { BotItemsStore } from '../../bots/bot-items-store'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'

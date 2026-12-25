@@ -176,6 +176,8 @@ const PIECES: readonly ((random: (limit: number) => number) => string)[] = [
   () => '─│┌',
   (random) => `\x1b[1;7;3${random(8)}m`,
   () => '\x1b[22;23;27;39;49m',
+  () => '\x1b[5;8;9m',
+  () => '\x1b[25;28;29m',
   () => '\x1b[4:3m',
   () => '\x1b[58;5;9m',
   () => '\x1b[0m',

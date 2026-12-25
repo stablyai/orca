@@ -9,24 +9,27 @@ import {
   type BotItem,
   type BotItemCommentSkill,
   type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
-import { botItemsWhoseParams, type BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
+} from '../../../../../shared/bots/items/bot-items'
+import {
+  botItemsWhoseParams,
+  type BotItemsWhose
+} from '../../../../../shared/bots/chats/bot-chat-people'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import {
   loadBotItemsList,
   type BotItemsListCall
-} from '../../../../../shared/bots/bot-items-list-load'
+} from '../../../../../shared/bots/items/bot-items-list-load'
 import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
-import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
 import { BotReadMoreFailed } from '../../../../../shared/bots/bot-read-more-failed'
-import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../bot-host-read-asks'
+import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../hosts/bot-host-read-asks'
 import {
   createBotHostRead,
   useBotHostRead,
   type BotHostRead,
   type BotHostReadState
-} from '../use-bot-host-read'
-import { useBotHostReadPending, useBotHostReadState } from '../use-bot-host-read-state'
+} from '../hosts/use-bot-host-read'
+import { useBotHostReadPending, useBotHostReadState } from '../hosts/use-bot-host-read-state'
 import {
   acquireActiveScopedBotItemsRead,
   compactBotItemsForKeep,
@@ -36,7 +39,6 @@ import {
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
 
-export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */

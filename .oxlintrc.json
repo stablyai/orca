@@ -274,7 +274,7 @@
         "src/shared/agent-launch/picker/agent-launch-picker-rows.ts",
         "src/shared/agent-launch/picker/agent-launch-picker.ts",
         "src/shared/agent-launch/picker/agent-launch-picker-search-share.ts",
-        "src/shared/bots/bot-agent-choices.ts",
+        "src/shared/bots/settings/bot-agent-choices.ts",
         "src/shared/source-control/ai/source-control-launch-agent-selection.ts",
         "src/main/runtime/rpc/methods/bots-agent-choices.ts",
         "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts",

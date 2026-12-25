@@ -7,7 +7,7 @@ import { provisionBotSharePhone, type BotSharePhoneDeps } from './pairing/bot-sh
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
-} from '../../../../shared/bots/bot-share-phone'
+} from '../../../../shared/bots/sharing/bot-share-phone'
 import type { BotTeamShareOffer } from '../../../../shared/bots/bot-team-share-seal'
 import { installBotSharePhoneCredential } from '../../../bots/team-share/bot-share-phone-credentials'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'

@@ -177,4 +177,46 @@ describe('backend core IPC forwarding and host', () => {
     forwarder.dispose()
     expect(ipcHandles.size).toBe(0)
   })
+
+  it('does not abort any protected file write when its window closes or reloads right after', async () => {
+    const protectedWrites = [
+      'fs:writeFile',
+      'fs:writeFileBytes',
+      'fs:deletePath',
+      'fs:createFile',
+      'fs:createDir',
+      'fs:rename',
+      'fs:copy',
+      'fs:importExternalPaths'
+    ] as const
+    const signals = new Map<string, AbortSignal>()
+    const release = Promise.withResolvers<void>()
+    const callRuntimeControl = vi.fn(
+      async (_method: string, params: unknown, signal?: AbortSignal) => {
+        const { channel } = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        signals.set(channel, signal!)
+        await release.promise
+        return { ok: true }
+      }
+    )
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(77)
+    const event = { sender, senderFrame: sender.mainFrame }
+    const calls = [
+      ...protectedWrites.map((ch) => ipcHandles.get(ch)!(event, {})),
+      ipcHandles.get('fs:readFile')!(event, { filePath: '/repo/a.ts' })
+    ]
+    sender.destroy()
+    for (const ch of protectedWrites) {
+      expect(signals.get(ch)?.aborted).toBe(false)
+    }
+    expect(signals.get('fs:readFile')?.aborted).toBe(true)
+    release.resolve()
+    await expect(Promise.all(calls)).resolves.toEqual(calls.map(() => ({ ok: true })))
+    forwarder.dispose()
+  })
 })

@@ -1,0 +1,62 @@
+diff --git a/dev/lib/syntax.js b/dev/lib/syntax.js
+index caf14864b88a30af515a578a9536444d54c8a9f8..552d10def3dd8151aed2c9ebf9aaf524928da290 100644
+--- a/dev/lib/syntax.js
++++ b/dev/lib/syntax.js
+@@ -62,8 +62,15 @@ function tokenizePotentialGfmFootnoteCall(effects, ok, nok) {
+   /** @type {Token} */
+   let labelStart
+ 
++  // Resume at the last search's result, so a run of `]` stays linear.
++  const last = self._gfmFootnoteSearch
++
+   // Find an opening.
+   while (index--) {
++    if (last && self.events[index] === last.end) {
++      labelStart = last.labelStart
++      break
++    }
+     const token = self.events[index][1]
+ 
+     if (token.type === types.labelImage) {
+@@ -82,6 +89,10 @@ function tokenizePotentialGfmFootnoteCall(effects, ok, nok) {
+       break
+     }
+   }
++  self._gfmFootnoteSearch = {
++    end: self.events[self.events.length - 1],
++    labelStart
++  }
+ 
+   return start
+ 
+diff --git a/lib/syntax.js b/lib/syntax.js
+index 5a8b1af5ea41c63aa4185d5b0afe143a894c938b..f018b76b59191195bdd4b8df945fe5d5256aaa52 100644
+--- a/lib/syntax.js
++++ b/lib/syntax.js
+@@ -64,8 +64,15 @@ function tokenizePotentialGfmFootnoteCall(effects, ok, nok) {
+   /** @type {Token} */
+   let labelStart;
+ 
++  // Resume at the last search's result, so a run of `]` stays linear.
++  const last = self._gfmFootnoteSearch;
++
+   // Find an opening.
+   while (index--) {
++    if (last && self.events[index] === last.end) {
++      labelStart = last.labelStart;
++      break;
++    }
+     const token = self.events[index][1];
+     if (token.type === "labelImage") {
+       labelStart = token;
+@@ -77,6 +84,10 @@ function tokenizePotentialGfmFootnoteCall(effects, ok, nok) {
+       break;
+     }
+   }
++  self._gfmFootnoteSearch = {
++    end: self.events[self.events.length - 1],
++    labelStart
++  };
+   return start;
+ 
+   /**

@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type {
@@ -18,6 +19,8 @@ import type {
   AgentWorkerWorkspace,
   AgentWorkspaceSet
 } from '../process-listing/agent-workspace-set'
+import { RuntimeWorkspaceSelection } from '../runtime-workspace-selection'
+import { RuntimeWorkspaceFileTargets } from '../workspace-file-session-targets'
 import { WorkspaceSelectorLookup } from '../workspace-selector-lookup'
 import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import {
@@ -31,6 +34,10 @@ import { RepoWorktreeScans } from './repo-worktree-scans'
 
 /** The host's workspaces: their Git scans, the listing joined from them, selectors and lineage. */
 export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrchestrationDependencies {
+  protected abstract folderWorkspaceToResolvedWorktree(folder: FolderWorkspace): ResolvedWorktree
+  protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
+  protected abstract resolveFloatingWorkspacePath(): Promise<string>
+
   protected readonly resolvedWorktrees = new RuntimeResolvedWorktreeCache()
 
   readonly repoScans = new RepoWorktreeScans({
@@ -56,6 +63,31 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrches
     this.resolvedWorktrees
   )
 
+  protected readonly workspaceSelection = new RuntimeWorkspaceSelection({
+    getStore: () => this.store,
+    resolveCandidate: (...args) => this.workspaceSelectors.resolveWorkspace(...args),
+    folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
+    floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path)
+  })
+
+  protected readonly runtimeFileTargets = new RuntimeWorkspaceFileTargets({
+    getStore: () => this.store,
+    requireStore: () => this.requireStore(),
+    resolveFolderScope: (selector, options) =>
+      this.workspaceSelection.folderLaunchScope(selector, options),
+    folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
+    resolveFloatingPath: () => this.resolveFloatingWorkspacePath(),
+    floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path),
+    resolveGitWorktree: (selector, scopedReads) =>
+      this.resolveGitWorktreeSelector(selector, undefined, scopedReads),
+    peekListedWorktrees: (worktreeId) => {
+      const snapshot = this.worktreeCatalog.isFresh() ? this.resolvedWorktrees.peek() : null
+      return snapshot
+        ? (this.resolvedWorktrees.matchById(snapshot.worktrees, worktreeId) ?? undefined)
+        : undefined
+    }
+  })
+
   protected readonly worktreeLineage = BotWorktreeLineageController.forRuntime(this, {
     getStore: () => this.store,
     getDb: () => this.getOrchestrationDbIfAvailable(),
@@ -63,6 +95,32 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrches
       this.workspaceSelectors.resolveWorkspace(selector, options),
     showTerminal: (handle) => this.showTerminal(handle)
   })
+
+  protected resolveWorkspaceSelector(
+    ...args: Parameters<RuntimeWorkspaceSelection['resolve']>
+  ): Promise<ResolvedWorktree> {
+    return this.workspaceSelection.resolve(...args)
+  }
+
+  protected resolveRuntimeGitTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']> {
+    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector)
+  }
+
+  resolveRuntimeFileTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
+    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+  }
+
+  resolveRuntimeWorkspacePath(workspaceId: string): Promise<string> {
+    return this.runtimeFileTargets.resolveWorkspacePath(workspaceId)
+  }
+
+  createRuntimeWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
+    return this.runtimeFileTargets.createWorkspacePathResolver()
+  }
 
   requireStore(): RuntimeStore {
     if (!this.store) {

@@ -14,7 +14,7 @@ import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-
 import {
   BOT_IMPORT_EXPORT_PROMPT,
   BOT_IMPORT_REPLY_MAX
-} from '../../../../../shared/bots/bot-import'
+} from '../../../../../shared/bots/create/bot-import'
 
 export type ImportBotExport = { folder: string | null; files: string[]; reply: string }
 

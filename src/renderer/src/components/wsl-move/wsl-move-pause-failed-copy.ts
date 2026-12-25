@@ -8,14 +8,25 @@ export function wslMovePauseFailedMessage(
     detail,
     pauseReason,
     terminalNames,
+    windowTitle,
     otherDaemon
-  }: Pick<WslMoveRefusal, 'detail' | 'pauseReason' | 'terminalNames' | 'otherDaemon'>,
+  }: Pick<
+    WslMoveRefusal,
+    'detail' | 'pauseReason' | 'terminalNames' | 'windowTitle' | 'otherDaemon'
+  >,
   t: Translate = translate
 ): string {
   if (detail === 'window-not-saved') {
     return t(
       'wslMove.refusal.windowNotSaved',
       'Nothing was moved, because an Orca window could not save its unsaved text in time. Try again.'
+    )
+  }
+  if (windowTitle) {
+    return t(
+      'wslMove.refusal.windowNotPaused',
+      'Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first.',
+      { window: windowTitle }
     )
   }
   const names = terminalNames?.join(', ')
