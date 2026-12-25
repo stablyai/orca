@@ -188,3 +188,69 @@ describe('rankQuickOpenFilesWithTotalCount', () => {
     ])
   })
 })
+
+describe('separator-only queries keep baseline ordering', () => {
+  function rankBoth(query: string, paths: readonly string[]) {
+    const { results, totalCount } = rankQuickOpenFilesWithTotalCount(
+      query,
+      getPreparedQuickOpenFiles(paths),
+      10
+    )
+    const ranker = new QuickOpenPathRanker(query, 10)
+    for (const path of paths) {
+      ranker.consider(path)
+    }
+    const ranked = ranker.result()
+    expect(ranked.paths).toEqual(results.map((result) => result.path))
+    expect(ranked.totalCount).toBe(totalCount)
+    return { results, totalCount }
+  }
+
+  function expectRanks(query: string, paths: readonly string[], expected: string) {
+    const results = expected.split(',').map((entry) => {
+      const [path, score] = entry.split('=')
+      return { path, score: Number(score) }
+    })
+    for (const input of [paths, paths.toReversed()]) {
+      expect(rankBoth(query, input), `${query} ${input.join(',')}`).toEqual({
+        results,
+        totalCount: results.length
+      })
+    }
+  }
+
+  it('ranks separator-only terms without a filename-prefix tier', () => {
+    expectRanks('_', ['_a.py', 'a-_b.py'], 'a-_b.py=-105,_a.py=-100')
+    expectRanks('_', ['_.py', 'a-_b.py'], 'a-_b.py=-105,_.py=-100')
+    expectRanks('__', ['__init__.py', 'a-__b.py'], 'a-__b.py=-105,__init__.py=-100')
+    expectRanks('___', ['___triple.py', 'a-___b.py'], 'a-___b.py=-105,___triple.py=-100')
+    expectRanks('-', ['-dash.py', 'dir/-_sub/x-_y.py'], 'dir/-_sub/x-_y.py=-105,-dash.py=-100')
+    expectRanks('--', ['--dash.py', 'a/--dir/x--y.py'], 'a/--dir/x--y.py=-110,--dash.py=-105')
+    expectRanks('_-', ['_-mix.py', 'dir/_-sub/x_-y.py'], 'dir/_-sub/x_-y.py=-105,_-mix.py=-100')
+    expectRanks('-_', ['-_mix.py', 'dir/-_sub/x-_y.py'], 'dir/-_sub/x-_y.py=-110,-_mix.py=-105')
+    expectRanks('_ __', ['__init__.py', 'a-___b.py'], 'a-___b.py=-210,__init__.py=-200')
+    expectRanks('_ _a', ['_a.py', '_a_extra.py', '_b.py'], '_a.py=-300,_a_extra.py=-250')
+    expectRanks('_', ['._a.py', 'a-_b.py'], '._a.py=-105,a-_b.py=-105')
+  })
+
+  it('keeps the match set and literal-over-substitute ordering unchanged', () => {
+    expectRanks(
+      '_',
+      ['foo_bar.ts', 'foo-bar.ts', '_a.py', 'a-_b.py'],
+      'a-_b.py=-105,_a.py=-100,foo_bar.ts=-100,foo-bar.ts=-90'
+    )
+  })
+
+  it('keeps ordinary and mixed separator terms unchanged', () => {
+    expectRanks(
+      'my-file',
+      ['modules/configuration/my-file-extra.ts', 'src/my_file.ts'],
+      'src/my_file.ts=-200,modules/configuration/my-file-extra.ts=-133'
+    )
+    expectRanks(
+      'repository',
+      ['tests/users/test_repository.py', 'src/users/repository.py'],
+      'src/users/repository.py=-191,tests/users/test_repository.py=-92'
+    )
+  })
+})
