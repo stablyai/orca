@@ -3,7 +3,7 @@ import {
   distinctAskers,
   OWNER_ACTS_FOR,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
+} from '../../../shared/bots/access/bot-acts-for'
 import { runActsFor } from '../../../shared/bots/bot-home-of'
 import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
 import { isRootUserMessage } from '../bot-turn-messages'

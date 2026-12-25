@@ -84,53 +84,6 @@ export function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string):
   return 0
 }
 
-/** Finds files that mention `query` or, when uses alone fill the cap, files that declare it. */
-async function searchSymbolFiles(
-  request: SearchWorkspaceSymbolsRequest,
-  query: string,
-  host: WorkspaceSymbolSearchHost
-): Promise<SearchFileResult[]> {
-  const textSearch: SearchOptions = {
-    query,
-    rootPath: request.worktreePath,
-    caseSensitive: false,
-    wholeWord: false,
-    includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
-    maxResults: MAX_RIPGREP_RESULTS,
-    searchLane: 'quick-open'
-  }
-  const mentions = await host.searchFiles(textSearch, request.signal)
-  if (mentions.totalMatches < MAX_RIPGREP_RESULTS) {
-    return mentions.files
-  }
-
-  const name = escapeRegex(query)
-  // With --ignore-case ripgrep can lose its literal prefilter here and take 20 times longer.
-  const anyCase = name.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`)
-  const declarations = new Map<string, SearchFileResult>()
-  // One at a time: a second search in the same lane stops the first.
-  for (const pattern of [`[\\w$]*${anyCase}[\\w$]*`, `${anyCase}[\\w$]*`, name]) {
-    const result = await host.searchFiles(
-      {
-        ...textSearch,
-        query: buildDeclarationPattern(pattern),
-        useRegex: true,
-        caseSensitive: true,
-        maxResults: MAX_DECLARATION_RESULTS
-      },
-      request.signal
-    )
-    for (const file of result.files) {
-      const matches = [...(declarations.get(file.filePath)?.matches ?? []), ...file.matches]
-      declarations.set(file.filePath, { ...file, matches })
-    }
-    if (result.totalMatches < MAX_DECLARATION_RESULTS) {
-      break
-    }
-  }
-  return declarations.size > 0 ? [...declarations.values()] : mentions.files
-}
-
 /** Searches named code declarations across a worktree using ripgrep prefiltering + tree-sitter verification. */
 export async function searchWorkspaceSymbols(
   request: SearchWorkspaceSymbolsRequest,
@@ -142,9 +95,37 @@ export async function searchWorkspaceSymbols(
   }
 
   const maxResults = request.maxResults ?? DEFAULT_MAX_RESULTS
+  const name = escapeRegex(query)
+  // With --ignore-case ripgrep can lose its literal prefilter here and use 10 to 20 times the CPU.
+  const anyCaseName = name.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`)
   let files: SearchFileResult[]
   try {
-    files = await searchSymbolFiles(request, query, host)
+    const textSearch: SearchOptions = {
+      query,
+      rootPath: request.worktreePath,
+      caseSensitive: false,
+      wholeWord: false,
+      includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
+      maxResults: MAX_RIPGREP_RESULTS,
+      searchLane: 'quick-open'
+    }
+    const mentions = await host.searchFiles(textSearch, request.signal)
+    files = mentions.files
+    // Uses alone can fill the cap. Declarations of longer names could too, so ask for the exact name.
+    if (mentions.totalMatches >= MAX_RIPGREP_RESULTS) {
+      const declarationSearch: SearchOptions = {
+        ...textSearch,
+        query: buildDeclarationPattern(anyCaseName),
+        useRegex: true,
+        caseSensitive: true,
+        maxResults: MAX_DECLARATION_RESULTS
+      }
+      const declarations = await host
+        .searchFiles(declarationSearch, request.signal)
+        .catch(() => null)
+      const found = [...files, ...(declarations?.files ?? [])]
+      files = [...new Map(found.map((file) => [file.filePath, file])).values()]
+    }
   } catch (error) {
     if (request.signal?.aborted) {
       return []
@@ -156,10 +137,7 @@ export async function searchWorkspaceSymbols(
     return []
   }
 
-  const declarationPattern = new RegExp(
-    buildDeclarationPattern(`[\\w$]*${escapeRegex(query)}[\\w$]*`),
-    'i'
-  )
+  const declarationPattern = new RegExp(buildDeclarationPattern(`[\\w$]*${name}[\\w$]*`), 'i')
 
   const rankedFiles = files
     .map((file) => {
@@ -173,8 +151,8 @@ export async function searchWorkspaceSymbols(
       for (const m of file.matches) {
         const declaration = declarationPattern.exec(m.lineContent)
         if (declaration) {
-          const name = declaration.slice(1).find(Boolean) ?? ''
-          fileScore = Math.max(fileScore, scoreWorkspaceSymbolMatch(name, query))
+          const declaredName = declaration.slice(1).find(Boolean) ?? ''
+          fileScore = Math.max(fileScore, scoreWorkspaceSymbolMatch(declaredName, query))
         } else if (DECLARATION_LINE_HINT.test(m.lineContent)) {
           fileScore = Math.max(fileScore, 20)
         }

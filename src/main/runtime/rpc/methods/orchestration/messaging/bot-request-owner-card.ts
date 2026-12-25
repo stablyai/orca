@@ -10,7 +10,7 @@ import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-po
 import {
   botRequestCardBody,
   type BotRequestCard
-} from '../../../../../../shared/bots/bot-request-card'
+} from '../../../../../../shared/bots/requests/bot-request-card'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { toOtherChat, type ActingSender, type ReceivingBot } from './bot-recipient'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
