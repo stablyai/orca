@@ -4,11 +4,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { webhookRuleId } from '../../../../../../src/shared/connector-webhook-contract'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { nativeChatSavedAutomationDrawsWebhookCard } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { foldAutomationRunCards } from '../../../../../../src/shared/native-chat/transcript/native-chat-transcript-projection'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
 import { useMobileNativeChatTurnDisclosure } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { MOBILE_NATIVE_CHAT_GAP } from './mobile-native-chat-row-gaps'
 import { useMobileBotUpdateList } from './use-mobile-bot-update-list'
+import { useMobileNativeChatProjection } from './use-mobile-native-chat-projection'
 
 vi.mock('react-native', () => ({ View: 'View' }))
 // The list's own times are under test, not what its rows look like.
@@ -222,9 +224,27 @@ it('leaves one card of a webhook edited twice, and times the replaced rows as up
   ])
   const { gaps, times, drawn } = draw(rows)
   expect(drawn).toContain('edit2')
-  // The two replaced rows fold into one group on the first one's row, so the second takes no room.
+  // The phone groups only more than three saved rows, so the two replaced ones keep a line each with no break.
   expect(gaps[card.id]).toBe(MOBILE_NATIVE_CHAT_GAP.newTurn)
   expect(gaps.edit1).toBe(0)
   expect(gaps.edit2).not.toBe(MOBILE_NATIVE_CHAT_GAP.newTurn)
   expect(times).toEqual([[card.id, card.timestamp, 5 * SECOND + 1]])
+})
+
+it('closes the earlier card when a newer one for its hook arrives live', () => {
+  let cards: string[] = []
+  const scope = ['webhook-card']
+  function Probe({ messages }: { messages: NativeChatMessage[] }): null {
+    cards = useMobileNativeChatProjection(messages, 'claude', scope, true)
+      .filter((row) => nativeChatSavedAutomationDrawsWebhookCard(row.automationSaved))
+      .map((row) => row.id)
+    return null
+  }
+  const first = [ask, tool, card]
+  act(() => {
+    tree = create(createElement(Probe, { messages: first }))
+  })
+  expect(cards).toEqual([card.id])
+  act(() => tree!.update(createElement(Probe, { messages: [...first, { ...card, id: 'edit' }] })))
+  expect(cards).toEqual(['edit'])
 })

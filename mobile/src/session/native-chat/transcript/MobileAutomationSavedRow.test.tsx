@@ -179,3 +179,13 @@ it('keeps a saved row with no webhook, and a wait a hook can end, as rows with n
     tree = null
   }
 })
+
+it('draws a replaced webhook card as its saved row, with no card', async () => {
+  const message = saved(HOOKED)
+  message.automationSaved!.webhookSuperseded = true
+  const client = draw(message)
+  await flush()
+  expect(savedRow()).toBeDefined()
+  expect(pill('Copy link')).toBeUndefined()
+  expect(client.requests).toHaveLength(0)
+})

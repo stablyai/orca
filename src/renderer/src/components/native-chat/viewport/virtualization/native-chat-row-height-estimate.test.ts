@@ -25,14 +25,14 @@ const HOOKED: BotAutomationFacts = {
 
 const NO_CHROME = { hasReceipt: false, hasStatus: false, hasTurnDiff: false }
 
-const heightOf = (automation: BotAutomationFacts): number => {
+const heightOf = (automation: BotAutomationFacts, webhookSuperseded?: true): number => {
   const saved: NativeChatMessage = {
     id: automation.id,
     role: 'system',
     source: 'transcript',
     timestamp: 1,
     blocks: [],
-    automationSaved: { change: 'created', automation }
+    automationSaved: { change: 'created', automation, webhookSuperseded }
   }
   return estimateNativeChatRowHeight(nativeChatRowContentMetrics(saved), NO_CHROME)
 }
@@ -44,4 +44,6 @@ it('estimates a saved webhook automation as its setup card, not as a one-line ro
   // Without a webhook, and as a wait a hook can end, the saved row stays one line.
   expect(heightOf(AUTOMATION)).toBe(NATIVE_CHAT_ONE_LINE_ROW_PX)
   expect(heightOf({ ...HOOKED, once: {} })).toBe(NATIVE_CHAT_ONE_LINE_ROW_PX)
+  // A card a newer one replaced draws as one line.
+  expect(heightOf(HOOKED, true)).toBe(NATIVE_CHAT_ONE_LINE_ROW_PX)
 })

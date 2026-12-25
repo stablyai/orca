@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { BotItemNoteEntry } from '../../../../../../src/shared/bots/bot-item-note'
+import { webhookRuleId } from '../../../../../../src/shared/connector-webhook-contract'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { mobileNativeChatTurnEffects } from './mobile-native-chat-turn-effects'
 
@@ -64,4 +65,38 @@ it('keeps a change on its own row when its reply can fold away', () => {
   const { hidden, byReply } = mobileNativeChatTurnEffects(rows, ['1', '1', '1', '1'], new Set([2]))
   expect(hidden.size).toBe(0)
   expect(byReply.size).toBe(0)
+})
+
+it('says a replaced webhook card beside the reply, and leaves the card and a wait on their rows', () => {
+  const saved = (id: string, extra: { webhookSuperseded?: true; once?: object } = {}) =>
+    row(id, {
+      automationSaved: {
+        change: 'updated',
+        ...(extra.webhookSuperseded && { webhookSuperseded: true }),
+        automation: {
+          id,
+          name: id,
+          enabled: true,
+          nextRunAt: 0,
+          updatedAt: 0,
+          dtstart: 0,
+          rrule: '',
+          workspaceId: null,
+          on: [{ id: webhookRuleId('wh_CreatedCreatedCr'), source: 'webhook', event: 'call' }],
+          ...(extra.once && { once: extra.once })
+        }
+      }
+    })
+  const rows = [
+    row('you', { role: 'user' }),
+    saved('replaced', { webhookSuperseded: true }),
+    saved('card'),
+    saved('wait', { once: {} }),
+    reply('answer')
+  ]
+  const turns = rows.map(() => '1')
+  const { hidden, byReply } = mobileNativeChatTurnEffects(rows, turns, new Set([4]))
+
+  expect([...hidden].map((index) => rows[index]!.id)).toEqual(['replaced'])
+  expect(byReply.get('answer')?.map((effect) => effect.id)).toEqual(['replaced'])
 })

@@ -119,3 +119,11 @@ it('keeps the saved row itself on the shared rule, even for a wait a hook can en
   expect(nativeChatSavedAutomationDrawsWebhookCard(wait.automationSaved)).toBe(false)
   expect(copyButton()).toBeUndefined()
 })
+
+it('draws a replaced webhook card as its saved row, with no card', async () => {
+  const message = saved({ ...HOOKED, id: 'auto-5' })
+  message.automationSaved!.webhookSuperseded = true
+  await drawRow(message)
+  expect(container.textContent).toContain(PLAIN.name)
+  expect(copyButton()).toBeUndefined()
+})
