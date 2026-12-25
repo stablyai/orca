@@ -243,7 +243,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
         .join(' ')
       const pagination =
         value.page?.hasMore && value.page.nextCursor
-          ? `\nMore: --cursor ${value.page.nextCursor}`
+          ? `\nMore: --cursor ${value.page.nextCursor}${live ? ' --live' : ''}`
           : ''
       const warnings = [
         ...(value.warnings ?? []),
