@@ -17,18 +17,34 @@ export const host: {
   notes: DiffComment[]
   // Older host: drops the cleanup field it does not know, as a stripping parser would.
   ignoresCleanup: boolean
+  ignoresReviewedCommit: boolean
   gate: ((updates: Updates) => Promise<void>) | null
   // The next write lands, then its answer is lost.
   dropNextAck: boolean
   // Folders in the catalog besides the one whose notes `notes` holds.
   otherFolders: FolderWorkspace[]
-} = { notes: [], ignoresCleanup: false, gate: null, dropNextAck: false, otherFolders: [] }
+} = {
+  notes: [],
+  ignoresCleanup: false,
+  ignoresReviewedCommit: false,
+  gate: null,
+  dropNextAck: false,
+  otherFolders: []
+}
 
 async function applyWrite(updates: Updates): Promise<void> {
   await host.gate?.(updates)
-  const applied = host.ignoresCleanup
+  let applied = host.ignoresCleanup
     ? { ...updates, deliveredDiffCommentSnapshots: undefined }
     : updates
+  if (host.ignoresReviewedCommit && applied.diffComments) {
+    const strip = ({ reviewedCommit: _reviewedCommit, ...note }: DiffComment): DiffComment => note
+    applied = {
+      ...applied,
+      diffComments: applied.diffComments.map(strip),
+      diffCommentsBase: applied.diffCommentsBase?.map(strip)
+    }
+  }
   host.notes = applyDiffCommentWrite(host.notes, applied) ?? host.notes
   if (host.dropNextAck) {
     host.dropNextAck = false

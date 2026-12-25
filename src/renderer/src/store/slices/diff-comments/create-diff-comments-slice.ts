@@ -130,7 +130,11 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       return null
     }
     recordReviewNoteInteraction(get)
-    return comment
+    if (!comment.reviewedCommit) {
+      return comment
+    }
+    const persisted = readOwnedDiffComments(get(), owner)?.find((note) => note.id === comment.id)
+    return { ...comment, reviewedCommit: persisted?.reviewedCommit }
   },
 
   updateDiffComment: async (owner, commentId, body) => {

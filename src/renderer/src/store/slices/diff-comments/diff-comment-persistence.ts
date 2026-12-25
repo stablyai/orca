@@ -1,5 +1,6 @@
 import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
+import { reconcileReviewedCommitAcknowledgement } from './diff-comment-revision-acknowledgement'
 import { findCopyRows } from './worktree-diff-comments-selector'
 import { replaceCopyNotes } from './replace-copy-notes'
 import { diffCommentOwnerKey, findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
@@ -171,6 +172,7 @@ export function enqueueDiffCommentPersist(
     ).map(normalizeDiffComment)
     let sent: DiffComment[] = []
     let sentBase: DiffComment[] | undefined
+    let saved: DiffComment[] | undefined
     try {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder' && mutation.owner.kind === 'folder') {
@@ -200,7 +202,10 @@ export function enqueueDiffCommentPersist(
       })
       const diffCommentsBase = base instanceof Promise ? await base : base
       sentBase = diffCommentsBase
-      await writeDiffCommentsToHost(mutation.owner, { diffComments: requested, diffCommentsBase })
+      saved = await writeDiffCommentsToHost(mutation.owner, {
+        diffComments: sent,
+        diffCommentsBase
+      })
     } catch (err) {
       // Why: converge to what actually landed; rollback's identity guard no-ops when a later mutation owns the array.
       // Why: `has()`, not `get() ?? …` — an absent entry and a legitimately-`undefined` floor are different things.
@@ -221,6 +226,9 @@ export function enqueueDiffCommentPersist(
     // Out-of-band replacement during await reseeded floor; never restore the older captured list as floor.
     if (floorSeedEpochByQueue.get(floorKey) === seedEpoch) {
       lastPersistedByQueue.set(floorKey, stateList)
+      reconcileReviewedCommitAcknowledgement(sent, saved, (reconcile) =>
+        reconcileDiffCommentQueueFloor(set, mutation.owner, reconcile)
+      )
     }
   }
   return enqueueDiffCommentWrite(queueKey, run)

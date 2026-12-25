@@ -27219,6 +27219,7 @@
       }
     },
     "notes": {
+      "reviewCommitUnconfirmed": "The workspace host did not confirm the review note’s commit revision.",
       "sendButton": {
         "sendCommentsToAgent_one": "Send {{count}} comment to an agent",
         "clearPageNotes_one": "Clear {{count}} note from this page?",
