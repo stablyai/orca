@@ -8,7 +8,10 @@ import * as relayFront from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type {
+  StructuredAgentDefinition,
+  StructuredAgentInstructionsPolicy
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import * as visuals from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
@@ -46,8 +49,8 @@ export type StructuredAgentLaunchSources = {
     launchDirectory: string,
     /** How to use the linked projects' skills, as `linkedSkillsSection` writes it; null for none. */
     linkedSkills: string | null,
-    /** See `StructuredAgentDefinition.instructionsEachStart`. */
-    eachStart: boolean
+    /** See `StructuredAgentDefinition.instructionsEachStart` and `instructionsReplacedAfterOpen`. */
+    instructions: StructuredAgentInstructionsPolicy
   ) => Promise<string | null>
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
@@ -205,12 +208,7 @@ async function composedPart<L>(
       return (linkedSkills: string | null = null) =>
         (read ??= (async () =>
           sources.resolveInstructions
-            ? sources.resolveInstructions(
-                record,
-                await launchDirectory(),
-                linkedSkills,
-                definition.instructionsEachStart
-              )
+            ? sources.resolveInstructions(record, await launchDirectory(), linkedSkills, definition)
             : linkedSkills)())
     })(),
     // A read-only session gets none: Look around keeps every tool off.

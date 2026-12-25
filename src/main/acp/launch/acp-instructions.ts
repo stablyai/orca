@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
+import type { StructuredAgentInstructionsReplacedAfterOpen } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -65,6 +66,8 @@ export type AcpInstructionsDelivery = {
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
   withoutText?: true
+  /** See `StructuredAgentDefinition.instructionsReplacedAfterOpen`. */
+  replacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
   launch: AcpInstructionsLaunchInput
   /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
   resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>

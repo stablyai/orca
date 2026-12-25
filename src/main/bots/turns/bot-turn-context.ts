@@ -21,11 +21,8 @@ import {
 import { withBotWorkerSkills } from '../skills/bot-worker-turn-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import {
-  botLaunchedInstructions,
-  resolvedBotTurnRules,
-  withBotRulesUpdate
-} from './bot-turn-rules-update'
+import { botLaunchedInstructions, botOrcaRulesTurn } from './bot-turn-rules-update'
+import { type BotRulesCopies, NO_BOT_RULES_COPIES } from './bot-rules-copies'
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
@@ -76,7 +73,9 @@ export function createBotTurnContext(
   currentBot: (botId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number,
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
-  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null,
+  /** The Tools and Rules chats were given, so an update sends only what changed. */
+  copies: BotRulesCopies = NO_BOT_RULES_COPIES
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -122,30 +121,7 @@ export function createBotTurnContext(
     }
     return given.get(sessionId) ?? entry
   }
-  /** Orca's Tools and Rules, under the bot's current name and connected chat apps, go first. */
-  const withOrcaRules = (
-    sessionId: string,
-    entry: Given,
-    held: Held,
-    plan: TurnPlan | null,
-    id?: string
-  ) =>
-    withBotRulesUpdate(
-      resolvedBotTurnRules(
-        entry.orcaRules,
-        entry.botId,
-        currentBot(entry.botId),
-        currentBotChatApps
-      ),
-      held,
-      plan,
-      (orcaRules, sent) => {
-        update(sessionId, { orcaRules })
-        if (sent) {
-          carry(sessionId, id, { orcaRules: true })
-        }
-      }
-    )
+  const withOrcaRules = botOrcaRulesTurn(currentBot, copies, update, carry, currentBotChatApps)
   /** `personTurn`: the turn opens with a person's words, which the chat's lists and work ride with. */
   const planTurn = async (
     sessionId: string,
@@ -264,10 +240,13 @@ export function createBotTurnContext(
       update(sessionId, launchedLinkedSkills(section, delivered)),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
-    launchedInstructions: (sessionId) => {
+    launchedInstructions: (sessionId, created = false) => {
       const entry = given.get(sessionId)
       return entry
-        ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
+        ? {
+            ...botLaunchedInstructions(entry.orcaRules, copies, { sessionId, created }),
+            botContextKeys: entry.launchedHomeKeys
+          }
         : null
     },
     providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),

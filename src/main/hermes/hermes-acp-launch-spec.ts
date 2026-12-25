@@ -221,7 +221,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
     const home = env.HERMES_HOME?.trim()
     return home ? [join(home, 'config.yaml'), join(home, '.env')] : []
   },
-  instructions: deliverHermesInstructions,
+  instructions: { ...deliverHermesInstructions, replacedAfterOpen: 'shared' },
   instructionsInWorkspace: true,
   compaction: true,
   compactionInstructions: true,

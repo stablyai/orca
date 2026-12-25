@@ -1,5 +1,9 @@
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  StructuredAgentInstructionsPolicy,
+  StructuredAgentInstructionsReplacedAfterOpen
+} from '../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { Bot } from '../../shared/bot-types'
 import {
   botConnectedChatApps,
@@ -10,6 +14,7 @@ import type { BotSessionPlace } from './turns/bot-orca-cli-command'
 import { botSessionPreamble, type BotRulesOwner } from './turns/bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './workspaces/bot-home'
 import type { BotTurnContext } from './turns/bot-turn-context'
+import { botRulesCopiesFolder, createBotRulesCopies } from './turns/bot-rules-copies'
 import type { BotProjectRuntimeEnvStore } from './workspaces/bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
@@ -47,6 +52,8 @@ type BotSessionLaunch = Pick<
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
   instructionsEachStart: boolean
+  /** See `StructuredAgentDefinition.instructionsReplacedAfterOpen`. */
+  instructionsReplacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
   /** Connected iMessage bot id on this host, if paired. */
   imessageBotId?: string | null
 }
@@ -89,10 +96,13 @@ export function createBotSessionInstructionsResolver(
           Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
           BotRulesOwner)
       | null,
-    record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
+    record: Omit<
+      BotSessionLaunch,
+      'instructionsEachStart' | 'instructionsReplacedAfterOpen' | 'imessageBotId'
+    >,
     launchDirectory: string,
     linkedSkills: string | null = null,
-    instructionsEachStart = false
+    policy: StructuredAgentInstructionsPolicy = { instructionsEachStart: false }
   ): Promise<string | null> => {
     if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
       context.workerLaunched(
@@ -100,7 +110,7 @@ export function createBotSessionInstructionsResolver(
         bot.id,
         linkedSkills,
         linkedSkillsDelivered(
-          { ...record, instructionsEachStart },
+          { ...record, ...policy },
           bot.skillProjects === undefined,
           linkedSkills
         )
@@ -112,7 +122,7 @@ export function createBotSessionInstructionsResolver(
     const instructions = await botSessionInstructions(
       context,
       bot ? [bot] : [],
-      { ...record, instructionsEachStart, imessageBotId: deps.imessageBotId?.() ?? null },
+      { ...record, ...policy, imessageBotId: deps.imessageBotId?.() ?? null },
       launchDirectory,
       linkedSkills
     )
@@ -129,6 +139,18 @@ export function botTurnChatApps(
     const bot = botById(botId)
     return bot ? botConnectedChatApps(bot, { imessageBotId: imessageBotId?.() ?? null }) : null
   }
+}
+
+/** What the turn context words a rules update from: each bot's live connected chat apps, and the
+ *  copies of the rules text chats were given, so an update can send only what changed. */
+export function botTurnRulesSources(
+  botById: (botId: string) => BotChatAppLinks | undefined,
+  imessageBotId?: () => string | null
+) {
+  return [
+    botTurnChatApps(botById, imessageBotId),
+    createBotRulesCopies(localBotHomeFilesystem, botRulesCopiesFolder())
+  ] as const
 }
 
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
@@ -171,7 +193,10 @@ export async function botSessionInstructions(
           cliCommand,
           delivered: rulesDelivered(record),
           recorded: record.instructionsKey ?? null,
-          rebuilt: record.instructionsEachStart
+          rebuilt: record.instructionsEachStart,
+          ...(record.instructionsReplacedAfterOpen
+            ? { replacedAfterOpen: record.instructionsReplacedAfterOpen }
+            : {})
         },
         record.providerHandleChain.length > 0,
         record.botContextKeys
