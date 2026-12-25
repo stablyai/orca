@@ -11,6 +11,7 @@ import {
   registerPureClientOverlayFlush,
   sendsPureClientOverlaysAtOnce
 } from './pure-client-overlay-flush'
+import { noteServerStreamClosed } from './stored-texts-known-here'
 
 export function createPureClientFreezeController(
   environmentId: string,
@@ -118,6 +119,7 @@ export function createPureClientFreezeController(
       stopFlushing()
       clearFreezeWatch()
       overlaySync.dispose(!returnWorkspaces && frozen ? getState() : undefined)
+      noteServerStreamClosed(environmentId, returnWorkspaces)
     }
   }
 }

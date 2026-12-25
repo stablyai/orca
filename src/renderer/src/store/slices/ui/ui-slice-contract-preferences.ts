@@ -124,6 +124,7 @@ export type UISlicePreferences = {
   agentsShowSearch: boolean
   setAgentsShowSearch: (v: boolean) => void
   agentsReadFilter: ThreadReadFilter
+  agentsReadFilterStartupState: 'pending' | 'overridden' | 'settled'
   setAgentsReadFilter: (v: ThreadReadFilter) => void
   agentsGroupBy: ActivityGroupBy
   setAgentsGroupBy: (v: ActivityGroupBy) => void
