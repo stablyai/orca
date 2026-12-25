@@ -50,7 +50,7 @@
     },
     {
       "id": "classic_composer_ready",
-      "why": "The classic Hermes screen (hermes without --tui, e.g. `hermes -p <profile> --model <model>`) paints no `─ ready │` status row (#35883). Idle shows the prompt row with one of the empty-composer placeholders from locales/en.yaml (placeholder.p01–p11, rotating) and the bottom bar's right segment reads `/ commands · @ files · ! shell`. A running turn replaces both with `type to redirect this turn · Tab queues it for after` and `enter interrupt · tab queue · ctrl+c stop`, so a busy classic screen keeps holding. A draft typed identical to a placeholder still reads as empty.",
+      "why": "The classic screen (hermes without --tui) paints no ready row. Its empty composer shows one of the English example prompts in locales/en.yaml (tips.placeholder), and idle key hints end the bottom bar (hermes_cli/cli_modern_layout.py). A running turn or slash command replaces the example prompt. Below 76 columns, or when the bar is full, Hermes drops the key hints and the wait holds. A draft typed identical to an example prompt still reads as empty.",
       "priority": 500,
       "when": {
         "region": "screen",
