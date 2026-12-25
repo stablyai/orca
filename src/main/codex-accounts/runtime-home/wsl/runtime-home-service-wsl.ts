@@ -18,6 +18,7 @@ import type { CodexManagedAccount } from '../../../../shared/agent-accounts/mana
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
 import { CodexRuntimeHomeState } from '../runtime-home-service-state'
 import { findManagedAccountForRuntimeAuth, getWslManagedHomeIdentity } from './wsl-managed-accounts'
+import { refuseOlderLaunchLogin } from './slow-wsl-start-launch-login'
 import { slowWslStartWaiterForPane } from './pane-slow-wsl-start-waiter'
 import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
 
@@ -113,7 +114,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
 
   protected startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options: { throwOnFailure?: boolean; launchEnv?: NodeJS.ProcessEnv } = {}
+    options: { throwOnFailure?: boolean; paneKey?: string } = {}
   ): Promise<void> {
     if (process.platform !== 'win32') {
       return Promise.resolve()
@@ -146,7 +147,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
           },
           {
             throwOnFailure: options.throwOnFailure,
-            slowStartWaiter: slowWslStartWaiterForPane(this.store, options.launchEnv?.ORCA_PANE_KEY)
+            slowStartWaiter: slowWslStartWaiterForPane(this.store, options.paneKey)
           }
         )
     )
@@ -190,6 +191,19 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
       accountHomes.map(({ account }, index) => [account.id, reads[index] ?? { kind: 'unreadable' }])
     )
     const match = findManagedAccountForRuntimeAuth(runtimeAuthContents, accounts, authReads)
+    if (slowStart) {
+      const launchHome = this.getWslCodexHomePathForSelection({ runtime: 'wsl', wslDistro: distro })
+      refuseOlderLaunchLogin({
+        runtimeAuthContents,
+        launchHomeLinuxPath: launchHome ? parseWslUncPath(launchHome)?.linuxPath : undefined,
+        match,
+        homes: [
+          ...accountHomes.map(({ account, linuxPath }) => ({ accountId: account.id, linuxPath })),
+          ...(parsedSystemHome ? [{ accountId: null, linuxPath: parsedSystemHome.linuxPath }] : [])
+        ],
+        reads
+      })
+    }
     if (match.kind === 'ambiguous') {
       return null
     }

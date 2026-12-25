@@ -136,6 +136,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
+  'wsl:slowStart',
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
 ] as const

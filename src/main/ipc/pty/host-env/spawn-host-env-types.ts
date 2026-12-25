@@ -70,6 +70,8 @@ export type PtySpawnHostEnvArgs = {
   emptySessionIdSkipsHostEnv: boolean
   /** A restore no user act asked for (#35813): its prep must not start a stopped WSL distro. */
   wslPassiveRestore?: boolean
+  /** The pane to say "Waiting for WSL" in; without one a slow WSL start fails the launch. */
+  slowWslStartPaneKey?: string
   requestedAgentTeamsPath: string | undefined
   provider: IPtyProvider
   deps: PtySpawnCodexResumeDeps & {

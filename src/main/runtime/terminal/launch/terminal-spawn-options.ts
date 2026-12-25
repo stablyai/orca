@@ -27,18 +27,28 @@ export function assertCallerConnected(signal: AbortSignal | undefined): void {
 
 /** Abort disconnected callers, refuse sleeping workspaces, and pass fork intent and the user's act for host validation. */
 function callerSpawnScope(
-  opts: Pick<TerminalCreateOptions, 'signal' | 'refuseSleptWorktree' | 'spawnIntent' | 'wslUserAct'>
+  opts: Pick<
+    TerminalCreateOptions,
+    | 'signal'
+    | 'refuseSleptWorktree'
+    | 'spawnIntent'
+    | 'wslUserAct'
+    | 'waitsForSlowWsl'
+    | 'keepPaneOnStartFailure'
+  >
 ): {
   signal?: AbortSignal
   refuseSleptWorktree?: true
   spawnIntent?: SpawnIntent
   wslUserAct?: true
+  waitsForSlowWsl?: true
 } {
   return {
     ...(opts.signal ? { signal: opts.signal } : {}),
     ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
     ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
-    ...(opts.wslUserAct ? { wslUserAct: true } : {})
+    ...(opts.wslUserAct ? { wslUserAct: true } : {}),
+    ...(opts.waitsForSlowWsl || opts.keepPaneOnStartFailure ? { waitsForSlowWsl: true } : {})
   }
 }
 

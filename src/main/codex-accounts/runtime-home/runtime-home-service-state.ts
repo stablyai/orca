@@ -139,7 +139,7 @@ export abstract class CodexRuntimeHomeState {
   ): string | null
   protected abstract startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options?: { throwOnFailure?: boolean; launchEnv?: NodeJS.ProcessEnv }
+    options?: { throwOnFailure?: boolean; paneKey?: string }
   ): Promise<void>
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,

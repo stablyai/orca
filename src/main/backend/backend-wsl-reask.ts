@@ -15,6 +15,7 @@ import {
   PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL,
   pruneUnwantedReasks
 } from '../ipc/preflight/wsl-renderer-reask-deferrals'
+import { WSL_SLOW_START_CHANNEL } from '../../shared/terminal/pty/wsl-slow-start-notice'
 import { noteWslDistroLaunched } from '../wsl/discovery/wsl-background-distro-gate'
 import { disposeWslDeferredRunningRecheck } from '../wsl/discovery/wsl-deferred-running-recheck'
 import {
@@ -38,10 +39,11 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
   let disposed = false
 
   setAllWindowBroadcaster((channel, ...args) => {
-    if (!disposed && channel === PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL) {
-      void Promise.resolve(hostSend(null, PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, args)).catch(
-        () => {}
-      )
+    if (
+      !disposed &&
+      (channel === PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL || channel === WSL_SLOW_START_CHANNEL)
+    ) {
+      void Promise.resolve(hostSend(null, channel, args)).catch(() => {})
     }
   })
 

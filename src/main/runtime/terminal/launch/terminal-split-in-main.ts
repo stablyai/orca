@@ -158,6 +158,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       commandDelivery: 'provider',
       envToDelete: opts.envToDelete,
       ...(opts.wslUserAct ? { wslUserAct: true } : {}),
+      ...(opts.keepPaneOnStartFailure ? { waitsForSlowWsl: true } : {}),
       connectionId,
       worktreeId: source.worktreeId,
       ...teammateTerminalStart(source.worktreeId),

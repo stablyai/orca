@@ -96,8 +96,8 @@ export function startLegacyWslRuntimeAuthDrain(
   }
   // Coalesce callers so polling a pending migration cannot build an unbounded promise chain.
   const inFlight = drainQueueByDistro.get(key)
-  if (inFlight?.wait.abandoned && startOptions.slowStartWaiter) {
-    // It is ending because every terminal waiting on it closed; this one needs its own.
+  if (inFlight?.wait.gaveUp && startOptions.slowStartWaiter) {
+    // It is already failing, as when every terminal waiting on it closed; this one needs its own.
     const again = () => startLegacyWslRuntimeAuthDrain(options, startOptions)
     return inFlight.task.then(again, again)
   }
@@ -134,7 +134,7 @@ function followDrain(
   { throwOnFailure, slowStartWaiter }: DrainStartOptions
 ): Promise<void> {
   const tooSlow = () => new Error('Legacy WSL auth drain inspect failed (timeout)')
-  return wait.join(task, slowStartWaiter, tooSlow).catch((error) => {
+  return wait.join(task, slowStartWaiter, 5_000, tooSlow).catch((error) => {
     if (!throwOnFailure) {
       console.warn('[codex-wsl-auth-drain] Failed to drain legacy runtime auth:', error)
       return

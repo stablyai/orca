@@ -52,6 +52,7 @@ export type CodexHomeLaunchContext = {
   reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
+  slowWslStartPaneKey?: string
   /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */
   pollWindowsSandboxMarker?: boolean
 }

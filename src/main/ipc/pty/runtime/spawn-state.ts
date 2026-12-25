@@ -154,6 +154,8 @@ export type RuntimePtySpawnArgs = {
   resumeOrigin?: 'saved'
   /** The user's own act (a CLI command, a paired client's create, a launch); without it a stopped WSL distro holds the start. */
   wslUserAct?: true
+  /** The pane shows its own start, so no caller times out while it waits for a slow WSL start. */
+  waitsForSlowWsl?: true
   connectionId?: string | null
   worktreeId?: string
   preAllocatedHandle?: string

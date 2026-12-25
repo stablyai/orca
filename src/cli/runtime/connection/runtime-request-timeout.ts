@@ -15,8 +15,6 @@ import { RuntimeClientError } from './types'
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
 // The budget desktop and mobile give the same clone.
 const PROJECT_CLONE_TIMEOUT_MS = 10 * 60_000
-// The host waits out a slow WSL start; giving up first would leave a terminal the caller never hears of.
-const TERMINAL_CREATE_TIMEOUT_MS = 3 * 60_000
 
 /** Give server-side waits time to finish before the client transport times out. */
 export function resolveRuntimeMethodTimeoutMs(
@@ -111,9 +109,6 @@ export function workspaceMutationTimeoutMs(method: string, params: unknown): num
     isCreateWorktreeLaunch(params)
   ) {
     return WORKTREE_CREATE_TIMEOUT_MS
-  }
-  if (method === 'terminal.create') {
-    return TERMINAL_CREATE_TIMEOUT_MS
   }
   if (method === 'worktree.set') {
     return WORKTREE_SET_TIMEOUT_MS

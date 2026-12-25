@@ -86,8 +86,24 @@ it('ends wsl.exe once the last waiting terminal closes, and lets a new one start
   expect(running).toBe(1)
   close(new Error('closed'))
   expect(running).toBe(0)
+  answers = [{ code: LEGACY_HOME_ABSENT_EXIT }, { code: 0 }]
   const next = launch('closed', () => () => {})
   await expect(closed).resolves.toBe('closed')
   await vi.advanceTimersByTimeAsync(60_000)
   await expect(next).resolves.toBe('launched')
+})
+
+it('stops before the next step when the terminal closes between or during steps', async () => {
+  startMs = 8_000
+  answers = [{ code: LEGACY_HOME_ABSENT_EXIT }, { code: 0 }]
+  let close = (_reason: Error): void => {}
+  const closed = launch('closed-later', (cancel) => {
+    close = cancel
+    return () => {}
+  })
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(running).toBe(1)
+  close(new Error('closed'))
+  expect(running).toBe(0)
+  await expect(closed).resolves.toBe('closed')
 })
