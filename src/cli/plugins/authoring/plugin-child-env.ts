@@ -4,6 +4,10 @@ import { join, parse } from 'node:path'
 
 /** Agent config and session roots a plugin's own code must not read or rewrite. */
 const HIDDEN_ENV = [
+  'ANTHROPIC_CONFIG_DIR',
+  'ANTIGRAVITY_APP_DATA_DIR',
+  'ANTIGRAVITY_CONFIG_REL_DIR',
+  'ANTIGRAVITY_GEMINI_DIR',
   'AUGMENT_CACHE_DIR',
   'CLAUDE_CONFIG_DIR',
   'CLAUDE_SECURESTORAGE_CONFIG_DIR',
@@ -19,11 +23,13 @@ const HIDDEN_ENV = [
   'DSH_HOME',
   'FACTORY_HOME_OVERRIDE',
   'GEMINI_CLI_HOME',
+  'GEMINI_DIR',
   'GEMINI_HOME',
   'GOOSE_PATH_ROOT',
   'GROK_HOME',
   'HERMES_HOME',
   'JCODE_HOME',
+  'JETSKI_APP_DATA_DIR',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
   'MIMOCODE_CONFIG_DIR',

@@ -300,8 +300,8 @@ temp folder (`HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_CONFIG_HOME`
 agent's own config or sessions, such as `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `OPENCODE_CONFIG_DIR` or
 `PI_CODING_AGENT_DIR`. A plugin that resolves its home from the environment therefore writes to the
 throwaway home, not your real `~/.codex` or `~/.claude` (`os.userInfo().homedir` still names the
-real home). They use the `node` on PATH when it is 20.6 or newer (the first with `module.register`),
-else the Node built into Orca, so authors need no Node install.
+real home). Both commands use the `node` on PATH when it is 20.6 or newer (the first with
+`module.register`), else the Node built into Orca, so authors need no Node install.
 
 ### Check scenarios
 
