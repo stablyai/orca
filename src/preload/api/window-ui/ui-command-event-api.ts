@@ -36,7 +36,7 @@ import type {
 } from '../../../shared/agent-status/presentation/agent-list-status'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type {
-  ProjectMovePauseRequest,
+  ProjectMovePauseMessage,
   ProjectMovePauseResponse
 } from '../../../shared/project/move/project-move-pause'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
@@ -126,6 +126,8 @@ export type UiCommandEventApi = {
   /** `openOnly` comes from the View menu item, which opens but never closes the palette. */
   onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void) => () => void
   onToggleFloatingTerminal: (callback: () => void) => () => void
+  /** A shortcut press main handled, so the page got no keydown for it. */
+  onWindowShortcutConsumed: (callback: () => void) => () => void
   onTerminalShortcutCaptured: (
     callback: (data: { actionId: KeybindingActionId }) => void
   ) => () => void
@@ -307,7 +309,7 @@ export type UiCommandEventApi = {
   respondTerminalTabClose: (response: TerminalTabCloseResponse) => void
   /** Follow main's workspace sleep even when another client requested it. */
   onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
-  onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
+  onProjectMovePause?: (callback: (request: ProjectMovePauseMessage) => void) => () => void
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void

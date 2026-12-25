@@ -1,11 +1,11 @@
-import * as failures from '../parcel-watcher-process-failure'
+import * as failures from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { WatcherProcessSupervisor } from '../supervision/parcel-watcher-process-supervisor'
-import type { WatcherProcessSubscribeOptions } from '../parcel-watcher-process-protocol'
+import type { WatcherProcessSubscribeOptions } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks,
   WatcherProcessSubscription
-} from '../parcel-watcher-process-subscription'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import { RuntimeWatcherPendingAssignment } from './runtime-watcher-pending-assignment'
 import { RuntimeWatcherDisposalOwners } from './runtime-watcher-disposal-owners'
 import { RuntimeWatcherPoolLifecycle } from './runtime-watcher-pool-lifecycle'
