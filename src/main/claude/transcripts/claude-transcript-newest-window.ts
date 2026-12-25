@@ -1,5 +1,9 @@
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
+import {
+  claudeTranscriptItemKeys,
+  claudeTranscriptPromptUuids,
+  type ClaudeTranscriptItemReader
+} from './claude-transcript-item-reader'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 
 /** Half the saved items one catch-up may depend on: importing the window again, with each prompt's
@@ -26,4 +30,21 @@ export function newestClaudeTranscriptWindow(
   // A turn too large for the window alone is shown from where the window starts.
   const prompt = rows.findIndex((row, index) => index >= start && isClaudeTranscriptRootPrompt(row))
   return rows.slice(prompt === -1 ? start : prompt)
+}
+
+/** Imported rows land below every saved one, so a window starts at the newest turn the chat holds. */
+export function claudeTranscriptWindowFromHeldTurn(
+  rows: readonly Record<string, unknown>[],
+  items: Pick<ClaudeTranscriptItemReader, 'saved' | 'localPrompt'>,
+  providerSessionId: string
+): readonly Record<string, unknown>[] {
+  const held = rows.findLastIndex(
+    (row) =>
+      claudeTranscriptItemKeys(row, providerSessionId).some((key) => items.saved(key)) ||
+      claudeTranscriptPromptUuids(row).some((uuid) => items.localPrompt(uuid))
+  )
+  const prompt = rows.findLastIndex(
+    (row, index) => index <= held && isClaudeTranscriptRootPrompt(row)
+  )
+  return prompt === -1 ? rows : rows.slice(prompt)
 }

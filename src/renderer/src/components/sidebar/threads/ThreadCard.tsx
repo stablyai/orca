@@ -16,35 +16,52 @@ import {
   threadAgentStateLabel
 } from '../../activity/threads/activity-thread-presentation'
 import type { SidebarThread as AgentPaneThread } from './thread-history'
+import type { AgentListStatus as ActivityThreadStatusId } from '../../../../../shared/agent-status/presentation/agent-list-status'
 
 export function ThreadDoneButton({
   done,
   label,
+  title,
   onClick
 }: {
   done: boolean
   label: string
+  title: string
   onClick: React.MouseEventHandler<HTMLButtonElement>
 }) {
   const Icon = done ? RotateCcw : Check
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost-muted"
-          size="icon-xs"
-          aria-label={label}
-          className="pointer-events-auto -my-0.5 hidden group-hover/thread:inline-flex group-has-focus-visible/thread:inline-flex pointer-coarse:inline-flex"
-          onClick={onClick}
-        >
-          <Icon className="size-3.5" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="right" className="max-w-64 wrap-anywhere" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    // Not display:none, which would drop focus as Tab leaves the row.
+    <span className="absolute -my-0.5 flex opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:static group-hover/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:static group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={title ? `${label}: ${title}` : label}
+            onClick={onClick}
+          >
+            <Icon className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
+}
+
+// A finished agent is not a Done thread, so it gets an unread dot instead of a check.
+function ThreadStatusMark({ state, unread }: { state: ActivityThreadStatusId; unread: boolean }) {
+  if (state !== 'done') {
+    return <AgentStateDot state={state} title={null} unread={unread} />
+  }
+  return unread ? (
+    <span className="flex size-2.5 items-center justify-center">
+      <span className="size-1.5 rounded-full bg-unread" />
+    </span>
+  ) : null
 }
 
 export const ThreadCard = memo(function ThreadCard({
@@ -91,8 +108,15 @@ export const ThreadCard = memo(function ThreadCard({
       ? t('threads.closed', 'Closed')
       : pending
         ? t('threads.open', 'Open')
-        : threadAgentStateLabel(thread, t)
+        : null
   const state = activityThreadStatusId(thread)
+  const label =
+    status ??
+    (state === 'done'
+      ? thread.unread
+        ? t('threads.finishedUnread', 'Agent finished · Unread')
+        : t('threads.finished', 'Agent finished')
+      : threadAgentStateLabel(thread, t))
   const agent = formatAgentTypeLabel(thread.agentType)
   const showState = !pending && state !== 'idle'
   return (
@@ -110,7 +134,7 @@ export const ThreadCard = memo(function ThreadCard({
             data-thread-target=""
             aria-current={selected || undefined}
             data-current={selected || undefined}
-            aria-label={[taskTitle, agent, location, status].filter(Boolean).join(', ')}
+            aria-label={[taskTitle, agent, location, label].filter(Boolean).join(', ')}
             onClick={() => open(thread)}
             className="absolute inset-0 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
           />
@@ -140,9 +164,9 @@ export const ThreadCard = memo(function ThreadCard({
               </span>
               <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                 {showState && !thread.saved && (
-                  <AgentStateDot state={state} title={null} unread={thread.unread} />
+                  <ThreadStatusMark state={state} unread={thread.unread} />
                 )}
-                {status}
+                {label}
               </span>
             </div>
           </div>
@@ -185,7 +209,7 @@ export const ThreadCard = memo(function ThreadCard({
             {/* The empty slot keeps times aligned. */}
             {display.status && (
               <span aria-hidden className="flex size-2.5 shrink-0">
-                {showState && <AgentStateDot state={state} title={null} unread={thread.unread} />}
+                {showState && <ThreadStatusMark state={state} unread={thread.unread} />}
               </span>
             )}
           </span>

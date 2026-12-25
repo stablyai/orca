@@ -9,8 +9,8 @@ import {
   botItemWalkOf,
   botItemWalkStep,
   type BotItemWalk
-} from '../../../../../shared/bots/bot-item-walk'
-import type { GroupClosedPaging, GroupClosedWalk } from '../bot-group-closed-page-load'
+} from '../../../../../shared/bots/items/bot-item-walk'
+import type { GroupClosedPaging, GroupClosedWalk } from '../groups/bot-group-closed-page-load'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 
 type Open = {
@@ -49,7 +49,21 @@ export type BotItemWalkState = {
 export type BotItemWalkList = Pick<
   BotItemsShownList,
   'groups' | 'closedTotal' | 'loadMoreClosed' | 'closedEnded'
-> & { closedWalk?: GroupClosedPaging['closedWalk'] }
+> & {
+  closedWalk?: GroupClosedPaging['closedWalk']
+  /** Another list is about to replace this one: an item opened from it goes on reading its pages. */
+  held?: true
+}
+
+/** Only the loaded rows, for a list that can read no more of its own pages: Next ends at the last one. */
+export function loadedBotItemWalkList(groups: BotItemWalkList['groups']): BotItemWalkList {
+  return {
+    groups,
+    closedTotal: groups.closed.length,
+    loadMoreClosed: null,
+    closedEnded: true
+  }
+}
 
 export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWalkState {
   const [current, setCurrent] = useState<Open | null>(() => {
@@ -60,6 +74,8 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
   const [failed, setFailed] = useState<1 | -1 | null>(null)
   // A page read that lands after Back or another open is dropped.
   const generation = useRef(0)
+  // Not kept in `openByBot`: a remounted panel shows the default list again.
+  const heldList = useRef<BotItemWalkList | null>(null)
   useEffect(() => {
     if (current) {
       openByBot.set(botKey, current)
@@ -76,6 +92,7 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
   }
 
   const open = (uid: string): void => {
+    heldList.current = list.held ? list : null
     const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
     const closedWalk =
       walk && walk.total > walk.uids.length ? list.closedWalk?.capture() : undefined
@@ -105,12 +122,13 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     // list isn't consulted, so items closed since opening stay out until Back.
     const walk = current.walk
     const bounds = current.closedWalk
-    const paging = list.closedWalk
-    const loadMore = bounds && paging ? () => paging.load(bounds, walk.uids) : list.loadMoreClosed
+    const from = heldList.current ?? list
+    const paging = from.closedWalk
+    const loadMore = bounds && paging ? () => paging.load(bounds, walk.uids) : from.loadMoreClosed
     if (!loadMore) {
       // No page left: the count was more than the host holds. Otherwise a refresh is re-reading the
       // list's pages; Retry steps again once it's done.
-      if (list.closedEnded) {
+      if (from.closedEnded) {
         const uid = current.uid
         setCurrent((latest) =>
           latest?.uid === uid ? { ...latest, walk: botItemWalkExtend(walk, [], true) } : latest
@@ -176,6 +194,7 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
       ),
     close: () => {
       const left = current ? { uid: current.uid, walk: current.walk } : null
+      heldList.current = null
       settle(null)
       return left
     }

@@ -77,7 +77,7 @@ export type PtyApi = PtyPaneAttachApi &
       terminalColorQueryReplies?: { foreground?: string; background?: string }
       // Set before the first byte so the delivery gate owns spawn-time queries.
       initiallyHidden?: boolean
-      // Layout-owner build: attach to `sessionId` or start nothing; older mains ignore it.
+      // Attach to `sessionId` or start nothing; older mains ignore it.
       attachOnlyView?: boolean
       // Main persists the pane-to-PTY binding before replying so SIGKILL cannot lose ownership.
       tabId?: string
@@ -137,7 +137,9 @@ export type PtyApi = PtyPaneAttachApi &
       inputKind: TerminalInputKind,
       enter: boolean
     ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
-    onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
+    onWriteUnavailable?: (
+      callback: (payload: { id: string; inputClosed?: true }) => void
+    ) => () => void
     resize: (id: string, cols: number, rows: number, cell?: PtyCellSize) => void
     claimViewport: (id: string, cols: number, rows: number) => void
     /** Who besides this window is viewing or typing into these PTYs; empty for unknown ids. */
@@ -147,8 +149,11 @@ export type PtyApi = PtyPaneAttachApi &
     clearBuffer: (id: string) => void
     resetInputModes: (id: string) => void
     killFenced: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
-    /** `replaced` stops a restarted pane's old PTY without retiring the pane. */
-    kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }) => Promise<void>
+    /** False when another window owns the PTY. `replaced` keeps the restarting pane. */
+    kill: (
+      id: string,
+      opts?: { keepHistory?: boolean; replaced?: boolean }
+    ) => Promise<void | false>
     /** Whether Agent Sleep may stop this terminal now (main refuses while orchestration mail or a pending
      *  Dispatch waits), and the handle its pane answers to, kept on the sleep record across restarts. */
     sleepAdmitted: (
@@ -195,6 +200,7 @@ export type PtyApi = PtyPaneAttachApi &
       options?: {
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        includeForegroundCommandLines?: boolean
         runningWorkSinceMs?: number
         runningWorkCheckId?: string
         steadyState?: boolean
@@ -240,6 +246,8 @@ export type PtyApi = PtyPaneAttachApi &
       id: string,
       opts?: { scrollbackRows?: number }
     ) => Promise<PtyMainBufferSnapshot | null>
+    /** Commands that give a rebuilt view the Kitty images its placeholder cells name. */
+    getPlaceholderImages: (id: string, imageIds: number[]) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number
       pendingChars: number

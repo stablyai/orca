@@ -8,13 +8,16 @@ const buildScript = fileURLToPath(
 const targetConfig = fileURLToPath(
   new URL('../../../electron-vite-target.config.cts', import.meta.url)
 )
-const targets = ['main', 'preload', 'renderer']
+const args = process.argv.slice(2)
+const targetsArg = args.find((arg) => arg.startsWith('--targets='))
+const targets = targetsArg?.split('=')[1].split(',') ?? ['main', 'preload', 'renderer']
+const buildArgs = args.filter((arg) => arg !== targetsArg)
 
 function buildTarget(target) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [buildScript, '--config', targetConfig, '--ignoreConfigWarning', ...process.argv.slice(2)],
+      [buildScript, '--config', targetConfig, '--ignoreConfigWarning', ...buildArgs],
       {
         stdio: 'inherit',
         env: {

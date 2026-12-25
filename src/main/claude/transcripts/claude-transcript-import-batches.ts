@@ -8,7 +8,6 @@ import {
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
-import { agentSessionHostStatusBody } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 /** Turns an imported transcript's rows into catch-up commits, with the "continued outside" divider. */
@@ -18,7 +17,6 @@ export async function claudeTranscriptImportBatches(input: {
   dependencies: ClaudeTranscriptItemReader['dependencies']
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
-  partial?: true
   sessionId: string
   epoch: string
   providerSessionId: string
@@ -61,9 +59,7 @@ export async function claudeTranscriptImportBatches(input: {
           sessionId: input.sessionId,
           recordId: continuedOutsideRecordId(agentJournalItemKey(firstCreated.identity))
         },
-        input.partial
-          ? agentSessionHostStatusBody('continued-outside-partial')
-          : continuedOutsideNotice(input.rewound)
+        continuedOutsideNotice(input.rewound)
       )
     )
   }

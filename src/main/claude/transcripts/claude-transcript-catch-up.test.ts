@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import { readTestJournalItems } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
@@ -136,7 +136,7 @@ it('shows the newest outside turns under a divider when they exceed the tail bud
   expect(await session.texts()).toEqual([
     'user:ask 0',
     'assistant:answer 0',
-    '(continued-outside-partial)',
+    '(continued-outside)',
     ...window
   ])
 
@@ -146,10 +146,38 @@ it('shows the newest outside turns under a divider when they exceed the tail bud
   expect(await session.texts()).toEqual([
     'user:ask 0',
     'assistant:answer 0',
-    '(continued-outside-partial)',
+    '(continued-outside)',
     ...window,
     '(continued-outside)',
     'user:ask 41',
     'assistant:answer 41'
+  ])
+})
+
+it('never lands outside turns below a newer turn the chat already holds', async () => {
+  const session = await chat()
+  const first = turn(0, 'root')
+  await session.append(first.lines)
+  await session.reopen('root')
+  let parent = first.leaf
+  for (let index = 1; index <= 20; index += 1) {
+    const outside = turn(index, parent, MiB)
+    await session.append(outside.lines)
+    parent = outside.leaf
+  }
+  // Sent here after a missed catch-up: saved, while the resume leaf stayed at the first turn.
+  await session.append(turn(21, parent).lines)
+  await session.reopen(parent)
+  await session.append(turn(22, 'd-21').lines)
+
+  expect(await session.reopen(first.leaf)).toEqual({ covered: true, leaf: 'd-22' })
+  expect(await session.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    '(continued-outside)',
+    'user:ask 21',
+    'assistant:answer 21',
+    'user:ask 22',
+    'assistant:answer 22'
   ])
 })

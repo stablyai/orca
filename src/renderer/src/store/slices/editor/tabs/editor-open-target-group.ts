@@ -3,7 +3,6 @@ import { ownsGlobalSelection } from '../../../workspaces/selection/global-select
 import { pickAdjacentEditorOpenGroupId } from './editor-open-adjacent-group'
 import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
-import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
 import { toVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
@@ -107,21 +106,6 @@ export function resolveEditorOpenTargetGroupId(
     (group) => group.id !== activeGroup.id && getMostRecentEditorTabForGroup(group, tabsById)
   )
   return recentEditorGroup?.id ?? activeGroup.id
-}
-
-export function liveLayoutGroupIds(
-  state: {
-    layoutByWorktree?: LinkPlacementState['layoutByWorktree']
-    groupsByWorktree?: Record<string, readonly Pick<TabGroup, 'id'>[]>
-  },
-  worktreeId: string
-): Set<string> {
-  const layout = state.layoutByWorktree?.[worktreeId]
-  const groupIds = new Set((state.groupsByWorktree?.[worktreeId] ?? []).map((group) => group.id))
-  if (!layout) {
-    return groupIds
-  }
-  return new Set([...collectTabGroupLayoutGroupIds(layout)].filter((id) => groupIds.has(id)))
 }
 
 export type EditorLinkOpenPlacement =

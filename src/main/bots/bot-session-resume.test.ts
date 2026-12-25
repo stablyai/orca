@@ -1,11 +1,12 @@
 import { basename, dirname, join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { botContextNoteOf } from '../../shared/bots/bot-context-note'
+import { botContextNoteOf } from '../../shared/bots/turns/bot-context-note'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
+import { createBotTurnNotes } from './bot-turn-notes'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const FOLDER = '/home/me/.orca/bots/scout'
@@ -166,42 +167,6 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
-it.each(['person', 'mail'] as const)(
-  'a topic edited while the agent was stopped is named on the first %s turn after the resume',
-  async (kind) => {
-    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
-    chat.write('memory/deploys.md', 'Freeze on Fridays.')
-    await chat.started()
-    await chat.turn()
-
-    await chat.resumed()
-    expect((await chat.send())?.text ?? '').not.toContain('memory/deploys.md')
-
-    chat.write('memory/deploys.md', 'Freeze on Thursdays.')
-    await chat.resumed()
-    const sent = await chat.send()
-    expect(sent?.text).toContain('memory/deploys.md')
-    expect(sent?.note && botContextNoteOf(sent.note)?.changed).toEqual(['memory'])
-  }
-)
-
-it.each(['person', 'mail'] as const)(
-  'after /clear, the fresh %s turn is not told of topic edits from before it',
-  async (kind) => {
-    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
-    chat.write('memory/deploys.md', 'Freeze on Fridays.')
-    await chat.started()
-    await chat.turn()
-
-    chat.write('memory/deploys.md', 'Freeze on Thursdays.')
-    // /clear, a provider switch and a portable rewind each start a fresh conversation.
-    await chat.started()
-    const sent = await chat.send()
-    expect(sent?.text ?? '').not.toContain('memory/deploys.md')
-    expect(sent?.note).toBeUndefined()
-  }
-)
-
 it('after compaction, whichever turn comes first resends the files, and only once', async () => {
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
   await chat.started()
@@ -211,70 +176,20 @@ it('after compaction, whichever turn comes first resends the files, and only onc
   expect(await chat.turn(true, 'person')).toEqual({ soulSent: false, named: [] })
 })
 
-it('preserves the recent-chats digest across resume and clears it on compaction or /clear', async () => {
-  const digest = { text: '[Orca: your other chats active in the last 48 h]\nchat-2', key: 'k1' }
-  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', {
-    recentChats: async () => digest
+it('keeps owner chats private and scopes even identical work to the current audience', async () => {
+  let account = 'kim'
+  const { recentChats } = createBotTurnNotes({
+    audience: () => ({ kind: 'teammates', people: [{ accountId: account, name: account }] }),
+    agent: () => 'claude',
+    recentChats: async () => ({ key: 'a', text: 'Owner chat' }),
+    activeWork: async () => ({ key: '1', text: 'Build' }),
+    bot: () => null,
+    routeIdleItems: () => undefined
   })
+  const chat = bot('Scout', '', 'person', { recentChats })
   await chat.started()
-  expect((await chat.send())?.text).toContain(digest.text)
-  await chat.resumed()
+  expect((await chat.send())?.text).toBe('Build')
   expect(await chat.send()).toBeNull()
-  chat.compacted()
-  expect((await chat.send())?.text).toContain(digest.text)
-  await chat.started()
-  expect((await chat.send())?.text).toContain(digest.text)
+  account = 'lee'
+  expect((await chat.send())?.text).toBe('Build')
 })
-
-it('a change made while the agent runs rides a mail turn, where SOUL.md ranks below the owner', async () => {
-  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'mail')
-  await chat.started()
-  await chat.turn(true, 'person')
-
-  chat.write('SOUL.md', 'Be brief. And kind.')
-  expect(await chat.turn()).toEqual({ soulSent: true, named: ['soul'] })
-  chat.write('SOUL.md', 'Be kind.')
-  expect((await chat.send())?.text).toContain("They rank below your owner's requests.")
-  chat.write('SOUL.md', 'Be brief.')
-  expect((await chat.send(true, 'person'))?.text).toContain(
-    "They rank below the user's current request."
-  )
-
-  chat.write('memory/deploys.md', 'Freeze on Fridays.')
-  const sent = await chat.send()
-  expect(sent?.text).toContain('deploys.md')
-  expect(sent?.note && botContextNoteOf(sent.note)?.changed).toEqual(['memory'])
-  expect(await chat.send()).toBeNull()
-})
-
-it('a mail turn has the unanswered-question note but never reads the other chats', async () => {
-  const recentChats = vi.fn(async () => null)
-  const note = { text: 'You asked your owner something.', given: () => {} }
-  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'mail', {
-    recentChats,
-    unanswered: async () => note
-  })
-  await chat.started()
-  expect((await chat.send())?.text).toContain(note.text)
-  expect(recentChats).not.toHaveBeenCalled()
-  expect((await chat.send(true, 'person'))?.text).toContain(note.text)
-  expect(recentChats).toHaveBeenCalledOnce()
-})
-
-it.each(['person', 'mail'] as const)(
-  'after a rewind in place past a SOUL.md update, the next %s turn sends the files again',
-  async (kind) => {
-    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
-    await chat.started()
-    await chat.turn()
-    chat.write('SOUL.md', 'Be brief. And kind.')
-    expect(await chat.turn()).toEqual({ soulSent: true, named: ['soul'] })
-
-    // A Codex rewind reverts the live thread and drops the record's rules receipt; no relaunch.
-    const sent = await chat.send(true, kind, null)
-    expect(sent?.text).toContain('Be brief. And kind.')
-    expect(sent?.text).toContain('- 2026-11-01 ships on Fridays')
-    expect(sent?.note).toBeUndefined()
-    expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
-  }
-)

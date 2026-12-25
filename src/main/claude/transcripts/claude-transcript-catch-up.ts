@@ -9,7 +9,10 @@ import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
-import { newestClaudeTranscriptWindow } from './claude-transcript-newest-window'
+import {
+  claudeTranscriptWindowFromHeldTurn,
+  newestClaudeTranscriptWindow
+} from './claude-transcript-newest-window'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
   claudeTranscriptItemKeys,
@@ -61,6 +64,8 @@ export async function catchUpClaudeTranscript(input: {
   runningTurn?: {
     itemId: string
     userItemId?: string
+    /** `leafUuid` is this turn's own prompt: every row after it is the turn's, or follows it. */
+    prompted?: boolean
     ended: (end: ClaudeTranscriptTurnEnd) => void
   }
   /** Optional bounds and validation for at-rest reconciliation. */
@@ -74,13 +79,14 @@ export async function catchUpClaudeTranscript(input: {
   /** Called only when catch-up declines deterministically (not on transient/stale/abort skips). */
   onDeterministicDecline?: () => void
   rethrowError?: (error: unknown) => boolean
-  /** Opt in: a stretch too large to import whole lands its newest turns under a divider, and this
-   *  learns the leaf they end at once they land. */
+  /** Opt in: a stretch too large to import whole lands its newest turns, and this learns the leaf
+   *  they end at once they land. */
   newestWindow?: (leafUuid: string) => void
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
   }
+  let blockedByRunningTurn = false
   let complete = false
   let runningTurnEnd: ClaudeTranscriptTurnEnd | null = null
   let windowLeaf: unknown
@@ -106,7 +112,7 @@ export async function catchUpClaudeTranscript(input: {
         throw error
       })
   })
-  if (outcome === 'nothing') {
+  if (outcome === 'nothing' && !blockedByRunningTurn) {
     input.onDeterministicDecline?.()
   }
   const caughtUp = complete && (outcome === 'committed' || outcome === 'checked')
@@ -134,6 +140,7 @@ export async function catchUpClaudeTranscript(input: {
     const planned = await view()
     check()
     if (planned.hasRunningTurn) {
+      blockedByRunningTurn = true
       return null
     }
     // Only a chat on its first turn: an older one without a saved leaf is left as it is.
@@ -215,8 +222,8 @@ export async function catchUpClaudeTranscript(input: {
       warn('leaf-not-in-tail')
       return null
     }
-    /** Stages `rows`, or with none the whole chain through the worker; `partial` past skipped rows. */
-    const stage = async (rows: Record<string, unknown>[] | null, partial: boolean) => {
+    /** Stages `rows`, or with none the whole chain through the worker. */
+    const stage = async (rows: Record<string, unknown>[] | null, isWindow: boolean) => {
       const items = await createClaudeTranscriptItemReader(
         history.reads,
         input.sessionId,
@@ -233,21 +240,10 @@ export async function catchUpClaudeTranscript(input: {
         providerSessionId: input.providerSessionId,
         epoch: history.cursor().epoch,
         items,
-        rewound: planned.hasRows || partial ? (tail?.rewound ?? !afterFirstPrompt) : null,
-        ...(partial ? { partial: true } : {}),
+        rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
         check,
         ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),
-        ...(input.runningTurn
-          ? {
-              runningTurn: {
-                itemId: input.runningTurn.itemId,
-                ...(input.runningTurn.userItemId
-                  ? { userItemId: input.runningTurn.userItemId }
-                  : {}),
-                prompted: afterFirstPrompt
-              }
-            }
-          : {})
+        ...(input.runningTurn ? { runningTurn: input.runningTurn } : {})
       })
       try {
         // A tail starts after the first prompt; a whole-chain scan finds it first.
@@ -263,7 +259,10 @@ export async function catchUpClaudeTranscript(input: {
           }
         }
         if (rows) {
-          for (const row of rows) {
+          const landing = isWindow
+            ? claudeTranscriptWindowFromHeldTurn(rows, items, input.providerSessionId)
+            : rows
+          for (const row of landing) {
             await restore(row)
             await yieldTurn()
           }
@@ -285,10 +284,10 @@ export async function catchUpClaudeTranscript(input: {
         complete = true
         const plans = await staging.finish()
         runningTurnEnd = staging.runningTurnEnd()
-        windowLeaf = partial ? rows?.at(-1)?.uuid : undefined
+        windowLeaf = isWindow ? rows?.at(-1)?.uuid : undefined
         if (
           input.skipEmptyCommit &&
-          (!plans || plans.every((p) => p.serializedMutations.length === 0))
+          (!plans || plans.every((p) => p.serializedMutations.length === 0 && !p.compacted))
         ) {
           return []
         }

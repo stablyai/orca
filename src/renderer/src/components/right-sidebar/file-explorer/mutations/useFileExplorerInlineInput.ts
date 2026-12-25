@@ -7,9 +7,10 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
 import { basename, dirname, joinPath } from '@/lib/path'
-import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
+import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import {
   createRuntimePath,
@@ -30,6 +31,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -189,6 +191,10 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
           await renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
@@ -257,7 +263,7 @@ export function useFileExplorerInlineInput({
           } catch (err) {
             await refreshDir(inlineInput.parentPath)
             toast.error(
-              extractIpcErrorMessage(
+              stripIpcInvokeWrapper(
                 err,
                 translate(
                   'components.toastFallbacks.fileCreateFailed',
@@ -273,7 +279,15 @@ export function useFileExplorerInlineInput({
       setInlineInput(null)
       scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      scheduleScrollFocus,
+      scrollRef
+    ]
   )
 
   return {

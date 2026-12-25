@@ -269,9 +269,7 @@ function subline(
 
 function limitHitTitle(input: UsageLimitRowWordsInput, t: Translate): string {
   if (!input.modelLimit) {
-    return t('components.native-chat.usageLimitActions.titleLimitHit', '{{agent}} limit hit', {
-      agent: input.agent
-    })
+    return t('components.native-chat.usageLimitActions.titleLimitHit', 'Account limit hit')
   }
   return input.modelLimit.family
     ? t('components.native-chat.usageLimitActions.titleModelLimitHit', '{{model}} limit hit', {
