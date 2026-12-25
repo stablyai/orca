@@ -137,6 +137,7 @@ export const KIMI_ACP_DIALECT: AcpDialect = {
   promptBusy: (error) => error.code === -32600 && busyDataSchema.safeParse(error.data).success,
   // Follow-up updates from Kimi's internal turns arrive after session/prompt resolves.
   reactiveWakeups: true,
+  usageEndsAgentTurn: true,
   // Kimi (through 2.11.0) drops a detached call's result once its prompt has settled.
   wakeSettlesBackgroundTasks: true,
   detachedCallsReportNoEnd: true,

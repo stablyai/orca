@@ -76,11 +76,11 @@ export class AcpTimelineTranslator {
     const { sessionId, agentName } = options
     const activeTurn = () => this.prompts.current?.turn ?? this.activeTurn
     this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
-    const tools = this.ownership.tools
+    const { tools, messages } = this.ownership
     this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.probeLocalPid)
     this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
     this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
-    this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
+    this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks, messages)
     this.updateContext = {
       ownership: this.ownership,
       running: () => this.prompts.current?.turn,
@@ -213,15 +213,17 @@ export class AcpTimelineTranslator {
       return []
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
-    const standard =
+    const reported =
       method === 'session/update' ? acpRowNotification(params, this.dialect) : undefined
-    const update = standard?.update
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
     if (markedReplay || (extension?.replay === undefined && loading)) {
-      return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
+      const thread = this.options.sessionId
+      return this.context.history(reported?.update, extension?.usage, at, { thread })
     }
-    this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
+    const standard = reported && this.ownership.messages.continued(reported)
+    const update = standard?.update
+    this.beforeUpdate?.(this.ownership.messages.newOutput(reported, standard))
     const opens =
       (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||

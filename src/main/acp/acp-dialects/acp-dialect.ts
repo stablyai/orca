@@ -277,6 +277,8 @@ export type AcpDialect = AcpDialectBase & {
   wakeSettlesBackgroundTasks?: true
   /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */
   detachedCallsReportNoEnd?: true
+  /** The agent sends `usage_update` only when a turn ends, so one ends the turn it began itself. */
+  usageEndsAgentTurn?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
