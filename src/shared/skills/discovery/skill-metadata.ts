@@ -224,20 +224,32 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
   }
 }
 
-/** The name and description a SKILL.md declares in frontmatter; null when either is missing, so
- *  arbitrary text never stands in for them. */
+/** The name, description, and optional manual-only flag a SKILL.md declares in frontmatter; null
+ *  when name or description is missing, so arbitrary text never stands in for them. */
 export function declaredSkillMetadata(
   markdown: string
-): { name: string; description: string } | null {
+): { name: string; description: string; manualOnly?: true } | null {
   const match = /^---\s*\n([\s\S]*?)\n---\s*(?:\n|$)/.exec(markdown.replace(/^\uFEFF/, ''))
   if (!match) {
     return null
   }
-  const { name, description } = parseYamlFrontmatter(match[1])
-  return typeof name === 'string' &&
-    name.trim() &&
-    typeof description === 'string' &&
-    description.trim()
-    ? { name: ownRetainedString(name.trim()), description: ownRetainedString(description.trim()) }
-    : null
+  const frontmatter = parseYamlFrontmatter(match[1])
+  const { name, description } = frontmatter
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    typeof description !== 'string' ||
+    !description.trim()
+  ) {
+    return null
+  }
+  const disableModelInvocation = frontmatter['disable-model-invocation']
+  const manualOnly =
+    typeof disableModelInvocation === 'string' &&
+    disableModelInvocation.trim().toLowerCase() === 'true'
+  return {
+    name: ownRetainedString(name.trim()),
+    description: ownRetainedString(description.trim()),
+    ...(manualOnly ? { manualOnly: true as const } : {})
+  }
 }

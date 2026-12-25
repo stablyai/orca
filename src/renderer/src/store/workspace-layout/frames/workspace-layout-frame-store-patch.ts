@@ -1,4 +1,4 @@
-import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
@@ -10,8 +10,11 @@ import {
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { unseenMovedText, movedDraft } from '../../slices/editor/hydration/moved-project-edits'
+import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../../types'
+import { frameFocusedGroupId } from './workspace-layout-frame-focused-group'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import {
   NO_HELD_TABS,
@@ -36,6 +39,7 @@ import {
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
 import {
   advanceFrameOutsideIndexesIfWarm,
+  shownEditorEntities,
   shownEditorEntityOutside,
   shownOutside
 } from './frame-records-shown-outside'
@@ -77,7 +81,11 @@ export function buildLayoutFrameStorePatch(
   /** This window's own fields for a row the frame creates. */
   newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
-  held: HeldDrawnTabs = NO_HELD_TABS
+  held: HeldDrawnTabs = NO_HELD_TABS,
+  /** Set when frames bring a text only with the file's tab. */
+  arrivingFileIds: ReadonlySet<string> | false = false,
+  /** Another window shows some of the workspace's tabs, with their unsaved text. */
+  isSplitAcrossWindows: (key: string) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -131,24 +139,28 @@ export function buildLayoutFrameStorePatch(
     fallback: HeldTabSelection[K]
   ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
-  keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
+  keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
   const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
-  // A file the window selected on open stays selected until main's frame draws its tab, unless main
-  // already replaced that tab.
-  const openingFileId = (key: string): string | null => {
+  // The window's selected file stays while its tab is drawn or still opening: a rebuild restores only
+  // files a restart would, so it would drop a selected diff.
+  const selectedFileId = (key: string): string | null => {
     const fileId = state.activeFileIdByWorktree[key]
-    return fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId) ? fileId : null
+    const isDrawn = built.unifiedTabsByWorktree[key]?.some(
+      (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType)
+    )
+    const isOpening = fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId)
+    return fileId && (isDrawn || isOpening) ? fileId : null
   }
   keyed(
     'activeFileIdByWorktree',
-    (key) => openingFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
+    (key) => selectedFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
   )
   keyed('activeBrowserTabIdByWorktree', (key) =>
     heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
   )
   keyed('activeTabTypeByWorktree', (key) =>
-    openingFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
+    selectedFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
       ? 'editor'
       : heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
   )
@@ -168,32 +180,27 @@ export function buildLayoutFrameStorePatch(
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
   const builtFileIds = new Set(built.openFiles.map((file) => file.id))
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
-  const editorEntities = (tabs: AppState['unifiedTabsByWorktree']): Set<string> =>
-    new Set(
-      keys.flatMap((key) =>
-        (tabs[key] ?? []).flatMap((tab) =>
-          isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
-        )
-      )
-    )
-  const shown = editorEntities(state.unifiedTabsByWorktree)
-  const stillShown = editorEntities(built.unifiedTabsByWorktree)
-  const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
-  const keeps = (file: AppState['openFiles'][number]): boolean => {
-    const entity = file.id
-    return (
-      builtFileIds.has(entity) ||
-      stillShown.has(entity) ||
-      !shown.has(entity) ||
-      pendingEntities.has(entity) ||
-      editorEntityElsewhere(entity)
-    )
-  }
+  const shown = shownEditorEntities(state.unifiedTabsByWorktree, keys)
+  const stillShown = shownEditorEntities(built.unifiedTabsByWorktree, keys)
+  const editorElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
+  const isDrawn = (id: string): boolean =>
+    builtFileIds.has(id) || stillShown.has(id) || pendingEntities.has(id) || editorElsewhere(id)
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []
   for (const file of state.openFiles) {
-    if (keeps(file)) {
+    const wasShown = shown.has(file.id)
+    const movedText =
+      file.fromProjectMove === true && built.groupsByWorktree[file.worktreeId] !== undefined
+        ? unseenMovedText(file, state.editorDrafts)
+        : undefined
+    const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
+    const recover = movedText !== undefined && !drawn && !isSplitAcrossWindows(file.worktreeId)
+    if (recover) {
+      const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
+      drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, movedText)]
+    }
+    if (drawn || (!wasShown && !recover)) {
       if (file.isUntitled === true && built.openFiles.length > 0) {
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
@@ -208,15 +215,17 @@ export function buildLayoutFrameStorePatch(
     }
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
+  const { files: patchedFiles, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
     state,
     built,
     keptFiles,
     addedFiles,
-    droppedFileIds
+    droppedFileIds,
+    arrivingFileIds: arrivingFileIds || null
   })
+  const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, isSplitAcrossWindows)
   }
   if (
     files.length !== state.openFiles.length ||
