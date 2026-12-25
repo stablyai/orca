@@ -9,8 +9,11 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { resyncLayoutFrames } from '../frames/layout-frame-position'
+import { redrawLayoutFrames } from '../frames/layout-frame-position'
 import { sameValues } from './server-layout-frame-routing-inputs'
+
+/** Projects of one host are listed one after the other; their workspaces share one redraw. */
+const RELISTING_BATCH_MS = 250
 
 /** At each store change: a purged workspace that is listed again draws from a fresh snapshot, to which main attaches the texts it kept. */
 export function redrawRelistedWorkspaces(
@@ -19,6 +22,17 @@ export function redrawRelistedWorkspaces(
 ): (state: AppState) => void {
   const hostId = toRuntimeExecutionHostId(environmentId)
   const purged = new Set<string>()
+  let redraws = false
+  const redrawSoon = (): void => {
+    if (redraws) {
+      return
+    }
+    redraws = true
+    setTimeout(() => {
+      redraws = false
+      void flushTexts().then(() => redrawLayoutFrames(environmentId))
+    }, RELISTING_BATCH_MS)
+  }
   let groups: AppState['groupsByWorktree'] = {}
   let lists: readonly unknown[] = []
   return (state) => {
@@ -43,18 +57,14 @@ export function redrawRelistedWorkspaces(
       return
     }
     lists = next
-    let relisted = false
     for (const key of purged) {
       const isDrawn = groupsByWorktree[key] !== undefined
       if (isDrawn || state.getKnownWorktreeById(key, hostId)) {
         purged.delete(key)
-        relisted ||= !isDrawn
+        if (!isDrawn) {
+          redrawSoon()
+        }
       }
-    }
-    if (relisted) {
-      void flushTexts().then(() =>
-        resyncLayoutFrames(environmentId, 'a purged workspace is listed again')
-      )
     }
   }
 }
