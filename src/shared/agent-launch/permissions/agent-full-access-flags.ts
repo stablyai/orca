@@ -17,7 +17,8 @@ export const EXTRA_FULL_ACCESS_FORMS: Partial<Record<TuiAgent, readonly FullAcce
   codebuddy: CLAUDE_FORMS,
   qoder: CLAUDE_FORMS,
   'qoder-cn': CLAUDE_FORMS,
-  opencode: [['--dangerously-skip-permissions']],
+  // Why: opencode 1.19 documents --auto as auto-approve; --yolo is its hidden alias.
+  opencode: [['--auto'], ['--yolo'], ['--dangerously-skip-permissions']],
   kilo: [['--dangerously-skip-permissions']],
   codex: [['--yolo'], ['-s', 'danger-full-access'], ['--sandbox', 'danger-full-access']],
   grok: [['--always-approve'], ['--yolo'], ['--dangerously-skip-permissions']],
