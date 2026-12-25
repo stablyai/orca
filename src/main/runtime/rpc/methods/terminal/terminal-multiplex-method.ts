@@ -16,25 +16,25 @@ import { installMultiplexSlotFrames } from './terminal-multiplex-slot-frames'
 import { installMultiplexSubscribeFrame } from './terminal-multiplex-subscribe-frame'
 import { createMultiplexPtyWaitAdmission } from './terminal-multiplex-pty-wait-admission'
 import { TerminalMultiplexLinkEstimate } from './terminal-multiplex-link-estimate'
+import { desktopBrowserBridgeRequesterPeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export const TERMINAL_MULTIPLEX_METHODS = [
   defineStreamingMethod({
     name: 'terminal.multiplex',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalMultiplex,
-    handler: async (
-      _params,
-      {
+    handler: async (params, context, emit) => {
+      const {
         runtime,
         connectionId,
+        pairedDeviceId,
         sendBinary,
         registerBinaryStreamHandler,
         signal,
         clientId,
         clientCapabilities
-      },
-      emit
-    ) => {
+      } = context
       if (!sendBinary || !registerBinaryStreamHandler || !connectionId) {
         throw new Error('binary_terminal_stream_required')
       }
@@ -47,6 +47,9 @@ export const TERMINAL_MULTIPLEX_METHODS = [
       const state = {
         runtime,
         connectionId,
+        pairedDeviceId,
+        getDesktopBridgeRequesterPeerKey: () =>
+          desktopBrowserBridgeRequesterPeerKey(context, params.clientInstanceId),
         viewer: remoteTerminalViewer(clientId, clientCapabilities),
         sendBinary,
         registerBinaryStreamHandler,

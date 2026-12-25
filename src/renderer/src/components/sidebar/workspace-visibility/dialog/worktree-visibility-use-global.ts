@@ -16,7 +16,7 @@ import {
   removeBuiltInWorktreeSourcePreference,
   removeCustomWorktreeSourcePreference
 } from '../../../../../../shared/worktree/visibility/visibility-source-preferences'
-import type { WorktreeVisibilitySourceRow } from '../sources/WorktreeVisibilitySourceList'
+import type { WorktreeVisibilitySourceRow } from '../sources/worktree-visibility-source-rows'
 import type { WorktreeVisibilitySourceMutation } from '../sources/worktree-visibility-source-mutation'
 import {
   getWorktreeVisibilitySourceProvenance,

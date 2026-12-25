@@ -1,18 +1,24 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { delimiter, isAbsolute, posix, resolve as resolvePath, win32 } from 'node:path'
+import { isAbsolute, posix, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
   expandHomeArgs,
   isSpawnableCommand,
-  resolveCliCommand,
-  resolveExecutableCommand
+  pathEnvRelativeTo,
+  resolveExecutableCommand,
+  type resolveCliCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  resolveCliCommandAsync,
+  resolveExecutableCommandAsync
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
+import { allowedAgentCommandPlan } from '../../../shared/agent-launch/startup/allowed-agent-command-plan'
 import {
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
 } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import '../agent-session-wire/providers/structured-agent-session-adapter'
 import {
   providerDiagnostic,
   withProviderDiagnostic
@@ -23,17 +29,27 @@ import {
 } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   guestNativePathEnv,
-  resolveGuestNativeProgram
+  readGuestWindowsDriveMountsAsync,
+  resolveGuestNativeProgram,
+  resolveGuestNativeProgramAsync,
+  withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
-import {
-  isManagedAgentCopyPath,
-  managedAgentCommandFor
-} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
   current?: () => boolean
   signal?: AbortSignal
+}
+
+export function resolutionSignal(
+  signal?: AbortSignal,
+  operation?: StructuredAgentResolutionOperation
+): AbortSignal | undefined {
+  return signal && operation?.signal && signal !== operation.signal
+    ? AbortSignal.any([signal, operation.signal])
+    : (signal ?? operation?.signal)
 }
 
 export function assertStructuredAgentResolutionCurrent(
@@ -48,8 +64,9 @@ export function assertStructuredAgentResolutionCurrent(
   }
 }
 
+/** `antigravityChatAuth` picks the home a host backend launches agy in. */
 export type StructuredAgentCommandSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityManagedAgyEnabled'>
+  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth'>
 >
 type CommandSettings = StructuredAgentCommandSettings
 type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
@@ -59,10 +76,7 @@ function resolveOverride(
   settings: CommandSettings | null | undefined,
   options: CommandOptions
 ) {
-  const plan = structuredAgentCommandPlan(
-    settings?.agentCmdOverrides?.[agent] ?? '',
-    options.platform ?? process.platform
-  )
+  const plan = allowedAgentCommandPlan(agent, settings, options.platform)
   const overlay = settings?.agentDefaultEnv?.[agent]
   const command = plan
     ? resolveExecutableCommand(plan.program, {
@@ -86,46 +100,45 @@ export type StructuredAgentCommand = {
   configuredProgram?: string
 }
 
-/** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
-export function resolveStructuredAgentCommand(
+async function resolveOverrideAsync(
+  agent: TuiAgent,
+  settings: CommandSettings | null | undefined,
+  options: CommandOptions
+) {
+  const plan = allowedAgentCommandPlan(agent, settings, options.platform)
+  if (!plan) {
+    return null
+  }
+  const overlay = settings?.agentDefaultEnv?.[agent]
+  options.signal?.throwIfAborted()
+  const mounts = await readGuestWindowsDriveMountsAsync()
+  options.signal?.throwIfAborted()
+  const rawPath = options.pathEnv ?? overlay?.PATH ?? overlay?.Path
+  const effectivePath = mounts.length === 0 ? rawPath : (rawPath ?? process.env.PATH ?? null)
+  const command = await resolveExecutableCommandAsync(plan.program, {
+    ...options,
+    pathEnv:
+      mounts.length === 0 || effectivePath === null || effectivePath === undefined
+        ? effectivePath
+        : withoutWindowsDriveMountDirs(effectivePath, mounts)
+  })
+  return command
+    ? {
+        command,
+        prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath),
+        program: plan.program
+      }
+    : null
+}
+
+function finalizeOverride(
   agent: TuiAgent,
   settings: CommandSettings,
-  options: CommandOptions = {},
-  stock: { command?: string; resolve?: typeof resolveCliCommand; managedCopy?: boolean } = {}
+  options: CommandOptions,
+  invocation: { command: string; prefixArgs: string[]; program: string } | null
 ): StructuredAgentCommand {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
-    // WSL PATH may contain drive-mounted Windows shims after native entries.
-    const command = stock.command ?? agent
-    const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
-    // The user's own install wins; Orca's copy serves hosts that have none, where it may run.
-    const managed =
-      stock.managedCopy !== false && (resolved === null || !isAbsolute(resolved))
-        ? managedAgentCommandFor(agent, command)
-        : null
-    if (managed) {
-      return { command: managed, prefixArgs: [] }
-    }
-    // Orca's copy, reached through a PATH an Orca terminal passed on, may not run either.
-    if (
-      stock.managedCopy === false &&
-      resolved !== null &&
-      isManagedAgentCopyPath(agent, resolved)
-    ) {
-      throw new AgentSessionPreSpawnError(`${command} is not installed on this host`, {
-        reason: 'cliMissing'
-      })
-    }
-    if (resolved === null) {
-      throw new AgentSessionPreSpawnError(
-        `${command} is installed only on Windows, not in WSL ${process.env.WSL_DISTRO_NAME ?? 'distro'}`,
-        { reason: 'cliMissing' }
-      )
-    }
-    return { command: resolved, prefixArgs: [] }
-  }
   const configured = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
   const platform = options.platform ?? process.platform
-  const invocation = resolveOverride(agent, settings, options)
   if (!invocation || !isSpawnableCommand(platform, invocation.command)) {
     const refusal = new AgentSessionPreSpawnError(
       `the ${agent} Command setting is not a runnable program`,
@@ -140,11 +153,72 @@ export function resolveStructuredAgentCommand(
         )
       : refusal
   }
-  const { program, ...resolved } = invocation
   return {
-    ...resolved,
-    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program)
+    command: invocation.command,
+    prefixArgs: invocation.prefixArgs,
+    configuredProgram: (platform === 'win32' ? win32 : posix).basename(invocation.program)
   }
+}
+
+function finalizeStockCommand(
+  agent: TuiAgent,
+  command: string,
+  resolved: string | null,
+  options: CommandOptions
+): StructuredAgentCommand {
+  // The user's own install wins; Orca's copy serves hosts that have none (and precedes desktop-app fallbacks).
+  const managed =
+    resolved === null ||
+    !isAbsolute(resolved) ||
+    (agent === 'codex' && isCodexAppFallback(resolved, options.pathEnv, options.platform))
+      ? managedAgentCommandFor(agent)
+      : null
+  if (managed) {
+    return { command: managed, prefixArgs: [] }
+  }
+  if (resolved === null) {
+    throw new AgentSessionPreSpawnError(
+      `${command} is installed only on Windows, not in WSL ${process.env.WSL_DISTRO_NAME ?? 'distro'}`,
+      { reason: 'cliMissing' }
+    )
+  }
+  return { command: resolved, prefixArgs: [] }
+}
+
+/** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
+export function resolveStructuredAgentCommand(
+  agent: TuiAgent,
+  settings: CommandSettings,
+  options: CommandOptions = {},
+  stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
+): StructuredAgentCommand {
+  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+    // WSL PATH may contain drive-mounted Windows shims after native entries.
+    const command = stock.command ?? agent
+    const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
+    return finalizeStockCommand(agent, command, resolved, options)
+  }
+  return finalizeOverride(agent, settings, options, resolveOverride(agent, settings, options))
+}
+
+/** Async counterpart to resolveStructuredAgentCommand, keeping PATH stats off the main thread. */
+export async function resolveStructuredAgentCommandAsync(
+  agent: TuiAgent,
+  settings: CommandSettings,
+  options: CommandOptions = {},
+  stock: { command?: string } = {}
+): Promise<StructuredAgentCommand> {
+  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+    const command = stock.command ?? agent
+    const resolved = await resolveGuestNativeProgramAsync(command, options)
+    return finalizeStockCommand(agent, command, resolved, options)
+  }
+  return finalizeOverride(
+    agent,
+    settings,
+    options,
+    await resolveOverrideAsync(agent, settings, options)
+  )
 }
 
 export type ProgramSearch<T> = {
@@ -153,32 +227,56 @@ export type ProgramSearch<T> = {
   cwd?: () => Promise<string> | string
 }
 
+/** Whether spawning bare `program` in `cwd` would miss: the spawn searches only PATH, and a
+ *  relative or empty POSIX entry there under `cwd`. */
+export async function bareCommandAbsentFromSpawnPath(
+  program: string,
+  pathEnv: string | undefined,
+  cwd: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (/[\\/]/.test(program)) {
+    return false
+  }
+  const found = await resolveCliCommandAsync(program, {
+    pathEnv: pathEnvRelativeTo(pathEnv, cwd),
+    installDirAllowed: () => false,
+    ...(signal ? { signal } : {})
+  })
+  return !isAbsolute(found)
+}
+
 /** Bare names may resolve only at spawn through a relative PATH entry under the launch cwd. */
 async function foundNothing<T extends { command: string }>(
   resolved: T,
   search: ProgramSearch<T>,
   operation?: StructuredAgentResolutionOperation
 ): Promise<boolean> {
-  if (isAbsolute(resolved.command) || /[\\/]/.test(resolved.command)) {
+  if (/[\\/]/.test(resolved.command)) {
     return false
   }
   const env = search.env(resolved)
-  const relative = (env?.PATH ?? env?.Path ?? '')
-    .split(delimiter)
+  const pathApi = process.platform === 'win32' ? win32 : posix
+  const relative = (readWindowsDiscoveryPath(env) ?? env?.PATH ?? env?.Path ?? '')
+    .split(pathApi.delimiter)
     .map((entry) => entry.trim())
-    .filter((entry) => entry && !isAbsolute(entry))
+    .filter((entry) => entry && !pathApi.isAbsolute(entry))
   if (relative.length === 0) {
     return true
   }
+  const signal = resolutionSignal(search.signal, operation)
   const from =
-    (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), search.signal)) ??
-    process.cwd()
+    (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), signal)) ?? process.cwd()
   assertStructuredAgentResolutionCurrent(operation)
-  const found = resolveCliCommand(resolved.command, {
-    pathEnv: relative.map((entry) => resolvePath(from, entry)).join(delimiter),
-    homePath: env?.HOME ?? env?.USERPROFILE
-  })
-  return !isAbsolute(found)
+  return waitForPromiseWithSignal(
+    bareCommandAbsentFromSpawnPath(
+      resolved.command,
+      relative.join(pathApi.delimiter),
+      from,
+      signal
+    ),
+    signal
+  )
 }
 
 /** On a miss, await a shell refresh started after this lookup and retry once; found programs never wait. */

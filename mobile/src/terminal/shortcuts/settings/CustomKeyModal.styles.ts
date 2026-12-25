@@ -1,7 +1,7 @@
-import { colors, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
-export const customKeyModalStyles = themedStyleSheet(() => ({
+export const customKeyModalStylesSheet = themedStyleSheet((colors) => ({
   kinds: {
     marginTop: spacing.xs,
     marginBottom: spacing.md
@@ -9,7 +9,7 @@ export const customKeyModalStyles = themedStyleSheet(() => ({
   keyInput: {
     height: 56,
     fontFamily: typography.monoFamily,
-    // Keep 22px key capture above input floor; binding seam would lower it to 16px merely to satisfy census (C7 ruling 12).
+    // Keep 22px key capture above input floor; binding seam would lower it to 16px merely to satisfy census.
     fontSize: 22,
     fontWeight: '600',
     textAlign: 'center'

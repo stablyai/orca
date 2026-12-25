@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import {
@@ -20,9 +20,9 @@ import {
   resolveOwner,
   runtimeEnvironmentIdForWorkspaceOwner
 } from '@/lib/workspace/ownership/resolve-owner'
-import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
@@ -40,7 +40,8 @@ export type FileExplorerOperationRoute = {
 
 export type FileExplorerOperationGuard = {
   route: FileExplorerOperationRoute
-  assertCurrent: () => FileExplorerOperationRoute
+  /** `provenRuntimeId`: the runtime an import's probe proved, which a woken host answers as. */
+  assertCurrent: (provenRuntimeId?: string) => FileExplorerOperationRoute
 }
 
 export type FileExplorerOwnerState = Pick<
@@ -69,7 +70,7 @@ export function getFileExplorerOperationOwnerFromState(
   if (match.kind === 'ambiguous') {
     return { kind: 'unresolved' }
   }
-  if (parseWorkspaceKey(worktreeId)?.type !== 'folder') {
+  if (parseWorkspaceKey(physicalWorkspaceOf(worktreeId))?.type !== 'folder') {
     return match.kind === 'resolved'
       ? operationOwnerFromAuthority(match.owner)
       : { kind: 'unresolved' }
@@ -225,8 +226,8 @@ export function captureFileExplorerOperationGuard(
   }
   return {
     route: guardedRoute,
-    assertCurrent: () => {
-      generationGuard.assertCurrent()
+    assertCurrent: (provenRuntimeId) => {
+      generationGuard.assertCurrent(provenRuntimeId)
       if (
         getExpectedSshConnectionGeneration(useAppStore.getState(), operationRoute) !==
         expectedSshConnectionGeneration

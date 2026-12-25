@@ -15,15 +15,15 @@ import {
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import {
   abandonRemoteDispatchStop,
+  getRemoteDispatch,
   isRemoteDispatchTerminal,
   recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
-import {
-  adoptRemoteAttempt,
-  currentRemoteAttempt,
-  noteRemoteRunLinkPeerRun
-} from './remote-placements'
+import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
+import { ANSWERED_HERE } from './remote-start-answer'
+import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
+import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {
@@ -63,7 +63,8 @@ export function importRemoteOwnedItem(
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
-  return runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
+  let crewChanged = false
+  const imported = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
@@ -94,10 +95,21 @@ export function importRemoteOwnedItem(
       )
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
-    return parsed.kind === 'worker_mail'
-      ? importWorkerMail(db, link, parsed.value, options.deletedChat)
-      : importWorkerState(db, link, parsed.value)
+    if (parsed.kind === 'worker_mail') {
+      crewChanged = Boolean(
+        parsed.value.dispatchId &&
+        parsed.value.taskId &&
+        !getRemoteDispatch(db, parsed.value.dispatchId)
+      )
+      return importWorkerMail(db, link, parsed.value, options.deletedChat)
+    }
+    crewChanged = !parsed.value.progress
+    return importWorkerState(db, link, parsed.value)
   })
+  if (crewChanged) {
+    db.crewChanges.notify()
+  }
+  return imported
 }
 
 type ParsedItem =
@@ -181,7 +193,7 @@ function importWorkerMail(
         .run(mail.id, link.conversation_id, link.run_id, link.environment_id, mail.dispatchId)
     }
   }
-  if (db.getMessageById(mail.id)) {
+  if (db.inbox.getMessageById(mail.id)) {
     return undefined
   }
   const to = `run:${link.run_id}`
@@ -195,7 +207,7 @@ function importWorkerMail(
     mail.message.payload,
     link.server_name ?? link.environment_id
   )
-  db.insertMessage({
+  db.messages.insertMessage({
     id: mail.id,
     from: presented.from,
     to,
@@ -214,7 +226,7 @@ function importWorkerMail(
   }
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
-    const run = db.getRun(link.run_id)
+    const run = db.runs.getRun(link.run_id)
     dropReaderlessRunQuestions(db, link.run_id, run && deletedChat?.(run))
   }
   return { to, type: mail.message.type }
@@ -226,20 +238,35 @@ function importWorkerState(
   state: RemoteOwnedWorkerState
 ): undefined {
   const { dispatch, task } = state
-  adoptRemoteAttempt(db, link, {
+  if (state.progress) {
+    recordRemoteDispatchProgress(db, link, dispatch, state.progress)
+    return undefined
+  }
+  const known = adoptRemoteAttempt(db, link, {
     taskId: dispatch.taskId,
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
+  // The server's Dispatch and worker never leave a terminal state, so an item behind one already
+  // recorded (as a failed start's answer records it) is older, Task and all: it changes nothing.
+  if (
+    !state.removed &&
+    isRemoteDispatchTerminal(known) &&
+    !isRemoteDispatchTerminal({ status: dispatch.status, worker_state: dispatch.workerState })
+  ) {
+    return undefined
+  }
   const record = recordRemoteDispatchState(
     db,
     dispatch.id,
     state.removed
-      ? // The server deleted it without a stop, as any reset does; nothing there answers for it now.
+      ? // The server deleted it without a stop, as any reset does; keep circuit_broken if already tripped.
         {
-          status: 'failed',
+          status: [dispatch.status, known.status].includes('circuit_broken')
+            ? 'circuit_broken'
+            : 'failed',
           worker_state: 'abandoned',
           last_failure: state.removed.reason,
           agent: dispatch.agent
@@ -254,6 +281,10 @@ function importWorkerState(
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
+  } else if (dispatch.status === 'pending' && dispatch.workerState === null) {
+    // Queued as the server inserted a worker's Dispatch, before its Task moved to dispatched: the
+    // Task status it carries is an earlier attempt's result, never this one's.
+    return undefined
   }
   // The Task here follows the server's Task through the ordinary owner's Task half, unless this
   // Orca already settled it for this attempt: the first result stands.
@@ -268,19 +299,20 @@ function importWorkerState(
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
     return undefined
   }
-  if (record.task_settled_here) {
+  const correcting = !state.removed && state.correctedUnobservedPrompt
+  if (record.task_settled_here && !(record.task_settled_here === ANSWERED_HERE && correcting)) {
     return undefined
   }
   if (state.removed || task.status === 'failed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'failed',
       result: state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
-      correctedUnobservedPrompt: !state.removed && state.correctedUnobservedPrompt
+      correctedUnobservedPrompt: correcting
     })
   } else if (task.status === 'completed') {
-    db.settleRemoteAttemptResult({
+    db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
       outcome: 'succeeded',

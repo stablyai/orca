@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { noteUserOpen } from '../query/user-open-intent'
+import { gitHistoryOpenKey } from './history/mobile-git-history'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { View } from 'react-native'
-import { GitBranch } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
   MobileLoadErrorState,
   MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { connectionRetryAction } from '../transport/connection/connection-retry-action'
 import { useMobileSourceControlState } from './use-mobile-source-control-state'
 import { useMobileSourceControlRefresh } from './panel/use-mobile-source-control-refresh'
@@ -28,11 +29,11 @@ import { MobileSourceControlNextStepBar } from './panel/MobileSourceControlNextS
 import { useMobileSourceControlNextStep } from './panel/use-mobile-source-control-next-step'
 import { OptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useSourceControlHubNavigation } from './panel/use-source-control-hub-navigation'
-import { styles } from './mobile-source-control-styles'
-import { hubStyles } from './panel/mobile-source-control-hub-styles'
+import { stylesSheet } from './mobile-source-control-styles'
+import { hubStylesSheet } from './panel/mobile-source-control-hub-styles'
 import {
   SOURCE_CONTROL_HUB_TABS,
-  SOURCE_CONTROL_HUB_TAB_LABELS,
+  sourceControlHubTabLabel,
   type SourceControlHubRouteTab
 } from './panel/mobile-source-control-hub-tab'
 import { groupMobileSourceControlMenu } from './workflows/mobile-source-control-actions'
@@ -45,6 +46,8 @@ import {
   type MobilePrTabOpeners
 } from './panel/use-mobile-source-control-pr-tab'
 import { openExternalLink as openMobilePrUrl } from '../platform/external-links/external-link'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -66,8 +69,10 @@ export function MobileSourceControlPanel({
   backInPlace,
   onRequestClose
 }: MobileSourceControlPanelProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const hubStyles = useThemedStyles(hubStylesSheet)
   const t = useMobileTranslation()
+  const colorScheme = useMobileColorScheme()
   const {
     screens: hubScreens,
     activeTab,
@@ -76,7 +81,10 @@ export function MobileSourceControlPanel({
   } = useSourceControlHubNavigation(initialTab)
   const [barHeight, setBarHeight] = useState(0)
   const openHubScreen = hubScreens.open
-  const openCommitsScreen = useCallback(() => openHubScreen('commits'), [openHubScreen])
+  const openCommitsScreen = useCallback(() => {
+    noteUserOpen(gitHistoryOpenKey(worktreeId))
+    openHubScreen('commits')
+  }, [openHubScreen, worktreeId])
   // The PR tab owns the Create PR and Merge sheets; the bar and Changes reach them through this.
   const prOpeners = useRef<MobilePrTabOpeners>({ createPr: () => {}, merge: () => {} })
   const openCreatePr = useCallback(() => prOpeners.current.createPr(), [])
@@ -156,13 +164,21 @@ export function MobileSourceControlPanel({
     [actionSheetActions]
   )
   const primaryAction = useMemo(
-    () => buildMobileSourceControlPrimaryAction({ ...primaryActionArgs, review }),
+    () => buildMobileSourceControlPrimaryAction({ ...primaryActionArgs, review }, t),
     [primaryActionArgs, review, t]
   )
-  const isHostedRepo = prController.prSidebarIsGithubRepo
+  const isHostedRepo = prController.prSidebarIsSupportedRepo
   const prSidebarKind = prController.prSidebarState.kind
   // Keep the push effect stable when the PR read changes with headSha.
   const rereadPrAfterPush = useEffectEvent((includeDetails: boolean) => {
+    if (prController.prSidebarProvider === 'gitlab') {
+      void prController.rereadPRSlices([
+        'summary',
+        'checks',
+        ...(includeDetails ? ['details' as const] : [])
+      ])
+      return
+    }
     void prController.refetchPRSidebar({ includeDetails })
   })
 
@@ -178,6 +194,7 @@ export function MobileSourceControlPanel({
   }, [aheadOfUpstream, activeTab, isHostedRepo, prBranch, prSidebarKind])
 
   const nextStep = useMobileSourceControlNextStep({
+    hostId,
     worktreeId,
     state,
     primaryAction,
@@ -238,8 +255,13 @@ export function MobileSourceControlPanel({
       : null
   const prWebNumber =
     prController.prSidebarState.kind === 'ready' ? prController.prSidebarState.data.pr.number : null
+  // The PR tab is a grouped page: grey under its white groups in light, as Settings and Tasks are.
+  const prGrouped = activeTab === 'pr'
+  // On light grey the switch takes a sheet's white track; dark's grouped page is the screen's own black.
+  const switchOnGrey = prGrouped && colorScheme === 'light'
   const header = (
     <MobileSourceControlHeader
+      grouped={prGrouped}
       embedded={embedded}
       worktreeLabel={worktreeLabel}
       ioBusy={ioBusy}
@@ -262,13 +284,14 @@ export function MobileSourceControlPanel({
         <MobileSegmentedControl
           segments={SOURCE_CONTROL_HUB_TABS.map((tab) => ({
             value: tab,
-            label: SOURCE_CONTROL_HUB_TAB_LABELS[tab]
+            label: sourceControlHubTabLabel(tab, t, prController.prSidebarProvider)
           }))}
           selected={activeTab}
           onSelect={selectTab}
           fill
           tabs
-          style={hubStyles.segments}
+          onSheet={switchOnGrey}
+          style={[hubStyles.segments, switchOnGrey && hubStyles.segmentsOnGrey]}
         />
       }
     />
@@ -285,11 +308,7 @@ export function MobileSourceControlPanel({
     screenState.kind === 'loading' ? (
       <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
     ) : screenState.kind === 'unavailable' ? (
-      <MobileStateView
-        icon={GitBranch}
-        title={t('sourceControl.panel.unavailableTitle', 'Source Control Unavailable')}
-        message={screenState.message}
-      />
+      <HostUpdateNotice hostId={hostId} variant="screen" feature={screenState.message} />
     ) : screenState.kind === 'error' && connState !== 'connected' ? (
       <MobileOfflineState onReconnect={statusRetry} />
     ) : screenState.kind === 'error' ? (
@@ -300,12 +319,13 @@ export function MobileSourceControlPanel({
   // Unmount inactive PR content to release Mermaid WebViews and avoid comment rerenders per keystroke.
   const showPrBody = ready && activeTab === 'pr'
 
+  const groupedPage = prGrouped && hubStyles.pageGrouped
   const hub = (
-    <View style={styles.container}>
+    <View style={[styles.container, groupedPage]}>
       {embedded ? (
-        <View style={styles.header}>{header}</View>
+        <View style={[styles.header, groupedPage]}>{header}</View>
       ) : (
-        <SafeAreaView style={styles.header} edges={['top']}>
+        <SafeAreaView style={[styles.header, groupedPage]} edges={['top']}>
           {header}
         </SafeAreaView>
       )}
@@ -315,6 +335,7 @@ export function MobileSourceControlPanel({
           <MobileSourceControlContent
             state={state}
             stageAllInBar={nextStep.view.kind === 'composer' && primaryAction.kind === 'stage'}
+            visible={activeTab === 'changes'}
             bottomInset={barInset}
             onOpenCommits={openCommitsScreen}
           />
@@ -331,6 +352,7 @@ export function MobileSourceControlPanel({
             bottomInset={barInset}
             onOpenChanges={() => selectTab('changes')}
             branchCompare={branchCompare}
+            grouped
           />
         </View>
       ) : activeTab === 'pr' ? (
@@ -347,6 +369,7 @@ export function MobileSourceControlPanel({
           primaryAction={primaryAction}
           keyboardLift={state.keyboardLift}
           bottomInset={insets.bottom}
+          onGroupedPage={activeTab === 'pr'}
           onHeightChange={setBarHeight}
         />
       ) : null}

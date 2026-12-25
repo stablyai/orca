@@ -3,10 +3,11 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 
 type SessionHostStore = {
   getWorkspaceSessionHostIds: () => ExecutionHostId[]
-  removeWorkspaceSessionHost: (hostId: ExecutionHostId) => void
+  parts: { sessions: { removeWorkspaceSessionHost: (hostId: ExecutionHostId) => void } }
 }
 
 /** Drop orphaned runtime hosts while preserving local and SSH sessions; `known` comes from
@@ -24,7 +25,9 @@ export function reconcileOrphanedRuntimeSessions(
     return parsed?.kind === 'runtime' && !known.has(parsed.environmentId)
   })
   for (const hostId of dropped) {
-    store.removeWorkspaceSessionHost(hostId)
+    store.parts.sessions.removeWorkspaceSessionHost(hostId)
+
+    forgetSavedPartitionLayout(store, hostId)
   }
   return dropped
 }

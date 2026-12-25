@@ -1,8 +1,8 @@
 import { Platform, StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
-export const mobileDiffReviewLayoutStyles = themedStyleSheet(() => ({
+export const mobileDiffReviewLayoutStylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1 },
   safeArea: {
     flex: 1,
@@ -96,38 +96,5 @@ export const mobileDiffReviewLayoutStyles = themedStyleSheet(() => ({
     fontSize: typography.metaSize,
     padding: spacing.md,
     textAlign: 'center'
-  },
-  state: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    gap: spacing.md
-  },
-  stateTitle: {
-    color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '700',
-    textAlign: 'center'
-  },
-  stateText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    textAlign: 'center',
-    lineHeight: 20
-  },
-  retryButton: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  retryText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
   }
 }))

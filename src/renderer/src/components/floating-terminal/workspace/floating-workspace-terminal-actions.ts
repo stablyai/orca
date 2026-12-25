@@ -4,6 +4,7 @@ import type {
   TabGroup,
   WorkspaceVisibleTabType as TabCycleType
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { pinnedFirst } from '@/components/tab-bar/model/pinned-home-tab'
 import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import {
   getNextTabAcrossAllTypes,
@@ -17,13 +18,11 @@ import {
   selectEmptyFloatingWorkspacePanelVisible,
   type EmptyFloatingWorkspacePanelState
 } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import { resolveBrowserWorkspaceOwner } from '../../../lib/browser/workspace/browser-workspace-source-resolution'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-workspace-open-intent'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
-import './floating-workspace-tab-creation'
-import '../shortcuts/floating-workspace-shortcut-policy'
 
 type FloatingWorkspaceTabSwitchMode = 'same-type' | 'all-types' | 'terminal'
 
@@ -67,10 +66,7 @@ function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore)
   return groups.find((group) => group.activeTabId != null) ?? groups[0] ?? null
 }
 
-function getFloatingWorkspaceVisibleTabs(
-  store: FloatingWorkspaceTabSwitchStore,
-  group: TabGroup
-): TypeCyclableTab[] {
+function getFloatingWorkspaceVisibleTabs(store: FloatingWorkspaceTabSwitchStore, group: TabGroup) {
   const groupTabs = (store.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).filter(
     (tab) => tab.groupId === group.id
   )
@@ -128,17 +124,6 @@ function getFloatingWorkspaceBrowserTab(
   )
 }
 
-/** Resolve guest page IDs to live floating workspaces; stale/reordered closes are no-ops. Accept workspace IDs for callers already using that namespace. */
-export function resolveFloatingWorkspaceBrowserWorkspaceId(
-  store: Pick<AppState, 'browserTabsByWorktree' | 'browserPagesByWorkspace'>,
-  sourceId: string
-): string | null {
-  return (
-    resolveBrowserWorkspaceOwner(store, sourceId, FLOATING_TERMINAL_WORKTREE_ID)?.workspaceId ??
-    null
-  )
-}
-
 export function activateFloatingWorkspaceCyclableTab(
   store: FloatingWorkspaceTabSwitchStore,
   next: TypeCyclableTab
@@ -168,7 +153,7 @@ export function isFloatingWorkspacePanelFocused(
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
 
-// Use event-target membership when blur/IME churn leaves activeElement transiently body/null (F6/F7).
+// Use event-target membership when blur/IME churn leaves activeElement transiently body/null.
 export function isEventTargetInsideFloatingWorkspacePanel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
@@ -218,7 +203,8 @@ export function handleEmptyFloatingWorkspacePanelCloseShortcut(
   if (
     event.repeat ||
     !selectEmptyFloatingWorkspacePanelVisible(state) ||
-    !keybindingMatchesAction('tab.close', event, platform, keybindings, { context: 'app' })
+    !keybindingMatchesAction('tab.close', event, platform, keybindings, { context: 'app' }) ||
+    isModalBackdropShown()
   ) {
     return false
   }
@@ -239,7 +225,10 @@ export function switchFloatingWorkspaceTab(
   if (!group) {
     return false
   }
-  const visibleTabs = getFloatingWorkspaceVisibleTabs(store, group)
+  const visibleTabs = pinnedFirst(
+    getFloatingWorkspaceVisibleTabs(store, group),
+    (ref) => ref.isPinned === true
+  )
   if (visibleTabs.length <= 1) {
     return false
   }

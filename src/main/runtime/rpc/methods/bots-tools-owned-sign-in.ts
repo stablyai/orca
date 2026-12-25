@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // bots.tools.signIn.*: Orca's own sign-in to a bot's app, run on the bot's host for the device that
 // asks. The app returns to this host's listener (a routed page) or the device pastes the returned
 // query; only that device may wait on, finish or cancel it, and the bot itself never signs in.
@@ -8,8 +9,8 @@ import {
   BotToolSignInStart,
   BotToolSignInWait
 } from '../../../../shared/rpc-contract/bots-tools-params'
-import { botHomeFolder } from '../../../bots/bot-home'
-import { botOfCaller } from '../../../bots/bot-of-caller'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { BotToolSignInError } from '../../../bots/tool-oauth/bot-tool-oauth'
 import {
   botToolSignInMessage,
@@ -42,7 +43,7 @@ export async function inHostWords<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error.code)) : error
+    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error)) : error
   }
 }
 
@@ -50,20 +51,31 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
   defineMethod({
     name: 'bots.tools.signIn.start',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotToolSignInStart,
     handler: async (params, context): Promise<BotToolSignInAttemptView> => {
       const owner = signInOwner(params.callerSessionId, context)
       const folder = botHomeFolder(targetBot(params, context))
-      const key = await ownedSignInKey(folder, params.name)
-      if (!key) {
-        throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
-      }
-      return inHostWords(() => startBotToolSignInAttempt(owner, key, params.mode))
+      return inHostWords(async () => {
+        const key = await ownedSignInKey(folder, params.name, { signal: context.signal })
+        if (!key) {
+          throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
+        }
+        return startBotToolSignInAttempt(
+          owner,
+          key,
+          params.mode,
+          params.callerLoopbackPort !== undefined
+            ? { callerLoopbackPort: params.callerLoopbackPort }
+            : undefined
+        )
+      })
     }
   }),
   defineMethod({
     name: 'bots.tools.signIn.wait',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotToolSignInWait,
     handler: (params, context) =>
       waitBotToolSignInAttempt(
@@ -76,6 +88,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
   defineMethod({
     name: 'bots.tools.signIn.finish',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotToolSignInFinish,
     handler: (params, context) => {
       const owner = signInOwner(params.callerSessionId, context)
@@ -85,6 +98,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
   defineMethod({
     name: 'bots.tools.signIn.cancel',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotToolSignInFlow,
     handler: (params, context) =>
       cancelBotToolSignInAttempt(signInOwner(params.callerSessionId, context), params.flowId)

@@ -2,39 +2,90 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   workerDockBackgroundCommandCount,
   workerDockCommandCount,
+  workerDockDoneCount,
   workerDockIsAgentKind,
-  workerDockMixedCount,
-  workerDockWorkerCount
+  workerDockIsSubagentKind,
+  workerDockJoinCounts,
+  workerDockSubagentCount,
+  workerDockWorkerCount,
+  workerDockWorkflowAgentCount,
+  workerDockWorkflowCount
 } from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
-/** The tray's count in words. `chip` is the short form ("2 workers · 1 command", "1 background
- *  command"); `spoken` always names both in full ("2 workers, 1 background command"). */
+/** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 background
+ *  command"); `spoken` always names commands in full ("2 subagents, 1 background command"). */
 export function workerDockCountText(
   t: Translate,
   workers: number,
-  commands: number
+  subagents: number,
+  /** Every background row, workflows included. */
+  background: number,
+  workflows = 0,
+  /** Done of dispatched, across those workflows. */
+  runAgents = { done: 0, total: 0 }
 ): { chip: string; spoken: string } {
-  if (!workers && !commands) {
+  const commands = background - workflows
+  if (!workers && !subagents && !background) {
     return { chip: '', spoken: '' }
   }
-  if (!commands) {
+  const chipParts: string[] = []
+  const spokenParts: string[] = []
+  if (workers) {
     const text = workerDockWorkerCount(t, workers)
-    return { chip: text, spoken: text }
+    chipParts.push(text)
+    spokenParts.push(text)
   }
-  const background = workerDockBackgroundCommandCount(t, commands)
-  if (!workers) {
-    return { chip: background, spoken: background }
+  if (subagents) {
+    const text = workerDockSubagentCount(t, subagents)
+    chipParts.push(text)
+    spokenParts.push(text)
   }
-  const worker = workerDockWorkerCount(t, workers)
+  if (workflows) {
+    const text = workerDockWorkflowCount(t, workflows)
+    chipParts.push(text)
+    spokenParts.push(text)
+    if (runAgents.total > 0) {
+      const agents = workerDockWorkflowAgentCount(t, runAgents.done, runAgents.total)
+      chipParts.push(agents)
+      spokenParts.push(agents)
+    }
+  }
+  if (commands) {
+    const named = workerDockBackgroundCommandCount(t, commands)
+    spokenParts.push(named)
+    chipParts.push(workers || subagents || workflows ? workerDockCommandCount(t, commands) : named)
+  }
   return {
-    chip: workerDockMixedCount(t, worker, workerDockCommandCount(t, commands), false),
-    spoken: workerDockMixedCount(t, worker, background, true)
+    chip: workerDockJoinCounts(t, chipParts, false),
+    spoken: workerDockJoinCounts(t, spokenParts, true)
   }
 }
 
+export type SummaryIdentity = {
+  id: string
+  state: WorkerDockRowView['state']
+  kind?: string
+  ended?: boolean
+  /** A workflow run's failures, which count whether it still runs or not. */
+  runFailures?: number
+  /** A workflow run's agents, done of dispatched. */
+  runAgents?: { done: number; total: number }
+  /** Finished work's agents that are done. */
+  doneAgents?: number
+}
+
+/** What the chip's counts and marks stand for: the work still open, or the ended runs when only
+ *  those are left. */
+export function workerDockOpenIdentities<T extends { ended?: boolean }>(
+  identities: readonly T[]
+): readonly T[] {
+  const open = identities.filter((row) => !row.ended)
+  return open.length > 0 && open.length < identities.length ? open : identities
+}
+
 export function workerDockSummary(
-  identities: readonly { id: string; state: WorkerDockRowView['state']; kind?: string }[],
+  identities: readonly SummaryIdentity[],
   rows: ReadonlyMap<string, WorkerDockRowView>,
   t: Translate
 ) {
@@ -42,15 +93,33 @@ export function workerDockSummary(
   let needsYou = 0
   let running = 0
   let workers = 0
+  let subagents = 0
+  let workflows = 0
+  const runAgents = { done: 0, total: 0 }
   const kinds = new Set<string>()
+  const counted = workerDockOpenIdentities(identities)
+  const endedOnly = identities.length > 0 && identities.every((row) => row.ended)
+  const runFailures = identities.reduce((sum, row) => sum + (row.runFailures ?? 0), 0)
+  const done = identities.reduce((sum, row) => sum + (row.doneAgents ?? 0), 0)
   for (const row of identities) {
+    kinds.add(row.kind ?? rows.get(row.id)?.kind ?? 'worker')
+  }
+  for (const row of counted) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
-    kinds.add(kind)
-    // Only agents count as workers; background commands are counted apart.
-    if (workerDockIsAgentKind(kind)) {
+    if (kind === 'workflow') {
+      workflows++
+      runAgents.done += row.runAgents?.done ?? 0
+      runAgents.total += row.runAgents?.total ?? 0
+    }
+    // Orchestration workers, provider subagents, and background commands are counted apart.
+    if (workerDockIsSubagentKind(kind)) {
+      subagents++
+    } else if (workerDockIsAgentKind(kind)) {
       workers++
     }
-    if (row.state === 'failed' || row.state === 'unexpected') {
+    if (row.state === 'failed' && row.runFailures !== undefined) {
+      // Counted in runFailures, and never something that needs the user.
+    } else if (row.state === 'failed' || row.state === 'unexpected') {
       failures++
     } else if (row.state === 'needs-you') {
       needsYou++
@@ -58,80 +127,146 @@ export function workerDockSummary(
       running++
     }
   }
+  // Beside open work, run failures follow its label; alone, they are it.
+  if (endedOnly) {
+    failures += runFailures
+  }
+  const endedFailed = endedOnly ? 0 : runFailures
   // Every listed row, for the all-failed check and whether anything is shown at all.
-  const total = identities.length
-  const commands = total - workers
-  const { chip, spoken } = workerDockCountText(t, workers, commands)
-  const status = failures
-    ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: failures })
-    : needsYou
+  const total = counted.length
+  const commands = total - workers - subagents
+  const { chip, spoken } = workerDockCountText(
+    t,
+    workers,
+    subagents,
+    commands,
+    workflows,
+    runAgents
+  )
+  // Said aloud as it changes: each agent a run finishes is progress, not news.
+  const quiet = runAgents.total
+    ? workerDockCountText(t, workers, subagents, commands, workflows).spoken
+    : spoken
+  const allFailed = failures + endedFailed
+  const finished = endedOnly && done ? workerDockDoneCount(t, done) : ''
+  const status = [
+    needsYou
       ? t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
           count: needsYou
         })
-      : running
+      : running && !failures
         ? t('components.native-chat.workerDock.runningCount', '{{count}} running', {
             count: running
           })
-        : ''
+        : '',
+    allFailed
+      ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: allFailed })
+      : ''
+  ]
   return {
     failures,
     needsYou,
+    running,
+    endedFailed,
+    endedOnly,
+    done,
     mixed: kinds.size > 1,
     total,
     workers,
+    subagents,
     commands,
+    workflows,
     label: chip,
     spoken,
-    count: [spoken, status].filter(Boolean).join(' · ')
+    count: [spoken, ...status].filter(Boolean).join(' · '),
+    announced: [finished || quiet, ...status].filter(Boolean).join(' · ')
   }
 }
 
-/** The folded chip's text, never empty: "3 workers", "1 background command", "2 failed" once only
- *  failures remain, or the empty copy with no rows. A held roster can outlive its live count by a
+/** The chip's text, never empty, and never a worker's own title (its row names it): what needs the
+ *  user ("1 needs you · 4 workers", or "2 needs you" when all do), what failed, what runs within one agent kind
+ *  ("3 running"), or the count ("2 subagents · 1 command", "1 worker · 2 subagents", "1 background
+ *  command"), or, once nothing runs, how many agents are done ("5 done"), or the empty copy with no rows. A held roster can outlive its live count by a
  *  gesture, so it then counts its own rows. */
 export function workerDockChipLabel(
   t: Translate,
-  {
-    summary,
-    rows,
-    empty
-  }: {
-    summary: { total: number; failures: number; label: string }
-    rows: { workers: number; commands: number }
+  input: {
+    summary: {
+      total: number
+      failures: number
+      needsYou: number
+      running: number
+      workers: number
+      subagents: number
+      commands: number
+      workflows: number
+      label: string
+      endedFailed: number
+      endedOnly: boolean
+      done: number
+    }
+    rows: { workers: number; subagents: number; commands: number; workflows: number }
     empty: string | null
   }
+): string {
+  const label = openWorkChipLabel(t, input)
+  const { endedFailed, failures } = input.summary
+  // Beside open failures these are already in the one count.
+  return input.empty === null && endedFailed && !failures
+    ? workerDockJoinCounts(
+        t,
+        [
+          label,
+          t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
+            count: endedFailed
+          })
+        ],
+        false
+      )
+    : label
+}
+
+function openWorkChipLabel(
+  t: Translate,
+  { summary, rows, empty }: Parameters<typeof workerDockChipLabel>[1]
 ): string {
   if (empty !== null) {
     return empty
   }
   if (!summary.total) {
-    return workerDockCountText(t, rows.workers, rows.commands).chip
+    return workerDockCountText(t, rows.workers, rows.subagents, rows.commands, rows.workflows).chip
   }
-  return summary.failures === summary.total
+  // Ended runs ask nothing of the user, so alone they never read "needs you".
+  const failed = summary.failures
     ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
-        count: summary.failures
+        count: summary.failures + summary.endedFailed
+      })
+    : ''
+  const done = summary.done ? workerDockDoneCount(t, summary.done) : ''
+  if (failed && (summary.endedOnly || summary.failures === summary.total)) {
+    return done ? workerDockJoinCounts(t, [done, failed], false) : failed
+  }
+  if (done && summary.endedOnly) {
+    return done
+  }
+  const singleAgentCategory = !(summary.workers > 0 && summary.subagents > 0)
+  const attention = summary.failures + summary.needsYou
+  if (attention) {
+    const needsYou = summary.needsYou
+      ? t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
+          count: summary.needsYou
+        })
+      : ''
+    // These counts already cover every listed item of one agent category: no extra count needed.
+    const covered = attention === summary.total && !summary.commands && singleAgentCategory
+    return [needsYou, failed, covered ? '' : summary.label].filter(Boolean).join(' · ')
+  }
+  // With background commands or both workers and subagents listed, the count names them apart.
+  return summary.running && !summary.commands && singleAgentCategory
+    ? t('components.native-chat.workerDock.runningCount', '{{count}} running', {
+        count: summary.running
       })
     : summary.label
-}
-
-/** The open card's header, one rule: agents only "Workers 2", commands only "Background commands 1",
- *  both the chip's own text (its Stop all covers the whole card). */
-export function workerDockHeading(
-  t: Translate,
-  summary: { workers: number; commands: number; label: string }
-): { title: string; count: number | null } {
-  if (summary.workers && summary.commands) {
-    return { title: summary.label, count: null }
-  }
-  return summary.commands
-    ? {
-        title: t('components.native-chat.workerDock.commandsRegion', 'Background commands'),
-        count: summary.commands
-      }
-    : {
-        title: t('components.native-chat.workerDock.workersRegion', 'Workers'),
-        count: summary.workers || null
-      }
 }
 
 /** The counts that name the card (header, region, chip glyph, spoken chip, pill total). A held
@@ -140,17 +275,52 @@ export function workerDockHeading(
 export function workerDockNamedCounts(
   t: Translate,
   summary: ReturnType<typeof workerDockSummary>,
-  held: { workers: number; commands: number }
+  held: { workers: number; subagents: number; commands: number; workflows: number }
 ): ReturnType<typeof workerDockSummary> {
   if (summary.total) {
     return summary
   }
-  const text = workerDockCountText(t, held.workers, held.commands)
+  const text = workerDockCountText(t, held.workers, held.subagents, held.commands, held.workflows)
   return {
     ...summary,
     ...held,
-    total: held.workers + held.commands,
+    total: held.workers + held.subagents + held.commands,
     label: text.chip,
     spoken: text.spoken
   }
+}
+
+/** The chip's text, its spoken form (the counts at its end name both groups in full: "2 workers, 1
+ *  background command"), and the counts that name the card. */
+export function workerDockChip(
+  t: Translate,
+  input: Omit<Parameters<typeof workerDockChipLabel>[1], 'summary'> & {
+    summary: ReturnType<typeof workerDockSummary>
+  }
+): { label: string; spoken: string; named: ReturnType<typeof workerDockSummary> } {
+  const label = workerDockChipLabel(t, input)
+  const named = workerDockNamedCounts(t, input.summary, input.rows)
+  // The counts sit at the end of the open work's label, before any ended runs' failures.
+  const open = openWorkChipLabel(t, input)
+  const spoken =
+    named.spoken && open.endsWith(named.label)
+      ? open.slice(0, open.length - named.label.length) + named.spoken + label.slice(open.length)
+      : label
+  return { label, spoken, named }
+}
+
+/** What the chip's running mark stands for when only one sort of background work is listed. */
+export function workerDockChipMark(named: {
+  workers: number
+  subagents: number
+  commands: number
+  workflows: number
+}): 'terminal' | 'workflow' | undefined {
+  if (named.workers || named.subagents || !named.commands) {
+    return undefined
+  }
+  if (!named.workflows) {
+    return 'terminal'
+  }
+  return named.workflows === named.commands ? 'workflow' : undefined
 }

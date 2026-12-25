@@ -7,6 +7,7 @@ import {
   pruneCountBaseline,
   totalCount
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { describeSourceText } from './event-loop-source-text.mjs'
 import { createGatedCallCollector } from './gated-call-use-collector.mjs'
 import { isMainBlockingSource } from './main-blocking-source-paths.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
@@ -36,10 +37,7 @@ const GATED_FAMILIES = [
     advice: { restrictWindowsPathSync: SECURE_ADVICE }
   },
   {
-    modules: [
-      'src/main/git/command-runner/git-exec-file',
-      'src/main/git/command-runner/git-exec-file-sync'
-    ],
+    modules: ['src/main/git/command-runner/git-exec-file'],
     advice: { gitExecFileSync: 'use gitExecFileAsync' }
   },
   {
@@ -58,10 +56,6 @@ const GATED_FAMILIES = [
   {
     modules: ['src/main/wsl/discovery/wsl-availability'],
     advice: { isWslAvailable: 'use isWslAvailableAsync' }
-  },
-  {
-    modules: ['src/main/pty/shell-startup/pwsh'],
-    advice: { isPwshAvailable: 'use isPwshAvailableAsync' }
   },
   {
     modules: ['src/main/windows/windows-directory-acl'],
@@ -100,7 +94,10 @@ export function countSyncSpawnUses(sources) {
   const counts = new Map()
   const symbols = new Map()
   for (const [file, contents] of sources) {
-    if (!isRatchetedSourcePath(file)) {
+    if (
+      !isRatchetedSourcePath(file) ||
+      !collector.couldMatch(file, contents, describeSourceText(file, contents))
+    ) {
       continue
     }
     const uses = collectSyncLaunchUses(file, contents)

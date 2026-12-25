@@ -1,0 +1,323 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as hangMarker from './hang-detection-marker'
+import { asHangObservations, latestHangMarker } from './hang-observations'
+import { createHangWatchdogDetectionLoop } from './hang-watchdog-detection-loop'
+import type { MainToHangWatchdogWorkerMessage } from './hang-watchdog-worker-protocol'
+import { runWatchdog } from './main-thread-hang-watchdog-entry'
+import { findUnrecoveredStall } from './unrecovered-stall-selection'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './hang-incident-snapshot'
+
+const dirs: string[] = []
+const stores: ReturnType<typeof hangMarker.createHangObservationStore>[] = []
+
+beforeEach(() => {
+  const createStore = hangMarker.createHangObservationStore
+  vi.spyOn(hangMarker, 'createHangObservationStore').mockImplementation((...args) => {
+    const store = createStore(...args)
+    stores.push(store)
+    return store
+  })
+})
+
+afterEach(async () => {
+  vi.useRealTimers()
+  // Shutdown records the open stall; cleanup must not race that write.
+  await Promise.all(stores.splice(0).map((store) => store.waitSettled(5_000)))
+  vi.restoreAllMocks()
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function tempMarkerPath(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'hang-watchdog-durability-'))
+  dirs.push(dir)
+  return join(dir, 'main-thread-hang.json')
+}
+
+function createFakePort() {
+  const listeners: ((message: MainToHangWatchdogWorkerMessage) => void)[] = []
+  return {
+    port: {
+      on: (_event: 'message', listener: (message: MainToHangWatchdogWorkerMessage) => void) => {
+        listeners.push(listener)
+      },
+      close: () => {}
+    },
+    send: (message: MainToHangWatchdogWorkerMessage) => {
+      for (const listener of listeners) {
+        listener(message)
+      }
+    }
+  }
+}
+
+function createWriteTracker(markerPath: string) {
+  let count = 0
+  let waiters: (() => void)[] = []
+  const notify = (): void => {
+    for (const resolve of waiters.splice(0)) {
+      resolve()
+    }
+  }
+  return {
+    renameFile: async (from: string, to: string): Promise<void> => {
+      await rename(from, to)
+      count += 1
+      notify()
+    },
+    waitForCount: async (target: number): Promise<void> => {
+      while (count < target) {
+        await new Promise<void>((resolve) => waiters.push(resolve))
+      }
+      await Promise.resolve()
+      await Promise.resolve()
+    },
+    get count(): number {
+      return count
+    },
+    readObservations: () =>
+      asHangObservations(hangMarker.readAvailableHangDetectionMarker(markerPath))
+  }
+}
+
+describe('hang watchdog sleep vs starvation across linux, darwin, and win32', () => {
+  it('linux: escalates past timeout under CPU/swap starvation (wallGap ≈ monoGap) instead of resetting as sleep', () => {
+    let wall = 1_000
+    let mono = 1_000
+    const stalls: number[] = []
+    const hangs: number[] = []
+    const sleeps: number[] = []
+    const gaps: number[] = []
+
+    const loop = createHangWatchdogDetectionLoop({
+      timeoutMs: 45_000,
+      checkIntervalMs: 5_000,
+      stallMs: 8_000,
+      now: () => wall,
+      monotonicNow: () => mono,
+      onStallDetected: (ms) => {
+        stalls.push(ms)
+        return true
+      },
+      onHangDetected: (ms) => {
+        hangs.push(ms)
+      },
+      onHangResolved: () => {},
+      onStallEndedBySleep: (ms) => sleeps.push(ms),
+      onWatchdogGap: (ms) => gaps.push(ms)
+    })
+
+    // First 20 s starvation gap: monotonic clock advanced equally, so this is NOT system sleep.
+    wall += 20_000
+    mono += 20_000
+    loop.tick()
+    expect(stalls).toEqual([20_000])
+    expect(sleeps).toEqual([])
+    expect(gaps).toEqual([])
+
+    // Second 20 s starvation gap: active stall is preserved (not ended as sleep).
+    wall += 20_000
+    mono += 20_000
+    loop.tick()
+    expect(sleeps).toEqual([])
+    expect(hangs).toEqual([])
+
+    // Third 20 s starvation gap crosses 45 s timeout and escalates to hang.
+    wall += 20_000
+    mono += 20_000
+    loop.tick()
+    expect(sleeps).toEqual([])
+    expect(gaps).toEqual([])
+    expect(hangs).toEqual([60_000])
+  })
+
+  it('linux: still treats real OS sleep (wallGap=60s, monoGap=5s) as sleep and avoids false-positive hangs', () => {
+    let wall = 1_000
+    let mono = 1_000
+    const hangs: number[] = []
+    const sleeps: number[] = []
+    const gaps: number[] = []
+
+    const loop = createHangWatchdogDetectionLoop({
+      timeoutMs: 45_000,
+      checkIntervalMs: 5_000,
+      stallMs: 8_000,
+      now: () => wall,
+      monotonicNow: () => mono,
+      onStallDetected: () => true,
+      onHangDetected: (ms) => {
+        hangs.push(ms)
+      },
+      onHangResolved: () => {},
+      onStallEndedBySleep: (ms) => sleeps.push(ms),
+      onWatchdogGap: (ms) => gaps.push(ms)
+    })
+
+    wall += 10_000
+    mono += 10_000
+    loop.tick()
+
+    // Real system sleep: wall clock jumped 60 s while monotonic clock only moved 5 s.
+    wall += 60_000
+    mono += 5_000
+    loop.tick()
+
+    expect(gaps).toEqual([60_000])
+    expect(sleeps).toEqual([60_000])
+    expect(hangs).toEqual([])
+
+    wall += 5_000
+    mono += 5_000
+    loop.tick()
+    expect(hangs).toEqual([])
+  })
+
+  it('darwin: does not record a freeze on a second 15-minute sleep gap without a new suspend notice (tick-first and heartbeat-first)', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
+
+    const results: Record<
+      'tick-first' | 'heartbeat-first',
+      { freezes: string[]; latestHang: boolean; watchdogGaps: number; captureCount: number }
+    > = {
+      'tick-first': { freezes: [], latestHang: false, watchdogGaps: 0, captureCount: 0 },
+      'heartbeat-first': { freezes: [], latestHang: false, watchdogGaps: 0, captureCount: 0 }
+    }
+
+    for (const order of ['tick-first', 'heartbeat-first'] as const) {
+      vi.setSystemTime(4_200_000)
+      const markerPath = tempMarkerPath()
+      const { port, send } = createFakePort()
+      const writes = createWriteTracker(markerPath)
+      let captureCount = 0
+      runWatchdog(
+        { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+        port,
+        {
+          renameFile: writes.renameFile,
+          captures: {
+            capture: () => {
+              captureCount += 1
+            },
+            shutdown: () => {}
+          },
+          readCompletedContext: async () => null,
+          collectMachineSnapshot: () => new Promise<never>(() => {})
+        }
+      )
+
+      try {
+        // Initial sleep notice, first 15-minute sleep, then brief wake with heartbeats and ticks.
+        send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
+        vi.setSystemTime(Date.now() + 15 * 60_000 - 5_000)
+        await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+        await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+        await vi.advanceTimersByTimeAsync(5_000)
+
+        // Second 15-minute sleep gap with no new suspend notice.
+        if (order === 'tick-first') {
+          vi.setSystemTime(Date.now() + 15 * 60_000 - 5_000)
+          await vi.advanceTimersByTimeAsync(5_000)
+          send({ type: 'heartbeat' })
+        } else {
+          vi.setSystemTime(Date.now() + 15 * 60_000)
+          send({ type: 'heartbeat' })
+          await vi.advanceTimersByTimeAsync(5_000)
+        }
+        await vi.advanceTimersByTimeAsync(250)
+        await stores.at(-1)?.waitSettled(5_000)
+
+        const stored = writes.readObservations()
+        const observations = stored?.observations ?? []
+        results[order] = {
+          freezes: observations
+            .filter((item) => item.kind === 'heartbeat-stall')
+            .map((item) => `${item.tier ?? 'unknown'}:${item.durationMs}`),
+          latestHang: Boolean(stored && latestHangMarker(stored)),
+          watchdogGaps: observations.filter((item) => item.kind === 'watchdog-gap').length,
+          captureCount
+        }
+      } finally {
+        send({ type: 'shutdown' })
+      }
+    }
+
+    expect(results).toEqual({
+      'tick-first': { freezes: [], latestHang: false, watchdogGaps: 2, captureCount: 0 },
+      'heartbeat-first': { freezes: [], latestHang: false, watchdogGaps: 2, captureCount: 0 }
+    })
+  })
+})
+
+describe('hang watchdog marker-before-spawn ordering, retry, and duration', () => {
+  it('persists main-thread-hang.json before invoking blocking capture or machine snapshot', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance']
+    })
+    vi.setSystemTime(1_000_000)
+    const markerPath = tempMarkerPath()
+    const { port, send } = createFakePort()
+    const writes = createWriteTracker(markerPath)
+    const machineStarted = Promise.withResolvers<void>()
+    const captureStarted = Promise.withResolvers<void>()
+    let markerAtMachineStart = false
+    let markerAtCapture: ReturnType<typeof latestHangMarker> = null
+    let unrecoveredAtCapture = false
+    const never = new Promise<never>(() => {})
+
+    runWatchdog(
+      { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+      port,
+      {
+        renameFile: writes.renameFile,
+        captures: {
+          capture: () => {
+            const stored = writes.readObservations()
+            markerAtCapture = stored ? latestHangMarker(stored) : null
+            unrecoveredAtCapture = Boolean(stored && findUnrecoveredStall(stored.observations))
+            captureStarted.resolve()
+          },
+          shutdown: () => {}
+        },
+        readCompletedContext: async () => null,
+        collectMachineSnapshot: () => {
+          markerAtMachineStart = Boolean(writes.readObservations()?.observations.length)
+          machineStarted.resolve()
+          return never
+        }
+      }
+    )
+
+    try {
+      // Stall at 10 s: marker writes before collectMachineSnapshot starts (which then blocks forever).
+      await vi.advanceTimersByTimeAsync(10_000)
+      await writes.waitForCount(1)
+      await machineStarted.promise
+      expect(markerAtMachineStart).toBe(true)
+
+      // Advance to hang escalation at 50 s; marker with tier:'hang' persists before capture starts.
+      for (let step = 0; step < 8; step += 1) {
+        const before = writes.count
+        await vi.advanceTimersByTimeAsync(5_000)
+        await writes.waitForCount(before + 1)
+      }
+      await captureStarted.promise
+
+      expect(markerAtCapture).toMatchObject({ parentPid: 4242, selfRecovered: false })
+      expect(unrecoveredAtCapture).toBe(true)
+    } finally {
+      send({ type: 'shutdown' })
+    }
+  })
+})

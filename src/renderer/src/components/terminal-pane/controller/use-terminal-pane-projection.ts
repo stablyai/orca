@@ -1,8 +1,9 @@
 import { resolveTerminalPaneAppearance } from '../appearance/resolve-terminal-pane-appearance'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { useSshReconnectErrorOwnership } from '../errors/use-ssh-reconnect-error-ownership'
 import { useTerminalPaneChatProjection } from '../chat/use-terminal-pane-chat-projection'
 
-import { agentLaunchPaneOutcomeForLeaf } from '../launch-outcome/agent-launch-pane-notice-text'
+import { agentLaunchPaneOutcomeForLeaf } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { terminalErrorForPane } from '../errors/terminal-error-accumulation'
 
 import type { TerminalPaneMobileController } from './use-terminal-pane-mobile-actions'
@@ -24,7 +25,6 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     isVisible,
     terminalManager,
     toggleNativeChatForLeaf,
-    paneTitles,
     paneTransportsRef,
     resolveTitleAgentForLeaf,
     setTerminalError,
@@ -40,6 +40,8 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     terminalTab,
     worktreeId
   } = controller
+  // Why: the pane title's surface follows forced colors, so a toggle must re-render it.
+  const forcedColors = useForcedColorsPalette()
 
   const {
     effectiveAppearance,
@@ -53,7 +55,8 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     isVisible,
     settings,
     shouldMeasureHiddenStartup,
-    systemPrefersDark
+    systemPrefersDark,
+    forcedColors
   })
   const activePane = terminalManager?.getActivePane()
   const managedPanes = terminalManager?.getPanes() ?? []
@@ -73,8 +76,6 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     activePane?.id ?? null
   )
   const visibleLaunchRefusal = agentLaunchPaneOutcomeForLeaf(terminalTab, activePane?.leafId)
-  const menuPaneHasCustomTitle =
-    contextMenu.menuPaneId !== null && Boolean(paneTitles[contextMenu.menuPaneId])
 
   const {
     menuAgentSessionId,
@@ -93,7 +94,9 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   } = useTerminalPaneChatProjection({
     applyNativeChatLeafRoute,
     canToggleChatForLeaf,
@@ -130,7 +133,6 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     showSshReconnectOverlay,
     visibleLaunchRefusal,
     visibleTerminalError,
-    menuPaneHasCustomTitle,
     menuAgentIds: { sessionId: menuAgentSessionId, agentIdAvailable: menuAgentIdAvailable },
     chatLeafStillMounted,
     chatPane,
@@ -146,9 +148,8 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   }
 }
-
-export type TerminalPaneProjectionController = TerminalPaneMobileController &
-  ReturnType<typeof useTerminalPaneProjection>

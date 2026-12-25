@@ -13,7 +13,10 @@ import {
   ensureCodexDaemonSocketGuard,
   syncSystemConfigIntoManagedCodexHome
 } from '../../codex/configuration/settings/codex-config-mirror'
-import { readCodexTopLevelModelProvider } from '../../codex/structured/launch/codex-model-provider-config'
+import {
+  codexModelProviderSkipsOpenAiAuth,
+  readCodexTopLevelModelProvider
+} from '../../codex/structured/launch/codex-model-provider-config'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { wasWslDistroLastSeenRunningSettled } from '../../wsl/discovery/wsl-background-distro-gate'
@@ -28,28 +31,28 @@ export type CanonicalCodexConfig = {
 }
 
 export class CodexConfigMirror {
-  private readonly hostModelProvider = createIntegrationStateFileCache({
+  private readonly hostSkipsOpenAiAuth = createIntegrationStateFileCache({
     filePath: () => join(homedir(), '.codex', 'config.toml'),
     readFromDisk: () => {
       try {
-        return readCodexTopLevelModelProvider(
+        return codexModelProviderSkipsOpenAiAuth(
           this.readHostConfigContents(join(homedir(), '.codex', 'config.toml'))
         )
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {
           throw error
         }
-        return null
+        return false
       }
     }
   })
 
-  async readHostModelProvider(): Promise<string | null> {
+  async readHostSkipsOpenAiAuth(): Promise<boolean> {
     try {
-      return await this.hostModelProvider.get()
+      return await this.hostSkipsOpenAiAuth.get()
     } catch {
       console.warn('[codex-accounts] Failed to read canonical provider config')
-      return null
+      return false
     }
   }
 
@@ -128,7 +131,7 @@ export class CodexConfigMirror {
     for (const account of this.store.getSettings().codexManagedAccounts) {
       const distro = parseWslUncPath(account.managedHomePath)?.distro
       if (distro) {
-        // A stopped distro waits for launch preparation, which syncs that home before use (E9).
+        // A stopped distro waits for launch preparation, which syncs that home before use.
         if (wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })) {
           const group = wslHomes.get(distro.toLowerCase()) ?? { distro, accounts: [] }
           group.accounts.push(account)

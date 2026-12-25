@@ -1,6 +1,29 @@
 import { record, taskAliasId, taskId } from '../background-tasks/claude-background-task-frames'
 import type { DecodedClaudeTask } from './claude-child-work-evidence'
 
+/** The lead's own foreground calls, which a steer must move aside. A subagent's tasks (parentTaskId)
+ *  and a workflow agent's stay with it. */
+export function claudeLeadForegroundCalls(childWork: {
+  live: ReadonlyMap<string, DecodedClaudeTask>
+  workflowMembers: { has: (id: string) => boolean }
+}): string[] {
+  return [...childWork.live].flatMap(([id, task]) =>
+    !task.backgrounded &&
+    task.parentTaskId === undefined &&
+    task.toolUseId &&
+    !childWork.workflowMembers.has(id)
+      ? [task.toolUseId]
+      : []
+  )
+}
+
+export function claudeStartsInBackground(
+  message: Record<string, unknown>,
+  kind: DecodedClaudeTask['kind']
+): boolean {
+  return message.is_backgrounded === true || kind === 'workflow' || kind === 'monitor'
+}
+
 /** The roster entries a background-tasks frame starts or refreshes: a subagent's task, or one already
  *  running here that Claude has moved to the background. The decoder still checks each entry against
  *  the current invocation, so a stale roster cannot restart an older run or invent a live one. */
@@ -25,6 +48,27 @@ export function claudeRosterStarts(
       ? [[id, task]]
       : []
   })
+}
+
+/** A roster-shaped start for an owner the provider confirms running; no spawn call of its own. */
+export function claudeRosterStart(
+  id: string,
+  task: Record<string, unknown>
+): Record<string, unknown> {
+  return { ...task, type: 'system', subtype: 'task_started', task_id: id, status: 'running' }
+}
+
+/** The frame that proves a task runs, for a lease confirm: a running update reports it under the patch,
+ *  and `task_progress` is emitted only while it runs. Null when the frame proves nothing about a resume. */
+export function claudeRunningFrame(
+  message: Record<string, unknown>
+): Record<string, unknown> | null {
+  // Only `running` proves a resume: a pending or paused task may never run again.
+  const patch = record(message.patch)
+  if (patch?.status === 'running') {
+    return patch
+  }
+  return message.status === 'running' || message.subtype === 'task_progress' ? message : null
 }
 
 /** Whether this frame ends the lead's turn (`result`). A tool result instead marks the live tasks whose
@@ -90,15 +134,17 @@ export function claudeTaskSeenAgain(task: DecodedClaudeTask): DecodedClaudeTask 
   return seen
 }
 
-/** The marks a refreshed task keeps: waiting on agents, and that its own call has returned, the latter
- *  only while it is the same run (a new tool call is a new run that has not returned yet). */
+/** The marks a refreshed task keeps: its orchestration command, an unsaved start, and that its own
+ *  call has returned, the latter only while it is the same run (a new tool call is a new run that has not returned yet). */
 export function claudeCarriedMarks(
   existing: DecodedClaudeTask | undefined,
   toolUseId: string | undefined,
-  awaitsAgents = false
-): Pick<DecodedClaudeTask, 'awaitsAgents' | 'answered'> {
+  orchestrationCommand?: string
+): Pick<DecodedClaudeTask, 'orchestrationCommand' | 'answered' | 'startUnsaved'> {
+  const command = orchestrationCommand ?? existing?.orchestrationCommand
   return {
-    ...(awaitsAgents || existing?.awaitsAgents ? { awaitsAgents: true as const } : {}),
-    ...(existing?.answered && existing.toolUseId === toolUseId ? { answered: true as const } : {})
+    ...(command !== undefined ? { orchestrationCommand: command } : {}),
+    ...(existing?.answered && existing.toolUseId === toolUseId ? { answered: true as const } : {}),
+    ...(existing?.startUnsaved ? { startUnsaved: true as const } : {})
   }
 }

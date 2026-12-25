@@ -12,27 +12,57 @@ import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/wo
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { reuseEqualRecordMap } from '../../../../lib/catalog-reconciliation/catalog-record-reconciliation'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 
+const detectedWorktreesByIdCache = new WeakMap<readonly Worktree[], Map<string, Worktree>>()
+
+function findFirstDetectedWorktreeInBucket(
+  worktrees: readonly Worktree[] | undefined,
+  worktreeId: string
+): Worktree | undefined {
+  if (!worktrees || worktrees.length === 0) {
+    return undefined
+  }
+  let byId = detectedWorktreesByIdCache.get(worktrees)
+  if (!byId) {
+    byId = new Map()
+    for (const entry of worktrees) {
+      // Preserve first-wins semantics of Array.prototype.find within the repoId bucket.
+      if (!byId.has(entry.id)) {
+        byId.set(entry.id, entry)
+      }
+    }
+    detectedWorktreesByIdCache.set(worktrees, byId)
+  }
+  return byId.get(worktreeId)
+}
+
 export function getWorktreeHostId(
   state: Pick<AppState, 'repos' | 'settings' | 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
-  worktreeId: string
+  worktreeId: string,
+  repoHostFallbackCache?: Map<string, ExecutionHostId | null>
 ): ExecutionHostId | null {
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), worktreeId)
   if (worktree?.hostId) {
     return worktree.hostId
   }
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const detected = selectDetectedWorktreesByRepo(state)[repoId]?.worktrees.find(
-    (entry) => entry.id === worktreeId
+  const detected = findFirstDetectedWorktreeInBucket(
+    selectDetectedWorktreesByRepo(state)?.[repoId]?.worktrees,
+    worktreeId
   )
   if (detected?.hostId) {
     return detected.hostId
   }
+  if (repoHostFallbackCache?.has(repoId)) {
+    return repoHostFallbackCache.get(repoId) ?? null
+  }
   const repo = findRepoForHost(state.repos, repoId, { settings: state.settings })
+  repoHostFallbackCache?.set(repoId, repo ? getRepoExecutionHostId(repo) : null)
   return repo ? getRepoExecutionHostId(repo) : null
 }
 
@@ -49,9 +79,13 @@ export function mergeLineageForHost(
   const writtenSinceRequestStart = (worktreeId: string): boolean =>
     lineageAtRequestStart !== undefined &&
     lineageAtRequestStart[worktreeId] !== state.worktreeLineageById[worktreeId]
+  const repoHostFallbackCache = new Map<string, ExecutionHostId | null>()
   const next: Record<string, WorktreeLineage> = {}
   for (const [worktreeId, existing] of Object.entries(state.worktreeLineageById)) {
-    if (getWorktreeHostId(state, worktreeId) !== hostId || writtenSinceRequestStart(worktreeId)) {
+    if (
+      getWorktreeHostId(state, worktreeId, repoHostFallbackCache) !== hostId ||
+      writtenSinceRequestStart(worktreeId)
+    ) {
       next[worktreeId] = existing
     }
   }
@@ -79,11 +113,14 @@ export function mergeWorkspaceLineageForHost(
   const writtenSinceRequestStart = (childKey: string): boolean =>
     lineageAtRequestStart !== undefined &&
     lineageAtRequestStart[childKey] !== state.workspaceLineageByChildKey[childKey]
+  const repoHostFallbackCache = new Map<string, ExecutionHostId | null>()
   const next: Record<string, WorkspaceLineage> = {}
   for (const [childKey, existing] of Object.entries(state.workspaceLineageByChildKey)) {
     const childScope = parseWorkspaceKey(existing.childWorkspaceKey)
     const childHostId =
-      childScope?.type === 'worktree' ? getWorktreeHostId(state, childScope.worktreeId) : null
+      childScope?.type === 'worktree'
+        ? getWorktreeHostId(state, childScope.worktreeId, repoHostFallbackCache)
+        : null
     // A focused host refresh can no longer prove unknown-host child rows are current.
     if (
       childScope?.type !== 'worktree' ||

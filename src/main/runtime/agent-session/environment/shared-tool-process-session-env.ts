@@ -1,34 +1,11 @@
 // What a tool process several chats share gives one session's tools in place of a chat's own seal.
 import {
   CALLER_IDENTITY_ENV,
-  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+  SHARED_TOOL_PROCESS_CLI_ENV,
+  SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD
 } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
-import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
-import {
-  RUNTIME_SOURCE_ID_ENV,
-  RUNTIME_SOURCE_INCARNATION_ENV,
-  RUNTIME_SOURCE_PROFILE_PATH_ENV
-} from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
-
-/** The names that route Orca's CLI, as the seal sets them; a shared process's tools need them too,
- *  and one the seal left unset must not keep the value of whoever started the shared process. */
-const THIS_APP_CLI_ENV = [
-  ORCA_STRUCTURED_SESSION_ENV,
-  'ORCA_USER_DATA_PATH',
-  'ORCA_CLI_COMMAND',
-  ...REMOTE_RUNTIME_SELECTOR_ENV_KEYS,
-  RUNTIME_SOURCE_ID_ENV,
-  RUNTIME_SOURCE_INCARNATION_ENV,
-  RUNTIME_SOURCE_PROFILE_PATH_ENV
-]
-
-/** Every name `sharedToolProcessSessionEnv` gives a session's tools. */
-export const SHARED_TOOL_PROCESS_SESSION_ENV_NAMES: readonly string[] = [
-  ...THIS_APP_CLI_ENV,
-  ...CALLER_IDENTITY_ENV,
-  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV
-]
+import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 
 /** Hands a session's tool environment to the shared process, by the provider's own session id;
  *  resolves to its withdrawal. */
@@ -46,11 +23,28 @@ export type PublishSharedToolProcessSessionEnv = (input: {
   agentVersion?: string
 }) => Promise<() => Promise<void>>
 
+/** What keeps a new session launched with `env` from giving its tools their own environment, said
+ *  as a reason; null when nothing does. */
+export type SharedToolProcessSessionEnvGap = (input: {
+  env: Readonly<Record<string, string>>
+  /** The installed program's version, when known. */
+  agentVersion?: string
+}) => Promise<string | null>
+
+export type SharedToolProcessConfig = {
+  publishSessionEnv: PublishSharedToolProcessSessionEnv
+  /** Read before a chat that must run Orca commands as itself starts. */
+  sessionEnvGap: SharedToolProcessSessionEnvGap
+  /** Publishes per-chat inline visuals env and prompt instructions through the shared tool process. */
+  deliverVisuals?: true
+}
+
 /** A sealed child's caller identity, and the environment a shared process gives that session's
  *  tools instead: this app's CLI, the token Orca trades for the identity, and the identity unset. */
 export function sharedToolProcessSessionEnv(
   sealed: Readonly<Record<string, string>>,
-  token: string
+  token: string,
+  visualsPrompt?: string
 ): { caller: Record<string, string>; tools: Record<string, string | null> } {
   const caller = Object.fromEntries(
     CALLER_IDENTITY_ENV.flatMap((key) => (sealed[key] === undefined ? [] : [[key, sealed[key]]]))
@@ -58,9 +52,11 @@ export function sharedToolProcessSessionEnv(
   return {
     caller,
     tools: {
-      ...Object.fromEntries(THIS_APP_CLI_ENV.map((key) => [key, sealed[key] ?? null])),
+      ...Object.fromEntries(SHARED_TOOL_PROCESS_CLI_ENV.map((key) => [key, sealed[key] ?? null])),
       ...Object.fromEntries(CALLER_IDENTITY_ENV.map((key) => [key, null])),
-      [ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]: token
+      [ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]: token,
+      [NATIVE_CHAT_SCRATCH_DIR_ENV]: sealed[NATIVE_CHAT_SCRATCH_DIR_ENV] ?? null,
+      ...(visualsPrompt ? { [SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD]: visualsPrompt } : {})
     }
   }
 }

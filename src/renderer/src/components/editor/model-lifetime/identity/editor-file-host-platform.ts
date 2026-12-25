@@ -1,5 +1,8 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { resolveHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -11,7 +14,7 @@ import {
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { resolveEditorModelOwner } from './editor-model-owner'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 
 type EditorFileHostRef = Pick<
   OpenFile,
@@ -78,7 +81,7 @@ function resolveServerPlatform(
   environmentId: string,
   filePath: string
 ): NodeJS.Platform | null {
-  const status = lastVerifiedRuntimeStatus(statuses.get(environmentId))
+  const status = lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, environmentId))
   const hostPlatform = status?.hostPlatform
   if (hostPlatform) {
     // Why: a WSL UNC path on a Windows server lives inside that distro.

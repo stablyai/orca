@@ -1,15 +1,16 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 
-export const mobileTasksListStyles = themedStyleSheet(() => ({
+export const mobileTasksListStylesSheet = themedStyleSheet((colors) => ({
   taskRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md
   },
+  // A translucent wash reads on the grouped page's grey and on white.
   taskRowPressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   taskIcon: {
     width: 20,

@@ -1,4 +1,4 @@
-import type { AgentPickerEntry } from './agent-launch-picker'
+import type { AgentPickerEntry, AgentPickerSurface } from './agent-launch-picker'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -19,6 +19,8 @@ export type HostChatAnswer =
   | 'not-on-host'
   /** The host is Windows, where this agent has no chat. */
   | 'windows'
+  /** The installed CLI on the host is older than chat requires. */
+  | 'too-old'
   | 'no-chats'
 export type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
 const chatProgramOffered = (program: ChatProgramObservation) =>
@@ -48,6 +50,7 @@ export type ChatUnavailableReason =
   | 'subfolder'
   | 'not-on-host'
   | 'windows'
+  | 'too-old'
 
 export type NewTabAgentMenuRow =
   /** `setup`: the agent isn't installed there, so its chat opens with an offer to install it. */
@@ -67,6 +70,19 @@ export function agentMenuRowReady(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && !row.setup)
 }
 
+/** The agent is installed, but its CLI must be updated before it can chat. */
+export function agentMenuRowTooOld(row: NewTabAgentMenuRow): boolean {
+  return row.kind === 'chat-unavailable' && row.reason === 'too-old'
+}
+
+/** The same readiness for a whole-agent row showing `surface`: its chat must not be one that installs the agent first. */
+export function agentPickerSurfaceReady(
+  entry: { rows: readonly NewTabAgentMenuRow[] },
+  surface: AgentPickerSurface
+): boolean {
+  return surface !== 'chat' || !entry.rows.some((row) => row.kind === 'chat' && row.setup)
+}
+
 export type NewTabAgentMenuSettings = NativeChatDefaultSettings &
   Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>
 
@@ -79,6 +95,9 @@ export function buildNewTabAgentMenuRows(args: {
   chatProgram: (agent: TuiAgent) => ChatProgramObservation
   /** Offer chats for agents the host lacks: the chat walks through installing and signing in. */
   offerAgentSetup?: boolean
+  /** Even when the default surface is terminal, include installed chat-only agents (no CLI) and say
+   *  which CLIs are too old to chat. */
+  includeChatOnlyInstalled?: boolean
   hostPlatform?: string | null
 }): NewTabAgentMenuRow[] {
   const { settings } = args
@@ -105,7 +124,13 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
-    const displayed = nativeChatPreferenceFor(settings, agent)
+    // A refused chat-only install is not this host's agent, so the install-first fallback stays.
+    const chatOnly =
+      args.includeChatOnlyInstalled === true &&
+      !installed.includes(agent) &&
+      chatProgramInstalled(args.chatProgram(agent)) &&
+      args.hostChatAnswer(agent) === 'yes'
+    const displayed = chatOnly || nativeChatPreferenceFor(settings, agent)
     if (!displayed && (!installed.includes(agent) || !canOpen(agent))) {
       continue
     }
@@ -113,6 +138,8 @@ export function buildNewTabAgentMenuRows(args: {
     if (!displayed) {
       if (answer === 'yes') {
         chatToo.add(agent)
+      } else if (answer === 'too-old' && args.includeChatOnlyInstalled) {
+        unavailable.set(agent, 'too-old')
       }
       continue
     }

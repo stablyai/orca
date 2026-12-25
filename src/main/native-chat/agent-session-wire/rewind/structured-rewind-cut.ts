@@ -10,11 +10,11 @@ import type {
   AgentJournalRenderItem,
   AgentJournalItemBody
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type {
   JournalRewindCut,
   JournalRewindSelection
-} from '../../agent-session-journal/journal-domain-rewind-cut'
+} from '../../agent-session-journal/rewind/journal-domain-rewind-cut'
 
 export type StructuredRewindCut = JournalRewindCut
 
@@ -56,12 +56,13 @@ export async function rewindJournalCut(
   const alreadyReplaced = (await journal.reads.cursor()).epoch !== rewind.expectedEpoch
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
   const cut =
-    alreadyReplaced || !record || !head
+    alreadyReplaced || !record || (!head && !rewind.portable)
       ? null
       : await structuredRewindCut(journal, {
           itemId: rewind.itemId,
           provider: record.provider,
-          nativeId: head.nativeId
+          nativeId: head?.nativeId ?? '',
+          portable: rewind.portable
         })
   return { alreadyReplaced, cut }
 }

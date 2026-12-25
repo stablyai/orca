@@ -1,7 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { findReusableRightSplitGroupId } from './emulator-right-split-target'
 import { cancelPendingSimulatorPaneShutdown } from './simulator-pane-shutdown-scheduler'
-import './simulator-tab-shutdown'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -14,19 +13,23 @@ import {
 } from '../../workspace/ownership/unified-tab-host-ownership'
 import { isExecutionHostAliasForWorktree } from '../../workspace/ownership/worktree-execution-host-alias'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
-  frameDrawnServerOfSimulatorTab,
   noteSimulatorTabCreatedHere,
   openingSimulatorTabId,
   openSimulatorTabThroughLayoutOwner
 } from './simulator-tab-layout-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
+import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { canHoldDesktopCreatedServerTab } from '@/store/workspace-layout/frames/frame-drawn-chat-tab-placement'
+import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
 
 type EnsureSimulatorTabOptions = {
   targetGroupId?: string
   placement?: 'activeGroup' | 'rightSplit'
+  /** Always a new split on this side, shown there without taking focus. */
+  split?: 'right' | 'down'
   surfacePane?: boolean
   executionHostId?: ExecutionHostId
 }
@@ -109,8 +112,8 @@ export function ensureSimulatorTab(
     options?.targetGroupId ??
     store.activeGroupIdByWorktree[worktreeId] ??
     store.groupsByWorktree[worktreeId]?.[0]?.id ??
-    // Main's frames draw no empty group: a layout-owner build opens into the workspace's root one.
-    (ORCA_LAYOUT_OWNER_IS_MAIN ? store.ensureWorktreeRootGroup(worktreeId) : undefined)
+    // Main's frames draw no empty group: open into the workspace's root one.
+    store.ensureWorktreeRootGroup(worktreeId)
   if (!sourceGroupId) {
     return null
   }
@@ -138,23 +141,27 @@ export function ensureSimulatorTab(
       ? findReusableRightSplitGroupId(store.layoutByWorktree[worktreeId], sourceGroupId)
       : null
   // Paired-server frame groups belong to another host; use the group beside which this desktop would split.
-  const serverEnvironmentId = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? frameDrawnServerOfSimulatorTab(store, worktreeId)
-    : null
-  const rightSplit =
-    options?.placement === 'rightSplit' &&
-    shouldSurface &&
-    !reusableRightGroupId &&
-    !serverEnvironmentId
+  const serverEnvironmentId = frameDrawnServerEnvironmentId(store, worktreeId)
+  const splitDirection = serverEnvironmentId
+    ? undefined
+    : (options?.split ??
+      (options?.placement === 'rightSplit' && shouldSurface && !reusableRightGroupId
+        ? 'right'
+        : undefined))
   const groupId = reusableRightGroupId ?? sourceGroupId
   const drawHere = (tabId?: string): string | null => {
     // Create directly in the split group; create-then-move can persist an intermediate state during HMR.
-    const splitTab = rightSplit
+    const splitTab = splitDirection
       ? store.createUnifiedTabInSplit(
           worktreeId,
           'simulator',
-          { sourceGroupId, splitDirection: 'right' },
-          { ...(tabId ? { id: tabId } : {}), label, activate: true, ...hostOf(executionHostId) }
+          { sourceGroupId, splitDirection },
+          {
+            ...(tabId ? { id: tabId } : {}),
+            label,
+            activate: shouldSurface,
+            ...hostOf(executionHostId)
+          }
         )
       : null
     if (splitTab) {
@@ -173,30 +180,44 @@ export function ensureSimulatorTab(
     }
     return id
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const opening = openingSimulatorTabId(worktreeId)
-    if (opening) {
-      return opening
-    }
-    const sent = openSimulatorTabThroughLayoutOwner(store, {
-      worktreeId,
-      label,
-      groupId,
-      rightSplit,
-      surface: (tabId) => {
-        if (shouldSurface) {
-          surfaceCreatedSimulatorTab(worktreeId, tabId)
+
+  const opening = openingSimulatorTabId(worktreeId)
+  if (opening) {
+    if (shouldSurface) {
+      // `attach --focus` asks for the tab before main has drawn it.
+      afterPendingTab(opening, (shownId) => {
+        if (shownId && useAppStore.getState().activeWorktreeId === worktreeId) {
+          surfaceCreatedSimulatorTab(worktreeId, shownId)
         }
-      },
-      drawHere
-    })
-    if (sent) {
-      return sent
+      })
     }
+    return opening
   }
+  const sent = openSimulatorTabThroughLayoutOwner(store, {
+    worktreeId,
+    label,
+    groupId,
+    ...(splitDirection ? { splitDirection } : {}),
+    surface: (tabId) => {
+      if (shouldSurface) {
+        surfaceCreatedSimulatorTab(worktreeId, tabId)
+      }
+    },
+    drawHere
+  })
+  if (sent) {
+    return sent
+  }
+
   const drawnId = drawHere()
-  if (drawnId && serverEnvironmentId) {
-    noteSimulatorTabCreatedHere(serverEnvironmentId, worktreeId, drawnId)
+  const holdEnvironmentId =
+    serverEnvironmentId ?? mirroredRuntimeEnvironmentIdForWorkspace(store, worktreeId)
+  if (
+    drawnId &&
+    holdEnvironmentId &&
+    canHoldDesktopCreatedServerTab(holdEnvironmentId, worktreeId)
+  ) {
+    noteSimulatorTabCreatedHere(holdEnvironmentId, worktreeId, drawnId)
   }
   return drawnId
 }

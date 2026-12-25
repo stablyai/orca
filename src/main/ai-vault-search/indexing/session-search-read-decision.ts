@@ -1,5 +1,6 @@
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { SessionParseReadRequirement } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
+import { resumableStateFactoryFor } from '../../ai-vault/parse-cache/session-resume-state-factories'
 import {
   requiresWholeRead,
   type SessionSearchIndexedFile
@@ -12,14 +13,18 @@ export const SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT = 3
 /** any forces a read; whole also discards the session-list resume point to recover missing spans. */
 export type SessionSearchReadDecision = 'skip' | SessionParseReadRequirement
 
-export function sessionSearchReadDecision(args: {
+type SessionSearchReadDecisionArgs = {
   candidate: SessionFileCandidate
   row: SessionSearchFileRow | undefined
   /** Identity-checked cursor; null means missing or replaced, while a null offset marks a partial read. */
   cursor: SessionSearchIndexedFile | null
   /** Oldest transcript mtime to index; null means all history. */
   cutoffMs: number | null
-}): SessionSearchReadDecision {
+}
+
+export function sessionSearchReadDecision(
+  args: SessionSearchReadDecisionArgs
+): SessionSearchReadDecision {
   const { candidate, row, cursor, cutoffMs } = args
   const file = candidate.file
   // Purging removes expired rows; avoid reading files that would immediately expire again.
@@ -27,7 +32,8 @@ export function sessionSearchReadDecision(args: {
     return 'skip'
   }
   if (!row) {
-    return 'any'
+    // A parse resume point can outlive the search row, and the index declines an append it holds no cursor for.
+    return resumableStateFactoryFor(candidate) ? 'whole' : 'any'
   }
   if (heldOut(row, file.mtimeMs)) {
     return 'skip'
@@ -40,7 +46,7 @@ export function sessionSearchReadDecision(args: {
     // Replaced files and incomplete prefixes cannot safely continue an append.
     return 'whole'
   }
-  const size = file.sizeBytes
+  const size = fileVersionStamp(file)
   if (typeof size === 'number' && cursor.byteOffset !== null && cursor.byteOffset > size) {
     return 'whole'
   }
@@ -48,6 +54,16 @@ export function sessionSearchReadDecision(args: {
     return 'any'
   }
   return statMatches(row, file) ? 'skip' : 'any'
+}
+
+/** A skipped alias with a current row is the copy the index keeps, so outranked aliases are never read. */
+export function isCurrentSessionSearchAlias(args: SessionSearchReadDecisionArgs): boolean {
+  const { candidate, row, cursor, cutoffMs } = args
+  return (
+    (cutoffMs === null || candidate.file.mtimeMs >= cutoffMs) &&
+    row?.state === 'current' &&
+    cursor !== null
+  )
 }
 
 /** A held-out file is retried only when its mtime changes. */
@@ -60,8 +76,9 @@ function heldOut(row: SessionSearchFileRow, mtimeMs: number): boolean {
 }
 
 function statMatches(row: SessionSearchFileRow, file: SessionFileCandidate['file']): boolean {
+  const stamp = fileVersionStamp(file)
   return (
     row.mtimeMs === file.mtimeMs &&
-    (row.sizeBytes === null || file.sizeBytes === undefined || row.sizeBytes === file.sizeBytes)
+    (row.sizeBytes === null || stamp === undefined || row.sizeBytes === stamp)
   )
 }

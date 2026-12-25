@@ -6,12 +6,14 @@ import {
 } from './definitions-support'
 import { hasModifier, parseKeybinding } from './parser'
 import {
+  accentedLetterFromInput,
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
   numpadCodeKeyTokenFromInput,
   shouldUseMacOptionComposedCaptureFallback,
-  isPunctuationKeyToken
+  isPunctuationKeyToken,
+  keyStandsInForKeycap
 } from './input-key-identities'
 
 export function platformModifiers(
@@ -58,7 +60,8 @@ export function shouldUseMacOptionLetterPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
@@ -72,7 +75,8 @@ export function shouldUseMacOptionPunctuationPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
@@ -102,10 +106,14 @@ export function digitKeyMatches(
   if (logicalKey && logicalKey.length === 1 && logicalKey >= '0' && logicalKey <= '9') {
     return logicalKey === digit
   }
-  const macOptionDigit =
-    logicalKey === null && shouldUseMacOptionComposedCaptureFallback(input, platform)
+  // Range probes try all nine digits per keydown; reject other codes before the fallbacks, without building strings.
+  const code = input.code ?? ''
+  if (code.length !== 6 || !code.startsWith('Digit') || code[5] !== digit) {
+    return false
+  }
   return (
-    (canFallBackToPhysicalCode(input, platform) || macOptionDigit) && input.code === `Digit${digit}`
+    canFallBackToPhysicalCode(input, platform) ||
+    (logicalKey === null && shouldUseMacOptionComposedCaptureFallback(input, platform))
   )
 }
 
@@ -124,17 +132,26 @@ export function shouldUseSemanticPunctuation(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): boolean {
-  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Mod+Alt app shortcuts.
+  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Ctrl/Mod+Alt punctuation shortcuts (#62241).
   if (
     getKeybindingPlatform(platform) !== 'darwin' &&
-    parsed.mod &&
+    (parsed.mod || parsed.control) &&
     parsed.alt &&
     hasModifier(input, 'control') &&
     hasModifier(input, 'alt') &&
-    !hasModifier(input, 'meta') &&
-    physicalPunctuationKey(input) === null
+    !hasModifier(input, 'meta')
   ) {
-    return false
+    const altGraphState = input.altGraph ?? input.getModifierState?.('AltGraph')
+    if (altGraphState === true) {
+      return false
+    }
+    const physicalKey = physicalPunctuationKey(input)
+    if (
+      physicalKey === null ||
+      (altGraphState === undefined && physicalKey !== semanticPunctuationKey(input))
+    ) {
+      return false
+    }
   }
   return true
 }
@@ -150,6 +167,10 @@ export function keyMatches(
   }
   if (parsedKey.length === 1 && parsedKey >= '0' && parsedKey <= '9') {
     return digitKeyMatches(input, parsedKey, platform)
+  }
+  // A–Z and 0–9 are handled above, so a one-character token is an accented letter.
+  if (parsedKey.length === 1) {
+    return accentedLetterFromInput(input, platform) === parsedKey
   }
 
   if (parsedKey === 'NumpadAdd' || parsedKey === 'NumpadSubtract') {

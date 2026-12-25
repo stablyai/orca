@@ -7,14 +7,15 @@ import {
 import { agentChatPermissionModes } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { PERMISSION_CHOICE_AGENTS } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import { useAppStore } from '@/store/index'
 import { Button } from '../../ui/button'
 import { NativeChatPermissionModePicker } from '../../native-chat/session/options/controls/NativeChatPermissionModePicker'
 import { nativeChatPermissionModeLabel } from '../../native-chat/session/options/controls/native-chat-permission-mode-labels'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 /** The host seeds every chat from its agent's one stored permission. */
 export function ChatPermissionSetting({
@@ -30,11 +31,12 @@ export function ChatPermissionSetting({
   const { capability, settings: permissionSettings } = useChatPermissionSettings(settings)
   const supported = capability === 'supported'
   const modern = capability !== 'unsupported'
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   if (settings.nativeChatPermissionMode === undefined) {
     return null
   }
   const entry = getChatPermissionSearchEntry(supported)
+  const agents = PERMISSION_CHOICE_AGENTS.filter((agent) => agentChatPermissionModes(agent))
   return (
     <SearchableSetting
       {...entry}
@@ -64,30 +66,34 @@ export function ChatPermissionSetting({
           )
         }
       />
-      {modern
-        ? PERMISSION_CHOICE_AGENTS.filter((agent) => agentChatPermissionModes(agent)).map(
-            (agent) => {
-              const mode = newChatPermissionModeForSettings(agent, permissionSettings)
-              const label =
-                mode === 'own'
-                  ? t('settings.agents.permissionOwnShort', 'Own settings')
-                  : mode
-                    ? nativeChatPermissionModeLabel(mode, t)
-                    : ''
-              return (
-                <SettingsRow
-                  key={agent}
-                  label={TUI_AGENT_DISPLAY_NAMES[agent]}
-                  control={
-                    <span className="text-xs text-muted-foreground">
-                      {supported && permissionSettings ? label : '—'}
-                    </span>
-                  }
-                />
-              )
-            }
-          )
-        : null}
+      {modern ? (
+        // Why: one row per agent; past five they scroll under the header row.
+        <SettingsGroupScrollRows
+          rowCount={agents.length}
+          label={t('settings.chat.permissionsAgentList', 'Permissions for new chats, by agent')}
+        >
+          {agents.map((agent) => {
+            const mode = newChatPermissionModeForSettings(agent, permissionSettings)
+            const label =
+              mode === 'own'
+                ? t('settings.agents.permissionOwnShort', 'Own settings')
+                : mode
+                  ? nativeChatPermissionModeLabel(mode, t)
+                  : ''
+            return (
+              <SettingsRow
+                key={agent}
+                label={TUI_AGENT_DISPLAY_NAMES[agent]}
+                control={
+                  <span className="text-xs text-muted-foreground">
+                    {supported && permissionSettings ? label : '—'}
+                  </span>
+                }
+              />
+            )
+          })}
+        </SettingsGroupScrollRows>
+      ) : null}
     </SearchableSetting>
   )
 }

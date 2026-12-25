@@ -10,24 +10,26 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { finishProjectAddWithDefaultCheckout } from '../completion/project-added-default-checkout'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
+import { appStoreActions } from '@/store/actions'
 
 const NON_GIT_REPO_ERROR = 'Not a valid git repository'
 
 const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openModal = useAppStore((s) => s.openModal)
-  const addRepoPath = useAppStore((s) => s.addRepoPath)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const openModal = appStoreActions.openModal
+  const addRepoPath = appStoreActions.addRepoPath
+  const fetchWorktrees = appStoreActions.fetchWorktrees
 
   const [isAdding, setIsAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -95,7 +97,7 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
         closeModal
       })
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (message.includes(NON_GIT_REPO_ERROR)) {
         if (mountedRef.current && gen === addGenRef.current) {
           openNonGitConfirmation()
@@ -152,7 +154,7 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
           </div>
         )}
 
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        {error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isAdding}>

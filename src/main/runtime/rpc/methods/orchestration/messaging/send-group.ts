@@ -9,9 +9,9 @@ import { resolveGroupAddress } from '../../../../orchestration/addressing/groups
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import {
   resolveBareOrchestrationRecipient,
-  type BareRecipientResolution,
-  type SendRecipientWarning
+  type BareRecipientResolution
 } from './recipient-routing'
+import type { SendReceipt, SendRecipientWarning } from './send-recipient-warning'
 import {
   listAddressableStructuredWorkers,
   type OrchestrationAddressableAgent
@@ -19,13 +19,21 @@ import {
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessages } from './mailbox-message-receipt'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
+import {
+  isLegacyAttachmentRefusal,
+  legacyAttachmentError
+} from './legacy-attachment-recipient-refusal'
+import { armStrandedGroupMessages } from './send-delivery-hold'
+import {
+  assertGroupRecipientsReachable,
+  filterReadableGroupRecipients
+} from './send-delivery-admission'
 
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
 type GroupAgentSnapshot = OrchestrationAddressableAgent & { tabId?: string; leafId?: string }
 
@@ -43,13 +51,12 @@ function listRunGroupCandidates(args: {
   warnings: SendRecipientWarning[]
 }): GroupCandidate[] {
   const { db, runtime, senderRunId, groupAddress, agents, warnings } = args
-  const live = db
+  const live = db.terminalListing
     .listWorkerTerminalResources({ runId: senderRunId })
     .filter((row) => row.dispatchStatus === 'pending' || row.dispatchStatus === 'dispatched')
   // A federated worker reads relayed control mail, not this database's Dispatch mailbox.
-  const federated = new Set(
-    db.listFederatedDispatchesByIds(live.map((row) => row.dispatchId)).map((row) => row.dispatch_id)
-  )
+  const relayed = db.federatedDispatches.listFederatedDispatchesByIds(live.map((r) => r.dispatchId))
+  const federated = new Set(relayed.map((row) => row.dispatch_id))
   const identityByHandle = new Map(agents.map((agent) => [agent.handle, agent.agentIdentity]))
   return live.flatMap((row) => {
     const to = `dispatch:${row.dispatchId}`
@@ -72,7 +79,7 @@ function listRunGroupCandidates(args: {
       row.agentTerminalHandle ??
       to
     // Nested coordinators consume their child Run mailbox, not their parent Dispatch mailbox.
-    const coordinated = paneKey ? db.getCurrentRunForPane(paneKey) : undefined
+    const coordinated = paneKey ? db.runs.getCurrentRunForPane(paneKey) : undefined
     if (coordinated?.id === row.runId) {
       return []
     }
@@ -131,11 +138,11 @@ export async function sendGroupMessage(args: {
   // Audience follows the sender's binding, never a caller-supplied message Run or payload.
   function resolveAudienceRunId(): string {
     const coordinated =
-      (explicitRunId ? db.getCoordinatedRun(sender, explicitRunId) : undefined) ??
-      db.getCurrentRunForCoordinator(sender)
+      (explicitRunId ? db.runs.getCoordinatedRun(sender, explicitRunId) : undefined) ??
+      db.runs.getCurrentRunForCoordinator(sender)
     const runId =
       coordinated?.id ??
-      db.getActiveDispatchForIdentity(from, senderPaneKey)?.run_id ??
+      db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)?.run_id ??
       legacyCoordinatorRunId
     if (!runId) {
       throw new OrchestrationError(
@@ -224,7 +231,7 @@ export async function sendGroupMessage(args: {
     )
   }
 
-  const legacyAdoptedMailboxOwner = db.getLegacyAdoptedRunMailboxOwner()
+  const legacyAdoptedMailboxOwner = db.runs.getLegacyAdoptedRunMailboxOwner()
   const resolvedRecipients = handles.map((handle): BareRecipientResolution => {
     const mailbox = candidates.find((candidate) => candidate.handle === handle)?.mailbox
     return mailbox
@@ -234,6 +241,7 @@ export async function sendGroupMessage(args: {
           db,
           handle,
           senderRunId,
+          senderCoordinates: (runId) => db.runs.getCoordinatedRun(sender, runId) !== undefined,
           explicitRunId,
           legacyAdoptedMailboxOwner
         })
@@ -251,16 +259,20 @@ export async function sendGroupMessage(args: {
   const senderMailboxKey = senderRecipient.ok
     ? `${senderRecipient.runId ?? ''}\u0000${senderRecipient.to}`
     : undefined
-  const seenMailboxes = new Set<string>()
-  const uniqueRecipients = deliverableRecipients.filter((resolution) => {
-    const mailboxKey = `${resolution.runId ?? ''}\u0000${resolution.to}`
-    if (mailboxKey === senderMailboxKey || seenMailboxes.has(mailboxKey)) {
-      return false
-    }
-    seenMailboxes.add(mailboxKey)
-    return true
-  })
+  const uniqueRecipients = filterReadableGroupRecipients(
+    { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
+    deliverableRecipients
+  )
   if (uniqueRecipients.length === 0) {
+    // A member another Orca's Task holds names where its mail goes; say that instead of no recipient.
+    const legacy = resolvedRecipients.flatMap((resolution) =>
+      !resolution.ok && isLegacyAttachmentRefusal(resolution) ? [resolution] : []
+    )
+    if (legacy.length > 0) {
+      const message = legacy.map((resolution) => resolution.message).join(' ')
+      throw legacyAttachmentError({ code: legacy[0].code, message }, 'Nothing was sent.')
+    }
+    assertGroupRecipientsReachable(groupWarnings)
     throw new OrchestrationError(
       'terminal_not_found',
       `No recipient of ${groupAddress} resolved to a live terminal or durable Run/Dispatch mailbox.`
@@ -268,8 +280,8 @@ export async function sendGroupMessage(args: {
   }
 
   const threadId = params.threadId ?? `thread_${Date.now()}`
-  const senderDispatchId = db.getActiveDispatchForIdentity(from, senderPaneKey)?.id
-  const messages = db.insertMessages(
+  const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)?.id
+  const messages = db.messages.insertMessages(
     uniqueRecipients.map((resolution) => ({
       from,
       to: resolution.to,
@@ -286,7 +298,9 @@ export async function sendGroupMessage(args: {
         runtime,
         resolution.runId ?? legacyCoordinatorRunId,
         resolution.to
-      )
+      ),
+      // A group send reaches many mailboxes at once; it hands work to no one chat.
+      delegation: false
     }))
   )
   groupWarnings.push(
@@ -303,5 +317,6 @@ export async function sendGroupMessage(args: {
     for (const message of messages) {
       runtime.notifyMessageArrived(message.to_handle, message.type)
     }
+    armStrandedGroupMessages(runtime, db, messages)
   })
 }

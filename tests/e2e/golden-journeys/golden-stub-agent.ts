@@ -3,6 +3,7 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
 import { focusActiveTerminalInput } from '../terminal/input/terminal'
 import { waitForTerminalOutput } from '../terminal/layout/terminal-pane-operations'
+import { openNewTabMenu } from '../terminal/layout/terminal-tab-menu'
 import type { BuiltInWindowsTerminalShell } from '../../../src/shared/shell/launch/windows-terminal-shell'
 
 export const GOLDEN_STUB_READY_MARKER = 'GOLDEN_STUB_AGENT_READY'
@@ -54,10 +55,11 @@ export async function launchGoldenStubAgentFromNewTab(
   page: Page,
   menuItemName: RegExp = /^Codex(?:\s|$)/i
 ): Promise<void> {
-  await page.getByRole('button', { name: 'New tab' }).click({ force: true })
+  await openNewTabMenu(page)
   const launchOption = page.getByRole('menuitem', { name: menuItemName }).first()
   await expect(launchOption).toBeVisible({ timeout: 15_000 })
-  await launchOption.click({ force: true })
-  await focusActiveTerminalInput(page)
+  await launchOption.click()
   await waitForTerminalOutput(page, GOLDEN_STUB_READY_MARKER, 20_000)
+  // Focus after the new agent tab is mounted and ready; focusing earlier can hit the prior tab and abort menu focus handoff.
+  await focusActiveTerminalInput(page)
 }

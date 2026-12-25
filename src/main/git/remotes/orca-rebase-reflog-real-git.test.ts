@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createConflictingRebaseRepo } from '../source-control/mutations/rebase-real-git.test-fixture'
 import { headMovedOnlyByRebaseRun } from './orca-rebase-reflog'
 
+type ConflictingRebaseRepo = ReturnType<typeof createConflictingRebaseRepo>
+
 describe('headMovedOnlyByRebaseRun against real git', () => {
   const tempPaths: string[] = []
   const ACTION = 'rebase (orca 1234abcd)'
@@ -14,8 +16,9 @@ describe('headMovedOnlyByRebaseRun against real git', () => {
     }
   })
 
-  function pausedRun(reflogAction: string) {
+  function pausedRun(reflogAction: string, prepare?: (repo: ConflictingRebaseRepo) => void) {
     const repo = createConflictingRebaseRepo(tempPaths)
+    prepare?.(repo)
     expect(() =>
       execFileSync('git', ['rebase', 'main'], {
         cwd: repo.repoPath,
