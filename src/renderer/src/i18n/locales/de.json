@@ -7885,7 +7885,6 @@
             "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
-            "resetsNow": "Zurücksetzung jetzt",
             "refreshProvider": "{{provider}}-Nutzung aktualisieren",
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
@@ -8055,8 +8054,6 @@
             "accounts": "Konten"
           },
           "InlineUsageBars": {
-            "now": "jetzt",
-            "resetsNow": "Zurücksetzung jetzt",
             "resetsIn": "Zurücksetzung in {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -30932,6 +30929,22 @@
       "keywordCopy": "Kopieren",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android-Grafik",
+      "androidGpuDescription": "Renderer für virtuelle Android-Geräte, die Orca startet. „AVD-Einstellung“ folgt immer dem Grafikmodus des jeweiligen Geräts. „Automatisch“ ebenso, außer unter macOS: Dort wird die Host-GPU für Geräte verwendet, deren Modus automatisch oder nicht festgelegt ist.",
+      "gpuAuto": "Automatisch",
+      "gpuHost": "Host-GPU",
+      "gpuAvd": "AVD-Einstellung",
+      "androidGpuSearch": "Festlegen, ob virtuelle Android-Geräte auf der Host-GPU gerendert werden.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
+    },
+    "iosClipboard": {
+      "label": "Vom iOS Simulator auf diesen Computer kopieren",
+      "description": "Kopierten Simulatortext bei neu geöffneten Simulatoren mit diesem Computer synchronisieren.",
+      "searchDescription": "Auf einem iOS-Simulator kopierten Text in die Zwischenablage dieses Computers übernehmen.",
+      "keywordIos": "ios-simulator"
+    },
     "control": {
       "updateServer": "Aktualisiere Orca auf {{host}}, um dies zu verwenden.",
       "updateOrca": "Starte Orca neu, um dies zu verwenden."
@@ -36299,5 +36312,13 @@
     "noticeSettingsLink": "Einstellungen › Agenten",
     "turnOff": "Deaktivieren",
     "gotIt": "Verstanden"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "Das Klonen läuft nicht interaktiv (BatchMode=yes) auf dem Rechner, auf dem das Repository gespeichert wird. Dabei werden die SSH-Schlüssel und der SSH-Agent des Zielrechners verwendet, nicht die dieses Computers.",
+      "sshPassphrase": "Ein durch eine Passphrase geschützter Schlüssel kann dort keine Eingabe anfordern. Lade ihn daher auf dem Zielrechner in einen SSH-Agenten (ssh-add) und versuche es erneut.",
+      "untrustedHostKey": "Diesem Hostschlüssel wird dort noch nicht vertraut — stelle einmal über eine Shell auf dem Zielrechner eine Verbindung her, um ihn in dessen known_hosts zu speichern.",
+      "httpsSignIn": "Dieser Klonvorgang kann dich nicht zur Anmeldung auffordern. Git benötigt daher gespeicherte Zugangsdaten für diesen Host auf dem Rechner, der das Klonen ausführt (melde dich für GitHub mit gh auth login an und führe dann gh auth setup-git aus). Wenn mehrere Konten gespeichert sind, gib das gewünschte Konto in der URL an: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

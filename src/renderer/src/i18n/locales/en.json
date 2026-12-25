@@ -7987,7 +7987,7 @@
             "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
-            "resetsNow": "Resets now",
+            "resetAt": "Reset at {{time}}",
             "refreshProvider": "Refresh {{provider}} usage",
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -8157,8 +8157,7 @@
             "accounts": "Accounts"
           },
           "InlineUsageBars": {
-            "now": "now",
-            "resetsNow": "resets now",
+            "resetAt": "reset at {{time}}",
             "resetsIn": "resets in {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -29750,7 +29749,9 @@
       "gitUnreadable": "Orca couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.",
       "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.",
       "hostPathConflict": "Its folder is already a different project on the WSL host, so it stays on this computer. Remove one of them, then Check again.",
-      "movePathDuplicate": "Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again."
+      "movePathDuplicate": "Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.",
+      "outsideWorkspaceTabsMore": "It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.",
+      "outsideWorkspaceTabs": "It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open."
     },
     "reloadToast": {
       "title": "Reload to finish the move"
@@ -31156,6 +31157,12 @@
       "keywordCopy": "copy",
       "keywordAndroid": "android"
     },
+    "iosClipboard": {
+      "label": "Copy from iOS Simulator to this computer",
+      "description": "Sync copied simulator text to this computer for newly opened simulators.",
+      "searchDescription": "Put text copied on an iOS simulator on this computer's clipboard.",
+      "keywordIos": "ios simulator"
+    },
     "errors": {
       "disabled": "Mobile Emulator is disabled in Settings.",
       "notAvailable": "Mobile Emulator is not available.",
@@ -31216,6 +31223,16 @@
       "starting": "Starting",
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}"
+    },
+    "boot": {
+      "androidGpu": "Android graphics",
+      "androidGpuDescription": "Renderer for Android virtual devices Orca starts. AVD setting always follows each device’s own graphics mode. Automatic does too, except on macOS, where it uses the host GPU for devices whose mode is automatic or not set.",
+      "gpuAuto": "Automatic",
+      "gpuHost": "Host GPU",
+      "gpuAvd": "AVD setting",
+      "androidGpuSearch": "Choose whether Android virtual devices render on the host GPU.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
     },
     "control": {
       "updateServer": "Update Orca on {{host}} to use this.",
@@ -36527,5 +36544,9 @@
       "untrustedHostKey": "It has not trusted this host key yet — connect once from a shell on that machine to record it in its known_hosts.",
       "httpsSignIn": "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}} reset to default",
+    "undo": "Undo"
   }
 }

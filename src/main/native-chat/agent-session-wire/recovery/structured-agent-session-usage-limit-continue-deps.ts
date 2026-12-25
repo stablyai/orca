@@ -12,7 +12,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   ) => Promise<MigratedUsageLimitCutRead>
   host: Pick<
     HostDeps,
-    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession'
+    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession' | 'isBotHome'
   > & {
     store: Pick<
       AgentSessionRecordStore,
