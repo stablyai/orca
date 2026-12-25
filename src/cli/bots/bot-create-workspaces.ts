@@ -20,7 +20,7 @@ import {
 } from '../workspaces/worktree-ps-fleet'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 
-/** Forms only `worktree.show` resolves, on the host asked; a listed row's id or name never has one. */
+/** Forms only `worktree.show` resolves, on the host asked, even if a workspace is named like one. */
 const SHOW_ONLY_SELECTOR = /^(path|branch|issue|identity):/
 
 function selectorValue(selector: string): string {
@@ -31,6 +31,9 @@ function rowsNamed(
   rows: readonly RuntimeWorktreePsSummary[],
   selector: string
 ): RuntimeWorktreePsSummary[] {
+  if (SHOW_ONLY_SELECTOR.test(selector)) {
+    return []
+  }
   const value = selectorValue(selector)
   return rows.filter((row) =>
     selector.startsWith('id:')
@@ -104,7 +107,7 @@ function refuseUnsettledName(selector: string, paired: PairedLookup): void {
     'selector_ambiguous',
     ids.length > 1
       ? `More than one workspace is named ${name}, on ${found}. No bot was proposed.`
-      : `A workspace named ${name} is on ${found}, but ${unread} could not be read and may have one too. No bot was proposed.`,
+      : `A workspace named ${name} is on ${found}, but ${unread} could not be fully read and may have one too. No bot was proposed.`,
     {
       validSelectorForms: ids.map((id) => `id:${id}`),
       nextSteps: [

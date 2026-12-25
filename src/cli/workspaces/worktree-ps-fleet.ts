@@ -41,7 +41,7 @@ export type PairedWorktreePsClient = {
 
 export type NamedPairedRows = {
   rows: RuntimeWorktreePsSummary[]
-  /** Hosts whose rows are missing: they failed, or were still answering when the reader stopped. */
+  /** Hosts with rows missing: they failed, sent a cut-off list, or were still answering at the end. */
   unreadHostIds: ExecutionHostId[]
 }
 
@@ -133,9 +133,9 @@ export async function readPairedRowsUntilFound(
       Promise.all(
         hostIds.map(async (hostId) => {
           const read = await readRows(hostId, params, controller.signal)
-          if (read) {
+          rows.push(...(read?.worktrees ?? []))
+          if (read && !read.truncated) {
             unread.delete(hostId)
-            rows.push(...read.worktrees)
           }
           stopWhenFound()
         })

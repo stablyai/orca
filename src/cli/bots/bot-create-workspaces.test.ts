@@ -20,10 +20,10 @@ function row(worktreeId: string): RuntimeWorktreePsSummary {
   return { worktreeId, displayName: 'payments' } as RuntimeWorktreePsSummary
 }
 
-/** Resolves `selector` when `mini` has "payments" and `laptop` answers with `laptopRows`, fails (null) or stalls. */
+/** Resolves `selector` when `mini` has "payments" and `laptop` answers with `laptopRows`, fails (null), stalls or cuts its list off. */
 async function resolveWith(
   selector: string,
-  laptopRows: RuntimeWorktreePsSummary[] | null | 'stalls'
+  laptopRows: RuntimeWorktreePsSummary[] | null | 'stalls' | 'truncated'
 ): Promise<PromiseSettledResult<HandedWorkspace[]>> {
   vi.useFakeTimers()
   const client = new RuntimeClient('/unused')
@@ -46,7 +46,9 @@ async function resolveWith(
         hostId === 'runtime:mini-id'
           ? [row('repo-a::/a')]
           : hostId === 'runtime:laptop-id'
-            ? laptopRows
+            ? laptopRows === 'truncated'
+              ? []
+              : laptopRows
             : null
       if (worktrees === 'stalls') {
         return await new Promise<never>(() => {})
@@ -55,7 +57,7 @@ async function resolveWith(
         worktrees && {
           worktrees: worktrees.map((entry) => ({ ...entry, hostId })),
           totalCount: worktrees.length,
-          truncated: false
+          truncated: hostId === 'runtime:laptop-id' && laptopRows === 'truncated'
         }
       )
     })
@@ -77,10 +79,11 @@ it.each([
 
 it.each([
   { laptop: 'stalls', rows: 'stalls', forms: ['id:repo-a::/a'] },
+  { laptop: 'cuts its list off', rows: 'truncated', forms: ['id:repo-a::/a'] },
   { laptop: 'fails', rows: null, forms: ['id:repo-a::/a'] },
   { laptop: 'has it too', rows: [row('repo-b::/b')], forms: ['id:repo-a::/a', 'id:repo-b::/b'] }
 ] as const)('refuses a name when the other server $laptop', async ({ rows, forms }) => {
-  const laptopRows = rows === null || rows === 'stalls' ? rows : [...rows]
+  const laptopRows = rows === null || typeof rows === 'string' ? rows : [...rows]
   for (const selector of ['name:payments', 'payments']) {
     expect(await resolveWith(selector, laptopRows)).toMatchObject({
       status: 'rejected',
