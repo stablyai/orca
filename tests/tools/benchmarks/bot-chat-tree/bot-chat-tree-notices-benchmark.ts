@@ -21,7 +21,7 @@ import {
 import { readBotChatInputs } from '../../../../src/main/bots/chat-tree/bot-chat-tree-base'
 import { createBotChatTreeIndex } from '../../../../src/main/bots/chat-tree/bot-chat-tree-index'
 import type { BotChangeScope } from '../../../../src/shared/bots/bot-change-scope'
-import { BotLookAroundStore } from '../../../../src/main/bots/bot-look-around-store'
+import { BotLookAroundStore } from '../../../../src/main/bots/look-around/bot-look-around-store'
 import { makeTestBot } from '../../../../src/main/bots/bot.test-fixture'
 
 const BOTS = Number(process.env.BENCH_BOTS ?? 20)

@@ -5,16 +5,15 @@ import {
 } from '../../../../../src/shared/native-chat/terminal-fork-point'
 import { AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY } from '../../../../../src/shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AgentSessionOptionsResult } from '../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import {
-  AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { latestAgentSessionContextClearSequence } from '../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+import {
+  projectionBesideStreamedText,
+  rowsBesideStreamedText
+} from '../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { StructuredAgentSessionForkSource } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { StructuredAgentSessionHostCapabilityState } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-host-capability'
 import {
   nativeChatForkInventory,
   nativeChatForkSupport,
@@ -23,6 +22,7 @@ import {
 } from '../../../../../src/shared/native-chat/transcript/turns/native-chat-fork-offer'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import {
+  mobileForkHostStates,
   mobileNativeChatRowHoldsForkSlot,
   type CopyTextCallback,
   type MobileNativeChatFork,
@@ -58,17 +58,10 @@ export function useMobileNativeChatFork(input: {
     onCopy?: CopyTextCallback
   ) => Promise<void>
 }): MobileNativeChatFork {
-  const host: StructuredAgentSessionHostCapabilityState = !input.hostCapabilities
-    ? 'unknown'
-    : input.hostCapabilities.includes(AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY)
-      ? 'supported'
-      : 'unsupported'
-  const inheritedOriginal: StructuredAgentSessionHostCapabilityState =
-    !input.hostCapabilities || input.hostStatusPending
-      ? 'unknown'
-      : input.hostCapabilities.includes(AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY)
-        ? 'supported'
-        : 'unsupported'
+  const { host, inheritedOriginal } = mobileForkHostStates(
+    input.hostCapabilities,
+    input.hostStatusPending
+  )
   const registered = useMobileRegisteredAgent(input.client, host === 'supported', input.agent)
   const support = useMemo(
     () => nativeChatForkSupport(host, registered, input.sessionForkSupport, inheritedOriginal),
@@ -81,22 +74,38 @@ export function useMobileNativeChatFork(input: {
       input.hostCapabilities.includes(AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY))
   const { messages, turnJournal, agentWorking, sessionId, agent, createFork } = input
   const { client, createNewChat } = input
+  // A streamed text change leaves turn identity, forkable rows and the /clear boundary intact.
+  const structure = projectionBesideStreamedText(messages)
+  const items = turnJournal && rowsBesideStreamedText(turnJournal.items)
+  const { submissions, latestTurn, working } = turnJournal ?? {}
+  // nativeChatRowOffersFork only uses turn keys to exclude live replies or require the latest turn.
+  const needsTurnKeys = agentWorking || (support.kind === 'known' && support.fork === 'tip')
   const turns = useMemo(() => {
-    const membership = nativeChatTurnMembership(messages, turnJournal)
-    const keyById = new Map(
-      messages.map((message, index) => [message.id, membership.turnKeys[index]])
-    )
+    if (!needsTurnKeys || !items?.length || !submissions) {
+      return null
+    }
+    const membership = nativeChatTurnMembership(structure, {
+      items,
+      submissions,
+      latestTurn,
+      working
+    })
+    const keyById = new Map<string, string | undefined>()
+    structure.forEach((message, index) => {
+      keyById.set(message.id, membership.turnKeys[index])
+    })
     return {
       keyById,
       liveTurnKey: membership.liveTurnKey,
       latestTurnKey: membership.turnKeys.findLast((key) => key !== undefined)
     }
-  }, [messages, turnJournal])
-  const contextFloorSequence = latestAgentSessionContextClearSequence(turnJournal?.items ?? [])
-  // The sheet's row is a display projection; only one naming the agent's own message forks.
-  const { forkableItemIds, inheritedThroughSequence } = useMemo(
-    () => nativeChatForkInventory(turnJournal?.items ?? []),
-    [turnJournal]
+  }, [items, submissions, latestTurn, working, structure, needsTurnKeys])
+  const { forkableItemIds, inheritedThroughSequence, contextFloorSequence } = useMemo(
+    () => ({
+      ...nativeChatForkInventory(items ?? []),
+      contextFloorSequence: latestAgentSessionContextClearSequence(items ?? [])
+    }),
+    [items]
   )
   const terminal = input.terminal === true
   // Copying a terminal chat cuts Claude's transcript on the host; a recap needs neither.
@@ -126,7 +135,7 @@ export function useMobileNativeChatFork(input: {
               ? 'disabled'
               : 'available'
       }
-      const turnKey = turns.keyById.get(message.id)
+      const turnKey = turns?.keyById.get(message.id)
       const rowSupport = kind === 'copy' ? support : NATIVE_CHAT_RECAP_FORK_SUPPORT
       const offered =
         !!sessionId &&
@@ -135,8 +144,8 @@ export function useMobileNativeChatFork(input: {
           {
             message,
             inSubagentSection: false,
-            turnWorking: agentWorking && (turnKey === undefined || turnKey === turns.liveTurnKey),
-            inLatestTurn: turnKey !== undefined && turnKey === turns.latestTurnKey
+            turnWorking: agentWorking && (turnKey === undefined || turnKey === turns?.liveTurnKey),
+            inLatestTurn: turnKey !== undefined && turnKey === turns?.latestTurnKey
           },
           { support: rowSupport, contextFloorSequence, forkableItemIds, inheritedThroughSequence }
         )

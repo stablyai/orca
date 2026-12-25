@@ -36,7 +36,7 @@ import type {
   JournalAcpHistoryRow
 } from './provider-history/journal-domain-acp-history'
 import type { JournalAcpBackgroundTasksRead } from './provider-history/journal-domain-acp-background-tasks'
-import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
+import type { BotMemorySources, BotMemoryAfter } from '../../../shared/bots/bot-memory-source'
 import type { JournalBotAsk } from '../../../shared/bots/needs-you/bot-ask-row'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
@@ -77,7 +77,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   namingPrompt(hostStartedAt?: number): Promise<string>
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
-  botMemorySources(after: number | null): Promise<BotMemorySources>
+  botMemorySources(after: BotMemoryAfter): Promise<BotMemorySources>
   /** The chat's newest `limit` asks, newest first. */
   botAsks(limit: number): Promise<JournalBotAsk[]>
   /** Automation-result notes since the last clear, with the sends that read them. */

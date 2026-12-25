@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { mapWithConcurrency } from '../../../src/shared/concurrency/map-with-concurrency'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
@@ -51,15 +52,10 @@ import { MobileNativeChatForkContext } from './native-chat/history/mobile-native
 import { useMobileNativeChatFork } from './native-chat/history/use-mobile-native-chat-fork'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { useMobileChatForkSheet } from './chat-fork/use-mobile-chat-fork-sheet'
-import type { MobileSessionController } from './use-mobile-session-controller'
 
 export type prepareMessageDraftController = Pick<
-  MobileSessionController,
-  | 'showToast'
-  | 'nativeChatController'
-  | 'activeSessionTab'
-  | 'client'
-  | 'getActiveWorktreeConnectionId'
+  MobileSessionGroups,
+  'connection' | 'selection' | 'feedback' | 'nativeChat' | 'accessorySelection'
 >
 
 async function prepareMessageDraft(
@@ -69,10 +65,10 @@ async function prepareMessageDraft(
 ): Promise<{ draft: MobileCreatedSessionMessageDraft; fallbackText: string } | null> {
   const report = (text: string) => {
     triggerError()
-    controller.showToast(text, 3000)
+    controller.feedback.showToast(text, 3000)
     return null
   }
-  const chat = controller.nativeChatController
+  const chat = controller.nativeChat.nativeChatController
   const item = chat.nativeChatTurnJournal?.items.find((entry) => entry.itemId === message.id)
   const needsFull =
     !(item?.body.kind === 'message' && !item.shortened) &&
@@ -95,7 +91,7 @@ async function prepareMessageDraft(
       translate('chat.newChat.fullMessageUnavailable', "Couldn't load the full message.")
     )
   }
-  const tab = controller.activeSessionTab
+  const tab = controller.selection.activeSessionTab
   const attachmentSessionId =
     phoneAttachments && tab?.type === 'agent-session' ? tab.sessionId : null
   let connection: Promise<string | null> | undefined
@@ -109,10 +105,10 @@ async function prepareMessageDraft(
     if (block.type !== 'image-ref' || block.path) {
       return block
     }
-    const client = controller.client
+    const client = controller.connection.client
     if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && client) {
       try {
-        connection ??= controller.getActiveWorktreeConnectionId()
+        connection ??= controller.accessorySelection.getActiveWorktreeConnectionId()
         const connectionId = await connection
         return {
           ...block,
@@ -149,18 +145,14 @@ async function prepareMessageDraft(
 }
 
 export type MobileNativeChatForkProviderController = Pick<
-  MobileSessionController,
-  | 'client'
-  | 'nativeChatController'
-  | 'openNativeSession'
-  | 'worktreeId'
-  | 'activeSessionTab'
-  | 'hostId'
-  | 'showToast'
-  | 'hostCapabilities'
-  | 'connState'
-  | 'handleCreateTerminal'
-  | 'router'
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'selection'
+  | 'feedback'
+  | 'nativeChat'
+  | 'terminalCreate'
+  | 'nativeSessions'
 > &
   prepareMessageDraftController &
   MobileStructuredChatForkScope
@@ -173,13 +165,16 @@ export function MobileNativeChatForkProvider({
   controller: MobileNativeChatForkProviderController
   children: React.ReactNode
 }): React.JSX.Element {
-  const { client, nativeChatController: chat, openNativeSession, worktreeId } = controller
+  const { client } = controller.connection
+  const { nativeChatController: chat } = controller.nativeChat
+  const { openNativeSession } = controller.nativeSessions
+  const { worktreeId } = controller.route
   const { statusPending } = useHostProtocolGates()
   const supportsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
   const phoneAttachments = useOptionalRouteCapability(
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
   )
-  const tab = controller.activeSessionTab
+  const tab = controller.selection.activeSessionTab
   const draftTarget =
     tab?.type === 'agent-session'
       ? tab.sessionId
@@ -191,21 +186,25 @@ export function MobileNativeChatForkProvider({
   useLayoutEffect(() => {
     latestController.current = controller
   })
-  const terminal = controller.activeSessionTab?.type === 'terminal'
+  const terminal = tab?.type === 'terminal'
   useLayoutEffect(() => {
     if (
-      applyQueuedMobileCreatedSessionDraft(controller.hostId, worktreeId, draftTarget, tab?.id) ===
-      'blocked'
+      applyQueuedMobileCreatedSessionDraft(
+        controller.route.hostId,
+        worktreeId,
+        draftTarget,
+        tab?.id
+      ) === 'blocked'
     ) {
-      latestController.current.showToast(mobileCreatedChatDraftBlockedMessage(), 3500)
+      latestController.current.feedback.showToast(mobileCreatedChatDraftBlockedMessage(), 3500)
     }
-  }, [controller.hostId, worktreeId, draftTarget, tab?.id])
+  }, [controller.route.hostId, worktreeId, draftTarget, tab?.id])
   const createFork = useCallback(
     async (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource, recap?: string) => {
       const current = latestController.current
       // A terminal chat forks into a new terminal resuming a cut copy of its transcript.
-      if (current.activeSessionTab?.type === 'terminal' && !recap) {
-        await current.handleCreateTerminal(undefined, {
+      if (current.selection.activeSessionTab?.type === 'terminal' && !recap) {
+        await current.terminalCreate.handleCreateTerminal(undefined, {
           sourceChatFork: {
             sessionId: forkFrom.sessionId,
             agent,
@@ -235,19 +234,19 @@ export function MobileNativeChatForkProvider({
         recap,
         openIn,
         base,
-        terminal: current.activeSessionTab?.type === 'terminal',
-        sourceLabel: current.activeSessionTab?.title || undefined,
-        client: current.client,
-        sourceWorktreeId: current.worktreeId,
+        terminal: current.selection.activeSessionTab?.type === 'terminal',
+        sourceLabel: current.selection.activeSessionTab?.title || undefined,
+        client: current.connection.client,
+        sourceWorktreeId: current.route.worktreeId,
         agent,
         forkFrom,
         worktreeCreateIdempotency: getWorktreeCreateCutoverSupport(),
-        showToast: current.showToast,
+        showToast: current.feedback.showToast,
         openWorktree: (worktreeId, name, warning) =>
-          current.router.push(
+          current.route.router.push(
             workspaceRouteHref(
               hostNewWorktreeSessionRoute(
-                current.hostId,
+                current.route.hostId,
                 worktreeId,
                 name,
                 createdWorkspaceWarning(warning)
@@ -273,10 +272,10 @@ export function MobileNativeChatForkProvider({
   )
   const fork = useMobileNativeChatFork({
     client,
-    hostCapabilities: controller.hostCapabilities,
-    hostStatusPending: statusPending || controller.connState !== 'connected',
+    hostCapabilities: controller.connection.hostCapabilities,
+    hostStatusPending: statusPending || controller.connection.connState !== 'connected',
     agent: chat.nativeChatAgent,
-    sessionId: resolveMobileNativeChatSessionId(controller.activeSessionTab),
+    sessionId: resolveMobileNativeChatSessionId(controller.selection.activeSessionTab),
     messages: chat.nativeChatSession.messages,
     turnJournal: chat.nativeChatTurnJournal,
     agentWorking: chat.nativeChatTurnActive,
@@ -300,7 +299,7 @@ export function MobileNativeChatForkProvider({
     (mode: MobileWorktreeForkMode): boolean => {
       // A subagent works on an exact copy; a recap-only chat says so rather than opening a plain fork.
       if (mode === 'subagent' && !fork.copyOffered()) {
-        latestController.current.showToast(
+        latestController.current.feedback.showToast(
           translate(
             'chat.fork.subagent.noCopy',
             'This chat can’t be copied exactly, so it can’t fork as a background subagent.'
@@ -312,7 +311,7 @@ export function MobileNativeChatForkProvider({
       const honoured =
         fork.worktreeForkOffered() &&
         (mode !== 'subagent' ||
-          (latestController.current.activeSessionTab?.type !== 'terminal' &&
+          (latestController.current.selection.activeSessionTab?.type !== 'terminal' &&
             mobileSubagentForkAvailable(fork.hostCapabilities())))
       const message = honoured ? fork.latestForkable() : undefined
       if (message) {
@@ -324,14 +323,14 @@ export function MobileNativeChatForkProvider({
   )
   const showNothingToFork = useCallback(
     () =>
-      latestController.current.showToast(
+      latestController.current.feedback.showToast(
         translate('chat.fork.worktree.nothing', 'There’s no response to fork yet.'),
         3000
       ),
     []
   )
   useMobileWorktreeForkRequest(
-    { hostId: controller.hostId, worktreeId, tabId: controller.activeSessionTab?.id },
+    { hostId: controller.route.hostId, worktreeId, tabId: tab?.id },
     openLatestForkSheet,
     showNothingToFork
   )

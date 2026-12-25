@@ -234,7 +234,10 @@ export function registerCatalogHandlers(
     ) => void runtime.repositories.forkBackfill.enqueue(repos),
     resolveRepositoryMetadata: (
       repo: Parameters<typeof runtime.repositories.forkBackfill.resolve>[0]
-    ) => runtime.repositories.forkBackfill.resolve(repo)
+    ) => runtime.repositories.forkBackfill.resolve(repo),
+    proveOriginIsNotFork: (
+      ...args: Parameters<typeof runtime.repositories.forkBackfill.proveOriginIsNotFork>
+    ) => runtime.repositories.forkBackfill.proveOriginIsNotFork(...args)
   }
   registerProjectGroupHandlers(mainWindow, store, runtime, registrar)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime, registrar)

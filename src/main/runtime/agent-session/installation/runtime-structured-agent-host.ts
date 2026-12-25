@@ -130,9 +130,8 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
     return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   }
 
-  protected override retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
+  protected noteAutomaticSwitchPtyExited(ptyId: string): void {
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
-    super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
   }
 
   private buildAutomaticSwitchRuntime() {

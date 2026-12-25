@@ -4,7 +4,6 @@ import {
   withWslHostIdleStop
 } from '../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
-export { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
 import { ipcMain } from 'electron'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { noteWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
@@ -26,6 +25,7 @@ import { hasOrcadTemplate } from '../../orcad/artifact-slots/orcad-artifact-mate
 import { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
 import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
+import { lookForLegacyWslAuthLater } from './wsl-legacy-auth-look-wiring'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslHostCapability } from './wsl-host-capability'
@@ -97,6 +97,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       pushHostAccounts(args.getUserDataPath, environmentId, distro)
       pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
       void automationWake?.learn(environmentId)
+      lookForLegacyWslAuthLater(distro, () => created.isConnected(environmentId))
     },
     removed: (environmentId) => {
       automationWake?.forget(environmentId)

@@ -44,11 +44,11 @@ export function useChatForkShellHandoff(input: {
             await settleShellAnswer(answer, source, forkFrom, {
               copyOffered: fork.copyOffered,
               runHere,
-              showToast: current.showToast
+              showToast: current.feedback.showToast
             })
           } catch (error) {
             const detail = error instanceof Error ? error.message.trim() : ''
-            current.showToast(
+            current.feedback.showToast(
               chatForkCopy.failed(TUI_AGENT_DISPLAY_NAMES[source.agent], detail),
               4000
             )
@@ -57,7 +57,7 @@ export function useChatForkShellHandoff(input: {
         'recap'
       )
       if (!started) {
-        current.showToast(chatForkCopy.notNow(), 3000)
+        current.feedback.showToast(chatForkCopy.notNow(), 3000)
       }
     },
     [call, executionHost, fork, latestController, runHere]

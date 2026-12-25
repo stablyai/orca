@@ -1,7 +1,7 @@
 import { OrcaRuntimeWithTerminalSizes } from '../layout/terminal-sizes-runtime'
 import { PtyExitFacts } from './pty-exit-facts'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
-import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
+import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,
@@ -116,14 +116,17 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTer
       const taker = named && named !== exited.ptyId ? this.ptysById.get(named) : undefined
       const moved =
         taker?.connected &&
-        db.getActiveDispatchForTerminal(handle, paneKey ?? undefined)?.process_incarnation
+        db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey ?? undefined)
+          ?.process_incarnation
       if (taker && moved && matchesProcessIncarnation(taker.ptyId, taker.incarnationId, moved)) {
         return
       }
     }
     // Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it.
     const respawning = (options.paneRespawning || options.replacedWithResume) && paneKey
-    const dispatch = respawning ? db.getActiveDispatchForTerminal(handle, paneKey) : undefined
+    const dispatch = respawning
+      ? db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+      : undefined
     if (
       respawning &&
       dispatch &&
@@ -268,9 +271,13 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTer
         if (handle === undefined) {
           continue
         }
-        const active = db.getActiveDispatchForTerminal(handle, paneKey)
-        const attachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
-        const state = active ? db.getWorkerDispatch(active.id)?.state : attachment?.state
+        const active = db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+        const attachment = paneKey
+          ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+          : undefined
+        const state = active
+          ? db.workerDispatches.getWorkerDispatch(active.id)?.state
+          : attachment?.state
         if (
           ending.startDecides &&
           (state === 'starting' ||

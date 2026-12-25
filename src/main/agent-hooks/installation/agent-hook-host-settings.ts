@@ -1,7 +1,7 @@
+import type { HookServerStartOptions } from '../server/transport/hook-server-start-options'
 import * as hooks from './managed-agent-hook-status-report'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
-import type { HookServerStartOptions } from '../server/server-types'
 import type * as LazyWslHookRelay from '../wsl-relay/lazy-wsl-hook-relay'
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'

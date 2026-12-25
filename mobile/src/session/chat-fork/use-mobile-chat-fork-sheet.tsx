@@ -63,8 +63,10 @@ export function useMobileChatForkSheet(input: {
     ): Promise<void> => {
       const current = latestController.current
       // The chat it was asked from may have left the screen while the sheet was up.
-      if (resolveMobileNativeChatSessionId(current.activeSessionTab) !== forkFrom.sessionId) {
-        current.showToast(chatForkCopy.notOnScreen(), 4000)
+      if (
+        resolveMobileNativeChatSessionId(current.selection.activeSessionTab) !== forkFrom.sessionId
+      ) {
+        current.feedback.showToast(chatForkCopy.notOnScreen(), 4000)
         return
       }
       // The sheet's own paths beside this chat, and a new worktree's prompts, close it first; a fork
@@ -81,11 +83,11 @@ export function useMobileChatForkSheet(input: {
       try {
         await runChatFork(
           {
-            client: current.client,
-            hostId: current.hostId,
-            worktreeId: current.worktreeId,
+            client: current.connection.client,
+            hostId: current.route.hostId,
+            worktreeId: current.route.worktreeId,
             agent,
-            terminal: current.activeSessionTab?.type === 'terminal',
+            terminal: current.selection.activeSessionTab?.type === 'terminal',
             recap: chatForkRecapOf(current, agent)
           },
           {
@@ -95,7 +97,7 @@ export function useMobileChatForkSheet(input: {
             openSession: (hostId, worktreeId, name) =>
               openMobileSession({ hostId, worktreeId, name }),
             onProgress: setProgress,
-            showToast: current.showToast
+            showToast: current.feedback.showToast
           },
           target,
           forkFrom
@@ -103,7 +105,10 @@ export function useMobileChatForkSheet(input: {
       } catch (error) {
         // runChatFork reports its own launch outcomes; a throw past it is a plain failure.
         const detail = error instanceof Error ? error.message.trim() : ''
-        current.showToast(chatForkCopy.failed(TUI_AGENT_DISPLAY_NAMES[target.agent], detail), 4000)
+        current.feedback.showToast(
+          chatForkCopy.failed(TUI_AGENT_DISPLAY_NAMES[target.agent], detail),
+          4000
+        )
       } finally {
         busyRef.current = false
         setBusy(false)
@@ -132,7 +137,7 @@ export function useMobileChatForkSheet(input: {
     (target: ChatForkRunTarget) => {
       const current = latestController.current
       const message = request?.message
-      const agent = current.nativeChatController.nativeChatAgent
+      const agent = current.nativeChat.nativeChatController.nativeChatAgent
       if (!message || busyRef.current || !agent || !isTuiAgent(agent)) {
         return
       }
@@ -145,7 +150,7 @@ export function useMobileChatForkSheet(input: {
       )
       if (!started) {
         close()
-        current.showToast(chatForkCopy.notNow(), 3000)
+        current.feedback.showToast(chatForkCopy.notNow(), 3000)
       }
     },
     [close, fork, latestController, request, runHere]
