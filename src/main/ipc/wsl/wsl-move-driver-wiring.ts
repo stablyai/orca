@@ -72,8 +72,8 @@ import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/proj
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
-import { ptyPaneKey } from '../pty/pane/key-state'
-import { tryGetProviderForPty } from '../pty/provider/registry'
+import { ptyPaneKey } from '../../pty/pane/key-state'
+import { tryGetProviderForPty } from '../../providers/pty/registry'
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
   setWslMoveReloadableWindow(() => {

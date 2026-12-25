@@ -111,12 +111,12 @@ function setup(
       },
       {
         plan: { ...plan, ...planned },
+        driveWorkspaces,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id.
         host: { environmentId: 'wsl:Ubuntu' } as WslMoveHost,
         migrationId: 'm1',
         startedAt: new Date(0),
-        request: { distro: 'Ubuntu', ...request },
-        driveWorkspaces
+        request: { distro: 'Ubuntu', ...request }
       }
     )
   return { state, exportManifest, run }
@@ -221,26 +221,28 @@ describe('a planned move whose saved state can not all be exported', () => {
     })
   })
 
-  it("journals only the moving projects' Windows-drive workspaces", async () => {
+  it('journals no Windows-drive folder of a project it leaves out', async () => {
     const { state, run } = setup(['a', 'b'])
     state.automations = [automation('nightly', 'b', false)]
-    const workspacesOf = (id: string) => ({
-      driveFolders: [
-        {
-          letter: 'C',
-          share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c',
-          folder: `C:\\trees\\${id}-wt`
-        }
-      ],
-      unmovedPaths: [`C:/trees/${id}-wt`],
+    const drive = { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c' }
+    const of = (id: string) => ({
+      driveFolders: [{ ...drive, folder: `C:\\trees\\${id}` }],
+      unmovedPaths: [`C:\\gone\\${id}`],
       settledPaths: []
     })
-    const driveWorkspaces = new Map(['a', 'b'].map((id) => [id, workspacesOf(id)]))
-    expect(await run({}, {}, driveWorkspaces)).toMatchObject({
+    const result = await run(
+      {},
+      {},
+      new Map([
+        ['a', of('a')],
+        ['b', of('b')]
+      ])
+    )
+    expect(result).toMatchObject({
       plan: {
         repoIds: ['a'],
-        driveFolders: [{ folder: 'C:\\trees\\a-wt' }],
-        unmovedPaths: ['C:/trees/a-wt']
+        driveFolders: [{ ...drive, folder: 'C:\\trees\\a' }],
+        unmovedPaths: ['C:\\gone\\a']
       }
     })
   })

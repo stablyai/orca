@@ -3,6 +3,7 @@ import type {
   WslMoveRefusal,
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
 import {
@@ -10,10 +11,6 @@ import {
   type OrcadMigrationScrollbackDigests
 } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
-import {
-  wslMovePlannedDriveWorkspaces,
-  type WslMoveDriveWorkspaces
-} from '../manifest-scope/wsl-move-drive-workspaces'
 import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
 import {
   type WslMoveManifestExport,
@@ -22,6 +19,10 @@ import {
 } from '../manifest-scope/wsl-move-manifest-export'
 import { wslMoveRowKey, type WslMoveRowRef } from '../cutover-recovery/wsl-move-retained-source'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
+import {
+  type WslMoveDriveWorkspaces,
+  wslMovePlannedDriveWorkspaces
+} from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveScope } from '../manifest-scope/wsl-move-scope'
 import {
   leaveOutBlockedWslMoveProjects,
@@ -99,7 +100,7 @@ export class NoWslMoveProjectExportsError extends Error {
     cause: unknown,
     readonly refused: WslMoveScope['refused']
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
   }
 }
 
@@ -133,11 +134,11 @@ export async function exportPlannedWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'crossProjectRows' | 'readCatalog'>,
   args: {
     plan: WslMovePlan
+    driveWorkspaces: WslMoveDriveWorkspaces
     host: WslMoveHost
     migrationId: string
     startedAt: Date
     request: WslMoveRequest
-    driveWorkspaces: WslMoveDriveWorkspaces
   }
 ): Promise<{ plan: WslMovePlan; exported: WslMoveManifestExport } | WslMoveRefusal> {
   const { host, migrationId, startedAt, request } = args

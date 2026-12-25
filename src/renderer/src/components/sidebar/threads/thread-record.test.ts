@@ -4,8 +4,8 @@ import { expect, it } from 'vitest'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { closedThread } from './closed-thread'
 import {
-  closedThread,
   describe as describeThread,
   pendingLaunchForPane,
   mergeThread,
@@ -206,4 +206,13 @@ it('rolls back a failed close reservation after a title and provider update', ()
   })
   rows.set(session.key, { ...latest, pendingClose: { ...stop } })
   expect(rollbackReplacement(rows, before, marker)).toBeUndefined()
+})
+
+it('shows an untitled chat in the current language', () => {
+  const saved = { ...session, title: 'New thread', untitled: true, at: 300 }
+  const live = { ...saved, title: 'Neuer Thread' }
+  expect(mergeThread(live, saved, undefined, 400, false)).toMatchObject({
+    title: 'Neuer Thread',
+    untitled: true
+  })
 })

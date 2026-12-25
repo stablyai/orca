@@ -19,7 +19,8 @@ import {
 } from './activity-inbox-bot-item-reads'
 import type { ActivityInboxSelection } from './activity-inbox-selection'
 import type { ActivityInboxRowHandlers } from './ActivityInboxRowControls'
-import type { ActivityInboxBulkAction, ActivityInboxPickPreset } from './ActivityInboxToolbar'
+import type { ActivityInboxBulkAction } from './ActivityInboxBulkActions'
+import type { ActivityInboxPickPreset } from './ActivityInboxPickControl'
 
 type ThreadActions = {
   markThreadsRead: (threads: readonly AgentPaneThread[]) => void

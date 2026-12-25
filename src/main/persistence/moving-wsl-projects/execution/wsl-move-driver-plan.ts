@@ -31,7 +31,6 @@ import {
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
-
 import type { WslMoveManifestExport } from '../manifest-scope/wsl-move-manifest-export'
 import { exportPlannedWslMove, refusal } from './wsl-move-driver-plan-export'
 import { wslMoveHostReadiness } from '../quiescence/wsl-move-preflight'
@@ -236,11 +235,11 @@ export async function prepareWslMove(
   }
   const ready = await exportPlannedWslMove(deps, {
     plan: planned.plan,
+    driveWorkspaces,
     host,
     migrationId,
     startedAt,
-    request,
-    driveWorkspaces
+    request
   })
   if ('outcome' in ready) {
     return ready

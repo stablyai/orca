@@ -1,3 +1,5 @@
+import type { CodexRepliesRead, readCodexReplies } from './journal-domain-codex-replies'
+import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
@@ -21,6 +23,7 @@ import type {
   JournalAcpHistoryRead,
   JournalAcpHistoryRow
 } from './journal-domain-acp-history'
+import type { JournalAcpBackgroundTasksRead } from './journal-domain-acp-background-tasks'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
 import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -40,6 +43,8 @@ import type { JournalSqlFindReads } from './journal-find-reads'
 export type JournalSqlReads = AgentSessionJournalReads & {
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
+  /** The account the item's turn launched under; undefined when the item has no turn or it was not recorded. */
+  itemLaunchAccount(itemId: string): Promise<AgentSessionLaunchedAccount | undefined>
   forkBoundary(
     itemId: string,
     inheritedAnchor: string | undefined,
@@ -91,6 +96,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** The newest accepted send whose provider id or opener row is this row. */
   acceptedSendOfRow(itemId: string | null): Promise<AgentJournalSubmission | null>
   historySourceItems(clientMessageIds: readonly string[]): Promise<AgentJournalRenderItem[]>
+  codexReplies(
+    input: CodexRepliesRead,
+    signal?: AbortSignal
+  ): Promise<ReturnType<typeof readCodexReplies>>
   codexHistory(read: CodexHistoryRead, signal: AbortSignal): Promise<CodexHistoryJournalView>
   piHistory(
     lineage: ReadonlySet<string>,
@@ -103,6 +112,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   acpHistoryRows(itemIds: readonly string[]): Promise<JournalAcpHistoryRow[]>
   /** One byte-budgeted page of saved rows by key, as an item visit shortens them. */
   acpHistoryItems(itemIds: readonly string[]): Promise<JournalAcpHistoryItems>
+  /** Expired background-task rows for one ACP provider thread, without scanning chat history. */
+  acpBackgroundTasks(
+    read: Omit<JournalAcpBackgroundTasksRead, 'kind'>
+  ): Promise<AgentJournalRenderItem[]>
   hasProviderTurn(nativeId: string, sinceFence?: number): Promise<boolean>
   savedItemIds(itemIds: readonly string[]): Promise<string[]>
   forkMarkerGroup(
