@@ -26,7 +26,7 @@ export function NativeChatQuestionConfirmButton({
       size="sm"
       disabled={disabled}
       onClick={onConfirm}
-      className="ml-auto h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere"
+      className="ml-auto h-auto min-h-8 max-w-full whitespace-normal wrap-anywhere"
     >
       {label}
     </Button>
