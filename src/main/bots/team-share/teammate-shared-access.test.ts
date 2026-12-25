@@ -395,11 +395,7 @@ describe('teammate peer view', () => {
     expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(false)
 
     // Mate's share is removed: the view's socket is closed, and any next call is refused.
-    const closeSockets = vi.fn()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the server calls only closeSockets on its wiring here.
-    vi.spyOn(view.server['parts'].sockets, 'current', 'get').mockReturnValue({
-      closeSockets
-    } as never)
+    const closeSockets = vi.spyOn(view.server['parts'].sockets, 'close')
     await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
       shares: bot.shares!.filter(
         (share) => share.kind !== 'account' || share.accountId !== TEAMMATE.accountId
