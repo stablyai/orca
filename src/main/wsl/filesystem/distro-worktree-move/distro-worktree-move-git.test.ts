@@ -1,0 +1,199 @@
+// Real Git, stopped before and after each of its steps, as a crash would.
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { isThere } from './distro-worktree-move-check'
+import { moveBranchToTarget, recoverBranchMove } from './distro-worktree-move-git'
+
+const run = promisify(execFile)
+const BRANCH = 'refs/heads/feat'
+
+let root: string
+let move: Parameters<typeof moveBranchToTarget>[1]
+let old: string
+
+const git = async (args: string[], cwd: string): Promise<string> =>
+  (
+    await run('git', args, {
+      cwd,
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: '1'
+      }
+    })
+  ).stdout
+const headRef = async (folder: string): Promise<string> =>
+  (await git(['rev-parse', '--symbolic-full-name', 'HEAD'], folder)).trim()
+const commitOf = async (folder: string): Promise<string> =>
+  (await git(['rev-parse', 'HEAD'], folder)).trim()
+const isLocked = (): Promise<boolean> => isThere(join(move.entry, 'locked'))
+
+const setUp = async (): Promise<void> => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'distro-move-')))
+  const repoPath = join(root, 'app')
+  old = join(root, 'home', 'feat')
+  await writeFile(join(root, 'gitconfig'), '[user]\n\tname = t\n\temail = t@example.com\n')
+  await git(['init', '-q', '-b', 'main', repoPath], root)
+  await writeFile(join(repoPath, '.gitignore'), '.env\n')
+  await writeFile(join(repoPath, 'a.txt'), 'a')
+  await git(['add', '-A'], repoPath)
+  await git(['commit', '-qm', 'first'], repoPath)
+  await git(['worktree', 'add', '-q', '-b', 'feat', old], repoPath)
+  await git(['commit', '-q', '--allow-empty', '-m', 'only on feat'], old)
+  await writeFile(join(old, '.env'), 'SECRET=1')
+  move = {
+    repoPath,
+    entry: join(repoPath, '.git', 'worktrees', 'feat'),
+    targetPath: join(root, 'windows', 'feat'),
+    branch: BRANCH,
+    commit: await commitOf(old)
+  }
+}
+const cleanUp = (): Promise<void> => rm(root, { recursive: true, force: true })
+
+const expectOldFolderIntact = async (): Promise<void> => {
+  expect(await commitOf(old)).toBe(move.commit)
+  expect(await git(['status', '--porcelain'], old)).toBe('')
+  expect(await readFile(join(old, '.env'), 'utf8')).toBe('SECRET=1')
+}
+
+describe.skipIf(process.platform === 'win32')('moving a branch to a new folder', () => {
+  beforeEach(setUp)
+  afterEach(cleanUp)
+
+  it('gives the new folder the branch and leaves the old one at its commit', async () => {
+    await moveBranchToTarget(git, move)
+    expect(await headRef(move.targetPath)).toBe(BRANCH)
+    expect(await commitOf(move.targetPath)).toBe(move.commit)
+    expect(await headRef(old)).toBe('HEAD')
+    expect(await isLocked()).toBe(true)
+    await expectOldFolderIntact()
+    expect(await recoverBranchMove(git, move)).toBe('finished')
+  })
+
+  it('leaves the branch in exactly one folder wherever it is stopped', async () => {
+    let steps = 0
+    await moveBranchToTarget(async (args, cwd) => {
+      steps += 1
+      return git(args, cwd)
+    }, move)
+    const outcomes = new Set<string>()
+    for (const when of ['before', 'after'] as const) {
+      for (let last = 1; last <= steps; last += 1) {
+        await cleanUp()
+        await setUp()
+        let step = 0
+        const crashing: typeof git = async (args, cwd) => {
+          step += 1
+          if (step === last && when === 'before') {
+            throw new Error('crash')
+          }
+          const output = await git(args, cwd)
+          if (step === last) {
+            throw new Error('crash')
+          }
+          return output
+        }
+        await expect(moveBranchToTarget(crashing, move)).rejects.toThrow('crash')
+        const outcome = await recoverBranchMove(git, move)
+        outcomes.add(outcome)
+        const isFinished = outcome === 'finished'
+        expect([when, last, await headRef(old)]).toEqual([when, last, isFinished ? 'HEAD' : BRANCH])
+        expect(await isThere(move.targetPath)).toBe(isFinished)
+        expect(await isLocked()).toBe(isFinished)
+        await expectOldFolderIntact()
+        expect(await recoverBranchMove(git, move)).toBe(outcome)
+      }
+    }
+    expect([...outcomes].toSorted()).toEqual(['finished', 'put-back'])
+  })
+
+  const killCheckoutHalfway = async (): Promise<void> => {
+    await moveBranchToTarget(git, move)
+    const record = join(move.repoPath, '.git', 'worktrees', 'feat1')
+    await rm(join(record, 'index'))
+    await rm(join(move.targetPath, 'a.txt'))
+    await writeFile(join(record, 'locked'), 'initializing')
+  }
+
+  it('puts the branch back also when the recovery itself is stopped, at any step', async () => {
+    for (let last = 1, isDone = false; !isDone; last += 1) {
+      await cleanUp()
+      await setUp()
+      await killCheckoutHalfway()
+      let step = 0
+      isDone = await recoverBranchMove(async (args, cwd) => {
+        const output = await git(args, cwd)
+        step += 1
+        if (step === last) {
+          throw new Error('crash')
+        }
+        return output
+      }, move).then(
+        () => true,
+        () => false
+      )
+      expect([last, await recoverBranchMove(git, move)]).toEqual([last, 'put-back'])
+      expect(await headRef(old)).toBe(BRANCH)
+      await expectOldFolderIntact()
+    }
+  })
+
+  it('takes back a checkout that was killed halfway', async () => {
+    await killCheckoutHalfway()
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await isThere(move.targetPath)).toBe(false)
+  })
+
+  it('never deletes a new folder whose files differ, and still puts the branch back', async () => {
+    await moveBranchToTarget(git, move)
+    await writeFile(join(move.targetPath, 'a.txt'), 'typed since')
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await headRef(move.targetPath)).toBe('HEAD')
+    expect(await readFile(join(move.targetPath, 'a.txt'), 'utf8')).toBe('typed since')
+  })
+
+  it.each(['old', 'new'] as const)(
+    'touches nothing once the %s folder has a commit',
+    async (side) => {
+      await moveBranchToTarget(git, move)
+      const folder = side === 'old' ? old : move.targetPath
+      await git(['commit', '-q', '--allow-empty', '-m', 'since'], folder)
+      if (side === 'old') {
+        await git(['worktree', 'remove', move.targetPath], move.repoPath)
+      }
+      const before = await commitOf(folder)
+      expect(await recoverBranchMove(git, move)).toBe('left')
+      expect(await commitOf(folder)).toBe(before)
+      expect(await headRef(old)).toBe('HEAD')
+    }
+  )
+
+  it('refuses when the old folder got a commit or another branch since the check', async () => {
+    await git(['commit', '-q', '--allow-empty', '-m', 'since'], old)
+    await expect(moveBranchToTarget(git, move)).rejects.toThrow()
+    expect(await headRef(old)).toBe(BRANCH)
+    await git(['checkout', '-q', '-b', 'other'], old)
+    await expect(moveBranchToTarget(git, move)).rejects.toThrow('distro_worktree_branch_changed')
+    expect(await headRef(old)).toBe('refs/heads/other')
+    expect(await isThere(move.targetPath)).toBe(false)
+  })
+
+  it('moves a detached HEAD, and keeps a lock the user set', async () => {
+    await git(['checkout', '-q', '--detach'], old)
+    await writeFile(join(move.entry, 'locked'), 'mine')
+    move = { ...move, branch: null }
+    await moveBranchToTarget(git, move)
+    expect(await headRef(move.targetPath)).toBe('HEAD')
+    expect(await commitOf(move.targetPath)).toBe(move.commit)
+    await rm(join(move.repoPath, '.git', 'worktrees', 'feat1', 'index'))
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await readFile(join(move.entry, 'locked'), 'utf8')).toBe('mine')
+  })
+})
