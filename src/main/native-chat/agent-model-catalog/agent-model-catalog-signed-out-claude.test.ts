@@ -1,13 +1,24 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished, vi } from 'vitest'
-import { FOLDERS, HOME, harness, listing } from './agent-model-catalog-account-list-test-support'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  FOLDERS,
+  HOME,
+  harness,
+  ids,
+  listing
+} from './agent-model-catalog-account-list-test-support'
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
 import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
 
 const MINUTE = 60_000
+const ACCOUNT_WIDE = agentModelCatalogFingerprint({
+  agent: 'claude',
+  accountHome: HOME,
+  wslDistro: null
+})
 const signedOut = (ids: string[]): AgentModelCatalogSuccess => ({
   ...listing(ids),
   unavailable: { reason: 'notSignedIn', account: 'system' }
@@ -99,38 +110,84 @@ it('leaves a doubted Claude list doubted after a half-finished check, retried 15
   expect(store().probeDue('list')).toBe(true)
 })
 
-it.each([
-  ['a half-finished check', async () => halfFinished(['opus'])],
-  ['a crash', () => Promise.reject(new Error('claude exited'))],
-  ['a signed-out check', async () => signedOut(['opus'])],
-  ['a signed-out check with a new model', async () => signedOut(['opus', 'newer'])]
-])('fills the account-wide list only from a good check, not after %s', async (_how, badCheck) => {
+describe.each(['an expired list', 'Refresh on a recent list'])('%s', (start) => {
+  it.each<[string, () => Promise<AgentModelCatalogSuccess>, string[]?]>([
+    ['a half-finished check', async () => halfFinished(['opus'])],
+    ['a crash', () => Promise.reject(new Error('claude exited'))],
+    ['a signed-out check', async () => signedOut(['opus'])],
+    [
+      'a signed-out check with a new model',
+      async () => signedOut(['opus', 'newer']),
+      ['opus', 'newer']
+    ]
+  ])(
+    'fills the account-wide list only with what a check answered, after %s',
+    async (_how, badCheck, filled) => {
+      const clock = { now: 1_000_000 }
+      const goodCheck = async () => listing(['opus', 'gateway'])
+      const run = vi.fn<() => Promise<AgentModelCatalogSuccess>>(goodCheck)
+      const resolve = async () => ({ identity: 'claude', inputStamp: 'setup', run })
+      const { service, store } = harness('claude', {
+        store: new AgentModelCatalogStore({ now: () => clock.now }),
+        probes: { claude: Object.assign(run, { resolve }) }
+      })
+      await service.read({ agent: 'claude', workspacePath: FOLDERS.a, waitForListing: true })
+      const relist = start !== 'an expired list'
+      clock.now += relist ? MINUTE : 15 * MINUTE
+      run.mockImplementation(badCheck)
+      for (let request = 0; request < 2; request += 1) {
+        await service.demand({
+          agent: 'claude',
+          ...(relist && request === 0 ? { relist: true } : {})
+        })
+        expect(store.get(ACCOUNT_WIDE)?.models.map(({ id }) => id)).toEqual(filled)
+      }
+      // The second request started no check of its own.
+      expect(run).toHaveBeenCalledTimes(2)
+      clock.now += 15 * MINUTE
+      run.mockImplementation(goodCheck)
+      await service.demand({ agent: 'claude' })
+      expect(store.get(ACCOUNT_WIDE)?.models.map(({ id }) => id)).toEqual(['opus', 'gateway'])
+    }
+  )
+})
+
+it('shows a wrapper that looks signed out its models in a new folder while that folder lists', async () => {
+  const answer = signedOut(['opus', 'sonnet'])
+  const run = async () => answer
+  // The second folder launches its own Claude, so its list is still being read.
+  const pending = Promise.withResolvers<AgentModelCatalogSuccess>()
+  const resolve = async (_home: unknown, _cwd: string, ...rest: unknown[]) =>
+    rest[2] === FOLDERS.r
+      ? { identity: 'own', inputStamp: 'own', run: () => pending.promise }
+      : { identity: 'wrapper', inputStamp: 'setup', run }
+  const { service } = harness('claude', {
+    probes: { claude: Object.assign(run, { resolve }) }
+  })
+  await service.read({ agent: 'claude', workspacePath: FOLDERS.a, waitForListing: true })
+  await service.demand({ agent: 'claude' })
+  const second = await service.demandAndRead({ agent: 'claude', workspacePath: FOLDERS.r })
+  pending.resolve(answer)
+  expect(second.listingInProgress).toBe(true)
+  expect(ids(second)).toEqual(['opus', 'sonnet'])
+})
+
+it('does not fill the account-wide list when a half-finished check follows a signed-out list', async () => {
   const clock = { now: 1_000_000 }
-  const goodCheck = async () => listing(['opus', 'gateway'])
-  const run = vi.fn<() => Promise<AgentModelCatalogSuccess>>(goodCheck)
-  const resolve = async () => ({ identity: 'claude', inputStamp: 'setup', run })
+  let answer = signedOut(['opus'])
+  const run = async () => answer
+  const resolve = async () => ({ identity: 'wrapper', inputStamp: 'setup', run })
   const { service, store } = harness('claude', {
     store: new AgentModelCatalogStore({ now: () => clock.now }),
     probes: { claude: Object.assign(run, { resolve }) }
   })
-  const accountWide = agentModelCatalogFingerprint({
-    agent: 'claude',
-    accountHome: HOME,
-    wslDistro: null
-  })
   await service.read({ agent: 'claude', workspacePath: FOLDERS.a, waitForListing: true })
-  clock.now += 15 * MINUTE
-  run.mockImplementation(badCheck)
+  clock.now += MINUTE
+  answer = halfFinished(['opus'])
   for (let request = 0; request < 2; request += 1) {
     await service.demand({ agent: 'claude' })
-    expect(store.get(accountWide)).toBeNull()
+    expect(store.get(ACCOUNT_WIDE)).toBeNull()
   }
-  // The second request started no check of its own.
-  expect(run).toHaveBeenCalledTimes(2)
-  clock.now += 15 * MINUTE
-  run.mockImplementation(goodCheck)
-  await service.demand({ agent: 'claude' })
-  expect(store.get(accountWide)?.models.map(({ id }) => id)).toEqual(['opus', 'gateway'])
 })
 
 it('replaces a Codex list with its signed-out answer, as before', async () => {

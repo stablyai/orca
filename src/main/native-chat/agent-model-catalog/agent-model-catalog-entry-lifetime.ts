@@ -100,16 +100,12 @@ export function createAgentModelCatalogEntryFactory(
 const liveListWins = ({ discovered, live }: AgentModelCatalogEntry): boolean =>
   newestModelList(discovered, live) === live
 
-/** Signed out, Claude lists only what needs no login: no reason to drop a list whose stamp shows its
- *  signed-in check still stands. */
-function signedOutClaudeAddsNothing(
-  previous: AgentModelCatalogEntry,
-  success: AgentModelCatalogSuccess
-): boolean {
-  if (!success.unavailable || previous.inputStamp === undefined) {
+/** Signed out, Claude lists only what needs no login: no reason to drop a stamped, signed-in list. */
+function signedOutAddsNothing(saved: AgentModelCatalogEntry, success: AgentModelCatalogSuccess) {
+  if (!success.unavailable || saved.inputStamp === undefined) {
     return false
   }
-  const listed = new Set(previous.discovered?.models.map(({ id }) => id))
+  const listed = new Set(saved.discovered?.models.map(({ id }) => id))
   return success.models.every(({ id }) => listed.has(id))
 }
 
@@ -171,12 +167,15 @@ function writeAgentModelCatalogSuccess(
     // A half-finished check says nothing about the saved list, so its doubts and verdict stay too.
     if (settled) {
       state.efforts.catalogAttempted(fingerprint, agent, false)
+      if (previous.unavailable) {
+        state.dueEntries.add(fingerprint)
+      }
     }
     return null
   }
   const observed =
     (unchanged ? previous : undefined) ??
-    (previous && claudeDiscovery && signedOutClaudeAddsNothing(previous, success)
+    (previous && claudeDiscovery && signedOutAddsNothing(previous, success)
       ? { ...previous, unavailable: true as const }
       : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)

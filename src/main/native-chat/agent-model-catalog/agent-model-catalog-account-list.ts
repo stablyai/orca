@@ -22,8 +22,9 @@ export function seedAccountList(
   if (!entry || entry.discovered?.complete !== true) {
     return
   }
-  // Asking again starts no check while one is held off, so the list itself must still be current.
-  if (agent === 'claude' && (!deps.store.verified(entry) || deps.store.isStale(entry))) {
+  // A stamp left beside a signed-out verdict means the last check only kept this list.
+  const kept = entry.unavailable && entry.inputStamp !== undefined
+  if (agent === 'claude' && (kept || deps.store.isStale(entry))) {
     return
   }
   const listing = entry.discovered
