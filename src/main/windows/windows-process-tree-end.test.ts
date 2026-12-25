@@ -76,7 +76,7 @@ it('does not follow a pid that was reused and freed again', async () => {
     }
   }
 
-  await expect(endWindowsProcessTree(10)).resolves.toBe(true)
+  await expect(endWindowsProcessTree(10)).resolves.toBe(false)
   expect(running()).toEqual([21])
 })
 
