@@ -3213,7 +3213,12 @@
       "readFailed": "无法加载 {{host}} 上的 bots。",
       "invites": "邀请",
       "cantReachMany": "无法连接到 {{count}} 台电脑。它们恢复连接后会显示其 bots",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "listedElsewhere": "已单独列出：{{names}}",
+      "pinPlace": "已置顶，第 {{position}} 个，共 {{count}} 个",
+      "pinnedOne": "已置顶 {{name}}",
+      "pinsNotSaved": "无法保存置顶",
+      "unpinnedOne": "已取消置顶 {{name}}"
     },
     "computers": {
       "pairComputer": "配对电脑"
@@ -7186,6 +7191,11 @@
                 "label": "运行 Vibe 以刷新",
                 "message": "请在运行 Orca 的计算机上打开终端并运行 vibe，等它启动后再尝试获取用量。"
               }
+            },
+            "copilot": {
+              "cached": {
+                "label": "缓存用量"
+              }
             }
           },
           "StatusBar": {
@@ -7323,7 +7333,12 @@
           "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
           "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
           "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
-          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更"
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更",
+          "copilotCachedGhSignedOut": "当前显示 Copilot CLI 的缓存用量。请使用 `gh auth login` 登录以刷新",
+          "copilotCachedGhMissing": "当前显示 Copilot CLI 的缓存用量。请安装 GitHub CLI 并登录以刷新",
+          "copilotCachedGhMismatch": "当前显示 @{{copilotLogin}} 的 Copilot CLI 缓存用量。GitHub CLI 当前登录的是 @{{ghLogin}}",
+          "copilotCachedRefreshFailed": "GitHub CLI 无法刷新 Copilot CLI 的缓存用量",
+          "copilotCachedWslGhSetup": "当前显示来自 WSL（{{distro}}）的 Copilot CLI 缓存用量。请以 @{{login}} 登录 Windows 上的 GitHub CLI 以刷新"
         }
       },
       "codex": {
@@ -7451,7 +7466,8 @@
       "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
       "backToAgent": "返回智能体和模型",
       "tidyEveryDayLine": "每天 {{time}} 之后",
-      "tidyEveryWeekLine": "每 7 天 {{time}} 之后"
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之后",
+      "backToChat": "返回聊天"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -8939,7 +8955,9 @@
         "desktopOnly": "请在 {{host}} 上的 Orca 中登录",
         "denied": "未获得访问授权",
         "expired": "登录已过期。请重试",
-        "couldNotSignIn": "无法登录。请重试"
+        "couldNotSignIn": "无法登录。请重试",
+        "privateSignInServer": "此应用的登录服务器 {{origin}} 位于私有地址。对于使用公有地址的应用，Orca 会阻止这种做法",
+        "noKeyring": "这台电脑没有系统密钥环，因此 Orca 无法在此保存登录信息"
       },
       "trust": "只添加你信任的软件",
       "argument": "参数",
@@ -10526,6 +10544,63 @@
       "resolved": "{{author}} 的评论已被标记为已解决",
       "spam": "{{author}} 的评论已被标记为垃圾内容",
       "hidden": "{{author}} 的已隐藏评论"
+    }
+  },
+  "account": {
+    "title": "账户",
+    "signIn": {
+      "title": "登录 Orca",
+      "apple": "使用 Apple 继续",
+      "google": "使用 Google 继续",
+      "github": "使用 GitHub 继续",
+      "email": "使用邮箱继续",
+      "company": "使用公司 SSO 登录",
+      "companyRequired": "你的公司仅允许通过 SSO 登录。",
+      "unreachable": "无法连接到 Orca。请检查网络连接。",
+      "failed": "无法登录。请重试。"
+    },
+    "delete": {
+      "confirmEmail": "输入你的邮箱以确认",
+      "title": "删除你的 Orca 账户？",
+      "message": "这将永久删除 {{email}} 及其云端数据。你电脑上的项目和文件会保留。",
+      "action": "删除账户",
+      "manualTitle": "我们无法自动删除此账户",
+      "manualMessage": "请发送邮件至 help@stably.ai，我们会为你删除。",
+      "unnamedTeam": "某个团队",
+      "ownerTitle": "你拥有 {{name}}",
+      "ownerMessage": "请将其他人设为所有者并请对方移除你，或者删除该团队。",
+      "memberTitle": "你属于 {{name}}",
+      "memberMessage": "请让团队管理员将你移出团队，然后删除你的账户。",
+      "startedTitle": "删除已开始，但遇到了问题",
+      "startedMessage": "如需帮助，请发送邮件至 help@stably.ai。",
+      "unsureTitle": "无法确认是否已删除",
+      "unsureMessage": "请检查网络连接后重试，或发送邮件至 help@stably.ai。",
+      "failedTitle": "无法删除你的账户",
+      "failedMessage": "未做任何更改。请重试，或发送邮件至 help@stably.ai。",
+      "failed": "无法删除你的账户。未做任何更改。请重试，或发送邮件至 help@stably.ai。"
+    },
+    "noComputer": {
+      "message": "请在该电脑上以 {{email}} 登录，它就会显示在这里。",
+      "title": "在你的电脑上\n打开 Orca",
+      "scan": "改为扫描二维码",
+      "waiting": "正在等待你的电脑"
+    },
+    "signOut": {
+      "title": "退出 Orca 登录？",
+      "message": "你通过二维码配对的电脑会保留在此手机上。",
+      "action": "退出登录"
+    },
+    "signedInAs": "已登录为",
+    "start": {
+      "scan": "扫描二维码",
+      "or": "或",
+      "title": "你的智能体，\n尽在手机",
+      "message": "扫描你电脑上 Orca 中的二维码，或者登录。"
+    },
+    "workEmail": {
+      "placeholder": "邮箱",
+      "title": "输入你的工作邮箱",
+      "unknownCompany": "此邮箱尚未设置公司登录。"
     }
   }
 }
