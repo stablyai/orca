@@ -56,7 +56,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     }
     // Match HTTP key normalization so local and remote events share one pane.
     const physicalPaneKey = envelope.paneKey.trim()
-    let paneKey = this.resolvePaneKeyAlias(physicalPaneKey)
+    let paneKey = this.paneKeyAliases.resolve(physicalPaneKey)
     const parsedPaneKey = parsePaneKey(paneKey)
     if (paneKey.length === 0) {
       trackEmptyPaneKeyHook(envelope, this.attributionDiagnostics)
@@ -73,7 +73,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     }
     // Reject stale relay replay generations against hydrated authority.
     if (envelope.isReplay === true) {
-      const expectedLaunchTokenHash = this.hydratedLaunchTokenHashByPaneKey.get(paneKey)
+      const expectedLaunchTokenHash = this.launchAuthority.tokenHashes.get(paneKey)
       const actualLaunchTokenHash = launchTokenHash(envelope.launchToken)
       if (expectedLaunchTokenHash && actualLaunchTokenHash !== expectedLaunchTokenHash) {
         return
@@ -119,7 +119,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         previous.worktreeId === worktreeId &&
         previous.source === source &&
         previous.launchToken === envelope.launchToken &&
-        this.getAgentStatusDisposition(paneKey) !== 'suppress'
+        this.paneGate.decide(paneKey) !== 'suppress'
       ) {
         this.clearPaneState(paneKey, { statusUnavailable: true })
       }
@@ -171,28 +171,28 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
           worktreeId,
           connectionId: trimmedConnectionId
         })
-    const { disposition: statusDisposition, liftRestartTokenFence } =
-      this.resolveHookStatusDisposition(paneKey, {
-        source: effectiveSource,
-        rawSource: envelope.source,
-        hookEventName,
-        isReplay: envelope.isReplay === true,
-        hasExplicitPrompt: envelope.hasExplicitPrompt === true,
-        opensTurn,
-        launchToken: envelope.launchToken,
-        payloadAgentType: normalizedPayload.agentType,
-        agentPresence,
-        shownRow,
-        // Relays strip unproven processes, so a missing process is not proof the host is rootless.
-        remoteRooted: remoteRootProof.rooted === true,
-        retainedLaunchTokenHash
-      })
+    const decision = this.paneGate.decideHook(paneKey, {
+      source: effectiveSource,
+      rawSource: envelope.source,
+      hookEventName,
+      isReplay: envelope.isReplay === true,
+      hasExplicitPrompt: envelope.hasExplicitPrompt === true,
+      opensTurn,
+      launchToken: envelope.launchToken,
+      payloadAgentType: normalizedPayload.agentType,
+      agentPresence,
+      shownRow,
+      // Relays strip unproven processes, so a missing process is not proof the host is rootless.
+      remoteRooted: remoteRootProof.rooted === true,
+      retainedLaunchTokenHash
+    })
+    const { disposition: statusDisposition, liftRestartTokenFence } = decision
     if (statusDisposition === 'suppress') {
       return
     }
     const restartedAuthority =
       statusDisposition === 'restart' && effectiveSource === 'omp'
-        ? this.restoreRetiredStatusRestart(paneKey)
+        ? this.paneGate.restartRetired(paneKey)
         : undefined
     if (restartedAuthority && restartedAuthority.paneKey !== paneKey) {
       paneKey = restartedAuthority.paneKey
@@ -294,7 +294,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       ),
       payload: normalizedPayload
     }
-    this.recordCurrentAuthorityObservation(event)
+    this.launchAuthority.observe(event)
     const tasks = this.state.claudeRunningNonAgentTasksByPaneKey
     const applied = this.applyNormalizedStatus(
       event,

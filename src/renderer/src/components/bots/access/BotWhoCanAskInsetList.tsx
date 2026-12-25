@@ -7,9 +7,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botMemberSource, type Bot, type BotMember } from '../../../../../shared/bot-types'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
-import { accessRequestPerson } from '../../../../../shared/bots/bot-access-request'
-import { AttentionDot } from '../AttentionDot'
+import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import {
   BotConnectorCaption,
   BotMemberAvatar,

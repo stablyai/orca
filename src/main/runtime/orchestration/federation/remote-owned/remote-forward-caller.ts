@@ -23,7 +23,7 @@ export function remoteForwardCallerNamespace(
     (handle ? runtime.getTerminalPaneKey(handle) : null)
   return pane
     ? `pane:${pane}`
-    : `local:${runtime.getOrchestrationDb().getOrCreateLocalMutationCallerFingerprint()}`
+    : `local:${runtime.getOrchestrationDb().mutationReceipts.getOrCreateLocalMutationCallerFingerprint()}`
 }
 
 /** The key a forwarded call goes out under, and how to say it back in the caller's own terms. */
@@ -53,8 +53,12 @@ export function holdsLocalMutationReceipt(
   requestId: string | undefined
 ): boolean {
   const caller =
-    ctx.authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
-  return requestId !== undefined && db.getMutationReceipt(caller, requestId) !== undefined
+    ctx.authenticatedCallerFingerprint ??
+    db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
+  return (
+    requestId !== undefined &&
+    db.mutationReceipts.getMutationReceipt(caller, requestId) !== undefined
+  )
 }
 
 /**

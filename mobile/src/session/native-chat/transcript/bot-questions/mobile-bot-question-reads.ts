@@ -2,7 +2,7 @@
 // was answered draws as answered the moment its row comes back. One watch per bot, however many rows.
 import { AppState } from 'react-native'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { BotItemQuestionParseCache } from '../../../../../../src/shared/bots/bot-item-question-answers'
+import type { BotItemQuestionParseCache } from '../../../../../../src/shared/bots/items/bot-item-question-answers'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 import { reuseEqualJson } from '../../../../../../src/shared/reuse-equal-json'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
