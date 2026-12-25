@@ -22,6 +22,11 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealWorkspace: () => ({ primaryTabId: null })
 }))
 
+// The owner round trip would outlive the stubbed window.
+vi.mock('@/lib/workspace/tabs/terminal-tab-owner-activation', () => ({
+  activateTerminalTabOnOwner: () => {}
+}))
+
 const ENV = 'env-1'
 const WT = 'repo::/srv/app'
 const SHOWN = toWebTerminalSurfaceTabId('shown')
