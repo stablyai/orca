@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveMarkdownLinkTarget } from './markdown-internal-links'
+import { repositoryRootHref, resolveMarkdownLinkTarget } from './markdown-internal-links'
 
 describe('strips a trailing :line when the fragment carries a line', () => {
   const file = {
@@ -71,4 +71,29 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
   for (const href of ['C:/Users/John%20Smith/a.ts#L3', '/C:/Users/John%20Smith/a.ts#L3']) {
     expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
   }
+})
+
+it.each([
+  [
+    '/docs/a%20b.md#setup',
+    '/my repo/docs/x.md',
+    '/my repo',
+    'file:///my%20repo/docs/a%20b.md#setup'
+  ],
+  ['/docs/a.md:12', String.raw`C:\repo\x.md`, String.raw`C:\repo`, 'file:///C:/repo/docs/a.md:12'],
+  [
+    '/docs/a.md',
+    String.raw`\\wsl.localhost\Ubuntu\repo\x.md`,
+    String.raw`\\wsl.localhost\Ubuntu\repo`,
+    'file://wsl.localhost/Ubuntu/repo/docs/a.md'
+  ],
+  // Already absolute, in another folder, on another host, or relative: the href keeps its meaning.
+  ['/repo/docs/a.md', '/repo/x.md', '/repo', null],
+  ['/C:/repo/docs/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
+  ['/../main/a.md', '/repo/x.md', '/repo', null],
+  ['/docs/a.md', '/notes/x.md', '/repo', null],
+  ['//example.com/a.md', '/repo/x.md', '/repo', null],
+  ['docs/a.md', '/repo/x.md', '/repo', null]
+])('reads %s in %s from the repository root %s', (href, source, root, expected) => {
+  expect(repositoryRootHref(href, source, root)).toBe(expected)
 })

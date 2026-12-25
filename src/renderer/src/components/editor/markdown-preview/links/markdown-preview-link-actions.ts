@@ -17,7 +17,7 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
@@ -34,6 +34,7 @@ import {
   markdownPreviewLinkEditorOpener
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import { preferRepositoryRootHref } from '../../markdown/link-routing/markdown-repository-root-link'
 import {
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
@@ -97,7 +98,7 @@ export function handleMarkdownPreviewLinkAuxClick({
 
 export async function handleMarkdownPreviewLinkClick({
   event,
-  href,
+  href: rawHref,
   filePath,
   context
 }: {
@@ -106,7 +107,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath: string
   context: MarkdownPreviewLinkContext
 }): Promise<void> {
-  if (!href) {
+  if (!rawHref) {
     return
   }
 
@@ -123,12 +124,17 @@ export async function handleMarkdownPreviewLinkClick({
     scrollToAnchor
   } = context
 
-  if (href.startsWith('#')) {
-    void scrollToAnchor(href.slice(1))
+  if (rawHref.startsWith('#')) {
+    void scrollToAnchor(rawHref.slice(1))
     return
   }
 
-  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context })) {
+  // Why: taken before the lookup, so a slow host cannot put this click ahead of a newer one.
+  const clickOrder = takeLinkOpenOrder()
+  const source = { ...context, sourceFilePath: filePath, worktreeId: sourceRoutingWorktreeId }
+  const href = await preferRepositoryRootHref(rawHref, source, useAppStore.getState)
+
+  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context, clickOrder })) {
     return
   }
 
@@ -143,10 +149,6 @@ export async function handleMarkdownPreviewLinkClick({
       worktreeId: sourceRoutingWorktreeId,
       sourceOwner
     })
-    return
-  }
-
-  if (target.protocol !== 'file:') {
     return
   }
 
@@ -169,7 +171,7 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  const isCurrent = beginLinkOpenRequest()
+  const isCurrent = beginLinkOpenRequest(clickOrder)
   if (sourceOwner.kind === 'ssh') {
     // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
     await openRemoteMarkdownPreviewLink({
