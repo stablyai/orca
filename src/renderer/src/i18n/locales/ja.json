@@ -24771,6 +24771,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "ID をコピー",
         "copySessionId": "セッション ID をコピー",
         "copySessionIdSuccess": "セッション ID をコピーしました",
         "copySessionIdError": "セッション ID のコピーに失敗しました",

@@ -25912,6 +25912,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "ID kopieren",
         "copySessionId": "Sitzungs-ID kopieren",
         "copySessionIdSuccess": "Sitzungs-ID kopiert",
         "copySessionIdError": "Sitzungs-ID konnte nicht kopiert werden",
