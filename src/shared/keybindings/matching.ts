@@ -1,6 +1,5 @@
 import type {
   KeybindingActionId,
-  KeybindingDefinition,
   KeybindingInput,
   KeybindingOverrides,
   KeybindingMatchOptions
@@ -37,25 +36,19 @@ export function keybindingMatchesAction(
   return (
     getEffectiveKeybindingsForAction(actionId, platform, overrides).some((binding) =>
       keybindingMatchesInput(binding, input, platform)
-    ) && !defaultChordTypesLetter(definition, input, platform)
+    ) &&
+    (overrides?.[actionId] !== undefined || !macOptionTypesLetter(input, platform))
   )
 }
 
-// Mac Option types letters (Polish Option+Z -> ż); a default chord leaves them to the text.
-function defaultChordTypesLetter(
-  definition: KeybindingDefinition,
-  input: KeybindingInput,
-  platform: NodeJS.Platform
-): boolean {
+// Mac Option types letters (Polish Option+Z -> ż); only a chord the user set takes them from the text.
+function macOptionTypesLetter(input: KeybindingInput, platform: NodeJS.Platform): boolean {
   return (
     getKeybindingPlatform(platform) === 'darwin' &&
     hasModifier(input, 'alt') &&
     !hasModifier(input, 'meta') &&
     !hasModifier(input, 'control') &&
-    ACCENTED_LATIN_LETTER.test(input.key ?? '') &&
-    getDefaultBindings(definition, platform).some((binding) =>
-      keybindingMatchesInput(binding, input, platform)
-    )
+    ACCENTED_LATIN_LETTER.test(input.key ?? '')
   )
 }
 

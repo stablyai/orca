@@ -6,6 +6,7 @@ import {
   shouldUseNonLatinShortcutPhysicalFallback
 } from './input'
 import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
+import type { KeybindingInput } from './types'
 import { resolveWindowShortcutAction } from './window-shortcut-policy'
 
 it('records a Cmd+Ctrl chord with both modifiers named on every platform', () => {
@@ -128,6 +129,10 @@ it('leaves a letter typed with Option to the text unless the user bound that cho
     true
   ])
   const optionO = { key: 'ø', code: 'KeyO', altKey: true }
-  const ownBinding = { 'editor.toggleWordWrap': ['Alt+O'] }
-  expect(keybindingMatchesAction('editor.toggleWordWrap', optionO, 'darwin', ownBinding)).toBe(true)
+  const wrapsWhenSetTo = (binding: string, input: KeybindingInput) =>
+    keybindingMatchesAction('editor.toggleWordWrap', input, 'darwin', {
+      'editor.toggleWordWrap': [binding]
+    })
+  expect(wrapsWhenSetTo('Alt+O', optionO)).toBe(true)
+  expect(wrapsWhenSetTo('Alt+Z', optionZ('ż'))).toBe(true)
 })
