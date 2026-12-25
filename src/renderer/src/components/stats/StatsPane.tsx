@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
-import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { BarChart3, Bot, Check, ChevronDown, Clock, Coins, GitPullRequest } from 'lucide-react'
+import { normalizeCustomModelPricingEntries } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { ModelPricingDialog, type ModelPricingDraftRequest } from './ModelPricingDialog'
+import { Badge } from '../ui/badge'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
@@ -150,9 +153,20 @@ function StatsPaneContent({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const summary = useAppStoreKey('statsSummary')
+  const customPricingCount = useAppStoreKey(
+    'settings',
+    (settings) => normalizeCustomModelPricingEntries(settings?.customModelPricing).length
+  )
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
+  const [pricingDialogOpen, setPricingDialogOpen] = useState(false)
+  const [pricingDraft, setPricingDraft] = useState<ModelPricingDraftRequest | null>(null)
+
+  const handleOpenPricingEditor = useCallback((draft: ModelPricingDraftRequest | null = null) => {
+    setPricingDraft(draft)
+    setPricingDialogOpen(true)
+  }, [])
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
   const usageOptions = hostName
     ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
@@ -214,44 +228,61 @@ function StatsPaneContent({
           <h3 className="text-sm font-semibold text-foreground">
             {t('auto.components.stats.StatsPane.c79f073d4c', 'Usage Analytics')}
           </h3>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="usage-provider-select"
-                aria-label={t(
-                  'auto.components.stats.StatsPane.42d3e0bdf7',
-                  'Usage analytics provider: {{value0}}',
-                  { value0: activeUsageOption.label }
-                )}
-                className="min-w-36 justify-between"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <UsageAnalyticsOptionIcon tab={activeUsageOption.id} />
-                  <span className="truncate">{activeUsageOption.label}</span>
-                </span>
-                <ChevronDown className="ml-1 size-3.5 text-muted-foreground" aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              {usageOptions.map((option) => (
-                <DropdownMenuItem key={option.id} onSelect={() => setActiveUsageTab(option.id)}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="custom-model-pricing-button"
+              onClick={() => handleOpenPricingEditor(null)}
+            >
+              <Coins className="size-3.5 text-muted-foreground" aria-hidden />
+              <span>{t('stats.modelPricing.triggerButton', 'Model pricing')}</span>
+              {customPricingCount > 0 ? (
+                <Badge variant="secondary" className="ml-0.5 h-4 px-1.5 text-3xs">
+                  {customPricingCount}
+                </Badge>
+              ) : null}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="usage-provider-select"
+                  aria-label={t(
+                    'auto.components.stats.StatsPane.42d3e0bdf7',
+                    'Usage analytics provider: {{value0}}',
+                    { value0: activeUsageOption.label }
+                  )}
+                  className="min-w-36 justify-between"
+                >
                   <span className="flex min-w-0 items-center gap-2">
-                    <UsageAnalyticsOptionIcon tab={option.id} />
-                    <span className="truncate">{option.label}</span>
+                    <UsageAnalyticsOptionIcon tab={activeUsageOption.id} />
+                    <span className="truncate">{activeUsageOption.label}</span>
                   </span>
-                  <Check
-                    className={`ml-auto size-3.5 ${
-                      activeUsageTab === option.id ? 'opacity-100' : 'opacity-0'
-                    }`}
-                    aria-hidden
-                  />
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <ChevronDown className="ml-1 size-3.5 text-muted-foreground" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                {usageOptions.map((option) => (
+                  <DropdownMenuItem key={option.id} onSelect={() => setActiveUsageTab(option.id)}>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <UsageAnalyticsOptionIcon tab={option.id} />
+                      <span className="truncate">{option.label}</span>
+                    </span>
+                    <Check
+                      className={`ml-auto size-3.5 ${
+                        activeUsageTab === option.id ? 'opacity-100' : 'opacity-0'
+                      }`}
+                      aria-hidden
+                    />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
 
         {/* Mount only the active panel to avoid hidden layout/focus churn jittering the scroll-tracked settings page. */}
@@ -264,18 +295,29 @@ function StatsPaneContent({
           ) : activeUsageTab === 'overview' ? (
             <UsageOverviewPane />
           ) : activeUsageTab === 'claude' ? (
-            <ClaudeUsagePane />
+            <ClaudeUsagePane onConfigureModelPricing={handleOpenPricingEditor} />
           ) : activeUsageTab === 'codex' ? (
-            <CodexUsagePane />
+            <CodexUsagePane onConfigureModelPricing={handleOpenPricingEditor} />
           ) : activeUsageTab === 'opencode' ? (
-            <OpenCodeUsagePane />
+            <OpenCodeUsagePane onConfigureModelPricing={handleOpenPricingEditor} />
           ) : activeUsageTab === 'muse' ? (
-            <MuseUsagePane />
+            <MuseUsagePane onConfigureModelPricing={handleOpenPricingEditor} />
           ) : (
             <GrokUsagePane />
           )}
         </div>
       </div>
+
+      <ModelPricingDialog
+        open={pricingDialogOpen}
+        onOpenChange={(nextOpen) => {
+          setPricingDialogOpen(nextOpen)
+          if (!nextOpen) {
+            setPricingDraft(null)
+          }
+        }}
+        initialDraft={pricingDraft}
+      />
     </div>
   )
 }

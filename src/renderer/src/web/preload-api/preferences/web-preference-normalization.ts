@@ -14,6 +14,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { normalizeTerminalCustomThemes } from '../../../../../shared/terminal-themes/terminal-custom-themes'
+import { normalizeCustomModelPricingEntries } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { splitLegacyTerminalColorOverrides } from '../../../../../shared/terminal-themes/terminal-color-overrides'
 import {
   normalizeTuiAgentArgsRecord,
@@ -45,6 +46,7 @@ export function migrateStoredWebSettings(
     ...normalizeTerminalCursorStyleDefault(stored),
     ...normalizeOsc52ClipboardDefaultOn(stored),
     terminalCustomThemes: normalizeTerminalCustomThemes(stored.terminalCustomThemes),
+    customModelPricing: normalizeCustomModelPricingEntries(stored.customModelPricing),
     ...splitLegacyTerminalColorOverrides(stored),
     ...migratePortugueseUiLanguageOnLoad(stored),
     ...(hasLegacyMatchTerminalSidebar(stored) ? syncLegacyMatchTerminalSidebar(stored, true) : {})
@@ -183,6 +185,9 @@ export function mergeSettings(
       : (base.activeRuntimeEnvironmentId ?? null),
     terminalCustomThemes: normalizeTerminalCustomThemes(
       updates.terminalCustomThemes ?? base.terminalCustomThemes
+    ),
+    customModelPricing: normalizeCustomModelPricingEntries(
+      updates.customModelPricing ?? base.customModelPricing
     ),
     agentDefaultSurface: normalizeAgentDefaultSurface(
       Object.hasOwn(updates, 'agentDefaultSurface')

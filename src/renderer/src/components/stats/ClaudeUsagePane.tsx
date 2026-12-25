@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import {
@@ -13,9 +14,14 @@ import type {
   ClaudeUsageRange,
   ClaudeUsageScope
 } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import {
+  normalizeCustomModelPricingEntries,
+  resolveClaudeUsageCosts
+} from '#shared/agent-usage/pricing/custom-model-pricing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageDetails } from './ClaudeUsageDetails'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { ShareUsageButton } from './ShareUsageButton'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
@@ -55,15 +61,32 @@ const RANGE_LABELS: Record<ClaudeUsageRange, string> = {
   }
 }
 
-export function ClaudeUsagePane(): React.JSX.Element {
+export function ClaudeUsagePane({
+  onConfigureModelPricing
+}: {
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const scanState = useAppStoreKey('claudeUsageScanState')
   const failure = useAppStoreKey('claudeUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStoreKey('claudeUsageSummary')
+  const rawSummary = useAppStoreKey('claudeUsageSummary')
   const daily = useAppStoreKey('claudeUsageDaily')
-  const modelBreakdown = useAppStoreKey('claudeUsageModelBreakdown')
+  const rawModelBreakdown = useAppStoreKey('claudeUsageModelBreakdown')
+  const rawCustomModelPricing = useAppStoreKey(
+    'settings',
+    (settings) => settings?.customModelPricing
+  )
+  const { summary, modelBreakdown } = useMemo(
+    () =>
+      resolveClaudeUsageCosts(
+        rawSummary,
+        rawModelBreakdown,
+        normalizeCustomModelPricingEntries(rawCustomModelPricing)
+      ),
+    [rawCustomModelPricing, rawModelBreakdown, rawSummary]
+  )
   const projectBreakdown = useAppStoreKey('claudeUsageProjectBreakdown')
   const recentSessions = useAppStoreKey('claudeUsageRecentSessions')
   const scope = useAppStoreKey('claudeUsageScope')
@@ -244,6 +267,7 @@ export function ClaudeUsagePane(): React.JSX.Element {
           projectBreakdown={projectBreakdown}
           recentSessions={recentSessions}
           summary={summary}
+          onConfigureModelPricing={onConfigureModelPricing}
         />
       </>
     </UsageTrackingPaneShell>

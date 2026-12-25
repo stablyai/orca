@@ -23,6 +23,8 @@ export type OpenCodeUsageSummary = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  /** True when at least one row with tokens lacks a recorded or configured cost. */
+  hasUnpricedModels?: boolean
   topModel: string | null
   topProject: string | null
   hasAnyOpenCodeData: boolean
@@ -44,6 +46,7 @@ export type OpenCodeUsageBreakdownRow = {
   events: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteInputTokens?: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
