@@ -5,8 +5,11 @@
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
-import { readBotActingTurnWithin, type BotWakingPlace } from '../../../../../bots/bot-request-asker'
-import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
+import {
+  readBotActingTurnWithin,
+  type BotWakingPlace
+} from '../../../../../bots/access/bot-request-asker'
+import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import {
   isSuppressedSlackAskTurn,
@@ -25,7 +28,7 @@ import {
   loadOrCreateHostInstallationId
 } from '../../../../hosts/platform-probe/host-descriptor'
 import { botRequestActsFor } from './bot-request-record'
-import { workspaceOfConversation } from '../../../../../bots/bot-stamped-askers'
+import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 
 async function readNewestTurn(
   runtime: OrcaRuntimeService,
