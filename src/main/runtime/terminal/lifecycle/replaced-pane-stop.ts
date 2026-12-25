@@ -50,7 +50,6 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     pane: AgentLaunchPaneAddress,
     verdict: AgentLaunchPaneVerdict
   ): void
-  abstract waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean>
 
   isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean {
     return !!this.paneStarter().replacement(worktreeId, makePaneKey(tabId, leafId))
