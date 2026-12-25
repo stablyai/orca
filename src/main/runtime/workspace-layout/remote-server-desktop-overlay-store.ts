@@ -12,7 +12,8 @@ import {
   applyOverlayPatchToEntry,
   mergeOverlayEntry,
   migrateStoredSessionIntoOverlay,
-  removeWorkspacesFromOverlayEntry
+  removeWorkspacesFromOverlayEntry,
+  type OverlayHeldOutsideWindow
 } from './remote-server-desktop-overlay-mutate'
 import {
   isOverlayEntryEmpty,
@@ -121,7 +122,7 @@ export class RemoteServerDesktopOverlayStore {
     windowKey: string,
     patch: PureClientDesktopOverlayPatch,
     isWindowLive?: (key: string) => boolean,
-    preserveRemovedBrowserTab?: (browserTabId: string) => boolean
+    heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
     const { tabSelectionSet, ...contentPatch } = patch
     const selectionChanged = tabSelectionSet
@@ -129,13 +130,7 @@ export class RemoteServerDesktopOverlayStore {
       : false
     const contentChanged =
       Object.keys(contentPatch).length > 0 &&
-      this.applyContentPatch(
-        environmentId,
-        windowKey,
-        contentPatch,
-        isWindowLive,
-        preserveRemovedBrowserTab
-      )
+      this.applyContentPatch(environmentId, windowKey, contentPatch, isWindowLive, heldOutside)
     const changed = selectionChanged || contentChanged
     if (changed) {
       this.mergedCache.delete(environmentId)
@@ -148,7 +143,7 @@ export class RemoteServerDesktopOverlayStore {
     windowKey: string,
     patch: Omit<PureClientDesktopOverlayPatch, 'tabSelectionSet'>,
     isWindowLive?: (key: string) => boolean,
-    preserveRemovedBrowserTab?: (browserTabId: string) => boolean
+    heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
     this.file.markMutated(environmentId)
     let entry = this.entries.get(environmentId)
@@ -161,7 +156,7 @@ export class RemoteServerDesktopOverlayStore {
       windowKey,
       patch,
       isWindowLive,
-      preserveRemovedBrowserTab,
+      heldOutside,
       this.moveHooks.isMoveReloadPending?.() === true
     )
     if (isOverlayEntryEmpty(entry)) {
