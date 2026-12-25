@@ -169,6 +169,7 @@
         "alreadyAdded": "{{distro}} zaten ana makine olarak ekli.",
         "distroStopped": "Liste okunduktan sonra {{distro}} durdu. Başlatmak için “Başlat ve ekle” seçeneğini seçin.",
         "distroUnverifiable": "WSL, {{distro}} dağıtımının çalışıp çalışmadığını yanıtlamadı. Listeyi yenileyin veya iletişim kutusundan ekleyin; gerekirse başlatılır.",
+        "distroListUnavailable": "Windows, yüklü WSL dağıtımlarının listesini Orca’ya vermedi. Biraz sonra yeniden deneyin.",
         "wsl1": "{{distro}}, Orca'nın artık desteklemediği WSL 1'i kullanıyor. Windows terminalinde şu komutla WSL 2'ye dönüştürün: {{command}}",
         "notRegistered": "{{distro}} yüklü bir WSL dağıtımı değil. Yüklü dağıtımları görmek için Windows terminalinde {{command}} komutunu çalıştırın veya dağıtımı yeniden yükleyip tekrar deneyin.",
         "sshManaged": "{{distro}} içinde zaten “{{server}}” için Orca sunucusu çalışıyor ve bu bilgisayar ona SSH üzerinden bağlanıyor. Önce bu sunucuyu kaldırın; WSL ana makinesine taşıma henüz desteklenmiyor."
@@ -26568,6 +26569,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Bu anahtar yalnızca bu bilgisayar için geçerlidir. Orca'nın WSL veya SSH üzerinden kurduğu sunucular anonim kullanım verilerini kendileri göndermez. Orca uygulamasını çalıştıran başka bir bilgisayarın kendi anahtarı vardır.",
+        "diagnosticsThisComputer": "Dosya, {{host}} üzerindeki değil, bu bilgisayardaki Orca'yı kapsar.",
         "loadFailed": "Bu ana makinenin ayarları yüklenemedi.",
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
@@ -35484,6 +35487,7 @@
     "toolsLabel": "Uygulama araçları",
     "workspaces": "Çalışma Alanları",
     "more": "Daha fazla",
+    "resources": "Kaynaklar",
     "customize": "Özelleştir",
     "pageRegion": "Sayfa",
     "account": "Hesap",

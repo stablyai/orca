@@ -25593,6 +25593,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "此开关仅适用于这台计算机。Orca 通过 WSL 或 SSH 设置的服务器自身不会发送匿名使用数据。运行 Orca 应用的其他计算机有自己的开关。",
+        "diagnosticsThisComputer": "该文件涵盖这台计算机上的 Orca，不包括 {{host}} 上的 Orca。",
         "loadFailed": "无法加载此主机的设置",
         "updateHostToChange": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "updateFailed": "无法更新 {{host}} 上的设置",
@@ -27010,6 +27012,7 @@
         "alreadyAdded": "{{distro}} 已是主机",
         "distroStopped": "读取列表后，{{distro}} 已停止。选择“启动并添加”以启动它",
         "distroUnverifiable": "WSL 没有回应 {{distro}} 是否正在运行。请刷新列表，或从对话框添加，系统会按需启动它",
+        "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支持。请在 Windows 终端中使用以下命令将其转换为 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安装的 WSL 发行版。请在 Windows 终端中运行 {{command}} 查看已安装的发行版，或重新安装它后重试",
         "sshManaged": "{{distro}} 已在为“{{server}}”运行 Orca 服务器，此电脑通过 SSH 访问该服务器。请先移除该服务器；暂不支持将其迁移为 WSL 主机"
@@ -35939,6 +35942,7 @@
     "toolsLabel": "应用工具",
     "workspaces": "工作区",
     "more": "更多",
+    "resources": "资源",
     "customize": "自定义",
     "account": "账户",
     "pageRegion": "页面",
