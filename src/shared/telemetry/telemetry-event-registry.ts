@@ -1,4 +1,4 @@
-import { agentHookEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
+import { agentHookEventSchemas as agentHookLifecycleEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
 import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
@@ -26,7 +26,7 @@ import {
   agentPromptSentSchema,
   agentStartedSchema,
   activityBarPositionChangedSchema,
-  appOpenedSchema,
+  appLaunchEventSchemas,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
   repoAddedSchema,
@@ -34,6 +34,7 @@ import {
   workspaceCreatedSchema
 } from './schemas/telemetry-app-event-schemas'
 import {
+  agentHookEventSchemas,
   codexTrustGrantSchema,
   daemonAdoptedSchema,
   daemonAsyncIoHealthSchema,
@@ -153,7 +154,7 @@ export const eventSchemas = {
   agent_dashboard_active: agentDashboardActiveSchema,
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
-  app_opened: appOpenedSchema,
+  ...appLaunchEventSchemas,
   activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
@@ -178,6 +179,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  ...agentHookEventSchemas,
   ...agentHookControlsEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
@@ -294,5 +296,5 @@ export const eventSchemas = {
 
   ...automaticAccountSwitchEventSchemas,
   ...browserExtensionsEventSchemas,
-  ...agentHookEventSchemas
+  ...agentHookLifecycleEventSchemas
 } as const

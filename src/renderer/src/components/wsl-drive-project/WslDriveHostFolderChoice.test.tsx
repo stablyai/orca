@@ -71,43 +71,62 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('adds the agents-only folder only after the warning, then asks to run the C:\\ entry on Windows', async () => {
+it('adds the agents-only folder only after Confirm, says so, and does not go on to Run on Windows', async () => {
   render(<WslDriveRuntimeProjectAsk ask={ask} onReviewing={() => undefined} />)
   fireEvent.click(screen.getByRole('button', { name: LABEL }))
   expect(addRepoPath).not.toHaveBeenCalled()
-  expect(screen.getByTestId('wsl-drive-host-folder-confirm').textContent).toContain(
-    'Source Control, worktrees and branches stay in the Windows entry'
-  )
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    'Confirm',
+    'Back'
+  ])
+  screen.getByRole('button', { name: 'Confirm' }).focus()
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: LABEL }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
   })
+  expect(document.activeElement).toBe(screen.getByTestId('wsl-drive-host-folder-added'))
   expect(addRepoPath).toHaveBeenCalledWith('/mnt/c/src/app', 'folder', {
     runtimeEnvironmentId: 'wsl-env',
     allowWindowsDrive: true,
     displayName: 'app'
   })
-  // Straight into the existing Run on Windows review; nothing converts without its confirm.
-  expect(preview).toHaveBeenCalledWith('p', 'windows')
-  expect(await screen.findByRole('button', { name: 'Run on Windows' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toContain('app was added to Ubuntu')
+  expect(screen.queryByRole('button', { name: 'Run on Windows' })).toBeNull()
+  expect(preview).not.toHaveBeenCalled()
   expect(convert).not.toHaveBeenCalled()
-  expect(updateSettingsOrThrow).not.toHaveBeenCalled()
-
-  // Cancel leaves the card open, and the added folder is not offered again.
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-  expect(screen.getByTestId('wsl-drive-runtime-ask-project')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Run on Windows' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: LABEL })).toBeNull()
+  // Held back like "Not now", so Done doesn't bring the declined offer straight back.
+  expect(updateSettingsOrThrow).toHaveBeenCalledWith({
+    wslDriveRuntimeAsk: { notNowUntil: expect.any(Number), answeredProjectIds: ['p'] }
+  })
 })
 
-it('stays on the card without converting when the add fails', async () => {
+it('returns to the full card on Back without adding', () => {
+  render(<WslDriveRuntimeProjectAsk ask={ask} onReviewing={() => undefined} />)
+  fireEvent.click(screen.getByRole('button', { name: LABEL }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByRole('button', { name: LABEL })).toBeTruthy()
+  expect(addRepoPath).not.toHaveBeenCalled()
+})
+
+it('stays on the confirm step, with nothing held back, when the add fails', async () => {
   addRepoPath.mockResolvedValueOnce(null)
   render(<WslDriveRuntimeProjectAsk ask={ask} onReviewing={() => undefined} />)
   fireEvent.click(screen.getByRole('button', { name: LABEL }))
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: LABEL }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
   })
-  expect(preview).not.toHaveBeenCalled()
-  expect(screen.getByTestId('wsl-drive-host-folder-confirm')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Confirm' })).toBeTruthy()
+  expect(updateSettingsOrThrow).not.toHaveBeenCalled()
+})
+
+it('cannot be chosen while the Windows check runs, whose answer would replace it', async () => {
+  const check = Promise.withResolvers<unknown>()
+  preview.mockReturnValueOnce(check.promise)
+  render(<WslDriveRuntimeProjectAsk ask={ask} onReviewing={() => undefined} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Run on Windows' }))
+  fireEvent.click(screen.getByRole('button', { name: LABEL }))
+  expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  await act(async () => check.resolve({ repos: [], blockers: [] }))
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
 })
 
 it('is not offered when part of the project lives inside the distro', () => {
