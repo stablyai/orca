@@ -152,7 +152,7 @@ const MISREAD_MATH = /[<[\]~*]/
 /** Only markup near the end is still open, so no earlier formula needs hiding. */
 const MAX_HIDDEN_MATH = 32
 const HIDDEN_MATH = /\uE000(\d+)\uE000/g
-/** Beside math, `a<b` is more often an inequality than a half-written tag: remend would cut the
+/** Beside chat math, `a<b` is more often an inequality than a half-written tag: remend would cut the
  *  text there, or skip markers up to the next `>`. */
 const INEQUALITY = /<(?=[a-z/])/gi
 const HIDDEN_INEQUALITY = '<\uE001'
@@ -167,7 +167,12 @@ function misreadMath(tokens: readonly Token[]): readonly Token[] {
 }
 
 /** remend beside math, with finished formulas hidden. Every copy is, in code too: each comes back as it was. */
-function closeWithoutMath(text: string, math: readonly Token[], options: RemendOptions): string {
+function closeWithoutMath(
+  text: string,
+  math: readonly Token[],
+  chatMath: boolean,
+  options: RemendOptions
+): string {
   if (/[\uE000\uE001]/.test(text)) {
     return remend(text, options)
   }
@@ -175,7 +180,7 @@ function closeWithoutMath(text: string, math: readonly Token[], options: RemendO
     const closer = markdownMathCloser(markup)
     return all.replaceAll(markup + content + closer, () => `${markup}\uE000${index}\uE000${closer}`)
   }, text)
-  return remend(hidden.replace(INEQUALITY, HIDDEN_INEQUALITY), options)
+  return remend(chatMath ? hidden.replace(INEQUALITY, HIDDEN_INEQUALITY) : hidden, options)
     .replaceAll(HIDDEN_INEQUALITY, '<')
     .replace(HIDDEN_MATH, (token, index: string) => math[Number(index)]?.content ?? token)
 }
@@ -262,7 +267,7 @@ export function withLastBlockClosed(
       setextHeadings: !trimmed.inTable && !openMath
     }
     const close = (text: string): string =>
-      hasMath ? closeWithoutMath(text, math, options) : remend(text, options)
+      hasMath ? closeWithoutMath(text, math, chatMath, options) : remend(text, options)
     const closed = openMath
       ? closeBeforeOpenMath(trimmed.text, openMath, close)
       : close(trimmed.text)
