@@ -41,6 +41,7 @@ afterEach(() => {
   cleanup()
   useAppStore.setState(initialState, true)
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it('names the new port after pairing moves the listener', async () => {
@@ -70,4 +71,17 @@ it('keeps an edit back to the saved value made while the first write is pending'
   await act(async () => pending.forEach((settle) => settle()))
 
   expect(useAppStore.getState().settings?.listenPort).toBeNull()
+})
+
+it('keeps the edit and says so when it could not be saved', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  setSettings.mockRejectedValue(new Error('disk full'))
+  render(<ListenPortField />)
+  const input = await screen.findByLabelText('Listening port')
+
+  fireEvent.change(input, { target: { value: '17768' } })
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }))
+
+  expect(screen.getByRole('alert').textContent).toBe('Could not save. Try again.')
+  expect((input as HTMLInputElement).value).toBe('17768')
 })

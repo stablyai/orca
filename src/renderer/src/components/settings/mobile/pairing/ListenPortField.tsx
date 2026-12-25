@@ -19,6 +19,7 @@ export function ListenPortField(): React.JSX.Element | null {
   const [status, setStatus] = useState<ListenPortStatus | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
+  const [failedDraft, setFailedDraft] = useState<string | null>(null)
 
   useEffect(() => {
     let current = true
@@ -56,9 +57,11 @@ export function ListenPortField(): React.JSX.Element | null {
       return
     }
     // `saved` lags a pending write, so show the draft until its own write settles and never skip one.
-    void appStoreActions
-      .updateSettings({ listenPort: port })
-      .then(() => setDraft((current) => (current === draft ? null : current)))
+    setFailedDraft(null)
+    void appStoreActions.updateSettingsOrThrow({ listenPort: port }).then(
+      () => setDraft((current) => (current === draft ? null : current)),
+      () => setFailedDraft(draft)
+    )
   }
 
   const restartRequired = saved !== status.pinnedPort
@@ -78,6 +81,7 @@ export function ListenPortField(): React.JSX.Element | null {
         onChange={(event) => {
           setDraft(event.target.value)
           setInvalid(false)
+          setFailedDraft(null)
         }}
         onBlur={commit}
         onKeyDown={(event) => {
@@ -103,6 +107,11 @@ export function ListenPortField(): React.JSX.Element | null {
             )}
           </p>
         )}
+        {draft !== null && draft === failedDraft ? (
+          <p role="alert" className="text-destructive">
+            {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+          </p>
+        ) : null}
         {status.pinnedPortUnavailable ? (
           <p role="alert" className="text-destructive">
             {t(
