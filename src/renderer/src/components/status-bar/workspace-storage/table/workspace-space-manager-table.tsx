@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { WorkspaceSpaceSortKey } from '../manager/workspace-space-presentation'
 import { Loader2 } from 'lucide-react'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -43,18 +44,21 @@ export function WorkspaceSpaceManagerTable({
     visibleSelectionState,
     allVisibleSelected
   } = model
+  const sortAria = (key: WorkspaceSpaceSortKey): 'ascending' | 'descending' | 'none' =>
+    key !== sortKey ? 'none' : sortDirection === 'asc' ? 'ascending' : 'descending'
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {hasRows || isInitialScan ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-x-auto rounded-lg border border-border/70 bg-background/30">
-          <div className="flex min-h-0 min-w-[63rem] flex-1 flex-col">
+          <div role="table" className="flex min-h-0 min-w-[63rem] flex-1 flex-col">
             <div
+              role="row"
               className={cn(
                 WORKSPACE_SPACE_TABLE_GRID_CLASS,
                 'shrink-0 border-b border-border/60 px-3 py-1.5 text-2xs font-medium uppercase tracking-wider text-muted-foreground'
               )}
             >
-              <div className="flex items-center">
+              <div role="columnheader" className="flex items-center">
                 <CheckButton
                   checked={visibleSelectionState}
                   disabled={visibleDeletableIds.length === 0}
@@ -72,45 +76,60 @@ export function WorkspaceSpaceManagerTable({
                   onClick={toggleVisibleSelection}
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => toggleSort('name')}
-                className="flex items-center gap-1 text-left"
+              <div role="columnheader" aria-sort={sortAria('name')} className="flex ">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('name')}
+                  className="flex items-center gap-1 text-left"
+                >
+                  {t(
+                    'auto.components.status.bar.WorkspaceSpaceManagerPanel.e4aebea158',
+                    'Workspace'
+                  )}
+                  <SortIndicator sortKey="name" activeKey={sortKey} direction={sortDirection} />
+                </button>
+              </div>
+              <div role="columnheader" aria-sort={sortAria('repo')} className="flex ">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('repo')}
+                  className="flex items-center gap-1 text-left"
+                >
+                  {t(
+                    'auto.components.status.bar.WorkspaceSpaceManagerPanel.81f14d9924',
+                    'Repository'
+                  )}
+                  <SortIndicator sortKey="repo" activeKey={sortKey} direction={sortDirection} />
+                </button>
+              </div>
+              <div
+                role="columnheader"
+                aria-sort={sortAria('activity')}
+                className="flex justify-end"
               >
-                {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.e4aebea158', 'Workspace')}
-                <SortIndicator sortKey="name" activeKey={sortKey} direction={sortDirection} />
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleSort('repo')}
-                className="flex items-center gap-1 text-left"
-              >
-                {t(
-                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.81f14d9924',
-                  'Repository'
-                )}
-                <SortIndicator sortKey="repo" activeKey={sortKey} direction={sortDirection} />
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleSort('activity')}
-                className="flex items-center justify-end gap-1 text-right"
-              >
-                {t('workspaceSpace.table.lastActive', 'Last active')}
-                <SortIndicator sortKey="activity" activeKey={sortKey} direction={sortDirection} />
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleSort('size')}
-                className="flex items-center justify-end gap-1 text-right"
-              >
-                {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.33aef3e9cc', 'Size')}
-                <SortIndicator sortKey="size" activeKey={sortKey} direction={sortDirection} />
-              </button>
-              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('activity')}
+                  className="flex items-center justify-end gap-1 text-right"
+                >
+                  {t('workspaceSpace.table.lastActive', 'Last active')}
+                  <SortIndicator sortKey="activity" activeKey={sortKey} direction={sortDirection} />
+                </button>
+              </div>
+              <div role="columnheader" aria-sort={sortAria('size')} className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('size')}
+                  className="flex items-center justify-end gap-1 text-right"
+                >
+                  {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.33aef3e9cc', 'Size')}
+                  <SortIndicator sortKey="size" activeKey={sortKey} direction={sortDirection} />
+                </button>
+              </div>
+              <div role="columnheader" className="text-right">
                 {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.be37293b10', 'State')}
               </div>
-              <div>
+              <div role="columnheader">
                 <span className="sr-only">{t('workspaceSpace.table.actions', 'Actions')}</span>
               </div>
             </div>

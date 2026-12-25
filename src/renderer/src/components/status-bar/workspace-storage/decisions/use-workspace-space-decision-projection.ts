@@ -1,5 +1,8 @@
 import { useCallback, useMemo } from 'react'
-import { groupWorkspaceSpaceDecisionInputs } from './workspace-space-decision-inputs'
+import {
+  getWorkspaceSpaceWindowStateOwners,
+  groupWorkspaceSpaceDecisionInputs
+} from './workspace-space-decision-inputs'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import {
   getWorkspaceDecisionDetails,
@@ -10,8 +13,6 @@ import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-de
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { useWorkspaceSpaceManagerBindings } from '../manager/use-workspace-space-manager-bindings'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
-
-const NO_WINDOW_STATE = {}
 
 type WorkspaceSpaceManagerBindings = ReturnType<typeof useWorkspaceSpaceManagerBindings>
 
@@ -51,27 +52,35 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
     }
     return counts
   }, [sourceRows])
+  const windowStateOwners = useMemo(
+    () => getWorkspaceSpaceWindowStateOwners(sourceRows, activeWorkspaceExecutionHostId),
+    [sourceRows, activeWorkspaceExecutionHostId]
+  )
   const groupedInputs = useMemo(
     () =>
-      groupWorkspaceSpaceDecisionInputs(sourceRows, tabsByWorktree, {
-        agentStatusByPaneKey,
-        migrationUnsupportedByPtyId,
-        openFiles
-      }),
-    [sourceRows, tabsByWorktree, agentStatusByPaneKey, migrationUnsupportedByPtyId, openFiles]
+      groupWorkspaceSpaceDecisionInputs(
+        sourceRows,
+        tabsByWorktree,
+        { agentStatusByPaneKey, migrationUnsupportedByPtyId, openFiles },
+        activeWorkspaceExecutionHostId
+      ),
+    [
+      sourceRows,
+      tabsByWorktree,
+      agentStatusByPaneKey,
+      migrationUnsupportedByPtyId,
+      openFiles,
+      activeWorkspaceExecutionHostId
+    ]
   )
   const decisionDetailsByWorktreeId = useMemo(() => {
     // Use the epoch’s clock so delete readiness and the store agree when hook evidence becomes stale.
     const agentStatusNow = getAgentStatusEpochNow(agentStatusEpoch)
     const details = new Map<string, WorkspaceDecisionDetails>()
     for (const worktree of sourceRows) {
-      // This window's tabs, files and agents are keyed by bare ID: only the active host's row owns them.
-      const foreign =
-        (worktreeIdCounts.get(worktree.worktreeId) ?? 0) > 1 &&
-        activeWorkspaceExecutionHostId !== null &&
-        worktree.executionHostId !== activeWorkspaceExecutionHostId
+      const identity = getWorkspaceSpaceWorktreeIdentity(worktree)
       details.set(
-        getWorkspaceSpaceWorktreeIdentity(worktree),
+        identity,
         getWorkspaceDecisionDetails(worktree, {
           repoMap,
           worktreeMap,
@@ -85,7 +94,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
           ptyIdsByTabId,
           agentStatusByPaneKey,
           migrationUnsupportedByPtyId,
-          ownsWindowState: !foreign,
+          ownsWindowState: windowStateOwners.get(worktree.worktreeId) === identity,
           runtimePaneTitlesByTabId,
           openFiles,
           editorDrafts,
@@ -99,7 +108,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
           settings,
           activeWorktreeId,
           activeWorkspaceExecutionHostId,
-          ...(foreign ? NO_WINDOW_STATE : groupedInputs.get(worktree.worktreeId)),
+          ...groupedInputs.get(identity),
           now: agentStatusNow
         })
       )
@@ -107,7 +116,7 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
     return details
   }, [
     groupedInputs,
-    worktreeIdCounts,
+    windowStateOwners,
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
     agentStatusEpoch,

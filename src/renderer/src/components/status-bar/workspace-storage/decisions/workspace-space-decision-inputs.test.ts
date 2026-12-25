@@ -1,0 +1,43 @@
+import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import { describe, expect, it } from 'vitest'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { groupWorkspaceSpaceDecisionInputs } from './workspace-space-decision-inputs'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'
+
+type Row = Pick<WorkspaceSpaceWorktree, 'worktreeId' | 'executionHostId'>
+const box = toRuntimeExecutionHostId('box')
+const local: Row = { worktreeId: 'repo::/work/a', executionHostId: LOCAL_EXECUTION_HOST_ID }
+const paired: Row = { worktreeId: 'repo::/work/a', executionHostId: box }
+const tabs = { 'repo::/work/a': [{ id: 'tab-1' }] } as never
+const base = {
+  agentStatusByPaneKey: acceptedAgentStatuses([]),
+  migrationUnsupportedByPtyId: {}
+}
+
+describe('groupWorkspaceSpaceDecisionInputs', () => {
+  it('gives same-ID rows on two hosts separate buckets and the window state to the active host', () => {
+    const files = [
+      { id: 'f1', worktreeId: local.worktreeId, isDirty: true },
+      {
+        id: 'f2',
+        worktreeId: local.worktreeId,
+        isDirty: true,
+        sourceControlOwnerHostId: local.executionHostId
+      }
+    ]
+    const grouped = groupWorkspaceSpaceDecisionInputs(
+      [local, paired],
+      tabs,
+      { ...base, openFiles: files },
+      box
+    )
+    const ids = (row: Row) =>
+      grouped.get(getWorkspaceSpaceWorktreeIdentity(row))?.openFiles.map((file) => file.id)
+    expect(ids(paired)).toEqual(['f1'])
+    expect(ids(local)).toEqual(['f2'])
+  })
+})

@@ -4,6 +4,8 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { WorkspaceDecisionInputs } from './workspace-space-decision-details'
 import { getPaneKeyTabId } from '../manager/workspace-space-presentation'
+import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 type GroupedInputs = Pick<
   WorkspaceDecisionInputs,
@@ -16,33 +18,58 @@ type Bucket = {
   openFiles: WorkspaceDecisionInputs['openFiles'][number][]
 }
 
+type OwnerRow = Pick<WorkspaceSpaceWorktree, 'worktreeId' | 'executionHostId'>
+
+/**
+ * This window's tabs, agents and browser tabs are keyed by bare worktree ID, so a same-ID row on
+ * another host cannot be told apart: the active host's row owns them, else the first row.
+ */
+export function getWorkspaceSpaceWindowStateOwners(
+  rows: readonly OwnerRow[],
+  activeExecutionHostId: string | null
+): Map<string, string> {
+  const owners = new Map<string, string>()
+  for (const row of rows) {
+    const current = owners.get(row.worktreeId)
+    if (
+      current === undefined ||
+      (activeExecutionHostId !== null && row.executionHostId === activeExecutionHostId)
+    ) {
+      owners.set(row.worktreeId, getWorkspaceSpaceWorktreeIdentity(row))
+    }
+  }
+  return owners
+}
+
 export function groupWorkspaceSpaceDecisionInputs(
-  rows: readonly Pick<WorkspaceSpaceWorktree, 'worktreeId'>[],
+  rows: readonly OwnerRow[],
   tabsByWorktree: Record<string, readonly TerminalTab[]>,
-  inputs: GroupedInputs
+  inputs: GroupedInputs,
+  activeExecutionHostId: string | null = null
 ): Map<string, GroupedInputs> {
   const result = new Map<string, GroupedInputs>()
   if (rows.length === 0) {
     return result
   }
+  const owners = getWorkspaceSpaceWindowStateOwners(rows, activeExecutionHostId)
   const buckets = new Map<string, Bucket>()
   const tabOwners = new Map<string, Set<string>>()
   for (const row of rows) {
-    if (buckets.has(row.worktreeId)) {
+    const identity = getWorkspaceSpaceWorktreeIdentity(row)
+    if (buckets.has(identity)) {
       continue
     }
-    buckets.set(row.worktreeId, {
-      agentStatuses: [],
-      migrations: [],
-      openFiles: []
-    })
+    buckets.set(identity, { agentStatuses: [], migrations: [], openFiles: [] })
+    if (owners.get(row.worktreeId) !== identity) {
+      continue
+    }
     for (const tab of tabsByWorktree[row.worktreeId] ?? []) {
-      let owners = tabOwners.get(tab.id)
-      if (!owners) {
-        owners = new Set()
-        tabOwners.set(tab.id, owners)
+      let tabIdentities = tabOwners.get(tab.id)
+      if (!tabIdentities) {
+        tabIdentities = new Set()
+        tabOwners.set(tab.id, tabIdentities)
       }
-      owners.add(row.worktreeId)
+      tabIdentities.add(identity)
     }
   }
   for (const [key, entry] of Array.from(inputs.agentStatusByPaneKey.entries())) {
@@ -56,16 +83,24 @@ export function groupWorkspaceSpaceDecisionInputs(
   }
   for (const [key, entry] of Object.entries(inputs.migrationUnsupportedByPtyId)) {
     const tabId = entry.tabId ?? (entry.paneKey ? getPaneKeyTabId(entry.paneKey) : null)
-    const owners = new Set(tabId ? tabOwners.get(tabId) : undefined)
-    if (entry.worktreeId !== undefined && buckets.has(entry.worktreeId)) {
-      owners.add(entry.worktreeId)
+    const identities = new Set(tabId ? tabOwners.get(tabId) : undefined)
+    const worktreeOwner = entry.worktreeId === undefined ? undefined : owners.get(entry.worktreeId)
+    if (worktreeOwner !== undefined) {
+      identities.add(worktreeOwner)
     }
-    for (const owner of owners) {
-      buckets.get(owner)?.migrations.push([key, entry])
+    for (const identity of identities) {
+      buckets.get(identity)?.migrations.push([key, entry])
     }
   }
   for (const file of inputs.openFiles) {
-    buckets.get(file.worktreeId)?.openFiles.push(file)
+    // A file that records the host it was opened on belongs to that host's row.
+    const own = file.sourceControlOwnerHostId
+      ? composeWorktreeHostIdentity(file.sourceControlOwnerHostId, file.worktreeId)
+      : undefined
+    const identity = own !== undefined && buckets.has(own) ? own : owners.get(file.worktreeId)
+    if (identity !== undefined) {
+      buckets.get(identity)?.openFiles.push(file)
+    }
   }
   for (const [id, bucket] of buckets) {
     result.set(id, {
