@@ -184,3 +184,20 @@ it('falls back to openNativeSession with failedTabId on rejected activation and 
   publish({ paneKey: chatPaneKey('chat-2'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
   expect(isCancelled?.()).toBe(true)
 })
+
+it('opens a group member chat through the opener even with its tab here', () => {
+  const member: MobileSessionTab = { ...chat, id: 'member-tab', sessionId: 'bot-group-member-1' }
+  shell.route = { pathname: HOME }
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-1' }, [
+    chat,
+    member
+  ])
+
+  publish({ paneKey: chatPaneKey(member.sessionId), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+
+  expect(switchSessionTab).not.toHaveBeenCalled()
+  expect(openNativeSession).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ sessionId: member.sessionId }),
+    expect.anything()
+  )
+})

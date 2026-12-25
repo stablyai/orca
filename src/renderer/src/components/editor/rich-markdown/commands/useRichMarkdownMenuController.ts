@@ -4,7 +4,6 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import { getMarkdownDocCompletionDocuments } from '../../markdown/documents/markdown-doc-completions'
 import type { DocLinkMenuRow, DocLinkMenuState } from '../doc-links/rich-markdown-commands'
 import { filterRichMarkdownSlashCommands } from './rich-markdown-slash-command-filter'
-import './rich-markdown-slash-commands'
 import { slashCommands } from './rich-markdown-slash-command-catalog'
 import type { SlashCommand, SlashMenuState } from './rich-markdown-slash-command-primitives'
 

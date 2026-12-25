@@ -52,15 +52,11 @@ export function applySchemaMigrationsV2ToV12(this: OrchestrationDb, current: num
   }
 
   // The v1 rebuild already adds delivered_at; probe before the v3 ALTER.
-  if (current < 3) {
-    if (!this.hasColumn('messages', 'delivered_at')) {
-      this.db.exec(`ALTER TABLE messages ADD COLUMN delivered_at TEXT`)
-    }
+  if (current < 3 && !this.hasColumn('messages', 'delivered_at')) {
+    this.db.exec(`ALTER TABLE messages ADD COLUMN delivered_at TEXT`)
   }
-  if (current < 4) {
-    if (!this.hasColumn('tasks', 'created_by_terminal_handle')) {
-      this.db.exec(`ALTER TABLE tasks ADD COLUMN created_by_terminal_handle TEXT`)
-    }
+  if (current < 4 && !this.hasColumn('tasks', 'created_by_terminal_handle')) {
+    this.db.exec(`ALTER TABLE tasks ADD COLUMN created_by_terminal_handle TEXT`)
   }
   if (current < 5) {
     if (!this.hasColumn('tasks', 'task_title')) {

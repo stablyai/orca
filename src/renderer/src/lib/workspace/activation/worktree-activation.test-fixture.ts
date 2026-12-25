@@ -12,7 +12,7 @@ const initialGetKnownWorktreeById = useAppStore.getState().getKnownWorktreeById
 const initialPendingIssueCommandSplitByTabId =
   useAppStore.getState().pendingIssueCommandSplitByTabId
 
-export function setLegacySetupScriptLaunchMode(
+function setLegacySetupScriptLaunchMode(
   mode: 'split-vertical' | 'split-horizontal' | 'new-tab' | null
 ): void {
   useAppStore.setState((state) => ({
@@ -41,7 +41,7 @@ export function registerWorktreeActivationReset(): void {
 }
 
 /** Store surface the activation entry points touch, with every action spied. */
-export type MockActivationStore = {
+type MockActivationStore = {
   tabsByWorktree: Record<string, { id: string }[]>
   defaultTerminalTabsAppliedByWorktreeId: Record<string, true>
   createTab: Mock<(...args: unknown[]) => { id: string }>
@@ -69,22 +69,4 @@ export function createMockStore(overrides: Record<string, unknown> = {}): MockAc
     queueTabIssueCommandSplit: vi.fn(),
     ...overrides
   }
-}
-
-/** The startup command each created tab was published with, keyed by the created tab's id. */
-export function createdTabStartups(store: MockActivationStore): Record<string, unknown> {
-  const startups: Record<string, unknown> = {}
-  store.createTab.mock.calls.forEach((call, index) => {
-    const result = store.createTab.mock.results[index]
-    const options = call[3]
-    if (
-      result?.type === 'return' &&
-      options &&
-      typeof options === 'object' &&
-      'pendingStartup' in options
-    ) {
-      startups[result.value.id] = options.pendingStartup
-    }
-  })
-  return startups
 }

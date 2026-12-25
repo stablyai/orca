@@ -158,6 +158,92 @@ describe('Mistral Vibe keyring discovery budget', () => {
     expect(runProcess).toHaveBeenCalledTimes(7)
   })
 
+  // Guards #75634 (STA-31683): cached keyring misses must expire so keyring-only sign-ins are picked up.
+  it('expires cached keyring misses after the slow-cadence TTL while keeping unconfigured hosts at 0 processes', async () => {
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    vi.mocked(runProcess).mockResolvedValue(missResult(0))
+
+    // Existing VIBE_HOME with unchanged files: cached within TTL, re-probed after 10 minutes.
+    const vibeHome = await makeTempDir()
+    const env = { VIBE_HOME: vibeHome }
+    expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'missing' })
+    expect(runProcess).toHaveBeenCalledTimes(3)
+
+    now += 9 * 60_000
+    expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'missing' })
+    expect(runProcess).toHaveBeenCalledTimes(3)
+
+    // Still empty at 10 minutes: re-probes once and refreshes the miss TTL.
+    now += 60_000
+    expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'missing' })
+    expect(runProcess).toHaveBeenCalledTimes(6)
+
+    now += 9 * 60_000
+    expect(await readMistralVibeCredential({ env, force: false })).toEqual({ status: 'missing' })
+    expect(runProcess).toHaveBeenCalledTimes(6)
+
+    // Adding a keyring-only API key without touching VIBE_HOME is picked up once TTL expires.
+    now += 60_000
+    vi.mocked(runProcess).mockResolvedValueOnce(
+      hitResult(`[/org/freedesktop/secrets/item/1]\nsecret = ${VALID_API_KEY}\n`)
+    )
+    expect(await readMistralVibeCredential({ env, force: false })).toEqual({
+      status: 'ok',
+      credential: { kind: 'api-key', apiKey: VALID_API_KEY, source: 'keyring' }
+    })
+    expect(runProcess).toHaveBeenCalledTimes(7)
+
+    // Unconfigured host (missing VIBE_HOME, never confirmed) stays at 0 automatic spawns even past TTL.
+    const missingEnv = { VIBE_HOME: join(vibeHome, 'never-configured') }
+    vi.mocked(runProcess).mockClear()
+    expect(await readMistralVibeCredential({ env: missingEnv, force: false })).toEqual({
+      status: 'missing'
+    })
+    expect(await readMistralVibeCredential({ env: missingEnv, force: true })).toEqual({
+      status: 'missing'
+    })
+    expect(runProcess).toHaveBeenCalledTimes(3)
+
+    now += 60 * 60_000
+    expect(await readMistralVibeCredential({ env: missingEnv, force: false })).toEqual({
+      status: 'missing'
+    })
+    expect(runProcess).toHaveBeenCalledTimes(3)
+
+    // A previously confirmed keyring-only user without VIBE_HOME who signs out re-probes after TTL.
+    vi.mocked(runProcess).mockResolvedValueOnce(
+      hitResult(`[/org/freedesktop/secrets/item/1]\nsecret = ${VALID_API_KEY}\n`)
+    )
+    expect(await readMistralVibeCredential({ env: missingEnv, force: true })).toEqual({
+      status: 'ok',
+      credential: { kind: 'api-key', apiKey: VALID_API_KEY, source: 'keyring' }
+    })
+    expect(runProcess).toHaveBeenCalledTimes(4)
+
+    expect(await readMistralVibeCredential({ env: missingEnv, force: false })).toEqual({
+      status: 'missing'
+    })
+    expect(runProcess).toHaveBeenCalledTimes(7)
+
+    now += 9 * 60_000
+    expect(await readMistralVibeCredential({ env: missingEnv, force: false })).toEqual({
+      status: 'missing'
+    })
+    expect(runProcess).toHaveBeenCalledTimes(7)
+
+    now += 60_000
+    vi.mocked(runProcess).mockResolvedValueOnce(
+      hitResult(`[/org/freedesktop/secrets/item/1]\nsecret = ${VALID_API_KEY}\n`)
+    )
+    expect(await readMistralVibeCredential({ env: missingEnv, force: false })).toEqual({
+      status: 'ok',
+      credential: { kind: 'api-key', apiKey: VALID_API_KEY, source: 'keyring' }
+    })
+    expect(runProcess).toHaveBeenCalledTimes(8)
+  })
+
   it('stops after one ENOENT without caching unavailability and avoids keyring processes from fetchMistralVibeRateLimits', async () => {
     const vibeHome = await makeTempDir()
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')

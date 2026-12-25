@@ -9,7 +9,7 @@ import { runtimeBotConversations } from '../bot-conversations'
 import { ConnectorAsker } from '../../../shared/connector-asker-contract'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
-import { readBotConversationActsFor } from '../bot-conversation-acts-for'
+import { readBotConversationActsFor } from '../access/bot-conversation-acts-for'
 import { teammateTabListKey } from './teammate-rules'
 import { savedIds } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
@@ -82,7 +82,11 @@ it('closes a teammate’s worker in their own list and reopens it there, never t
 
   await ownerUntouchedBy(
     r,
-    () => closeStructuredAgentSessionChild(worker.sessionId, { runtime: r.runtime }),
+    () =>
+      closeStructuredAgentSessionChild(worker.sessionId, {
+        evictedBy: 'worker-stop',
+        runtime: r.runtime
+      }),
     { ends: true }
   )
   expect(r.mine().chats).toEqual([C])
@@ -217,7 +221,8 @@ it('places a worker a teammate’s own terminal started in the teammate’s own 
   expect(r.runtime.chatTabPersonOf(worker)).toBe(teammateTabListKey(TEAMMATE))
   await ownerUntouchedBy(
     r,
-    () => closeStructuredAgentSessionChild(worker, { runtime: r.runtime }),
+    () =>
+      closeStructuredAgentSessionChild(worker, { evictedBy: 'worker-stop', runtime: r.runtime }),
     { ends: true }
   )
   expect(r.mine().chats).toEqual([])

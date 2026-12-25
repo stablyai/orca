@@ -81,13 +81,20 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
     isSearch: false
   })
 
-  // Single-label host:port, hierarchical/wrapped schemes, query deep links, data/mailto URIs, and spaceless schemes never leak to search.
+  // Single-label host:port navigates like localhost:3000 rather than leaking to search.
+  expect(resolveBrowserNavigationTarget('devbox:3000/foo bar', 'google')).toEqual({
+    url: 'http://devbox:3000/foo%20bar',
+    isSearch: false
+  })
+  expect(normalizeBrowserNavigationUrl('intranet:8080?q=a b', 'google')).toBe(
+    'http://intranet:8080/?q=a%20b'
+  )
+  expect(normalizeBrowserNavigationUrl('intranet:8080#top section', 'google')).toBe(
+    'http://intranet:8080/#top%20section'
+  )
+
+  // Malformed host:port text, hierarchical/wrapped schemes, query deep links, data/mailto URIs, and spaceless schemes never leak to search.
   const rejectedWithSearch = [
-    'devbox:3000',
-    'devbox:3000/foo bar',
-    'intranet:8080/docs page',
-    'intranet:8080?q=a b',
-    'intranet:8080#top section',
     'devbox:3000\\foo bar',
     'intranet:8080/docs page\nmore text',
     'intranet:80\t80/docs page',

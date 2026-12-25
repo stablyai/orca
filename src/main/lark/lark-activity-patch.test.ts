@@ -141,6 +141,25 @@ describe('dispatchLarkActivityPatch failed patch retry', () => {
     }
   })
 
+  it('gives a command the same icon with and without a description', async () => {
+    const h = await createTestHarness(async () => 'sent')
+    try {
+      const icons: unknown[] = []
+      for (const event of [
+        { text: 'Running a command', command: true as const },
+        { text: 'Checking the open reports', command: true as const },
+        { text: 'Reading notes.md' }
+      ]) {
+        h.advanceNow(3_500)
+        await h.dispatch(event)
+        icons.push(/"token":"(\w+)"/.exec(JSON.stringify(h.patchSpy.mock.lastCall))?.[1])
+      }
+      expect(icons).toEqual(['code_outlined', 'code_outlined', 'time_outlined'])
+    } finally {
+      h.close()
+    }
+  })
+
   it('stops retrying persistent failures after the bounded retry limit', async () => {
     vi.useFakeTimers()
     const h = await createTestHarness(async () => 'rejected')

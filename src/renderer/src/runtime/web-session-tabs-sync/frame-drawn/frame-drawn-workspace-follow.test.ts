@@ -28,7 +28,7 @@ import {
 } from '../../workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { applyWebSessionTabsSnapshotWithContext } from '../snapshots/apply-snapshot'
 import { applyWebSessionTabsSnapshots } from '../snapshots/snapshot-api'
-import { resetMirroredTerminalHandlesForTests } from '../terminal-handles/mirrored-terminal-handle-index'
+import { resetMirroredTerminalTabsForTests } from '../terminal-handles/mirrored-terminal-tab-index'
 import { resetPendingFrameDrawnFollowsForTests } from './frame-drawn-follow-intent'
 import {
   isFrameDrawnServerWorkspace,
@@ -192,13 +192,13 @@ describe('frame-drawn paired server follow navigation (#68734)', () => {
     mocks.streams = createFakeLayoutStreams()
     mocks.owners.clear()
     resetStreamState()
-    resetMirroredTerminalHandlesForTests()
+    resetMirroredTerminalTabsForTests()
   })
 
   afterEach(() => {
     resetStreamState()
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
-    resetMirroredTerminalHandlesForTests()
+    resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
   })
 

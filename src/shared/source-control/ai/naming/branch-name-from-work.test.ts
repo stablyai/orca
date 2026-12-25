@@ -31,4 +31,14 @@ describe('sanitizeBranchSlug', () => {
   it('does not strip a prefix that only partially matches the first word', () => {
     expect(sanitizeBranchSlug('feature-login-page-fix', 'feat')).toBe('feature-login-page-fix')
   })
+
+  it('folds accented Latin letters instead of splitting words on them', () => {
+    expect(
+      ['corrigir-tradução', 'Größe ändern', 'łódź-map'].map((raw) => sanitizeBranchSlug(raw))
+    ).toEqual(['corrigir-traducao', 'grosse-andern', 'lodz-map'])
+  })
+
+  it('strips an accented configured prefix the model echoed without accents', () => {
+    expect(sanitizeBranchSlug('jose/añadir-búsqueda', 'josé')).toBe('anadir-busqueda')
+  })
 })

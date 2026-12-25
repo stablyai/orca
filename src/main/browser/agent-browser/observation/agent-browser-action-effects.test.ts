@@ -43,7 +43,7 @@ function fakeHost(
     loadError: () => null,
     httpStatus: () => null,
     authNoticeProfile: () => ({ profileId: 'default', profileLabel: 'Default' }),
-    withholdsPageText: () => false,
+    withholdsPageText: async () => false,
     hasDeltaBaseline: () => hasDeltaBaseline,
     forgetDeltaBaseline: vi.fn(),
     snapshotDelta: vi.fn(async () => {
@@ -92,7 +92,7 @@ describe('runWithActionEffects', () => {
     const guest = fakeGuest()
     const { host } = fakeHost(guest, [FULL], true)
     let withheld = false
-    host.withholdsPageText = () => withheld
+    host.withholdsPageText = async () => withheld
     host.snapshotDelta = async () => {
       withheld = true
       return FULL

@@ -2,6 +2,7 @@ export function getLegacyOpenCodeTuiSource(): string[] {
   return String.raw`
 async function setupLegacyOpenCodeTui(api) {
   const noop = async () => {};
+  if (!process.env.ORCA_PANE_KEY) return noop;
   if (!/^1\./.test(String(api?.app?.version || "")) || !process.argv.includes("attach")) return noop;
   const session = api.state?.session;
   if (typeof session?.get !== "function" || typeof session.status !== "function" || typeof api.event?.on !== "function") return noop;

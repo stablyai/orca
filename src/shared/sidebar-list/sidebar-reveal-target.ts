@@ -17,6 +17,7 @@ export type SidebarRevealNoneReason =
   | 'full-page-view'
   | 'archived'
   | 'bots-off'
+  | 'projects-hidden'
   | 'bot-hidden'
 
 type WorkerRef = Pick<Worktree, 'id' | 'hostId'>

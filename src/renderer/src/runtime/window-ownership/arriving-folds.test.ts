@@ -1,0 +1,201 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { BOT_FOLDER_KEY } from '@/components/bots/bot-folder-preference'
+import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store'
+import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
+import type { Bot } from '../../../../shared/bot-types'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type {
+  WindowClaim,
+  WindowFolds,
+  WindowOwnershipSnapshot
+} from '../../../../shared/window-ownership/window-claims'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { applyOwnershipSnapshot } from './arriving-folds'
+
+const initial = useAppStore.getState()
+
+// oxlint-disable typescript/consistent-type-assertions -- SAFETY: the sidebar list reads only these fields.
+const group = (id: string, parentGroupId: string | null) =>
+  ({ id, name: id, parentGroupId, tabOrder: 0, executionHostId: 'local' }) as ProjectGroup
+const repo = (id: string, projectGroupId: string) =>
+  ({ id, path: `/${id}`, displayName: id, projectGroupId }) as Repo
+const worktree = (id: string) =>
+  ({ id, repoId: id.split('::')[0], hostId: 'local', displayName: id, path: id }) as Worktree
+const bot = (id: string) => ({ id, hostId: 'local', folderWorkspaceId: `${id}-home` }) as Bot
+const home = (id: string) => ({ id: `${id}-home`, name: id }) as FolderWorkspace
+// oxlint-enable typescript/consistent-type-assertions
+
+const WS = { outer: 'local|app::/a', inner: 'local|api::/b', inner2: 'local|api::/c' }
+const HOME = 'local|folder:crew-home'
+const ALL_FOLDED = ['project-group:outer', 'project-group:inner', 'project:repo:api']
+
+const claimOf = (identity: string): WindowClaim => ({
+  kind: 'workspace',
+  hostId: 'local',
+  workspaceKey: identity.slice('local|'.length)
+})
+const owned = (workspaces: readonly string[], claims = workspaces.map(claimOf)) => ({
+  claims: claims.length > 0 ? [{ windowKey: 'win-2', claims }] : [],
+  ownerByWorkspace: Object.fromEntries(workspaces.map((ws) => [ws, 'win-2']))
+})
+
+function show(windowKey: string, before: WindowOwnershipSnapshot, folded: readonly string[]): void {
+  Object.assign(window.api.ownership!, {
+    windowKey,
+    windowKind: windowKey === 'main' ? 'main' : 'workspace'
+  })
+  setWindowOwnershipSnapshot(before, { hydrated: true })
+  useAppStore.setState({ collapsedGroups: new Set(folded), botChatFolds: {} })
+}
+
+const from = (windowKey: string, collapsedGroups: string[], more: Partial<WindowFolds> = {}) => ({
+  foldsByWindow: { [windowKey]: { collapsedGroups, botChatFolds: {}, ...more } }
+})
+const folds = () => [...useAppStore.getState().collapsedGroups].toSorted()
+
+beforeEach(() => {
+  vi.stubGlobal('api', { ownership: {}, ui: { set: async () => {} } })
+  useAppStore.setState({
+    groupBy: 'repo',
+    projectGroups: [group('outer', null), group('inner', 'outer')],
+    repos: [repo('app', 'outer'), repo('api', 'inner')],
+    worktreesByRepo: { app: [worktree('app::/a')], api: [worktree('api::/b'), worktree('api::/c')] }
+  })
+})
+
+afterEach(() => {
+  useAppStore.setState(initial, true)
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+  publishBots([])
+  localStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+it('folds what is new to an open window as it was, and leaves what is not there alone', () => {
+  show('win-2', owned([]), [])
+  const away = 'project-group:somewhere-else'
+  applyOwnershipSnapshot({
+    ...owned([WS.inner]),
+    ...from('main', ['project:repo:api', 'project-group:outer', 'projects-section', away])
+  })
+
+  expect(folds()).toEqual(['project-group:outer', 'project:repo:api'])
+})
+
+it('keeps the state of a heading the window already has', () => {
+  show('win-2', owned([WS.inner]), ['project-group:inner'])
+  applyOwnershipSnapshot({
+    ...owned([WS.inner, WS.inner2]),
+    ...from('main', ['project-group:outer', 'project:repo:api'])
+  })
+
+  expect(folds()).toEqual(['project-group:inner'])
+})
+
+it.each([
+  { changed: 'folded', main: [], other: ALL_FOLDED },
+  { changed: 'opened', main: ALL_FOLDED, other: [] }
+])('comes home as it was $changed in the other window', ({ main, other }) => {
+  show('main', owned(Object.values(WS)), main)
+  applyOwnershipSnapshot({ ...owned([]), ...from('win-2', other) })
+
+  expect(folds()).toEqual(other.toSorted())
+})
+
+it("takes each item's folds from the window it left, not an old copy in another", () => {
+  const claimOfBot = (botId: string): WindowClaim => ({
+    kind: 'bot',
+    hostId: 'local',
+    botId,
+    homeWorkspaceKey: `folder:${botId}-home`
+  })
+  const chat = (botId: string) => botChatFoldKey('local', botId, 'one')
+  const homes = { x: 'local|folder:x-home', y: 'local|folder:y-home' }
+  const before = {
+    claims: [
+      { windowKey: 'win-b', claims: [claimOf(WS.outer), claimOfBot('x')] },
+      { windowKey: 'win-a', claims: [claimOf(WS.inner), claimOf(WS.inner2), claimOfBot('y')] }
+    ],
+    ownerByWorkspace: {
+      [WS.outer]: 'win-b',
+      [homes.x]: 'win-b',
+      [WS.inner]: 'win-a',
+      [WS.inner2]: 'win-a',
+      [homes.y]: 'win-a'
+    }
+  }
+  const row = (identity: string) => `lineage:${identity}`
+  show('main', before, [])
+  applyOwnershipSnapshot({
+    ...owned([]),
+    foldsByWindow: {
+      'win-b': {
+        collapsedGroups: ['project-group:inner', row(WS.inner), row(WS.outer)],
+        botChatFolds: { [chat('x')]: 'open', [chat('y')]: 'open' }
+      },
+      'win-a': {
+        collapsedGroups: ['project:repo:app', 'project:repo:api', row(homes.x)],
+        botChatFolds: { [chat('x')]: 'folded', [chat('y')]: 'folded' }
+      }
+    }
+  })
+
+  expect(folds()).toEqual([row(WS.outer), 'project:repo:api'].toSorted())
+  expect(useAppStore.getState().botChatFolds).toEqual({
+    [chat('x')]: 'open',
+    [chat('y')]: 'folded'
+  })
+})
+
+it('changes nothing for what leaves, or before the window knows what it holds', () => {
+  show('main', owned([]), ['project-group:outer'])
+  applyOwnershipSnapshot({ ...owned([WS.inner]), ...from('main', ['project-group:outer']) })
+  expect(folds()).toEqual(['project-group:outer'])
+
+  setWindowOwnershipSnapshot(owned([WS.outer]), { hydrated: false })
+  applyOwnershipSnapshot({ ...owned([]), ...from('win-2', ALL_FOLDED) })
+  expect(folds()).toEqual(['project-group:outer'])
+})
+
+it("brings a folder's, a row's and its chats' folds home together", async () => {
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  publishBots([bot('crew')])
+  useAppStore.setState({ folderWorkspaces: [home('crew')] })
+  const folder = { id: 'team', name: 'Team', icon: 'Layers', color: '#3b82f6', folded: false }
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({
+      folders: [{ ...folder, keys: [botSidebarEntryKey({ hostId: 'local', id: 'crew' })] }],
+      loose: []
+    })
+  )
+  const claim: WindowClaim = {
+    kind: 'bot',
+    hostId: 'local',
+    botId: 'crew',
+    homeWorkspaceKey: 'folder:crew-home'
+  }
+  show('main', owned([HOME], [claim]), [])
+  const chats = {
+    [botChatFoldKey('local', 'crew', 'one')]: 'folded',
+    [botChatFoldKey('local', 'other', 'two')]: 'folded'
+  } as const
+  applyOwnershipSnapshot({
+    ...owned([]),
+    ...from('win-2', ['bot-folder:team', 'lineage:folder:crew-home'], { botChatFolds: chats })
+  })
+
+  await vi.waitFor(() =>
+    expect(JSON.parse(localStorage.getItem(BOT_FOLDER_KEY)!).folders[0].folded).toBe(true)
+  )
+  expect(folds()).toEqual(['lineage:folder:crew-home'])
+  expect(useAppStore.getState().botChatFolds).toEqual({
+    [botChatFoldKey('local', 'crew', 'one')]: 'folded'
+  })
+})

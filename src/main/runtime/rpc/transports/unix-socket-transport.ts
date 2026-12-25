@@ -1,5 +1,5 @@
 // Local Unix socket/named pipe RPC: NDJSON, 1-MB frames, 32 connections, Unix mode 0600 and 30s idle timeout suspended during dispatch.
-// Own per-connection cancellation and opt-in long-poll keepalives (design §3.1).
+// Own per-connection cancellation and opt-in long-poll keepalives.
 import { createServer, type Server, type Socket } from 'node:net'
 import { Buffer } from 'node:buffer'
 import { chmodSync, existsSync, rmSync } from 'node:fs'
@@ -168,7 +168,7 @@ export class UnixSocketTransport implements RpcTransport {
     })
   }
 
-  // Only opted-in long polls arm keepalives; short RPCs pay no timer cost (design §3.1).
+  // Only opted-in long polls arm keepalives; short RPCs pay no timer cost.
   private dispatchMessage(
     socket: Socket,
     connectionId: string,

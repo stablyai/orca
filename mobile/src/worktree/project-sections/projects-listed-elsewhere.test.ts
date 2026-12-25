@@ -56,16 +56,16 @@ it('opens no empty section for a project only a server listed under its own pair
     ...buildProjectSectionCatalog(served, [], [], null, null),
     unlistedHostIds: ['runtime:direct']
   }
-  const sections = buildSections(
-    (_key, fallback) => fallback,
-    [],
-    'manual',
-    NO_WORKSPACE_ROW_FILTERS,
-    '',
-    'repo',
-    new Set(),
-    catalog
-  )
+  const sections = buildSections({
+    t: (_key, fallback) => fallback,
+    worktrees: [],
+    sortMode: 'manual',
+    filters: NO_WORKSPACE_ROW_FILTERS,
+    search: '',
+    groupMode: 'repo',
+    pinnedIds: new Set(),
+    projectCatalog: catalog
+  })
 
   // A shown project keeps its place and header copy; a project whose desktop copy is hidden, like a
   // server-only one, opens no section from the server's copy.

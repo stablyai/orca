@@ -50,6 +50,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
     ptyRecoveryStatesByPaneId,
     restoredLayout,
     suppressLayoutPersistRef,
+    tabId,
     worktreeId,
     hostLayoutLeafIdsRef
   })

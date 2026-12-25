@@ -1,7 +1,6 @@
-import type {
-  RateLimitWindow,
-  ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import {
@@ -32,17 +31,6 @@ import {
   type InternalRateLimitState
 } from './service-types'
 
-export function hasUsageWindows(limits: ProviderRateLimits): boolean {
-  return Boolean(
-    limits.session ||
-    limits.weekly ||
-    limits.fableWeekly ||
-    limits.monthly ||
-    (limits.buckets && limits.buckets.length > 0) ||
-    limits.prepaidBalance
-  )
-}
-
 // Another runtime's or login's last reading must not stand in for this one's failure.
 export function hasKnownProvenanceChange(
   previous: ProviderRateLimits | null,
@@ -63,21 +51,7 @@ export function hasKnownProvenanceChange(
   )
 }
 
-// Why: a window past its reset no longer describes the account, and 0% would hide use on another device.
-export function withoutResetWindows(limits: ProviderRateLimits, now: number): ProviderRateLimits {
-  const isCurrent = (window: RateLimitWindow): boolean =>
-    typeof window.resetsAt !== 'number' || window.resetsAt > now
-  const current = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
-    window && isCurrent(window) ? window : null
-  return {
-    ...limits,
-    session: current(limits.session),
-    weekly: current(limits.weekly),
-    ...(limits.fableWeekly ? { fableWeekly: current(limits.fableWeekly) } : {}),
-    ...(limits.monthly ? { monthly: current(limits.monthly) } : {}),
-    ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {})
-  }
-}
+export { withoutResetWindows }
 
 /** Only an ok reading or a new sign-out replaces a login's sign-out; a later network error keeps it. */
 export function withSignOutVerdict(
@@ -240,7 +214,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     }
 
     const current = withoutResetWindows(previous, now)
-    if (!hasUsageWindows(current)) {
+    if (!hasUsageData(current)) {
       return fresh
     }
 
@@ -254,6 +228,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
         ...fresh.usageMetadata,
         // Error kind and attempt belong to this failure, not an older snapshot.
         failureKind: fresh.usageMetadata?.failureKind,
+        refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
         attemptedAccount: fresh.usageMetadata?.attemptedAccount,
         authFailureAccount: fresh.usageMetadata?.authFailureAccount,
         lastSuccessfulSource:

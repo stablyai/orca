@@ -17,6 +17,12 @@ import {
 } from './wsl-move-auto-move-policy'
 import { PACKAGED, installWithBucket } from './wsl-move-auto-move-install.test-support'
 
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
+
 const INSIDE = installWithBucket((bucket) => bucket < WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
 const OUTSIDE = installWithBucket((bucket) => bucket >= WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)
 const AT_EDGE = installWithBucket((bucket) => bucket === WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT)

@@ -303,6 +303,11 @@ export function handleRequest(
       break
     }
 
+    case 'worktree.set':
+      // Read state, pins and names the phone writes; the mock takes them without keeping them.
+      respond(success(request.id, { ok: true }))
+      break
+
     case 'files.open':
     case 'files.openDiff':
       respond(

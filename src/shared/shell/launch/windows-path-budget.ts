@@ -19,10 +19,12 @@ export function firstWindowsPathKey(env: EnvRecord | undefined): string | undefi
   // Windows children inherit the first ASCII-sorted alias (e.g. `PATH` before `Path`).
   let winner: string | undefined
   for (const key of Object.keys(env)) {
-    if (key.toLowerCase() === 'path' && typeof env[key] === 'string') {
-      if (winner === undefined || key < winner) {
-        winner = key
-      }
+    if (
+      key.toLowerCase() === 'path' &&
+      typeof env[key] === 'string' &&
+      (winner === undefined || key < winner)
+    ) {
+      winner = key
     }
   }
   return winner
@@ -133,32 +135,40 @@ export function fitWindowsPathSegments(
     })
   }
   let length = joinedLength(entries.map((entry) => entry.segment))
-  const lowPriorityKeys = options?.lowPriorityKeys
-  const original = lowPriorityKeys?.size ? [...entries] : []
-  if (length > maxChars && lowPriorityKeys?.size) {
-    length = dropMatchingFromTail(
-      entries,
-      maxChars,
-      (entry) => !entry.system && lowPriorityKeys.has(entry.key)
-    )
-  }
   if (length > maxChars) {
-    length = dropMatchingFromTail(entries, maxChars, (entry) => !entry.system)
-  }
-  if (length > maxChars) {
-    length = dropMatchingFromTail(entries, maxChars, () => true)
-  }
-  if (original.length > 0) {
+    const lowPriorityKeys = options?.lowPriorityKeys
+    const original = [...entries]
+    if (lowPriorityKeys?.size) {
+      length = dropMatchingFromTail(
+        entries,
+        maxChars,
+        (entry) => !entry.system && lowPriorityKeys.has(entry.key)
+      )
+    }
+    if (length > maxChars) {
+      length = dropMatchingFromTail(entries, maxChars, (entry) => !entry.system)
+    }
+    if (length > maxChars) {
+      length = dropMatchingFromTail(entries, maxChars, () => true)
+    }
     const retained = new Set(entries.map((entry) => entry.key))
-    for (const entry of original) {
-      if (!lowPriorityKeys?.has(entry.key) || retained.has(entry.key)) {
-        continue
+    const refillMatching = (predicate: (entry: (typeof original)[number]) => boolean): void => {
+      for (const entry of original) {
+        if (retained.has(entry.key) || !predicate(entry)) {
+          continue
+        }
+        const added = entry.segment.length + (retained.size > 0 ? 1 : 0)
+        if (length + added <= maxChars) {
+          retained.add(entry.key)
+          length += added
+        }
       }
-      const added = entry.segment.length + (retained.size > 0 ? 1 : 0)
-      if (length + added <= maxChars) {
-        retained.add(entry.key)
-        length += added
-      }
+    }
+    // Prefer displaced system and user directories over injected seeds while keeping original order.
+    refillMatching((entry) => entry.system)
+    refillMatching((entry) => !entry.system && !lowPriorityKeys?.has(entry.key))
+    if (lowPriorityKeys?.size) {
+      refillMatching((entry) => !entry.system && lowPriorityKeys.has(entry.key))
     }
     entries = original.filter((entry) => retained.has(entry.key))
   }

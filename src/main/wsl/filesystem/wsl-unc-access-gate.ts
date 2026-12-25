@@ -202,7 +202,7 @@ export async function assertWslUncPathRunning(
 /** The refusal a background touch of a blocked distro's path reports. */
 export function wslBlockedDistroError(blocked: BlockedWslDistro): Error {
   if (blocked.state === 'offline') {
-    return new WslBridgeOfflineError(blocked.distro, blocked.drive)
+    return new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
   }
   return blocked.state === 'stopped'
     ? new WslDistroStoppedError(blocked.distro)

@@ -2,7 +2,13 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { mergeWindowsPathSegments } from './windows-path-segment-merge'
-import { applyWindowsAppPath, createWindowsAppPathSnapshot } from './windows-app-path'
+import {
+  applyWindowsAppPath,
+  createWindowsAppPathSnapshot,
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath,
+  withWindowsDiscoveryPath
+} from './windows-app-path'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
 it('keeps append-only seeds behind the persisted PATH and other injected entries first (#64287)', () => {
@@ -90,4 +96,46 @@ it('shares startup and hydration seed loss with Registry recovery without revivi
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+it('preserves full unbudgeted discovery PATH across snapshots while keeping child PATH bounded', () => {
+  const tailDir = 'C:\\tail-agent\\bin'
+  const longPersisted = [
+    ...Array.from(
+      { length: 340 },
+      (_, i) => `C:\\vendor\\dir-${String(i).padStart(3, '0')}\\${'a'.repeat(80)}`
+    ),
+    tailDir
+  ]
+  const env: NodeJS.ProcessEnv = { Path: 'C:\\Windows\\System32' }
+  mergeWindowsPathSegments(env, longPersisted, 'win32', env)
+
+  expect(env.Path?.length).toBeLessThanOrEqual(30_720)
+  expect(env.Path?.split(';')).not.toContain(tailDir)
+  expect(readWindowsDiscoveryPath(env, 'win32')?.split(';')).toContain(tailDir)
+
+  const discoveryEnv = withWindowsDiscoveryPath(env, 'win32')
+  expect(discoveryEnv).not.toBe(env)
+  expect(discoveryEnv?.Path?.split(';')).toContain(tailDir)
+  expect(env.Path?.length).toBeLessThanOrEqual(30_720)
+
+  const copied: Record<string, string | undefined> = { PATH: env.Path, OTHER: '1' }
+  inheritWindowsDiscoveryPath(env, copied, 'win32')
+  expect(readWindowsDiscoveryPath(copied, 'win32')?.split(';')).toContain(tailDir)
+
+  const overridden: Record<string, string | undefined> = { PATH: 'C:\\custom-only' }
+  inheritWindowsDiscoveryPath(env, overridden, 'win32')
+  expect(readWindowsDiscoveryPath(overridden, 'win32')).toBe('C:\\custom-only')
+
+  const dualShadowed: Record<string, string | undefined> = { Path: env.Path, PATH: 'C:\\override' }
+  inheritWindowsDiscoveryPath(env, dualShadowed, 'win32')
+  expect(readWindowsDiscoveryPath(dualShadowed, 'win32')).toBe('C:\\override')
+
+  const dualLong: NodeJS.ProcessEnv = { Path: 'C:\\short', PATH: longPersisted.join(';') }
+  applyWindowsAppPath(dualLong, undefined, { platform: 'win32' })
+  expect((dualLong.PATH ?? '').length).toBeLessThanOrEqual(30_720)
+  expect(readWindowsDiscoveryPath(dualLong, 'win32')?.split(';')).toContain(tailDir)
+
+  mergeWindowsPathSegments(env, ['C:\\Windows\\System32', 'C:\\short'], 'win32', env)
+  expect(readWindowsDiscoveryPath(env, 'win32')?.split(';')).not.toContain(tailDir)
 })

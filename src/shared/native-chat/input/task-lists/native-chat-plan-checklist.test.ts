@@ -84,3 +84,13 @@ it('parses a step label alone as the paragraph it was inside its task item', () 
     })
   }
 })
+
+it('reads a checklist plan with CRLF line endings the same as one with LF', () => {
+  expect(planDocumentChecklist('- [x] Plan\r\n- [~] Build\r\n- [ ] Ship')).toEqual({
+    tasks: [
+      { content: 'Plan', status: 'completed' },
+      { content: 'Build', status: 'in_progress' },
+      { content: 'Ship', status: 'pending' }
+    ]
+  })
+})

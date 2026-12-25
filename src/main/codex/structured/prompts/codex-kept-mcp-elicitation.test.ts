@@ -41,7 +41,7 @@ import {
 import { noteProviderRelayRunPlacement } from '../../../provider-relay/provider-relay-run-placements'
 import { createStructuredAgentSessionOwnerProbe } from '../../../runtime/agent-session/ownership/structured-agent-session-owner-probe'
 import * as runtimeAttribution from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
-import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-sql-store'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   createStructuredAgentSessionOperationId,
@@ -384,6 +384,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
     const agents = new StructuredAgentRegistry([{ definition: CODEX_STRUCTURED_AGENT, adapter }])
     host = new StructuredAgentSessionHost({
       agents,
+      checkpointFolder: (_location, folder) => folder,
       logger,
       store,
       adapter,

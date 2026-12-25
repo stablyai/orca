@@ -3,7 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import { useNow } from '@/lib/window-activity/use-now'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -53,7 +53,7 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean }
+  options?: { readonly skipHostReads?: boolean; readonly skipIdleTicks?: boolean }
 ): {
   line: BotRowLine | null
   limit: BotRowLimit | null
@@ -140,7 +140,14 @@ export function useBotRowLine(
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
   const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
-  const now = useNow(60_000)
+  // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
+  const now = useNow(
+    60_000,
+    !options?.skipIdleTicks ||
+      entries.some((entry) => entry.state !== 'done' || entry.subagents?.length) ||
+      waits.length > 0 ||
+      stop !== undefined
+  )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
   const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
@@ -191,7 +198,7 @@ export function useBotRowLine(
     },
     t
   )
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, { chatSessionId: bot.chatSessionId, chats }, t)
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status =
     pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
@@ -209,6 +216,12 @@ export function botRowLineAge(
     : null
 }
 
+export function BotActivityAge({ at }: { at: number }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
+  const age = useNowSnapshot(60_000, (now) => formatUiShortTimeAgo(at, intlLocale, now))
+  return <span className="min-w-0 truncate py-0.5">{age}</span>
+}
+
 /** The second line: its text truncates first, the trailing control stays. */
 export function BotRowLineView({
   line,
@@ -216,8 +229,7 @@ export function BotRowLineView({
   unread,
   now,
   down = null,
-  leading = null,
-  trailing = null
+  leading = null
 }: {
   line: BotRowLine | null
   /** Shown when there is no line: the bot's purpose, so the row has no blank line. */
@@ -229,16 +241,14 @@ export function BotRowLineView({
   down?: BotHostDown
   /** Before the text: a paired server's host pill, as a remote workspace's second line has. */
   leading?: React.ReactNode
-  trailing?: React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
       <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
-        <BotRowLineText line={line} fallback={fallback} now={now} down={down} />
+        <BotRowLineText line={line} fallback={fallback} now={now} down={down} quietPlace />
       </span>
-      {trailing}
     </div>
   )
 }
@@ -249,7 +259,8 @@ export function BotRowLineText({
   limit = null,
   fallback = null,
   now,
-  down = null
+  down = null,
+  quietPlace = false
 }: {
   line: BotRowLine | null
   limit?: BotRowLimit | null
@@ -257,6 +268,8 @@ export function BotRowLineText({
   fallback?: string | null
   now: number
   down?: BotHostDown
+  /** The place label takes the line's colour, so a read sidebar row has no bright text. */
+  quietPlace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   if (down) {
@@ -278,14 +291,14 @@ export function BotRowLineText({
   if (line?.kind === 'activity' && line.place) {
     return (
       <>
-        <BotRowPlaceLabel place={line.place} />
+        <BotRowPlaceLabel place={line.place} quiet={quietPlace} />
         {' · '}
         {line.text}
       </>
     )
   }
   if (line?.kind === 'replying' && line.place) {
-    return <ReplyingAtLabel place={line.place} />
+    return <ReplyingAtLabel place={line.place} quiet={quietPlace} />
   }
   return <>{line ? lineText(t, line, now) : (fallback ?? '')}</>
 }
@@ -324,10 +337,16 @@ export function BotHoverLatestLine({
   )
 }
 
-function BotRowPlaceLabel({ place }: { place: BotRowPlace }): React.JSX.Element {
+function BotRowPlaceLabel({
+  place,
+  quiet
+}: {
+  place: BotRowPlace
+  quiet: boolean
+}): React.JSX.Element {
   const SourceIcon = place.source ? CONNECTOR_SOURCE_ICONS[place.source] : undefined
   return (
-    <span className="font-medium text-foreground">
+    <span className={cn('font-medium', !quiet && 'text-foreground')}>
       {SourceIcon ? <SourceIcon className="mr-1 inline-block size-3 align-[-2px]" /> : null}
       {place.label}
     </span>
@@ -336,13 +355,19 @@ function BotRowPlaceLabel({ place }: { place: BotRowPlace }): React.JSX.Element 
 
 const PLACE_SLOT = '\u0000'
 
-function ReplyingAtLabel({ place }: { place: BotRowPlace }): React.JSX.Element {
+function ReplyingAtLabel({
+  place,
+  quiet
+}: {
+  place: BotRowPlace
+  quiet: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const [before = '', after = ''] = botRowReplyingAt(t, place, PLACE_SLOT).split(PLACE_SLOT)
   return (
     <>
       {before}
-      <BotRowPlaceLabel place={place} />
+      <BotRowPlaceLabel place={place} quiet={quiet} />
       {after}
     </>
   )
@@ -356,6 +381,9 @@ function lineText(t: Translate, line: BotRowLine, now: number): string {
 
 /** What a bot's line says while its server can't be reached. */
 export function botHostDownText(t: Translate, down: Exclude<BotHostDown, null>): string {
+  if (down === 'full') {
+    return t('bots.row.hostFull', 'Connection limit reached')
+  }
   return down === 'connecting'
     ? t('bots.row.connecting', 'Connecting…')
     : t('bots.row.disconnected', 'Disconnected')

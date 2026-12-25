@@ -151,15 +151,16 @@ async function fetchMRDetails(
   options: { includeReviewDetails?: boolean; markViewerComments?: boolean } = {}
 ): Promise<GitLabWorkItemDetails | null> {
   // Discussion can overlap MR details; child jobs need its head_pipeline ID.
-  const [mrRes, comments] = await Promise.all([
-    glabExecFileAsync(
-      [
-        'api',
-        ...glabHostnameArgs(projectRef, connectionId),
-        `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
-      ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
-    ),
+  const mrRead = glabExecFileAsync(
+    [
+      'api',
+      ...glabHostnameArgs(projectRef, connectionId),
+      `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
+    ],
+    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+  ).then(({ stdout }): GitLabRawMR => JSON.parse(stdout))
+  const [mrRaw, comments] = await Promise.all([
+    mrRead,
     fetchDiscussionComments(
       repoPath,
       projectRef,
@@ -168,10 +169,10 @@ async function fetchMRDetails(
       connectionId,
       localGitOptions,
       // Checks polling never reads viewerDidAuthor, so it skips the viewer lookup with the other review details.
-      options.markViewerComments ?? options.includeReviewDetails !== false
+      options.markViewerComments ?? options.includeReviewDetails !== false,
+      mrRead.then((mr) => mr.sha)
     )
   ])
-  const mrRaw = JSON.parse(mrRes.stdout) as GitLabRawMR
   const item: Omit<GitLabWorkItem, 'repoId'> = (() => {
     const full = mapMRToWorkItem(mrRaw, projectRef.path, projectRef)
     const { repoId: _repoId, ...rest } = full

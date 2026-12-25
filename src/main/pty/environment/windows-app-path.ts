@@ -7,6 +7,16 @@ import {
   WINDOWS_SAFE_PATH_MAX_CHARS
 } from '../../../shared/shell/launch/windows-path-budget'
 import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
+import {
+  copyWindowsDiscoveryPaths,
+  getRecordedWindowsDiscoveryPaths,
+  recordWindowsDiscoveryPaths
+} from './windows-discovery-path'
+export {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath,
+  withWindowsDiscoveryPath
+} from './windows-discovery-path'
 
 type SeedRecovery = {
   owner: object
@@ -54,6 +64,7 @@ export function createWindowsAppPathSnapshot(
       authoritativeKeys: new Set(record.authoritativeKeys)
     })
   }
+  copyWindowsDiscoveryPaths(sourceEnv, snapshot)
   return snapshot
 }
 
@@ -117,6 +128,13 @@ export function applyWindowsAppPath(
   }
   let dropped: string[] = []
   let fitted = false
+  const priorDiscovery = getRecordedWindowsDiscoveryPaths(env)
+  const unbudgetedPaths = new Map<string, string>()
+  const fittedPaths = new Map<string, string>()
+  const priorUnbudgeted =
+    pathValue === undefined && priorDiscovery?.fitted.get(pathKey) === originalPath
+      ? priorDiscovery?.unbudgeted.get(pathKey)
+      : undefined
   if (
     (next?.length ?? 0) > WINDOWS_SAFE_PATH_MAX_CHARS ||
     recovered.length ||
@@ -132,6 +150,18 @@ export function applyWindowsAppPath(
       effective[pathKey] = next
     }
     stripLegacyTerminalShimEnv(effective, platform)
+    const fullByKey = new Map<string, string>()
+    for (const key of new Set(keys)) {
+      const value = effective[key]
+      if (value !== undefined) {
+        fullByKey.set(
+          key,
+          key === pathKey && priorUnbudgeted !== undefined
+            ? [priorUnbudgeted, ...recovered].filter(Boolean).join(';')
+            : value
+        )
+      }
+    }
     const candidates = [
       ...new Map(
         (effective[pathKey] ?? '')
@@ -159,6 +189,13 @@ export function applyWindowsAppPath(
       }
     }
     next = effective[pathKey]
+    for (const [key, full] of fullByKey) {
+      const bounded = effective[key]
+      if (bounded !== undefined && bounded !== full) {
+        unbudgetedPaths.set(key, full)
+        fittedPaths.set(key, bounded)
+      }
+    }
     const retained = new Set((next ?? '').split(';').map(segmentKey))
     dropped = candidates.filter((segment) => !retained.has(segmentKey(segment)))
   }
@@ -167,6 +204,19 @@ export function applyWindowsAppPath(
   } else if (fitted) {
     delete env[pathKey]
   }
+  if (priorDiscovery) {
+    for (const [key, full] of priorDiscovery.unbudgeted) {
+      if (
+        !unbudgetedPaths.has(key) &&
+        env[key] === priorDiscovery.fitted.get(key) &&
+        (key !== pathKey || (!fitted && env[pathKey] === originalPath))
+      ) {
+        unbudgetedPaths.set(key, full)
+        fittedPaths.set(key, env[key] ?? '')
+      }
+    }
+  }
+  recordWindowsDiscoveryPaths(env, unbudgetedPaths, fittedPaths)
   if (previous || dropped.length || authoritativeKeys.size || env[pathKey] !== originalPath) {
     seedRecovery.set(env, {
       owner: owned?.owner ?? {},

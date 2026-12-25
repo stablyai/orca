@@ -10,9 +10,12 @@ vi.mock('../../browser/hidden-helper-window', () => ({
   isHiddenHelperContents: () => helpers.visibleOnlyHelper
 }))
 vi.mock('../../window/visibility/main-window-visibility', () => ({
-  hasMainWindowBeenShown: () => windows.shown
+  hasMainWindowBeenShown: () => windows.shown,
+  isMainWindowVisible: () => windows.visible
 }))
 vi.mock('electron', () => ({
+  app: {},
+  BaseWindow: {},
   BrowserWindow: {
     getAllWindows: () => [
       {
@@ -51,6 +54,7 @@ vi.mock('../../wsl/discovery/wsl-distro-registration-check', () => ({
   }
 }))
 
+await import('../../window/app-window-routing')
 const { broadcastWhenRefusedWslDistroRuns, PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL } =
   await import('./preflight-wsl-refusal-retry')
 const { resetRendererReasksForTests } = await import('./wsl-renderer-reask-deferrals')

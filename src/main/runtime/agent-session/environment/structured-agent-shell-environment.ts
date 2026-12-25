@@ -1,5 +1,9 @@
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { createWindowsAppPathSnapshot } from '../../../pty/environment/windows-app-path'
+import {
+  createWindowsAppPathSnapshot,
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 import {
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
@@ -78,6 +82,13 @@ export function structuredAgentBaseEnvironment(input: {
   }
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
+  inheritWindowsDiscoveryPath(input.shellEnv, base, platform)
+  if (
+    !input.policy.inheritAll &&
+    readWindowsDiscoveryPath(base, platform) === base[resolvePathEnvKey(base, platform, {})]
+  ) {
+    inheritWindowsDiscoveryPath(input.processEnv ?? process.env, base, platform)
+  }
   return base
 }
 
@@ -274,12 +285,17 @@ export function createStructuredAgentEnvironmentResolvers(
       }
     },
     resolveBaseEnvironment: resolveBase,
-    resolveAgentEnvironment: async (agent, cachedOnly) =>
-      overlayEnvironmentVariables(
-        await resolveBase(cachedOnly),
-        sources.resolveAgentLaunchEnv?.(agent),
-        process.platform
-      )
+    resolveAgentEnvironment: async (agent, cachedOnly) => {
+      const base = await resolveBase(cachedOnly)
+      const overlay = sources.resolveAgentLaunchEnv?.(agent)
+      const overlaid = overlayEnvironmentVariables(base, overlay, process.platform)
+      const overridesPath =
+        overlay !== undefined && Object.keys(overlay).some((key) => key.toLowerCase() === 'path')
+      if (!overridesPath) {
+        inheritWindowsDiscoveryPath(base, overlaid)
+      }
+      return overlaid
+    }
   }
 }
 

@@ -93,7 +93,9 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     send({ type: 'spawn', id: 1, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.type === 'spawn')).toBe(true)
+    })
 
     const spawnEvent = events.find(
       (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
@@ -128,7 +130,9 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     send({ type: 'spawn', id: 2, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.type === 'spawn')).toBe(true)
+    })
 
     const spawnEvent = events.find(
       (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
@@ -213,3 +217,23 @@ it.each([10, 100])(
     expect(spawnProcess).toHaveBeenCalledTimes(2)
   }
 )
+
+it('refuses a native tree root it cannot identify, unless this host reports no creation times at all', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const treeKill = async (supported: boolean, born: number | null): Promise<string[]> => {
+    vi.mocked(isWindowsProcessStartTimeAvailable).mockReturnValue(supported)
+    vi.mocked(readWindowsProcessCreationTime).mockReturnValue(born)
+    vi.mocked(spawnProcess).mockReturnValueOnce(createFakeChild(901))
+    const { port, events, send } = createTestPort()
+    serveWorkerThreadChildProcesses(port)
+    const treeRoot = { pid: 900, createdBefore: 222 }
+    send({ type: 'spawn', id: 1, spec: { program: 'taskkill.exe', args: [], treeRoot } })
+    await vi.waitFor(() => expect(events).toHaveLength(2))
+    vi.mocked(spawnProcess).mockReset()
+    return events.map((event) => event.type)
+  }
+  expect(await treeKill(false, null)).toEqual(['ready', 'spawn'])
+  expect(await treeKill(true, null)).toEqual(['ready', 'spawn-error'])
+  expect(await treeKill(true, 222)).toEqual(['ready', 'spawn-error'])
+  expect(await treeKill(true, 221)).toEqual(['ready', 'spawn'])
+})

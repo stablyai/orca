@@ -21,11 +21,13 @@ import {
   mergePathSegments
 } from '../../startup/shell-environment/hydrate-shell-path'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
-import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
-import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
+import {
+  createWindowsAppPathSnapshot,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import {
   isUnderWindowsDriveMount,
-  readGuestWindowsDriveMounts
+  readGuestWindowsDriveMountsAsync
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
@@ -190,9 +192,9 @@ export async function hydrateAgentCliShellPath(
   }
 }
 
-async function resolveSearchPath(
-  options: DetectOptions,
-  platform: NodeJS.Platform
+export async function resolveSearchPath(
+  options: Pick<DetectOptions, 'pathEnv'> = {},
+  platform: NodeJS.Platform = process.platform
 ): Promise<string> {
   if (options.pathEnv !== undefined) {
     return options.pathEnv
@@ -210,7 +212,7 @@ async function resolveSearchPath(
       error
     )
   }
-  return env[resolvePathEnvKey(env, platform)] ?? ''
+  return readWindowsDiscoveryPath(env, platform) ?? ''
 }
 
 export async function detectLocalManagedAgentCliPresence<K extends string = AgentHookTarget>(
@@ -221,7 +223,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   await maybeHydrateShellPath(options)
   const platform = options.platform ?? process.platform
   const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
-  const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
+  const guestMounts = options.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
   const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
     (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
   )
