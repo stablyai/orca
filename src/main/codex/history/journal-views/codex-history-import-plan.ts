@@ -15,13 +15,11 @@ import { createJournalHistoryItems } from '../../../native-chat/agent-session-jo
 import * as helperRows from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { readCodexHistoryItems } from './codex-history-item-keys'
-import {
-  continuedOutsideRecordId,
-  createHistoryCatchUpBatch
-} from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { terminalHistoryStatus, type HistoryAnchor } from './codex-history-source-facts'
+import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
-import { withSavedTurnTiming, trackHelperCommands } from './codex-history-workspace'
-import type { HistoryAnchor } from './codex-history-source-facts'
+import { withSavedTurnTiming } from './codex-history-workspace'
 import {
   CODEX_RESTORE_MAX_BYTES,
   historicalTurnLifecycle
@@ -54,17 +52,16 @@ export function createCodexHistoryImportPlan(input: {
   helper?: helperRows.CodexHistoryHelper
   /** Each spawn a turn announces, with the thread that announced it (a helper's real parent). */
   onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+  onSplit?: () => void
   check: () => void
 }) {
   const { helper } = input
-  const batch = createHistoryCatchUpBatch(helper && 'latest')
-  const commands = helper && trackHelperCommands(helper, input.reads)
   const journal = createJournalHistoryItems()
   const helpers = new CodexSubagentExecutions()
   const helperIds = new Map<string, string | null>()
-  const turnIds: string[] = []
-  const expected = new Set<string>()
   const adopt = new Map<string, string>()
+  const batch = createCodexHistoryTurnBatch(input, adopt)
+  let helperSettled: boolean | undefined
   let helperBytes = 0,
     outsideNoted = false
   const observations = createCodexHistoryObservations({
@@ -75,6 +72,9 @@ export function createCodexHistoryImportPlan(input: {
   const completeTurn = () => {
     input.check()
     const turn = observations.group
+    if (helper && turn) {
+      helperSettled = helperSettled !== false && terminalHistoryStatus(turn.reported)
+    }
     if (!turn || turn.hidden) {
       return observations.release()
     }
@@ -87,10 +87,9 @@ export function createCodexHistoryImportPlan(input: {
       return observations.release()
     }
     const dependencies = new Map<string, HistoryAnchor>()
-    const writes = new Set<string>()
     const require = (row: HistoryAnchor) =>
       dependencies.set(JSON.stringify([row.key, row.saved.itemId, row.saved.revision]), row)
-    let changed = false
+    const spawned = helper ? null : new Set<string>()
     let compacted = false
     const outside =
       ![...turn.items.values()].some(({ native }) => native) ||
@@ -105,6 +104,9 @@ export function createCodexHistoryImportPlan(input: {
       const key = agentJournalItemKey(identity)
       const command = source?.type === 'commandExecution'
       const body = helperRows.historyBody(given, saved, turn.id, helper, source, adopt)
+      if (body.kind === 'turn' && !spawned?.size && body.codexSpawnedHelpers?.length === 0) {
+        delete body.codexSpawnedHelpers
+      }
       if (
         journal.presentationRemoved(key) ||
         (saved &&
@@ -113,7 +115,14 @@ export function createCodexHistoryImportPlan(input: {
       ) {
         return false
       }
-      if (!outsideNoted && input.outsideNotice && outside) {
+      const onlySpawnMetadata =
+        saved?.body.kind === 'turn' &&
+        body.kind === 'turn' &&
+        isDeepStrictEqual(
+          { ...saved.body, codexSpawnedHelpers: undefined },
+          { ...body, codexSpawnedHelpers: undefined }
+        )
+      if (!outsideNoted && input.outsideNotice && outside && !onlySpawnMetadata) {
         outsideNoted = true
         const notice: AgentJournalItemIdentity = {
           provider: 'legacy',
@@ -136,15 +145,7 @@ export function createCodexHistoryImportPlan(input: {
       if (body.kind === 'message' && body.role === 'user') {
         mutation.echoOf = null
       }
-      if (saved) {
-        batch.revise(mutation, { canonicalItemId: saved.itemId, revision: saved.revision })
-        expected.add(JSON.stringify([key, saved.itemId, saved.revision]))
-      } else {
-        commands?.add(key, mutation, command)
-        batch.push(mutation)
-      }
-      writes.add(key)
-      changed = true
+      batch.append(key, mutation, saved, command)
       return true
     }
     for (const { item, anchors } of turn.items.values()) {
@@ -152,6 +153,7 @@ export function createCodexHistoryImportPlan(input: {
         input.check()
         if (announcement.spawned) {
           input.onSpawn?.(announcement.agentThreadId, turn.id, item)
+          spawned?.add(announcement.agentThreadId)
         }
         const old = helpers.label(announcement.agentThreadId)
         helpers.register(announcement.agentThreadId, announcement.label)
@@ -164,6 +166,9 @@ export function createCodexHistoryImportPlan(input: {
             : Buffer.byteLength(announcement.agentThreadId) + 32)
         if (helperBytes + observations.bytes > CODEX_RESTORE_MAX_BYTES) {
           throw new Error('history-workspace-too-large')
+        }
+        if (helperIds.get(announcement.agentThreadId) !== label) {
+          batch.register(announcement.agentThreadId, label)
         }
         helperIds.set(announcement.agentThreadId, label)
         for (const anchor of anchors) {
@@ -182,6 +187,17 @@ export function createCodexHistoryImportPlan(input: {
           prompt.native ?? journal.canonicalItemId(agentJournalItemKey(prompt.identity))
       } else {
         delete lifecycle.userItemId
+      }
+      const saved =
+        turn.saved?.body.kind === 'turn' ? turn.saved.body.codexSpawnedHelpers : undefined
+      if (spawned?.size) {
+        const children = new Map(saved?.map(({ id, label }) => [id, label]))
+        for (const id of spawned) {
+          children.set(id, helperIds.get(id) ?? children.get(id) ?? null)
+        }
+        lifecycle.codexSpawnedHelpers = Array.from(children, ([id, label]) => ({ id, label }))
+      } else if (saved) {
+        lifecycle.codexSpawnedHelpers = saved
       }
       const body = codexTurnLifecycleBody(lifecycle)
       withSavedTurnTiming(body, turn.saved?.body)
@@ -230,7 +246,10 @@ export function createCodexHistoryImportPlan(input: {
           turn.id
         )
       }
-      if (!translated || (!saved && helper?.partial && translated.kind === 'message')) {
+      if (helper && translated?.kind === 'tool-call' && translated.state === 'running') {
+        helperSettled = false
+      }
+      if (!translated) {
         continue
       }
       if (
@@ -256,22 +275,14 @@ export function createCodexHistoryImportPlan(input: {
         }
       }
     }
-    for (const [checked, anchor] of dependencies) {
-      if (!writes.has(anchor.key) && !expected.has(checked)) {
-        batch.expectItem(anchor.key, {
-          canonicalItemId: anchor.saved.itemId,
-          revision: anchor.saved.revision
-        })
-        expected.add(checked)
-      }
-    }
-    if (changed) {
-      turnIds.push(turn.id)
-    }
     observations.release()
+    batch.completeTurn(turn.id, dependencies)
   }
   return {
-    restore: async (turn: Record<string, unknown>) => {
+    async restore(turn: Record<string, unknown>) {
+      if (observations.group && observations.group.id !== turn.id) {
+        this.completeTurn()
+      }
       const shifted = await readCodexHistoryItems(input, turn, journal)
       observations.restore(turn, shifted)
     },
@@ -279,30 +290,17 @@ export function createCodexHistoryImportPlan(input: {
       completeTurn()
       journal.clear()
     },
-    finish: () => {
+    finishCompleted: batch.finishCompleted,
+    finish: async (cursor?: Parameters<typeof batch.finish>[0], assertCurrent?: () => void) => {
       completeTurn()
-      commands?.validate()
-      if (!batch.size && !helperIds.size && !adopt.size) {
-        return null
-      }
-      // A helper has no turn row to revise: its content names the commit, so later adds aren't skipped.
-      const digestOf = [input.epoch, input.threadId, turnIds]
-      const named = helper ? [...digestOf, batch.contentDigest()] : digestOf
-      const toolTurns = adopt.size ? [...adopt] : undefined
-      return { ...batch.finish('codex-history-import', named, toolTurns), turnIds }
-    },
-    discardHelpers: () => helperIds.clear(),
-    restoreHelpers: () => {
-      for (const [id, label] of helperIds) {
-        input.subagentExecutions?.register(id, label)
-      }
-      helperIds.clear()
+      return batch.finish(cursor, assertCurrent, helperSettled && !helper?.runningTools?.size)
     },
     dispose: () => {
       observations.release()
       journal.clear()
       helpers.clear()
-      expected.clear()
+      helperIds.clear()
+      batch.clear()
     }
   }
 }
