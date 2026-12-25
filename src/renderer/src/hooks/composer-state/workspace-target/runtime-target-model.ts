@@ -11,7 +11,6 @@ import type {
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectHostSetupOption } from '@/lib/workspace/creation/project-host-setup-options'
@@ -45,7 +44,6 @@ export type ComposerRuntimeTargetModel = {
   selectedRepoHookContextKey: string | null
   selectedRepoAgentLaunchFact: ExecutionHostPlatformFact
   selectedRepoIsRemote: boolean
-  selectedRepoStartupShell: AgentStartupShell | undefined
   selectedRepoProjectId: string | null
   selectedProjectId: string | null
   selectedProjectHostSetupId: string | null

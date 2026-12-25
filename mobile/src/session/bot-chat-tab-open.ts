@@ -1,6 +1,6 @@
 // Opening one of the bot's chats from this screen: Home Chat switches to its live tab (a /clear moved
 // it past the chat id others name), and any other chat opens as its tab, as the desktop's does.
-import { ensureBotHomeChat } from '../bots/host-bots-read'
+import { ensureBotHomeChat } from '../bots/core/host-bots-read'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
 export type BotChatTabScope = Pick<

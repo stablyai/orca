@@ -3,13 +3,13 @@
 // which is how its launch, its tool calls and Orca's own commands know it may only read.
 import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
 import { randomUUID } from 'node:crypto'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import type { Bot } from '../../shared/bot-types'
-import { botLookAround, lookAroundSupported } from '../../shared/bots/bot-look-around'
+import { botLookAround, lookAroundSupported } from '../../shared/bots/look-around/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
-import type { LookUsageLimit } from './bot-background-run-history'
+import type { LookUsageLimit } from './automations/bot-background-run-history'
 import { botOrcaCliCommand } from './bot-orca-cli-command'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
@@ -37,7 +37,7 @@ import {
   startWithinLimit,
   turnFailed,
   watchBackgroundRun
-} from './bot-background-run'
+} from './automations/bot-background-run'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */

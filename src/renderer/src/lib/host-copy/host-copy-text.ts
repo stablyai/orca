@@ -4,8 +4,8 @@ import { HOST_COPY, hostCopyStatusRowCode } from '../../../../shared/host-copy/h
 import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/skills'
 import { hostCopyDataCode } from '../../../../shared/host-copy/host-copy-error'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { antigravityHostCopyText } from '@/components/settings/accounts/antigravity-host-copy-text'
-import { orcaAccountRefusalText } from '@/components/orca-profiles/orca-account-refusal-copy'
+import { antigravityHostCopyText } from '@/lib/host-copy/antigravity-host-copy-text'
+import { orcaAccountRefusalText } from '@/lib/host-copy/orca-account-refusal-copy'
 import { googleHostCopyText } from '../../../../shared/host-copy/google-host-copy-text'
 
 /** A host's fixed sentence in the UI language; any other text is shown as the host sent it. */

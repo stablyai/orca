@@ -1,4 +1,4 @@
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
@@ -97,7 +97,7 @@ export function findMovableTabOrGroup({
   ) {
     return null
   }
-  // B7: a bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
+  // A bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
   const workspaceTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   if (scope === 'tab') {
     const targetTab = workspaceTabs.find((candidate) => candidate.id === tabId)
