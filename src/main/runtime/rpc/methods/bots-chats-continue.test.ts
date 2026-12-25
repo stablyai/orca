@@ -299,6 +299,22 @@ describe('bots.chats.continueInConnector RPC security boundaries', () => {
       )
     ).rejects.toThrow(/does not match/i)
 
+    // Verified session caller cannot target a different chat in the same bot home via --chat.
+    await expect(
+      BOT_CHATS_CONTINUE_METHOD.handler(
+        { bot: botA.name, chatId: WORKER_SESSION, callerSessionId: BOT_A_SESSION },
+        makeContext({
+          caller: LOCAL_CLI_RPC_CALLER,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal session orchestrationCaller stub for same-home different-chat test.
+          orchestrationCaller: {
+            kind: 'session',
+            sessionId: BOT_A_SESSION,
+            workspaceId: folderWorkspaceKey(botA.folderWorkspaceId)
+          } as never
+        })
+      )
+    ).rejects.toThrow(/only continue its own chat/i)
+
     await expect(
       BOT_CHATS_CONTINUE_METHOD.handler(
         { botId: botA.id, chatId: BOT_A_SESSION },

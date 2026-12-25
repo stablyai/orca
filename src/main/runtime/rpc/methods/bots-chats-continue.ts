@@ -146,7 +146,7 @@ function resolveAuthorizedBotAndCaller(
       )
     }
   }
-  return { bot, caller }
+  return { bot, caller, verifiedCaller }
 }
 
 export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
@@ -158,7 +158,7 @@ export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
     assertLocalCallerAllowed(context)
     runtime.bots.assertEnabled()
 
-    const { bot, caller } = resolveAuthorizedBotAndCaller(params, context)
+    const { bot, caller, verifiedCaller } = resolveAuthorizedBotAndCaller(params, context)
 
     const rawChat = params.chatId?.trim() || caller
     if (!rawChat) {
@@ -176,9 +176,16 @@ export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
     ).catch(() => undefined)
 
     const recordStore = readAgentSessionRecordStore()
-    const canonicalId = recordStore
-      ? createCanonicalOrcaSessionResolver(recordStore)(strippedChat)
-      : strippedChat
+    const resolveCanonical = recordStore
+      ? createCanonicalOrcaSessionResolver(recordStore)
+      : (id: string) => id
+    const canonicalId = resolveCanonical(strippedChat)
+    if (verifiedCaller) {
+      const canonicalCallerId = resolveCanonical(verifiedCaller.sessionId)
+      if (canonicalId !== canonicalCallerId) {
+        throw new InvalidArgumentError('A bot chat session can only continue its own chat in IM.')
+      }
+    }
 
     const reach = await botChatMailReach(runtime, bot, canonicalId)
     if (reach.kind !== 'reachable') {

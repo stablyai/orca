@@ -12,6 +12,7 @@ const ADOPT_REMOTE_WORKERS_SQL = `
      SET creator_turn_source = 'connector'
    WHERE creator_orca_session_id IN (SELECT value FROM json_each(?1))
      AND creator_turn_source IS NULL
+     AND asker_proven = 1
      AND task_settled_here = 0`
 
 /**

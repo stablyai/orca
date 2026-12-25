@@ -144,7 +144,10 @@ export async function continueNativeChatInConnector(
   const existing = findExistingLink(runtime.store, lineageIds)
   if (existing) {
     await flushCapturedTurnRetries(existing.externalId, seam.signal)
-    return alreadyLinkedResult(bot, existing)
+    const current = findExistingLink(runtime.store, lineageIds)
+    if (current) {
+      return alreadyLinkedResult(bot, current)
+    }
   }
 
   if (inFlightSessions.has(sessionId)) {
@@ -181,7 +184,10 @@ export async function continueNativeChatInConnector(
     const raced = findExistingLink(runtime.store, lineageIds)
     if (raced) {
       await flushCapturedTurnRetries(raced.externalId, seam.signal)
-      return alreadyLinkedResult(bot, raced)
+      const current = findExistingLink(runtime.store, lineageIds)
+      if (current) {
+        return alreadyLinkedResult(bot, current)
+      }
     }
 
     const now = runtime.now?.() ?? Date.now()
