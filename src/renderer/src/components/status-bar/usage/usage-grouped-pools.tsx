@@ -1,14 +1,18 @@
 import React from 'react'
 import type { RateLimitBucket } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  clampUsedPercent,
+  type UsagePercentageDisplay
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   createPoolGroupLabelIndex,
   formatPoolGroupLabel,
   type GroupedUsagePool
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { compareUsageWindows } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatPoolWindowLabel } from './usage-pool-label'
-import { formatBareUsagePercentage } from './usage-percentage-label'
+import { StatusBarUsageLimit } from './StatusBarUsageLimit'
+import { USAGE_WARNING_PERCENT } from './usage-health-tone'
+import { formatShortPoolWindowName } from './usage-pool-label'
 import { useTranslate } from '../../../i18n/use-translate'
 
 // Why not `name`: it repeats when agy omits bucket names, so key by length and its occurrence count.
@@ -23,16 +27,18 @@ function keyedWindows(
   })
 }
 
-/** Render named model pools with their window percentages as flex children of the usage segment. */
+/** Render named model pools with one bar per window as flex children of the usage segment. */
 export function GroupedPoolUsage({
   visibleBuckets,
   allBuckets,
   display,
+  narrow,
   now
 }: {
   visibleBuckets: readonly GroupedUsagePool[]
   allBuckets: readonly RateLimitBucket[]
   display: UsagePercentageDisplay
+  narrow: boolean
   now?: number
 }): React.JSX.Element {
   const t = useTranslate()
@@ -55,16 +61,20 @@ export function GroupedPoolUsage({
             <span className="max-w-[120px] truncate" title={group}>
               {formatPoolGroupLabel(group, poolLabels)}
             </span>
-            {windows.map(({ bucket, key }, index) => {
-              const percentage = formatBareUsagePercentage(bucket.usedPercent, display, t)
-              const window = formatPoolWindowLabel(bucket, t, now)
-              return (
-                <React.Fragment key={key}>
-                  {index > 0 ? <span className="text-muted-foreground">·</span> : null}
-                  <span className="tabular-nums">{`${percentage} ${window}`.trim()}</span>
-                </React.Fragment>
-              )
-            })}
+            <span className="inline-flex items-center gap-3.5">
+              {windows.map(({ bucket, key }) => (
+                <StatusBarUsageLimit
+                  key={key}
+                  name={formatShortPoolWindowName(bucket, t)}
+                  window={bucket}
+                  display={display}
+                  narrow={narrow}
+                  // Show the reset once the pool is nearly spent, by consumption whatever the % display.
+                  showReset={clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT}
+                  now={now}
+                />
+              ))}
+            </span>
           </React.Fragment>
         )
       })}
