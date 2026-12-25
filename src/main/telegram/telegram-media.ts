@@ -139,6 +139,7 @@ export async function downloadTelegramFile(
 ): Promise<Buffer> {
   const deadline = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
   const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline
+  bounded.throwIfAborted()
   for (const delayMs of DOWNLOAD_RETRY_DELAYS_MS) {
     try {
       return await downloadTelegramFileOnce(client, fileId, maxBytes, bounded)
@@ -147,6 +148,7 @@ export async function downloadTelegramFile(
         throw error
       }
       await abortableDelay(delayMs, bounded)
+      bounded.throwIfAborted()
     }
   }
   return downloadTelegramFileOnce(client, fileId, maxBytes, bounded)

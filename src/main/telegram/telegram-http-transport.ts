@@ -67,7 +67,8 @@ function stallSignal(callerSignal: AbortSignal | undefined, timeoutMs: number) {
   timer.unref()
   return {
     signal: callerSignal ? AbortSignal.any([callerSignal, stalled.signal]) : stalled.signal,
-    onData: () => void timer.refresh()
+    onData: () => void timer.refresh(),
+    stop: () => clearTimeout(timer)
   }
 }
 
@@ -197,38 +198,43 @@ export class TelegramHttpTransport {
     }
     const url = `${this.baseUrl}/file/bot${this.token}/${clean}`
     const stall = stallSignal(signal, this.defaultTimeoutMs)
-    let response: Response
     try {
-      response = await this.fetchFn(url, {
-        method: 'GET',
-        redirect: 'error',
-        signal: stall.signal
-      })
-    } catch (error) {
-      if (signal?.aborted) {
-        throw error
+      let response: Response
+      try {
+        response = await this.fetchFn(url, {
+          method: 'GET',
+          redirect: 'error',
+          signal: stall.signal
+        })
+      } catch (error) {
+        if (signal?.aborted) {
+          throw error
+        }
+        throw networkError('downloadFile', error, stall.signal)
       }
-      throw networkError('downloadFile', error, stall.signal)
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new TelegramApiError({
+          method: 'downloadFile',
+          httpStatus: response.status,
+          description: `HTTP ${response.status}`
+        })
+      }
+      const contentLength = Number(response.headers.get('content-length') ?? '0')
+      if (contentLength > maxBytes) {
+        await response.body?.cancel().catch(() => undefined)
+        throw downloadTooLargeError()
+      }
+      stall.onData()
+      return await readBoundedResponse(
+        response,
+        Math.min(maxBytes, TELEGRAM_MAX_INBOUND_FILE_BYTES),
+        stall,
+        signal
+      )
+    } finally {
+      stall.stop()
     }
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
-      throw new TelegramApiError({
-        method: 'downloadFile',
-        httpStatus: response.status,
-        description: `HTTP ${response.status}`
-      })
-    }
-    const contentLength = Number(response.headers.get('content-length') ?? '0')
-    if (contentLength > maxBytes) {
-      await response.body?.cancel().catch(() => undefined)
-      throw downloadTooLargeError()
-    }
-    return readBoundedResponse(
-      response,
-      Math.min(maxBytes, TELEGRAM_MAX_INBOUND_FILE_BYTES),
-      stall,
-      signal
-    )
   }
 
   private async execute<T>(method: string, init: RequestInit, timeoutMs?: number): Promise<T> {
@@ -285,7 +291,9 @@ async function readBoundedResponse(
       if (done) {
         break
       }
-      stall.onData()
+      if (value.byteLength > 0) {
+        stall.onData()
+      }
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined)
