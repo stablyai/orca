@@ -76,6 +76,8 @@ export type BotRunReconcile = {
   /** A Rerun also supersedes the chats of its own occurrence. */
   rerun: boolean
   succeeded: boolean
+  /** True when the run's opening send was refused before any turn began. */
+  notStarted?: boolean
 }
 
 /** How a bot run ends: watch its turn from before the prompt is sent, then deliver its result. */

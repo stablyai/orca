@@ -30,17 +30,13 @@ import { botHomeRootOf } from './bot-home-chat-name'
 
 const MAX_TRACKED_AUTOMATIONS = 512
 const MAX_TRACKED_FAILED_RUNS_PER_AUTOMATION = 32
-const limitedBackgroundRunsByRuntime = new WeakMap<
-  OrcaRuntimeService,
-  Map<string, Map<string, number>>
->()
-
-function getTrackedLimitedRuns(runtime: OrcaRuntimeService): Map<string, Map<string, number>> {
-  let byAutomation = limitedBackgroundRunsByRuntime.get(runtime)
-  if (!byAutomation) {
-    byAutomation = new Map()
-    limitedBackgroundRunsByRuntime.set(runtime, byAutomation)
-  }
+/** Snapshot of `record.reopenedAt` when tracked; guards against closing a refused chat a user later opened. */
+type TrackedFailedBackgroundRun = { scheduledFor: number; notStarted?: true; reopenedAt?: number }
+type TrackedFailedRuns = Map<string, Map<string, TrackedFailedBackgroundRun>>
+const limitedBackgroundRunsByRuntime = new WeakMap<OrcaRuntimeService, TrackedFailedRuns>()
+function getTrackedLimitedRuns(runtime: OrcaRuntimeService): TrackedFailedRuns {
+  const byAutomation = limitedBackgroundRunsByRuntime.get(runtime) ?? new Map()
+  limitedBackgroundRunsByRuntime.set(runtime, byAutomation)
   return byAutomation
 }
 
@@ -234,38 +230,43 @@ async function reconcileLimitedBackgroundRuns(
   runtime: OrcaRuntimeService,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string,
-  { automationId, bot, scheduledFor, rerun, succeeded }: BotRunReconcile
+  { automationId, bot, scheduledFor, rerun, succeeded, notStarted }: BotRunReconcile
 ): Promise<void> {
   if (!succeeded) {
     if (!host.deps.store.isSessionInBackground(sessionId)) {
       return
     }
-    const cut = await host
-      .journalReads(sessionId)
-      .then((reads) => reads.usageLimitCut())
-      .catch(() => null)
-    if (!cut) {
+    const record = host.deps.store.getConversation(sessionId)
+    if (!record || (notStarted === true && record.lastTurn !== undefined)) {
       return
+    }
+    if (notStarted !== true) {
+      const cut = await host
+        .journalReads(sessionId)
+        .then((reads) => reads.usageLimitCut())
+        .catch(() => null)
+      if (!cut) {
+        return
+      }
     }
     const byAutomation = getTrackedLimitedRuns(runtime)
     let tracked = byAutomation.get(automationId)
     if (!tracked) {
       if (byAutomation.size >= MAX_TRACKED_AUTOMATIONS) {
-        const oldest = byAutomation.keys().next().value
-        if (oldest !== undefined) {
-          byAutomation.delete(oldest)
-        }
+        byAutomation.delete(byAutomation.keys().next().value ?? '')
       }
       tracked = new Map()
       byAutomation.set(automationId, tracked)
     }
     if (tracked.size >= MAX_TRACKED_FAILED_RUNS_PER_AUTOMATION && !tracked.has(sessionId)) {
-      const oldestSession = tracked.keys().next().value
-      if (oldestSession !== undefined) {
-        tracked.delete(oldestSession)
-      }
+      tracked.delete(tracked.keys().next().value ?? '')
     }
-    tracked.set(sessionId, scheduledFor)
+    tracked.set(
+      sessionId,
+      notStarted === true
+        ? { scheduledFor, notStarted: true, reopenedAt: record.reopenedAt }
+        : { scheduledFor }
+    )
     return
   }
   const byAutomation = limitedBackgroundRunsByRuntime.get(runtime)
@@ -277,36 +278,36 @@ async function reconcileLimitedBackgroundRuns(
   const homeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
   const eligible: string[] = []
   const stale: string[] = []
-  for (const [failedId, failedAt] of tracked.entries()) {
+  for (const [failedId, entry] of tracked.entries()) {
+    const { scheduledFor: failedAt, notStarted: entryNotStarted, reopenedAt } = entry
     const superseded = rerun ? failedAt <= scheduledFor : failedAt < scheduledFor
     if (failedId === sessionId || !superseded) {
       continue
     }
     const root = rootOf(failedId)
+    const record = host.deps.store.getConversation(failedId)
     if (
-      !host.deps.store.getConversation(failedId) ||
+      !record ||
       !host.deps.store.isSessionInBackground(failedId) ||
       homeRoots.has(root) ||
       isBotGroupMemberSession(failedId) ||
       isBotGroupMemberSession(root) ||
       isBotSessionThreadLinked(runtime, failedId) ||
-      (root !== failedId && isBotSessionThreadLinked(runtime, root))
+      (root !== failedId && isBotSessionThreadLinked(runtime, root)) ||
+      (entryNotStarted &&
+        (record.lastTurn !== undefined || (record.reopenedAt ?? 0) > (reopenedAt ?? 0)))
     ) {
       stale.push(failedId)
       continue
     }
     eligible.push(failedId)
   }
-  for (const failedId of stale) {
-    tracked.delete(failedId)
-  }
+  stale.forEach((failedId) => tracked.delete(failedId))
   if (eligible.length > 0) {
     await closeSupersededLooks(host, eligible)
-    for (const failedId of eligible) {
-      if (!host.deps.store.isSessionInBackground(failedId)) {
-        tracked.delete(failedId)
-      }
-    }
+    eligible
+      .filter((failedId) => !host.deps.store.isSessionInBackground(failedId))
+      .forEach((failedId) => tracked.delete(failedId))
   }
   if (tracked.size === 0 && byAutomation?.get(automationId) === tracked) {
     byAutomation.delete(automationId)
