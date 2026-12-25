@@ -28,12 +28,26 @@ type Place = {
   onPress: () => void
 }
 
+export type MobileSessionSidebarPlacesController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'isFloatingWorkspaceRoute'
+  | 'itemsOnPhone'
+  | 'routeBot'
+  | 'openBotPanel'
+  | 'showChecksAction'
+  | 'canDockPanel'
+  | 'activePanel'
+  | 'handlePanelTap'
+>
+
 /** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
 export function MobileSessionSidebarPlaces({
   controller,
   sidebar
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionSidebarPlacesController
   sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()

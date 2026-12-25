@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
@@ -24,8 +23,8 @@ import {
 
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 export const createCommentFetchActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchPRComments' | 'readPRComments'> => {
   const readPRComments: GitHubSlice['readPRComments'] = async (repoPath, prNumber, options) => {
     const repo = findRepoForGitHubOwner(
@@ -75,7 +74,7 @@ export const createCommentFetchActions = (
         )
         reply =
           requestContext.target.kind === 'environment'
-            ? callRuntimeRpc<PRComment[]>(
+            ? callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.prComments',
                 {

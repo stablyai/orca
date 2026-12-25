@@ -1,8 +1,8 @@
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
 } from '../../process-observation/process-output-field-scanner'
+import { fetchDespiteSubmoduleFailure } from '../fetch/git-fetch-submodule-failure'
 import { normalizeGitHubRemoteHost } from './git-remote-host-alias'
 import { parseGitRemoteFetchUrls } from './git-remote-url-index'
 import {
@@ -11,6 +11,7 @@ import {
   type GitRemoteKeyParts
 } from './git-remote-identity'
 import { getPublicForgeProviderForHost } from './public-forge-host'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type ForkSyncMode = 'ask' | 'safe-auto' | 'off'
 
@@ -88,7 +89,7 @@ export function validateGitForkSyncExpectedUpstream(
     }
     return null
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('Invalid expected upstream.')
   }
   const owner = typeof value.owner === 'string' ? value.owner.trim() : ''
@@ -127,14 +128,17 @@ async function fetchRemoteBranch(
   branchName: string
 ): Promise<boolean> {
   try {
-    await runGit([
-      'fetch',
-      '--no-tags',
-      '--prune',
-      '--end-of-options',
-      remote,
-      `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
-    ])
+    await fetchDespiteSubmoduleFailure(
+      [
+        'fetch',
+        '--no-tags',
+        '--prune',
+        '--end-of-options',
+        remote,
+        `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
+      ],
+      runGit
+    )
     return true
   } catch {
     return false

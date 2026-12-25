@@ -148,10 +148,6 @@ export function isClaudeIdentityFrameSegment(title: string): boolean {
   )
 }
 
-export function isClaudeIdentityFrameTitle(title: string): boolean {
-  return getWrapperTitleSegments(title).some(isClaudeIdentityFrameSegment)
-}
-
 // Cursor is ordinary task vocabulary; match only its native literal and controlled hook-synthesized titles.
 export function isCursorAgentTitle(title: string | null | undefined): boolean {
   if (typeof title !== 'string') {

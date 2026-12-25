@@ -4,7 +4,10 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
-import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
+import {
+  sessionCommandDockShown,
+  type SessionCommandDockVisibilityState
+} from './mobile-session-command-dock-shown'
 import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
@@ -22,7 +25,36 @@ function sessionPlaceLabel(name: string, branch: string | null, repo: string | n
   return repo && repo !== name ? repo : branch
 }
 
-export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel) {
+type MobileSessionPresentationScope = Pick<
+  MobileSessionBulkCloseModel,
+  | 'created'
+  | 'hostId'
+  | 'hostName'
+  | 'worktreeId'
+  | 'router'
+  | 'insets'
+  | 'connState'
+  | 'client'
+  | 'reconnectAttempts'
+  | 'lastConnectedAt'
+  | 'terminalsLoaded'
+  | 'activeHandle'
+  | 'creating'
+  | 'creatingBrowser'
+  | 'creatingMarkdown'
+  | 'hostEndpoint'
+  | 'initialSessionAutoCreateRef'
+  | 'handleCreateTerminal'
+  | 'visibleTabs'
+  | 'forceReconnectHost'
+  | 'activeSessionTab'
+  | 'worktreeName'
+  | 'worktreeBranch'
+  | 'worktreeRepo'
+> &
+  SessionCommandDockVisibilityState
+
+export function useMobileSessionPresentation(scope: MobileSessionPresentationScope) {
   const t = useMobileTranslation()
   const {
     created,

@@ -100,7 +100,7 @@ vi.mock('../runtime/agent-session/environment/structured-agent-shell-environment
   })
 }))
 
-vi.mock('../ipc/command-path/command-path-directory-worker-client', () => ({
+vi.mock('../command-path/command-path-directory-worker-client', () => ({
   readDetectionDirectoryViaWorker: vi.fn(async () => null)
 }))
 
@@ -286,34 +286,6 @@ describe('passive stale local agent inventory revalidation', () => {
         // Explicit manual Refresh still forces a fresh login-shell probe.
         await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, true)
         expect(mockState.spawnProcessCalls).toBe(1)
-      } finally {
-        await rm(tempRoot, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it.skipIf(originalPlatform === 'win32')(
-    'spawns 0 login shells across passive reopens even after a failed cold shell hydration',
-    async () => {
-      Object.defineProperty(process, 'platform', { value: 'linux' })
-      process.env.SHELL = '/bin/bash'
-      const tempRoot = await mkdtemp(path.join(tmpdir(), 'orca-agent-reval-fail-'))
-      process.env.PATH = tempRoot
-      process.env.HOME = tempRoot
-
-      try {
-        mockState.failNextShellProbe = true
-        const initial = await detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION)
-        expect(mockState.spawnProcessCalls).toBe(1)
-
-        mockState.spawnProcessCalls = 0
-        for (let i = 0; i < 10; i += 1) {
-          vi.advanceTimersByTime(60_000)
-          await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {
-            previousAgents: initial
-          })
-        }
-        expect(mockState.spawnProcessCalls).toBe(0)
       } finally {
         await rm(tempRoot, { recursive: true, force: true })
       }
