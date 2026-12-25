@@ -14,10 +14,9 @@ vi.mock(
   })
 )
 vi.mock('./local-base-ref-refresh-toast', () => ({ showLocalBaseRefRefreshToast: () => {} }))
-vi.mock(
-  '@/components/sidebar/workspace-creation/base-ref-update/worktree-base-fallback-notice',
-  () => ({ requestWorktreeBaseFallbackNotice: () => {} })
-)
+vi.mock('@/store/slices/worktrees/create/worktree-base-fallback-notice', () => ({
+  requestWorktreeBaseFallbackNotice: () => {}
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: async () => {} }))
 
 function makeState(overrides: { onboardingSettled: boolean; firstSkipped: boolean }) {

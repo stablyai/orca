@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Only the user's project pick that changes the selection counts as a Tasks list act (E9).
+// Only the user's project pick that changes the selection counts as a Tasks list act.
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, expect, it, vi } from 'vitest'

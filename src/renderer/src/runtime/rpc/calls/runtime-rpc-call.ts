@@ -123,7 +123,7 @@ export async function callRuntimeRpcResponse<TResult>(
       personAsked
     })
     // Only a person's call follows a host awake: an automatic one that reached an idle host must
-    // not set its streams and catalog reads to keep it up (E9).
+    // not set its streams and catalog reads to keep it up.
     if (target.kind === 'environment' && person) {
       void relistRelayedWslHostAfterWake(target.environmentId)
     }

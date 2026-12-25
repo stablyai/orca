@@ -69,7 +69,7 @@ describe('group Items scope rules', () => {
       owner: { botId: 'linden', name: 'Linden' },
       chat: { kind: 'chat', id: 'harbor-former', title: 'Harbor' }
     })
-    // S1: Kestrel handed off from Harbor to Linden's Home Chat.
+    // Kestrel handed off from Harbor to Linden's Home Chat.
     const handoffItem = makeTestBotItem(4, {
       owner: { botId: 'linden', name: 'Linden' },
       chat: { kind: 'home', id: 'home-l', title: null },
