@@ -225,7 +225,9 @@ it('says after a restart why the sign-in it came back from failed', async () => 
   await vi.waitFor(() => expect(page).not.toBe(''))
 
   const reopened = await startApp()
-  await reopened.takeReturn(`orca://auth?error=sso_required&state=${stateOf(page)}`)
+  const url = `orca://auth?error=sso_required&state=${stateOf(page)}`
+  expect(await reopened.takeReturn(url)).toBe('company-required')
+  expect(await reopened.takeReturn(url)).toBeNull()
   await settled(reopened)
   expect(reopened.getState()).toMatchObject({ account: null, lastProblem: 'company-required' })
 })
@@ -310,6 +312,18 @@ it('does not take an unreadable keychain for signed out', async () => {
   expect(await account.freshToken()).toEqual({ status: 'unavailable' })
   device.locked = false
   expect(await account.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-1' })
+  expect(await settled(account)).toBe('alex@example.com')
+})
+
+it('does not bring back an account from before the app was reinstalled', async () => {
+  await signedInApp()
+  device.storage.clear()
+  const reinstalled = await startApp()
+  expect(await settled(reinstalled)).toBe('signed out')
+  device.locked = true
+  await expect(reinstalled.signIn({ method: 'google' })).rejects.toThrow('keychain is locked')
+  device.locked = false
+  expect(await settled(await startApp())).toBe('signed out')
 })
 
 it('says there is no connection instead of opening a page', async () => {

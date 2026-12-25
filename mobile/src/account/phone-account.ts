@@ -61,8 +61,11 @@ export type PhoneAccount = {
   startDeletion: (email: string) => Promise<AccountDeletionStartResult>
   /** The one way to a token. Pass the token that was just refused to get a newer one. */
   freshToken: (refusedToken?: string) => Promise<PhoneToken>
-  /** Finishes a sign-in whose page came back through a link; null for any other link, which it ignores. */
-  takeReturn: (url: string) => Promise<SignInResult | null>
+  /**
+   * Finishes a sign-in whose page came back through a link; any other link is ignored. Gives the problem
+   * to show, once, when no open sheet is waiting to show it.
+   */
+  takeReturn: (url: string) => Promise<SignInProblem | null>
   /** Runs while the app does; returns its stop. */
   start: () => () => void
 }

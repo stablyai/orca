@@ -25,6 +25,8 @@ const RETURNED_ERRORS: Record<string, SignInResult | undefined> = {
   sso_not_available: 'unknown-company'
 }
 
+type Returned = { state: string; result: Promise<SignInResult> }
+
 /** The account at the sign-in service. One per app, as it alone may refresh the stored sign-in. */
 export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   const service = signInService(serviceUrl)
@@ -34,7 +36,9 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   /** Whether the service takes phone sign-ins: undefined until first asked, null when it couldn't say. */
   let open: boolean | null | undefined
   let signingIn = false
-  let returned: { state: string; result: Promise<SignInResult> } | null = null
+  let returned: Returned | null = null
+  /** The return whose outcome `takeReturn` has already given, as a root remount asks again. */
+  let told: Returned | null = null
   let refreshing: Promise<void> | null = null
   let waking: Promise<void> | null = null
 
@@ -90,7 +94,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   }
 
   /** The sheet and the app's links can both bring the same return; it counts once. */
-  async function takeReturn(url: string): Promise<SignInResult | null> {
+  async function finishReturn(url: string): Promise<SignInResult | null> {
     const answer = readSignInReturn(url)
     if (!answer || !(await store.load())) {
       return null
@@ -134,18 +138,20 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     if (kept) {
       return 'signed-in'
     }
-    endSession(session)
+    void endSession(session)
     return overtaken ? 'cancelled' : 'failed'
   }
 
-  function endSession(session: PhoneSession): void {
+  /** Settles once stored, or once that failed. */
+  function endSession(session: PhoneSession): Promise<void> {
     const { current } = store
     const ended = [...current.ended, session.refreshToken]
     const isCurrent = current.session === session
-    void store
+    const written = store
       .change({ ended, ...(isCurrent ? { session: null, attempt: null } : {}) })
       .catch(() => {})
-      .then(reportEnded)
+    void written.then(reportEnded)
+    return written
   }
 
   async function spendRefreshToken(): Promise<void> {
@@ -185,6 +191,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     if (!session) {
       return { status: 'signed-out' }
     }
+    if (state === 'off') {
+      // The keychain could not be read at start.
+      show()
+    }
     if (!usable(session, 0)) {
       return { status: 'unavailable' }
     }
@@ -197,8 +207,9 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     const { session } = store.current
     if (session) {
       open = true
-      endSession(session)
+      const written = endSession(session)
       show()
+      await written
     }
   }
 
@@ -229,7 +240,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
         show()
         const closed = await openAuthSessionAsync(pageUrl, SIGN_IN_RETURN_ADDRESS)
         if (closed.type === 'success') {
-          return (await takeReturn(closed.url)) ?? 'failed'
+          return (await finishReturn(closed.url)) ?? 'failed'
         }
         // Android can report the sheet closed just before the link that closed it.
         return returned?.state === attempt.state ? await returned.result : 'cancelled'
@@ -237,7 +248,15 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
         signingIn = false
       }
     },
-    takeReturn,
+    takeReturn: async (url) => {
+      const sheetIsOpen = signingIn
+      const result = await finishReturn(url)
+      if (!result || sheetIsOpen || told === returned) {
+        return null
+      }
+      told = returned
+      return signInProblemOf(result)
+    },
     freshToken,
     signOut,
     ...noAccountDeletion

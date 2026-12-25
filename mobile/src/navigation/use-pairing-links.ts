@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { parseConnectorLinkUrl } from '../../../src/shared/connectors/connector-return-link-url'
 import { phoneAccount } from '../account/phone-account'
-import { signInProblemOf } from '../account/sign-in-page'
 import { extractPairingCodeFromUrl } from '../pairing/pairing'
 import { consumeInitialLaunchIntent } from './initial-launch-intent'
 import { parseBotLinkTarget } from '../bots/links/bot-link-target'
@@ -15,6 +14,13 @@ export function usePairingLinks(): void {
   const router = useRouter()
   useEffect(() => {
     let disposed = false
+    function takeSignInReturn(url: string) {
+      void phoneAccount.takeReturn(url).then((problem) => {
+        if (problem && !disposed) {
+          router.navigate('/sign-in')
+        }
+      })
+    }
     function handleUrl(url: string) {
       if (disposed) {
         return
@@ -25,7 +31,7 @@ export function usePairingLinks(): void {
         router.replace({ pathname: '/pair-confirm', params: { code } })
         return
       }
-      void phoneAccount.takeReturn(url)
+      takeSignInReturn(url)
       const connectorLink = parseConnectorLinkUrl(url)
       if (connectorLink) {
         if (!deliverConnectorReturn(connectorLink)) {
@@ -44,11 +50,7 @@ export function usePairingLinks(): void {
     // Android can hand over the link that reopens a closed app before JS runs; only this still has it.
     const openedBy = Linking.getLinkingURL()
     if (openedBy) {
-      void phoneAccount.takeReturn(openedBy).then((result) => {
-        if (result && !disposed && signInProblemOf(result)) {
-          router.push('/sign-in')
-        }
-      })
+      takeSignInReturn(openedBy)
     }
     const intent = consumeInitialLaunchIntent('pairing-link')
     if (intent) {

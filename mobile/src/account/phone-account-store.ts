@@ -68,8 +68,9 @@ async function read(): Promise<PhoneAccountRecord> {
 
 async function write(record: PhoneAccountRecord): Promise<void> {
   if (record.session || record.attempt || record.ended.length > 0) {
-    await AsyncStorage.setItem(IN_USE_KEY, '1')
     await writePairingKeychainItem(KEYCHAIN_KEY, JSON.stringify(record))
+    // Last: set before a write that fails, it would bring back what an earlier install left there.
+    await AsyncStorage.setItem(IN_USE_KEY, '1')
     return
   }
   await deletePairingKeychainItem(KEYCHAIN_KEY)
