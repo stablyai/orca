@@ -15674,8 +15674,10 @@
           "searchLanguages": "언어 검색…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex 로그인이 완료되지 않았습니다",
           "codexSignInTimedOut": "Codex 로그인을 완료하는 데 시간이 너무 오래 걸렸습니다. 다시 시도하세요.",
           "codexSignInUnavailable": "Codex 로그인을 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
+          "claudeSignInClosedEarly": "Claude 로그인이 완료되지 않았습니다",
           "claudeSignInFailed": "Claude 로그인에 실패했습니다. 다시 시도하세요.",
           "claudeCliNotFound": "Claude Code CLI를 찾을 수 없습니다. Claude Code를 설치하고 `{{command}}`가 {{pathVariable}}에 있는지 확인한 다음(방금 설치했다면 Orca를 다시 시작) 다시 시도하세요."
         },
@@ -29754,7 +29756,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}}을(를) {{distro}}에 추가했습니다",
+    "addedNext": "새 항목에서 에이전트와 터미널을 시작하세요. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다.",
+    "back": "뒤로",
     "choice": "{{drive}}에 두고 {{distro}}에서 에이전트 실행",
+    "confirm": "확인",
+    "done": "완료",
     "updateHost": "Windows 드라이브의 폴더에서 에이전트를 실행하려면 {{distro}}의 Orca를 업데이트하세요.",
     "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로고침할 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
   },
