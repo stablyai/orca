@@ -294,6 +294,59 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     ).rejects.toThrow('cancelled')
   })
 
+  it("keeps agy's recorded workspace when a chat was resumed from another folder", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-resumed-elsewhere-'))
+    tempRoots.push(root)
+    const agHome = join(root, '.gemini', 'antigravity-cli')
+    const brainDir = join(agHome, 'brain')
+    const sessionId = '7b1f0f5e-3c55-4c0e-9a53-2f1c7f5f9a10'
+    await writeAntigravityTranscript(brainDir, sessionId, [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        content: '<USER_REQUEST>hello</USER_REQUEST>',
+        created_at: '2026-11-26T08:00:00.000Z'
+      }
+    ])
+    await writeAntigravityHistory(brainDir, [
+      {
+        conversationId: sessionId,
+        display: 'hello',
+        workspace: '/work/app',
+        timestamp: '2026-11-26T08:00:00.000Z'
+      },
+      {
+        conversationId: sessionId,
+        display: 'continue',
+        workspace: '/work/recorded',
+        timestamp: '2026-11-26T09:00:00.000Z'
+      },
+      {
+        conversationId: sessionId,
+        display: 'again',
+        workspace: '/work/app',
+        timestamp: '2026-11-26T10:00:00.000Z'
+      }
+    ])
+    await mkdir(join(agHome, 'cache'), { recursive: true })
+    await writeFile(
+      join(agHome, 'cache', 'conversation_metadata.json'),
+      JSON.stringify({
+        conversations: { [sessionId]: { summary: { WorkspaceURIs: ['file:///work/recorded'] } } }
+      })
+    )
+
+    const result = await scanAiVaultSessions({
+      ...isolatedScanRoots(root),
+      antigravityBrainDir: brainDir,
+      scopePaths: ['/work/recorded'],
+      scopeOnly: true
+    })
+    expect(result.sessions.map(({ sessionId: id, cwd }) => [id, cwd])).toEqual([
+      [sessionId, '/work/recorded']
+    ])
+  })
+
   it('renames a scanned row from conversation_summaries.title even when the transcript parse is reused', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-rename-'))
     tempRoots.push(root)
