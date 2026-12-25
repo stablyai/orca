@@ -226,40 +226,43 @@ describe('createPureClientDesktopOverlaySync', () => {
     })
   })
 
-  it('reports an edit even when it is saved before the delay is over', () => {
-    const FILE = '/srv/ws-1/a.txt'
-    const KEY = pureClientDraftTabKey(WORKTREE_ID, FILE)
-    const file = {
-      id: FILE,
-      filePath: FILE,
-      relativePath: 'a.txt',
-      worktreeId: WORKTREE_ID,
-      language: 'plaintext',
-      runtimeEnvironmentId: ENV_ID,
-      mode: 'edit' as const,
-      isDirty: false
+  it.each(['saved', 'discarded by closing the file'])(
+    'reports an edit %s before the delay is over',
+    (end) => {
+      const FILE = '/srv/ws-1/a.txt'
+      const KEY = pureClientDraftTabKey(WORKTREE_ID, FILE)
+      const file = {
+        id: FILE,
+        filePath: FILE,
+        relativePath: 'a.txt',
+        worktreeId: WORKTREE_ID,
+        language: 'plaintext',
+        runtimeEnvironmentId: ENV_ID,
+        mode: 'edit' as const,
+        isDirty: false
+      }
+      const clean: AppState = { ...makeBaseState(), openFiles: [file], editorDrafts: {} }
+      const typed: AppState = {
+        ...clean,
+        openFiles: [{ ...file, isDirty: true }],
+        editorDrafts: { [FILE]: 'typed' }
+      }
+      const patches: PureClientDesktopOverlayPatch[] = []
+      const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+        debounceMs: 60_000,
+        sendPatch: (_envId, patch) => patches.push(patch)
+      })
+      overlaySync.sync(clean, true)
+      patches.length = 0
+      overlaySync.sync(typed)
+      // Both drop the draft first; then a save marks the file clean, and a close takes it away.
+      overlaySync.sync({ ...typed, editorDrafts: {} })
+      overlaySync.flush(end === 'saved' ? clean : { ...clean, openFiles: [] })
+      overlaySync.dispose()
+      expect(patches[0]?.draftsSet?.[KEY]?.dirtyDraftContent).toBe('typed')
+      expect(patches[1]?.draftsRemove).toEqual([KEY])
     }
-    const clean: AppState = { ...makeBaseState(), openFiles: [file], editorDrafts: {} }
-    const typed: AppState = {
-      ...clean,
-      openFiles: [{ ...file, isDirty: true }],
-      editorDrafts: { [FILE]: 'typed' }
-    }
-    const patches: PureClientDesktopOverlayPatch[] = []
-    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
-      debounceMs: 60_000,
-      sendPatch: (_envId, patch) => patches.push(patch)
-    })
-    overlaySync.sync(clean, true)
-    patches.length = 0
-    overlaySync.sync(typed)
-    // A save drops the draft first and marks the file clean after.
-    overlaySync.sync({ ...typed, editorDrafts: {} })
-    overlaySync.flush(clean)
-    overlaySync.dispose()
-    expect(patches[0]?.draftsSet?.[KEY]?.dirtyDraftContent).toBe('typed')
-    expect(patches[1]?.draftsRemove).toEqual([KEY])
-  })
+  )
 })
 
 describe('flushPureClientDesktopOverlays', () => {
