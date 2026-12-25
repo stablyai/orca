@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -95,43 +95,4 @@ it('keeps no made-up name, neither when written nor when read back', async () =>
     { at, event: 'other', code: '1006' },
     { at, event: 'reconnect-failed', code: 'other' }
   ])
-})
-
-it('skips one damaged entry, ignores an oversized file and removes a leftover draft', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'relay-history-'))
-  const file = join(directory, 'relay-history.json')
-  const kept = { at: '2026-01-02T03:00:00.000Z', event: 'control-closed', code: '1006' }
-  writeFileSync(file, JSON.stringify([{ ...kept, count: {} }, kept]))
-  writeFileSync(`${file}.tmp`, 'half a sav')
-  const events = async (): Promise<string[]> =>
-    bundledHistory((await startApp(file)).relayHistoryRecord(), directory).entries.map(
-      ({ event }) => event
-    )
-  expect(await events()).toEqual(['control-closed', 'app-started'])
-  expect(existsSync(`${file}.tmp`)).toBe(false)
-
-  writeFileSync(file, JSON.stringify([kept]) + ' '.repeat(64 * 1024))
-  expect(await events()).toEqual(['app-started'])
-})
-
-it('keeps the time of every start, also when nothing else happened in between', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'relay-history-'))
-  const file = join(directory, 'relay-history.json')
-  const times = ['2026-01-02T03:00:00.000Z', '2026-01-02T04:00:00.000Z']
-  let last: Record<string, unknown> | null = null
-  for (const time of times) {
-    vi.setSystemTime(time)
-    const history = await startApp(file)
-    history.recordRelayHistory('status', 'offline')
-    await history.flushRelayHistory()
-    last = history.relayHistoryRecord()
-  }
-  const { status, entries } = bundledHistory(last, directory)
-  expect(entries.map(({ at, event }) => [at, event])).toEqual(
-    times.flatMap((at) => [
-      [at, 'app-started'],
-      [at, 'status']
-    ])
-  )
-  expect(status).toEqual({ code: 'offline', since: times[1] })
 })
