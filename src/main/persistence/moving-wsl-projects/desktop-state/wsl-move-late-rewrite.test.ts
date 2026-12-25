@@ -135,11 +135,11 @@ beforeEach(async () => {
   })
   seedWslMoveCutover(root, wslMoveCutoverFixture('m1', 'destination-committed'))
 })
-afterEach(() => {
+afterEach(async () => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
   setWslMoveReloadableWindows(() => [])
   resetWslMoveDesktopRewriteStoresForTests()
-  closeTestStores()
+  await closeTestStores()
   rmSync(root, { recursive: true, force: true })
 })
 
