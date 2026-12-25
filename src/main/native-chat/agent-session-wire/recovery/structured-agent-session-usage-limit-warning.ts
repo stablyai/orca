@@ -9,6 +9,7 @@ import { RestartContinuationSupersededError } from './structured-agent-session-r
 import { usageLimitWarningMessage } from './usage-limit-warning-message'
 import { createUsageLimitPauses } from './usage-limit-warning-pauses'
 import { createUsageLimitWarningReadings } from './usage-limit-warning-readings'
+import { personSentAfter } from '../../agent-session-journal/journal-sql-reads'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
@@ -45,7 +46,7 @@ export function startStructuredAgentSessionUsageLimitWarning(
   /** Warnings given, by chat, account and limit, each held until that limit resets. */
   const warned = new Map<string, number>()
   /** Chats asked to stop whose turn still runs, with the turn the request itself ended, if any. */
-  const stopping = new Map<string, { resetsAt: number; endedTurn?: string }>()
+  const stopping = new Map<string, { askedAt: number; resetsAt: number; endedTurn?: string }>()
   /** Chats whose warning is due once their running tool ends. */
   const waitingForTool = new Set<string>()
   let checking = false
@@ -123,9 +124,10 @@ export function startStructuredAgentSessionUsageLimitWarning(
     if (!nearly || !turn) {
       return false
     }
-    const due = nearly.filter(({ key, percentLeft }) => percentLeft > 0 && !warned.has(key))
+    const low = nearly.filter(({ percentLeft }) => percentLeft > 0)
+    turn.startedLow ??= low.length > 0
+    const due = low.filter(({ key }) => !warned.has(key))
     const limit = due.at(0)
-    turn.startedLow ??= limit !== undefined
     if (!limit || Date.now() - turn.since < CHECK_MS) {
       return false
     }
@@ -156,7 +158,11 @@ export function startStructuredAgentSessionUsageLimitWarning(
         due.forEach(({ key, resetsAt }) => warned.set(key, resetsAt))
         // Before the send returns: the turn can end first.
         if (stop) {
-          stopping.set(sessionId, { resetsAt: limit.resetsAt, endedTurn: ended?.turnId })
+          stopping.set(sessionId, {
+            askedAt: Date.now(),
+            resetsAt: limit.resetsAt,
+            endedTurn: ended?.turnId
+          })
         }
         return true
       })
@@ -169,6 +175,19 @@ export function startStructuredAgentSessionUsageLimitWarning(
       throw error
     }
     return waitsForTool
+  }
+
+  const pauseChat = async (
+    sessionId: string,
+    turnId: string,
+    { askedAt, resetsAt }: { askedAt: number; resetsAt: number }
+  ) => {
+    const { journal } = await ctx().conversation(sessionId)
+    // A person who wrote while the agent wrapped up has taken the chat over.
+    if (!(await personSentAfter(journal.reads, askedAt))) {
+      await pauses.add(sessionId, { turnId, resetsAt })
+      checkIn(CHECK_MS)
+    }
   }
 
   const check = async () => {
@@ -236,9 +255,8 @@ export function startStructuredAgentSessionUsageLimitWarning(
       stopping.delete(sessionId)
       // A turn the limit itself cut off belongs to the usage-limit continue.
       if (outcome === 'success' && !awaitingUser) {
-        pauses.add(sessionId, { turnId, resetsAt: stop.resetsAt }).then(
-          () => checkIn(CHECK_MS),
-          (error: unknown) => warn('saving a usage-limit pause failed', error, sessionId)
+        pauseChat(sessionId, turnId, stop).catch((error: unknown) =>
+          warn('saving a usage-limit pause failed', error, sessionId)
         )
       }
     },
