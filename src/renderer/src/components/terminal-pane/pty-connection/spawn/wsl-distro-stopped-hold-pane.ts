@@ -31,7 +31,7 @@ export function wslRestoreStartArgs(
   return { wslPassiveRestore: true }
 }
 
-export type WslDistroStoppedHoldPaneSession = PaneSessionBase &
+type WslDistroStoppedHoldPaneSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'startFreshSpawn'

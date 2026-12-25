@@ -28,10 +28,6 @@ import { agentProviderSessionsEqual } from '../../../../../../shared/agent-sessi
 
 import type { HeldPaneReopenOutcome } from '../../session-restore/newer-daemon/newer-daemon-hold-state'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
-import {
-  passiveFreshStartOptions,
-  type WslDistroStoppedHoldPaneSession
-} from '../spawn/wsl-distro-stopped-hold-pane'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase, PaneStartGate } from '../pane-session-field-groups'
@@ -194,18 +190,13 @@ export function bindBuildColdRestoreAgentResumeStartup(
 
 /** Keeps the reattach fallback's actual fresh-agent outcome with the pane's start. */
 export function reopenPaneAfterMissingReattach(
-  session: WslDistroStoppedHoldPaneSession &
-    Pick<ConnectPanePtySession, 'startFreshColdRestoreAgentResume'>,
+  session: Pick<ConnectPanePtySession, 'startFreshColdRestoreAgentResume'>,
   startup: ColdRestoreAgentResumeStartup | null,
-  resumedAgent: (ptyId: string) => boolean,
-  /** The reattach was unasked, so its fresh start is too: only a user act may boot the distro. */
-  passiveRestore: boolean
+  resumedAgent: (ptyId: string) => boolean
 ): Promise<HeldPaneReopenOutcome> {
   let resumeUnavailable = false
-  const startAsUser = () => reopenPaneAfterMissingReattach(session, startup, resumedAgent, false)
   return session
     .startFreshColdRestoreAgentResume(startup, {
-      ...(passiveRestore ? passiveFreshStartOptions(session, startAsUser) : {}),
       forceBlankRestoredViewport: true,
       onAgentResumeUnavailable: () => {
         resumeUnavailable = true

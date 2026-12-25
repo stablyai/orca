@@ -17,8 +17,7 @@ import { shouldIgnoreStalePanePtyLayoutBinding } from './pane-pty-layout-binding
 import { hasEmptyReattachRetireEvidence } from './empty-reattach-retire-evidence'
 import { mainStartsPane } from '../spawn/main-starts-pane'
 import * as mainPaneResume from '../spawn/main-pane-resume-banner'
-import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
-import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
+import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 
 import { runStructuralReattachAfterWebgl } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -46,10 +45,6 @@ type ReattachResultSession = ReattachPayloadSession &
     ConnectPanePtySession,
     | 'syncPanePtyLayoutBinding'
     | 'startFreshColdRestoreAgentResume'
-    | 'startFreshSpawn'
-    | 'runtimeEnvironmentId'
-    | 'writeReplayData'
-    | 'waitTeardowns'
     | 'setPanePtyFitBinding'
     | 'activePanePtyBindingBoundAt'
     | 'discardAgentPreReadyDraft'
@@ -76,21 +71,10 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
     launchContext: TerminalLaunchContext = captureTerminalLaunchContext(
       sessionBag,
       coldRestoreStartup ?? sessionBag.paneStartup
-    ),
-    passiveRestore = false
+    )
   ): Promise<boolean> => {
     if (session.disposed || attemptGeneration !== session.transportStreamGeneration) {
       return false
-    }
-    const startFresh = (
-      startup: ColdRestoreAgentResumeStartup | null | undefined,
-      options: FreshSpawnOptions = {}
-    ): void => {
-      const start = () => session.startFreshColdRestoreAgentResume(startup, options)
-      void session.startFreshColdRestoreAgentResume(startup, {
-        ...options,
-        ...(passiveRestore ? passiveFreshStartOptions(session, start) : {})
-      })
     }
     const isCurrentReattachTransport = (): boolean =>
       !session.disposed &&
@@ -143,7 +127,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
       } else {
         session.syncPanePtyLayoutBinding(null)
       }
-      startFresh(coldRestoreStartup, {
+      session.startFreshColdRestoreAgentResume(coldRestoreStartup, {
         forceBlankRestoredViewport: true
       })
       return false
@@ -156,7 +140,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
         session.syncPanePtyLayoutBinding(null)
       }
       // Why: a host can invalidate the PTY while the tab stays mounted; replace it in place, not with a stale overlay.
-      startFresh(startup, {
+      session.startFreshColdRestoreAgentResume(startup, {
         forceBlankRestoredViewport: true
       })
       return false
@@ -194,7 +178,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
       session.transport.disconnect()
       if (mainStarts) {
         // Main retires the empty shell and resumes the agent in its place (startPane).
-        startFresh(null)
+        session.startFreshColdRestoreAgentResume(null)
         return false
       }
       if (staleSessionId) {
@@ -203,7 +187,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
       } else {
         session.syncPanePtyLayoutBinding(null)
       }
-      startFresh(coldRestoreStartup, {
+      session.startFreshColdRestoreAgentResume(coldRestoreStartup, {
         forceBlankRestoredViewport: true
       })
       return false

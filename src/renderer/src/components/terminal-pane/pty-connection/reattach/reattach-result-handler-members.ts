@@ -8,8 +8,6 @@ export type ReattachResultHandler = {
     staleSessionId?: string | null,
     coldRestoreStartup?: ColdRestoreAgentResumeStartup | null,
     attemptGeneration?: number,
-    launchContext?: TerminalLaunchContext,
-    /** The attempt was an unasked restore, so a fresh start it falls back to is one too. */
-    passiveRestore?: boolean
+    launchContext?: TerminalLaunchContext
   ) => Promise<boolean>
 }
