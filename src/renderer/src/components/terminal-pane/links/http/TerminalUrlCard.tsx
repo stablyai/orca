@@ -5,7 +5,7 @@ import {
   NativeChatLinkPeekContext,
   NativeChatLinkPeekProvider
 } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
-import { prefetchGitHubLinkPeek } from '@/components/native-chat/links/previews/github-hover-prefetch'
+import { prefetchLinkPeek } from '@/components/native-chat/links/previews/link-hover-prefetch'
 import { previewableWebUrl } from '@/components/native-chat/links/previews/native-chat-web-link-preview'
 import { useUrlPeekBody } from '@/components/native-chat/links/previews/use-url-peek-body'
 import { CARD_OFFSET, WINDOW_MARGIN } from '@/components/native-chat/links/previews/link-peek-side'
@@ -41,7 +41,7 @@ export default function TerminalUrlCard({
 
 function Prefetch({ href }: { href: string }): null {
   const peek = useContext(NativeChatLinkPeekContext)
-  useEffect(() => prefetchGitHubLinkPeek(peek, href, 'known'), [peek, href])
+  useEffect(() => prefetchLinkPeek(peek, href, { routing: 'known' }), [peek, href])
   return null
 }
 

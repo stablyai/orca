@@ -12,7 +12,7 @@ import { AutomaticSwitchContinuationTracker } from '../../../../telemetry/automa
 import * as telemetryClient from '../../../../telemetry/client'
 import { validate } from '../../../../telemetry/validator'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW as NOW,
