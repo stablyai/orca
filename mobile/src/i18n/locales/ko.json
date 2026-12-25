@@ -408,7 +408,8 @@
     "card": {
       "savedForLater": "{{what}} · 나중에 볼 수 있도록 저장됨",
       "moreOptions": "추가 옵션",
-      "notNow": "나중에"
+      "notNow": "나중에",
+      "copyLink": "링크 복사"
     },
     "botContext": {
       "soulUpdated": "소울 업데이트됨",
@@ -510,7 +511,15 @@
         "noCalls": "아직 호출 없음",
         "lastCall": "마지막 호출 {{ago}}",
         "copied": "복사됨",
-        "copyFailed": "복사 다시 시도"
+        "copyFailed": "복사 다시 시도",
+        "named": "웹훅 “{{name}}”",
+        "urlInSettings": "{{bot}} 설정의 웹훅 항목에 있습니다",
+        "urlOnComputer": "컴퓨터의 Orca에서 URL을 복사하세요",
+        "ready": "{{name}} 준비 완료",
+        "gettingLink": "링크를 가져오는 중…",
+        "pasteLink": "이 웹훅을 호출할 서비스에 링크를 붙여넣으세요.",
+        "linkTitle": "웹훅 링크",
+        "keyHidden": "키는 여기에서 숨겨집니다. “링크 복사”로 복사한 링크에는 포함됩니다."
       },
       "memory": {
         "added": "추가됨",
@@ -697,7 +706,10 @@
         "copy": "복사",
         "signingSecret": "서명 시크릿",
         "sampleCall": "샘플 호출",
-        "send": "보내기"
+        "send": "보내기",
+        "keysShort": "키와 시크릿",
+        "notSet": "없음",
+        "startsRealRun": "실제 실행이 시작됩니다"
       },
       "finishOnComputer": "컴퓨터의 Orca에서 완료하세요",
       "importPlan": {
