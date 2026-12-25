@@ -217,6 +217,8 @@ describe('structured mail bounded start-failure retries', () => {
     startRetryDelaysMs?: readonly number[]
     mailHeld?: () => boolean
     agentReady?: () => boolean
+    /** The running agent's fence, and the send it was started for. */
+    agent?: { fence: number; startedFor?: string }
     /** A relaunch: the same mail and journal under a new delivery. */
     reuse?: {
       db: OrchestrationDb
@@ -328,7 +330,8 @@ describe('structured mail bounded start-failure retries', () => {
       senderSnapshot: () => ({ name: 'Worker', agent: null }),
       ...(options?.startRetryDelaysMs ? { startRetryDelaysMs: options.startRetryDelaysMs } : {}),
       host: {
-        currentFence: () => 1,
+        currentFence: () => options?.agent?.fence ?? 1,
+        agentStartedFor: () => options?.agent?.startedFor,
         watchJournal: () => () => {},
         withdraw: async () => ({ kind: 'withdrawn' }),
         wakeQueue: () => {},
@@ -587,4 +590,66 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.unread()).toBe(0)
     expect(h.dispatches).toHaveLength(h.sends.length - 3)
   })
+
+  it.each(['before', 'after'] as const)(
+    "does not let a signed-out agent that mail's own resend started release it, its start seen %s the refusal",
+    async (startSeen) => {
+      const agent: { fence: number; startedFor?: string } = { fence: 1 }
+      let ready = true
+      const h = createHostWiredHarness({ agentReady: () => ready, agent })
+      let unseenStart = false
+      const showStart = () => {
+        unseenStart = false
+        ready = false
+        h.delivery.statusChanged(SESSION_A, 'working')
+        ready = true
+        h.delivery.statusChanged(SESSION_A, 'idle')
+      }
+      const startAgent = (startedFor: string | undefined) => {
+        agent.fence += 1
+        agent.startedFor = startedFor
+      }
+      // The agent running first refuses; each later send replaces the one that refused.
+      h.setStartFailure(() => {
+        if (h.sends.length > 1 && h.sends.length < 8) {
+          startAgent(h.sends.at(-1)!.operationId)
+          if (startSeen === 'before') {
+            showStart()
+          } else {
+            unseenStart = true
+          }
+        }
+        return { failure: { kind: 'notSignedIn' } }
+      })
+      const settle = async () => {
+        for (let round = 0; round < 8; round += 1) {
+          await h.waitSettled()
+          if (unseenStart) {
+            showStart()
+          }
+          h.delivery.onJournalActivity(SESSION_A)
+        }
+        await h.waitSettled()
+      }
+
+      h.delivery.statusChanged(SESSION_A, 'idle')
+      h.delivery.deliverForHandle(h.mailbox)
+      await settle()
+      expect(h.sends).toHaveLength(2)
+
+      // A start mail did not cause releases the mail once.
+      startAgent('a-person-send')
+      showStart()
+      await settle()
+      expect(h.sends).toHaveLength(3)
+
+      h.setStartFailure(null)
+      h.setWriterBusy(false)
+      startAgent(undefined)
+      showStart()
+      await settle()
+      expect(h.sends).toHaveLength(4)
+      expect(h.unread()).toBe(0)
+    }
+  )
 })

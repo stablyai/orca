@@ -2,6 +2,7 @@ import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
+import { MAIL_PRIORITY_ORDER_SQL } from './message-priority-order'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
@@ -80,10 +81,10 @@ export class MailboxPointerStore extends OrchestrationStore {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every MessageRow column.
     return this.db
       .prepare(
-        `SELECT ${MESSAGE_COLUMN_LIST} FROM messages
+        `SELECT ${MESSAGE_COLUMN_LIST} FROM messages INDEXED BY idx_messages_pending_pointer_enter
        WHERE to_handle = ? AND read = 0 AND pointer_enter_pending > 0
          AND delivery_contract = 'current_delivery'
-       ORDER BY sequence LIMIT ?`
+       ORDER BY ${MAIL_PRIORITY_ORDER_SQL} LIMIT ?`
       )
       .all(mailboxHandle, ORCHESTRATION_DELIVERY_BATCH_LIMIT) as MessageRow[]
   }

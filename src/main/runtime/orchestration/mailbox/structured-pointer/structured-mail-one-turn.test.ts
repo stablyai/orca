@@ -214,6 +214,23 @@ describe('structured mail: one turn per wake', () => {
     })
   })
 
+  it('lists an urgent message after the older mail it supersedes in one card', async () => {
+    const older = send('Deploy build 42 now')
+    const urgent = db.messages.insertMessage({
+      from: 'orca_session_id:peer',
+      to: MAILBOX,
+      subject: 'STOP: do not deploy build 42',
+      body: 'STOP',
+      priority: 'urgent'
+    }).id
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[older, urgent]])
+    expect([...chat.cards.values()][0]!.body.blocks[0]).toMatchObject({
+      text: expect.stringMatching(/oldest first[^]*Deploy build 42 now[^]*STOP: do not deploy/)
+    })
+  })
+
   it('a takeover mid-batch leaves the rest to the new owner', async () => {
     let owner = SESSION
     const other = testOrcaSessionId('00000000-0000-4000-8000-000000000002')

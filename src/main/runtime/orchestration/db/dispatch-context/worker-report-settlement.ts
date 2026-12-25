@@ -102,7 +102,11 @@ export class WorkerReportStore extends OrchestrationStore {
       const expectedDispatchStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
       const expectedTaskStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
       // Check before duplicate detection (#16095).
-      const settledByUnobservedPrompt = reportCorrectsUnobservedPrompt(dispatch, task)
+      const settledByUnobservedPrompt = reportCorrectsUnobservedPrompt(
+        this.orchestration,
+        dispatch,
+        task
+      )
       const reportingWorker = this.orchestration.workerDispatches.getWorkerDispatch(
         params.dispatchId
       )
