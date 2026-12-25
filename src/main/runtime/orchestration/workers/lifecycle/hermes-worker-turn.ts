@@ -52,11 +52,8 @@ async function stopHermesTurn(runtime: HermesTurnRuntime, handle: string): Promi
       hookRows: runtime.readAgentStatusOfPanes([paneKey])
     })
   const row = readRow()
-  // Read before Ctrl+C, which counts as input. An ended turn took its own input, such as an approval answer.
-  const nothingQueued = runtime.workerStopInput.isEmptySince(
-    handle,
-    row?.state === 'done' ? row.receivedAt : row?.turnStartedAt
-  )
+  // Read before Ctrl+C, which counts as input.
+  const nothingQueued = runtime.workerStopInput.isEmptySince(handle, row?.turnStartedAt)
   // An `interrupted` row counts: after a user's Ctrl+C it holds back Hermes' own turn end.
   const ended = () => readRow()?.state === 'done'
   // At a prompt Ctrl+C only answers it.

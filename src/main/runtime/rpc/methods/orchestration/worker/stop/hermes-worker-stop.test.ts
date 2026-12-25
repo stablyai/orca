@@ -207,11 +207,23 @@ it.each([
   expect(workerState()).toBe(state === 'stopped' ? 'stopped' : 'abandoned')
 })
 
-it('confirms the stop of an idle worker whose earlier turn had an approval answered', async () => {
-  type('y')
-  report('done')
-  await expect(stop()).resolves.toMatchObject({ state: 'stopped' })
+it.each([
+  { when: 'finished its brief', state: 'stopped' },
+  { when: 'got input during its last turn', input: 'next task\r', state: 'stop_unknown' },
+  {
+    when: 'only started its session',
+    row: { sessionBoundary: true, turnStartedAt: undefined },
+    state: 'stop_unknown'
+  }
+])('reports $state for an idle worker that $when', async ({ input, row, state }) => {
+  if (input) {
+    type(input)
+  }
+  report('done', row)
+  await expect(stop()).resolves.toMatchObject({ state, processAction: 'closed_agent_terminal' })
   expect(fixture.runtime.sendTerminal).not.toHaveBeenCalled()
+  expect(fixture.runtime.closeTerminal).toHaveBeenCalledOnce()
+  expect(workerState()).toBe(state === 'stopped' ? 'stopped' : 'abandoned')
 })
 
 it('does not confirm the stop of a worker in a process Orca attached to', async () => {
