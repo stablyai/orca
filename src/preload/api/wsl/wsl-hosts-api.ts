@@ -21,7 +21,11 @@ export type WslHostsPreloadApi = {
   /** Main's capability changed mid-run (a block learned this run stops new work). */
   onCapabilityChanged: (callback: (capability: WslHostCapability) => void) => () => void
   listDistros: () => Promise<WslHostDistro[]>
-  add: (args: { distro: string; startIfStopped?: boolean }) => Promise<WslHostAddResult>
+  add: (args: {
+    distro: string
+    startIfStopped?: boolean
+    setAsideLeftovers?: boolean
+  }) => Promise<WslHostAddResult>
   /** What an in-flight Add waits for; absent in older preloads. */
   onAddProgress?: (callback: (progress: WslHostAddProgress) => void) => () => void
   remove: (args: { environmentId: string }) => Promise<WslHostServerStop>
@@ -34,6 +38,8 @@ export type WslHostsPreloadApi = {
     withdrawPendingRemoval?: boolean
     /** The user's own click: may pair with a distro the registry shows replaced. */
     acceptReplacedDistro?: boolean
+    /** The user's own click: set the last server's leftover files aside once it is proven gone. */
+    setAsideLeftovers?: boolean
   }) => Promise<void>
   getStatuses: () => Promise<WslHostStatus[]>
   onStatusChanged: (callback: (status: WslHostStatus) => void) => () => void

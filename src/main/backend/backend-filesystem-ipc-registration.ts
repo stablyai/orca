@@ -4,6 +4,7 @@ import {
   FILESYSTEM_WATCHER_CHANNELS
 } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
+import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
 import { registerFilesystemGitHandlersOn } from '../ipc/filesystem/source-control/filesystem-git-ipc-registration'
 import { disposeWatcherProcessAndWait } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
@@ -25,12 +26,13 @@ export type RegisterBackendFilesystemIpcOptions = {
   runtime?: Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'>
 }
 
-/** Registers backend-owned root/file watches and Git handlers plus shutdown cleanup. */
+/** Registers backend-owned root/file watches, read/search/log-tail, and Git handlers plus shutdown cleanup. */
 export function registerBackendFilesystemIpcHandlers(
   options: RegisterBackendFilesystemIpcOptions
 ): () => Promise<void> {
   const { registrar, store, runtime } = options
   let disposed = false
+  let localLogTailLoaded = false
   let shutdown: Promise<void> | undefined
 
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
@@ -52,6 +54,20 @@ export function registerBackendFilesystemIpcHandlers(
     createSenderScopedRequestCancellations(),
     createSenderScopedRequestCancellations()
   )
+  registerFilesystemReadAndSearchHandlersOn(
+    context,
+    registrar,
+    (channels, load) =>
+      registerLazyBackendIpcGroup(registrar, channels, async (ipc) => {
+        await load(ipc)
+        if (disposed) {
+          throw new Error(
+            'Backend filesystem IPC handlers disposed while loading read/search handlers'
+          )
+        }
+      }),
+    { onLocalLogTailLoaded: () => (localLogTailLoaded = true) }
+  )
   registerFilesystemGitHandlersOn(context, registrar, (channels, load) =>
     registerLazyBackendIpcGroup(registrar, channels, async (ipc) => {
       await load(ipc)
@@ -71,8 +87,17 @@ export function registerBackendFilesystemIpcHandlers(
     // Terminate the shared watcher helper alongside root/file teardown so a stuck helper
     // cannot wait 60s on individual unsubscribes and miss the backend's 15s stop deadline.
     shutdown = (async () => {
+      const stopLocalLogTails = localLogTailLoaded
+        ? import('../ipc/filesystem/reads/local-log-tail').then(
+            ({ closeAllLocalLogTailWatchers }) => closeAllLocalLogTailWatchers()
+          )
+        : Promise.resolve()
       const stopHelper = disposeWatcherProcessAndWait()
-      const [helperResult] = await Promise.allSettled([stopHelper, closeAllWatchers()])
+      const [helperResult] = await Promise.allSettled([
+        stopHelper,
+        closeAllWatchers(),
+        stopLocalLogTails
+      ])
       if (helperResult.status === 'rejected') {
         throw helperResult.reason
       }

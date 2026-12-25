@@ -153,7 +153,7 @@ export function useFileExplorerTreeLoadEffects({
         visibleFilesWorktreePath &&
         rootError &&
         explorerWaitsOnDistro(visibleFilesWorktreePath, rootError, distro) &&
-        !isFileExplorerRootFreshOrWaking(visibleFilesWorktreePath)
+        (distro === null || !isFileExplorerRootFreshOrWaking(visibleFilesWorktreePath))
       ) {
         resetAndLoad()
       }
@@ -168,7 +168,8 @@ export function useFileExplorerTreeLoadEffects({
     )
   }, [runtimeEnvironmentId])
   // A WSL distro that refused a read as stopped now runs, however it started: relist a failed root,
-  // unless a user act's read of it is in flight or it just listed (Retry's result stands).
+  // unless a user act's read of it is in flight or it just listed (Retry's result stands). A backend
+  // restart always re-asks any refused root so the replacement backend arms its wait.
   useEffect(
     () => subscribeWslDistroRunning((distro) => retryOnDistroRunningRef.current(distro)),
     []

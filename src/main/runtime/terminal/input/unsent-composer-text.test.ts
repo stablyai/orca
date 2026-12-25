@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 const capture = (name: string): string =>
   readFileSync(join(__dirname, '../../__fixtures__', `${name}.txt`), 'utf8')
@@ -29,6 +28,15 @@ const A_TO_B: ClaudeAccountSelectionChange = {
 }
 
 class ComposerRuntime extends OrcaRuntimeService {
+  constructor() {
+    super()
+    const { restartedPanes } = this.claudePaneMoves
+    vi.spyOn(this.claudePaneMoves, 'paneOf').mockImplementation((pty) => {
+      const running = restartedPanes.get(pty.ptyId)
+      return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
+    })
+  }
+
   async show(ptyId: string, agent: TuiAgent, screen: string): Promise<void> {
     this.registerPty(ptyId, 'wt-1')
     this.ptysById.get(ptyId)!.launchAgent = agent
@@ -45,12 +53,10 @@ class ComposerRuntime extends OrcaRuntimeService {
   }
 
   runClaudeConversation(ptyId: string, accountId: string): void {
-    this.restartedClaudePanes.set(ptyId, { session: { key: 'session_id', id: ptyId }, accountId })
-  }
-
-  protected claudePaneOf(pty: RuntimePtyWorktreeRecord) {
-    const running = this.restartedClaudePanes.get(pty.ptyId)
-    return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
+    this.claudePaneMoves.restartedPanes.set(ptyId, {
+      session: { key: 'session_id', id: ptyId },
+      accountId
+    })
   }
 }
 

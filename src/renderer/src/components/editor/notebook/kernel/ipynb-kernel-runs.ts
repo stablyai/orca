@@ -18,13 +18,6 @@ export function startRun(code?: string): CellRun {
   }
 }
 
-export function markRunCommitted(filePath: string, key: string): void {
-  updateSession(filePath, ({ runs }) => {
-    const run = runs[key]
-    return run ? { runs: { ...runs, [key]: { ...run, outputs: [], committed: true } } } : {}
-  })
-}
-
 /** Forgets finished runs, e.g. after Clear All Outputs; the executing run keeps streaming. */
 export function forgetFinishedRuns(filePath: string): void {
   updateSession(filePath, ({ runs }) => ({
