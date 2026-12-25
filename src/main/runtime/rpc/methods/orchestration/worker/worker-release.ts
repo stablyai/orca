@@ -35,7 +35,7 @@ import { workerKeepOpenReason } from '../../../../orchestration/terminal-authori
 import { keptOpenReleaseRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import { workerWorktreeProvenRemoved } from './release/worker-worktree-removal-proof'
 
-/** The exit that settled a stop released the worker's terminal without closing what the worker opened. */
+/** The exit that settled a stop may have released the worker's terminal without closing what it opened. */
 export async function closeTerminalsLeftByStop(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,

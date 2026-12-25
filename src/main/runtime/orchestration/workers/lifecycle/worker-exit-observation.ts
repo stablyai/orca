@@ -13,7 +13,7 @@ import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../archives/worker-output-archive'
-import { isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
+import { isEndedByStop, isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
@@ -41,13 +41,18 @@ export type TerminalWorkerExit = {
   gone: Omit<WorkerGone, 'from'>
 }
 
+type TerminalWorkerExitDeps = WorkerTurnStopReportDeps & {
+  /** Closes what the worker opened, once its exit settled the coordinator's stop. */
+  closeStoppedWorkerTerminals?: (dispatchId: string) => void
+}
+
 /** A terminal worker ended or was lost: its Dispatch fails and it owes the coordinator a report.
  *  Returns whether the surface had an active Dispatch. */
 export function observeTerminalWorkerExit(
   db: OrchestrationDb,
   runtimeId: string,
   exit: TerminalWorkerExit,
-  deps: WorkerTurnStopReportDeps
+  deps: TerminalWorkerExitDeps
 ): boolean {
   // Pane identity survives handle reminting.
   const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(exit.handle, exit.paneKey)
@@ -61,7 +66,7 @@ export function observeTerminalWorkerExit(
     )
   }
   if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
-    releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps.notify)
+    releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps)
   }
   return dispatch !== undefined
 }
@@ -69,7 +74,7 @@ export function observeTerminalWorkerExit(
 function releaseExitedStoppedOrAbandonedWorkerTerminal(
   db: OrchestrationDb,
   processIncarnation: string,
-  notify: WorkerTurnStopReportDeps['notify']
+  deps: TerminalWorkerExitDeps
 ): void {
   const resource =
     db.workerTerminals.getWorkerTerminalResourceByProcessIncarnation(processIncarnation)
@@ -99,7 +104,10 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
       )
   })
   if (settled?.disposition === 'released') {
-    notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+    deps.notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+    if (isEndedByStop(owner)) {
+      deps.closeStoppedWorkerTerminals?.(resource.owner_dispatch_id)
+    }
   }
 }
 

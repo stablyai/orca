@@ -22,7 +22,7 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
     vi.restoreAllMocks()
   })
 
-  async function stoppedByExit(userKeeps = false) {
+  async function unconfirmedStop(userKeeps = false) {
     fixture = createWorkerReleaseFixture()
     const { db, runtime, call } = fixture
     const paneKeyOf = vi.mocked(runtime.getTerminalPaneKey).getMockImplementation()!
@@ -46,6 +46,14 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
     if (userKeeps) {
       keepPaneOpen(db, workerPaneKey)
     }
+    vi.mocked(runtime.closeTerminal).mockClear()
+    return worker
+  }
+
+  /** The exit settled the stop, but Orca ended before it closed the bound terminals. */
+  async function stoppedByExit(userKeeps = false) {
+    const worker = await unconfirmedStop(userKeeps)
+    const { db, runtime } = fixture
     observeTerminalWorkerExit(
       db,
       runtime.getRuntimeId(),
@@ -62,7 +70,6 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
       { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
     )
     expect(db.workerDispatches.getWorkerDispatch(worker.dispatchId)?.state).toBe('stopped')
-    vi.mocked(runtime.closeTerminal).mockClear()
     return worker
   }
 
@@ -73,6 +80,27 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
       agent: 'codex',
       retryOf: worker.dispatchId
     })
+
+  it.each([
+    { userKeeps: false, closed: [['term_dev']], bound: 0 },
+    { userKeeps: true, closed: [], bound: 1 }
+  ])(
+    'the exit closes the terminals bound to it unless the user keeps it open ($userKeeps)',
+    async ({ userKeeps, closed, bound }) => {
+      const worker = await unconfirmedStop(userKeeps)
+      const { db, runtime } = fixture
+      const [ptyId = '', incarnationId = ''] = workerIncarnation.split(':')
+      const [tabId = '', leafId = ''] = workerPaneKey.split(':')
+      runtime.registerPty(ptyId, 'repo::worktree', null, { tabId, leafId, incarnationId })
+      runtime.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
+
+      await runtime.onPtyExit(ptyId, 0, incarnationId, { providerExitObserved: true })
+
+      expect(db.workerDispatches.getWorkerDispatch(worker.dispatchId)?.state).toBe('stopped')
+      expect(vi.mocked(runtime.closeTerminal).mock.calls).toEqual(closed)
+      expect(listWorkerBoundTerminals(db, worker.dispatchId)).toHaveLength(bound)
+    }
+  )
 
   it.each([
     [

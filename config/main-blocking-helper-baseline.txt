@@ -1500,7 +1500,7 @@
 1 src/main/runtime/terminal/lifecycle/coordinator-pane-retirement.ts
 1 src/main/runtime/terminal/lifecycle/floating-session-liveness.ts
 1 src/main/runtime/terminal/lifecycle/pane-restart-worker.ts
-5 src/main/runtime/terminal/lifecycle/pty-exit-worker-observation.ts
+4 src/main/runtime/terminal/lifecycle/pty-exit-worker-observation.ts
 1 src/main/runtime/terminal/lifecycle/terminal-worker-model-wait.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
