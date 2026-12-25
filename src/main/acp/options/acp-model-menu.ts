@@ -71,7 +71,9 @@ export function acpModelMenuModels(input: {
     // A current-session menu supplies no negative evidence about an unobserved model.
     const sessionMenu =
       model.id === currentModel
-        ? { efforts: sessionEfforts }
+        ? sessionEfforts.length > 0 || effortOption || advertised
+          ? { efforts: sessionEfforts }
+          : { efforts: [], effortsKnown: false as const }
         : (modelOption || effortOption) && !advertised
           ? { efforts: [], effortsKnown: false as const }
           : { efforts: [] }

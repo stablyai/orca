@@ -6,6 +6,7 @@ import type {
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { fillUnknownModelEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
@@ -129,14 +130,14 @@ function mergeLiveActiveCatalog(
     label,
     ...(description ? { description } : {})
   })
-  const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
+  const effortOption = liveOptions?.find((row) => row.id === 'effort')
   const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
   const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
   const liveEfforts =
-    liveEffortOption?.kind.type === 'select' ? liveEffortOption.kind.choices.map(toChoice) : []
+    effortOption?.kind.type === 'select' ? effortOption.kind.choices.map(toChoice) : undefined
   const defaultEffort =
-    liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
-      ? liveEffortOption.kind.currentValue
+    effortOption?.kind.type === 'select' && effortOption.valueSource !== 'unknown'
+      ? effortOption.kind.currentValue
       : undefined
   const supportsFastMode = liveFastOption?.kind.type === 'boolean' ? true : undefined
   const defaultFastMode =
@@ -151,32 +152,31 @@ function mergeLiveActiveCatalog(
       : []
   const buildLiveOption = (
     choice: (typeof liveModel.kind.choices)[number]
-  ): AgentSessionModelOption => {
-    const isCurrent = choice.value === currentValue
-    return {
-      id: choice.value,
-      label: choice.label,
-      ...(choice.description ? { description: choice.description } : {}),
-      isDefault: !hasCatalog && isCurrent,
-      ...(hasCatalog && isCurrent ? { runningOnly: true as const } : {}),
-      ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
-      efforts: isCurrent ? liveEfforts : [],
-      ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
-        ? { effortsKnown: false as const }
-        : {}),
-      ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
-      ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
-      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
-    }
-  }
+  ): AgentSessionModelOption => ({
+    id: choice.value,
+    label: choice.label,
+    ...(choice.description ? { description: choice.description } : {}),
+    isDefault: !hasCatalog && choice.value === currentValue,
+    ...(hasCatalog && choice.value === currentValue ? { runningOnly: true as const } : {}),
+    ...(choice.value === currentValue && defaultEffort ? { defaultEffort } : {}),
+    efforts: choice.value === currentValue ? (liveEfforts ?? []) : [],
+    ...((choice.value !== currentValue && usesModelSpecificAcpEfforts(entry.agent)) ||
+    (choice.value === currentValue && !liveEfforts)
+      ? { effortsKnown: false as const }
+      : {}),
+    ...(choice.value === currentValue && supportsFastMode ? { supportsFastMode } : {}),
+    ...(choice.value === currentValue && defaultFastMode !== undefined ? { defaultFastMode } : {}),
+    ...(choice.value === currentValue && serviceTiers.length > 0 ? { serviceTiers } : {})
+  })
   if (entry.catalog.origin !== 'unknown') {
-    const existingIds = new Set(entry.catalog.models.map((row) => row.id))
-    const extras = live
-      .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
-      .map(buildLiveOption)
-    return extras.length === 0
+    const rows = live.filter((choice) => choice.value.length > 0).map(buildLiveOption)
+    const existing = entry.catalog.models
+    const current = rows.filter((row) => row.id === currentValue)
+    const models = fillUnknownModelEfforts(existing, current)
+    const extras = rows.filter((row) => !existing.some((m) => m.id === row.id))
+    return !extras.length && models.every((row, index) => row === existing[index])
       ? entry
-      : { ...entry, catalog: { ...entry.catalog, models: [...entry.catalog.models, ...extras] } }
+      : { ...entry, catalog: { ...entry.catalog, models: [...models, ...extras] } }
   }
   return {
     ...entry,

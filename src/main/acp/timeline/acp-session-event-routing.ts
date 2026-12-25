@@ -5,6 +5,7 @@ import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permi
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
+import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'agent_message_chunk',
@@ -63,10 +64,14 @@ export function reportAcpSteeringConfirmed(
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
 export function reportAcpModelOptionSwitch(
-  session: Parameters<typeof emitOptionsReported>[0],
+  session: Parameters<typeof emitOptionsReported>[0] & { spec: { agent: string } },
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
-  if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
+  if (
+    session.options.dialect.effortChangesModel ||
+    session.options.dialect.probesModelEfforts ||
+    usesModelSpecificAcpEfforts(session.spec.agent)
+  ) {
     emitOptionsReported(session, onEvent)
   }
 }
