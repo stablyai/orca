@@ -173,4 +173,25 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
       })
     ])
   })
+
+  it('claims no ancestor link without start times, as from the CIM process-table fallback', async () => {
+    registeredPtyIds.push('pty-win-cim')
+    registerPty({
+      ptyId: 'pty-win-cim',
+      worktreeId: 'repo1::D:\\work\\app',
+      sessionId: 'pty-win-cim',
+      paneKey: null,
+      pid: 4000
+    })
+    winTestHost.netstatOutput =
+      '  TCP    127.0.0.1:43112        0.0.0.0:0              LISTENING       20396'
+    winTestHost.rows = [
+      { pid: 4000, ppid: 1000, name: 'powershell.exe', command: 'powershell.exe' },
+      { pid: 20396, ppid: 4000, name: 'node.exe', command: 'node srv.js' }
+    ]
+
+    const scan = await scanPlatformListeningPorts({ requireMetadata: true })
+
+    expect(scan.ports[0].terminalWorktreeId).toBeUndefined()
+  })
 })

@@ -67,11 +67,10 @@ function resolveAncestorTerminalWorktreeId(
       break
     }
     const parent = rowsByPid.get(row.ppid)
-    // Skip recycled parent PIDs whose recorded start time is newer than the child.
+    // Windows recycles parent PIDs, so follow a link only when start times prove it; the CIM fallback has none.
     if (
-      parent &&
-      row.creationTimeMs !== undefined &&
-      parent.creationTimeMs !== undefined &&
+      row.creationTimeMs === undefined ||
+      parent?.creationTimeMs === undefined ||
       row.creationTimeMs < parent.creationTimeMs
     ) {
       break
