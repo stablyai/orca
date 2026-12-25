@@ -811,6 +811,7 @@ import {
   OrcaAccountUnsubscribeParams
 } from './orca-account-params'
 import { ApprovalAnswerParams } from './orchestration/orchestration-approval-answer-params'
+import { DispatchRebindParams } from './orchestration/orchestration-dispatch-rebind-params'
 import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
@@ -2327,6 +2328,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,
+  'orchestration.dispatchRebind': DispatchRebindParams,
   'orchestration.dispatchShow': DispatchShowParams,
   'orchestration.federationAck': FederationAckParams,
   'orchestration.federationAttachStart': FederationAttachStartParams,

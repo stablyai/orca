@@ -1163,6 +1163,7 @@
     "orchestration.callerShow",
     "orchestration.check",
     "orchestration.dispatch",
+    "orchestration.dispatchRebind",
     "orchestration.dispatchShow",
     "orchestration.federationAck",
     "orchestration.federationFleetSnapshot",
