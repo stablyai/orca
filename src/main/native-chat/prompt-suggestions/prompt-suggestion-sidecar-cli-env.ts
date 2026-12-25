@@ -20,7 +20,10 @@ import {
 } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
-import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
+import {
+  applyCodexHomeOverride,
+  type CommitMessageAgentEnvironmentResolvers
+} from '../../text-generation/execution/commit-message-agent-environment'
 
 export type CandidatePredictor = {
   agentId: TuiAgent
@@ -164,15 +167,7 @@ export async function resolveSidecarCliEnv(
       )
       const wslHome = codexHome ? parseWslUncPath(codexHome) : null
       const resolved = wslDistro ? wslHome?.linuxPath : !wslHome ? codexHome : null
-      if (resolved) {
-        base.CODEX_HOME = resolved
-      } else {
-        if (base.ORCA_CODEX_HOME && base.CODEX_HOME === base.ORCA_CODEX_HOME) {
-          delete base.CODEX_HOME
-        }
-        delete base.ORCA_CODEX_HOME
-      }
-      return { ok: true, env: base }
+      return { ok: true, env: applyCodexHomeOverride(base, resolved) }
     }
   } catch {
     return { ok: false }

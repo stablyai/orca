@@ -1,23 +1,8 @@
 import {
+  deleteEnvironmentVariable,
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '../../../../shared/shell/launch/environment-overlay'
-
-function deleteEnvName(
-  env: Record<string, string>,
-  name: string,
-  platform: NodeJS.Platform
-): boolean {
-  const target = platform === 'win32' ? name.toUpperCase() : name
-  let removed = false
-  for (const key of Object.keys(env)) {
-    if ((platform === 'win32' ? key.toUpperCase() : key) === target) {
-      delete env[key]
-      removed = true
-    }
-  }
-  return removed
-}
 
 function appendEnvDeleteKeys(
   keys: readonly string[],
@@ -61,7 +46,7 @@ export async function withSelectedCodexHomeForOtherAgent(input: {
       return { env: input.env, inheritedEnvToDelete: input.inheritedEnvToDelete }
     }
     const nextEnv = { ...input.env }
-    deleteEnvName(nextEnv, 'ORCA_CODEX_HOME', platform)
+    deleteEnvironmentVariable(nextEnv, 'ORCA_CODEX_HOME', platform)
     return {
       env: nextEnv,
       inheritedEnvToDelete: appendEnvDeleteKeys(
@@ -79,7 +64,7 @@ export async function withSelectedCodexHomeForOtherAgent(input: {
   }
   if (codexHome) {
     const nextEnv = overlayEnvironmentVariables(input.env, { CODEX_HOME: codexHome }, platform)
-    deleteEnvName(nextEnv, 'ORCA_CODEX_HOME', platform)
+    deleteEnvironmentVariable(nextEnv, 'ORCA_CODEX_HOME', platform)
     return {
       env: nextEnv,
       inheritedEnvToDelete: appendEnvDeleteKeys(
@@ -97,13 +82,13 @@ export async function withSelectedCodexHomeForOtherAgent(input: {
     return { env: input.env, inheritedEnvToDelete: input.inheritedEnvToDelete }
   }
   const nextEnv = { ...input.env }
-  deleteEnvName(nextEnv, 'ORCA_CODEX_HOME', platform)
+  deleteEnvironmentVariable(nextEnv, 'ORCA_CODEX_HOME', platform)
   const deleteKeys = ['ORCA_CODEX_HOME']
   const inheritedCodexHome =
     readEnvironmentVariable(nextEnv, 'CODEX_HOME', platform) ??
     readEnvironmentVariable(process.env, 'CODEX_HOME', platform)
   if (inheritedMarker && inheritedCodexHome === inheritedMarker) {
-    deleteEnvName(nextEnv, 'CODEX_HOME', platform)
+    deleteEnvironmentVariable(nextEnv, 'CODEX_HOME', platform)
     deleteKeys.push('CODEX_HOME')
   }
   return {

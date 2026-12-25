@@ -24,6 +24,24 @@ export function readEnvironmentVariable(
   return undefined
 }
 
+/** Deletes an env var case-insensitively on Windows and exact-case elsewhere. */
+export function deleteEnvironmentVariable(
+  env: Record<string, string | undefined>,
+  name: string,
+  platform: NodeJS.Platform = process.platform
+): void {
+  if (platform !== 'win32') {
+    delete env[name]
+    return
+  }
+  const target = name.toUpperCase()
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === target) {
+      delete env[key]
+    }
+  }
+}
+
 /** Windows children select the first sorted alias, so configured names must replace every alias. */
 export function overlayEnvironmentVariables<T extends string | undefined>(
   base: Readonly<Record<string, T>>,
