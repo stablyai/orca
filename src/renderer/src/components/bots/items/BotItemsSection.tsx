@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_NO_FILTER,
   isBotItemFilterOn,
@@ -16,10 +16,10 @@ import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
-import type { BotItemsSearchResult } from '../../../../../shared/bots/bot-items-search'
+import type { BotItemsSearchResult } from '../../../../../shared/bots/items/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
-import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
-import type { BotHostReadState } from '../use-bot-host-read'
+import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
+import type { BotHostReadState } from '../hosts/use-bot-host-read'
 
 const NO_GROUPS: BotItemGroups = {
   needs_you: [],

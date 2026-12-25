@@ -1,4 +1,5 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
+import { announceCodexHistorySizeChanges } from '../codex/history/disk-usage/codex-history-size-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import { loadBotSubsystems } from './construction/bot-subsystems-slot'
@@ -12,7 +13,6 @@ import { watchManualAccountSwitches } from './agent-session/installation/manual-
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
 import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
@@ -24,7 +24,7 @@ import type {
   AgentLaunchPaneAddress,
   AgentLaunchPaneVerdict
 } from '../../shared/agent-launch/contracts/agent-launch-pane-verdict'
-import { registerWorktreeChangeInvalidator } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { registerWorktreeChangeInvalidator } from '../workspaces/catalog/worktree-change-invalidators'
 import { onWorktreeCatalogHeadsPatched } from '../workspaces/catalog/repo-worktree-catalog-owner'
 import { peekOpenedAgentSessionRecordStore } from './agent-session/records/agent-session-record-store-slot'
 import { createAgentLaunchRecordWarmupGate } from './construction/agent-launch-record-warmup-gate'
@@ -64,7 +64,7 @@ import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lo
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
-  protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
+  protected assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     BotHosts.assertBotGroupQueuedMessage(this, sessionId, messageId)
   }
 
@@ -73,13 +73,13 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     return BotHosts.lazyBotMailOwner(this)
   }
 
-  protected override structuredMailReplyFollowUp = chatReplyFollowUp(this)
+  protected structuredMailReplyFollowUp = chatReplyFollowUp(this)
 
   protected override chatConversationPlace(sessionId: string, from: AgentMessageSource) {
     return this.store ? chatMailPlace(this.store, sessionId, from) : null
   }
 
-  protected override botGroupRoomMailArrived(groupId: string): void {
+  protected botGroupRoomMailArrived(groupId: string): void {
     BotHosts.takeBotGroupRoomMail(this, groupId, () => this._orchestrationDb)
   }
 
@@ -99,11 +99,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   // Lazy: the database can open, and arm relays, while the runtime is still constructing.
   declare private peerMailRelay: LazyPeerMailRelay | undefined
 
-  override ensureOrchestrationFederationRelay(runId?: string, opt?: { keepAwake?: boolean }): void {
-    super.ensureOrchestrationFederationRelay(runId, opt)
-    this.ensureOrchestrationPeerMailRelay()
-  }
-
   /** `listen` looks at every paired server again, for asks an agent here can now take. */
   ensureOrchestrationPeerMailRelay(environmentId?: string, options?: { listen: true }): void {
     this.peerMailRelay ??= new LazyPeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
@@ -120,15 +115,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     return this.peerMailRelay?.answerStatus(environmentId)
   }
 
-  override stopOrchestrationFederationRelay(): void {
-    super.stopOrchestrationFederationRelay()
+  protected stopOrchestrationPeerMailRelay(): void {
     this.peerMailRelay?.stop()
   }
 
-  /** Sidebar facts are absent unless ORCA_SIDEBAR_INPUTS=main. */
-  get sidebarFacts() {
-    return sidebarFactsRuntime(this)
-  }
   // Idle without relay hosts; refresh only while a window or phone consumes sidebar state.
   readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? new PairedServerRowsProducer({
@@ -151,8 +141,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     ? new WorkspaceRowsProducer({
         store: this.store,
         // Join metadata at read time so writes do not wait on Git scans.
-        scan: () => this.scanResolvedWorktreeRepos(),
-        join: (scans) => this.joinResolvedWorktreeScans(scans),
+        scan: () => this.worktreeCatalog.scanRepos(),
+        join: (scans) => this.worktreeCatalog.joinScans(scans),
         visible: (snapshot) => this.visibleResolvedWorktreeSnapshot(snapshot),
         lifecycle: this.workspaceLifecycle,
         onClientEvent: (listener, options) => this.onClientEvent(listener, options)
@@ -202,7 +192,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
     onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
-    registerWorktreeCatalogRoutes(this.store, (repoId) => this.notifyPublishedCatalog(repoId))
+    registerWorktreeCatalogRoutes(this.store, (id) => this.workspaceChanges.publishCatalog(id))
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
     withBotHosts((bots) => bots.publishBotViewChanges(this.store, this))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
@@ -210,6 +200,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     watchManualAccountSwitches(this, this.store)
     this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
+    announceCodexHistorySizeChanges(() => this.workspaceChanges.notifyCodexHistorySizeChanged())
     this.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(this)
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)
@@ -289,13 +280,13 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   private readonly workspaceLayoutStream = new WorkspaceLayouts.WorkspaceLayoutStream({
     store: () => this.store,
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
-    liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
+    liveTitle: (ptyId) => this.terminalTitles.display(ptyId) || null,
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
     isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
     refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
     remoteTerminalHandle: (ptyId) => this.resolveRemotePaneTerminalHandle(ptyId),
     isQuitting: () => this.isFrozenForQuit(),
-    ...this.paneFactSources()
+    ...this.paneStarts.sources()
   })
 
   protected markPaneLiveTitlesDirty(ref: string): void {
@@ -318,7 +309,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     run?: Layout.RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
     // Wait for live terminal placement before creating the first workspace surface.
-    const placing = this.livePlacementSettledFor(command)
+    const placing = this.restoredTerminals.settledFor(command)
     const apply = (): Promise<LayoutApplyReply> =>
       Layout.applyWindowLayoutCommand(
         this.requireStore(),

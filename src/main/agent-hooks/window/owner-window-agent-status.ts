@@ -2,7 +2,7 @@
 // terminal in a shared agent's Home is filed under their own workspace and reports to their own
 // devices, never to the owner's window or the paired clients it relays to. Every other status is the
 // owner's.
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { windowOwns } from '../../runtime/session-tabs/person/person-workspace-target'
 import { isTeammatePty } from '../../runtime/terminal/records/pty-audience'

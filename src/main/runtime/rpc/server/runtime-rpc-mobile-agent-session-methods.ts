@@ -83,11 +83,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   // No-ops on a current host; kept until MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION passes the
   // mobile builds that still call them.
   'agentSession.hold',
-  'agentSession.release'
-] as const
-
-/** Phone callers that list or answer a live approval or question. */
-export const MOBILE_AGENT_PROMPT_RPC_METHODS = [
+  'agentSession.release',
+  // A phone can list or answer a live approval or question.
   'agentPrompt.listPending',
   'agentPrompt.respond'
 ] as const

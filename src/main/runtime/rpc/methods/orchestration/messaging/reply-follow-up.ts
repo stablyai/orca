@@ -14,7 +14,7 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
@@ -46,7 +46,9 @@ export function replyFollowUp(
   if (message.reply_to && isBotAnswerTo(message.payload, message.reply_to)) {
     return { kind: 'information', answer: message.id }
   }
-  return db.getBotRequest(message.id)?.purpose === 'status' ? { kind: 'information' } : undefined
+  return db.botRequests.getBotRequest(message.id)?.purpose === 'status'
+    ? { kind: 'information' }
+    : undefined
 }
 
 /** A chat's reply follow-up, as structured mail shows it to the chat that reads it. */
@@ -78,7 +80,7 @@ export function refusedReplyFollowUp(
   original: MessageRow,
   replier: { identity: OrchestrationCallerIdentity; sessionId: string | null }
 ): ReportFollowUpAction | null {
-  const request = db.getBotRequest(original.id)
+  const request = db.botRequests.getBotRequest(original.id)
   const senderSession = parseOrcaSessionAddress(original.from_handle)
   const senderBot = senderSession ? botOfSession(runtime.bots, senderSession) : null
   if (request) {

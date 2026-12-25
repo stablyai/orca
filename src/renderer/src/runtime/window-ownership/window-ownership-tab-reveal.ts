@@ -81,7 +81,7 @@ function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string
   return true
 }
 
-/** Select and focus a specific tab after cross-window routing (Cmd+J, S10), waiting briefly if frames hydrate later. */
+/** Select and focus a specific tab after cross-window routing (Cmd+J), waiting briefly if frames hydrate later. */
 export function selectRevealedTabInWorktree(
   worktreeId: string,
   tabId: string,

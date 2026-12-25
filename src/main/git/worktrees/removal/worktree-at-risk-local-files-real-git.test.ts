@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync } from 'node:fs'
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -86,30 +86,23 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'takes a symlink to a project file as proof, but not a symlink to a directory',
-    async () => {
-      await writeFile(join(scratch, 'Shared.csproj'), '<Project />\n')
-      await mkdir(join(scratch, 'Folder.csproj'))
-      await symlink(join(scratch, 'Shared.csproj'), join(worktreePath, 'tools', 'Tools.csproj'))
-      await writeWorktreeFile('tools/bin/Tools.dll')
-      await mkdir(join(worktreePath, 'local', 'Linked'), { recursive: true })
-      await symlink(
-        join(scratch, 'Shared.csproj'),
-        join(worktreePath, 'local', 'Linked', 'L.csproj')
-      )
-      await writeWorktreeFile('local/Linked/obj/L.assets.json')
-      await mkdir(join(worktreePath, 'local', 'Dir'), { recursive: true })
-      await symlink(join(scratch, 'Folder.csproj'), join(worktreePath, 'local', 'Dir', 'D.csproj'))
-      await writeWorktreeFile('local/Dir/obj/notes.json')
-
-      await expect(
-        readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
-      ).resolves.toEqual({ count: 1, samplePaths: ['local/'], paths: ['local/'], complete: true })
-      await rm(join(worktreePath, 'local', 'Dir'), { recursive: true })
-      await expect(
-        readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
-      ).resolves.toEqual({ count: 0, samplePaths: [], paths: [], complete: true })
+  it('names tracked edits that git status hides, but not hidden files left unedited', async () => {
+    for (const name of ['skipped.json', 'assumed é.json', 'same.json', 'absent.json']) {
+      await writeFile(join(worktreePath, name), 'original\n')
     }
-  )
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'config'], worktreePath)
+    git(
+      ['update-index', '--skip-worktree', 'skipped.json', 'same.json', 'absent.json'],
+      worktreePath
+    )
+    git(['update-index', '--assume-unchanged', 'assumed é.json'], worktreePath)
+    await writeWorktreeFile('skipped.json')
+    await writeWorktreeFile('assumed é.json')
+    await rm(join(worktreePath, 'absent.json'))
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({ paths: ['assumed é.json', 'skipped.json'], complete: true })
+  })
 })
