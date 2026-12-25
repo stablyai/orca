@@ -3,7 +3,10 @@ import type {
   AgentSessionOptionCatalog,
   CatalogModel
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { listedModelDescribing } from '../../../agent-session/options/model-catalog/structured-agent-session-listed-model'
+import {
+  listedModelDescribing,
+  withResolvedModelIds
+} from '../../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import type { SessionOptionValue } from '../native-chat-session-options'
@@ -37,13 +40,17 @@ function modelOffersEffort(
   return kind?.type === 'select' && kind.choices.some((choice) => choice.value === effort)
 }
 
-/** An unlisted route the agent names is the row that runs it, unless the chat already runs that id. */
+/** An unlisted id the agent names is the row that runs it, unless the chat already runs that id. */
 function matchReportedModel(
   catalog: AgentSessionOptionCatalog,
   reported: string,
   options: NonNullable<Parameters<typeof matchNativeChatCatalogModelId>[2]>
 ): string | null {
-  const matched = matchNativeChatCatalogModelId(catalog, reported, options)
+  const matched = matchNativeChatCatalogModelId(
+    { ...catalog, models: withResolvedModelIds(catalog.models) },
+    reported,
+    options
+  )
   const row = matched ? listedModelDescribing(catalog.models, undefined, matched) : undefined
   if (!row || row.id === matched || matched === options.selectedId) {
     return matched
