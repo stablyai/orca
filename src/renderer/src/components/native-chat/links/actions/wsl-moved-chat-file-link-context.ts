@@ -7,6 +7,10 @@ import {
   movedProjectForKey
 } from '@/store/repos/wsl-moved-projects'
 import { findWslMovedHostWorkspace } from '@/store/repos/wsl-moved-project-host-workspace'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { firstRegisteredStructuredChatTab } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
@@ -22,12 +26,13 @@ const MOVED_CHAT_KEYS = [
   'folderWorkspaces',
   'projectGroups',
   'runtimeEnvironments',
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
   'structuredSessionLaunchDirectoryByTabId'
 ] as const
 
-export type WslMovedChatState = Pick<AppState, (typeof MOVED_CHAT_KEYS)[number]>
+export type WslMovedChatState = Pick<
+  AppState,
+  (typeof MOVED_CHAT_KEYS)[number] | 'tabsByWorktree' | 'unifiedTabsByWorktree'
+>
 
 /** How a chat kept on this computer opens files of its project, now on a WSL host; null for any other. */
 export function resolveWslMovedChatFileLinkContext(
@@ -83,8 +88,8 @@ export function createWslMovedChatFileLinkContextSelector(tabId: string) {
       state.structuredSessionLaunchDirectoryByTabId[tabId],
       state.wslMovedProjects,
       state.repos,
-      state.worktreesByRepo,
-      state.folderWorkspaces,
+      selectWorktreesByRepo(state),
+      selectFolderWorkspaces(state),
       state.projectGroups,
       state.runtimeEnvironments
     ]
@@ -113,5 +118,8 @@ function sameContext(
 
 export function useWslMovedChatFileLinkContext(tabId: string): NativeChatFileLinkContext | null {
   const selectContext = useMemo(() => createWslMovedChatFileLinkContextSelector(tabId), [tabId])
-  return useAppStoreFields(MOVED_CHAT_KEYS, selectContext)
+  return useAppStoreFields(
+    ['tabsByWorktree', 'unifiedTabsByWorktree', ...MOVED_CHAT_KEYS],
+    selectContext
+  )
 }
