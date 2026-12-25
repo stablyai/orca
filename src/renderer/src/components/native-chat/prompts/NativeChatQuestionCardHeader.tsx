@@ -58,18 +58,24 @@ export function NativeChatQuestionCardHeader({
     <div
       data-native-chat-dock-pinned
       // Its icon buttons take the options' focus outline, not the shared ring.
-      className="flex min-h-9 shrink-0 items-start gap-1.5 bg-primary/9 py-2 pr-1.5 pl-3.5 text-xs text-foreground [&_button:focus-visible]:ring-0 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-foreground/45 [&_button:focus-visible]:outline-solid"
+      className="@container/question-header flex min-h-9 shrink-0 items-start gap-1.5 bg-primary/9 py-2 pr-1.5 pl-3.5 text-xs text-foreground [&_button:focus-visible]:ring-0 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-foreground/45 [&_button:focus-visible]:outline-solid"
     >
       {icon ? (
         <MessageCircleQuestionMark aria-hidden className="mt-0.75 size-3.5 shrink-0 text-primary" />
       ) : null}
-      {/* Float header actions so wrapped question lines use the full card width underneath them. */}
+      {/* Float header actions only when wide enough to keep a readable measure beside them; block markdown clears them. */}
       <div
         data-native-chat-dock-floor-lines={2}
         className="native-chat-question-card-question flow-root min-h-[1lh] min-w-0 flex-1 text-sm font-medium text-foreground"
       >
         {hasActions ? (
-          <div className="float-end mb-0.5 ms-2 flex max-w-full flex-wrap items-center justify-end gap-1 text-xs">
+          <div
+            className={
+              total > 1
+                ? 'mb-1 flex max-w-full flex-wrap items-center justify-end gap-1 text-xs @[25rem]/question-header:float-end @[25rem]/question-header:mb-0.5 @[25rem]/question-header:ms-2'
+                : 'mb-1 flex max-w-full flex-wrap items-center justify-end gap-1 text-xs @[18rem]/question-header:float-end @[18rem]/question-header:mb-0.5 @[18rem]/question-header:ms-2'
+            }
+          >
             {total > 1 && current.answered ? (
               <Check
                 aria-label={t('components.native-chat.question.answered', 'Answered')}
@@ -123,7 +129,7 @@ export function NativeChatQuestionCardHeader({
         <div
           data-native-chat-dock-content
           data-testid="native-chat-question-card-title"
-          className="pr-2"
+          className="pe-2 [&_blockquote]:clear-both [&_pre]:clear-both [&_table]:clear-both"
         >
           {question}
         </div>

@@ -357,7 +357,6 @@
   timeline-scope: --native-chat-question-scroll;
 }
 
-.native-chat-question-card-scroll,
 [data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
   mask-image: linear-gradient(
     to bottom,
@@ -365,11 +364,13 @@
     transparent
   );
   animation: native-chat-scroll-fade linear both;
+  animation-timeline: scroll(self);
 }
 
 .native-chat-question-card-scroll {
   scroll-timeline: --native-chat-question-scroll block;
-  animation-timeline: --native-chat-question-scroll;
+  /* Keep the active editing line and caret clear of the pinned footer edge while scrolling. */
+  scroll-padding-bottom: calc(var(--spacing) * 8);
 }
 
 /* Without options in a fitted dock, give up transcript room first; sheets and post-transcript still scroll. */
@@ -377,10 +378,6 @@
   [data-native-chat-dock]
   .native-chat-question-card-scroll[data-native-chat-typed-only] {
   overflow-y: hidden;
-}
-
-[data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
-  animation-timeline: scroll(self);
 }
 
 .native-chat-question-card-footer {

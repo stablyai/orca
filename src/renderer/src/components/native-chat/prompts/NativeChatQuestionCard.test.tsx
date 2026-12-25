@@ -556,4 +556,18 @@ describe('NativeChatQuestionCard in a short dock', () => {
     expect(field.value.split('\n')).toHaveLength(16)
     expect(getComputedStyle(scrollRegion).overflowY).toBe('auto')
   })
+
+  it('guards multi-step header floating by container width and clears block markdown', () => {
+    renderCard({
+      prompt: { questions: [question('One'), question('Two')] }
+    })
+    const header = container.querySelector('[data-native-chat-dock-pinned]')!
+    const title = container.querySelector('[data-testid="native-chat-question-card-title"]')!
+    const actions = container.querySelector('[data-native-chat-question-step]')!.parentElement!
+    expect(header.className).toContain('@container/question-header')
+    expect(actions.className).toContain('@[25rem]/question-header:float-end')
+    expect(actions.className).not.toMatch(/(?:^|\s)float-end(?:\s|$)/)
+    expect(title.className).toContain('[&_pre]:clear-both')
+    expect(title.className).toContain('[&_table]:clear-both')
+  })
 })
