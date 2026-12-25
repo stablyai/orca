@@ -4157,7 +4157,7 @@ M 1922 src/main/agent-hooks/server/server-status-inference.ts
 F 1922 0 b0 - 1:1
 M 1923 src/main/agent-hooks/server/interrupt-inference.ts
 F 1923 0 b0 - 1:1
-M 1924 src/main/agent-hooks/server/server-status-disposition.ts
+M 1924 src/main/agent-hooks/server/pane-status-gate.ts
 F 1924 0 b0 - 1:1
 M 1925 src/main/agent-hooks/server/server-status-application.ts
 F 1925 0 b0 - 1:1
@@ -4169,7 +4169,7 @@ M 1928 src/main/agent-hooks/server/server-status-retries.ts
 F 1928 0 b0 - 1:1
 M 1929 src/main/agent-hooks/server/stop-reply-reads.ts
 F 1929 0 b0 - 1:1
-M 1930 src/main/agent-hooks/server/server-authority-evidence.ts
+M 1930 src/main/agent-hooks/server/launch-authority.ts
 F 1930 0 b0 - 1:1
 M 1931 src/main/agent-hooks/server/server-authority-aliases.ts
 F 1931 0 b0 - 1:1
@@ -4185,7 +4185,7 @@ M 1936 src/main/agent-hooks/server/server-tab-cleanup.ts
 F 1936 0 b0 - 1:1
 M 1937 src/main/agent-hooks/server/server-marked-exit-proof.ts
 F 1937 0 b0 - 1:1
-M 1938 src/main/agent-hooks/server/server-hydration.ts
+M 1938 src/main/agent-hooks/server/last-status-restore.ts
 F 1938 0 b0 - 1:1
 M 1939 src/shared/collections/keyed-deadlines.ts
 F 1939 0 b0 - 1:1
@@ -4200,11 +4200,11 @@ M 1942 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 F 1942 0 b0 - 1:1
 M 1943 src/main/agent-hooks/server/last-status-saved-rows.ts
 F 1943 0 b0 - 1:1
-M 1944 src/main/agent-hooks/server/server-status-file.ts
+M 1944 src/main/agent-hooks/server/last-status-document.ts
 F 1944 0 b0 - 1:1
 M 1945 src/main/agent-hooks/server/last-status-store.ts
 F 1945 0 b0 - 1:1
-M 1946 src/main/agent-hooks/server/server-persistence.ts
+M 1946 src/main/agent-hooks/server/status-persistence.ts
 F 1946 0 b0 - 1:1
 M 1947 src/shared/agent-hook-listener/opencode-session-correlation.ts
 F 1947 0 b0 - 1:1
@@ -4246,7 +4246,7 @@ F 1960 17 b0 - 119:26
 F 1960 18 b0 - 128:32
 M 1963 src/main/agent-hooks/server/opencode-session-binding-loop.ts
 F 1963 0 b0 - 1:1
-M 1964 src/main/agent-hooks/server/server-tmux-status.ts
+M 1964 src/main/agent-hooks/server/tmux-pane-status.ts
 F 1964 0 b0 - 1:1
 M 1965 src/main/claude-accounts/profiles/claude-profile-homes.ts
 F 1965 0 b0 - 1:1
