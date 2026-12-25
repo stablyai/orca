@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
+import { createAutomationLaunchGate } from './launch/automation-launch-gate'
+import { launchAgentOnHost } from '../runtime/rpc/methods/agent-launch/agent-launch'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
@@ -20,6 +22,9 @@ vi.mock('electron', () => ({
     encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
     decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
   }
+}))
+vi.mock('../runtime/rpc/methods/agent-launch/agent-launch', () => ({
+  launchAgentOnHost: vi.fn()
 }))
 // A group room run's one turn, the member session the automation names.
 vi.mock('../bots/groups/bot-group-turn-reservation', () => ({
@@ -115,6 +120,68 @@ async function reusedChatService() {
   })
   return { store, automation, service }
 }
+
+describe('a chat launch records its automation on fresh chats only', () => {
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-launch-policy-test-'))
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('passes the automation id for a fresh non-bot chat and omits it for a reused chat', async () => {
+    const launchResult = {
+      worktreeId: 'r1::wt1',
+      outcome: { kind: 'structured' as const, sessionId: 'chat-1', handle: 'tab-1' },
+      receipt: {
+        mode: 'structured' as const,
+        preferred: 'structured' as const,
+        reason: 'requested' as const,
+        detail: 'structured'
+      },
+      prompt: { delivery: 'submit' as const, outcome: 'journaled' as const, messageId: 'm1' }
+    }
+    vi.mocked(launchAgentOnHost).mockResolvedValue(launchResult)
+    const runtime = {
+      openAgentSessionRecordStore: async () => {
+        throw new Error('no stored chats')
+      },
+      ensureStructuredAgentSessionHost: async () => {},
+      showManagedWorktree: async () => {
+        throw new Error('no display name')
+      }
+    } as unknown as OrcaRuntimeService
+    const { store, automation } = await storeWith()
+    const run = store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:00:00Z'),
+      'scheduled'
+    )
+    const request = {
+      automation,
+      run,
+      target: { ok: true as const, cwd: '/repo', repo: store.getRepos()[0]! },
+      runs: [],
+      gate: createAutomationLaunchGate(() => true)
+    }
+
+    await launchAutomationChatAgent(runtime, request)
+    expect(vi.mocked(launchAgentOnHost).mock.calls[0]![2]).toMatchObject({
+      automationId: automation.id
+    })
+
+    vi.mocked(launchAgentOnHost).mockClear()
+    await launchAutomationChatAgent(runtime, {
+      ...request,
+      automation: { ...automation, reuseSession: true },
+      gate: createAutomationLaunchGate(() => true)
+    })
+    expect(vi.mocked(launchAgentOnHost).mock.calls[0]![2]).not.toHaveProperty('automationId')
+  })
+})
 
 describe('a launch counts as taken once its agent has the prompt', () => {
   beforeEach(() => {

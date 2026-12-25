@@ -29,6 +29,8 @@ export type RestartContinuationOptions = {
   onReserved?: (rows: StructuredAgentSessionResumeCandidate[]) => void
   /** With `automatic`: only offers recorded since then, by the run that just ended. */
   recordedSince?: number
+  /** With `automatic`: newly cut chats whose automatic continuation this launch leaves for a person. */
+  skipAutomatic?: (sessionId: string) => boolean | Promise<boolean>
 }
 
 export type StructuredAgentSessionRestartResume = {

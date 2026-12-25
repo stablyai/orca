@@ -16,8 +16,7 @@ import { createStructuredAgentSessionRestartOperationQueue } from './structured-
 import { createStructuredAgentSessionRestartOfferRecords } from './structured-agent-session-restart-offer-records'
 import {
   restartRowsFor,
-  type StructuredAgentSessionRestartAudience,
-  type StructuredAgentSessionResumeCandidate
+  type StructuredAgentSessionRestartAudience
 } from './structured-agent-session-restart-resume-set'
 import {
   resumeStructuredAgentSessionsFromRestart,
@@ -25,6 +24,7 @@ import {
 } from './structured-agent-session-restart-resume-runner'
 import { createRestartVerdictTracker } from './structured-agent-session-restart-verdict-deadline'
 import type { StructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-contract'
+import { filterRestartMarkers } from './structured-agent-session-restart-skip'
 import {
   continuationDeps,
   startStructuredAgentSessionContinuation,
@@ -48,14 +48,12 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { createRestartOfferDismissals } from './structured-agent-session-restart-dismissals'
 
-type LiveSession = StructuredAgentSessionRestartOfferSession
-
 export function createStructuredAgentSessionRestartResume(
   deps: Pick<
     StructuredAgentSessionHostDeps,
     'store' | 'adapter' | 'recoveryCapsule' | 'logger' | 'agents' | 'journalDatabase'
   >,
-  sessions: ReadonlyMap<string, LiveSession>,
+  sessions: ReadonlyMap<string, StructuredAgentSessionRestartOfferSession>,
   surfaces: StructuredAgentSessionRestartResumeSurfaces
 ): StructuredAgentSessionRestartResume {
   const admission = new StructuredAgentSessionResumeAdmission()
@@ -115,9 +113,7 @@ export function createStructuredAgentSessionRestartResume(
       enqueue: enqueueRecoveryOperation
     })
 
-  const list = async (
-    audience?: StructuredAgentSessionRestartAudience
-  ): Promise<StructuredAgentSessionResumeCandidate[]> => {
+  const list = async (audience?: StructuredAgentSessionRestartAudience) => {
     const markers = await readMarkers()
     // Inspection alone must not withdraw the offer.
     const { candidates, superseded } = await derive(markers, 'may-be-held')
@@ -146,14 +142,17 @@ export function createStructuredAgentSessionRestartResume(
     audience: StructuredAgentSessionRestartAudience | undefined,
     continueOne: (marker: AgentSessionResumeMarker, continuationId: string) => Promise<void>,
     progress: ReturnType<typeof createRestartResumeProgress>,
-    automatic = false,
-    recordedSince = Number.NEGATIVE_INFINITY
+    options?: Parameters<StructuredAgentSessionRestartResume['continueAfterRestart']>[3]
   ) => {
+    const automatic = options?.automatic === true
+    const recordedSince = options?.recordedSince ?? Number.NEGATIVE_INFINITY
     // Supersede captured witnesses; the mutation lane drains any publication already in flight.
     witnesses.clear(audience)
     // Skip proven-closed chats before opening unloaded journals; leave markers intact on disk.
-    const markers = (await readActionMarkers(sessionIds)).filter(
-      (marker) => !isSessionClosed(marker.sessionId)
+    const markers = await filterRestartMarkers(
+      await readActionMarkers(sessionIds),
+      isSessionClosed,
+      { ...options, logger: deps.logger }
     )
     await revealMarkers(markers)
     const requested = new Set(sessionIds ?? markers.map((marker) => marker.sessionId))
@@ -267,8 +266,7 @@ export function createStructuredAgentSessionRestartResume(
           verdictTracker.track(marker.sessionId, started)
         },
         progress,
-        options?.automatic === true,
-        options?.recordedSince
+        options
       )
       await verdictTracker.settleWithinDeadline()
       const resumed = action?.outcomes ?? []

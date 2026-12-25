@@ -53,6 +53,8 @@ export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
   /** Host-resolved floating directory committed with the first owner reservation. */
   launchDirectory?: string
+  /** The non-bot automation whose fresh launch founded this chat; absent on reused chats. */
+  automationId?: string
   sessionId: string
   location: AgentSessionExecutionLocation
   provider: StructuredAgentId

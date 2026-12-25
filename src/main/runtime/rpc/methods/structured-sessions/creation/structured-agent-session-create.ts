@@ -77,9 +77,9 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
+  automationId?: string
 }): Promise<PreparedStructuredAgentSessionCreate> {
-  const fork = args.forkFrom
-  if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
+  if (args.forkFrom && (args.resumeFrom || args.options || args.optionsMode || !args.atRest)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
     })
@@ -151,6 +151,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     attachParams: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
+      ...(args.automationId ? { automationId: args.automationId } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
@@ -191,7 +192,6 @@ export async function commitStructuredAgentSessionCreate(args: {
   author?: ChatAuthor
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
-  const tab = prepared.tab
   const tabPlace = {
     ...(args.capture ? { capture: args.capture } : {}),
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
@@ -210,7 +210,7 @@ export async function commitStructuredAgentSessionCreate(args: {
       prepared.host.create(args.caller, prepared.attachParams, {
         ...prepared.atRest,
         ...hostOptions,
-        ...(tab
+        ...(prepared.tab
           ? {
               // A chat closed while it was being made gets no tab to show before main closes it.
               publishTab: () => {
@@ -222,10 +222,10 @@ export async function commitStructuredAgentSessionCreate(args: {
                   return Promise.resolve()
                 }
                 return args.runtime.publishStructuredAgentSessionTab({
-                  person: tab.person,
-                  workspaceId: tab.workspaceId,
+                  person: prepared.tab!.person,
+                  workspaceId: prepared.tab!.workspaceId,
                   sessionId,
-                  agent: tab.agent,
+                  agent: prepared.tab!.agent,
                   activate: args.activate,
                   ...tabPlace,
                   ...(prepared.attachParams.surfaceTabId
@@ -291,6 +291,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
   activate: boolean
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  /** The non-bot automation whose fresh launch founded this chat; host-only, outside fingerprints. */
+  automationId?: string
   tabId?: string
   /** Create without starting the agent; its first message starts it. */
   atRest?: true

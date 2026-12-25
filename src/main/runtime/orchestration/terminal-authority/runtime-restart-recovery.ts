@@ -30,6 +30,8 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { RuntimeOrchestrationDatabaseAccess } from '../db/runtime-orchestration-database-access'
+import { loadOrchestrationDbClass } from '../db/orchestration-db-class'
+import { createDeletedAutomationLaunchSkip } from '../../agent-session/lifecycle/deleted-automation-launch-skip'
 
 /** What a start does with what the last run left: its terminals, workers and chats. */
 export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabaseAccess {
@@ -126,9 +128,24 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
     const launch = this.structuredAgentSessionLaunchContinuation
     return restoration.then(
       () => {
+        const host = getStructuredAgentSessionHost()
+        const skipAutomatic = host
+          ? createDeletedAutomationLaunchSkip({
+              store: host.deps.store,
+              readers: host.deps.journalDatabase.readers,
+              getOrchestrationDb: async () => {
+                if (!this._orchestrationDb && this.orchestrationDatabase.fileExists()) {
+                  await loadOrchestrationDbClass()
+                }
+                return this.getExistingOrchestrationDbForReceipts()
+              },
+              listAutomations: () => this.store?.listAutomations?.()
+            })
+          : undefined
         const deps = structuredAgentSessionLaunchContinuationDeps(
-          getStructuredAgentSessionHost(),
-          () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true
+          host,
+          () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
+          skipAutomatic
         )
         launch.start(deps)
         if (deps) {
