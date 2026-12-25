@@ -7,7 +7,7 @@ import {
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { listInstalledWorkspaceAgents } from './installed-agents'
 import { runPreflightCheck } from '../../../../preflight/agent-detection'
-import { probeAgentProviderHealth } from '../../../../preflight/agent-health-probe'
+import { diagnoseCodexConnection } from '../../../../preflight/codex-connection-diagnostics'
 import { detectRemoteWindowsTerminalCapabilities } from '../../../../preflight/preflight-remote-windows-terminal-capabilities'
 
 import {
@@ -17,7 +17,7 @@ import {
 } from '../../../../preflight/workspace-agent-detection'
 import {
   PreflightAgentRefresh,
-  PreflightAgentHealthProvider,
+  PreflightCodexConnection,
   PreflightAgentDetection,
   PreflightProjectAgentDetection,
   PreflightCheck,
@@ -96,14 +96,13 @@ export const PREFLIGHT_METHODS = [
     handler: async (params) => detectRemoteWindowsTerminalCapabilities(params)
   }),
   defineMethod({
-    name: 'preflight.probeAgentHealthProvider',
+    name: 'preflight.diagnoseCodexConnection',
     permission: 'workspace',
     share: 'not-shared',
-    params: PreflightAgentHealthProvider,
-    handler: async (params, { runtime }) =>
-      probeAgentProviderHealth(
-        params.provider,
-        await resolveQualifiedAgentDetectionHost(runtime, params)
+    params: PreflightCodexConnection,
+    handler: (params) =>
+      diagnoseCodexConnection(
+        params.wsl ? { wslDefault: true, wslDistro: params.wsl.distro } : undefined
       )
   }),
   defineMethod({

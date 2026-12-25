@@ -1,5 +1,4 @@
 import type { ZCodeInteractiveCapability } from '../../../shared/agent-launch/installation/zcode-missing-tui'
-import type { AgentHealthProvider, AgentHealthSnapshot } from '#shared/agent-accounts/agent-health'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type {
   PathSource,
@@ -65,9 +64,6 @@ export type PreflightCheckOptions = {
 }
 
 export type PreflightApi = {
-  probeAgentHealthProvider: (
-    args: PreflightRuntimeContext & { provider: AgentHealthProvider }
-  ) => Promise<AgentHealthSnapshot>
   check: (args?: PreflightRuntimeContext & PreflightCheckOptions) => Promise<PreflightStatus>
   /** Complete by default; background callers opt into host-owned enabled preferences. */
   detectAgents: (

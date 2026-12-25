@@ -7,7 +7,8 @@ export type PreflightWslCommandResult = { stdout: string; stderr: string }
 export async function runPreflightCommandInWsl(
   target: WslPreflightTarget,
   command: string,
-  timeoutMs: number
+  timeoutMs: number,
+  options?: { maxOutputBytes?: number }
 ): Promise<PreflightWslCommandResult> {
   // Use cached login PATH without shell startup banners.
   const result = await runWslProcess({
@@ -15,15 +16,17 @@ export async function runPreflightCommandInWsl(
     loginPath: 'preferred',
     // Append version-manager fallback directories while keeping resolved login PATH authoritative (#9725).
     script: `${buildPosixFallbackPathPrelude()}\n${command}`,
-    timeoutMs
+    timeoutMs,
+    maxOutputBytes: options?.maxOutputBytes
   })
   // Match execFile rejection semantics so callers retain captured output for auth-success fallback.
-  if (result.timedOut || result.code !== 0) {
+  if (result.timedOut || result.outputTruncated || result.code !== 0) {
     throw Object.assign(new Error(`WSL command failed: ${command}`), {
       code: result.code,
       stdout: result.stdout,
       stderr: result.stderr,
-      timedOut: result.timedOut
+      timedOut: result.timedOut,
+      outputTruncated: result.outputTruncated
     })
   }
   return { stdout: result.stdout, stderr: result.stderr }

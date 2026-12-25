@@ -1,4 +1,16 @@
 {
+  "codexConnection": {
+    "check": "Codex の接続を診断",
+    "checking": "接続を確認中…",
+    "oldHost": "この Orca ホストはまだ接続診断に対応していません。",
+    "unavailable": "このホストで Codex の接続診断を実行できませんでした。",
+    "http": "プロバイダー HTTP",
+    "websocket": "WebSocket",
+    "passed": "成功",
+    "warning": "警告",
+    "failed": "失敗",
+    "notChecked": "確認できませんでした"
+  },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",
@@ -6826,56 +6838,6 @@
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
             "apiSpendToday": "本日 {{value}}"
-          },
-          "AgentHealthRows": {
-            "checking": "確認中",
-            "unavailable": "利用不可",
-            "unknown": "不明",
-            "notChecked": "未確認",
-            "available": "利用可能",
-            "cli": "CLI",
-            "authentication": "認証",
-            "provider": "プロバイダー",
-            "websocket": "WebSocket",
-            "passed": "正常",
-            "warning": "警告",
-            "failed": "失敗",
-            "checkNow": "確認"
-          },
-          "AgentStatusPanel": {
-            "ready": "準備完了",
-            "checking": "確認中",
-            "actionRequired": "対応が必要",
-            "temporaryIssue": "一時的な問題",
-            "unavailable": "利用不可",
-            "unknown": "不明",
-            "checkPassed": "確認済み",
-            "refreshing": "ステータスを更新中",
-            "sessionActive": "セッションがアクティブなため、使用状況の確認を保留中",
-            "cliChecking": "CLI の利用可否を確認中",
-            "cliUnavailable": "CLI が見つかりません",
-            "signInRequired": "このアカウントを使用するには再度サインインしてください",
-            "signInRefreshing": "サインインを更新中です。実行中のセッションは引き続き動作する場合があります",
-            "credentialUnavailable": "認証情報を読み取れません",
-            "network": "ネットワーク確認に失敗",
-            "providerError": "プロバイダーの確認に失敗",
-            "limited": "プロバイダーが確認を制限しています",
-            "usageUnavailable": "使用状況を確認できません",
-            "apiKeyConfigured": "API キーが設定されているため、サブスクリプションの使用状況は確認できません",
-            "notChecked": "未確認",
-            "checked": "{{value0}} に確認済み",
-            "active": "アクティブ",
-            "title": "Agent のステータス",
-            "detailLevel": "Agent ステータスの詳細レベル",
-            "detailed": "詳細",
-            "compact": "コンパクト",
-            "connectionStatus": "接続状態",
-            "loadError": "一部の Agent ステータスを読み込めませんでした。",
-            "claudeCode": "Claude Code",
-            "codex": "Codex"
-          },
-          "AgentStatusSegment": {
-            "thisDevice": "このデバイス"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "更新中 ({{value0}}/{{value1}})",

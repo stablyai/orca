@@ -1,4 +1,16 @@
 {
+  "codexConnection": {
+    "check": "Comprobar la conexión de Codex",
+    "checking": "Comprobando la conexión…",
+    "oldHost": "Este host de Orca aún no admite diagnósticos de conexión.",
+    "unavailable": "No se pudo ejecutar el diagnóstico de conexión de Codex en este host.",
+    "http": "HTTP del proveedor",
+    "websocket": "WebSocket",
+    "passed": "Correcto",
+    "warning": "Advertencia",
+    "failed": "Error",
+    "notChecked": "No se pudo verificar"
+  },
   "agentLaunch": {
     "connectSsh": "Conéctate al host SSH de este espacio de trabajo e inténtalo de nuevo.",
     "sshUnavailable": "El inicio en terminal no está disponible en este host SSH. Abre un terminal en el espacio de trabajo e inicia el agente allí.",
@@ -6957,56 +6969,6 @@
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "Clave de API · est.",
             "apiSpendToday": "hoy {{value}}"
-          },
-          "AgentHealthRows": {
-            "checking": "Comprobando",
-            "unavailable": "No disponible",
-            "unknown": "Desconocido",
-            "notChecked": "Sin comprobar",
-            "available": "Disponible",
-            "cli": "CLI",
-            "authentication": "Autenticación",
-            "provider": "Proveedor",
-            "websocket": "WebSocket",
-            "passed": "Correcto",
-            "warning": "Advertencia",
-            "failed": "Fallido",
-            "checkNow": "Comprobar"
-          },
-          "AgentStatusPanel": {
-            "ready": "Listo",
-            "checking": "Comprobando",
-            "actionRequired": "Acción necesaria",
-            "temporaryIssue": "Problema temporal",
-            "unavailable": "No disponible",
-            "unknown": "Desconocido",
-            "checkPassed": "Comprobación correcta",
-            "refreshing": "Actualizando estado",
-            "sessionActive": "Sesión activa; comprobación de uso aplazada",
-            "cliChecking": "Comprobando disponibilidad de la CLI",
-            "cliUnavailable": "No se encontró la CLI",
-            "signInRequired": "Vuelve a iniciar sesión para usar esta cuenta",
-            "signInRefreshing": "Actualizando el inicio de sesión; las sesiones en curso podrían seguir funcionando",
-            "credentialUnavailable": "No se pudieron leer las credenciales",
-            "network": "Error en la comprobación de red",
-            "providerError": "Error en la comprobación del proveedor",
-            "limited": "El proveedor está limitando las comprobaciones",
-            "usageUnavailable": "Comprobación de uso no disponible",
-            "apiKeyConfigured": "La clave de API está configurada; el uso de la suscripción no está disponible",
-            "notChecked": "Sin comprobar",
-            "checked": "Comprobado {{value0}}",
-            "active": "Activo",
-            "title": "Estado de los agentes",
-            "detailLevel": "Nivel de detalle del estado de los agentes",
-            "detailed": "Detallado",
-            "compact": "Compacto",
-            "connectionStatus": "Estado de conexión",
-            "loadError": "No se pudo cargar el estado de algunos agentes.",
-            "claudeCode": "Claude Code",
-            "codex": "Codex"
-          },
-          "AgentStatusSegment": {
-            "thisDevice": "Este dispositivo"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Actualizando {{value0}}/{{value1}}",

@@ -16,7 +16,6 @@ import { SKILL_DELETE_CAPABILITY } from '../../../../../shared/skills/capabiliti
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { getBrowserPlatform } from '../web-storage'
-import type { AgentHealthSnapshot } from '#shared/agent-accounts/agent-health'
 
 export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight']> {
   const fallbackStatus: PreflightStatus = {
@@ -61,12 +60,6 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
     hostPlatform: null
   }
   return {
-    probeAgentHealthProvider: ({ provider }) =>
-      callRuntimeResult<AgentHealthSnapshot>(
-        'preflight.probeAgentHealthProvider',
-        { provider },
-        30_000
-      ),
     check: async (args) => {
       if (!requireActiveEnvironmentOrNull()) {
         return fallbackStatus

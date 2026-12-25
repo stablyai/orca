@@ -2,7 +2,6 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
-import { probeAgentProviderHealth } from '../../preflight/agent-health-probe'
 import { detectRemoteWindowsTerminalCapabilities } from '../../preflight/preflight-remote-windows-terminal-capabilities'
 import {
   assertAgentDetectionHostRunning,
@@ -76,19 +75,6 @@ export function registerPreflightHandlers(
 
   ipc.handle('preflight:zcodeInteractiveCapability', async () =>
     readZCodeInteractiveCapability(store?.getSettings())
-  )
-
-  ipc.handle(
-    'preflight:probeAgentHealthProvider',
-    async (_event, args: PreflightRuntimeContext & { provider?: unknown }) => {
-      const provider = args?.provider
-      if (provider !== 'claude' && provider !== 'codex') {
-        throw new TypeError('Unsupported agent health provider')
-      }
-      return runPreflightAct(args, () =>
-        probeAgentProviderHealth(provider, { kind: 'local', context: args })
-      )
-    }
   )
 
   ipc.handle(

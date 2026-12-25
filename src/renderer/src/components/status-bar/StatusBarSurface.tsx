@@ -24,9 +24,6 @@ import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 const PetStatusSegment = lazyWithPreload(() =>
   import('./PetStatusSegment').then((module) => ({ default: module.PetStatusSegment }))
 )
-const AgentStatusSegment = lazyWithPreload(() =>
-  import('./AgentStatusSegment').then((module) => ({ default: module.AgentStatusSegment }))
-)
 const ResourceUsageStatusSegment = lazyWithPreload(() =>
   import('./resources/ResourceUsageStatusSegment').then((module) => ({
     default: module.ResourceUsageStatusSegment
@@ -149,11 +146,6 @@ export function StatusBarSurface({
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
-          <AgentStatusSegment.WithFallback
-            fallback={null}
-            ownerUsage={controller.ownerUsage}
-            onManageAccounts={controller.handleManageAccounts}
-          />
           {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
           {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
           {showSsh ? <RemoteHostStatus /> : null}

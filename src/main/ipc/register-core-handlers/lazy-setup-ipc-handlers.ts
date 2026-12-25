@@ -19,7 +19,6 @@ export const PREFLIGHT_IPC_CHANNELS = [
   'preflight:detectAgents',
   'preflight:zcodeInteractiveCapability',
   'preflight:refreshAgents',
-  'preflight:probeAgentHealthProvider',
   'preflight:detectRemoteAgents',
   'preflight:detectRemoteWindowsTerminalCapabilities'
 ] as const

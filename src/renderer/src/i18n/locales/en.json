@@ -1,4 +1,16 @@
 {
+  "codexConnection": {
+    "check": "Check Codex connection",
+    "checking": "Checking connection…",
+    "oldHost": "This Orca host does not support connection diagnostics yet.",
+    "unavailable": "Could not run Codex connection diagnostics on this host.",
+    "http": "Provider HTTP",
+    "websocket": "WebSocket",
+    "passed": "Passed",
+    "warning": "Warning",
+    "failed": "Failed",
+    "notChecked": "Could not verify"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -8023,56 +8035,6 @@
                 }
               }
             }
-          },
-          "AgentHealthRows": {
-            "checking": "Checking",
-            "unavailable": "Unavailable",
-            "unknown": "Unknown",
-            "notChecked": "Not checked",
-            "available": "Available",
-            "cli": "CLI",
-            "authentication": "Authentication",
-            "provider": "Provider",
-            "websocket": "WebSocket",
-            "passed": "Passed",
-            "warning": "Warning",
-            "failed": "Failed",
-            "checkNow": "Check"
-          },
-          "AgentStatusPanel": {
-            "ready": "Ready",
-            "checking": "Checking",
-            "actionRequired": "Action required",
-            "temporaryIssue": "Temporary issue",
-            "unavailable": "Unavailable",
-            "unknown": "Unknown",
-            "checkPassed": "Check passed",
-            "refreshing": "Refreshing status",
-            "sessionActive": "Active session; usage check deferred",
-            "cliChecking": "Checking CLI availability",
-            "cliUnavailable": "CLI not found",
-            "signInRequired": "Sign in again to use this account",
-            "signInRefreshing": "Refreshing sign-in; running sessions may still work",
-            "credentialUnavailable": "Credentials could not be read",
-            "network": "Network check failed",
-            "providerError": "Provider check failed",
-            "limited": "Provider is limiting checks",
-            "usageUnavailable": "Usage check unavailable",
-            "apiKeyConfigured": "API key configured; subscription usage is unavailable",
-            "notChecked": "Not checked",
-            "checked": "Checked {{value0}}",
-            "active": "Active",
-            "title": "Agent status",
-            "detailLevel": "Agent status detail",
-            "detailed": "Detailed",
-            "compact": "Compact",
-            "connectionStatus": "Connection status",
-            "loadError": "Some agent status could not be loaded.",
-            "claudeCode": "Claude Code",
-            "codex": "Codex"
-          },
-          "AgentStatusSegment": {
-            "thisDevice": "This device"
           },
           "CaffeinateStatusSegment": {
             "active": "Active",

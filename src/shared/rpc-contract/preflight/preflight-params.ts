@@ -57,9 +57,11 @@ export const PreflightAgentRefresh = PreflightAgentDetection.safeExtend({
   userInitiated: z.boolean().optional()
 })
 
-export const PreflightAgentHealthProvider = PreflightAgentDetection.safeExtend({
-  provider: lazyZodSchema(() => z.enum(['claude', 'codex']))
-})
+export const PreflightCodexConnection = lazyZodSchema(() =>
+  z.strictObject({
+    wsl: z.strictObject({ distro: z.string().trim().min(1).max(256).nullable() }).optional()
+  })
+)
 
 export const PreflightAgentModels = lazyZodSchema(() =>
   z.strictObject({

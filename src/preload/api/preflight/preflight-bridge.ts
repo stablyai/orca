@@ -5,9 +5,6 @@ import type { PreloadApi } from '../../api-types'
 import type { ZCodeInteractiveCapability } from '../../../shared/agent-launch/installation/zcode-missing-tui'
 
 export const preflightApi = {
-  probeAgentHealthProvider: (
-    args: Parameters<PreloadApi['preflight']['probeAgentHealthProvider']>[0]
-  ) => ipcRenderer.invoke('preflight:probeAgentHealthProvider', args),
   check: (args?: {
     reuseWslHostedCli?: boolean
     force?: boolean

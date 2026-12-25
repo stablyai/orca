@@ -1,82 +1,39 @@
 import type {
-  AgentHealthCheck,
-  AgentHealthCheckId,
-  AgentHealthCheckStatus
-} from '#shared/agent-accounts/agent-health'
-import { parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
-
-const CODEX_CHECK_IDS: Partial<Record<string, AgentHealthCheckId>> = {
-  'auth.credentials': 'authentication',
-  'network.provider_reachability': 'provider',
-  'network.websocket_reachability': 'websocket'
-}
-
-type CodexDoctorCheck = {
-  id: string
-  status: unknown
-}
-
-export type CodexDoctorReport = {
-  checks: AgentHealthCheck[]
-  currentVersion: string | null
-}
+  CodexConnectionCheck,
+  CodexConnectionDiagnostics
+} from '#shared/agent-accounts/codex/codex-connection-diagnostics'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function normalizedCheckStatus(value: unknown): AgentHealthCheckStatus | null {
-  if (value === 'ok') {
-    return 'ok'
+function connectionCheck(checks: unknown, id: string): CodexConnectionCheck {
+  const check = Array.isArray(checks)
+    ? checks.find((entry: unknown) => isRecord(entry) && entry.id === id)
+    : isRecord(checks) && Object.hasOwn(checks, id)
+      ? checks[id]
+      : undefined
+  switch (isRecord(check) ? check.status : undefined) {
+    case 'ok':
+      return 'passed'
+    case 'warning':
+      return 'warning'
+    case 'fail':
+      return 'failed'
+    default:
+      return 'not-checked'
   }
-  if (value === 'warning') {
-    return 'warning'
-  }
-  return value === 'fail' ? 'failed' : null
 }
 
-function normalizedDoctorChecks(value: unknown): CodexDoctorCheck[] | null {
-  let entries: [string | null, unknown][]
-  if (Array.isArray(value)) {
-    entries = value.map((check) => [null, check])
-  } else if (isRecord(value)) {
-    entries = Object.entries(value)
-  } else {
-    return null
-  }
-  return entries.flatMap(([fallbackId, check]) => {
-    if (!isRecord(check)) {
-      return []
-    }
-    const id = typeof check.id === 'string' ? check.id : fallbackId
-    return id ? [{ id, status: check.status }] : []
-  })
-}
-
-export function parseCodexDoctorReport(output: string): CodexDoctorReport | null {
+export function parseCodexConnectionChecks(stdout: string): CodexConnectionDiagnostics | null {
   try {
-    const report: unknown = JSON.parse(output)
+    const report: unknown = JSON.parse(stdout)
     if (!isRecord(report)) {
       return null
     }
-    const reportChecks = normalizedDoctorChecks(report.checks)
-    if (!reportChecks) {
-      return null
-    }
-    const checks = reportChecks.flatMap((check) => {
-      if (!Object.hasOwn(CODEX_CHECK_IDS, check.id)) {
-        return []
-      }
-      const id = CODEX_CHECK_IDS[check.id]
-      const status = normalizedCheckStatus(check.status)
-      return id && status ? [{ id, status }] : []
-    })
-    return {
-      checks,
-      currentVersion: parseCliVersion(
-        typeof report.codexVersion === 'string' ? report.codexVersion : null
-      )
-    }
+    const http = connectionCheck(report.checks, 'network.provider_reachability')
+    const websocket = connectionCheck(report.checks, 'network.websocket_reachability')
+    return http === 'not-checked' && websocket === 'not-checked' ? null : { http, websocket }
   } catch {
     return null
   }
