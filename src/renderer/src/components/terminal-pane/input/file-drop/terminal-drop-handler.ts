@@ -126,7 +126,11 @@ export async function handleInternalTerminalFileDrop({
     : resolveTerminalDropTargetShell({
         activeRuntimeEnvironmentId: runtimeEnvironmentId,
         worktreePath,
-        connectionId
+        connectionId,
+        worktreeId,
+        tabId,
+        leafId: pane.leafId,
+        transport
       })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
