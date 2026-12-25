@@ -253,7 +253,17 @@ export abstract class DaemonPtyRuntimeState {
       }
     })
     const removeDisconnect = this.client.onDisconnected(() => {
-      this.noteSessionStreamsLost()
+      this.ptyInventory.reset()
+      if (!this.respawnAdoptionClosed) {
+        this.writeRecoveryAttempted = false
+        for (const id of this.activeSessionIds) {
+          this.sessionsAwaitingDaemonRecovery.add(id)
+        }
+      }
+      for (const id of this.pausedProducerSessionIds) {
+        this.producerResumesOwedOnReconnect.add(id)
+      }
+      this.pausedProducerSessionIds.clear()
       this.observeAuditFailure('transport_closed')
     })
     const removeClose = this.client.onConnectionClosed(() => this.focusTracker.reset())
@@ -263,21 +273,6 @@ export abstract class DaemonPtyRuntimeState {
       removeClose()
       this.focusTracker.reset()
     }
-  }
-
-  /** The daemon detached every session with the connection that closed. */
-  protected noteSessionStreamsLost(): void {
-    this.ptyInventory.reset()
-    if (!this.respawnAdoptionClosed) {
-      this.writeRecoveryAttempted = false
-      for (const id of this.activeSessionIds) {
-        this.sessionsAwaitingDaemonRecovery.add(id)
-      }
-    }
-    for (const id of this.pausedProducerSessionIds) {
-      this.producerResumesOwedOnReconnect.add(id)
-    }
-    this.pausedProducerSessionIds.clear()
   }
 
   supportsGitCredentialGuardHost = (): boolean =>

@@ -196,7 +196,19 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             : error
         )
       },
-      cancelDeadline
+      cancelDeadline,
+      ...(typeof createSessionId === 'string'
+        ? {
+            abandonCreate: () => {
+              // The daemon must drop this one before it reads the caller's retry.
+              if (!cancellationStarted) {
+                cancellationStarted = true
+                void opts.settleCreateCancellation(createSessionId, opts.id).catch(() => {})
+              }
+              rejectAndDrop(new DaemonConnectionLostError('Disconnected'))
+            }
+          }
+        : {})
     })
 
     opts.signal?.addEventListener('abort', onAbort, { once: true })

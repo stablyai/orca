@@ -13,7 +13,6 @@ import { readDaemonLiveSleepCwd } from './daemon-live-sleep-cwd'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { logSleepFolderRead, readDaemonWslSleepCwdWithFacts } from '../wsl/daemon-wsl-sleep-cwd'
-import { LocalPtyProviderChangedError } from '../lifecycle/daemon-restart-state'
 import * as unlistedSession from '../routing/daemon-unlisted-session'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
@@ -32,11 +31,6 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   ): Promise<void>
 
   async attach(id: string): Promise<PtySpawnResult> {
-    // The daemon may refuse connections until its relaunch check ends.
-    await this.respawnPromise?.catch(() => {})
-    if (this.permanentlyClosed) {
-      throw new LocalPtyProviderChangedError()
-    }
     await this.ensureConnected()
     if (!this.canDelegateBackgroundToDaemon) {
       this.setPtyBackgrounded(id, false)

@@ -72,7 +72,6 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       if (this.respawnAdoptionClosed || !this.respawnFn || !isDaemonGoneError(err)) {
         throw err
       }
-      this.closeLostEndpoint(err)
       await this.respawnOnce()
       try {
         return await fn()
@@ -303,9 +302,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
         // Broken stderr must never block daemon recovery.
       }
     }
-    this.removeEventListener?.()
-    this.removeEventListener = null
-    this.disconnectForRespawn()
+    const settleConnection = this.holdConnectionForRespawn()
     this.releasePendingRespawnAdoptionLease()
     let lease: (() => void) | void
     try {
@@ -314,6 +311,8 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     } catch (error) {
       this.crashLoopThrottled = error instanceof DaemonCrashLoopError
       throw error
+    } finally {
+      await settleConnection()
     }
     const release = typeof lease === 'function' ? lease : null
     if (this.respawnAdoptionClosed) {

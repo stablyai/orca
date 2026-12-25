@@ -11,11 +11,11 @@ import {
   exactDaemonIncarnationForPidRecord,
   sameEndpointIdentity
 } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import { isDaemonEndpointLostError } from '../../endpoint/identity/daemon-endpoint-errors'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 import type { ExactDaemonIncarnation } from '../../endpoint/identity/daemon-incarnation-evidence-types'
 import { notifyDaemonAuditListeners } from '../../observability/daemon-listener-registry'
+import { isStrandedDaemonConnection } from './daemon-held-connection'
 import { DaemonPtyEventSubscriptions } from './daemon-pty-event-subscriptions'
 import {
   parseDaemonPidFile,
@@ -55,23 +55,31 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     }
   }
 
-  protected abstract notifyActiveSessionsWriteUnavailable(): void
-
-  /** That daemon still runs these shells; re-attaching to its successor would end or duplicate them. */
-  protected closeLostEndpoint(error: unknown): void {
-    if (!this.respawnPromise && isDaemonEndpointLostError(error)) {
+  /** A slow daemon still streams its sessions, so their connection stays unless the respawn leaves it stranded. */
+  protected holdConnectionForRespawn(): () => Promise<void> {
+    const stopEventRouting = (): void => {
+      this.removeEventListener?.()
+      this.removeEventListener = null
+    }
+    const close = (): void => {
+      stopEventRouting()
       this.client.disconnect()
     }
-  }
-
-  protected disconnectForRespawn(): void {
-    const dropsLiveStreams = this.activeSessionIds.size > 0 && this.client.isConnected()
-    this.client.disconnect()
-    if (dropsLiveStreams) {
-      // A stalled request can condemn a live daemon, and a deliberate close reaches no disconnect listener.
-      this.noteSessionStreamsLost()
-      // Only notify: a reconnect here could be refused mid-respawn and start a second one.
-      this.notifyActiveSessionsWriteUnavailable()
+    const held =
+      this.activeSessionIds.size > 0 ? this.client.getAuthenticatedConnectionGeneration() : null
+    if (held === null) {
+      close()
+      return async () => {}
+    }
+    this.client.abandonCreates()
+    const stopWatchingDrop = this.client.onDisconnected(stopEventRouting)
+    return async () => {
+      const isStranded =
+        !this.respawnAdoptionClosed && (await isStrandedDaemonConnection(this.client, held))
+      stopWatchingDrop()
+      if (isStranded && !this.respawnAdoptionClosed) {
+        close()
+      }
     }
   }
 

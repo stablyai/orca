@@ -11,6 +11,7 @@ import { DaemonServer } from '../daemon-server'
 
 const LIVE_ID = 'live'
 const STALLED_ID = 'stalled-create'
+const LATER_ID = 'later-stalled-create'
 
 const cleanups: (() => Promise<void> | void)[] = []
 
@@ -61,7 +62,7 @@ it.each([
     expectedRespawns: 1
   }
 ])(
-  'respawns $expectedRespawns times for an unanswered create when the daemon $daemon',
+  'keeps the live terminal streaming and respawns $expectedRespawns times for an unanswered create when the daemon $daemon',
   async ({ answersCancel, answersCreate, expectedRespawns }) => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-stalled-create-'))
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
@@ -104,7 +105,7 @@ it.each([
       'payload' in request &&
       request.payload &&
       'sessionId' in request.payload &&
-      request.payload.sessionId === STALLED_ID
+      (request.payload.sessionId === STALLED_ID || request.payload.sessionId === LATER_ID)
         ? new Promise((resolve) => {
             if (request.type === 'cancelCreateOrAttach') {
               answerCancel = () => resolve({ canceled: true })
@@ -124,6 +125,7 @@ it.each([
       () => void (succeeded = true),
       (error: unknown) => void (failure = error)
     )
+    let later: Promise<unknown> | null = null
     // Create timeout (30 s), then cancel timeout (10 s).
     for (
       let elapsedMs = 0;
@@ -131,6 +133,9 @@ it.each([
       elapsedMs += 250
     ) {
       outputs[0]('still-streaming')
+      if (!answersCancel && elapsedMs === 10_000) {
+        later = adapter.spawn({ sessionId: LATER_ID, cols: 80, rows: 24 })
+      }
       if (answersCancel && elapsedMs > 37_000) {
         answerCancel()
       }
@@ -148,9 +153,11 @@ it.each([
     expect(succeeded).toBe(answersCreate || !answersCancel)
     if (answersCancel && !answersCreate) {
       expect(failure).toMatchObject({ message: 'Request createOrAttach timed out after 30000ms' })
-      const receivedBefore = received
-      outputs[0]('after-the-failure')
-      await expect.poll(() => received).toBeGreaterThan(receivedBefore)
     }
+    // A create still waiting when the daemon was checked is retried too.
+    await later
+    received = 0
+    outputs[0]('after-the-stall')
+    await expect.poll(() => received).toBe(1)
   }
 )

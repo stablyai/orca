@@ -300,6 +300,8 @@ export class DaemonClient {
   onConnectionClosed = (listener: (explicit: boolean) => void): (() => void) =>
     this.connectionClosedListeners.add(listener)
   disconnect = (): void => this.resetTransport(true)
+  /** Fails in-flight creates as `disconnect` would, so callers retry them, but keeps the connection. */
+  abandonCreates = (): void => this.pendingRequests.abandonCreates()
 
   private assertConnectionAttemptCurrent(attemptGeneration: number, socket?: Socket): void {
     if (attemptGeneration === this.connectionAttemptGeneration) {
