@@ -157,17 +157,18 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
+  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     await typeSimulatorText({
       udid,
       text,
       paste,
+      sensitive,
       wsUrl: this.helperWsUrl(udid),
-      // `--` keeps text such as "--help" from being read as a serve-sim option.
       usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
-      typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
+      // stdin, because any process on the host can read another's arguments.
+      typeKeys: () => this.execServeSim(['type', '--stdin', '-d', udid], { input: text }),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
     })
   }
@@ -335,10 +336,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     }
   }
 
-  private async execServeSim(
-    args: string[],
-    options?: { json?: boolean; timeoutMs?: number }
-  ): Promise<unknown> {
+  private execServeSim(args: string[], options?: Parameters<typeof execServeSimCommand>[2]) {
     return execServeSimCommand(this.serveSimExecutable, args, options)
   }
 }

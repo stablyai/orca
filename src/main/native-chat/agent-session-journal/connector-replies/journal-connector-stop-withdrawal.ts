@@ -11,12 +11,12 @@ import { rejectedCardTransition } from '../queued-messages/journal-queue-fold'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { readJournalDomainVisibleItem } from '../journal-domain-visible-item'
-import { readJournalStoredItem } from '../journal-stored-output-rows'
+import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
+import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 import { personStopTookBack, stopMayHaveRejected } from './journal-connector-stop-rule'
 import { withdrawJournalConnectorReplies } from './journal-connector-replies'
-import { readJournalDomainSubmissionAttempt } from '../journal-domain-submission-records'
-import { stoppedPersonalSteerCard } from '../journal-domain-stop-steers'
+import { readJournalDomainSubmissionAttempt } from '../submissions/journal-domain-submission-records'
+import { stoppedPersonalSteerCard } from '../stops/journal-domain-stop-steers'
 import {
   journalDomainQueueRow,
   replaceJournalDomainQueueRow,

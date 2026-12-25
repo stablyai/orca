@@ -35,7 +35,7 @@ export function lineAgent(lines: readonly SlotAgentLine[]): SlotAgentLine | null
   return best
 }
 
-/** Which agent a one-line card runs. With none known the space stays, so names line up. */
+/** Which agent a one-line card runs. With none known the space stays while a sibling's logo needs it. */
 export function WorktreeCardLineAgent({
   card,
   status
@@ -53,7 +53,7 @@ export function WorktreeCardLineAgent({
   return (
     <span
       {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
-      data-worktree-card-line-agent=""
+      data-worktree-card-line-agent={agentType ? 'logo' : ''}
       className="inline-flex size-3.5 shrink-0 items-center justify-center"
     >
       {agentType ? (

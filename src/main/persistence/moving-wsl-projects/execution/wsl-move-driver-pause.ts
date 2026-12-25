@@ -6,7 +6,7 @@
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WslMoveDriverDeps, WslMoveTerminalScope } from './wsl-move-driver-ports'
-import { refusal } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import { assessWslMoveTerminals } from '../quiescence/wsl-move-terminal-gate'
 import { withSleptSessionPanes } from '../terminal-state/wsl-move-slept-scrollback'

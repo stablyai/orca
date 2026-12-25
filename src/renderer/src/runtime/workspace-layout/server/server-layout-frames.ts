@@ -10,7 +10,7 @@ import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/works
 import { followServerHandles } from './server-handle-wait'
 import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
-import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
+import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
   createPairedServerViewReport,
   createServerLayoutApplyRoute,
@@ -98,12 +98,16 @@ function openServerFrames(
     })
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()
+  let selectForFrame: ReturnType<typeof createFrameFilter> | undefined
   /** Gates the workspaces the stream holds that are this server's; returns the ones newly gated. */
   const regate = (serverRemoved = false, listed = translator.keys()): string[] => {
-    const keys = new Set(
-      listed.filter((key) => owns(key) && (gated.has(key) || handover.admits(key)))
+    selectForFrame ??= createFrameFilter(
+      () => store.getState(),
+      () => gated,
+      owns,
+      (key) => handover.admits(key)
     )
-    const added = [...keys].filter((key) => !gated.has(key))
+    const { keys, added } = selectForFrame(listed, serverRemoved)
     if (added.length > 0 || keys.size !== gated.size) {
       gate(keys, serverRemoved)
     } else if (live || serverRemoved) {
@@ -128,6 +132,7 @@ function openServerFrames(
   let releaseShown = (): void => {}
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
+    selectForFrame = undefined
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
     handover = startHandover()
@@ -272,6 +277,7 @@ function openServerFrames(
       stopControlWatch()
       viewReport.close()
       sync.close()
+      selectForFrame = undefined
       if (returnWorkspaces) {
         handBack()
       } else {

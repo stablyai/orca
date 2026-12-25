@@ -71,7 +71,7 @@ export function CommentCodeContext({
   const t = useTranslate()
   const [contents, setContents] = useState<GitHubPRFileContents | null>(null)
   const [error, setError] = useState(false)
-  // A stopped WSL distro's refusal; its Retry is a user act that may start the distro (E9).
+  // A stopped WSL distro's refusal; its Retry is a user act that may start the distro.
   const [wslRefusal, setWslRefusal] = useState<string | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
   const wakeOnNextLoad = useRef(false)
