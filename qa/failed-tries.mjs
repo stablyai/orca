@@ -12,10 +12,11 @@ const offline = async (name) => { await q.leaveSettings(); await js(`g().setActi
 export async function run() {
   app(); asPrerelease(); const id = Date.now().toString(36).slice(-4), w = 'f' + id, tag = 'ft' + id, P = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, later = () => Date.now() + 5 * 3600e3
   const fail = (retries) => ({ kind: 'backoff', nextAttemptAt: later(), reason: 'wsl_move_host_unavailable', retries, error: 'The WSL server did not start within 30 seconds.' })
+  const changed = { kind: 'backoff', nextAttemptAt: later(), reason: 'wsl_move_scope_changed', retries: 3 }
   try {
     q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics)
     const repo = await step('project', () => js(`const r=await g().addRepoPath(A.P,'git');await zz(3000);return [r.id,r.path]`, { P })); await step('add host', () => q.addHost('qarun'), 300); const version = await q.mainJs(`return require('electron').app.getVersion()`); log('version ' + version); await q.sleep(5000)
-    const cases = [['1 repeated failure', fail(3), true], ['3 single failure', fail(1), true], ['4 too much saved state', { kind: 'parked', reason: 'manifest-too-large' }, true], ['2 nothing left to move', fail(3), false]]
+    const cases = [['1 repeated failure', fail(3), true], ['3 single failure', fail(1), true], ['4 too much saved state', { kind: 'parked', reason: 'manifest-too-large' }, true], ['5 unsaved text not kept', { ...changed, detail: 'unsaved-text-not-kept' }, true], ['6 changed, no detail', changed, true], ['2 nothing left to move', fail(3), false]]
     for (const [name, state, project] of cases) {
       const n = `${tag}-${name.replace(/\W+/g, '-')}`; if (!project) { log('project removed from Orca ' + short(await js(`await g().removeProject(A.id);await zz(3000);return g().repos.map(r=>r.path)`, { id: repo[0] }).catch(String))) }
       await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await q.sleep(2000); seed(tag, version, state); await step('start, projects offline', () => q.startApp(tag, ON)); await q.sleep(15000); log('record after the start ' + short(read(tag)))

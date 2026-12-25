@@ -1,0 +1,680 @@
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
+index 67ff689f8ee..a9ec6b4e867 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
+@@ -93,7 +93,7 @@ function uncountedWait(
+ 
+ export function failedAttempt(
+   record: WslMoveOrchestratorRecord,
+-  { reason, error }: { reason: string; error?: string },
++  { reason, error, detail }: { reason: string; error?: string; detail?: string },
+   now: number,
+   appVersion: string,
+   paused: boolean
+@@ -126,7 +126,8 @@ export function failedAttempt(
+       nextAttemptAt: now + delay,
+       reason,
+       retries: retries + 1,
+-      ...(error ? { error } : {})
++      ...(error ? { error } : {}),
++      ...(detail ? { detail } : {})
+     }
+     return withWslMoveOrchestratorState(record, next, now)
+   }
+@@ -144,7 +145,7 @@ export function failedAttempt(
+   const delay = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
+   return withWslMoveOrchestratorState(
+     record,
+-    { kind: 'backoff', nextAttemptAt: now + delay, reason },
++    { kind: 'backoff', nextAttemptAt: now + delay, reason, ...(detail ? { detail } : {}) },
+     now,
+     counted
+   )
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome.ts
+index b4f5c48e821..f79027ec6de 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome.ts
+@@ -34,7 +34,7 @@ export type WslMoveOutcome =
+   /** This process already runs the move; a run marked here goes back to waiting. */
+   | { next: 'stay' }
+   | { next: 'deferred'; blockers: Blockers }
+-  | { next: 'transient'; reason: string; error?: string }
++  | { next: 'transient'; reason: string; error?: string; detail?: string }
+   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
+   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
+   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+@@ -42,6 +42,9 @@ export type WslMoveOutcome =
+ /** The projects a move left on this computer, as its notice keeps them. */
+ type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: number }
+ 
++const refusalDetail = (preview: WslMovePreview | WslMoveResult): { detail?: string } =>
++  'detail' in preview && preview.detail ? { detail: preview.detail } : {}
++
+ function refusalOutcome(
+   code: WslMoveRefusalCode,
+   preview: WslMovePreview | WslMoveResult
+@@ -87,13 +90,15 @@ function refusalOutcome(
+       return {
+         next: 'transient',
+         reason: code,
++        ...refusalDetail(preview),
+         // Truncated: a connect error can carry a long remote detail, cut between code points.
+         ...('message' in preview && preview.message
+           ? { error: sliceAtCodeUnitLimit(preview.message, 2_000) }
+           : {})
+       }
+-    case 'wsl_move_pause_failed':
+     case 'wsl_move_scope_changed':
++      return { next: 'transient', reason: code, ...refusalDetail(preview) }
++    case 'wsl_move_pause_failed':
+       return { next: 'transient', reason: code }
+   }
+ }
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.test.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.test.ts
+index 4ed34accee0..96078ea986a 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.test.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.test.ts
+@@ -147,6 +147,21 @@ describe('WSL move orchestrator sidecar', () => {
+     expect(stateOf(start(), 'Ubuntu')).toEqual(state)
+   })
+ 
++  it('keeps what the user has to save before a refused move can go, across a restart', async () => {
++    const first = start()
++    vi.mocked(ports.preview).mockResolvedValue({
++      outcome: 'refused',
++      code: 'wsl_move_scope_changed',
++      detail: 'unsaved-text-not-kept'
++    })
++    await first.trigger('Ubuntu', 'connect')
++    first.dispose()
++    expect(start().list()[0]?.state).toMatchObject({
++      kind: 'backoff',
++      detail: 'unsaved-text-not-kept'
++    })
++  })
++
+   it("leaves a newer build's sidecar in place and moves nothing on its own", async () => {
+     const newer = JSON.stringify({ version: 2, distros: {} })
+     writeFileSync(path, newer)
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
+index 2496d10b3a9..b17d735e535 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
+@@ -70,7 +70,8 @@ const stateSchema = lazyZodSchema(() =>
+       reason: z.string(),
+       waits: z.number().int().nonnegative().optional(),
+       retries: z.number().int().nonnegative().optional().catch(undefined),
+-      error: z.string().max(2_000).optional().catch(undefined)
++      error: z.string().max(2_000).optional().catch(undefined),
++      detail: z.string().max(200).optional().catch(undefined)
+     }),
+     z.object({
+       kind: z.literal('parked'),
+diff --git a/src/renderer/src/components/settings/wsl/hosts/WslHostRow.fixture.tsx b/src/renderer/src/components/settings/wsl/hosts/WslHostRow.fixture.tsx
+index 905c32c65ed..a97cd3524a7 100644
+--- a/src/renderer/src/components/settings/wsl/hosts/WslHostRow.fixture.tsx
++++ b/src/renderer/src/components/settings/wsl/hosts/WslHostRow.fixture.tsx
+@@ -116,3 +116,30 @@ export const moveHostDidNotConnect = defineFixture({
+       error: 'The WSL server did not start within 30 seconds.'
+     })
+ })
++
++/** Orca's own move failed again and again, with a project still to move. */
++export const ownMoveKeepsFailing = defineFixture({
++  width: 640,
++  store: { repos: [legacyRepo('api')] },
++  render: () => {
++    useWslMoveOrchestratorStatus.setState({
++      records: {
++        ubuntu: {
++          distro: 'Ubuntu',
++          state: {
++            kind: 'backoff',
++            nextAttemptAt: 1,
++            reason: 'wsl_move_scope_changed',
++            detail: 'unsaved-text-not-kept',
++            retries: 3
++          },
++          attempts: 0,
++          appVersion: '1.0.0',
++          updatedAt: 0
++        }
++      },
++      choicesLoaded: true
++    })
++    return <WslHostRow {...props} />
++  }
++})
+diff --git a/src/renderer/src/components/settings/wsl/hosts/WslHostRow.own-failed-move.test.tsx b/src/renderer/src/components/settings/wsl/hosts/WslHostRow.own-failed-move.test.tsx
+new file mode 100644
+index 00000000000..2ef5c5b5544
+--- /dev/null
++++ b/src/renderer/src/components/settings/wsl/hosts/WslHostRow.own-failed-move.test.tsx
+@@ -0,0 +1,34 @@
++// @vitest-environment happy-dom
++import { cleanup, render, screen } from '@testing-library/react'
++import { afterEach, expect, it } from 'vitest'
++import { TooltipProvider } from '@/components/ui/tooltip'
++import { useAppStore } from '@/store'
++import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
++import { ownMoveKeepsFailing } from './WslHostRow.fixture'
++
++afterEach(() => {
++  cleanup()
++  useAppStore.setState(useAppStore.getInitialState(), true)
++  useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
++})
++
++const project = {
++  id: 'api',
++  path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\api',
++  displayName: 'api',
++  badgeColor: '',
++  addedAt: 1
++}
++
++it("shows Orca's own failed moves only while a project could still move", () => {
++  useAppStore.setState({
++    repos: [{ ...project, path: '/home/me/api', executionHostId: 'runtime:wsl%3Aubuntu' }]
++  })
++  render(<TooltipProvider>{ownMoveKeepsFailing.render()}</TooltipProvider>)
++  expect(screen.queryByTestId('wsl-move-orchestrator-status')).toBeNull()
++  cleanup()
++
++  useAppStore.setState({ repos: [project] })
++  render(<TooltipProvider>{ownMoveKeepsFailing.render()}</TooltipProvider>)
++  expect(screen.getByTestId('wsl-move-orchestrator-status')).toBeTruthy()
++})
+diff --git a/src/renderer/src/components/settings/wsl/hosts/WslHostRow.tsx b/src/renderer/src/components/settings/wsl/hosts/WslHostRow.tsx
+index 2e20eb944f8..9140c87078c 100644
+--- a/src/renderer/src/components/settings/wsl/hosts/WslHostRow.tsx
++++ b/src/renderer/src/components/settings/wsl/hosts/WslHostRow.tsx
+@@ -42,7 +42,7 @@ import {
+   wslMoveOrchestratorRecordFor
+ } from '../../../wsl-move/wsl-move-orchestrator-status'
+ import { wslFailureWithoutCommand } from '../../../wsl-move/wsl-failure-reason'
+-import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
++import { openWslMoveDialogFor, useWslMoveMovableCount } from '../../../wsl-move/wsl-move-entry'
+ import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
+ import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
+ import {
+@@ -163,6 +163,7 @@ export function WslHostRow({
+   const distro = environment.orcadDeployment.distro
+   const leftoverServerFiles = !unavailableLabel && hasLeftoverServerFiles(status)
+   const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
++  const hasMovableProjects = useWslMoveMovableCount(distro) > 0
+   const rawDetail = shown?.detail ? wslHostStatusDetailMessage(shown) : null
+   // Its set-aside steps need the whole text.
+   const detail = leftoverServerFiles || !rawDetail ? rawDetail : wslFailureWithoutCommand(rawDetail)
+@@ -174,7 +175,8 @@ export function WslHostRow({
+         : 'off',
+     connectOnLaunch,
+     // The set-aside steps stay in the row's own line.
+-    failure: leftoverServerFiles ? null : (detail ?? undefined)
++    failure: leftoverServerFiles ? null : (detail ?? undefined),
++    hasMovableProjects
+   }
+   const moveStatus = unavailableLabel ? null : wslMoveOrchestratorLine(moveRecord, t, moveHost)
+   const moveSaysWhy = !ready && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
+diff --git a/src/renderer/src/components/wsl-move/WslBridgeOfflineIndicator.tsx b/src/renderer/src/components/wsl-move/WslBridgeOfflineIndicator.tsx
+index c4e0eb3e42c..0856c4f5b5a 100644
+--- a/src/renderer/src/components/wsl-move/WslBridgeOfflineIndicator.tsx
++++ b/src/renderer/src/components/wsl-move/WslBridgeOfflineIndicator.tsx
+@@ -25,6 +25,11 @@ import {
+   useWslBridgeDistroRegistry
+ } from '@/components/wsl-move/wsl-bridge-distro-registry'
+ import { wslMoveSeeWhyNotLabel } from '@/components/wsl-move/wsl-move-scope-refusal-copy'
++import { wslMoveOfflineStatus } from '@/components/wsl-move/wsl-move-offline-status'
++import {
++  useWslMoveOrchestratorStatus,
++  wslMoveOrchestratorRecordFor
++} from '@/components/wsl-move/wsl-move-orchestrator-status'
+ import {
+   wslBridgeOfflineNextStep,
+   type WslBridgeOfflineNextStep
+@@ -76,6 +81,10 @@ export function WslBridgeOfflineIndicator({
+     ? t('wslMove.offline.driveTitle', 'Offline: opened through {{distro}}', { distro })
+     : t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', { distro })
+   const hint = why(step)
++  const record = useWslMoveOrchestratorStatus((s) =>
++    wslMoveOrchestratorRecordFor(s.records, distro)
++  )
++  const moveStatus = step === 'move' ? wslMoveOfflineStatus(record, t) : null
+   return (
+     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
+       <DropdownMenuTrigger asChild>
+@@ -97,6 +106,11 @@ export function WslBridgeOfflineIndicator({
+           <div className="flex flex-col gap-1">
+             <div className="font-medium">{title}</div>
+             <div className="text-xs font-normal text-muted-foreground">{hint}</div>
++            {moveStatus ? (
++              <div className="line-clamp-6 text-xs font-normal wrap-anywhere text-muted-foreground">
++                {moveStatus}
++              </div>
++            ) : null}
+             {step !== 'restart' ? (
+               <div className="text-xs font-normal text-muted-foreground">
+                 {t(
+diff --git a/src/renderer/src/components/wsl-move/wsl-move-failing-tries.test.ts b/src/renderer/src/components/wsl-move/wsl-move-failing-tries.test.ts
+new file mode 100644
+index 00000000000..eec96c5a0e0
+--- /dev/null
++++ b/src/renderer/src/components/wsl-move/wsl-move-failing-tries.test.ts
+@@ -0,0 +1,60 @@
++import { describe, expect, it } from 'vitest'
++import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
++import { wslMoveFailureReason } from './wsl-move-failing-tries'
++import { wslMoveOfflineStatus } from './wsl-move-offline-status'
++import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
++
++const host = {
++  connection: 'off',
++  connectOnLaunch: true,
++  failure: null,
++  hasMovableProjects: true
++} as const
++
++const ownMove = (
++  backoff: { retries?: number; waits?: number },
++  attempts = 0
++): WslMoveOrchestratorRecord => ({
++  distro: 'Ubuntu',
++  state: {
++    kind: 'backoff',
++    nextAttemptAt: 1,
++    reason: 'wsl_move_host_unavailable',
++    error: 'The server did not start.',
++    ...backoff
++  },
++  attempts,
++  appVersion: '1.0.0',
++  updatedAt: 0
++})
++
++describe("a move Orca started that doesn't work", () => {
++  it.each([
++    ['a hiccup', ownMove({ retries: 2 })],
++    ['one try that paused terminals', ownMove({}, 1)],
++    ['a wait for an earlier move', ownMove({ waits: 5 }, 2)]
++  ])('says nothing after %s', (_name, record) => {
++    expect(wslMoveOrchestratorLine(record, undefined, host)).toBeNull()
++    expect(wslMoveOfflineStatus(record)).toBeNull()
++  })
++
++  it.each([
++    ['tries that paused nothing', ownMove({ retries: 3 })],
++    ['tries that paused terminals', ownMove({}, 2)]
++  ])('says so, and why in the project menu, after repeated %s', (_name, record) => {
++    expect(wslMoveOrchestratorLine(record, undefined, host)?.kind).toBe('waiting')
++    expect(wslMoveOfflineStatus(record)).toContain('The server did not start.')
++  })
++
++  it.each([
++    ['wsl_move_scope_changed', 'unsaved-text-not-kept'],
++    ['wsl_move_scope_changed', 'earlier-move-waits-for-text'],
++    ['wsl_move_host_unavailable', 'destination_changed']
++  ])('gives a reason for %s only when its detail tells which one', (reason, detail) => {
++    const backoff = { kind: 'backoff', nextAttemptAt: 1, reason, retries: 3 } as const
++    const bare = wslMoveFailureReason(backoff, 'Ubuntu')
++    const told = wslMoveFailureReason({ ...backoff, detail }, 'Ubuntu')
++    expect(bare).toBeNull()
++    expect(told).toBeTruthy()
++  })
++})
+diff --git a/src/renderer/src/components/wsl-move/wsl-move-failing-tries.ts b/src/renderer/src/components/wsl-move/wsl-move-failing-tries.ts
+new file mode 100644
+index 00000000000..0e20b24992d
+--- /dev/null
++++ b/src/renderer/src/components/wsl-move/wsl-move-failing-tries.ts
+@@ -0,0 +1,73 @@
++/** A move that keeps failing before it finishes: when that is worth telling, and why it failed. */
++import { translate } from '@/i18n/i18n'
++import type { Translate } from '@/i18n/use-translate'
++import { ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
++import { WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL } from '../../../../shared/wsl-move/wsl-move-driver-types'
++import type {
++  WslMoveOrchestratorRecord,
++  WslMoveOrchestratorState
++} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
++import { wslFailureWithoutCommand } from './wsl-failure-reason'
++import { wslMoveRefusalMessage } from './wsl-move-copy'
++import { wslMoveResetReason } from './wsl-move-host-copy'
++
++type Backoff = Extract<WslMoveOrchestratorState, { kind: 'backoff' }>
++
++/** Either count spans at least half an hour of tries, so one hiccup says nothing. */
++export function isWslMoveFailingRepeatedly({
++  state,
++  attempts
++}: WslMoveOrchestratorRecord): boolean {
++  return (
++    state.kind === 'backoff' &&
++    state.waits === undefined &&
++    (attempts >= 2 || (state.retries ?? 0) >= 3)
++  )
++}
++
++export function wslMoveFailureReason(
++  { reason, error, detail }: Backoff,
++  distro: string,
++  t: Translate = translate
++): string | null {
++  if (error) {
++    return wslFailureWithoutCommand(error)
++  }
++  switch (reason) {
++    // Without a detail these two can mean something else, so they give no reason.
++    case 'wsl_move_host_unavailable':
++      return detail === 'destination_changed'
++        ? wslMoveRefusalMessage({ outcome: 'refused', code: reason, detail }, distro, 'result', t)
++        : null
++    case 'wsl_move_scope_changed':
++      return unsavedTextReason(detail, distro, t)
++    case 'wsl_move_host_update_required':
++    case 'wsl_move_pause_failed':
++    case 'wsl_move_finished_earlier_move':
++      return wslMoveRefusalMessage({ outcome: 'refused', code: reason }, distro, 'result', t)
++    case 'wsl_move_host_not_wsl_launched':
++      return wslMoveResetReason(ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST, distro, t)
++  }
++  return reason && !reason.startsWith('wsl_move_') ? wslMoveResetReason(reason, distro, t) : null
++}
++
++/** The move dialog names the files; the record doesn't keep them. */
++function unsavedTextReason(
++  detail: string | undefined,
++  distro: string,
++  t: Translate
++): string | null {
++  if (detail === WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL) {
++    return t(
++      'wslMove.orchestrator.earlierMoveWaitsForText',
++      'An earlier move to the {{distro}} host waits for unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.',
++      { distro }
++    )
++  }
++  return detail === 'unsaved-text-not-kept'
++    ? t(
++        'wslMove.orchestrator.unsavedTextNotKept',
++        'Nothing was moved, because the move could not keep some unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.'
++      )
++    : null
++}
+diff --git a/src/renderer/src/components/wsl-move/wsl-move-offline-status.ts b/src/renderer/src/components/wsl-move/wsl-move-offline-status.ts
+new file mode 100644
+index 00000000000..09ffbfdd619
+--- /dev/null
++++ b/src/renderer/src/components/wsl-move/wsl-move-offline-status.ts
+@@ -0,0 +1,25 @@
++/** What an offline project's menu says about its distro's move; null while nothing went wrong. */
++import { translate } from '@/i18n/i18n'
++import type { Translate } from '@/i18n/use-translate'
++import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
++import { isWslMoveFailingRepeatedly, wslMoveFailureReason } from './wsl-move-failing-tries'
++import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
++
++export function wslMoveOfflineStatus(
++  record: WslMoveOrchestratorRecord | undefined,
++  t: Translate = translate
++): string | null {
++  if (record?.state.kind === 'parked') {
++    return wslMoveOrchestratorLine(record, t)?.text ?? null
++  }
++  if (record?.state.kind !== 'backoff' || !isWslMoveFailingRepeatedly(record)) {
++    return null
++  }
++  const failed = t(
++    'wslMove.offline.triesFailed',
++    "The last tries to move projects to the {{distro}} host didn't work.",
++    { distro: record.distro }
++  )
++  const reason = wslMoveFailureReason(record.state, record.distro, t)
++  return reason ? `${failed} ${reason}` : failed
++}
+diff --git a/src/renderer/src/components/wsl-move/wsl-move-orchestrator-copy.ts b/src/renderer/src/components/wsl-move/wsl-move-orchestrator-copy.ts
+index 897c0d031e3..01e8da7ae6a 100644
+--- a/src/renderer/src/components/wsl-move/wsl-move-orchestrator-copy.ts
++++ b/src/renderer/src/components/wsl-move/wsl-move-orchestrator-copy.ts
+@@ -5,11 +5,13 @@ import type {
+   WslMoveNewHostFailure,
+   WslMoveOrchestratorRecord
+ } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
++import { wslMovePausedNextStep, wslMovePausedReason } from './wsl-move-paused-copy'
+ import { wslFailureWithoutCommand } from './wsl-failure-reason'
++import { isWslMoveFailingRepeatedly, wslMoveFailureReason } from './wsl-move-failing-tries'
+ 
+ export type WslMoveOrchestratorLine =
+   | { kind: 'deferred'; text: string }
+-  /** The user's move waits for its host or its next try; `detail`: why the last try failed. */
++  /** A move waits for its host or its next try; `detail`: why the last try failed. */
+   | { kind: 'waiting'; text: string; detail?: string }
+   | { kind: 'stuck'; text: string }
+   | { kind: 'declined'; text: string }
+@@ -23,6 +25,8 @@ export type WslMoveLineHost = {
+   connectOnLaunch: boolean
+   /** Why it is not connected, in the user's language; null when the row already says it. */
+   failure?: string | null
++  /** A move would still take a project: without one, Orca's own failed tries concern nobody. */
++  hasMovableProjects?: boolean
+ }
+ 
+ export function wslMoveOrchestratorLine(
+@@ -135,11 +139,14 @@ export function wslMoveOrchestratorLine(
+     case 'attempts-exhausted':
+       return {
+         kind: 'paused',
+-        text: t(
+-          'wslMove.orchestrator.paused',
+-          'Moving projects to the {{distro}} host is paused: {{reason}}.',
+-          { distro: record.distro, reason: pausedReason(state.reason, t) }
+-        )
++        text: [
++          t(
++            'wslMove.orchestrator.paused',
++            'Moving projects to the {{distro}} host is paused: {{reason}}.',
++            { distro: record.distro, reason: wslMovePausedReason(state.reason, t) }
++          ),
++          ...wslMovePausedNextStep(state.reason, record.distro, t)
++        ].join(' ')
+       }
+     case 'path-conflict':
+       return {
+@@ -180,7 +187,7 @@ function waitingLine(
+   t: Translate
+ ): WslMoveOrchestratorLine | null {
+   const { state, distro } = record
+-  if (!record.userAsked) {
++  if (!record.userAsked && !(host.hasMovableProjects && isWslMoveFailingRepeatedly(record))) {
+     return null
+   }
+   const connected = host.connection === 'connected'
+@@ -191,20 +198,23 @@ function waitingLine(
+     const detail =
+       connectFailed && host.failure !== undefined
+         ? host.failure
+-        : state.error && wslFailureWithoutCommand(state.error)
++        : connected
++          ? wslMoveFailureReason(state, distro, t)
++          : state.error && wslFailureWithoutCommand(state.error)
+     return {
+       kind: 'waiting',
+-      text: connectFailed
+-        ? t(
+-            'wslMove.orchestrator.waitingConnectFailed',
+-            "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
+-            { distro }
+-          )
+-        : t(
+-            'wslMove.orchestrator.waitingTryFailed',
+-            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
+-            { distro }
+-          ),
++      text:
++        connectFailed && record.userAsked
++          ? t(
++              'wslMove.orchestrator.waitingConnectFailed',
++              "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
++              { distro }
++            )
++          : t(
++              'wslMove.orchestrator.waitingTryFailed',
++              "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
++              { distro }
++            ),
+       ...(detail ? { detail } : {})
+     }
+   }
+@@ -231,36 +241,6 @@ function shortPath(path: string): string {
+   return chars.length > 120 ? `…${chars.slice(-119).join('')}` : path
+ }
+ 
+-/** Short and calm: these wait for the user, and nothing was lost. */
+-function pausedReason(
+-  reason:
+-    | 'export-incomplete'
+-    | 'manifest-too-large'
+-    | 'host-update-required'
+-    | 'attempts-exhausted',
+-  t: Translate = translate
+-): string {
+-  switch (reason) {
+-    case 'export-incomplete':
+-      return t(
+-        'wslMove.orchestrator.pausedReason.exportIncomplete',
+-        "some saved state can't be carried over yet"
+-      )
+-    case 'manifest-too-large':
+-      return t(
+-        'wslMove.orchestrator.pausedReason.manifestTooLarge',
+-        'there is more saved state than one move can carry'
+-      )
+-    case 'host-update-required':
+-      return t('wslMove.orchestrator.pausedReason.hostUpdate', 'the host needs an update first')
+-    case 'attempts-exhausted':
+-      return t(
+-        'wslMove.orchestrator.pausedReason.attemptsExhausted',
+-        "it didn't complete after several tries"
+-      )
+-  }
+-}
+-
+ /** The toast for a live change to parked; only the states the status line explains get one. */
+ export function wslMoveOrchestratorParkedToast(record: WslMoveOrchestratorRecord): string | null {
+   const line = wslMoveOrchestratorLine(record)
+diff --git a/src/renderer/src/components/wsl-move/wsl-move-paused-copy.ts b/src/renderer/src/components/wsl-move/wsl-move-paused-copy.ts
+new file mode 100644
+index 00000000000..c38cf44dd11
+--- /dev/null
++++ b/src/renderer/src/components/wsl-move/wsl-move-paused-copy.ts
+@@ -0,0 +1,61 @@
++/** Why a distro's move stopped trying on its own, and what gets past it. */
++import { translate } from '@/i18n/i18n'
++import type { Translate } from '@/i18n/use-translate'
++import type { WslMoveOrchestratorParkReason } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
++
++/** Short and calm: these wait for the user, and nothing was lost. */
++export function wslMovePausedReason(
++  reason:
++    | 'export-incomplete'
++    | 'manifest-too-large'
++    | 'host-update-required'
++    | 'attempts-exhausted',
++  t: Translate = translate
++): string {
++  switch (reason) {
++    case 'export-incomplete':
++      return t(
++        'wslMove.orchestrator.pausedReason.exportIncomplete',
++        "some saved state can't be carried over yet"
++      )
++    case 'manifest-too-large':
++      return t(
++        'wslMove.orchestrator.pausedReason.manifestTooLarge',
++        'there is more saved state than one move can carry'
++      )
++    case 'host-update-required':
++      return t('wslMove.orchestrator.pausedReason.hostUpdate', 'the host needs an update first')
++    case 'attempts-exhausted':
++      return t(
++        'wslMove.orchestrator.pausedReason.attemptsExhausted',
++        "it didn't complete after several tries"
++      )
++  }
++}
++
++/** Check again repeats these two as they are; only moving fewer or other projects gets past them. */
++export function wslMovePausedNextStep(
++  reason: WslMoveOrchestratorParkReason,
++  distro: string,
++  t: Translate
++): string[] {
++  if (reason === 'export-incomplete') {
++    return [
++      t(
++        'wslMove.orchestrator.pausedStep.exportIncomplete',
++        "To see what keeps them here, choose Move projects from this distro in the {{distro}} host's menu in Settings.",
++        { distro }
++      )
++    ]
++  }
++  if (reason === 'manifest-too-large') {
++    return [
++      t(
++        'wslMove.orchestrator.pausedStep.manifestTooLarge',
++        "Close tabs you don't need, or move fewer projects at a time: choose Move projects from this distro in the {{distro}} host's menu in Settings.",
++        { distro }
++      )
++    ]
++  }
++  return []
++}
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index bfcd34f30c2..da49f0211df 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -29838,7 +29838,13 @@
+       "autoMovedNoticeBlocked_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.",
+       "autoMovedNoticeBlocked_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.",
+       "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+-      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why."
++      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
++      "pausedStep": {
++        "exportIncomplete": "To see what keeps them here, choose Move projects from this distro in the {{distro}} host's menu in Settings.",
++        "manifestTooLarge": "Close tabs you don't need, or move fewer projects at a time: choose Move projects from this distro in the {{distro}} host's menu in Settings."
++      },
++      "earlierMoveWaitsForText": "An earlier move to the {{distro}} host waits for unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes.",
++      "unsavedTextNotKept": "Nothing was moved, because the move could not keep some unsaved changes. Save or undo your unsaved changes. If a file is not open, reopen the changes view where you edited it, such as All Changes."
+     },
+     "bridgePrompt": {
+       "label": "Move projects to the {{distro}} host",
+@@ -29898,7 +29904,8 @@
+       "driveNoPathWhy": "Orca no longer opens Windows-drive projects through WSL, and this one has no Windows drive path Orca can open. You can remove it from Orca. Your files stay where they are.",
+       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are.",
+       "wsl1CannotMove": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then open this menu again to see how to use this project on its host, or remove it from Orca.",
+-      "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are."
++      "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.",
++      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work."
+     },
+     "typingLock": {
+       "title": "Finishing the project move…",
+diff --git a/src/shared/wsl-move/wsl-move-orchestrator-types.ts b/src/shared/wsl-move/wsl-move-orchestrator-types.ts
+index 346669abec3..978ca97e09b 100644
+--- a/src/shared/wsl-move/wsl-move-orchestrator-types.ts
++++ b/src/shared/wsl-move/wsl-move-orchestrator-types.ts
+@@ -62,7 +62,7 @@ export type WslMoveOrchestratorState =
+   | { kind: 'waiting-for-host'; migrationId: string }
+   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
+   /** `retries`: failures that paused nothing, which back off on their own and never park. */
+-  /** `error`: why the host would not connect. */
++  /** `error`: why the host would not connect. `detail`: the refusal's own, which says what the user can do. */
+   | {
+       kind: 'backoff'
+       nextAttemptAt: number
+@@ -70,6 +70,7 @@ export type WslMoveOrchestratorState =
+       waits?: number
+       retries?: number
+       error?: string
++      detail?: string
+     }
+   | {
+       kind: 'parked'
