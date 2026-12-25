@@ -144,6 +144,17 @@ it('forgets a removed text whose file this window still shows, or no window show
   expect(keptText()).toBeUndefined()
 })
 
+it('keeps a moved text no tab shows for the window that has the workspace now', () => {
+  showFileIn()
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'none' }, [POP_OUT]: { kind: 'all' } }
+  const moved = { ...file, dirtyDraftContent: 'moved', fromProjectMove: true as const }
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: moved } })
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBe('moved')
+  saveOrDiscard(POP_OUT)
+  expect(keptText()).toBeUndefined()
+})
+
 it('forgets a removed text in the window that shows the whole workspace', () => {
   showFileIn('g-1')
   shares = { [MAIN_WINDOW_KEY]: { kind: 'all' } }
