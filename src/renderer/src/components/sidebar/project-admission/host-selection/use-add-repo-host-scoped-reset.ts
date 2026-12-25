@@ -15,6 +15,7 @@ export function useAddRepoHostScopedReset({
   resetLocalFolderFlow,
   resetServerPathFlow,
   resetCloneFlow,
+  detachCloneToBackground,
   resetCreateDefaultState,
   resetCreateState,
   resetRemoteState,
@@ -29,6 +30,7 @@ export function useAddRepoHostScopedReset({
   resetLocalFolderFlow: Reset
   resetServerPathFlow: Reset
   resetCloneFlow: Reset
+  detachCloneToBackground: Reset
   resetCreateDefaultState: Reset
   resetCreateState: Reset
   resetRemoteState: Reset
@@ -62,19 +64,23 @@ export function useAddRepoHostScopedReset({
   )
 
   const resetState = useCallback(() => {
-    // Closing/backing out must abort an active clone instead of leaving it running on disk.
-    void window.api.repos.cloneAbort()
     setStep('add')
     resetHostScopedState()
     resetNestedImportFlow()
     resetNestedRepoReviewState()
   }, [resetHostScopedState, resetNestedImportFlow, resetNestedRepoReviewState, setStep])
 
+  // Any close keeps an in-flight clone running in the background.
+  const resetClosed = useCallback(() => {
+    detachCloneToBackground()
+    resetState()
+  }, [detachCloneToBackground, resetState])
+
   useAddRepoHostChangeReset({
     isOpen,
     selectedHostId,
     requestedHostId,
-    onResetClosed: resetState,
+    onResetClosed: resetClosed,
     onResetHostScopedState: resetHostScopedState
   })
   return resetState
