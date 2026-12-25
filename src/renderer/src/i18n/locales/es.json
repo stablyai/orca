@@ -206,7 +206,17 @@
         "increase": "Aumentar el tamaño de fuente"
       },
       "manageSessions": {
-        "degraded": "Las nuevas sesiones de shell locales se cerrarán cuando salgas de Orca. Reinicia el servicio para volver a tener terminales persistentes."
+        "currentHost": "En el host de terminal actual",
+        "degraded": "Las nuevas sesiones de shell locales se cerrarán cuando salgas de Orca. Reinicia el servicio para volver a tener terminales persistentes.",
+        "hostStarted": "Host iniciado: {{when}}",
+        "olderHosts": "En hosts de terminal anteriores, que siguen activos desde antes de una actualización",
+        "olderHostsRemaining": "Es posible que algunas sesiones en hosts anteriores sigan en ejecución.",
+        "olderHostsStopFailed": "No se pudieron detener las sesiones en hosts anteriores.",
+        "olderHostsStopped": "Se detuvieron todas las sesiones en hosts anteriores.",
+        "stopAll": "Detener todas",
+        "stopAllOlderHosts": "Detener todas en hosts anteriores",
+        "stopOlderHostsDescription": "Fuerza el cierre de todas las sesiones de la lista en un host de terminal anterior y de sus agentes, incluidas las que tienen una pestaña abierta. Se perderá cualquier trabajo no guardado. Esto no se puede deshacer.",
+        "stopOlderHostsTitle": "¿Detener todas las sesiones en hosts anteriores?"
       }
     },
     "appearance": {
@@ -4677,6 +4687,26 @@
         "moreActions": "Más acciones",
         "markedReady": "Pull request marcado como listo",
         "markReadyFailed": "No se pudo marcar como listo",
+        "reviewSubmitAction": "Enviar una revisión",
+        "reviewPlaceholder": "Deja un comentario",
+        "reviewSummary": "Resumen de la revisión",
+        "reviewComment": "Comentar",
+        "reviewCommentNote": "Deja comentarios sin aprobar.",
+        "reviewApprove": "Aprobar",
+        "reviewApproveNote": "Se puede hacer merge de estos cambios.",
+        "reviewRequestChanges": "Solicitar cambios",
+        "reviewRequestChangesNote": "Comentarios que deben resolverse antes de hacer merge.",
+        "reviewSubmit": "Enviar revisión",
+        "reviewApproved": "Pull request aprobado",
+        "reviewChangesRequested": "Cambios solicitados",
+        "reviewCommented": "Revisión enviada",
+        "reviewFailed": "No se pudo enviar la revisión",
+        "approveCommentPlaceholder": "Deja un comentario (opcional)",
+        "approveSubmit": "Aprobar pull request",
+        "approvedState": "Aprobado",
+        "approvedByYou": "Aprobaste este pull request",
+        "approveOwnUnavailable": "GitHub no te permite aprobar tu propio pull request",
+        "reviewOwnVerdictUnavailable": "No disponible en tu propio pull request.",
         "filesTab": "Archivos",
         "hideWhitespace": "Ocultar espacios en blanco",
         "diffUnified": "En línea",
@@ -23323,6 +23353,7 @@
         "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
         "forkedFrom": "Rama creada desde",
         "forkedFromUnknown": "Rama creada desde otro chat",
+        "forkedFromSchedules": "Las tareas programadas se quedaron en el chat original.",
         "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
         "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
         "orcaStopReboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
@@ -30769,7 +30800,17 @@
     "pasteImageFile": "Pega la imagen como archivo para adjuntarla en GitHub.",
     "imageUploadFailed": "No se pudo adjuntar la imagen: {{message}}",
     "imageUploadError": "GitHub no pudo subir esta imagen.",
-    "waitForImageUploads": "Espera a que terminen de subirse las imágenes y vuelve a intentar Crear PR."
+    "waitForImageUploads": "Espera a que terminen de subirse las imágenes y vuelve a intentar Crear PR.",
+    "hiddenComment": {
+      "abuse": "Comentario de {{author}} marcado como abuso",
+      "duplicate": "Comentario de {{author}} marcado como duplicado",
+      "lowQuality": "Comentario de {{author}} marcado como de baja calidad",
+      "offTopic": "Comentario de {{author}} marcado como fuera de tema",
+      "outdated": "Comentario de {{author}} marcado como obsoleto",
+      "resolved": "Comentario de {{author}} marcado como resuelto",
+      "spam": "Comentario de {{author}} marcado como spam",
+      "hidden": "Comentario oculto de {{author}}"
+    }
   },
   "agentPicker": {
     "refreshModels": "Actualizar modelos",
@@ -30946,6 +30987,7 @@
       "unknownTerminalService": "No se movió nada porque Orca no puede determinar si otra versión de su servicio de terminales sigue en ejecución. Vuelve a intentarlo en un minuto. Si sigue ocurriendo, reinicia el equipo.",
       "scopeChanged": "Un proyecto cambió mientras se preparaba el traslado, así que no se movió nada. Revisa los proyectos e inténtalo de nuevo.",
       "cancelled": "Traslado cancelado. No se movió nada.",
+      "earlierMoveWaitsForText": "Este traslado no se inició. Orca aún está terminando un traslado anterior a {{distro}}, que espera por los cambios sin guardar de los archivos siguientes. Guarda o deshaz esos cambios e inténtalo de nuevo. Si un archivo no está abierto, vuelve a abrir la vista de cambios donde lo editaste, como Todos los cambios. Reiniciar Orca también termina el traslado anterior, pero puede descartar estos cambios.",
       "cancelledAfterPause": "Traslado cancelado. No se movió nada. Las terminales en pausa se reinician al abrirlas.",
       "finishedEarlierMove": "Orca terminó primero un traslado anterior a {{distro}}. Recarga la ventana y vuelve a iniciar este traslado.",
       "hostLaunchUnproven": "El servidor de Orca en {{distro}} ejecuta esta versión de Orca, pero no puede aceptar estos proyectos, así que actualizar no servirá. Puede que se iniciara fuera de los hosts WSL, por ejemplo desde un host SSH. Quita el host {{distro}} en Ajustes y vuelve a agregarlo.",
@@ -30953,7 +30995,7 @@
       "hostDistroIdUnproven": "El servidor de Orca en {{distro}} se inició sin el ID que Windows asigna a esta distribución, así que no puede aceptar estos proyectos. Elige Reiniciar como host WSL en el host {{distro}} en Ajustes y vuelve a intentarlo.",
       "mappedDriveUnverifiable": "Orca no pudo comprobar una letra de unidad en la que están guardados algunos proyectos. Asegúrate de que la unidad esté conectada y vuelve a intentarlo.",
       "nothingMovable": "Ninguno de estos proyectos puede moverse todavía al host {{distro}}. Cada uno indica por qué.",
-      "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de estos archivos. Guárdalos o ciérralos e inténtalo de nuevo:",
+      "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de los archivos siguientes. Guarda o deshaz esos cambios e inténtalo de nuevo. Si un archivo no está abierto, vuelve a abrir la vista de cambios donde lo editaste, como Todos los cambios. Reiniciar Orca también permite volver a iniciar el traslado, pero puede descartar estos cambios.",
       "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo.",
       "windowNotPaused": "No se movió nada, porque Orca no pudo pausar su ventana «{{window}}». Inténtalo de nuevo. Si sigue ocurriendo, cierra antes esa ventana."
     },
