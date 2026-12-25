@@ -4,8 +4,14 @@ import { translate } from '@/i18n/i18n'
 import { askSet } from '@/lib/bot-catalog-attention'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
-import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/bot-folder-tree'
+import {
+  botFolderKey,
+  botFolderPath,
+  indexBotFolders,
+  isBotFolderKey
+} from '#shared/bots/bot-folder-tree'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { rootOrder, withRootOrder } from './bot-folder-ops'
 import { arrangeFolders, type FolderLayout, type FolderRow } from './bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
@@ -182,17 +188,15 @@ export function arrangePins<T extends { id: string; kind: string }>(
       }
     }
   }
-  const { rows, byKey, depthById } = arrangeFolders(
-    entries,
-    {
-      ...layout,
-      folders: layout.folders.map((folder) => ({
-        ...folder,
-        keys: folder.keys.filter((key) => !own.has(key))
-      }))
-    },
-    manual
-  )
+  const folders = layout.folders.map((folder) => ({
+    ...folder,
+    keys: folder.keys.filter((key) => !own.has(key))
+  }))
+  const promoted = listed.filter((key) => parent.has(key) && isBotFolderKey(key))
+  const shownLayout = promoted.length
+    ? withRootOrder(folders, [...rootOrder(layout), ...promoted])
+    : { ...layout, folders }
+  const { rows, byKey, depthById } = arrangeFolders(entries, shownLayout, manual)
   const branches = new Map<string, (T | FolderRow<T>)[]>(listed.map((id) => [id, []]))
   const loose: (T | FolderRow<T>)[] = []
   const reached: T[] = []

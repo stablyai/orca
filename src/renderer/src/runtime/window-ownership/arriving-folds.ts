@@ -8,6 +8,7 @@ import {
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
+  pendingBotFolderReveal,
   readBotFolderFoldRevision,
   readBotFolders,
   saveFolders
@@ -17,7 +18,7 @@ import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useAppStore } from '@/store'
 import { BOT_FOLDER_FOLD_PREFIX, botFolderFoldKey } from '../../../../shared/bots/bot-folder-mirror'
-import { botFolderPath, indexBotFolders } from '../../../../shared/bots/bot-folder-tree'
+import { botFolderPath, indexBotFolders } from '#shared/bots/bot-folder-tree'
 import {
   getLineageGroupKey,
   isWholeListGroupKey
@@ -78,6 +79,7 @@ function heldByBotFolder(folders: readonly BotFolder[]): Map<string, string[]> {
 type ArrivingBotFold = { foldedBefore: boolean; folded?: boolean; revision: number }
 type ArrivingBotFolds = ReadonlyMap<string, ArrivingBotFold>
 const pendingBotFolds = new Map<string, ArrivingBotFolds>()
+const waitingForReveal = new WeakSet<Promise<void>>()
 let savingBotFolds = false
 let botFoldSaveRequested = false
 
@@ -131,6 +133,7 @@ function savePendingBotFolds(): void {
   savingBotFolds = true
   let handled: Map<string, ArrivingBotFolds> | undefined
   let changed = false
+  const waiting = new Set<string>()
   void saveFolders((layout) => {
     const arrivals = new Map(pendingBotFolds)
     handled = arrivals
@@ -155,6 +158,15 @@ function savePendingBotFolds(): void {
       if (folded === folder.folded) {
         return folder
       }
+      const reveal = folded ? pendingBotFolderReveal(folder.id) : undefined
+      if (reveal) {
+        waiting.add(folder.id)
+        if (!waitingForReveal.has(reveal)) {
+          waitingForReveal.add(reveal)
+          void reveal.then(savePendingBotFolds)
+        }
+        return folder
+      }
       changed = true
       return { ...folder, folded }
     })
@@ -163,7 +175,12 @@ function savePendingBotFolds(): void {
     if (handled && (saved || !changed)) {
       for (const [workspace, folds] of handled) {
         if (pendingBotFolds.get(workspace) === folds) {
-          pendingBotFolds.delete(workspace)
+          const remaining = new Map([...folds].filter(([id]) => waiting.has(id)))
+          if (remaining.size) {
+            pendingBotFolds.set(workspace, remaining)
+          } else {
+            pendingBotFolds.delete(workspace)
+          }
         }
       }
     }

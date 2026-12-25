@@ -358,6 +358,58 @@ it.each([true, false])(
   }
 )
 
+it.each(['found', 'cancelled'] as const)(
+  'keeps an open search path until the deferred reveal is %s',
+  async (outcome) => {
+    const { layout, arrival } = returnCrew()
+    publishBots([bot('crew'), { ...bot('backup'), folderWorkspaceId: 'crew-home' }])
+    layout.folders.push({ id: 'backup', name: 'Backup', folded: false, keys: ['local/backup'] })
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+    const writes = queueFolderWrites()
+    applyOwnershipSnapshot({
+      ...arrival,
+      ...from('win-2', [
+        'bot-folder:team',
+        'bot-folder:backend',
+        'bot-folder:api',
+        'bot-folder:backup'
+      ])
+    })
+
+    const frames = new Map<number, FrameRequestCallback>()
+    let nextFrame = 0
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.set(++nextFrame, callback)
+      return nextFrame
+    })
+    vi.stubGlobal('cancelAnimationFrame', (frame: number) => frames.delete(frame))
+    const list = document.createElement('div')
+    const row = document.createElement('div')
+    row.dataset.botSidebarEntry = 'local/crew'
+    list.append(row)
+    const cancel = revealBotSidebarRow({
+      sidebarKey: 'local/crew',
+      isCurrent: () => true,
+      focusName: false,
+      getList: () => (readBotFolders().find(({ id }) => id === 'api')?.folded ? null : list)
+    })
+    writes.shift()!()
+    expect(foldedBotFolders()).toEqual(['backup'])
+
+    if (outcome === 'found') {
+      frames.get(nextFrame)!(performance.now())
+    } else {
+      cancel()
+      expect(frames.size).toBe(0)
+    }
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    writes.shift()!()
+    expect(foldedBotFolders()).toEqual(
+      outcome === 'found' ? ['backup'] : ['team', 'backend', 'api', 'backup']
+    )
+  }
+)
+
 it.each(['lock', 'write', 'success'] as const)(
   'retries an inherited fold with an interleaved explicit toggle: %s',
   async (outcome) => {

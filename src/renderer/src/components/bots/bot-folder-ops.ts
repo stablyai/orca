@@ -4,7 +4,7 @@ import {
   botFolderPath,
   indexBotFolders,
   isBotFolderKey
-} from '../../../../shared/bots/bot-folder-tree'
+} from '#shared/bots/bot-folder-tree'
 import type { BotFolder, FolderLayout, FolderPlacement } from './bot-sidebar-folders'
 
 // The folder list owns relative root folder order, including after a reorder in an older client.

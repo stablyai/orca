@@ -232,11 +232,43 @@ function displayedFolderPath(folders: readonly BotFolder[], entryId: string): Bo
   return pin === -1 ? path : path.slice(0, pin + 1)
 }
 
-export function recordBotFolderReveal(entryId: string): void {
-  if (!isSecondaryAppWindow()) {
-    for (const { id } of displayedFolderPath(readBotFolders(), entryId)) {
-      advanceBotFolderFoldRevision(id)
+type FolderReveal = {
+  readonly ids: ReadonlySet<string>
+  readonly current: () => boolean
+  readonly done: Promise<void>
+}
+const pendingReveals = new Set<FolderReveal>()
+
+export function pendingBotFolderReveal(id: string): Promise<void> | undefined {
+  for (const reveal of pendingReveals) {
+    if (reveal.ids.has(id) && reveal.current()) {
+      return reveal.done
     }
+  }
+  return undefined
+}
+
+export function startBotFolderReveal(
+  entryId: string,
+  current: () => boolean
+): (found: boolean) => void {
+  if (isSecondaryAppWindow()) {
+    return () => {}
+  }
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const ids = new Set(displayedFolderPath(readBotFolders(), entryId).map(({ id }) => id))
+  const reveal = { ids, current, done: promise }
+  pendingReveals.add(reveal)
+  return (found) => {
+    if (!pendingReveals.delete(reveal)) {
+      return
+    }
+    if (found) {
+      for (const { id } of displayedFolderPath(readBotFolders(), entryId)) {
+        advanceBotFolderFoldRevision(id)
+      }
+    }
+    resolve()
   }
 }
 

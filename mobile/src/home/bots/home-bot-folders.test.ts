@@ -4,7 +4,10 @@ import { expect, it, vi } from 'vitest'
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
 
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
+import {
+  arrangeByFolders,
+  normalizeBotFolderMirror
+} from '../../../../src/shared/bots/bot-folder-mirror'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -12,7 +15,7 @@ import {
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import { phoneBotSchema } from '../../bots/core/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { filterHomeBotRows, homeBotFolders } from './home-bot-folders'
+import { filterHomeBotRows, homeBotFolders, separatelyListedFolderKeys } from './home-bot-folders'
 import { homeBotRows } from './home-bot-rows'
 import type { HomeComputerBots } from './home-bots-query'
 
@@ -163,6 +166,53 @@ it('searches folded folder descendants in flat row order without matching anothe
   ])
   expect(filterHomeBotRows(bots.rows, ' WORK ', folders).map(({ title }) => title)).toEqual([
     'triage'
+  ])
+})
+
+it('finds separately listed entries through a pruned branch on the same computer', () => {
+  const bots = home(
+    ['studio', 'air'],
+    [
+      studio({ Engineering: ['folder:api'], Api: ['local/chief'] }),
+      computer(
+        'air',
+        LOCAL_EXECUTION_HOST_ID,
+        'install-air',
+        ['notes', 'review', 'standup', 'ops'],
+        {
+          Engineering: ['folder:backend', 'folder:web', 'folder:operations'],
+          Backend: ['folder:api'],
+          Api: ['local/notes', 'local/review'],
+          Web: ['local/standup'],
+          Operations: ['local/ops']
+        }
+      )
+    ]
+  )
+  const folders = homeBotFolders(bots.folderSource)
+  const byId = new Map(folders.map((folder) => [folder.id, folder]))
+  const pinned = bots.rows.find(({ title }) => title === 'notes')!.key
+  const asking = bots.rows.find(({ title }) => title === 'review')!.key
+  const otherHost = bots.rows.find(({ title }) => title === 'chief')!.key
+  const operations = byId.get('air/operations')!.pinKey
+  const separate = new Set([pinned, asking, otherHost, operations])
+  const shownFolders = folders.map((folder) => ({
+    ...folder,
+    keys: folder.keys.filter((key) => key !== 'folder:air/operations')
+  }))
+  const keptRoots = new Set(['air/engineering', 'air/operations'])
+  const { folders: arranged } = arrangeByFolders(
+    bots.rows.filter(({ key }) => !separate.has(key)),
+    { folders: shownFolders },
+    ({ key }) => key,
+    keptRoots
+  )
+  const root = arranged.find(({ id }) => id === 'air/engineering')!
+  expect(root.children.map(({ id }) => id)).toEqual(['air/web'])
+  expect(separatelyListedFolderKeys(byId.get(root.id)!, root.children, byId, separate)).toEqual([
+    pinned,
+    asking,
+    operations
   ])
 })
 

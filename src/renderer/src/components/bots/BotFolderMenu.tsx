@@ -99,7 +99,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { botFolderId, botFolderKey, isBotFolderKey } from '../../../../shared/bots/bot-folder-tree'
+import { botFolderId, botFolderKey, isBotFolderKey } from '#shared/bots/bot-folder-tree'
 import {
   botFolderPath,
   indexBotFolders,

@@ -13,10 +13,9 @@ import {
   listBotFolders,
   moveToFolder,
   serializeFolderLayout,
-  type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
-import { botFolderDragTargetAt } from './bot-folder-drag-target'
+import { botFolderDragTargetAt, botFolderDropIndicator } from './bot-folder-drag-target'
 import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
 import { folderOf, planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
@@ -35,7 +34,8 @@ export function useBotFolderDrag(
   listRef: RefObject<HTMLDivElement | null>,
   id: string | null,
   sessionRef: RefObject<DragPointerSession | null>,
-  folders: readonly BotFolder[] | undefined
+  layout: FolderLayout,
+  manual: boolean
 ) {
   const last = useRef<{ session: DragPointerSession; point: PointerEvent } | null>(null)
   useLayoutEffect(() => {
@@ -45,10 +45,10 @@ export function useBotFolderDrag(
       last.current = null
       return
     }
-    if (!list || !folders) {
+    if (!list) {
       return
     }
-    const { byKey } = indexBotFolders(folders)
+    const { byKey } = indexBotFolders(layout.folders)
     let marked: HTMLElement | undefined
     let frame: number | undefined
     function scheduleDraw() {
@@ -63,14 +63,14 @@ export function useBotFolderDrag(
         return
       }
       const target = botFolderDragTargetAt(list, pointer.point, id, byKey)
-      const position = target?.after === undefined ? 'inside' : target.after ? 'after' : 'before'
-      if (marked && marked === target?.element && marked.dataset.botFolderDrop === position) {
+      const mark = target && botFolderDropIndicator(list, target, id, layout, manual)
+      if (marked && marked === mark?.element && marked.dataset.botFolderDrop === mark.position) {
         return
       }
       marked?.removeAttribute('data-bot-folder-drop')
-      marked = target?.element
-      if (target) {
-        target.element.dataset.botFolderDrop = position
+      marked = mark?.element
+      if (mark) {
+        mark.element.dataset.botFolderDrop = mark.position
       }
     }
     function move(event: PointerEvent) {
@@ -107,7 +107,7 @@ export function useBotFolderDrag(
       window.removeEventListener('pointercancel', end, true)
       list.removeEventListener('scroll', scheduleDraw)
     }
-  }, [id, listRef, folders, sessionRef])
+  }, [id, listRef, layout, manual, sessionRef])
 }
 
 function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {

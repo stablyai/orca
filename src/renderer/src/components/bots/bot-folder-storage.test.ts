@@ -4,7 +4,7 @@ import type { BotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
 import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { readBotFolders, saveFolders, toggleBotFolder } from './bot-folder-storage'
-import { listBotFolders, readFolderLayout } from './bot-sidebar-folders'
+import { listBotFolders, readFolderLayout, serializeFolderLayout } from './bot-sidebar-folders'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -99,4 +99,38 @@ it('tells main the saved fold again when a new one could not be saved', async ()
   vi.stubGlobal('navigator', { locks: { request: () => Promise.reject(new Error('full')) } })
   toggleBotFolder(readBotFolders()[0]!)
   await vi.waitFor(() => expect(folds).toEqual([[true], [false]]))
+})
+
+it('preserves child slots while keeping direct order and membership from a flat writer', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        {
+          id: 'engineering',
+          name: 'Engineering',
+          keys: ['folder:backend', 'local/notes', 'folder:frontend', 'local/review']
+        },
+        { id: 'backend', name: 'Backend', keys: ['local/backend'] },
+        { id: 'frontend', name: 'Frontend', keys: ['local/frontend'] }
+      ]
+    })
+  )
+  const stored = serializeFolderLayout(layout)
+  const legacyWrite: unknown = JSON.parse(stored, (field, value: unknown) => {
+    if (field !== 'keys' || !Array.isArray(value) || !value.includes('local/notes')) {
+      return value
+    }
+    const opaque = value.filter(
+      (key: unknown) => typeof key === 'string' && key.startsWith('\u0000')
+    )
+    return ['local/review', 'remote:test/new', ...opaque]
+  })
+  const restored = readFolderLayout(JSON.stringify(legacyWrite))
+  expect(restored.folders[0]?.keys).toEqual([
+    'folder:backend',
+    'local/review',
+    'folder:frontend',
+    'remote:test/new'
+  ])
+  expect(readFolderLayout(serializeFolderLayout(restored))).toEqual(restored)
 })

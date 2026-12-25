@@ -4,15 +4,18 @@ import {
   botFolderPath,
   isBotFolderKey
 } from '#shared/bots/bot-folder-tree'
+import { planFolderDrop } from './bot-folder-drop-plan'
 import { isBotPin } from './bot-pins'
-import type { BotFolder, FolderPlacement } from './bot-sidebar-folders'
+import type { BotFolder, FolderLayout, FolderPlacement } from './bot-sidebar-folders'
+
+type DragTarget = FolderPlacement & { element: HTMLElement }
 
 export function botFolderDragTargetAt(
   list: HTMLElement,
   point: Pick<PointerEvent, 'clientX' | 'clientY'>,
   dragId: string,
   byKey: ReadonlyMap<string, BotFolder>
-): (FolderPlacement & { element: HTMLElement }) | null {
+): DragTarget | null {
   const el = document.elementFromPoint(point.clientX, point.clientY)
   const rootTarget = el?.closest<HTMLElement>(
     '[data-sidebar-section-header="bots"],[data-bot-no-folder]'
@@ -94,6 +97,36 @@ export function botFolderDragTargetAt(
   const after = fraction > 0.5
   const indicator = folder && after ? folderEnd(list, element, folder, byKey) : element
   return { element: indicator, folder: ancestors[0]?.id ?? null, relativeTo: key, after }
+}
+
+export function botFolderDropIndicator(
+  list: HTMLElement,
+  target: DragTarget,
+  dragId: string,
+  layout: FolderLayout,
+  manual: boolean
+): { element: HTMLElement; position: 'inside' | 'before' | 'after' } | null {
+  const { after, relativeTo } = target
+  if (after === undefined) {
+    return { element: target.element, position: 'inside' }
+  }
+  if (
+    manual ||
+    isBotFolderKey(dragId) ||
+    (relativeTo !== undefined && isBotPin(dragId) && isBotPin(relativeTo))
+  ) {
+    return { element: target.element, position: after ? 'after' : 'before' }
+  }
+  const { place } = planFolderDrop(layout, target, [dragId], manual)
+  if (place.after !== undefined) {
+    return { element: target.element, position: place.after ? 'after' : 'before' }
+  }
+  const element = list.querySelector<HTMLElement>(
+    place.folder === null
+      ? '[data-bot-no-folder]'
+      : `[data-bot-folder="${CSS.escape(place.folder)}"]`
+  )
+  return element ? { element, position: 'inside' } : null
 }
 
 function folderEnd(

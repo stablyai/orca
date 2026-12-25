@@ -1,4 +1,4 @@
-import { recordBotFolderReveal, unfoldBotFolder } from './bot-folder-storage'
+import { startBotFolderReveal, unfoldBotFolder } from './bot-folder-storage'
 import { hydrateBotPins, isBotPin } from './bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
@@ -71,19 +71,22 @@ export function revealBotSidebarRow({
   /** The scrolling list; read at the frame, after the unfold has mounted it. */
   getList?: () => HTMLElement | null
 }): () => void {
+  if (!isCurrent()) {
+    return () => {}
+  }
   let frame: number | null = null
   let cancelled = false
+  const current = () => !cancelled && isCurrent()
+  const finish = startBotFolderReveal(sidebarKey, current)
   const cancel = (): void => {
     cancelled = true
     if (frame !== null) {
       cancelAnimationFrame(frame)
       frame = null
     }
+    finish(false)
   }
-  if (!isCurrent()) {
-    return cancel
-  }
-  const unfolding = unfoldBotFolder(sidebarKey, () => !cancelled && isCurrent())
+  const unfolding = unfoldBotFolder(sidebarKey, current)
   const store = useAppStore.getState()
   if (botsFolded(store)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
@@ -93,7 +96,8 @@ export function revealBotSidebarRow({
   let seekDeadline: number | null = unfolding ? performance.now() + READY_DEADLINE_MS : null
   const step = (): void => {
     frame = null
-    if (cancelled || !isCurrent()) {
+    if (!current()) {
+      finish(false)
       return
     }
     const found = findListedRow(sidebarKey, getList)
@@ -105,10 +109,12 @@ export function revealBotSidebarRow({
       }
       if (seekDeadline === null ? retries-- > 0 : performance.now() < seekDeadline) {
         frame = requestAnimationFrame(step)
+      } else {
+        finish(false)
       }
       return
     }
-    recordBotFolderReveal(sidebarKey)
+    finish(true)
     const card = found.row.querySelector<HTMLElement>('[data-worktree-card-surface]')
     scrollListToRow(found.list, card ?? found.row)
     if (focusName) {

@@ -16,7 +16,11 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
-import { homeBotFolderSummary, type HomeBotFolder } from './home-bot-folders'
+import {
+  homeBotFolderSummary,
+  separatelyListedFolderKeys,
+  type HomeBotFolder
+} from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
@@ -100,6 +104,11 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     const separateFolders = new Set(
       folders.filter(({ pinKey }) => places.has(pinKey)).map(({ id }) => id)
     )
+    const separate = new Set([
+      ...pinnedRows.map(({ key }) => key),
+      ...askingByKey.keys(),
+      ...Array.from(separateFolders, (id) => foldersById.get(id)!.pinKey)
+    ])
     const shownFolders = folders.map((folder) => ({
       ...folder,
       keys: folder.keys.filter((key) => !separateFolders.has(botFolderId(key) ?? ''))
@@ -128,11 +137,12 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
         ...childFolders.flatMap((child) => child.descendants)
       ].sort(newestFirst)
       const source = foldersById.get(folder.id)!
-      const elsewhere = source.keys.flatMap((key) => {
-        const child = foldersById.get(botFolderId(key) ?? '')
-        const title = titles.get(child?.pinKey ?? key)
-        return title && (places.has(child?.pinKey ?? key) || asks.has(key)) ? [title] : []
-      })
+      const elsewhere = separatelyListedFolderKeys(
+        source,
+        folder.children,
+        foldersById,
+        separate
+      ).flatMap((key) => titles.get(key) || [])
       return {
         kind: 'folder',
         at: descendants[0]?.activityAt ?? 0,

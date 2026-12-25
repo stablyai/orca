@@ -156,6 +156,33 @@ export function filterHomeBotRows(
   )
 }
 
+export function separatelyListedFolderKeys(
+  folder: HomeBotFolder,
+  children: readonly { id: string }[],
+  foldersById: ReadonlyMap<string, HomeBotFolder>,
+  separate: ReadonlySet<string>
+): string[] {
+  const shown = new Set(children.map(({ id }) => id))
+  const seen = new Set([botFolderKey(folder.id)])
+  const pending = folder.keys.toReversed()
+  const keys: string[] = []
+  while (pending.length) {
+    const key = pending.pop()!
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    const child = foldersById.get(botFolderId(key) ?? '')
+    const listedKey = child?.pinKey ?? key
+    if (separate.has(listedKey)) {
+      keys.push(listedKey)
+    } else if (child && !shown.has(child.id)) {
+      pending.push(...child.keys.toReversed())
+    }
+  }
+  return keys
+}
+
 export const HOME_FOLDER_FACES = 3
 
 type FolderFace = { key: string; avatar: MobileBotAvatarSource }

@@ -7,14 +7,19 @@ import {
   indexBotFolders,
   isBotFolderKey,
   sanitizeBotFolderMembership
-} from '../../../../shared/bots/bot-folder-tree'
+} from '#shared/bots/bot-folder-tree'
 import { readFolderSlots, rootOrder, unplacedRootKeys } from './bot-folder-ops'
+import {
+  decodeStoredFolderKeys,
+  encodeStoredFolderKeys,
+  storedFolderKeyNamespace
+} from './bot-folder-storage-keys'
 
 export {
   botFolderPath,
   indexBotFolders,
   isBotFolderKey as isFolderKey
-} from '../../../../shared/bots/bot-folder-tree'
+} from '#shared/bots/bot-folder-tree'
 export {
   createBotFolder,
   deleteBotFolder,
@@ -50,10 +55,6 @@ export type BotFolder = {
 export type FolderLayout = { folders: BotFolder[]; loose: string[] }
 export type FolderPlacement = { folder: string | null; relativeTo?: string; after?: boolean }
 
-const storedLinkNamespace = '\u0000orca.botSidebarFolders.'
-/** Legacy desktop can keep these keys, but its mobile mirror rejects keys longer than 256. */
-const storedChildPrefix = `${storedLinkNamespace}v2:`.padEnd(257, '.')
-
 export function folderNameKey(name: string): string {
   return name.trim().normalize('NFKC').toLowerCase()
 }
@@ -84,32 +85,20 @@ export function decodeFolderLayout(raw: string | null): {
     if (!isRecord(item)) {
       throw invalid()
     }
-    const { id, name, icon, color, folded, keys } = item
+    const { id, name, icon, color, folded } = item
     if (typeof id !== 'string' || !id || ids.has(id) || typeof name !== 'string' || !name.trim()) {
       throw invalid()
     }
     ids.add(id)
+    const decoded = decodeStoredFolderKeys(item.keys)
+    hasInlineLinks ||= decoded.hasInlineLinks
     return {
       id,
       name,
       icon: readIcon(icon),
       color: normalizeRepoBadgeColor(color) ?? undefined,
       folded: folded === true,
-      keys: Array.isArray(keys)
-        ? keys.flatMap((key: unknown) => {
-            if (typeof key !== 'string' || !key) {
-              return []
-            }
-            if (key.startsWith(storedLinkNamespace)) {
-              const childId = key.startsWith(storedChildPrefix)
-                ? key.slice(storedChildPrefix.length)
-                : ''
-              return childId ? [botFolderKey(childId)] : []
-            }
-            hasInlineLinks ||= isBotFolderKey(key)
-            return [key]
-          })
-        : []
+      keys: decoded.keys
     }
   })
   const { folders, claimed } = sanitizeBotFolderMembership(candidates)
@@ -119,7 +108,7 @@ export function decodeFolderLayout(raw: string | null): {
       typeof key !== 'string' ||
       !key ||
       claimed.has(key) ||
-      key.startsWith(storedLinkNamespace)
+      key.startsWith(storedFolderKeyNamespace)
     ) {
       return false
     }
@@ -170,13 +159,7 @@ export function serializeFolderLayout(layout: FolderLayout): string {
     } else {
       slots?.push(key)
     }
-    return {
-      ...folder,
-      keys: folder.keys.map((member) => {
-        const childId = botFolderId(member)
-        return childId === undefined ? member : `${storedChildPrefix}${childId}`
-      })
-    }
+    return { ...folder, keys: encodeStoredFolderKeys(folder.keys) }
   })
   const loose = layout.loose.flatMap((key) => trailingSlots.get(key) ?? key)
   return JSON.stringify({ folders, loose })

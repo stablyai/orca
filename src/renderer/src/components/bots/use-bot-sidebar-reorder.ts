@@ -28,11 +28,11 @@ import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
 import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
 import { readBotFolders } from './bot-folder-storage'
-import type { BotFolder } from './bot-sidebar-folders'
+import type { BotFolder, FolderLayout } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const NO_KEYS: readonly string[] = []
-const NO_FOLDERS: readonly BotFolder[] = []
+const NO_FOLDERS: FolderLayout = { folders: [], loose: [] }
 
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
@@ -265,7 +265,8 @@ export function useBotSidebarReorder(
     listRef,
     canReorder && marks ? liveId : null,
     drag.sessionRef,
-    folders ?? NO_FOLDERS
+    groupedDrag?.layout ?? NO_FOLDERS,
+    manual
   )
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries

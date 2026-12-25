@@ -4,7 +4,7 @@ import {
   botFolderPath,
   indexBotFolders,
   isBotFolderKey
-} from '../../../../shared/bots/bot-folder-tree'
+} from '#shared/bots/bot-folder-tree'
 import { rootOrder, unplacedRootKeys, withRootOrder } from './bot-folder-ops'
 import { listBotFolders, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
 
