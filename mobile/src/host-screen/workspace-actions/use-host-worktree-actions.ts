@@ -41,6 +41,7 @@ export function useHostWorktreeActions(args: {
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
   hostId: string | undefined
+  onPick?: () => void
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -53,6 +54,7 @@ export function useHostWorktreeActions(args: {
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onPick,
     pathname,
     router,
     state
@@ -247,6 +249,7 @@ export function useHostWorktreeActions(args: {
         router.push(target)
         return
       }
+      onPick?.()
       // In the page every replace remounts the open session, even a pane tap, so only a no-op is not a leave.
       const noop = !selectPane && pathname === (target.split('?')[0] ?? target)
       if (!noop && holdSessionLeave()) {
@@ -262,7 +265,7 @@ export function useHostWorktreeActions(args: {
       }
       router.replace(target)
     },
-    [embedded, hostId, pathname, router]
+    [embedded, hostId, onPick, pathname, router]
   )
 
   const openWorktreeSession = useCallback(
