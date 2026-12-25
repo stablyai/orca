@@ -22,10 +22,12 @@ import {
 
 export function JiraPromptTemplatePopover({
   issue,
+  loading,
   onClose,
   onCloseAutoFocus
 }: {
   issue: JiraIssue
+  loading: boolean
   onClose: () => void
   onCloseAutoFocus: (event: Event) => void
 }): React.JSX.Element {
@@ -115,7 +117,7 @@ export function JiraPromptTemplatePopover({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button
-            disabled={copying || !prompt}
+            disabled={copying || (loading && template.includes('$jira-issue')) || !prompt}
             onClick={async () => {
               setCopying(true)
               const copied = await copyJiraTextToClipboard(prompt, 'prompt')

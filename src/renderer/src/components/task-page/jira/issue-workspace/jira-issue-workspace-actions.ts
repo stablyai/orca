@@ -110,16 +110,26 @@ export function buildJiraBranchName(
   )
 }
 
+let latestCopy = 0
+
+/** Text still being read from Jira is dropped when the user copies something else meanwhile. */
 export async function copyJiraTextToClipboard(
-  text: string,
+  source: string | Promise<string>,
   target: IssueCopyTarget
 ): Promise<boolean> {
+  const copy = ++latestCopy
   try {
+    const text = await source
+    if (copy !== latestCopy) {
+      return false
+    }
     await window.api.ui.writeClipboardText(text)
     toast.success(issueCopiedMessage(target))
     return true
   } catch {
-    toast.error(issueCopyFailedMessage(target))
+    if (copy === latestCopy) {
+      toast.error(issueCopyFailedMessage(target))
+    }
     return false
   }
 }

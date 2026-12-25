@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Clipboard, FileText } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -17,26 +18,65 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { jiraGetIssueForTarget } from '@/runtime/jira/runtime-jira-detail-client'
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { copyJiraTextToClipboard } from '../issue-workspace/jira-issue-workspace-actions'
-import type { IssueCopyTarget } from '../../../clipboard/issue-copy-target-messages'
+import {
+  issueCopyFailedMessage,
+  type IssueCopyTarget
+} from '../../../clipboard/issue-copy-target-messages'
 import { buildJiraIssuePrompt } from '../creation/jira-prompt-templates'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { JiraPromptTemplatePopover } from '../creation/JiraPromptTemplatePopover'
 
+type PromptTemplate = { issue: JiraIssue; loading: boolean }
+
 export function JiraIssueRowCopyMenu({
   issue,
+  target,
   children
 }: {
   issue: JiraIssue
+  target: RuntimeClientTarget | null
   children?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const [templateOpen, setTemplateOpen] = useState(false)
+  const [template, setTemplate] = useState<PromptTemplate | null>(null)
+  const templateRef = useRef<PromptTemplate | null>(null)
+  const showTemplate = (next: PromptTemplate | null) => {
+    templateRef.current = next
+    setTemplate(next)
+  }
+  const templateOpen = template !== null
   const anchorRef = useRef<HTMLElement | null>(null)
   const setAnchor = (element: HTMLDivElement | null) => {
     anchorRef.current = element
   }
+
+  // Lists leave the description out, so a prompt reads the whole issue first.
+  async function loadPromptIssue(): Promise<JiraIssue> {
+    if (issue.description?.trim()) {
+      return issue
+    }
+    const loaded = target ? await jiraGetIssueForTarget(target, issue.key, issue.siteId) : null
+    if (!loaded) {
+      throw new Error('Jira issue unavailable')
+    }
+    return loaded
+  }
+
+  function openTemplate(): void {
+    const opened = { issue, loading: true }
+    const isOpen = (): boolean => templateRef.current === opened
+    showTemplate(opened)
+    loadPromptIssue().then(
+      (loaded) => isOpen() && showTemplate({ issue: loaded, loading: false }),
+      // Copy stays disabled: the preview has no description.
+      () => isOpen() && toast.error(issueCopyFailedMessage('prompt'))
+    )
+  }
+
   const actions: { label: string; text: string; copyTarget: IssueCopyTarget }[] = [
     {
       label: t('auto.components.JiraIssueWorkspace.38839801e8', 'Copy key'),
@@ -47,11 +87,6 @@ export function JiraIssueRowCopyMenu({
       label: t('auto.components.JiraIssueWorkspace.779bb91ee0', 'Copy URL'),
       text: issue.url,
       copyTarget: 'url'
-    },
-    {
-      label: t('auto.components.JiraIssueWorkspace.0cc62bd690', 'Copy prompt'),
-      text: buildJiraIssuePrompt(issue),
-      copyTarget: 'prompt'
     }
   ]
   const Item = children ? ContextMenuItem : DropdownMenuItem
@@ -67,15 +102,23 @@ export function JiraIssueRowCopyMenu({
           {action.label}
         </Item>
       ))}
+      <Item
+        onSelect={() =>
+          void copyJiraTextToClipboard(loadPromptIssue().then(buildJiraIssuePrompt), 'prompt')
+        }
+      >
+        <Clipboard className="size-3.5" />
+        {t('auto.components.JiraIssueWorkspace.0cc62bd690', 'Copy prompt')}
+      </Item>
       <Separator />
-      <Item onSelect={() => setTemplateOpen(true)}>
+      <Item onSelect={openTemplate}>
         <FileText className="size-3.5" />
         {t('jira.prompt.dialogTitle', 'Copy prompt from template')}
       </Item>
     </>
   )
   return (
-    <Popover open={templateOpen} onOpenChange={setTemplateOpen}>
+    <Popover open={templateOpen} onOpenChange={(open) => !open && showTemplate(null)}>
       {children ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -128,10 +171,11 @@ export function JiraIssueRowCopyMenu({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {templateOpen ? (
+      {template ? (
         <JiraPromptTemplatePopover
-          issue={issue}
-          onClose={() => setTemplateOpen(false)}
+          issue={template.issue}
+          loading={template.loading}
+          onClose={() => showTemplate(null)}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             anchorRef.current?.focus()
