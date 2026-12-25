@@ -19,7 +19,7 @@ import { createWslHookSftpAdapter } from '../../main/agent-hooks/wsl-relay/wsl-h
 import { mkdirpRemote } from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
 import { writeTextFileRemoteAtomic } from '../../main/agent-hooks/installation/remote/hook-text-files-remote'
 import type { SshChannelMultiplexer } from '../../main/ssh/protocol/ssh-channel-multiplexer'
-import type { MethodHandler, RequestContext } from '../transport/connection/dispatcher-contract'
+import type { MethodHandler } from '../transport/connection/inbound-requests'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
   WSL_HOOK_FS_METHODS,
@@ -29,7 +29,6 @@ import {
 describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs bridge)', () => {
   let home: string
   let handlers: Map<string, MethodHandler>
-  const context: RequestContext = { clientId: 1, isStale: () => false }
 
   const call = async <T extends object = Record<string, unknown>>(
     method: string,
@@ -39,7 +38,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     if (!handler) {
       throw new Error(`no handler registered for ${method}`)
     }
-    return (await handler(params, context)) as WslFsResult<T>
+    return (await handler(params)) as WslFsResult<T>
   }
 
   beforeEach(() => {
