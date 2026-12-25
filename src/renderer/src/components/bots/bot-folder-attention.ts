@@ -5,7 +5,7 @@ import {
   type AppStateView
 } from '@/store/retained-views/app-state-view'
 import { useShallow } from '@/store/shallow'
-import { subscribeBotAttention } from '@/lib/bot-catalog-attention'
+import { askSet, subscribeBotAttention } from '@/lib/bot-catalog-attention'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   readLiveBotHostIds,
@@ -130,15 +130,20 @@ function folderAttention(
   }
 }
 
-export function useFolderAttention(members: readonly Entry[], permissions: ReadonlySet<string>) {
+/** `indexed`: for the Pinned union, which can span many bots and hosts. */
+export function useFolderAttention(
+  members: readonly Entry[],
+  permissions: ReadonlySet<string>,
+  indexed = false
+) {
   const view = useAppStateView()
   const hosts = useAppViewExternalStore(subscribeToBotChanges, readLiveBotHostIds)
   const live = useMemo(
     () =>
       members
         .map((e) => (e.kind === 'bot' ? e.bot : e.group))
-        .filter((owner) => hosts.includes(owner.hostId)),
-    [members, hosts]
+        .filter(({ hostId }) => (indexed ? askSet(hosts).has(hostId) : hosts.includes(hostId))),
+    [members, hosts, indexed]
   )
   const owners = useShallow((items: (Bot | BotGroup)[]) => items)(live)
   const ownership = useWindowOwnershipSnapshot()

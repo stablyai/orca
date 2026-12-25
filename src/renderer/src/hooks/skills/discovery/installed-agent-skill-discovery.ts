@@ -122,18 +122,6 @@ function getNormalizedSkillDiscoveryRuntimeKey(target: SkillDiscoveryTarget | un
   return target?.runtime === 'wsl' ? `wsl:${target.wslDistro ?? ''}` : 'host'
 }
 
-export function getSkillDiscoveryTargetKey(
-  target: SkillDiscoveryTarget | undefined,
-  names?: readonly string[],
-  sourceKinds?: readonly SkillSourceKind[]
-): string {
-  const normalizedTarget = normalizeSkillDiscoveryTarget(target, names, sourceKinds)
-  return appendSkillDiscoveryFiltersToKey(
-    getNormalizedSkillDiscoveryRuntimeKey(normalizedTarget),
-    normalizedTarget
-  )
-}
-
 // Remote scans read the remote disk: isolate environment keys from local results and omit client target shape to avoid duplicate scans.
 export function getRuntimeScopedSkillDiscoveryKey(
   runtimeTarget: RuntimeClientTarget,

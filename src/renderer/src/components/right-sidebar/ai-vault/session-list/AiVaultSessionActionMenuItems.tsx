@@ -129,7 +129,7 @@ export function SessionActionMenuItems({
           {hasItemsAboveHandOff ? <Separator /> : null}
           <Item onSelect={onContinueInNewSession}>
             <MessageSquarePlus className="size-3.5" />
-            {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+            {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')}
           </Item>
         </>
       ) : null}

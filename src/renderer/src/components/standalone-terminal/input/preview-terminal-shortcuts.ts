@@ -31,22 +31,22 @@ export function resolvePreviewShortcutAction(
 ): TerminalShortcutAction | null {
   const isMac = context.clientPlatform === 'darwin'
   const hostPlatform = context.terminalInput?.hostPlatform ?? context.clientPlatform
-  return resolveTerminalShortcutAction(
-    event,
+  return resolveTerminalShortcutAction(event, {
     isMac,
-    context.macOptionAsAlt,
-    context.optionKeyLocations,
-    context.clientPlatform === 'win32',
-    context.keybindings,
+    macOptionAsAlt: context.macOptionAsAlt,
+    optionKeyLocations: context.optionKeyLocations,
+    isWindows: context.clientPlatform === 'win32',
+    keybindings: context.keybindings,
     // Why: a local ConPTY reads \eb/\ef as Alt+B/F (stray b/f in PSReadLine), so Ctrl/Alt+←/→ defer.
-    () => context.terminalInput?.localWindowsConpty === true,
-    context.getKittyKeyboardFlags,
-    getLayoutCharacterForCode,
-    () => context.terminalInput?.windowsShiftEnterEncoding ?? 'alt-enter',
+    isLocalWindowsConptyPane: () => context.terminalInput?.localWindowsConpty === true,
+    getKittyKeyboardFlagsActivePane: context.getKittyKeyboardFlags,
+    layoutCharacterForCode: getLayoutCharacterForCode,
+    getWindowsShiftEnterEncoding: () =>
+      context.terminalInput?.windowsShiftEnterEncoding ?? 'alt-enter',
     // Why: byte protocols follow the pty's host, which differs from the client OS on remote runtimes.
-    () => hostPlatform === 'win32',
+    isWindowsTerminalHost: () => hostPlatform === 'win32',
     // Preserve terminal-first tab.close aliases such as Ctrl+W word-kill, matching the pane.
-    normalizeTerminalShortcutPolicy(context.terminalShortcutPolicy),
-    () => context.terminalInput?.ctrlEnterCsiU === true
-  )
+    terminalShortcutPolicy: normalizeTerminalShortcutPolicy(context.terminalShortcutPolicy),
+    hasCtrlEnterCsiUAuthority: () => context.terminalInput?.ctrlEnterCsiU === true
+  })
 }

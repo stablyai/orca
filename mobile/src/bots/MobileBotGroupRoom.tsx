@@ -1,7 +1,7 @@
 import { botGroupRoom } from '../../../src/shared/bots/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
-import { hostBotsKey } from './host-bots-read'
-import { botFailureMessage } from './bot-failure-message'
+import { hostBotsKey } from './core/host-bots-read'
+import { botFailureMessage } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
@@ -29,10 +29,10 @@ import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
 import { useMobileBotQueueFollowUps } from '../session/native-chat/preferences/use-mobile-native-chat-queue-follow-ups'
-import { sendGroupPost, groupStop } from './bot-group-operations'
+import { groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { useMobileBotGroupThreads, useStartBotGroupThread } from './use-closed-bot-group-threads'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -46,6 +46,7 @@ import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
+import { useMobileBotGroupSend } from './use-mobile-bot-group-send'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
@@ -107,7 +108,7 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { sessions, report } = useMobileBotGroupSessions()
+  const { working, prompts, report, updates } = useMobileBotGroupSessions()
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
@@ -115,7 +116,7 @@ export function MobileBotGroupRoom({
     visible && connected,
     setError
   )
-  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
@@ -125,6 +126,17 @@ export function MobileBotGroupRoom({
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
+  const send = useMobileBotGroupSend({
+    client,
+    group,
+    threadId: threads.threadId,
+    followUps,
+    draft: composerDraft,
+    photos,
+    messages: data?.messages,
+    apply,
+    setError
+  })
   const dictation = useMobileBotGroupDictation({
     client,
     connected,
@@ -136,7 +148,11 @@ export function MobileBotGroupRoom({
     draft: composerDraft,
     deferSetupSheet: itemsOpen
   })
-  const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
+  const composer = {
+    draftKey: composerDraft.key,
+    photos: { images: photos.images, uploading: photos.uploading },
+    mic: dictation.mic
+  }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
   const stop = async (botId?: string) => {
     try {
@@ -160,8 +176,7 @@ export function MobileBotGroupRoom({
       setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
     }
   }
-  const workingCount =
-    group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
+  const workingCount = group?.members.filter((member) => working.has(member.sessionId)).length ?? 0
   const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
     <View
@@ -235,10 +250,10 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void transcript.loadEarlier()}
+          onLoadEarlier={() => void loadEarlier()}
         >
           {(fontScale) =>
-            transcript.timeline.map((message) => (
+            timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
                 message={message}
@@ -246,7 +261,7 @@ export function MobileBotGroupRoom({
                 hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
                 botFolderById={botFolderById}
-                sessions={sessions}
+                updates={updates}
                 fontScale={fontScale}
                 onStop={stopBot}
                 onReply={replyToBot}
@@ -255,7 +270,7 @@ export function MobileBotGroupRoom({
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />
+          <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"
@@ -300,32 +315,7 @@ export function MobileBotGroupRoom({
               </View>
             }
             stop={workingCount > 0 ? { held: false, onStop: () => void stop() } : null}
-            onSend={async (text) => {
-              if (!group) {
-                return false
-              }
-              composerDraft.clearForSend(text)
-              const sent = photos.images
-              photos.clearSent(sent.map((image) => image.id))
-              try {
-                const result = await sendGroupPost(client, {
-                  groupId,
-                  revision: group.revision,
-                  threadId: threads.threadId,
-                  text,
-                  queueFollowUps: followUps,
-                  images: sent.map((image) => image.path)
-                })
-                apply({ kind: 'sent', message: result.message })
-                setError(null)
-                return true
-              } catch (error) {
-                composerDraft.restoreRefused(text)
-                photos.returnRefused(sent)
-                setError(botFailureMessage(error) ?? String(error))
-                return false
-              }
-            }}
+            onSend={send}
           />
         </MobileBotGroupDictationScope>
       </MobileNativeChatComposerMenuHost>
