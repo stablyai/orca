@@ -303,7 +303,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
         firstWorkRenameRuntime: this,
         structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
         onStructuredSessionTabHidden: (sessionId) => structuredSessionMail.onTabHidden(sessionId),
-        structuredChatMailOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
+        structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
         assertStructuredChatAcquireAdmissible: (record) =>
           this.cliWriterGuard.assertChatAcquireAdmissible(record),
         botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),
@@ -313,7 +313,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
         // Through the command surface, so a kept desktop banner hears its prompt settle too.
         reconcileStructuredPromptAttention: (state) =>
           this.reconcileStructuredPromptAttention(state),
-        workerTurnStopReportDeps: this.workerTurnStopReportDeps,
+        workerTurnStopReportDeps: {
+          ...this.workerTurnStopReportDeps,
+          chatTurnEndInferred: this.chatWorkerModelWait.turnEndInferred
+        },
         // Gives installed bots' older background chats their rows once the chat host is up.
         backfillBotBackgroundChats: () =>
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),

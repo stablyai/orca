@@ -4,6 +4,13 @@ import {
   type AutomationRun
 } from './automations/history/automation-run'
 import type { Automation } from './automations/automation-definition'
+import {
+  claimsTheRun,
+  isRetryableStartFailure,
+  latestStartAttempt,
+  MAX_START_ATTEMPTS,
+  startRetryBackoff
+} from './automations/scheduling/automation-start-retry'
 import { groupedBy } from './collections/grouped-by'
 
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
@@ -33,33 +40,11 @@ export function waitRunsAt(
     : once?.by
 }
 
-/** Bounded exponential backoff for retrying one-time waits whose agent transiently failed to start. */
-export const ONCE_START_RETRY_DELAYS_MS: readonly number[] = [
-  2 * 60_000,
-  5 * 60_000,
-  15 * 60_000,
-  30 * 60_000
-]
-
-/** Maximum total start attempts (initial attempt + retries) for a one-time wait before stopping. */
-export const ONCE_MAX_START_ATTEMPTS = ONCE_START_RETRY_DELAYS_MS.length + 1
-
-function isRetryableStartFailure(
-  run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
-): boolean {
-  return run.status === 'dispatch_failed' && run.retryableStartFailure === true
-}
-
 /** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
 export function onceRunAllowsRetryRow(
   run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 ): boolean {
   return run.status === 'skipped_unavailable' || isRetryableStartFailure(run)
-}
-
-/** A refused, missed, or transiently failed-before-start occurrence never starts the agent, so it doesn't spend the one run. */
-function claimsTheRun(run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>): boolean {
-  return !run.status.startsWith('skipped_') && !isRetryableStartFailure(run)
 }
 
 /** Whether a one-time wait already recorded at least one retryable pre-start failure. */
@@ -72,15 +57,17 @@ export function onceHasRetryableStartFailure(
 type OnceStartAttempt = Pick<AutomationRun, 'trigger'> &
   Partial<Pick<AutomationRun, 'scheduledFor'>>
 
-/** Failed starts of one occurrence. Another only follows a failed one whose event the bot stopped taking,
- *  so each has its own tries. */
-function startTries(failed: readonly OnceStartAttempt[], of: OnceStartAttempt): number {
+/** Failed starts of one event, or of the deadline. Another only follows a failed one whose event the bot
+ *  stopped taking, so each has its own tries. */
+function sameOccurrence<Run extends OnceStartAttempt>(
+  failed: readonly Run[],
+  of: OnceStartAttempt
+): Run[] {
   return failed.filter((run) => run.trigger === of.trigger && run.scheduledFor === of.scheduledFor)
-    .length
 }
 
 function startsExhausted(failed: readonly OnceStartAttempt[]): boolean {
-  return failed.some((run) => startTries(failed, run) >= ONCE_MAX_START_ATTEMPTS)
+  return failed.some((run) => sameOccurrence(failed, run).length >= MAX_START_ATTEMPTS)
 }
 
 type OnceRunStart = Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'> &
@@ -143,28 +130,15 @@ export function onceStartRetryState(
       failed.push(run)
     }
   }
-  if (failed.length === 0) {
-    return { kind: 'none' }
-  }
   if (startsExhausted(failed)) {
     return { kind: 'exhausted' }
   }
-  const failAt = (r: (typeof runs)[number]) =>
-    Math.max(r.createdAt, r.startedAt ?? 0, r.dispatchedAt ?? 0, r.launchedAt ?? 0)
-  let latest = failed[0]!
-  let latestAt = failAt(latest)
-  for (let i = 1; i < failed.length; i++) {
-    const candidate = failed[i]!
-    const candidateAt = failAt(candidate)
-    if (candidateAt >= latestAt) {
-      latest = candidate
-      latestAt = candidateAt
-    }
+  const last = latestStartAttempt(failed)
+  const backoff = startRetryBackoff(last ? sameOccurrence(failed, last) : [], now)
+  if (backoff.kind !== 'retry') {
+    return backoff
   }
-  const nextAt = latestAt + ONCE_START_RETRY_DELAYS_MS[startTries(failed, latest) - 1]!
-  if (now < nextAt) {
-    return { kind: 'waiting', nextAt }
-  }
+  const { latest } = backoff
   return {
     kind: 'retry',
     trigger: latest.trigger === 'event' ? 'event' : 'scheduled',
