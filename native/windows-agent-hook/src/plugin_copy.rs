@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 const PLUGIN_NAME: &str = "orca-status-hooks";
-const ENCODED_HOOK: &str = "-EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsA";
+const ENCODED_HOOK: &str = "-EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9";
 
 /// Only a plugin's hooks get CLAUDE_PLUGIN_ROOT, so every other copy skips the settings read.
 pub fn stands_down(

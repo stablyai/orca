@@ -19,6 +19,8 @@ export function buildPosixClaudeHookPluginGuardLines(): string[] {
 export function buildWindowsClaudeHookPluginGuardLines(): string[] {
   const patterns = CLAUDE_MANAGED_HOOK_FINDSTR_PATTERNS.map((pattern) => `/C:"${pattern}"`)
   return [
+    // cmd misparses a `%NAME:~-n%` line when NAME is undefined.
+    'if not defined CLAUDE_PLUGIN_ROOT goto :orca_claude_hook_post',
     `if /i not "%CLAUDE_PLUGIN_ROOT:~-${CLAUDE_HOOK_PLUGIN_NAME.length}%"=="${CLAUDE_HOOK_PLUGIN_NAME}" goto :orca_claude_hook_post`,
     'set "ORCA_CLAUDE_HOOK_CONFIG=%USERPROFILE%\\.claude"',
     'if defined CLAUDE_CONFIG_DIR set "ORCA_CLAUDE_HOOK_CONFIG=%CLAUDE_CONFIG_DIR%"',
