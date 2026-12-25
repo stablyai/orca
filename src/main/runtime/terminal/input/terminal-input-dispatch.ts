@@ -251,6 +251,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
       getPtyId: (handle) => this.handlePtyId(handle),
+      getHandleRecord: (handle) => this.handles.get(handle),
       issueHandle: (pty) => this.issuePtyHandle(pty),
       send: (handle, action, options) => this.sendTerminalAfterPluginHooks(handle, action, options),
       sendAgentPrompt: (handle, prompt, options) =>

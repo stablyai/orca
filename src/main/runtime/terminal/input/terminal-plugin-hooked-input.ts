@@ -1,4 +1,5 @@
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type { TerminalHandleRecord } from '../identity/terminal-handle-records'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
@@ -23,6 +24,7 @@ export type PluginHookedTerminalInputHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLivePty(handle: string): RuntimePtyWorktreeRecord | undefined
   getPtyId(handle: string): string | undefined
+  getHandleRecord(handle: string): Pick<TerminalHandleRecord, 'ptyId' | 'worktreeId'> | undefined
   issueHandle(pty: RuntimePtyWorktreeRecord): string
   /** Writes the text once plugin hooks decided. */
   send(
@@ -81,12 +83,19 @@ export class PluginHookedTerminalInput {
       prompt,
       (value) => {
         const pty = this.host.getLivePty(handle)
+        // A window pane's handle has no runtime PTY of its own; its record still names both.
+        const record = this.host.getHandleRecord(handle)
+        const bound = pty ?? this.host.getPty(record?.ptyId ?? '')
         return runAgentPromptPluginHook(
           {
             handle,
             prompt: value,
             inputKind: options.inputKind,
-            agent: pty?.foregroundAgent ?? pty?.launchAgent ?? null
+            agent: pty?.foregroundAgent ?? pty?.launchAgent ?? null,
+            // A workspace guessed from the cwd could name the wrong project.
+            worktreeId: bound?.worktreeInferredFromCwd
+              ? null
+              : (bound?.worktreeId ?? record?.worktreeId ?? null)
           },
           (text) => this.resumeScopes.assertRewrittenTextAllowed(text, this.host.getPtyId(handle))
         )

@@ -1,5 +1,8 @@
 import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { pluginHookWanted, runPluginHook } from '../../../plugins/hooks/plugin-hook-dispatch'
 import type { TerminalInputSource } from './terminal-input-admission'
 
@@ -115,6 +118,20 @@ export function agentPromptHookApplies(options: { inputSource?: TerminalInputSou
   )
 }
 
+function agentPromptWorkspace(worktreeId: string | null): {
+  workspaceId: string | null
+  projectId: string | null
+} {
+  // A teammate's own workspace is the Home it runs in; the hook runner names it so.
+  const physical = worktreeId ? physicalWorkspaceOf(worktreeId) : null
+  const kind = physical ? workspaceKindForWorktreeId(physical) : null
+  return {
+    workspaceId: kind && kind !== 'floating' ? worktreeId : null,
+    projectId:
+      physical && kind === 'git-worktree' ? (splitWorktreeId(physical)?.repoId ?? null) : null
+  }
+}
+
 /** `agent.prompt.before`, before the prompt is encoded for the agent. Throws PluginHookDeniedError. */
 export async function runAgentPromptPluginHook(
   input: {
@@ -122,6 +139,7 @@ export async function runAgentPromptPluginHook(
     prompt: string
     inputKind: Exclude<TerminalInputKind, 'query-reply'>
     agent: string | null
+    worktreeId: string | null
   },
   /** The caller's checks on the original prompt, run again on what a plugin wrote. */
   assertRewrittenAllowed: (prompt: string) => Promise<void>
@@ -132,6 +150,7 @@ export async function runAgentPromptPluginHook(
     {
       agent: input.agent,
       terminalId: input.handle,
+      ...agentPromptWorkspace(input.worktreeId),
       prompt: input.prompt,
       inputKind: input.inputKind
     }
