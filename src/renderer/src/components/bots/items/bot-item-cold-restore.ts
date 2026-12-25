@@ -7,6 +7,7 @@ import {
   readBotHostState,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
+import { onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { isBotHostAway } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -66,6 +67,16 @@ export function useColdRestoreReconnect(
   const state = useSyncExternalStore(active ? subscribeToBotChanges : subscribeToNothing, () =>
     active ? readBotHostState(hostId) : null
   )
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    return onBotHostCameBack((recovered) => {
+      if (recovered === hostId) {
+        retryColdRestore()
+      }
+    })
+  }, [active, hostId, retryColdRestore])
   const sawDown = useRef(false)
   useEffect(() => {
     if (coldOffline) {
@@ -115,7 +126,9 @@ export function useGroupOpenItemOwner(
   const owner = openOwner?.uid === openUid ? openOwner : null
   const rawListed = rowBot && owner?.replaced !== botRefKey(rowBot) ? rowBot : null
   const listed =
-    rawListed && (coldPhase !== 'cold_pending' || rawListed.hostId === walkOwner?.hostId)
+    rawListed &&
+    (coldPhase !== 'cold_pending' ||
+      (ownerKey ? botRefKey(rawListed) === ownerKey : rawListed.hostId === walkOwner?.hostId))
       ? rawListed
       : null
   const effectiveOwner =

@@ -154,14 +154,12 @@ export function BotItemPaneFrame({
   })
   const loading = useSlowPending(walk.pending)
   useBotItemChords(root, { back: onBack, step })
-  const suppressMountFocus = useRef(Boolean(walk.coldPhase))
-  // Open: focus here, so Esc works while the item reads; the item takes it once it shows.
-  // Skip on cold restore so reopening a saved item after restart does not steal focus from chat.
+  // Automatic restore stays cold through settlement. An explicit open clears the phase even for the same item.
   useEffect(() => {
-    if (!suppressMountFocus.current) {
+    if (!walk.coldPhase) {
       root.current?.focus({ preventScroll: true })
     }
-  }, [])
+  }, [walk.coldPhase])
   useEffect(() => {
     const pane = root.current
     return pane

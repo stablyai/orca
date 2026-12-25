@@ -118,7 +118,7 @@ describe('BotItemPane cold restore', () => {
     // Unmount and remount mid-load (tab switch): focus stays in the composer while still cold_pending.
     rerender(host())
     composer.focus()
-    rerender(host(botKey))
+    rerender(host(botKey, item.uid))
     expect(document.activeElement).toBe(composer)
 
     // Delayed authoritative read settles as shown: focus still stays in the chat composer.
@@ -129,6 +129,9 @@ describe('BotItemPane cold restore', () => {
       panel: 'bot',
       result: 'shown'
     })
+
+    act(() => screen.getByRole('button', { name: 'Open' }).click())
+    expect(document.activeElement?.closest('[data-bot-item-pane]')).not.toBeNull()
 
     // Deliberate open still focuses the item pane.
     cleanup()

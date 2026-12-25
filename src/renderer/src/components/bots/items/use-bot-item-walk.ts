@@ -116,6 +116,15 @@ function restore(botKey: string, skip?: boolean): Open | null {
   )
 }
 
+function select(botKey: string, uid: string, ownerKey?: string): StoredOpenItem | null {
+  const next = isGroupWalkKey(botKey) && !ownerKey ? null : { uid, ownerKey }
+  if (writeStoredOpenItem(botKey, next)) {
+    return next
+  }
+  writeStoredOpenItem(botKey, null)
+  return null
+}
+
 export function useBotItemWalk(
   list: BotItemWalkList,
   botKey: string,
@@ -163,10 +172,6 @@ export function useBotItemWalk(
     [commit, cancelStep]
   )
 
-  const select = (uid: string, ownerKey?: string): StoredOpenItem | null => {
-    const next = isGroup && !ownerKey ? null : { uid, ownerKey }
-    return writeStoredOpenItem(botKey, next) ? next : null
-  }
   const setOwnerKey = useCallback(
     (uid: string, ownerKey: string) => {
       const prev = liveRef.current
@@ -215,12 +220,13 @@ export function useBotItemWalk(
     const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
     const closedWalk =
       walk && walk.total > walk.uids.length ? list.closedWalk?.capture() : undefined
-    settle({ uid, ownerKey, expected: select(uid, ownerKey), walk, closedWalk, gone: false })
+    const expected = select(botKey, uid, ownerKey)
+    settle({ uid, ownerKey, expected, walk, closedWalk, gone: false })
   }
 
   const moved = (from: Open, walk: BotItemWalk, to: string): Open => ({
     uid: to,
-    expected: select(to),
+    expected: select(botKey, to),
     closedWalk: from.closedWalk,
     walk: from.gone ? botItemWalkDrop(walk, from.uid) : walk,
     gone: false

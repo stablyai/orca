@@ -4,6 +4,7 @@ import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { noteBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botHostKey } from '../../../../../shared/bots/hosts/bot-host-key'
 import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -154,7 +155,7 @@ it('reads storage once across five Home mounts and ignores another window’s se
   }
 })
 
-it('clears the older selection on Back after a refused write', () => {
+it('clears the older selection immediately after a refused write', () => {
   const key = 'refused'
   seed(key, 'old')
   const { result } = mount(key)
@@ -166,8 +167,6 @@ it('clears the older selection on Back after a refused write', () => {
     Object.defineProperty(localStorage, 'setItem', { value: setItem })
   }
   expect(result.current.uid).toBe('new')
-  expect(saved()[key]).toEqual({ uid: 'old' })
-  act(() => result.current.close())
   expect(localStorage.getItem(storage)).toBeNull()
 })
 
@@ -296,6 +295,11 @@ it.each(['pending', 'settled'])(
     }
     act(() => b.current.open('new', ownerC))
     a.rerender(true)
+    if (phase === 'pending') {
+      expect(a.result.current.openBot).toBe(members[0])
+      expect(a.result.current.ownerKey).toBe(ownerA)
+      act(() => a.result.current.settleColdRestore('shown'))
+    }
     expect(a.result.current.ownerKey).toBe(ownerB)
     expect(saved()[key]).toEqual({ uid: 'new', ownerKey: ownerC })
     act(() => a.result.current.markGone('old'))
@@ -306,9 +310,9 @@ it.each(['pending', 'settled'])(
 it('keeps a reassigned off-page owner through pending and warm remounts', () => {
   const key = 'group:remount'
   seed(key, 'old', ownerA)
-  const first = mountGroup(key)
+  const first = mount(key)
   expect(first.result.current).toMatchObject({ coldPhase: 'cold_pending', ownerKey: ownerA })
-  first.rerender(true)
+  act(() => first.result.current.setOwnerKey('old', ownerB))
   expect(saved()[key]).toEqual({ uid: 'old', ownerKey: ownerB })
   first.unmount()
   const pending = mountGroup(key)
@@ -347,9 +351,9 @@ function host(state: 'offline' | 'live'): void {
     updateNeeded: []
   })
 }
-function deferred(key: string, reason: 'offline' | 'read_failed') {
+function deferred(key: string, reason: 'offline' | 'read_failed', live = false) {
   seed(key, 'old')
-  host('offline')
+  host(live ? 'live' : 'offline')
   const panel = renderHook(() => {
     const walk = useBotItemWalk(pagedList().list, key)
     useColdRestoreReconnect(hostId, walk)
@@ -377,6 +381,14 @@ it.each(['offline', 'read_failed'] as const)(
     expect(telemetryTrack).toHaveBeenCalledTimes(1)
   }
 )
+
+it('retries a failed read when only the matching live host stream recovers', () => {
+  const { result } = deferred('stream', 'read_failed', true)
+  act(() => noteBotHostCameBack('local'))
+  expect(result.current.coldPhase).toBe('cold_deferred')
+  act(() => noteBotHostCameBack(hostId))
+  expect(result.current).toMatchObject({ uid: 'old', coldPhase: 'cold_pending' })
+})
 
 it('cancels a deferred restore on deliberate navigation', () => {
   const { result } = deferred('nav', 'offline')
