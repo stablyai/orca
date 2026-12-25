@@ -19,6 +19,20 @@ import {
 export const CLOSED_PANE_BINDING_FENCE_MS = 5 * 60_000
 
 const closedAtByPaneKey = new Map<string, number>()
+const fenceListeners = new Set<(paneKey: string) => void>()
+
+/** Told after the write that fenced a pane, which may still have been rolled back. */
+export function onPaneFenced(listener: (paneKey: string) => void): () => void {
+  fenceListeners.add(listener)
+  return () => {
+    fenceListeners.delete(listener)
+  }
+}
+
+function fencePane(paneKey: string, closedAt: number): void {
+  closedAtByPaneKey.set(paneKey, closedAt)
+  fenceListeners.forEach((listener) => queueMicrotask(() => listener(paneKey)))
+}
 
 type SessionsRead = {
   hostIds: () => readonly WorkspaceSessionPartitionId[]
@@ -175,7 +189,7 @@ function fencingRemovedPanes<V>(
     if (closedAt === undefined) {
       closedAtByPaneKey.delete(paneKey)
     } else {
-      closedAtByPaneKey.set(paneKey, closedAt)
+      fencePane(paneKey, closedAt)
     }
   }
   for (const [paneKey, closedAt] of closedAtByPaneKey) {
@@ -234,7 +248,7 @@ function verifyChangedPaneKeys(scoped: PaneKeyChange, whole: PaneKeyChange): voi
 
 /** A pane main closed because its terminal ended: a window spawn that was already on its way must not bring it back. */
 export function fenceExitClosedPane(paneKey: string): void {
-  closedAtByPaneKey.set(paneKey, Date.now())
+  fencePane(paneKey, Date.now())
 }
 
 export function isClosedPaneFenced(paneKey: string): boolean {
