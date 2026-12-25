@@ -16,7 +16,7 @@ export async function finishWslMove(
     console.warn('[wsl-move] Finishing the move on this desktop paused:', error)
   })
   // Even after a paused rewrite: the window the commit request held must not keep its stale page.
-  settleWslMoveWindowWriteHoldForCommit(true)
+  settleWslMoveWindowWriteHoldForCommit(migrationId, true)
   const cutover = listWslMoveCutovers(deps.userDataPath).find(
     (entry) => entry.migrationId === migrationId
   )

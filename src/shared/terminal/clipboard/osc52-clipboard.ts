@@ -1,3 +1,5 @@
+import { SupersededClipboardWriteError } from '../../clipboard/clipboard-text'
+
 // OSC 52 — "Manipulate Selection Data". xterm.js does not implement this
 // handler itself; applications register it to let TUIs (Zellij, tmux, Neovim,
 // fzf, Grok) copy to the viewing device's clipboard over SSH or through the PTY.
@@ -98,8 +100,10 @@ export function createOsc52OscHandler(deps: {
         if (next !== null) {
           // Microtasks run outside the parser guard; catch synchronous missing/broken bridges as well as rejected writes and surface failures.
           try {
-            void deps.writeClipboardText(next)?.catch(() => {
-              reportOsc52ClipboardWriteFailure(() => deps.showWriteFailedToast?.(next))
+            void deps.writeClipboardText(next)?.catch((error) => {
+              if (!(error instanceof SupersededClipboardWriteError)) {
+                reportOsc52ClipboardWriteFailure(() => deps.showWriteFailedToast?.(next))
+              }
             })
           } catch {
             reportOsc52ClipboardWriteFailure(() => deps.showWriteFailedToast?.(next))

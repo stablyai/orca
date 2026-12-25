@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react'
 import type { AutomationRunMessage } from '../../../../../src/shared/automations/automation-run-message'
 import type { AutomationRunResend } from '../../../../../src/shared/automations/automation-run-row-words'
-import { botRunSendAgain } from '../../../bots/bot-sheet-operations'
+import { botRunSendAgain } from '../../../bots/core/bot-sheet-operations'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { triggerError } from '../../../platform/haptics/haptics'
 import { MobileNativeChatBotIdentityContext } from '../mobile-native-chat-bot-identity'

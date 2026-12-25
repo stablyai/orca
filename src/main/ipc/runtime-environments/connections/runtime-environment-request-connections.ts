@@ -281,7 +281,7 @@ function getSharedControlConnection(
           // Only a retry it waits for: with a dial being prepared or in flight there is none to cut.
           connection.reconnect.endWait()
         ),
-        // R39: every ready socket, including after a reconnect, re-declares this installation, and
+        // Every ready socket, including after a reconnect, re-declares this installation, and
         // the Orca account it is signed in to.
         onReady: async () => {
           const request = (method: string, params: unknown, timeoutMs: number) =>
