@@ -13,7 +13,7 @@ import {
   BOT_OWN_SKILLS_FOLDER,
   type BotAgentSkillsFolder,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import {
   checkSkillPackageShape,
   observeSkillPackage,

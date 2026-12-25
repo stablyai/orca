@@ -23,14 +23,19 @@ export type PureClientDesktopOverlay = {
   readonly tabSelectionByWorktree?: Readonly<Record<string, PureClientTabSelection>>
 }
 
+/** `startedHere`: typed into a clean copy, by a window that never had the text main stores for the file. */
+export type PureClientDraft = PersistedOpenFile & { readonly startedHere?: true }
+
 /** Incremental per-window delta sent from a renderer to main's desktop overlay store. */
 export type PureClientDesktopOverlayPatch = {
   readonly browserPagesSet?: Readonly<Record<string, readonly BrowserPage[]>>
   readonly browserPagesRemove?: readonly string[]
   readonly browserTabMetaSet?: Readonly<Record<string, PureClientDesktopBrowserTabMeta>>
   readonly browserTabMetaRemove?: readonly string[]
-  readonly draftsSet?: Readonly<Record<string, PersistedOpenFile>>
+  readonly draftsSet?: Readonly<Record<string, PureClientDraft>>
   readonly draftsRemove?: readonly string[]
+  /** Of `draftsRemove`: saved or discarded here, so no other window's tab takes the text over. */
+  readonly draftsEnded?: readonly string[]
   readonly tabSelectionSet?: Readonly<Record<string, PureClientTabSelection>>
 }
 

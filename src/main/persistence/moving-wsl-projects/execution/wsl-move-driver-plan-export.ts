@@ -3,6 +3,8 @@ import type {
   WslMoveRefusal,
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
 import {
   ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT,
@@ -63,7 +65,7 @@ export function manifestTooLargeRefusal(error: unknown): WslMoveRefusal | null {
 
 /** Fixed id and clock, so a re-export of unchanged state signs the same digest. */
 export function exportRequestOf(
-  prepared: { plan: WslMovePlan; host: WslMoveHost },
+  prepared: { plan: WslMovePlan; host: Pick<WslMoveHost, 'environmentId' | 'distroGuid'> },
   migrationId: string,
   startedAt: Date,
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
@@ -81,7 +83,8 @@ export function exportRequestOf(
     folderWorkspaceIds: plan.folderWorkspaceIds,
     ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
     ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
-    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {})
+    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {}),
+    ...(plan.stayingFolders?.length ? { stayingFolders: plan.stayingFolders } : {})
   }
 }
 
@@ -90,6 +93,29 @@ class WholeWslMoveBlockedError extends Error {
   constructor(readonly reasons: string[]) {
     super(ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT)
   }
+}
+
+/** No project of the whole distro exports. Reads as the first failure, and names each project. */
+export class NoWslMoveProjectExportsError extends Error {
+  constructor(
+    cause: unknown,
+    readonly refused: WslMoveScope['refused']
+  ) {
+    super(errorMessage(cause), { cause })
+  }
+}
+
+const RETIRED_NAMES_OVER_LIMIT = 'orcad_migration_dormant_retired_names_over_limit'
+const RETIRED_NAMES_REASON =
+  'Orca keeps the names of workspaces removed from this project so it never reuses them, and it has more than the 2,048 a move can carry'
+
+function userFacingReasons(error: unknown): string[] {
+  if (error instanceof CrossStoreLinkedWorkspaceMoveError) {
+    return [error.message]
+  }
+  return error instanceof Error && error.message === RETIRED_NAMES_OVER_LIMIT
+    ? [RETIRED_NAMES_REASON]
+    : []
 }
 
 type FailedCheck = { reasons: readonly string[]; error?: unknown }
@@ -134,10 +160,7 @@ export async function exportPlannedWslMove(
       if (isWholeMoveFailure(error)) {
         throw error
       }
-      return {
-        reasons: error instanceof CrossStoreLinkedWorkspaceMoveError ? [error.message] : [],
-        error
-      }
+      return { reasons: userFacingReasons(error), error }
     }
   }
   try {
@@ -154,12 +177,15 @@ export async function exportPlannedWslMove(
         return refusal('wsl_move_nothing_new', { refused: plan.refused })
       }
       if (whole.error !== undefined && !picked) {
-        throw whole.error
+        throw new NoWslMoveProjectExportsError(whole.error, plan.refused)
       }
     }
     // Projects the user ticked are never quietly dropped: named, so they can be unticked.
     if (!exported || (picked && left.length > 0)) {
-      return refusal('wsl_move_export_incomplete', { reasons: namedReasons(deps, left) })
+      return refusal('wsl_move_export_incomplete', {
+        reasons: namedReasons(deps, left),
+        ...(picked ? {} : { refused: plan.refused })
+      })
     }
     const { previewMoving } = request
     const shownMoving = left.some(({ kind, id }) =>
@@ -186,34 +212,46 @@ export async function exportPlannedWslMove(
   }
 }
 
-function projectNames(
+function localProjects(
   deps: Pick<WslMoveDriverDeps, 'readCatalog'>
-): (ref: WslMoveRowRef) => string {
+): (ref: WslMoveRowRef) => { name: string; path?: string } {
   const { repos, folderWorkspaces } = deps.readCatalog()
   // Local rows only: the host's own row carries the same id.
-  const names = new Map([
+  const rows = new Map([
     ...repos
       .filter(isLocalWslMoveRow)
-      .map((row) => [wslMoveRowKey({ kind: 'repo', id: row.id }), row.displayName] as const),
+      .map(
+        (row) =>
+          [
+            wslMoveRowKey({ kind: 'repo', id: row.id }),
+            { name: row.displayName, path: row.path }
+          ] as const
+      ),
     ...folderWorkspaces
       .filter(isLocalWslMoveRow)
-      .map((row) => [wslMoveRowKey({ kind: 'folder', id: row.id }), row.name] as const)
+      .map(
+        (row) =>
+          [
+            wslMoveRowKey({ kind: 'folder', id: row.id }),
+            { name: row.name, path: row.folderPath }
+          ] as const
+      )
   ])
-  return (ref) => names.get(wslMoveRowKey(ref)) ?? ref.id
+  return (ref) => rows.get(wslMoveRowKey(ref)) ?? { name: ref.id }
 }
 
 function namedReasons(
   deps: Pick<WslMoveDriverDeps, 'readCatalog'>,
   left: WslMoveScope['refused']
 ): string[] {
-  const nameOf = projectNames(deps)
+  const projectOf = localProjects(deps)
   return left.flatMap(({ kind, id, reason, details }) => {
     const why =
       reason === 'saved-state-clash'
         ? ['its saved data clashes with another project in this move']
         : (details ?? ["Orca can't move some of its saved data yet"])
     return why.map(
-      (detail) => `${nameOf({ kind: kind === 'repo' ? 'repo' : 'folder', id })}: ${detail}`
+      (detail) => `${projectOf({ kind: kind === 'repo' ? 'repo' : 'folder', id }).name}: ${detail}`
     )
   })
 }
@@ -262,7 +300,7 @@ async function withoutBlockedProjects(
     `[wsl-move] ${left.length} projects of ${plan.distro} stay, their saved state can't move:`,
     whole.error ?? whole.reasons
   )
-  const nameOf = projectNames(deps)
+  const projectOf = localProjects(deps)
   const named = left.map((project) => {
     const ref = {
       kind: project.kind === 'repo' ? ('repo' as const) : ('folder' as const),
@@ -270,11 +308,15 @@ async function withoutBlockedProjects(
     }
     const unlinked = wslMoveLinkedProjects(ref, moving, rows).map(
       (other) =>
-        `The host won't show which of its workspaces are nested with those in ${nameOf(other)}`
+        `The host won't show which of its workspaces are nested with those in ${projectOf(other).name}`
     )
-    return unlinked.length > 0
-      ? { ...project, details: [...(project.details ?? []), ...unlinked] }
-      : project
+    const { path } = projectOf(ref)
+    const hostPath = path && wslMoveSourcePathToLinux(path, plan.distro, plan.mappedDrives)
+    return {
+      ...project,
+      ...(unlinked.length > 0 ? { details: [...(project.details ?? []), ...unlinked] } : {}),
+      ...(hostPath ? { hostPath } : {})
+    }
   })
   return { plan: { ...only(moving), refused: [...plan.refused, ...named] }, exported, left: named }
 }

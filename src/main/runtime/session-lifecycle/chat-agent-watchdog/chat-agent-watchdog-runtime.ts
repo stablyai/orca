@@ -295,7 +295,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
   ): Promise<PaneAgentRestartResult | null> {
     let windowId: number
     try {
-      windowId = this.getAuthoritativeWindowId()
+      windowId = this.graphAuthority.requireLiveWindowId()
     } catch {
       // A serve host has no window: the host restarts the pane itself.
       return null

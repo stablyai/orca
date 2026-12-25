@@ -70,10 +70,17 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   const activate = args.opts?.activate !== false
   const focusedBefore = activate ? null : document.activeElement
 
-  wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
-    ratio: args.opts?.ratio,
-    newPaneFirst: args.newPaneFirst
-  })
+  const wrapExisting = (): void =>
+    wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
+      ratio: args.opts?.ratio,
+      newPaneFirst: args.newPaneFirst
+    })
+  // The new split copies the existing pane's flex, which zoom overrides.
+  if (args.managerOptions.restructureWhileUnzoomed) {
+    args.managerOptions.restructureWhileUnzoomed(wrapExisting)
+  } else {
+    wrapExisting()
+  }
   if (activate) {
     args.setActivePaneId(newPane.id)
   } else {

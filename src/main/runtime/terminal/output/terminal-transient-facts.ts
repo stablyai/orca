@@ -163,8 +163,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       // Why: the daemon snapshot's seq counts bytes its monitoring stream
       // dropped. Advancing without parsing preserves that absolute domain so
       // post-snapshot live chunks can be reconciled instead of duplicated.
-      const outputSequence = (this.ptyOutputSequenceById.get(ptyId) ?? 0) + droppedChars
-      this.ptyOutputSequenceById.set(ptyId, outputSequence)
+      this.outputSequences.advance(ptyId, droppedChars)
     }
     const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
     if (pty) {
@@ -177,7 +176,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       leaf.tailPendingAnsi = ''
     }
     this.oscTitleScanTailByPtyId.delete(ptyId)
-    this.clearPtyEscapeTail(ptyId)
+    this.escapeTails.clear(ptyId)
     this.terminalCwds.dropPartialReport(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.headlessRetention.dispose(ptyId)

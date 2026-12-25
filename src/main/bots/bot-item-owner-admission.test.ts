@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import Database from '../sqlite/sync-database'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/items/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/items/bot-item-note-runs'
 import {
   botItemMailOwner,
   normalizeBotItemOwner,
   parseBotItemMailOwner,
   readBotItemOwner
-} from '../../shared/bots/bot-item-owner'
+} from '../../shared/bots/items/bot-item-owner'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { nativeChatMessageSenderFields } from '../../shared/native-chat-message-sender-fields'
 import type {
