@@ -1,5 +1,5 @@
 import type { Worker } from 'node:worker_threads'
-import { app, MessageChannelMain, utilityProcess } from 'electron'
+import { app, MessageChannelMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
@@ -14,6 +14,7 @@ import {
   queueHostAck,
   recordHostHeapSample,
   scheduleHostIdleExit,
+  spawnUtilityWorkerHostProcess,
   stopChild,
   type Host
 } from './utility-worker-host-process'
@@ -153,10 +154,7 @@ export class UtilityWorkerHost {
     if (this.host && !this.host.retired) {
       return this.host
     }
-    const child = utilityProcess.fork(this.entryPath(), [], {
-      serviceName: this.serviceName,
-      stdio: ['ignore', 'ignore', 'pipe']
-    })
+    const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
     const host: Host = {
       child,
       ready: false,

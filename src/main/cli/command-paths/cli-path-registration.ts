@@ -98,7 +98,12 @@ export class CliPathRegistration extends CliCommandInstallation {
       return
     }
     entries.push(pathDirectory)
-    await this.writeWindowsUserPathEntry(entries.join(';'), pathDirectory, 'add')
+    await this.writeWindowsUserPathEntry(
+      entries.join(';'),
+      current.expandable,
+      pathDirectory,
+      'add'
+    )
   }
 
   protected async removeWindowsPathEntry(pathDirectory: string): Promise<void> {
@@ -114,7 +119,12 @@ export class CliPathRegistration extends CliCommandInstallation {
     if (nextEntries.length === entries.length) {
       return
     }
-    await this.writeWindowsUserPathEntry(nextEntries.join(';'), pathDirectory, 'remove')
+    await this.writeWindowsUserPathEntry(
+      nextEntries.join(';'),
+      current.expandable,
+      pathDirectory,
+      'remove'
+    )
   }
 
   protected async readWindowsUserPathForMutation(): Promise<{
@@ -132,11 +142,12 @@ export class CliPathRegistration extends CliCommandInstallation {
   // Why: raw PowerShell errors reach the UI, so translate denied PATH writes (keeping the original as cause).
   protected async writeWindowsUserPathEntry(
     value: string,
+    expandable: boolean,
     pathDirectory: string,
     action: 'add' | 'remove'
   ): Promise<void> {
     try {
-      await this.userPathWriter(value)
+      await this.userPathWriter(value, expandable)
       this.userPathCacheInvalidator()
     } catch (error) {
       if (!isWindowsUserPathPermissionError(error)) {

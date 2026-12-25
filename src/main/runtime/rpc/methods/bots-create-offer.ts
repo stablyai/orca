@@ -5,24 +5,26 @@ import { z } from 'zod'
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { piModelOptionIdRefusal } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { BotAgent } from '../../../../shared/bot-types'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
   botCreateOfferBody,
+  botCreateOfferRunText,
   botCreateOfferText,
   type BotCreateOfferRecord,
   type BotOfferDestination
-} from '../../../../shared/bots/bot-proposal'
+} from '../../../../shared/bots/create/bot-proposal'
 import { RuntimeHostDescriptorSchema } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { BotCreateOfferRequest } from '../../../../shared/rpc-contract/bots-params'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
+import { refuseBotGroupRoomCard } from '../../../bots/groups/bot-group-session-access'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -234,6 +236,11 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       throw new InvalidArgumentError('Run this from your chat in Orca.')
     }
     const agent = proposal.agent ?? bot.agent
+    const model = proposal.launch?.model
+    const refusal = agent === 'pi' && model ? piModelOptionIdRefusal(model) : undefined
+    if (refusal) {
+      throw new InvalidArgumentError(refusal)
+    }
     const remote =
       on === undefined ? null : await checkBotOfferDestination(runtime, on, proposal.name, agent)
     if (remote?.nameTaken) {
@@ -248,7 +255,11 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const offer = {
       botId: bot.id,
       offerId,
-      proposal: { ...proposal, ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {}) },
+      proposal: {
+        ...proposal,
+        ...(proposal.launch ? { agent } : {}),
+        ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
+      },
       offeredAt
     }
     const appended = await host.appendAgentStart(
@@ -270,12 +281,11 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       }
       return {
         offered: true,
-        message: `Your owner now sees an offer for ${proposal.name} on ${remote.destination.label}. Accepting it requires remote bot creation support.`
+        message: `Your owner now sees an offer for ${proposal.name} on ${remote.destination.label}${proposal.launch ? ` (${botCreateOfferRunText(offer.proposal)})` : ''}. Accepting it requires remote bot creation support.`
       }
     }
-    const agentLabel = proposal.agent
-      ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}`
-      : ''
+    const setup = botCreateOfferRunText(offer.proposal)
+    const agentLabel = setup ? ` on ${setup}` : ''
     return {
       offered: true,
       message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`

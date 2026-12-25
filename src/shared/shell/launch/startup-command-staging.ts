@@ -7,8 +7,9 @@ import { join } from 'node:path'
 import {
   hasControlByte,
   TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES
-} from '../../agent-launch/startup/startup-line-prompt-carry'
+} from './startup-command-submission'
 import { quoteStartupArg } from '../../agent-launch/startup/tui-agent-startup-shell'
+import { errorMessage } from '../../errors/error-message'
 
 export const STAGED_STARTUP_COMMAND_PREFIX = 'orca-launch-'
 
@@ -42,7 +43,7 @@ export function stagingShellName(shellPath: string | undefined): string | null {
   return name && STAGING_SHELLS.has(name) ? name : null
 }
 
-function stripSubmitTerminator(command: string): string {
+export function stripSubmitTerminator(command: string): string {
   return command.replace(/(\r\n|\r|\n)$/, '')
 }
 
@@ -113,7 +114,7 @@ export function stageStartupCommand(args: {
     return {
       command: args.command,
       delivery: 'typed-after-stage-failed',
-      failure: error instanceof Error ? error.message : String(error)
+      failure: errorMessage(error)
     }
   }
   return {

@@ -2,16 +2,19 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isTerminalSubscribedAck } from '../../../transport/rpc/rpc-client-terminal-subscription'
 import { isTerminalCoveredByNativeChat } from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import * as ps from '../../../session/tabs/pending-session-selection'
-import { keepsTerminalPaneVisible } from '../pane-layout/mobile-terminal-pane-layout'
-import type { MobileSessionTerminalListModel } from '../inventory/use-mobile-session-terminal-list'
-import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
+import {
+  keepsTerminalPaneVisible,
+  type TerminalRowHandles
+} from '../pane-layout/mobile-terminal-pane-layout'
+import type * as scopes from './mobile-terminal-stream-scopes'
 import type { TerminalWebViewHandle } from '../../webview/terminal-webview-contract'
 import { terminalViewportUpdate } from '../../host-operations/mobile-terminal-operations'
 import { terminalDisplayModeAdopter } from './terminal-stream-layout'
-type Sub = MobileSessionTerminalSubscriptionFoundationModel
+type OpenScope = Partial<scopes.ExplicitTerminalOpenScope>
+type ArmScope = scopes.TerminalSubscriptionArmScope
+type SelectionScope = scopes.PendingTerminalSelectionScope
 type Opts = MobileTerminalSubscribeOptions
 type SubFn = (handle: string, options?: Opts) => void
-type ListModel = MobileSessionTerminalListModel
 type Vp = { cols: number; rows: number }
 type Tab = { id: string; type: string; terminal?: string | null }
 type Flag = () => boolean
@@ -26,21 +29,21 @@ const setClaim = (exp: Set<string> | undefined, h: string, on: boolean) => {
 }
 export const hasPendingViewportClaim = (exp: Set<string>, h: string) =>
   (claims.get(exp)?.get(h) ?? 0) > 0
-const coveredByChat = (s: Partial<Sub>, h: string) =>
+const coveredByChat = (s: Partial<scopes.ChatCoverScope>, h: string) =>
   !!s.showNativeChatRef &&
   !!s.activeHandleRef &&
   isTerminalCoveredByNativeChat(s.showNativeChatRef.current, s.activeHandleRef.current, h)
-export const setPendingOpenTarget = (s: Partial<Sub>, v: boolean | string) => {
+export const setPendingOpenTarget = (s: Partial<scopes.OpenTargetScope>, v: boolean | string) => {
   if (s.awaitingInitialRouteOpenRef) {
     s.awaitingInitialRouteOpenRef.current = v
   }
 }
-export const preservesExplicitOpenOnRelease = (s: Partial<Sub>, h: string) =>
+export const preservesExplicitOpenOnRelease = (s: Partial<scopes.HeldOpenScope>, h: string) =>
   Boolean(
     s.visibleTerminalHandlesRef?.current.includes(h) ||
     ps.pendingSelectionWantsHandle(s.pendingSelectionRef?.current ?? null, h)
   )
-export function applyPendingRouteOpen(s: Partial<Sub>, subscribe: SubFn): void {
+export function applyPendingRouteOpen(s: Partial<scopes.RouteOpenScope>, subscribe: SubFn): void {
   if (s.awaitingInitialRouteOpenRef?.current === true) {
     const [h, t] = [s.activeHandleRef?.current, s.activeSessionTabTypeRef?.current]
     if (h) {
@@ -51,7 +54,7 @@ export function applyPendingRouteOpen(s: Partial<Sub>, subscribe: SubFn): void {
     }
   }
 }
-async function claimViewport(s: Partial<Sub>, h: string, vp: Vp, resub?: SubFn) {
+async function claimViewport(s: OpenScope, h: string, vp: Vp, resub?: SubFn) {
   const [rpc, id, exp] = [s.client, s.clientId, s.explicitOpenHandlesRef?.current]
   if (rpc && id != null) {
     const [seq, tok] = [s.subscribeSeqRef?.current.get(h), setClaim(exp, h, true)]
@@ -80,7 +83,7 @@ async function claimViewport(s: Partial<Sub>, h: string, vp: Vp, resub?: SubFn) 
     }
   }
 }
-export function noteExplicitTerminalOpen(s: Partial<Sub>, h: string, opts?: Opts, resub?: SubFn) {
+export function noteExplicitTerminalOpen(s: OpenScope, h: string, opts?: Opts, resub?: SubFn) {
   if (opts?.intent === 'user') {
     setPendingOpenTarget(s, false)
     const unsub = s.terminalUnsubsRef?.current.has(h) ?? false
@@ -103,7 +106,7 @@ export function noteExplicitTerminalOpen(s: Partial<Sub>, h: string, opts?: Opts
     }
   }
 }
-export function consumeDeferredExplicitOpen(s: Partial<Sub>, h: string, exp: boolean, c: boolean) {
+export function consumeDeferredExplicitOpen(s: OpenScope, h: string, exp: boolean, c: boolean) {
   if (exp || c || !s.explicitOpenHandlesRef?.current.has(h)) {
     return false
   }
@@ -116,7 +119,7 @@ export function consumeDeferredExplicitOpen(s: Partial<Sub>, h: string, exp: boo
   s.terminalResume?.forget(h)
   return true
 }
-export function clearPendingTerminalSelection(s: ListModel, next: boolean | string = false) {
+export function clearPendingTerminalSelection(s: SelectionScope, next: boolean | string = false) {
   const cur = s.pendingSelectionRef.current
   const launched = next === true && cur?.kind === 'launched'
   const dropped = launched ? cur.surface.handle : ps.pendingSelectionHandle(cur)
@@ -129,7 +132,7 @@ export function clearPendingTerminalSelection(s: ListModel, next: boolean | stri
   }
 }
 export function applyActiveTabTerminalSelection(
-  s: Partial<ListModel>,
+  s: Partial<scopes.ActiveTabSelectionScope>,
   active: Tab,
   follows: boolean,
   pendingId: string | null,
@@ -142,17 +145,48 @@ export function applyActiveTabTerminalSelection(
   const keep = !follows && pendingId !== null && aw === pendingId && aw !== active.id
   const pendingNext = explicit && active.type === 'terminal' && !next ? active.id : false
   setPendingOpenTarget(s, keep ? aw : pendingNext)
-  const [prev, vis] = [s.activeHandleRef?.current ?? null, s.visibleTerminalHandlesRef?.current]
-  if (prev && prev !== next && !keepsTerminalPaneVisible(prev, vis)) {
+  setActiveTerminalHandle(s, next, unsub)
+  if (next) {
+    s.subscribeToTerminal?.(next, explicit ? { intent: 'user' } : undefined)
+  }
+}
+function setActiveTerminalHandle(
+  s: Partial<scopes.ActiveTerminalScope>,
+  next: string | null,
+  unsub: (h: string) => void
+) {
+  const prev = s.activeHandleRef?.current ?? null
+  if (
+    prev &&
+    prev !== next &&
+    !keepsTerminalPaneVisible(prev, s.visibleTerminalHandlesRef?.current)
+  ) {
     unsub(prev)
   }
   if (s.activeHandleRef) {
     s.activeHandleRef.current = next
   }
   s.setActiveHandle?.(next)
-  if (next) {
-    s.subscribeToTerminal?.(next, explicit ? { intent: 'user' } : undefined)
+}
+// Call only for an authoritative empty strip: a pick the host's previous strip listed has exited and must not hold the dead pane.
+// Host rows, not the phone's strip: creates place their tab locally before the host lists it.
+export function dropExitedTerminalPick(s: SelectionScope, hostRows: TerminalRowHandles) {
+  const h = ps.pendingSelectionHandle(s.pendingSelectionRef.current)
+  if (h && [...hostRows.values()].includes(h)) {
+    clearPendingTerminalSelection(s)
   }
+}
+// Call only for an authoritative strip that selects nothing: drop the exited terminal unless a create or launch still awaits its tab.
+export function releaseUnlistedActiveTerminal(
+  s: scopes.ActiveTerminalScope & Pick<SelectionScope, 'pendingSelectionRef'>,
+  arrived: ps.PendingSessionSelection | null,
+  unsub: (h: string) => void
+): void {
+  const prev = s.activeHandleRef.current
+  if (!prev || s.pendingSelectionRef.current || ps.pendingSelectionWantsHandle(arrived, prev)) {
+    return
+  }
+  setActiveTerminalHandle(s, null, unsub)
 }
 export function createExplicitOpenIntentTracker(
   set: Set<string>,
@@ -176,7 +210,12 @@ export function createExplicitOpenIntentTracker(
     }
   }
 }
-export function armMobileTerminalSubscription(s: Sub, h: string, cov: boolean, rec: () => void) {
+export function armMobileTerminalSubscription(
+  s: ArmScope,
+  h: string,
+  cov: boolean,
+  rec: () => void
+) {
   s.subscribingHandlesRef.current.add(h)
   s.leaseOnlyHandlesRef.current[cov ? 'add' : 'delete'](h)
   s.terminalModesRef.current.delete(h)

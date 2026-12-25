@@ -9,6 +9,7 @@ import {
 
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
+import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import {
   getWorkerAttentionFacts,
   getWorkerAttentionFactsForDispatches
@@ -46,10 +47,10 @@ export function listWorkerTerminalReleaseBacklog(
   this: OrchestrationDb,
   limit?: number
 ): WorkerTerminalResourceRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: LIMIT only bounds unchanged rows selected from the resource table.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   return this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE release_state IN ('requested', 'releasing')
         ORDER BY release_requested_at ASC LIMIT ?`
     )

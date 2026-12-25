@@ -8,7 +8,9 @@ import {
 
 type BundledScript = { code: string; moduleIds: string[] }
 
-// Unminified preload keeps dependency JSDoc whose em dashes would force two-byte storage in every renderer.
+const SANDBOXED_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
+
+// Keep ASCII escapes so V8 stores preload scripts as one-byte strings in every renderer.
 export const ONE_BYTE_UNMINIFIED_OUTPUT = {
   charset: 'ascii',
   comments: { legal: true, annotation: true, jsdoc: false }
@@ -30,6 +32,7 @@ const GUEST_PRELOADS = [
     fileName: 'browser-system-dialogs-preload.js'
   },
   { entry: 'src/preload/doc-preview-link.ts', fileName: 'doc-preview-link-preload.js' },
+  { entry: 'src/preload/pet-window.ts', fileName: 'pet-window-preload.js' },
   { entry: 'src/preload/plugin-frame-guest.ts', fileName: 'plugin-frame-guest-preload.js' }
 ]
 
@@ -57,7 +60,7 @@ async function bundleScript(
     logLevel: 'silent',
     build: {
       write: false,
-      minify: false,
+      minify: SANDBOXED_MINIFY,
       target: 'es2022',
       lib: {
         entry: resolve(entry),
@@ -82,14 +85,6 @@ async function bundleScript(
     }
   }
   throw new Error(`The ${fileName} build produced no script`)
-}
-
-export function bundleBrowserExtensionWorkerShim(): Promise<BundledScript> {
-  return bundleScript(WORKER_SHIM.entry, WORKER_SHIM.fileName)
-}
-
-export function bundleBrowserExtensionContentScript(): Promise<BundledScript> {
-  return bundleScript(CONTENT_SCRIPT.entry, CONTENT_SCRIPT.fileName)
 }
 
 /** Independent builds prevent sandboxed scripts from acquiring shared main-process chunks. */

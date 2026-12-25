@@ -5,6 +5,7 @@ import { ContextualTourOverlay } from '@/components/contextual-tours/ContextualT
 import { Button } from '@/components/ui/button'
 import SidebarHeader from '../../chrome/SidebarHeader'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ProjectsCollapseAllButton } from './ProjectsCollapseAllButton'
 import { useProjectsCollapseAllAnnouncement } from './use-projects-collapse-all-announcement'
 import { useProjectsCollapseShortcut } from './use-projects-collapse-shortcut'
@@ -18,7 +19,7 @@ function CollapseControl() {
 
 function AnnouncedProjects() {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
-  const sidebarBody = useAppStore((s) => s.sidebarBody)
+  const sidebarBody = useAppStoreKey('sidebarBody')
   const announceProjectCollapse = useProjectsCollapseAllAnnouncement(Boolean(target))
   return (
     <div className="h-80 w-80 bg-worktree-sidebar">

@@ -21,7 +21,22 @@ import {
   translateWorktreePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { annotateSparseCheckoutStatus } from '../../git/worktrees/catalog/worktree-listing'
+import {
+  annotateSparseCheckoutStatus,
+  listWorktreesStrict
+} from '../../git/worktrees/catalog/worktree-listing'
+
+export const UNAVAILABLE_ROOT_BACKOFF_BASE_MS = 60_000
+export const MAX_UNAVAILABLE_ROOT_BACKOFF_MS = 15 * 60_000
+export const MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT = 4
+
+export function computeUnavailableRootBackoffMs(consecutiveFailures: number): number {
+  const exponent = Math.min(
+    Math.max(0, consecutiveFailures - 1),
+    MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT
+  )
+  return Math.min(MAX_UNAVAILABLE_ROOT_BACKOFF_MS, UNAVAILABLE_ROOT_BACKOFF_BASE_MS * 2 ** exponent)
+}
 
 // An unmounted volume can expose an empty mount directory without Git metadata.
 export function isUnavailableWorktreeCatalogRoot(error: unknown): boolean {
@@ -35,9 +50,26 @@ export function isUnavailableWorktreeCatalogRoot(error: unknown): boolean {
 
 export async function listRegisteredWorktreeCatalog(
   repoPath: string,
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions = {},
+  fresh = false
 ): Promise<GitWorktreeInfo[]> {
-  const rows = await listVisibleWorktreeGraphSharedStrict(repoPath, options)
+  return annotateSparseCheckoutStatus(
+    repoPath,
+    await listRegisteredWorktreeGraph(repoPath, options, fresh),
+    options
+  )
+}
+
+/** The verified registrations alone, without a sparse-checkout probe per worktree. */
+export async function listRegisteredWorktreeGraph(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {},
+  fresh = false
+): Promise<GitWorktreeInfo[]> {
+  const rows = await (fresh ? listWorktreesStrict : listVisibleWorktreeGraphSharedStrict)(
+    repoPath,
+    options
+  )
   if (
     rows.length > 0 &&
     !rows.some((row) => rowProvesRegisteredRoot(row, repoPath)) &&
@@ -49,7 +81,7 @@ export async function listRegisteredWorktreeCatalog(
       `Git could not confirm the registered repository at ${repoPath}.`
     )
   }
-  return annotateSparseCheckoutStatus(repoPath, rows, options)
+  return rows
 }
 
 async function catalogProvesExternalBareStore(

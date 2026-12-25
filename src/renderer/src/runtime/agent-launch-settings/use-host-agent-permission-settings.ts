@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { AgentPermissionSettings } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import {
   readHostAgentLaunchSettings,
@@ -99,10 +100,8 @@ const NO_HOST = (): (() => void) => () => {}
 export function useHostAgentPermissionSettings(
   environmentId: string | null
 ): AgentPermissionSettings | null {
-  const environment = useAppStore((state) =>
-    environmentId
-      ? state.runtimeEnvironments.find((entry) => entry.id === environmentId)
-      : undefined
+  const environment = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    environmentId ? runtimeEnvironmentById(runtimeEnvironments, environmentId) : undefined
   )
   const pairingRevision = environment?.pairingRevision ?? environment?.createdAt
   const runtimeId = environment?.runtimeId ?? undefined

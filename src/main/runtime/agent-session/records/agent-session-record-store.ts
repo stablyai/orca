@@ -26,6 +26,7 @@ import type {
 import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-attention'
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
 import type { AgentSessionProcessIdentityCommit } from '../ownership/agent-session-lease-transitions'
 import type {
   AgentSessionFailedAcquisitionSettlement,
@@ -56,7 +57,7 @@ import {
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalOperationReceipt } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import { agentSessionOperationOutcomeReceipt } from './agent-session-operation-receipt'
-import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
+import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt'
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
 import type {
@@ -67,8 +68,7 @@ import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-j
 
 /** Single-writer records/operation ledger in the host chat-journal database. */
 
-export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
-  AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
+export const AGENT_SESSION_LEASE_TTL_MS = 180_000
 
 export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
@@ -78,9 +78,10 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     readonly hostId: string,
     journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
-    private readonly teammateHomeBots: TeammateHomeBots
+    private readonly teammateHomeBots: TeammateHomeBots,
+    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
-    super(transactions, journalDatabase, deletedChats)
+    super(transactions, journalDatabase, deletedChats, loadedLocalFolderWorkspaceIds)
     const founding = createAgentSessionFoundingStore(transactions)
     this.founding = {
       ...founding,
@@ -108,7 +109,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, ...records } = args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
@@ -121,7 +122,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       args.hostId,
       args.journalDatabase,
       args.deletedChats ?? [],
-      args.teammateHomeBots
+      args.teammateHomeBots,
+      localFolderWorkspaceIds
     )
   }
 
@@ -175,6 +177,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
 
   /** Records whose lease may be held: what renewal and restart reconciliation visit. */
+  hasUnreconciledLease = (): boolean => this.transactions.leaseHolders.hasUnreconciled()
+
   listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
 
   /** Replaced runtimes captured at load; absent for sessions this runtime created. */
@@ -280,13 +284,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   renewLease = (args: AgentSessionLeaseRenewal): Promise<AgentSessionRecord> =>
     this.renewLeases([args]).then(([renewed]) => renewed)
 
-  async renewLeases(renewals: readonly AgentSessionLeaseRenewal[]): Promise<AgentSessionRecord[]> {
-    return this.commitStoreCommand({
-      kind: 'renew',
-      renewals,
-      leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS
-    })
-  }
+  renewLeases = (renewals: readonly AgentSessionLeaseRenewal[]): Promise<AgentSessionRecord[]> =>
+    this.commitStoreCommand({ kind: 'renew', renewals, leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS })
 
   async evictProvenDeadOwner(args: {
     sessionId: string
@@ -379,4 +378,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
+
+  replaceAtRestOptions = (replacements: readonly AtRestAgentSessionOptionsReplacement[]) =>
+    this.commitStoreCommand({ kind: 'replace-options-batch', replacements })
 }

@@ -57,11 +57,13 @@ async function unusedCache(cacheRoot, cutoff, isAlive) {
   }
 }
 
+export const VITE_CACHE_MIN_AGE_DAYS = 7
+
 export async function reclaimViteCaches({
   repoRoot = process.cwd(),
   apply = false,
   excludeWorktree,
-  minAgeDays = 30,
+  minAgeDays = VITE_CACHE_MIN_AGE_DAYS,
   nowMs = Date.now(),
   worktrees,
   isAlive = isProcessAlive,

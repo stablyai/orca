@@ -3,7 +3,7 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Tab } from '../tab-groups/tab-types'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../terminal-tab-types'
-import { pickStoredFields } from './stored-record-fields'
+import { pickStoredFields, setSafeProp } from './stored-record-fields'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import type { DesktopLayoutView, LayoutContentFacts } from './workspace-layout-beside'
 import type {
@@ -12,6 +12,7 @@ import type {
   LayoutTerminalTab,
   WorkspaceLayout
 } from '../workspace-layout-model'
+import { markdownPreviewLabel } from '../editor-tabs/markdown-preview-file-id'
 import { tabExecutionHostId } from '../editor-tabs/workspace-layout-tab-host'
 
 const SHARED_OPTIONAL_FIELDS = [
@@ -25,9 +26,9 @@ export type WorkspaceSaveScope = {
   workspaceKey: string
   worktreeId: string
   hostId: ExecutionHostId
-  workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles'>
+  workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles' | 'editorViews'>
   leaves: Readonly<Record<string, LayoutLeaf>>
-  facts: LayoutContentFacts
+  facts: Pick<LayoutContentFacts, 'tabLabels' | 'terminalRows' | 'scrollback' | 'browserTabs'>
   view: DesktopLayoutView
 }
 
@@ -42,7 +43,10 @@ function rowPtyId(tab: LayoutTerminalTab, scope: WorkspaceSaveScope): string | n
 }
 
 /** The one live title, written as both the row title and the tab-bar label. */
-function terminalTitle(tab: LayoutTerminalTab, facts: LayoutContentFacts): string {
+function terminalTitle(
+  tab: LayoutTerminalTab,
+  facts: Pick<LayoutContentFacts, 'terminalRows'>
+): string {
   return (
     facts.terminalRows[tab.entityId]?.title ?? tab.customTitle ?? tab.terminal.defaultTitle ?? ''
   )
@@ -82,10 +86,13 @@ export function saveTabBarEntry(
   scope: WorkspaceSaveScope
 ): Tab {
   const { workspaceKey, facts } = scope
+  const view = scope.workspace.editorViews?.[tab.id]
   const label =
     tab.kind === 'terminal'
       ? terminalTitle(tab, facts)
-      : (facts.tabLabels[workspaceKey]?.[tab.id] ?? '')
+      : facts.tabLabels[workspaceKey]?.[tab.id] ||
+        // A paired client's open brings no label, and a restart reads a folder's relative path from it.
+        (view?.view.mode === 'markdown-preview' ? markdownPreviewLabel(view.file.relativePath) : '')
   const lastFocusedAt = scope.view.lastFocusedAt[workspaceKey]?.[tab.id]
   return {
     id: tab.id,
@@ -101,27 +108,19 @@ export function saveTabBarEntry(
     color: tab.color,
     sortOrder: placement.sortOrder,
     createdAt: tab.createdAt,
-    ...pickStoredFields(tab, ['isPreview', 'agentSessionAgent']),
+    ...pickStoredFields(tab, ['isPreview', 'agentSessionAgent', 'sourceControlOwnerHostId']),
     ...(lastFocusedAt !== undefined ? { lastFocusedAt } : {})
   }
 }
 
-function byLeaf<T>(
-  leafIds: readonly string[],
-  value: (leafId: string) => T | undefined
-): Record<string, T> {
-  return Object.fromEntries(
-    leafIds.flatMap((leafId) => {
-      const entry = value(leafId)
-      return entry === undefined ? [] : [[leafId, entry]]
-    })
-  )
-}
-
 /** A focused or expanded pane that no longer exists falls back as today's writer does. */
 export function saveTerminalLayout(
-  tab: LayoutTerminalTab,
-  scope: Pick<WorkspaceSaveScope, 'leaves' | 'facts' | 'view'>
+  tab: Pick<LayoutTerminalTab, 'entityId' | 'panes'>,
+  scope: {
+    leaves: WorkspaceSaveScope['leaves']
+    facts: Pick<LayoutContentFacts, 'scrollback'>
+    view: Pick<DesktopLayoutView, 'panes'>
+  }
 ): TerminalLayoutSnapshot {
   const { panes } = tab
   const { leaves, facts } = scope
@@ -129,7 +128,36 @@ export function saveTerminalLayout(
   const selection = scope.view.panes[tab.entityId]
   const activeLeafId = selection?.activeLeafId
   const expandedLeafId = selection?.expandedLeafId
-  const layout: TerminalLayoutSnapshot = {
+  // Bindings persist even when empty. The other maps appear only with their first value.
+  const ptyIdsByLeafId: Record<string, string> = {}
+  let buffersByLeafId: TerminalLayoutSnapshot['buffersByLeafId']
+  let scrollbackRefsByLeafId: TerminalLayoutSnapshot['scrollbackRefsByLeafId']
+  let titlesByLeafId: TerminalLayoutSnapshot['titlesByLeafId']
+  let lastGridsByLeafId: TerminalLayoutSnapshot['lastGridsByLeafId']
+  for (const leafId of leafIds) {
+    const leaf = leaves[leafId]
+    const scrollback = facts.scrollback[leafId]
+    if (leaf?.ptyId !== undefined) {
+      setSafeProp(ptyIdsByLeafId, leafId, leaf.ptyId)
+    }
+    if (scrollback?.buffer !== undefined) {
+      buffersByLeafId ??= {}
+      setSafeProp(buffersByLeafId, leafId, scrollback.buffer)
+    }
+    if (scrollback?.scrollbackRef !== undefined) {
+      scrollbackRefsByLeafId ??= {}
+      setSafeProp(scrollbackRefsByLeafId, leafId, scrollback.scrollbackRef)
+    }
+    if (leaf?.title !== undefined) {
+      titlesByLeafId ??= {}
+      setSafeProp(titlesByLeafId, leafId, leaf.title)
+    }
+    if (leaf?.lastGrid !== undefined) {
+      lastGridsByLeafId ??= {}
+      setSafeProp(lastGridsByLeafId, leafId, leaf.lastGrid)
+    }
+  }
+  return {
     root: panes.root,
     activeLeafId:
       activeLeafId !== undefined && (activeLeafId === null || leafIds.includes(activeLeafId))
@@ -137,22 +165,10 @@ export function saveTerminalLayout(
         : (leafIds[0] ?? null),
     expandedLeafId: expandedLeafId && leafIds.includes(expandedLeafId) ? expandedLeafId : null,
     ...pickStoredFields(panes, ['chatLeafId']),
-    ptyIdsByLeafId: byLeaf(leafIds, (leafId) => leaves[leafId]?.ptyId),
-    buffersByLeafId: byLeaf(leafIds, (leafId) => facts.scrollback[leafId]?.buffer),
-    scrollbackRefsByLeafId: byLeaf(leafIds, (leafId) => facts.scrollback[leafId]?.scrollbackRef),
-    titlesByLeafId: byLeaf(leafIds, (leafId) => leaves[leafId]?.title),
-    lastGridsByLeafId: byLeaf(leafIds, (leafId) => leaves[leafId]?.lastGrid)
+    ptyIdsByLeafId,
+    ...(buffersByLeafId ? { buffersByLeafId } : {}),
+    ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
+    ...(titlesByLeafId ? { titlesByLeafId } : {}),
+    ...(lastGridsByLeafId ? { lastGridsByLeafId } : {})
   }
-  // Today's writers always write the bindings, even empty, and the other maps only when filled.
-  for (const field of [
-    'buffersByLeafId',
-    'scrollbackRefsByLeafId',
-    'titlesByLeafId',
-    'lastGridsByLeafId'
-  ] as const) {
-    if (Object.keys(layout[field] ?? {}).length === 0) {
-      delete layout[field]
-    }
-  }
-  return layout
 }

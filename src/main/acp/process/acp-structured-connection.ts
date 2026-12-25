@@ -4,6 +4,8 @@ import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 
 export type KeptAcpAdoptedPrompt = {
+  /** Every line the agent sent for this prompt is in the replay. */
+  whole?: boolean
   answered: (
     received?: (response: PromptResponse) => void,
     rejected?: (error: unknown) => void
@@ -57,6 +59,9 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  sideCommand?: AcpAgentConnection['sideCommand']
+  steerSession?: AcpAgentConnection['steerSession']
+  probeSteerSession?: AcpAgentConnection['probeSteerSession']
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpKeptSessionLike | null
@@ -69,6 +74,8 @@ export type AcpStructuredConnection = Pick<
   readonly sharedHasLiveSiblings?: boolean
   /** True once the underlying shared server has been drained by login invalidation and should move at idle or next send. */
   readonly sharedServerLoginInvalidated?: boolean
+  /** True once the underlying shared server was drained by an auth-config change (`scope === 'auth'`). */
+  readonly sharedServerAuthRetired?: boolean
   /** Retires a degraded shared server from the pool when no other lease is active on it. */
   retireSharedServer?: () => void
   /** The earlier app's prompt to a kept agent, when this agent reads its failure differently. */

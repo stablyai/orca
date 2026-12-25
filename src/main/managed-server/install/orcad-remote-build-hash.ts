@@ -3,6 +3,7 @@ import { ORCAD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/orcad-
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { execOrcadRemote, type OrcadRemoteExecTarget } from './orcad-remote-runtime-control'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
+import { remoteSha256Command } from './remote-sha256-command'
 import { ORCAD_BUILD_HASH_MARKER as BUILD_HASH_MARKER } from '../host-state/orcad-windows-host-script'
 import {
   isWindowsRemoteHost,
@@ -47,8 +48,7 @@ export function remoteOrcadBuildHashCommand(
     `case "$orca_hash" in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) printf '%s %s\\n' ${quotePosixShell(BUILD_HASH_MARKER)} "$orca_hash"; exit 0;; esac; fi;`,
     `if [ -f ${standalonePath} ] && [ -r ${standalonePath} ]; then orca_target=${standalonePath};`,
     `elif [ -f ${path} ] && [ -r ${path} ]; then orca_target=${path}; else exit 1; fi;`,
-    `orca_hash=$(if command -v sha256sum >/dev/null 2>&1; then sha256sum "$orca_target" | awk '{print $1}';`,
-    `elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$orca_target" | awk '{print $1}'; fi);`,
+    `orca_hash=$(${remoteSha256Command('"$orca_target"')});`,
     `case "$orca_hash" in [0-9a-fA-F][0-9a-fA-F]*) printf '%s %.16s\\n' ${quotePosixShell(BUILD_HASH_MARKER)} "$orca_hash";; esac`
   ].join(' ')
 }

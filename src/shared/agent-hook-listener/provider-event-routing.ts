@@ -120,8 +120,10 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
       // Why: its only done event; repeats within one prompt share the transcript key, so they restate.
       return eventName === 'Stop'
     case 'cursor':
-    case 'kiro':
       return eventName === 'stop'
+    case 'kiro':
+      // V2 agent-config hooks send camelCase `stop`; V3 standalone hooks send `Stop`.
+      return eventName === 'stop' || eventName === 'Stop'
     case 'grok':
       return isGrokEvent(eventName, 'stop', 'stop_failure', 'stop_cancelled')
     case 'copilot':

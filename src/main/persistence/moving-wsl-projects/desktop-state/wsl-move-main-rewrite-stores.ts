@@ -4,14 +4,20 @@
  * so a run after a crash before its ledger entry finds its own earlier write and changes nothing.
  */
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type {
+  WslMoveCutover,
+  WslMoveFocusBeforePause
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../../loading-store/store'
 import { wslMoveAutomationHostFilterUpdate } from './wsl-move-automation-filter-rewrite'
-import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
+import {
+  registerWslMoveDesktopRewriteStore,
+  WSL_MOVE_HOST_SESSION_SEED_STORE_ID
+} from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 import { withWslMoveSeededViewState } from './wsl-move-seeded-view-state'
 import {
@@ -38,9 +44,11 @@ export type WslMoveMainRewriteProfile = Pick<
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
   const flush = (): Promise<void> => profile.flushPendingOrThrowAsync()
+  const windowState = (): WorkspaceSessionState => profile.getWorkspaceSession()
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const ui = profile.getUI()
@@ -61,15 +69,22 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: 'session-globals',
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
-      applyWslMoveSessionFocus(profile, wslMoveRewriteScope(context))
+      applyWslMoveSessionFocus(
+        profile,
+        wslMoveRewriteScope(context),
+        wslMoveSessionGlobalsPatch,
+        context.cutover.focusBeforePause
+      )
     },
     flush
   })
   registerWslMoveDesktopRewriteStore({
-    id: 'host-session-seed',
+    id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
     side: 'main',
+    windowState,
     run: (context) => {
       holdWslMoveWindowWrites()
       const seeded = applyWslMoveHostSessionSeed(
@@ -79,7 +94,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
         new Set(context.cutover.seededHostWorkspaceIds)
       )
       if (seeded.length > 0) {
-        // Recorded before the flush: a crash may then lose the seed, but never revives a closed tab.
+        // After a commit this is on disk before the flush: a crash may lose the seed, but never
+        // revives a closed tab. A late pass records it after the flush.
         context.recordSeededHostWorkspaceIds(seeded)
       }
     },
@@ -90,6 +106,8 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
 /**
  * The local session's focus onto the host when it names a moved project, or (undo, given
  * wslMoveReleasedSessionFocusPatch) back here from a released one; true when it wrote.
+ * `focusBeforePause`: the focus the move journaled before its pause slept the active workspace,
+ * which cleared it; used only while the focus is still clear, so a later choice of the user's wins.
  */
 export function applyWslMoveSessionFocus(
   profile: Pick<Store, 'getWorkspaceSession' | 'patchWorkspaceSession'>,
@@ -97,9 +115,15 @@ export function applyWslMoveSessionFocus(
   focusPatch: (
     session: WorkspaceSessionState,
     scope: WslMoveRewriteScope
-  ) => WorkspaceSessionPatch | null = wslMoveSessionGlobalsPatch
+  ) => WorkspaceSessionPatch | null = wslMoveSessionGlobalsPatch,
+  focusBeforePause?: WslMoveFocusBeforePause
 ): boolean {
-  const patch = focusPatch(profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), scope)
+  const session = profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
+  const cleared = !session.activeWorktreeId && !session.activeWorkspaceKey
+  const patch = focusPatch(
+    cleared && focusBeforePause ? { ...session, ...focusBeforePause } : session,
+    scope
+  )
   if (!patch) {
     return false
   }

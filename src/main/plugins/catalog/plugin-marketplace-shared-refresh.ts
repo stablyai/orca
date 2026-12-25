@@ -1,4 +1,5 @@
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
+import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import type { PluginMarketplaceService } from './plugin-marketplace-service'
@@ -95,14 +96,15 @@ export function sharedSourceRefresh(refresh: SourceRefresh): SharedSourceRefresh
 }
 
 /**
- * Re-fetches the catalog an installed plugin updates from, before its update preview. Why: a user
- * checking for updates must see releases published since the last fetch. A failed or slow fetch
- * keeps the cached catalog, so offline or slow links still preview what Orca knows.
+ * Re-fetches the catalog an installed plugin updates from, before its update preview, unless the
+ * cached catalog already offers a newer release this Orca can install. Why: checking a plugin whose
+ * cache offers nothing newer must see a release published since the last fetch. A failed or slow
+ * fetch keeps the cached catalog, so offline or slow links still preview what Orca knows.
  */
 export async function refreshInstalledPluginCatalog(
   services: {
-    installer: Pick<PluginMarketplaceInstaller, 'readInstallLockfile'>
-    marketplace: Pick<PluginMarketplaceService, 'listSources'> & {
+    installer: Pick<PluginMarketplaceInstaller, 'readInstallLockfile' | 'releaseCompatibilityError'>
+    marketplace: Pick<PluginMarketplaceService, 'listSources' | 'findPlugin'> & {
       refreshSourceShared: (sourceId: string) => Promise<unknown>
     }
   },
@@ -113,11 +115,27 @@ export async function refreshInstalledPluginCatalog(
     // Why the lock entry, not the cached listing: a snapshot that lost the listing is exactly the
     // one a refresh would repair.
     const lock = await services.installer.readInstallLockfile()
-    const installed = marketplaceInstallOf(lock.plugins[pluginKey] ?? null)
+    const entry = lock.plugins[pluginKey] ?? null
+    const installed = marketplaceInstallOf(entry)
     const source =
       installed &&
       installedCatalogSource(installed.marketplace, await services.marketplace.listSources())
     if (!source) {
+      return
+    }
+    // Why: the update the user was told about is already cached, so a fetch would only delay its
+    // review. A missing, unreadable or incompatible cached offer still refreshes.
+    const listing = source.marketplace
+      ? await services.marketplace.findPlugin(source.id, pluginKey).catch(() => null)
+      : null
+    const offered = listing?.release?.version
+    if (
+      listing &&
+      offered &&
+      entry &&
+      !services.installer.releaseCompatibilityError(listing) &&
+      compareAppVersions(offered, entry.version) > 0
+    ) {
       return
     }
     const refresh = services.marketplace.refreshSourceShared(source.id)

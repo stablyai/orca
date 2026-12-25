@@ -1,7 +1,7 @@
 // The wait until a provider's usage limit resets, as its notice names it after a reset lead.
 
-// "Resets in", "reset after" and "Please retry in" lead the wait.
-const RESET_LEAD = /\b(?:resets? (?:in|after)|retry in)\s+/i
+// "Resets in", "reset after", "Please retry in" and "Try again in ~" lead the wait.
+const RESET_LEAD = /\b(?:resets? (?:in|after)|(?:retry|try again) in)\s+~?\s*/gi
 // One "2h", "30m0s" or "3 hours, and 5 minutes" part; longer unit names before shorter ones.
 const PART =
   /^(\d{1,9}(?:\.\d{1,12})?)\s*(milliseconds?|ms|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])(?:\s*,)?(?:\s*and)?\s*/i
@@ -19,13 +19,8 @@ function unitMs(unit: string): number {
   return UNIT_MS[lower[0]]
 }
 
-/** The wait a notice names after its reset lead, in ms; undefined when it names none. */
-export function providerResetWaitMs(text: string): number | undefined {
-  const lead = RESET_LEAD.exec(text)
-  if (!lead) {
-    return undefined
-  }
-  let rest = text.slice(lead.index + lead[0].length)
+function waitAfterLead(afterLead: string): number | undefined {
+  let rest = afterLead
   let total = 0
   let parts = 0
   for (let part = PART.exec(rest); part && parts < MAX_PARTS; part = PART.exec(rest)) {
@@ -34,4 +29,15 @@ export function providerResetWaitMs(text: string): number | undefined {
     rest = rest.slice(part[0].length)
   }
   return parts > 0 && Number.isFinite(total) && total > 0 ? total : undefined
+}
+
+/** The wait the first parseable reset lead names, in ms; undefined when none names one. */
+export function providerResetWaitMs(text: string): number | undefined {
+  for (const lead of text.matchAll(RESET_LEAD)) {
+    const wait = waitAfterLead(text.slice(lead.index + lead[0].length))
+    if (wait !== undefined) {
+      return wait
+    }
+  }
+  return undefined
 }

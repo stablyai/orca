@@ -1,16 +1,26 @@
 import { orderedAntigravityVault } from './native-account-order'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   parseAntigravityNativeCredential,
-  readAgyCredentialEmail,
+  resolveAntigravityLoginEmail,
+  resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
 } from './native-credential-codec'
+import type { AntigravityLoginResolver } from './native-account-match'
+export {
+  antigravityStrongLoginMatches,
+  resolveAntigravityLogin,
+  type AntigravityLoginResolution,
+  type AntigravityLoginResolver,
+  type AntigravityStrongLoginMatcher
+} from './native-account-match'
+import { rememberRemovedLogin } from './native-account-removed-logins'
 import { antigravityOAuthGrant } from './native-account-usage-schema'
 import type { AntigravityLoginView } from './native-account-login-view'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
-  StoredAntigravityAccount,
   VerifiedAntigravityLogin
 } from './native-account-store'
 
@@ -19,7 +29,7 @@ import type {
 export class AntigravityLaunchRestoreError extends Error {
   readonly holder: string | null
   constructor(cause: unknown, holder: string | null) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'AntigravityLaunchRestoreError'
     this.holder = holder
   }
@@ -51,36 +61,23 @@ export function sameVerifiedLogin(
   )
 }
 
-/** Whether `current` is `account`'s login, refreshed or not. */
-export function antigravityLoginMatches(
-  account: StoredAntigravityAccount,
-  current: AntigravityNativeCredential,
-  parseCredential = parseAntigravityNativeCredential
-): boolean {
-  if (current.identity && account.subject) {
-    return account.subject === current.identity.subject && account.authMethod === current.authMethod
-  }
-  // agy's token refresh stores no id_token but keeps the grant's refresh token.
-  if (
-    current.refreshToken &&
-    account.authMethod === current.authMethod &&
-    parseCredential(account.credentials).refreshToken === current.refreshToken
-  ) {
-    return true
-  }
-  return account.credentials === current.contents
-}
-
 /** Keeps the saved copy of the account agy holds current with agy's refreshed login; true when it
- *  changed. */
+ *  changed. Accepts a unique match (including unambiguous email-only) and unnamed-to-named merges,
+ *  never an ambiguous email-only match. */
 export function refreshSavedAntigravityLogin(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
-  matches: (account: StoredAntigravityAccount) => boolean,
+  resolveLogin: AntigravityLoginResolver,
   now: number
 ): boolean {
-  const account = vault.accounts.find(matches)
+  const resolved = resolveLogin(vault.accounts, current)
   const subject = current.identity?.subject ?? null
+  const account =
+    resolved.status === 'match'
+      ? resolved.account
+      : resolved.status === 'ambiguous' && resolved.strong && subject !== null
+        ? resolved.matches.find((entry) => entry.subject === null)
+        : undefined
   // An unchanged login still names a saved account Google hadn't named when it was saved.
   const named = account?.subject === null && subject !== null
   if (!account || (account.credentials === current.contents && !named)) {
@@ -141,14 +138,18 @@ export function refreshedInPlaceLogin(
 export function antigravityLoginView(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
-  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean,
+  resolveLogin: AntigravityLoginResolver,
   accountSwitchingEnabled: boolean
 ): AntigravityLoginView {
-  const active = vault.accounts.find((entry) => matches(entry, current))
+  const resolved = resolveLogin(vault.accounts, current)
+  const active =
+    resolved.status === 'match'
+      ? resolved.account
+      : resolved.status === 'ambiguous' && resolved.strong && current.identity?.subject
+        ? resolved.matches.find((entry) => entry.subject === current.identity?.subject)
+        : undefined
   return {
-    email: current.identity
-      ? (current.identity.email ?? readAgyCredentialEmail(current.contents))
-      : (active?.email ?? readAgyCredentialEmail(current.contents)),
+    email: resolveAntigravityLoginEmail(current, active),
     subject: current.identity?.subject ?? active?.subject ?? null,
     authMethod: current.authMethod,
     accountId: active?.id ?? null,
@@ -205,14 +206,24 @@ export async function readAntigravityVaultSelection(
 
 export async function removeAntigravityVaultAccount(
   store: AntigravityAccountStore,
-  id: string
+  id: string,
+  parseCredential = parseAntigravityNativeCredential
 ): Promise<AntigravityAccountVault> {
   const latest = await store.read()
+  const removed = latest.accounts.find((entry) => entry.id === id)
+  if (removed) {
+    rememberRemovedLogin(latest, parseCredential(removed.credentials))
+  }
   latest.accounts = latest.accounts.filter((entry) => entry.id !== id)
   latest.selectedAccountId = latest.selectedAccountId === id ? null : latest.selectedAccountId
   await store.write(latest)
   return latest
 }
+
+/** A login Google won't name that expired with nothing to renew it can't sign in again. */
+export const antigravityLoginIsDead = (
+  login: NonNullable<AntigravityAccountState['currentAccount']>
+): boolean => !login.identityKnown && login.cannotRefresh === true && login.expiredAt !== undefined
 
 /** `unread`: agy is signed in, but which account isn't known without reading its login. */
 export function antigravityAccountState(
@@ -223,14 +234,22 @@ export function antigravityAccountState(
 ): AntigravityAccountState {
   const known = login === 'unread' ? null : login
   const accounts = vault.accounts.map((account) => {
-    const { credentials, usage: _usage, signedOutAt: _signedOutAt, ...summary } = account
+    const {
+      credentials: _credentials,
+      usage: _usage,
+      signedOutAt: _signedOutAt,
+      ...summary
+    } = account
     return {
       ...summary,
-      email: summary.email ?? readAgyCredentialEmail(credentials)
+      email: resolveStoredAntigravityEmail(account)
     }
   })
   const activeAccount = known?.accountId
     ? accounts.find((entry) => entry.id === known.accountId)
+    : undefined
+  const activeStoredAccount = known?.accountId
+    ? vault.accounts.find((entry) => entry.id === known.accountId)
     : undefined
   const activeAccountId = activeAccount?.id ?? null
   return {
@@ -243,7 +262,10 @@ export function antigravityAccountState(
         ? { email: null, subject: null, authMethod: '', identityKnown: false, unread: true }
         : known
           ? {
-              email: known.email ?? activeAccount?.email ?? null,
+              email:
+                known.email ??
+                (known.subject !== null ? activeStoredAccount?.email : activeAccount?.email) ??
+                null,
               subject: known.subject,
               authMethod: known.authMethod,
               identityKnown: known.subject !== null,

@@ -5,12 +5,12 @@ import { isStructuredAgentId } from '../../../../../../../shared/agent-session/l
 import type { StructuredAgentSessionSendControl } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  structuredAgentSessionMessageSelection,
+  structuredAgentSessionMessageSendControl,
   structuredAgentSessionSendSelection
 } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { getStructuredAgentSessionLaunchSelection } from '@/lib/agent-session/launch/structured-agent-session-launch-options'
 import type { StructuredAgentSessionLaunchView } from '../../../host-access/use-native-chat-provisional-launch'
-import type { useStructuredAgentSessionOptionState } from '../../options/structured/use-structured-agent-session-option-state'
+import type { useStructuredAgentSessionOptions } from '../../options/structured/use-structured-agent-session-options'
 
 /** What each send carries to a host that takes it: the chat's own model and effort, picks over them. */
 export function useStructuredAgentSessionSendOptions(
@@ -20,13 +20,10 @@ export function useStructuredAgentSessionSendOptions(
     target: RuntimeClientTarget
     launch?: StructuredAgentSessionLaunchView
   },
-  source: Pick<
-    ReturnType<typeof useStructuredAgentSessionOptionState>,
-    'optionStateRef' | 'optionView' | 'takesSendOptions' | 'takesSelection'
-  >
+  source: ReturnType<typeof useStructuredAgentSessionOptions>['sendSource']
 ): () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection' | 'optionsAgent'> {
   const { sessionId, agent, target, launch } = args
-  const { optionStateRef, optionView, takesSendOptions, takesSelection } = source
+  const { optionStateRef, optionView, takesSendOptions, takesSelection, publishedPick } = source
   const remoteSwitchSupported =
     useStructuredAgentSessionHostCapabilityState(
       target.kind === 'local' ? null : target,
@@ -45,16 +42,23 @@ export function useStructuredAgentSessionSendOptions(
         ? rawSelection
         : undefined
     const matchingLaunch = launch && (!launch.agent || launch.agent === agent) ? launch : undefined
+    const seed = selection?.seed ?? matchingLaunch?.seedOptions
+    const explicit =
+      selection?.explicit ??
+      matchingLaunch?.explicitOptions ??
+      (takesSelection ? undefined : publishedPick)
     // A pick on its way resolves as the picker shows it.
-    const view = optionView(
-      optionStateRef.current,
-      selection?.seed ?? matchingLaunch?.seedOptions,
-      selection?.explicit ?? matchingLaunch?.explicitOptions
-    )
+    const view = optionView(optionStateRef.current, seed, explicit)
     const optionsAgent = takesOptionsAgent && isStructuredAgentId(agent) ? agent : undefined
+    const hasLaunchBase =
+      matchingLaunch !== undefined &&
+      selection !== undefined &&
+      selection.seedPending !== true &&
+      ((matchingLaunch.kind === 'new' && selection.seed !== undefined) ||
+        selection.explicit?.model !== undefined)
     return takesSelection
       ? {
-          selection: structuredAgentSessionMessageSelection(view),
+          ...structuredAgentSessionMessageSendControl(view, hasLaunchBase),
           ...(optionsAgent ? { optionsAgent } : {})
         }
       : {
@@ -66,6 +70,7 @@ export function useStructuredAgentSessionSendOptions(
     launch,
     optionStateRef,
     optionView,
+    publishedPick,
     sessionId,
     takesOptionsAgent,
     takesSendOptions,

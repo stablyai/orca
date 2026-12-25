@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight, FolderTree, SlidersHorizontal } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID

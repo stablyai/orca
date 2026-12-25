@@ -16,7 +16,21 @@ export type IgnoredPathResult = {
   worktreePath: string
 }
 
-const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>()
+const lastIgnoredPathResults = createFileExplorerWorktreeSnapshots<IgnoredPathResult>(
+  (result) => result.paths.length
+)
+
+export function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
 
 function getEffectiveFileExplorerIgnoredPaths({
   activeWorktreeId,
@@ -39,7 +53,7 @@ function getEffectiveFileExplorerIgnoredPaths({
       ? ignoredPathResult
       : lastIgnoredPathResults.peek(fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath))
   // Retain same-worktree answers while expanded-folder queries refresh to prevent ignored-row flashes.
-  return result?.paths ?? EMPTY_IGNORED_PATHS
+  return result?.paths.length ? result.paths : EMPTY_IGNORED_PATHS
 }
 
 export function useFileExplorerIgnoredPaths({
@@ -62,13 +76,17 @@ export function useFileExplorerIgnoredPaths({
       return
     }
 
-    let canceled = false
-    const show = (paths: string[]): void => {
-      const result = { activeWorktreeId, paths, worktreePath }
-      lastIgnoredPathResults.keep(
-        fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath),
-        result
-      )
+    const controller = new AbortController()
+    const show = (key: string, paths: string[]): void => {
+      if (controller.signal.aborted) {
+        return
+      }
+      const previous = lastIgnoredPathResults.peek(key)
+      const result =
+        previous && relativePathListsEqual(previous.paths, paths)
+          ? previous
+          : { activeWorktreeId, paths, worktreePath }
+      lastIgnoredPathResults.keep(key, result)
       setIgnoredPathResult(result)
     }
     const refresh = (): void => {
@@ -77,6 +95,8 @@ export function useFileExplorerIgnoredPaths({
       if (!target) {
         return
       }
+      // The workspace can change hosts before React cleans up the old request.
+      const key = fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath)
       void getRuntimeGitIgnoredPaths(
         {
           target,
@@ -84,33 +104,23 @@ export function useFileExplorerIgnoredPaths({
           worktreePath,
           connectionId
         },
-        [...relativePaths]
+        [...relativePaths],
+        controller.signal
       )
-        .then((paths) => {
-          if (!canceled) {
-            show(paths)
-          }
-        })
-        .catch(() => {
-          if (!canceled) {
-            show([])
-          }
-        })
+        .then((paths) => show(key, paths))
+        .catch(() => show(key, []))
     }
 
-    // Debounce filter changes before launching uncancellable Git query chains; visible name filtering stays immediate.
-    const timer = shouldDebounceIgnoredQuery
-      ? window.setTimeout(refresh, FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS)
-      : null
-    if (timer === null) {
+    // Keep name filtering immediate. Once Git starts a batch it runs to completion.
+    if (!shouldDebounceIgnoredQuery) {
       refresh()
+      return () => controller.abort()
     }
 
+    const timer = window.setTimeout(refresh, FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS)
     return () => {
-      canceled = true
-      if (timer !== null) {
-        window.clearTimeout(timer)
-      }
+      window.clearTimeout(timer)
+      controller.abort()
     }
   }, [
     activeWorktreeId,

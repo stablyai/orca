@@ -1,14 +1,12 @@
-import type { Grammar } from 'shiki/core'
-import type { StateStack } from 'shiki/textmate'
+import type {
+  LiveTokenizer,
+  Theme,
+  codeToTokens as CodeToTokensFn,
+  isSupportedLanguage as IsSupportedLanguageFn
+} from '@pierre/highlights/core'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { ensurePierreHighlightsLoaded } from './pierre-highlights-loader'
 import type { SyntaxColorScheme } from './syntax-color-scheme'
-import {
-  COLD_GRAMMAR_LINE_ATTEMPTS,
-  createTextMateCore,
-  tokenizeLineWithinLimits,
-  type TextMateCore
-} from './textmate-core'
-import { withVueTemplateInjections } from './vue-template-injections'
 
 export type SyntaxToken = {
   content: string
@@ -41,64 +39,120 @@ export type SyntaxHighlightResult = {
 export type SyntaxHighlighter = (
   code: string,
   theme: SyntaxColorScheme,
-  state?: SyntaxHighlightState
+  state?: SyntaxHighlightState,
+  options?: { stateless?: boolean }
 ) => SyntaxHighlightResult
 
 /** `unsupported`: no grammar for the language. `failed`: the grammar could not load. */
 export type SyntaxLanguageStatus = 'ready' | 'unsupported' | 'failed'
 
-const THEMES = { light: 'light-plus', dark: 'dark-plus' } as const
 const MAX_LOAD_ATTEMPTS = 3
 const LOAD_RETRY_DELAY_MS = 2000
 // Arbitrary fence labels must not grow the table without limit.
 const MAX_PENDING_LANGUAGES = 256
+const MAX_TOKENIZED_LINE_LENGTH = 20_000
+// Cap concurrent LiveTokenizer WASM instances (each owns linear memory until disposed).
+const MAX_ACTIVE_LIVE_TOKENIZERS = 16
+// Why: ansi tokens drop escape bytes in codeToTokens, so spans cannot be sliced 1:1 from source.
+const PLAIN_LANGUAGES = new Set(['', 'ansi', 'plain', 'plaintext', 'text', 'txt'])
 
-class ResumeState {
-  /** `stack` is null once the document degraded; it never resumes coloring after that. */
-  constructor(
-    readonly grammar: Grammar | null,
-    readonly theme: SyntaxColorScheme | null,
-    readonly stack: StateStack | null
-  ) {}
+type HighlightsRuntime = {
+  LiveTokenizer: typeof LiveTokenizer
+  codeToTokens: typeof CodeToTokensFn
+  isSupportedLanguage: typeof IsSupportedLanguageFn
+  themes: Record<SyntaxColorScheme, Theme>
+  defaultFg: Record<SyntaxColorScheme, string | undefined>
 }
 
-const DEGRADED = new ResumeState(null, null, null)
+const activeTokenizers = new Set<LiveTokenizer>()
+
+function trackLiveTokenizer(tokenizer: LiveTokenizer): void {
+  activeTokenizers.delete(tokenizer)
+  activeTokenizers.add(tokenizer)
+  while (activeTokenizers.size > MAX_ACTIVE_LIVE_TOKENIZERS) {
+    const oldest = activeTokenizers.values().next().value
+    if (!oldest) {
+      break
+    }
+    activeTokenizers.delete(oldest)
+    try {
+      oldest.dispose()
+    } catch {}
+  }
+}
+
+function disposeLiveTokenizer(tokenizer: LiveTokenizer | null): void {
+  if (!tokenizer) {
+    return
+  }
+  activeTokenizers.delete(tokenizer)
+  try {
+    tokenizer.dispose()
+  } catch {}
+}
+
+class ResumeState {
+  /** `tokenizer` is null once the document degraded; it never resumes coloring after that. */
+  constructor(
+    readonly lang: string | null,
+    readonly theme: SyntaxColorScheme | null,
+    readonly tokenizer: LiveTokenizer | null,
+    readonly committedLines: number
+  ) {}
+
+  get isDisposed(): boolean {
+    return this.tokenizer !== null && !activeTokenizers.has(this.tokenizer)
+  }
+
+  dispose(): void {
+    disposeLiveTokenizer(this.tokenizer)
+  }
+}
+
+const DEGRADED = new ResumeState(null, null, null, 0)
 
 type PendingLanguage =
   | { status: 'loading'; promise: Promise<SyntaxLanguageStatus>; attempts: number }
   | { status: 'unsupported' }
   | { status: 'failed'; attempts: number; retryAt: number }
 
-// Only catalogue names reach this map, so it is bounded by the catalogue.
 const readyLanguages = new Map<string, SyntaxHighlighter>()
 const pendingLanguages = new BoundedMap<string, PendingLanguage>({
   maxEntries: MAX_PENDING_LANGUAGES
 })
-let highlighterPromise: Promise<TextMateCore> | undefined
+let runtimePromise: Promise<HighlightsRuntime> | undefined
 let loadFailureLogged = false
 
-function loadHighlighter(): Promise<TextMateCore> {
-  highlighterPromise ??= createTextMateCore([
-    import('shiki/themes/light-plus.mjs'),
-    import('shiki/themes/dark-plus.mjs')
-  ]).catch((error: unknown) => {
-    highlighterPromise = undefined
-    throw error
-  })
-  return highlighterPromise
+function loadRuntime(): Promise<HighlightsRuntime> {
+  runtimePromise ??= Promise.all([
+    import('@pierre/highlights/core'),
+    ensurePierreHighlightsLoaded(),
+    import('@pierre/highlights/themes/light-plus'),
+    import('@pierre/highlights/themes/dark-plus')
+  ])
+    .then(([highlights, , lightModule, darkModule]) => {
+      const light = lightModule.default
+      const dark = darkModule.default
+      return {
+        LiveTokenizer: highlights.LiveTokenizer,
+        codeToTokens: highlights.codeToTokens,
+        isSupportedLanguage: highlights.isSupportedLanguage,
+        themes: { light, dark },
+        defaultFg: {
+          light: highlights.codeToTokens('', { lang: 'text', theme: light }).fg?.toUpperCase(),
+          dark: highlights.codeToTokens('', { lang: 'text', theme: dark }).fg?.toUpperCase()
+        }
+      }
+    })
+    .catch((error: unknown) => {
+      runtimePromise = undefined
+      throw error
+    })
+  return runtimePromise
 }
 
 function plainLine(line: string, offset: number): SyntaxToken[] {
-  return line
-    ? [
-        {
-          content: line,
-          offset,
-          color: undefined,
-          fontStyle: 0
-        }
-      ]
-    : []
+  return line ? [{ content: line, offset, color: undefined, fontStyle: 0 }] : []
 }
 
 function splitLines(code: string): { line: string; offset: number }[] {
@@ -118,138 +172,111 @@ function plainResult(code: string, outcome: SyntaxHighlightOutcome): SyntaxHighl
   }
 }
 
-type ThemeTokens = { starts: number[]; colors: (string | undefined)[]; styles: number[] }
-
-const warmGrammars = new WeakSet<Grammar>()
-
-/** Tokenizes in one theme up to the first line that is too long or too slow. */
-function tokenizeWithTheme(
-  { core, textmate }: TextMateCore,
-  grammar: Grammar,
-  theme: string,
-  lines: string[],
-  initial: StateStack
-): { tokens: ThemeTokens[]; stack: StateStack } {
-  const { colorMap, theme: resolved } = core.setTheme(theme)
-  const defaultColor = resolved.fg.toUpperCase()
-  const { getForeground, getFontStyle } = textmate.EncodedTokenMetadata
-  const tokens: ThemeTokens[] = []
-  let stack = initial
-  for (const line of lines) {
-    const result = tokenizeLineWithinLimits(
-      line,
-      (text, timeLimitMs) => grammar.tokenizeLine2(text, stack, timeLimitMs),
-      warmGrammars.has(grammar) ? undefined : COLD_GRAMMAR_LINE_ATTEMPTS
-    )
-    if (!result) {
-      break
-    }
-    warmGrammars.add(grammar)
-    const lineTokens: ThemeTokens = { starts: [], colors: [], styles: [] }
-    for (let index = 0; index < result.tokens.length; index += 2) {
-      const metadata = result.tokens[index + 1]
-      const color = colorMap[getForeground(metadata)]
-      lineTokens.starts.push(result.tokens[index])
-      lineTokens.colors.push(color?.toUpperCase() === defaultColor ? undefined : color)
-      lineTokens.styles.push(Math.max(0, getFontStyle(metadata)))
-    }
-    tokens.push(lineTokens)
-    stack = result.ruleStack
-  }
-  return { tokens, stack }
-}
-
-function toSyntaxTokens(line: string, offset: number, themed: ThemeTokens): SyntaxToken[] {
-  if (!line) {
-    return []
-  }
-  if (themed.starts.length === 0) {
-    return plainLine(line, offset)
-  }
-  const tokens: SyntaxToken[] = []
-  if (themed.starts[0] > 0) {
-    tokens.push({
-      content: line.slice(0, themed.starts[0]),
-      offset,
-      color: undefined,
-      fontStyle: 0
-    })
-  }
-  for (let index = 0; index < themed.starts.length; index += 1) {
-    const start = themed.starts[index]
-    const end = themed.starts[index + 1] ?? line.length
-    if (end <= start) {
-      continue
-    }
-    tokens.push({
-      content: line.slice(start, end),
-      offset: offset + start,
-      color: themed.colors[index],
-      fontStyle: themed.styles[index] ?? 0
-    })
-  }
-  return tokens
-}
-
-function createSyntaxHighlighter(
-  highlighter: TextMateCore,
-  grammarName: string
-): SyntaxHighlighter {
-  return (code, theme, state) => {
-    if (state && !state.stack) {
+function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): SyntaxHighlighter {
+  return (code, theme, state, options) => {
+    if (state && !state.tokenizer) {
       return plainResult(code, 'degraded')
     }
+    const defaultFg = runtime.defaultFg[theme]
+    // Avoid allocating a throwaway LiveTokenizer WASM instance for stateless single-pass tokenization.
+    if (options?.stateless && !state) {
+      try {
+        const sanitizedCode = code.replace(/\r(?!\n)/g, ' ')
+        const { tokens: rawLines } = runtime.codeToTokens(sanitizedCode, {
+          lang,
+          theme: runtime.themes[theme],
+          tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
+        })
+        const lines = splitLines(code)
+        const tokenLines: SyntaxToken[][] = lines.map(({ line, offset }, index) => {
+          if (!line) {
+            return []
+          }
+          const lineTokens = rawLines[index]
+          if (!lineTokens || lineTokens.length === 0) {
+            return plainLine(line, offset)
+          }
+          return lineTokens.map((token) => ({
+            content: line.slice(token.offset, token.offset + token.content.length),
+            offset: offset + token.offset,
+            color: token.color?.toUpperCase() === defaultFg ? undefined : token.color,
+            fontStyle: token.fontStyle ?? 0
+          }))
+        })
+        return { lines: tokenLines, state: DEGRADED, outcome: 'ok' }
+      } catch {
+        return plainResult(code, 'failed')
+      }
+    }
+    let createdTokenizer: LiveTokenizer | null = null
     try {
-      const grammar = highlighter.core.getLanguage(grammarName)
-      // Loading embedded languages rebuilds parent grammars, invalidating their old states.
-      if (state && (state.grammar !== grammar || state.theme !== theme)) {
+      if (state && (state.lang !== lang || state.theme !== theme || state.isDisposed)) {
         return plainResult(code, 'degraded')
       }
+      const tokenizer =
+        state?.tokenizer ??
+        (createdTokenizer = new runtime.LiveTokenizer({
+          lang,
+          theme: runtime.themes[theme],
+          code: '',
+          tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
+        }))
+      trackLiveTokenizer(tokenizer)
+      const committedLines = state?.committedLines ?? 0
+      const lastLine = tokenizer.lineCount - 1
+      const lastCol = tokenizer.getLineLength(lastLine)
+      const start =
+        committedLines === 0
+          ? { line: 0, character: 0 }
+          : { line: committedLines - 1, character: tokenizer.getLineLength(committedLines - 1) }
+      // LiveTokenizer treats lone \r as a line break while splitLines splits on \r?\n; preserve 1:1 offsets.
+      const sanitizedCode = code.replace(/\r(?!\n)/g, ' ')
+      const newText = committedLines === 0 ? sanitizedCode : `\n${sanitizedCode}`
+      tokenizer.applyEdits([
+        { range: { start, end: { line: lastLine, character: lastCol } }, newText }
+      ])
+
       const lines = splitLines(code)
-      const text = lines.map(({ line }) => line)
-      const { INITIAL } = highlighter.textmate
-      const themed = tokenizeWithTheme(
-        highlighter,
-        grammar,
-        THEMES[theme],
-        text,
-        state?.stack ?? INITIAL
-      )
-      const complete = themed.tokens.length
-      const tokens = lines.map(({ line, offset }, index) =>
-        index < complete
-          ? toSyntaxTokens(line, offset, themed.tokens[index])
-          : plainLine(line, offset)
-      )
-      return complete < lines.length
-        ? { lines: tokens, state: DEGRADED, outcome: 'degraded' }
-        : {
-            lines: tokens,
-            state: new ResumeState(grammar, theme, themed.stack),
-            outcome: 'ok'
-          }
+      const tokenLines: SyntaxToken[][] = lines.map(({ line, offset }, index) => {
+        if (!line) {
+          return []
+        }
+        const { tokens } = tokenizer.getLineTokens(committedLines + index)
+        if (tokens.length === 0) {
+          return plainLine(line, offset)
+        }
+        return tokens.map((token) => ({
+          content: line.slice(token.offset, token.offset + token.content.length),
+          offset: offset + token.offset,
+          color: token.color?.toUpperCase() === defaultFg ? undefined : token.color,
+          fontStyle: token.fontStyle ?? 0
+        }))
+      })
+
+      return {
+        lines: tokenLines,
+        state: new ResumeState(lang, theme, tokenizer, committedLines + lines.length),
+        outcome: 'ok'
+      }
     } catch {
+      disposeLiveTokenizer(createdTokenizer)
       return plainResult(code, 'failed')
     }
   }
 }
 
 async function loadLanguage(key: string, attempts: number): Promise<SyntaxLanguageStatus> {
+  if (PLAIN_LANGUAGES.has(key)) {
+    pendingLanguages.set(key, { status: 'unsupported' })
+    return 'unsupported'
+  }
   try {
-    const { bundledLanguagesInfo } = await import('shiki/langs')
-    const info = bundledLanguagesInfo.find(
-      (language) => language.id === key || language.aliases?.includes(key)
-    )
-    if (!info) {
+    const runtime = await loadRuntime()
+    if (!runtime.isSupportedLanguage(key)) {
       pendingLanguages.set(key, { status: 'unsupported' })
       return 'unsupported'
     }
-    const [highlighter, { default: grammars }] = await Promise.all([
-      loadHighlighter(),
-      info.import()
-    ])
-    await highlighter.core.loadLanguage(...withVueTemplateInjections(grammars))
-    readyLanguages.set(key, createSyntaxHighlighter(highlighter, info.id))
+    readyLanguages.set(key, createSyntaxHighlighter(runtime, key))
     pendingLanguages.delete(key)
     return 'ready'
   } catch (error) {
@@ -267,7 +294,8 @@ async function loadLanguage(key: string, attempts: number): Promise<SyntaxLangua
 }
 
 function languageKey(language: string): string {
-  return language.trim().toLowerCase()
+  const key = language.trim().toLowerCase()
+  return key === 'ets' || key === 'arkts' ? 'typescript' : key
 }
 
 /** Load a language for synchronous loadedSyntaxHighlighter access; later calls retry failures up to the cap. */

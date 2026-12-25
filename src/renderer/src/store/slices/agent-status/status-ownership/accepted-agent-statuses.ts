@@ -239,7 +239,18 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return captured
   }
 
-  *entries(): MapIterator<[string, AgentStatusEntry]> {
+  // Only drafts need to merge the pending replacements with the published rows.
+  entries(): MapIterator<[string, AgentStatusEntry]> {
+    return this.pending ? this.draftEntries() : this.rows.entries()
+  }
+  keys(): MapIterator<string> {
+    return this.pending ? this.draftKeys() : this.rows.keys()
+  }
+  values(): MapIterator<AgentStatusEntry> {
+    return this.pending ? this.draftValues() : this.rows.values()
+  }
+
+  private *draftEntries(): MapIterator<[string, AgentStatusEntry]> {
     for (const [key, value] of this.rows) {
       if (this.moved.has(key)) {
         continue
@@ -257,12 +268,12 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       }
     }
   }
-  *keys(): MapIterator<string> {
+  private *draftKeys(): MapIterator<string> {
     for (const [key] of this) {
       yield key
     }
   }
-  *values(): MapIterator<AgentStatusEntry> {
+  private *draftValues(): MapIterator<AgentStatusEntry> {
     for (const [, value] of this) {
       yield value
     }

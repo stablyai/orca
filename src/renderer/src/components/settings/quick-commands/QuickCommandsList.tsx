@@ -19,19 +19,23 @@ import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { RepoBadgeMark } from '../../repo/RepoBadgeLabel'
 import { RepoMark, type RepoMarkRepo } from '../../repo/RepoMark'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 import { getQuickCommandRepoLabel } from './QuickCommandsScopeFilter'
 
 type QuickCommandRepo = RepoMarkRepo & Pick<Repo, 'path'>
 
 function getScopeLabel(
   scope: TerminalQuickCommandScope,
-  repoById: Map<string, QuickCommandRepo>
+  repoById: Map<string, QuickCommandRepo>,
+  t: Translate = translate
 ): string {
   if (scope.type === 'global') {
-    return 'Global'
+    return t('settings.shortcuts.groups.global', 'Global')
   }
   const repo = repoById.get(scope.repoId)
-  return repo ? getQuickCommandRepoLabel(repo) : 'Missing project'
+  return repo
+    ? getQuickCommandRepoLabel(repo)
+    : t('auto.components.settings.QuickCommandsPane.missingProject', 'Missing project')
 }
 
 function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate): string {
@@ -90,10 +94,10 @@ function QuickCommandRow({
                 ) : (
                   <RepoBadgeMark color={undefined} />
                 )}
-                <span className="truncate">{getScopeLabel(scope, repoById)}</span>
+                <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
               </>
             ) : (
-              <span className="truncate">{getScopeLabel(scope, repoById)}</span>
+              <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
             )}
           </Badge>
         </div>
@@ -221,7 +225,14 @@ export function QuickCommandsList({
     return <QuickCommandsEmptyState hasCommands={commands.length > 0} hasQuery={hasQuery} />
   }
   return (
-    <div className="-mx-2 divide-y divide-border/50">
+    <div
+      className={cn(
+        '-mx-2 divide-y divide-border/50',
+        // Past five commands the list scrolls under the toolbar, at about five and a half rows.
+        visibleCommands.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+          'max-h-[21.25rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+      )}
+    >
       {visibleCommands.map((command) => (
         <QuickCommandRow
           key={command.id}

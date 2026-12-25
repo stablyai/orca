@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getRepoDialableSshTargetId,
@@ -11,12 +10,12 @@ import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { readFile, stat } from 'node:fs/promises'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
+import { resolveRepoForExecutionHost } from '../../workspaces/removal/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 
 export function registerWorktreeHookInspectionHandler(
-  context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  context: Pick<WorktreeIpcContext, 'store'>,
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
 
@@ -28,7 +27,7 @@ export function registerWorktreeHookInspectionHandler(
       if (!repo || isFolderRepo(repo) || getRepoDialableSshTargetId(repo)) {
         return []
       }
-      // A background sidebar inspection: opening `\\wsl.localhost` paths would boot a stopped distro (E9).
+      // A background sidebar inspection: opening `\\wsl.localhost` paths would boot a stopped distro.
       if (await blockedWslDistroForPath(repo.path)) {
         return []
       }

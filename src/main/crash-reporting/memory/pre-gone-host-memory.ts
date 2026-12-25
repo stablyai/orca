@@ -1,6 +1,8 @@
 import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
 import { readSwapVolumeFreeSpace } from './swap-volume-free-space'
 import { notePreGoneHostMemorySample } from './pre-gone-pty-tree-memory'
+import { buildLinuxOomKillDetails } from './linux-oom-kill-attribution'
+import { readLinuxOomKillCounters, type LinuxOomKillCounters } from './linux-oom-kill-reader'
 import { sampleMainMemoryFootprint } from '../../memory/main-memory-spike-capture'
 import { notifyHostMemorySample } from '../../memory/host-memory-sample-tick'
 import {
@@ -25,8 +27,13 @@ type PreGoneSystemMemorySample = {
 let preGoneSample: PreGoneSystemMemorySample | null = null
 let preGoneTimer: ReturnType<typeof setInterval> | null = null
 let swapVolumeReadInFlight = false
+let oomKillReadInFlight = false
 let samplingGeneration = 0
 let sampleTick = 0
+
+type OomKillBaseline = { counters: LinuxOomKillCounters; sampledAtMs: number }
+// Keep two baselines so a tick landing between the kill and a delayed gone event cannot zero the delta.
+let oomKillBaselines: OomKillBaseline[] = []
 const PRESSURE_SIGNAL_KEY = `${SYSTEM_MEMORY_KEY_PREFIX}PressureSignal`
 
 // Carry the last volume reading with its own age; delayed statfs must not erase it.
@@ -88,15 +95,36 @@ async function mergeSwapVolumeFreeSpace(issuedOnTick: number): Promise<void> {
   }
 }
 
-export async function samplePreGoneSystemMemory(nowMs: number = Date.now()): Promise<void> {
-  // Commit host memory before statfs, which may stall under paging pressure.
-  const tick = ++sampleTick
-  void sampleMainMemoryFootprint()
-  if (!commitHostMemorySample(nowMs)) {
+async function sampleLinuxOomKillBaseline(nowMs: number): Promise<void> {
+  if (oomKillReadInFlight) {
     return
   }
-  notifyHostMemorySample()
-  await mergeSwapVolumeFreeSpace(tick)
+  oomKillReadInFlight = true
+  const generation = samplingGeneration
+  try {
+    const counters = await readLinuxOomKillCounters()
+    if (counters && generation === samplingGeneration) {
+      oomKillBaselines = [...oomKillBaselines.slice(-1), { counters, sampledAtMs: nowMs }]
+    }
+  } catch {
+    // OOM attribution is supplemental; preserve prior baselines on read failure.
+  } finally {
+    oomKillReadInFlight = false
+  }
+}
+
+export async function samplePreGoneSystemMemory(nowMs: number = Date.now()): Promise<void> {
+  // Commit host memory before async probes, which may stall under paging pressure.
+  const tick = ++sampleTick
+  void sampleMainMemoryFootprint()
+  const hostCommitted = commitHostMemorySample(nowMs)
+  if (hostCommitted) {
+    notifyHostMemorySample()
+  }
+  await Promise.all([
+    hostCommitted ? mergeSwapVolumeFreeSpace(tick) : Promise.resolve(),
+    sampleLinuxOomKillBaseline(nowMs)
+  ])
 }
 
 export function startPreGoneSystemMemorySampling(
@@ -132,4 +160,28 @@ export function preGoneSystemMemoryDetails(nowMs: number): CrashReportDetails {
       value
   }
   return details
+}
+
+/** Linux only: non-blocking OOM-kill attribution comparing the oldest retained baseline to incident time. */
+export async function captureLinuxOomKillDetailsAtIncident(
+  nowMs: number = Date.now()
+): Promise<CrashReportDetails> {
+  const baseline = oomKillBaselines[0]
+  if (!baseline) {
+    return {}
+  }
+  try {
+    const current = await readLinuxOomKillCounters(baseline.counters.daemonCgroupPath)
+    return current
+      ? buildLinuxOomKillDetails(baseline.counters, nowMs - baseline.sampledAtMs, current)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+export function resetLinuxOomKillBaselinesForTest(): void {
+  oomKillBaselines = []
+  oomKillReadInFlight = false
+  samplingGeneration += 1
 }

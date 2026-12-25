@@ -7,21 +7,21 @@ import { updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../bot-presentation'
-import { useBotHostLabel } from '../use-bot-host-label'
-import { BotConnectorRow } from '../BotConnectorRow'
-import type { BotConnectorTitle } from '../bot-connector-titles'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { gitHubHowToAsk } from './bot-github-copy'
 import {
   type ConnectorGitHubInstallation,
   gitHubLoginFor
 } from '../../../../../shared/connector-bot-github-contract'
-import { connectorAddAccessLabel } from '../bot-connectors'
-import { useConnectorSetup } from '../ConnectorSetupDialogs'
+import { connectorAddAccessLabel } from '../connectors/bot-connectors'
+import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { addGitHubAccount, openGitHubInstall } from '@/lib/bot-github-install-record'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
 
 export { gitHubCardFace }

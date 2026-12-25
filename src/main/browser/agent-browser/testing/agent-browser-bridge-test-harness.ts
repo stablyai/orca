@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { AgentBrowserBridge } from '../agent-browser-bridge'
+import { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
 export type ExecFileCallback = (error: unknown, stdout?: string, stderr?: string) => void
@@ -32,26 +32,30 @@ export function mockBrowserManager(
     },
     getWorktreeIdForTab: (tabId: string) => worktrees.get(tabId),
     getPopupPages: () => [],
+    isListedServerPopupPage: () => false,
+    hasListedServerPopupPages: () => false,
+    closePopupPage: async () => false,
     getGuestWebContentsId: vi.fn(() => null),
     getSessionProfileIdForTab: vi.fn(() => null),
     getBrowserPageLoadError: vi.fn(() => null),
     getInFlightNavigationUrl: () => null,
     getBrowserPageCertificateFailure: vi.fn(() => null),
     unregisterGuest: vi.fn(),
-    holdPaintForCapture: () => () => {},
-    holdGuestActive: () => () => {},
-    showAgentViewportInPane: () => {},
-    beginAgentCommand: () => ({
-      agent: false,
-      run: (execute: () => Promise<unknown>) => execute(),
-      end: () => {}
-    }),
-    showAgentPointer: async () => {},
-    creditPageInput: () => {},
-    runPageCommand: (_pageId: string, _caller: unknown, execute: () => Promise<unknown>) =>
-      execute(),
-    isAgentUsingPage: () => false,
-    handOverAgentActivity: () => {},
+    rowState: { getBrowserPageHttpStatus: vi.fn(() => null) },
+    paintHolds: { holdPaintForCapture: () => () => {}, holdGuestActive: () => () => {} },
+    control: {
+      beginAgentCommand: () => ({
+        agent: false,
+        run: (execute: () => Promise<unknown>) => execute(),
+        end: () => {}
+      }),
+      showAgentPointer: async () => {},
+      creditPageInput: () => {},
+      runPageCommand: (_pageId: string, _caller: unknown, execute: () => Promise<unknown>) =>
+        execute(),
+      isAgentUsingPage: () => false,
+      handOverAgentActivity: () => {}
+    },
     ...overrides
   } as unknown as BrowserManager
 }
@@ -124,16 +128,13 @@ export function mockWebContents(
   }
 }
 
-// Dynamic require('electron') bypasses the module mock; override the protected lookup.
-export function overrideBridgeWebContentsLookup(
-  bridgePrototype: AgentBrowserBridge,
-  webContentsFromIdMock: Mock
-): void {
-  Object.defineProperty(bridgePrototype, 'getWebContents', {
+// Dynamic require('electron') bypasses the module mock; override the page lookup.
+export function overrideBridgeWebContentsLookup(webContentsFromIdMock: Mock): void {
+  Object.defineProperty(RegisteredBrowserPages.prototype, 'getWebContents', {
     configurable: true,
     enumerable: true,
     writable: true,
-    value: function (id: number) {
+    value(id: number) {
       const target: unknown = webContentsFromIdMock(id)
       return target &&
         typeof target === 'object' &&

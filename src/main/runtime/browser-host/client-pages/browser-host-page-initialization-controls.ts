@@ -1,7 +1,10 @@
 import { BrowserHostPagePartitionPreparation } from './browser-host-page-partition-preparation'
 import { BrowserHostInitializationCompletion } from './browser-host-page-initialization-completion'
 import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseState
+} from '../leases/browser-host-lease-records'
 import {
   sameInitializationPlacement,
   initializationCleanupServesCurrentDemand,
@@ -54,7 +57,8 @@ export abstract class BrowserHostPageInitializationControls {
         !operation &&
         record.closed &&
         record.target &&
-        record.browserHostClientId === state.lease.browserHostClientId
+        record.browserHostClientId === state.lease.browserHostClientId &&
+        record.pairedDeviceId === state.lease.pairedDeviceId
       ) {
         this.startClosedCleanup(record, state)
       }
@@ -227,7 +231,7 @@ export abstract class BrowserHostPageInitializationControls {
       this.cancelOperation(record.operation)
       this.resume(record.operation.admission.state)
     } else {
-      const state = this.attachments.get(record.browserHostClientId)
+      const state = this.attachments.get(browserHostLeaseKey(record))
       if (state && record.target) {
         this.startClosedCleanup(record, state)
       } else if (!record.target) {

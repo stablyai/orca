@@ -35,6 +35,19 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['pair', 'mobile'],
+    summary: 'Open Settings → Mobile in Orca desktop to show a phone pairing QR code on screen',
+    usage: 'orca pair mobile [target-host] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'target-host'],
+    positionalArgs: ['target-host'],
+    notes: [
+      'Asks the running Orca desktop app to open Settings → Mobile with the chosen host selected and show the QR code on screen.',
+      'Pass a saved remote server name or ID as [target-host], or omit it to pair this computer.',
+      'Never prints or returns pairing codes, tokens, or QR payloads.'
+    ],
+    examples: ['orca pair mobile', 'orca pair mobile my-server']
+  },
+  {
     path: ['pair', 'devices'],
     summary: 'List paired devices and access links on this Orca server',
     usage: 'orca pair devices [--json]',

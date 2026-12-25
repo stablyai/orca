@@ -32,6 +32,29 @@ export const configure = defineFixture({
   )
 })
 
+export const configureRemoteHost = defineFixture({
+  width: 560,
+  render: () => (
+    <BrowserDataImportDialog
+      open
+      onOpenChange={() => {}}
+      profileId="default"
+      detectedBrowsers={SEEDED_BROWSERS}
+      destinationRoute={{
+        kind: 'remote-runtime',
+        hostLabel: 'build-server',
+        environmentId: 'fixture-environment'
+      }}
+    />
+  )
+})
+
+export const searchFailed = defineFixture({
+  width: 560,
+  store: { fetchDetectedBrowsers: async () => {} },
+  render: () => <BrowserDataImportDialog open onOpenChange={() => {}} profileId="default" />
+})
+
 export const completeWithErrors = defineFixture({
   width: 560,
   setup: () => {

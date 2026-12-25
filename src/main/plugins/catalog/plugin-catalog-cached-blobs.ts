@@ -1,13 +1,8 @@
-import { createHash } from 'node:crypto'
+import { gitBlobSha1 } from '../../git/objects/git-blob-sha1'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import type { CatalogFile, ListedBlob } from './plugin-catalog-fetch-round'
 
 const CACHE_READ_BATCH_SIZE = 16
-
-/** Git's blob object ID: SHA-1 of `blob <size>\0<bytes>`. */
-export function gitBlobSha1(bytes: Uint8Array): string {
-  return createHash('sha1').update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
-}
 
 /**
  * Satisfies requested catalog blobs from the verified local image cache when their bytes match
@@ -21,6 +16,7 @@ export async function reuseCachedCatalogBlobs(input: {
   listed: Map<string, ListedBlob>
   expectedHashes: ReadonlyMap<string, string>
   imageCache: PluginImageCache
+  missedImageHashes?: Set<string>
   reusedImages?: Set<Buffer>
   maxRetainedBytes: number
   maxRoundBytes: number
@@ -42,7 +38,12 @@ export async function reuseCachedCatalogBlobs(input: {
         if (!object || !sha256 || retainedBytes >= input.maxRetainedBytes) {
           return { path, maxBytes, object, cached: null }
         }
-        return { path, maxBytes, object, cached: await imageCache.get(sha256) }
+        return {
+          path,
+          maxBytes,
+          object,
+          cached: await imageCache.get(sha256, input.missedImageHashes)
+        }
       })
     )
     let hitRoundCap = false

@@ -1,13 +1,18 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { currentRemoteAttempt } from '../../../../orchestration/db/remote-owned/remote-placements'
+import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
-import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
+import {
+  localOrchestrationCliCommand,
+  resolveDispatchCliTarget
+} from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
 import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
@@ -31,6 +36,7 @@ import {
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -79,7 +85,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
           devMode: params.devMode,
-          ...(assignee ? runtime.getTerminalOrchestrationCliTarget(assignee) : {})
+          ...(assignee
+            ? runtime.getTerminalOrchestrationCliTarget(assignee)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
       }
@@ -225,6 +233,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               kind: 'terminal',
               runtime,
               handle: to,
+              refuseComposerDraft: true,
               turn
             })
           }
@@ -232,7 +241,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         } catch (err) {
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
-            db.failDispatch(ctx.id, err instanceof Error ? err.message : String(err))
+            db.failDispatch(ctx.id, errorMessage(err))
           }
           throw err
         }
@@ -257,10 +266,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     share: 'not-shared',
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
-    handler: (params, { runtime }) => {
+    handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
       if (!params.task) {
         throw new Error('Missing --task')
+      }
+      // A paired retry can supersede a failed local dispatch. Preamble previews stay local.
+      const remote = !params.preamble && currentRemoteAttempt(db, params.task)
+      if (remote) {
+        const { dispatch } = await remoteWorkerShow(runtime, remote)
+        return { dispatch }
       }
       const ctx = db.getDispatchContext(params.task)
 
@@ -284,7 +299,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle,
           workerHandle: orcaSessionIdOrHandle(workerHandle, db),
           devMode: params.devMode,
-          ...(ctx ? runtime.getTerminalOrchestrationCliTarget(workerHandle) : {})
+          ...(ctx
+            ? runtime.getTerminalOrchestrationCliTarget(workerHandle)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: ctx ?? null, preamble }
       }

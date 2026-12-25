@@ -1,5 +1,6 @@
 // @protected-copy: a plugin language pack must not reword what the person is asked to allow.
 import { translateMain } from '../../i18n/main-i18n'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { PluginActionConfirmationRequest } from './plugin-action-confirmation'
 import type {
   PluginConfirmationAutomation,
@@ -12,7 +13,7 @@ const PROMPT_EXCERPT_MAX = 400
 /** Long text is cut, on one line, so the question stays readable. */
 function excerpt(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+  return line.length > max ? `${sliceAtCodeUnitLimit(line, max - 1)}…` : line
 }
 
 /** The line that says which automation this is: its short id, where and when it runs. */
@@ -35,6 +36,32 @@ function automationIdentity(automation: PluginConfirmationAutomation): string {
         'Automation {{id}}: in {{project}} / {{workspace}}, on {{schedule}}.',
         { ...values, workspace: excerpt(automation.workspace, NAME_MAX) }
       )
+}
+
+type AutomationField = Extract<
+  PluginConfirmationSubject,
+  { kind: 'automation.update' }
+>['fields'][number]
+
+function fieldLabel(field: AutomationField): string {
+  switch (field) {
+    case 'name':
+      return translateMain('plugins.actionConfirmation.field.name', 'name')
+    case 'prompt':
+      return translateMain('plugins.actionConfirmation.field.prompt', 'prompt')
+    case 'schedule':
+      return translateMain('plugins.actionConfirmation.field.schedule', 'schedule')
+    case 'timezone':
+      return translateMain('plugins.actionConfirmation.field.timezone', 'timezone')
+    case 'enabled':
+      return translateMain('plugins.actionConfirmation.field.enabled', 'enabled')
+  }
+}
+
+function fieldList(fields: readonly AutomationField[]): string {
+  return fields
+    .map(fieldLabel)
+    .join(translateMain('plugins.actionConfirmation.fieldListSeparator', ', '))
 }
 
 /** The question Orca shows for a plugin's request. */
@@ -73,12 +100,12 @@ export function pluginConfirmationCopy(
         ? translateMain(
             'plugins.actionConfirmation.changeElevatedAutomationDetail',
             'It runs its agent with extra settings you chose (arguments, a permission mode or a precheck command). It would change: {{fields}}.',
-            { fields: subject.fields.join(', ') }
+            { fields: fieldList(subject.fields) }
           )
         : translateMain(
             'plugins.actionConfirmation.changeAutomationDetail',
             'The plugin did not create it. It would change: {{fields}}.',
-            { fields: subject.fields.join(', ') }
+            { fields: fieldList(subject.fields) }
           ),
       subject.prompt === undefined
         ? null

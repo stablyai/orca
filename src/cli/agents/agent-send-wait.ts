@@ -5,20 +5,21 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
   type AgentSendResult,
   type AgentWaitResult
-} from '../../shared/agent-conversations/agent-conversation-contracts'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
   'agent send': async ({ flags, client, json }) => {
     const retryRequest = readRetryRequestFlag(flags)
     const params = {
-      id: getRequiredStringFlag(flags, 'id'),
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
       text: getRequiredStringFlag(flags, 'text'),
       ...(flags.get('now') === true ? { now: true } : {})
     }

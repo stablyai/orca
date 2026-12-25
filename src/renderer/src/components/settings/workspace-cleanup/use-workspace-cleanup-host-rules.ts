@@ -6,11 +6,13 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getDefaultWorkspaceCleanupRules,
-  normalizeWorkspaceCleanupRules,
-  type WorkspaceCleanupRules,
-  type WorkspaceCleanupRulesInput
+  readHostWorkspaceCleanupRules,
+  serializeWorkspaceCleanupRulesForHost,
+  type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+
+export { serializeWorkspaceCleanupRulesForHost }
 
 /** `unsupported`: a host from before automatic cleanup, which neither reports nor accepts the rules. */
 export type WorkspaceCleanupHostRules =
@@ -23,31 +25,17 @@ type HostSettings = { settings: Partial<GlobalSettings> }
 
 const HOST_SETTINGS_TIMEOUT_MS = 15_000
 
-/** Omits `botWorkspaces` when talking to an older 5-rule host whose strict schema rejects the new key. */
-export function serializeWorkspaceCleanupRulesForHost(
-  rules: WorkspaceCleanupRules,
-  supportsBotWorkspaces: boolean
-): WorkspaceCleanupRulesInput {
-  if (supportsBotWorkspaces) {
-    return rules
-  }
-  const { botWorkspaces: _omit, ...legacyRules } = rules
-  return legacyRules
-}
-
-function readHostRules(settings: Partial<GlobalSettings>): WorkspaceCleanupHostRules {
-  // Newer hosts always report the key; an older one would reject the strict settings.update.
-  if (!settings.workspaceCleanupPolicy) {
+export function readWorkspaceCleanupHostRules(
+  settings: Partial<GlobalSettings>
+): WorkspaceCleanupHostRules {
+  const parsed = readHostWorkspaceCleanupRules(settings)
+  if (!parsed.supported) {
     return { state: 'unsupported' }
   }
-  const supportsBotWorkspaces = Object.hasOwn(settings.workspaceCleanupPolicy, 'botWorkspaces')
-  const normalized = normalizeWorkspaceCleanupRules(settings.workspaceCleanupPolicy)
   return {
     state: 'ready',
-    rules: supportsBotWorkspaces
-      ? normalized
-      : { ...normalized, botWorkspaces: { enabled: false } },
-    supportsBotWorkspaces
+    rules: parsed.rules,
+    supportsBotWorkspaces: parsed.supportsBotWorkspaces
   }
 }
 
@@ -60,7 +48,7 @@ function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHo
       timeoutMs: HOST_SETTINGS_TIMEOUT_MS
     }
   ).then(
-    (result) => readHostRules(result.settings),
+    (result) => readWorkspaceCleanupHostRules(result.settings),
     (error: unknown): WorkspaceCleanupHostRules => ({
       state: 'error',
       message: errorMessage(error)
@@ -175,7 +163,7 @@ export function useWorkspaceCleanupHostRules(
           },
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
-        setRemote({ environmentId, hostRules: readHostRules(result.settings) })
+        setRemote({ environmentId, hostRules: readWorkspaceCleanupHostRules(result.settings) })
         return true
       } catch (error) {
         reportFailure(error)

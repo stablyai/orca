@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -42,25 +42,28 @@ export function getDropFolderParentsInState(
 /** Folder workspaces Set Parent offers `child`; the menu gate, the picker and a sidebar drop read
  * the same policy. */
 export function useEligibleFolderParents(child: Worktree | undefined, enabled = true): Worktree[] {
-  const folderWorkspaces = useAppStore((s) => (enabled ? selectFolderWorkspaces(s) : undefined))
-  const currentParentWorkspaceKey = useAppStore((s) =>
-    enabled && child
-      ? s.workspaceLineageByChildKey[worktreeWorkspaceKey(child.id)]?.parentWorkspaceKey
-      : undefined
-  )
-  const runtimeStatusByEnvironmentId = useAppStoreWithHostStatuses((_s, statuses) =>
-    enabled ? statuses : undefined
+  const inputs = useAppStoreWithHostStatusesWhen(
+    enabled && child !== undefined,
+    (state, statuses) => ({
+      folders: selectFolderWorkspaces(state),
+      currentParentWorkspaceKey: child
+        ? state.workspaceLineageByChildKey[worktreeWorkspaceKey(child.id)]?.parentWorkspaceKey
+        : undefined,
+      statuses
+    }),
+    null,
+    shallow
   )
   return useMemo(
     () =>
-      enabled && child && runtimeStatusByEnvironmentId
+      child && inputs
         ? eligibleFolderParents(
             child,
-            folderWorkspaces,
-            currentParentWorkspaceKey,
-            runtimeStatusByEnvironmentId
+            inputs.folders,
+            inputs.currentParentWorkspaceKey,
+            inputs.statuses
           )
         : NO_FOLDER_PARENTS,
-    [child, currentParentWorkspaceKey, enabled, folderWorkspaces, runtimeStatusByEnvironmentId]
+    [child, inputs]
   )
 }

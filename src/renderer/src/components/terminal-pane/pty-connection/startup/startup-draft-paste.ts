@@ -7,13 +7,35 @@ import {
   SETUP_WAIT_GATE_MAX_MS
 } from '../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
-import { writeTerminalPastePtyInput } from '../../input/paste/terminal-pty-paste-writer'
+import {
+  writeTerminalPastePtyInput,
+  writeTerminalPastePtyInputBatch
+} from '../../input/paste/terminal-pty-paste-writer'
 import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneStartupDraft, PaneSessionBase } from '../pane-session-field-groups'
 
 const STARTUP_DRAFT_PASTE_QUIET_MS = 1500
 
-export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
+export type StartupDraftPaste = {
+  cleanupStartupDraftPasteTimers: () => void
+  startupDraftPasteAttempted: boolean
+  armStartupDraftReadinessObservation: () => void
+  observeStartupDraftPasteReadiness: (data: string) => void
+}
+
+type StartupDraftPasteSession = PaneSessionBase &
+  PaneStartupDraft &
+  StartupDraftPaste &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldDeliverStartupViaTerminalPaste'
+    | 'startupDraftAgentConfig'
+    | 'recordTerminalInputForHibernation'
+    | 'unservedSshTargetId'
+  >
+
+export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
   // Providers own startup delivery across renderer replacement; only explicit terminal paste stays renderer-owned.
   session.pendingStartupCommand = session.shouldDeliverStartupViaTerminalPaste
     ? session.paneStartup?.command
@@ -76,19 +98,38 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     startupDraftPasteSettled = true
     session.startupDraftPasteAttempted = true
     session.cleanupStartupDraftPasteTimers()
-    // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
-    void sendAgentDraftPasteContent(ptyId, session.startupDraftPrompt, 'launch', async (data) => {
-      if (getStartupDraftPtyId() !== ptyId) {
-        return false
-      }
-      const accepted = await writeTerminalPastePtyInput(session.transport, data, 'launch')
+    const recordStartupDraftInput = (accepted: boolean): boolean => {
       if (accepted && !startupDraftInputRecorded) {
         // Transport paste bypasses xterm’s input signal; record it so hibernation cannot discard the composed draft.
         startupDraftInputRecorded = true
         session.recordTerminalInputForHibernation()
       }
       return accepted
-    })
+    }
+    // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
+    void sendAgentDraftPasteContent(
+      ptyId,
+      session.startupDraftPrompt,
+      'launch',
+      async (data) => {
+        if (getStartupDraftPtyId() !== ptyId) {
+          return false
+        }
+        return recordStartupDraftInput(
+          await writeTerminalPastePtyInput(session.transport, data, 'launch')
+        )
+      },
+      session.transport.sendInputBatchAccepted
+        ? async (chunks) => {
+            if (getStartupDraftPtyId() !== ptyId) {
+              return false
+            }
+            return recordStartupDraftInput(
+              await writeTerminalPastePtyInputBatch(session.transport, chunks, 'launch')
+            )
+          }
+        : undefined
+    )
       .catch(() => false)
       .finally(() => {
         startupDraftPasteInFlight = false

@@ -59,16 +59,16 @@ export function splitRetainedTerminalTailSegments(value: string): {
   }
   const omittedCompleteCount = Math.max(0, completeLineCount - MAX_TAIL_LINES)
   let segmentStart = 0
-  if (omittedCompleteCount > 0) {
-    let seen = 0
-    pos = newlineIndex
-    while (pos !== -1) {
-      seen += 1
-      if (seen === omittedCompleteCount) {
-        segmentStart = pos + 1
-        break
-      }
-      pos = value.indexOf('\n', pos + 1)
+  // Locate the retained suffix from whichever end has fewer newlines to skip.
+  if (omittedCompleteCount > MAX_TAIL_LINES) {
+    let end = value.length
+    for (let i = 0; i <= MAX_TAIL_LINES; i++) {
+      end = value.lastIndexOf('\n', end - 1)
+    }
+    segmentStart = end + 1
+  } else if (omittedCompleteCount > 0) {
+    for (let i = 0; i < omittedCompleteCount; i++) {
+      segmentStart = value.indexOf('\n', segmentStart) + 1
     }
   }
   const completeSegments: string[] = []
@@ -85,19 +85,28 @@ export function splitRetainedTerminalTailSegments(value: string): {
   }
 }
 
-export function processTerminalTailCompleteSegments(segments: string[]): string[] {
-  const processed: string[] = []
+// The splitter gives us a fresh array. Reuse it unless the character limit drops a prefix.
+export function consumeTerminalTailCompleteSegments(segments: string[], source: string): string[] {
+  // Plain rows together cannot exceed the length of the chunk they came from.
+  if (
+    segments.length > 1 &&
+    source.length <= MAX_TAIL_CHARS &&
+    !source.includes('\r') &&
+    !source.includes('\u001b') &&
+    !source.includes('\u0008')
+  ) {
+    return segments
+  }
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
     const line = applyTerminalLineControls(segments[index]!).text
-    processed.push(line)
+    segments[index] = line
     totalChars += line.length
-    if (totalChars > MAX_TAIL_CHARS) {
-      break
+    if (totalChars > MAX_TAIL_CHARS && index > 0) {
+      return segments.slice(index)
     }
   }
-  processed.reverse()
-  return processed
+  return segments
 }
 
 /** Length of a leading ESC[K / ESC[0K / ESC[1K / ESC[2K sequence at index 0, or 0 if not one. */

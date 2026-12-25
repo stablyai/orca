@@ -1,4 +1,3 @@
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
@@ -37,21 +36,19 @@ export async function addSparseWorktree(
     )
     addResult = added.result
     created = true
-    // --no-checkout wrote no files; these materialization steps need Windows long-path support.
-    const longPathArgs = windowsLongPathGitArgs(worktreePath)
     const [checkoutWorkersArgs] = await Promise.all([
       checkoutWorkersGitArgs(worktreePath, options),
       // Why: init is a multi-step config migration that skips itself once begun, so it is never retried.
       gitExecFileAsync(['sparse-checkout', 'init', '--cone'], gitExecOptions(worktreePath, options))
     ])
     await retryOnGitLockContention(() =>
-      gitExecFileAsync([...longPathArgs, 'sparse-checkout', 'set', '--', ...directories], {
+      gitExecFileAsync(['sparse-checkout', 'set', '--', ...directories], {
         ...gitExecOptions(worktreePath, options),
         admissionClass: 'checkout'
       })
     )
     invalidateSparseCheckoutState(repoPath, worktreePath)
-    await gitExecFileAsync([...checkoutWorkersArgs, ...longPathArgs, 'checkout', branch], {
+    await gitExecFileAsync([...checkoutWorkersArgs, 'checkout', branch], {
       ...gitExecOptions(worktreePath, options),
       admissionClass: 'checkout'
     })

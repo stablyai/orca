@@ -133,13 +133,17 @@ export function installGitHubIssueLinkTitleFill(deps: {
     ) {
       return
     }
+    const untitled = untitledGitHubIssues(next)
+    if (untitled.length === 0) {
+      return
+    }
     const known = new Set(
       previous?.instanceId === next.instanceId
         ? untitledGitHubIssues(previous).map(getWorkspaceReferenceIdentity)
         : []
     )
     let added = false
-    for (const link of untitledGitHubIssues(next)) {
+    for (const link of untitled) {
       const identity = getWorkspaceReferenceIdentity(link)
       if (known.has(identity)) {
         continue

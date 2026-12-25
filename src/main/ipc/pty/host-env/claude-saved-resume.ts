@@ -1,7 +1,5 @@
-import {
-  ClaudeSessionContinuationTracker,
-  isClaudeSessionId
-} from '../../../../shared/agent-hook-listener/claude-session-continuation'
+import { ClaudeSessionContinuationTracker } from '../../../../shared/agent-hook-listener/claude-session-continuation'
+import { isClaudeSessionId } from '../../../../shared/agent-hook-listener/claude-job-state'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata

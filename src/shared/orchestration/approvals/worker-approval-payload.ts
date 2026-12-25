@@ -14,6 +14,12 @@ export const ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX = `${ORCHESTRATION_APPR
 export const WorkerApprovalDecisionSchema = lazyZodSchema(() => z.enum(['allow', 'deny']))
 export type WorkerApprovalDecision = z.infer<typeof WorkerApprovalDecisionSchema>
 
+/** Decisions accepted by `orchestration.approvalAnswer`, including the prompt's session-scoped allow. */
+export const WorkerApprovalAnswerDecisionSchema = lazyZodSchema(() =>
+  z.enum(['allow', 'allowForSession', 'deny'])
+)
+export type WorkerApprovalAnswerDecision = z.infer<typeof WorkerApprovalAnswerDecisionSchema>
+
 /** Who settled it: a person (in Orca), the coordinator agent, someone in the worker's own chat or
  *  terminal, the agent's own timeout, or no one Orca can name. `terminal-only`: closed for Orca while
  *  the prompt is still up; only a person at the worker's terminal can answer it. `worker-ended`: its
@@ -30,12 +36,12 @@ export const WorkerApprovalAnswererSchema = lazyZodSchema(() =>
     'unknown'
   ])
 )
-export type WorkerApprovalAnswerer = z.infer<typeof WorkerApprovalAnswererSchema>
-
 export const WorkerApprovalOutcomeSchema = lazyZodSchema(() =>
   z.object({
     by: WorkerApprovalAnswererSchema,
     decision: WorkerApprovalDecisionSchema.nullable(),
+    /** True when the chosen allow option persisted for the session rather than just this call. */
+    forSession: z.literal(true).optional(),
     reason: z.string().nullable(),
     /** True when the reason was passed directly in the agent's prompt answer. */
     reasonDelivered: z.boolean()
@@ -60,6 +66,9 @@ export const WorkerApprovalPayloadSchema = lazyZodSchema(() =>
     }),
     /** The decisions Orca can apply to this prompt now; empty once it is closed. */
     allowedActions: z.array(WorkerApprovalDecisionSchema),
+    /** Present when the prompt also offers its own session-scoped allow option; kept separate from
+     *  `allowedActions` so older v1 readers still parse the card with Allow and Deny. */
+    allowForSession: z.literal(true).optional(),
     /** A helper agent inside the worker asked: Claude shows it in the worker's terminal only once Orca
      *  stops holding it unanswered, about 2 minutes on. */
     fromHelper: z.literal(true).optional(),
@@ -71,8 +80,6 @@ export const WorkerApprovalPayloadSchema = lazyZodSchema(() =>
   })
 )
 export type WorkerApprovalPayload = z.infer<typeof WorkerApprovalPayloadSchema>
-export type WorkerApprovalState = WorkerApprovalPayload['state']
-
 /** The same approval once closed: nothing left to answer, and how it closed. */
 export function closedApproval(
   open: WorkerApprovalPayload,
@@ -86,7 +93,25 @@ export function closedApproval(
     // Only a reason can be delivered.
     outcome: { ...outcome, reasonDelivered: outcome.reason !== null && outcome.reasonDelivered }
   }
-  // A countdown means nothing once the prompt is closed.
+  // A countdown and open-only session option mean nothing once the prompt is closed.
   delete closed.expiresAt
+  delete closed.allowForSession
   return closed
+}
+
+/** Open decisions in display order, expanding `allowForSession` for readers that support it. */
+export function workerApprovalOfferedDecisions(
+  approval: Pick<WorkerApprovalPayload, 'allowedActions' | 'allowForSession'>
+): WorkerApprovalAnswerDecision[] {
+  const decisions: WorkerApprovalAnswerDecision[] = []
+  if (approval.allowedActions.includes('allow')) {
+    decisions.push('allow')
+  }
+  if (approval.allowForSession) {
+    decisions.push('allowForSession')
+  }
+  if (approval.allowedActions.includes('deny')) {
+    decisions.push('deny')
+  }
+  return decisions
 }

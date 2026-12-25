@@ -27,6 +27,8 @@ export const automationSchema = z.looseObject({
   rrule: z.string(),
   dtstart: z.number(),
   nextRunAt: z.number(),
+  once: salvagedOptional('once', z.looseObject({ by: z.number().optional() })),
+  createdAt: salvagedOptional('createdAt', z.number()),
   baseBranch: z.string().nullable(),
   reuseSession: z.boolean(),
   precheck: z.object({ command: z.string(), timeoutSeconds: z.number() }).nullable(),
@@ -91,7 +93,12 @@ export const runSchema = z.looseObject({
     .object({ content: z.string(), capturedAt: z.number(), truncated: z.boolean() })
     .nullable(),
   precheckResult: z
-    .object({ stdout: z.string(), stderr: z.string(), command: z.string() })
+    .object({
+      stdout: z.string(),
+      stderr: z.string(),
+      command: z.string(),
+      exitCode: z.number().nullish()
+    })
     .nullable(),
   usage: z.object({ unavailableMessage: z.string().nullish() }).nullable(),
   // Only their sources are read, so a malformed event still lists the run. Older hosts omit triggeredBy.

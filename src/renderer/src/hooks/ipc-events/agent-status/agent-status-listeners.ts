@@ -15,8 +15,9 @@ import type {
   AgentStatusIpcPayload,
   RefusedPaneResume
 } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { PendingAgentStatusEvent } from './agent-status-bridge-types'
+import type { MissedAgentPanes, PendingAgentStatusEvent } from './agent-status-bridge-types'
 import { noteTerminalWorkerRestartOffers } from '../../../components/native-chat-recovery/offers/native-chat-resume-on-restart-store'
+import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 
 /** An already delivered event for the pane naming a refused conversation would restore it. */
 function dropEventsRestoringRefused(
@@ -50,7 +51,8 @@ function dropEventsRestoringRefused(
 export function registerAgentStatusListeners(args: {
   unsubs: (() => void)[]
   enqueueLiveAgentStatus: (data: AgentStatusIpcPayload) => void
-  drainQueuedLiveAgentStatusesForPane: (paneKey: string) => void
+  applyLiveAgentStatusBatch: (batch: readonly AgentStatusIpcPayload[]) => boolean
+  missedPanes: MissedAgentPanes
   pendingAgentStatusEvents: PendingAgentStatusEvent[]
   transientClearWatermarkByConnectionId: Map<string, number>
   liveAgentStatusBurstQueue: AgentStatusIpcPayload[]
@@ -58,11 +60,26 @@ export function registerAgentStatusListeners(args: {
   const {
     unsubs,
     enqueueLiveAgentStatus,
-    drainQueuedLiveAgentStatusesForPane,
+    applyLiveAgentStatusBatch,
+    missedPanes,
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
     liveAgentStatusBurstQueue
   } = args
+  function drainQueuedLiveAgentStatusesForPane(paneKey: string): void {
+    const queuedForPane: AgentStatusIpcPayload[] = []
+    const remaining: AgentStatusIpcPayload[] = []
+    for (const queued of liveAgentStatusBurstQueue) {
+      if (queued.paneKey === paneKey) {
+        queuedForPane.push(queued)
+      } else {
+        remaining.push(queued)
+      }
+    }
+    liveAgentStatusBurstQueue.length = 0
+    liveAgentStatusBurstQueue.push(...remaining)
+    applyLiveAgentStatusBatch(queuedForPane)
+  }
   unsubs.push(
     window.api.agentStatus.onSet((data) => {
       enqueueLiveAgentStatus(data)
@@ -131,6 +148,7 @@ export function registerAgentStatusListeners(args: {
           pendingAgentStatusEvents.splice(index, 1)
         }
       }
+      missedPanes.settled(data.paneKey)
       const store = useAppStore.getState()
       if (
         data.statusUnavailable !== true &&
@@ -140,6 +158,7 @@ export function registerAgentStatusListeners(args: {
       ) {
         return
       }
+      clearAgentHookCompletionCoordinator(data.paneKey)
       store.removeAgentStatus(data.paneKey)
     }
   )

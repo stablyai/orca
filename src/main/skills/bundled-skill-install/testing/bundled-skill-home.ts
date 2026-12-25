@@ -15,7 +15,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
-import type { BundledSkillPlan } from '../../../../shared/skills/bundled/bundled-skill-plan'
 import type { SkillInstallProviderId } from '../../../../shared/skills/installation/skill-install-providers'
 import type { BundledSkillSource } from '../bundled-skill-sources'
 import type { BundledSkillFilesystem } from '../bundled-skill-filesystem'
@@ -28,16 +27,13 @@ import {
 export const NAME = 'test-skill'
 export const OLD_TEXT = `---\nname: ${NAME}\ndescription: Old\n---\n\nOld body\n`
 export const NEW_TEXT = `---\nname: ${NAME}\ndescription: New\n---\n\nNew body\n`
+export const EDITED_TEXT = `---\nname: ${NAME}\n---\nmine\n`
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 export const NEW_SOURCE: BundledSkillSource = {
   name: NAME,
   text: NEW_TEXT,
   releasedDigests: [digest(OLD_TEXT), digest(NEW_TEXT)]
 }
-export const NPX_LOCK = JSON.stringify({
-  version: 3,
-  skills: { [NAME]: { source: 'stablyai/orca', skillFolderHash: 'b59f2737' } }
-})
 
 export type SkillHome = {
   root: string
@@ -86,11 +82,6 @@ export async function writeCopy(path: string, text: string, extra: Record<string
   for (const [name, body] of Object.entries(extra)) {
     await writeFile(join(path, name), body)
   }
-}
-
-export async function writeNpxLock(home: SkillHome): Promise<void> {
-  await mkdir(join(home.home, '.agents'), { recursive: true })
-  await writeFile(home.lock, NPX_LOCK)
 }
 
 export function serviceInput(
@@ -155,8 +146,4 @@ export async function previewAndInstall(input: BundledSkillServiceInput) {
     result.skills.map((skill) => skill.ops.map((op) => [op.path, op.kind, op.status]))
   ).toEqual(plan.skills.map((skill) => skill.ops.map((op) => [op.path, op.kind, 'done'])))
   return { plan, result }
-}
-
-export function opsOf(plan: BundledSkillPlan) {
-  return plan.skills[0].ops.map((op) => [op.path, op.kind, op.reason])
 }

@@ -23,7 +23,6 @@ import {
   connectMobileRelayForPairing,
   type PairingCandidateClient
 } from './mobile-relay-physical-client'
-import { racePairingCandidates, type PairingCandidate } from './pairing-candidate-race'
 import { attributePairingLogPath } from '../diagnostics/connection/pairing-log-path'
 import { resolvePairingInviteThroughDirector } from './mobile-relay-invite-director'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
@@ -40,6 +39,8 @@ import {
 } from './pre-profile-pairing-commit'
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
+import { planDirectPairingCandidate, racePairingWithLastResort } from './pairing-direct-candidate'
+import { createPairingStageDeadline } from './pairing-stage-deadline'
 
 export type PreProfilePairingAttempt = {
   readonly result: Promise<{ hostId: string }>
@@ -95,33 +96,32 @@ export function startPreProfilePairing(args: {
   offer: PairingOffer
   timeoutMs: number
   connectOptions?: ConnectOptions
+  /** The phone's sign-in that opens this computer; left out when it is paired by code. */
+  openedBy?: string
   dependencies?: Partial<Dependencies>
 }): PreProfilePairingAttempt {
   const dependencies = { ...defaultDependencies, ...args.dependencies }
   const clients = new Set<PairingCandidateClient>()
   let disposed = false
   let timedOut = false
-  let timer: ReturnType<typeof setTimeout> | null = null
+  const deadline = createPairingStageDeadline(args.timeoutMs, () => {
+    timedOut = true
+    dispose()
+  })
 
   const dispose = (): void => {
     if (disposed) {
       return
     }
     disposed = true
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
+    deadline.stop()
     for (const client of clients) {
       client.close()
     }
     clients.clear()
   }
 
-  timer = setTimeout(() => {
-    timedOut = true
-    dispose()
-  }, args.timeoutMs)
+  deadline.arm()
 
   let savedJournalId: string | null = null
   const result = runPairing(
@@ -130,9 +130,11 @@ export function startPreProfilePairing(args: {
     dependencies,
     clients,
     () => disposed,
+    deadline.arm,
     (journalId) => {
       savedJournalId = journalId
-    }
+    },
+    args.openedBy
   )
     .catch((error: unknown) => {
       if (timedOut) {
@@ -144,10 +146,7 @@ export function startPreProfilePairing(args: {
       if (savedJournalId) {
         dependencies.releaseJournal(savedJournalId)
       }
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      deadline.stop()
       for (const client of clients) {
         client.close()
       }
@@ -169,15 +168,19 @@ async function runPairing(
   dependencies: Dependencies,
   clients: Set<PairingCandidateClient>,
   isDisposed: () => boolean,
-  onJournalSaved: (journalId: string) => void
+  onProgress: () => void,
+  onJournalSaved: (journalId: string) => void,
+  openedBy?: string
 ): Promise<{ hostId: string }> {
   assertMobilePairingOffer(offer)
   const now = dependencies.now()
   // Use the preserved host id for every artifact so re-pairing updates one card (STA-1840).
   const { id: hostId, name: hostName } = await dependencies.resolveHostIdentity(
     offer.publicKeyB64,
-    `host-${now}`
+    `host-${now}`,
+    openedBy
   )
+  const identity = { hostId, hostName, openedBy, now }
   assertPairingActive(isDisposed)
   let journal: MobileRelayPairingJournal | null = null
   if (offer.relay && dependencies.platform !== 'web') {
@@ -186,23 +189,21 @@ async function runPairing(
     assertPairingActive(isDisposed)
     journal = createMobileRelayPairingJournal({
       offer: { ...offer, relay: offer.relay },
-      hostId,
-      hostName,
-      now
+      ...identity
     })
     await dependencies.saveJournal(journal)
     onJournalSaved(journal.metadata.journalId)
     assertPairingActive(isDisposed)
   }
 
-  const directClient = dependencies.connectDirect(
-    offer.endpoint,
-    offer.deviceToken,
-    offer.publicKeyB64,
-    { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) }
-  )
-  clients.add(directClient)
-  const candidates: PairingCandidate[] = [{ path: 'direct', client: directClient }]
+  const direct = planDirectPairingCandidate({
+    offer,
+    relayOffer: journal !== null,
+    connect: dependencies.connectDirect,
+    options: { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) },
+    track: (client) => clients.add(client)
+  })
+  const candidates = direct.candidates
   const log = createPairingRelayLogger(connectOptions?.onLog)
   if (journal) {
     log(
@@ -240,16 +241,15 @@ async function runPairing(
     clients.add(relayClient)
     candidates.push({ path: 'relay', client: relayClient })
   }
-  const winner = await racePairingCandidates(candidates)
+  const winner = await racePairingWithLastResort(candidates, direct.lastResort, isDisposed)
   log('success', 'Pairing path selected', `winner: ${winner.path}`)
+  onProgress()
   assertPairingActive(isDisposed)
 
   if (!journal) {
     return commitDirectPairingResult({
       offer,
-      hostId,
-      hostName,
-      now,
+      ...identity,
       client: winner.client,
       status: winner.status,
       log,
@@ -271,6 +271,7 @@ async function runPairing(
     reqId: journal.metadata.installReqId,
     newResumeTokenHash: journal.metadata.pendingResumeTokenHash
   })
+  onProgress()
   if (isPairingRelayRpcUnavailable(provision)) {
     if (winner.path !== 'direct') {
       throw new Error('relay pairing RPC unavailable after relay path authentication')
@@ -279,9 +280,7 @@ async function runPairing(
     log('info', 'Relay: desktop will not serve relay pairing', provision.error.code)
     return commitDirectPairingResult({
       offer,
-      hostId,
-      hostName,
-      now,
+      ...identity,
       client: winner.client,
       status: winner.status,
       journalId: journal.metadata.journalId,
@@ -294,6 +293,7 @@ async function runPairing(
   const endpointsReply = await relayPairingEndpointsRead.request(winner.client, {
     installReqId: journal.metadata.installReqId
   })
+  onProgress()
   const endpoints = relayPairingEndpointsRead.interpret(endpointsReply)
   assertCommittedInstall(endpoints.installStatus, installed)
   if (!endpoints.relay) {

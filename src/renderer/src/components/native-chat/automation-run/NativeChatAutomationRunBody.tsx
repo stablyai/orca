@@ -6,9 +6,9 @@ import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
-import { useBotActivity } from '@/components/bots/use-bot-activity'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
+import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
+import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { botErrorMessage, botRefusalText } from '@/components/bots/bot-presentation'
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -63,7 +63,7 @@ export function NativeChatAutomationSendAgain({
 }): React.JSX.Element | null {
   const { say } = wording
   const owner = useNativeChatVisualOwner()
-  const bot = useBotForWorkspace(owner?.worktreeId ?? null)
+  const bot = useBotForChat(owner)
   // Kept with the chat tab: a row released mid-send returns still sending, or already sent. Only sent rows count
   // toward the newest few kept; a send in flight is never dropped.
   const [busy, setBusy] = useNativeChatViewGuard(`automation-resend-busy:${run.runId}`, false)
@@ -116,7 +116,7 @@ function RunActions({
 }): React.JSX.Element | null {
   const { say } = wording
   const owner = useNativeChatVisualOwner()
-  const bot = useBotForWorkspace(owner?.worktreeId ?? null)
+  const bot = useBotForChat(owner)
   const exists = useBotActivity(bot).automations.some(
     (row) => row.automation.id === run.automation.id
   )

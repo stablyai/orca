@@ -46,15 +46,17 @@ function readMarker(markerPath) {
   }
 }
 
-async function waitForMarker(markerPath, predicate, workerError) {
+async function waitForStall(markerPath, predicate, workerError) {
   const deadline = Date.now() + POLL_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (workerError.current) {
       throw workerError.current
     }
-    const marker = readMarker(markerPath)
-    if (predicate(marker)) {
-      return marker
+    const stall = readMarker(markerPath)?.observations?.find(
+      (record) => record.kind === 'heartbeat-stall' && record.tier === 'hang' && predicate(record)
+    )
+    if (stall) {
+      return stall
     }
     await sleep(CHECK_INTERVAL_MS)
   }
@@ -102,9 +104,18 @@ async function runInternal() {
     worker.once('error', (error) => {
       workerError.current = error
     })
-    await waitForMarker(markerPath, (marker) => marker?.selfRecovered === false, workerError)
+    const stall = await waitForStall(
+      markerPath,
+      (record) => record.id && record.selfRecovered === false,
+      workerError
+    )
     worker.postMessage({ type: 'heartbeat' })
-    await waitForMarker(markerPath, (marker) => marker?.selfRecovered === true, workerError)
+    // A second stall can replace the latest marker before a busy runner polls again.
+    await waitForStall(
+      markerPath,
+      (record) => record.id === stall.id && record.selfRecovered === true,
+      workerError
+    )
     worker.postMessage({ type: 'shutdown' })
     await waitForExit(worker, workerError)
     console.log(SUCCESS_LINE)
