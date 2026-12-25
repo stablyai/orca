@@ -40,9 +40,10 @@ export function registerUpdaterHandlers(): void {
   })
   ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
   ipcMain.handle('updater:cancelDownload', async (event, downloadId: unknown) => {
-    if (isFullTrustUIRenderer(event.sender) && typeof downloadId === 'number') {
-      ;(await loadUpdaterService()).cancelDownload(downloadId)
+    if (!isFullTrustUIRenderer(event.sender) || typeof downloadId !== 'number') {
+      return false
     }
+    return (await loadUpdaterService()).cancelDownload(downloadId)
   })
   ipcMain.handle('updater:quitAndInstall', async () =>
     (await loadUpdaterService()).quitAndInstall()

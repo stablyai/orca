@@ -79,8 +79,8 @@ export function downloadUpdate(): void {
   updater.downloadUpdate()
 }
 
-export function cancelDownload(downloadId: number): void {
-  updater.cancelDownload(downloadId)
+export function cancelDownload(downloadId: number): boolean {
+  return updater.cancelDownload(downloadId)
 }
 
 export function quitAndInstall(): QuitAndInstallAdmission {

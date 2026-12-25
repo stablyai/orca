@@ -27,6 +27,7 @@ import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected downloadToken: CancellationToken | null = null
+  protected rejectedInstaller = false
 
   protected configureTeamReleaseChannel(
     team: TeamUpdatePolicy | undefined,
@@ -76,7 +77,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     return process.platform === 'darwin' && managesUpdates(this.getTeamUpdatePolicy?.())
   }
 
-  cancelDownload(downloadId: number): void {
+  cancelDownload(downloadId: number): boolean {
     const status = this.currentStatus
     if (
       status.state !== 'downloading' ||
@@ -85,20 +86,28 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
       this.downloadToken.cancelled ||
       this.isRequiredTeamUpdate(status.version)
     ) {
-      return
+      return false
     }
     this.automaticDownloadVersion = null
     this.automaticDownloadOfferVersion = null
     this.downloadToken.cancel()
+    return true
   }
 
   protected shouldAcceptDownloadedUpdate(version: string, obsolete: boolean): boolean {
-    // MacUpdater reads this flag after it emits update-downloaded, before handing the ZIP to Squirrel.
-    if (this.autoUpdater && this.shouldDeferTeamMacStaging()) {
-      this.macTeamDownloadDeferred = true
-      this.autoUpdater.autoInstallOnAppQuit = false
+    // Cache validation can finish after cancellation. MacUpdater reads this flag before staging.
+    const accepted =
+      !this.downloadToken?.cancelled && !obsolete && !this.holdUpdateForTeamPolicy(version)
+    this.rejectedInstaller = !accepted
+    this.macTeamDownloadDeferred ||= this.shouldDeferTeamMacStaging()
+    if (this.autoUpdater) {
+      this.autoUpdater.autoInstallOnAppQuit =
+        accepted &&
+        this.implicitInstallOnQuit &&
+        !this.macTeamDownloadDeferred &&
+        !this.isRequiredTeamUpdate(version)
     }
-    return !obsolete && !this.holdUpdateForTeamPolicy(version)
+    return accepted
   }
 
   protected getKnownReleaseUrl(): string | undefined {

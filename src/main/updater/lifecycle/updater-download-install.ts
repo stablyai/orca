@@ -88,7 +88,6 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     const required = status.state === 'available' && this.isRequiredTeamUpdate(status.version)
     if (status.state === 'available' && this.autoUpdater && this.implicitInstallOnQuit) {
       this.macTeamDownloadDeferred = this.shouldDeferTeamMacStaging()
-      this.autoUpdater.autoInstallOnAppQuit = !required && !this.macTeamDownloadDeferred
     }
     this.automaticDownloadOfferVersion =
       eligible && backgroundCheck && status.state === 'available' ? status.version : null
@@ -143,9 +142,12 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
 
   protected publishDownloadStatus(status: UpdateStatus): void {
     if (status.state === 'downloading') {
+      if (this.downloadToken?.cancelled) {
+        return
+      }
       if (this.isRequiredTeamUpdate(status.version)) {
         this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
-      } else if (this.downloadToken && !this.downloadToken.cancelled && status.percent < 100) {
+      } else if (this.downloadToken && status.percent < 100) {
         this.sendStatus({ ...status, downloadId: this.downloadId })
       } else {
         this.sendStatus(status)
@@ -256,7 +258,10 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         if (this.holdUpdateForTeamPolicy(version) || token.cancelled) {
           return
         }
-        void prestageBunAotRuntimeForUpdate(version)
+        // Optional updates start runtime downloads only after the package is accepted.
+        if (this.isRequiredTeamUpdate(version)) {
+          void prestageBunAotRuntimeForUpdate(version)
+        }
         prepareElectronUpdaterProxySession()
         await this.getAutoUpdater().downloadUpdate(token)
       } catch (err) {

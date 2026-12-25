@@ -257,8 +257,14 @@ export function UpdateCard(): React.JSX.Element | null {
       onMediaLoad={() => setMediaLoaded(true)}
       onUpdate={handleUpdate}
       onCancelDownload={(downloadId) => {
-        hasStartedDownload.current = false
-        void window.api.updater.cancelDownload(downloadId).catch(console.error)
+        void window.api.updater
+          .cancelDownload(downloadId)
+          .then((accepted) => {
+            if (accepted) {
+              hasStartedDownload.current = false
+            }
+          })
+          .catch(console.error)
       }}
       onInstallRetry={handleInstallRetry}
       onDismiss={handleDismissWithAnimation}

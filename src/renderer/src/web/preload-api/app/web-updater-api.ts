@@ -10,7 +10,7 @@ export function createUpdaterApi(): NonNullable<Partial<PreloadApi>['updater']> 
     getStatus: () => Promise.resolve({ state: 'idle' } as never),
     check: () => Promise.resolve(),
     download: () => Promise.resolve(),
-    cancelDownload: () => Promise.resolve(),
+    cancelDownload: () => Promise.resolve(false),
     quitAndInstall: () => Promise.resolve({ accepted: false, reason: 'unsupported-install' }),
     getInstallReadiness: () => Promise.resolve({ ok: false, reason: 'unsupported-install' }),
     dismissNudge: () => Promise.resolve(),
