@@ -34,6 +34,22 @@ export type PendingMainFrameNavigation = {
   supersededUrls: string[]
   /** A link or script in the guest's own page started it, not an opener or the browser. */
   startedByOwnPage: boolean
+  /** Already finished when it started, so it cannot fail later. */
+  sameDocument: boolean
+}
+
+export type StartedNavigation = Omit<PendingMainFrameNavigation, 'supersededUrls'>
+
+export function supersedePendingNavigation(
+  pending: PendingMainFrameNavigation | undefined,
+  started: StartedNavigation
+): PendingMainFrameNavigation {
+  const supersededUrls = pending?.supersededUrls ?? []
+  return {
+    ...started,
+    supersededUrls:
+      pending && !pending.sameDocument ? [...supersededUrls, pending.currentUrl] : supersededUrls
+  }
 }
 
 export function isStartedByOwnPage(
