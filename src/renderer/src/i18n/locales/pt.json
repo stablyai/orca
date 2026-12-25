@@ -672,6 +672,7 @@
         "alreadyAdded": "{{distro}} já é um host.",
         "distroStopped": "{{distro}} parou após a leitura da lista. Escolha “Iniciar e adicionar” para iniciá-la.",
         "distroUnverifiable": "O WSL não respondeu se {{distro}} está em execução. Atualize a lista ou adicione-a pela caixa de diálogo, que a inicia se necessário.",
+        "distroListUnavailable": "O Windows não forneceu ao Orca a lista de distribuições WSL instaladas. Tente novamente em instantes.",
         "wsl1": "{{distro}} usa WSL 1, que o Orca não suporta mais. Converta-a para WSL 2 em um terminal do Windows com: {{command}}",
         "notRegistered": "{{distro}} não é uma distribuição WSL instalada. Execute {{command}} em um terminal do Windows para ver as instaladas ou reinstale-a e tente novamente.",
         "sshManaged": "{{distro}} já executa o servidor Orca de “{{server}}”, que este computador acessa por SSH. Remova esse servidor primeiro; ainda não há suporte para movê-lo para um host WSL."
@@ -6740,7 +6741,6 @@
             "earlierReading": "Leitura anterior de {{time}}",
             "modelWeeklyLimit": "Limite semanal do {{model}}: {{usage}}",
             "resetsIn": "Redefinição em {{duration}}",
-            "resetsNow": "Redefinição agora",
             "refreshProvider": "Atualizar uso de {{provider}}",
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6935,8 +6935,6 @@
             "accounts": "Contas"
           },
           "InlineUsageBars": {
-            "now": "agora",
-            "resetsNow": "redefinição agora",
             "resetsIn": "redefinição em {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -10665,6 +10663,7 @@
           "gitRefInvalid": "A versão após # não é um nome válido de tag, branch ou commit.",
           "gitRefNotFound": "Este repositório não tem nenhuma tag ou branch chamada {{value0}}.",
           "gitUnreachable": "Não foi possível ler este repositório. Verifique a URL e se sua conta do Git tem acesso.",
+          "gitConnectionFailed": "Não foi possível conectar. Verifique a URL e sua conexão.",
           "resolvedLatestTag": "Instala {{value0}}, a versão mais recente, no commit {{value1}}.",
           "resolvedTag": "Instala {{value0}} no commit {{value1}}.",
           "resolvedBranch": "Instala a branch {{value0}} como está agora, no commit {{value1}}.",
@@ -13211,8 +13210,10 @@
           "searchLanguages": "Pesquisar idiomas…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "O login do Codex não foi concluído",
           "codexSignInTimedOut": "O login do Codex demorou demais para concluir. Tente novamente.",
           "codexSignInUnavailable": "O login do Codex está temporariamente indisponível. Tente novamente em um minuto.",
+          "claudeSignInClosedEarly": "O login do Claude não foi concluído",
           "claudeSignInFailed": "Falha no login do Claude. Tente novamente.",
           "claudeCliNotFound": "CLI do Claude Code não encontrada. Instale o Claude Code e verifique se `{{command}}` está no seu {{pathVariable}} (reinicie o Orca se você acabou de instalá-lo) e tente novamente."
         },
@@ -13408,11 +13409,11 @@
       "right": {
         "sidebar": {
           "SourceControl": {
+            "1406954883": "Limpar todas as notas...",
             "memberPushSkipped": "O commit foi criado localmente. Outra operação está em andamento. Faça push quando ela terminar.",
             "memberReviewChanged": "O repositório mudou. Atualize a visualização e revise as alterações antes de tentar novamente.",
             "incompleteTaskIndex": "O Controle de Código-Fonte não consegue mostrar todas as alterações. Reduza o conjunto de alterações e atualize a visualização antes de fazer o commit.",
             "createPrIntentReviewStaged": "Revise as alterações em staging e tente “Criar PR” novamente.",
-            "1406954883": "Limpar todas as notas...",
             "conflictsSection": "Conflitos",
             "cc05b2d088": "Abrir no Explorador de Arquivos",
             "03194cfff4": "Estado de sessão local derivado de um conflito que você abriu aqui.",
@@ -17911,7 +17912,8 @@
           "deleteFailed": "O Orca não conseguiu excluir isto do Cloud.",
           "deleted": "Excluído do Cloud",
           "moreActions": "Mais ações para {{name}}",
-          "deletePackage": "Excluir do Cloud"
+          "deletePackage": "Excluir do Cloud",
+          "deleteWithLinks": "Excluir com todos os links"
         },
         "SkillsSelectionHeader": {
           "exit": "Sair da seleção",
@@ -20320,8 +20322,6 @@
             "8c17d6786d": "Fechar Painel",
             "copyTerminalId": "Copiar ID do Terminal",
             "2cf85a6a55": "Copiar ID do Painel",
-            "39809d152f": "Definir Título…",
-            "clearPaneTitle": "Limpar Título do Painel",
             "06c2b0f043": "Equalizar Tamanhos de Painel",
             "98bccf4fa2": "Dividir Terminal para Baixo",
             "20e565d865": "Dividir Terminal para a Direita",
@@ -24923,9 +24923,6 @@
         "openTerminal": "Responder no terminal",
         "recommended": "Recomendado",
         "stepOf": "{{value0}} de {{value1}}",
-        "answered": "Respondida",
-        "previous": "Pergunta anterior",
-        "nextQuestion": "Próxima pergunta",
         "back": "Voltar",
         "skipAndSubmit": "Pular e enviar",
         "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",
@@ -25082,7 +25079,10 @@
         "show": "Mostrar",
         "role": {
           "generalPurpose": "Uso geral"
-        }
+        },
+        "loadingSteps": "Carregando as etapas…",
+        "earlierSteps": "As etapas anteriores não são exibidas",
+        "stepsUnread": "Não foi possível ler as etapas"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -26334,7 +26334,7 @@
         "statusCanContinueNow": "{{agent}} já pode continuar.",
         "titleCanContinueNow": "{{agent}} já pode continuar",
         "turnOnAutoContinue": "Continuar automaticamente na redefinição",
-        "titleLimitHit": "{{agent}} atingiu o limite",
+        "titleLimitHit": "Limite da conta atingido",
         "titleModelLimitHit": "Limite de {{model}} atingido",
         "titleUnnamedModelLimitHit": "Limite do modelo atingido",
         "titleIsBack": "{{agent}} está disponível novamente",
@@ -26494,7 +26494,14 @@
         "subagentsAndCommandsRegion": "Subagentes e comandos em segundo plano",
         "allMixedRegion": "Workers, subagentes e comandos em segundo plano",
         "subagentCount_many": "{{count}} subagentes",
-        "unknownAgent": "Agente"
+        "unknownAgent": "Agente",
+        "workflowCount_one": "{{count}} fluxo de trabalho",
+        "workflowCount_other": "{{count}} fluxos de trabalho",
+        "workflowCount_many": "{{count}} fluxos de trabalho",
+        "workflowsRegion": "Fluxos de trabalho",
+        "tasksRegion": "Tarefas em segundo plano",
+        "doneCount": "Concluídos: {{count}}",
+        "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
         "heading": "Configurar um webhook",
@@ -26825,6 +26832,23 @@
       },
       "groupMember": {
         "sendInRoom": "Envie mensagens no chat em grupo."
+      },
+      "workflowRun": {
+        "failed": "Falhou",
+        "running": "Em execução",
+        "queued": "Na fila",
+        "stopped": "Interrompido",
+        "unknown": "Status desconhecido",
+        "notRun": "Não executado",
+        "done": "Concluído",
+        "failedCount": "{{count}} com falha",
+        "runFailed": "A execução falhou",
+        "progress": "{{done}} de {{total}} agentes designados concluídos",
+        "unphased": "Agentes",
+        "more": "+{{count}} mais",
+        "phaseTitle": "Fase {{index}}",
+        "phasePosition": "Fase {{position}}/{{phases}}",
+        "notListed": "Mais {{count}} não listados"
       }
     },
     "tab": {
@@ -27872,6 +27896,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Este botão vale apenas para este computador. Os servidores que o Orca configura por WSL ou SSH não enviam dados de uso anônimos por conta própria. Outro computador com o app do Orca tem seu próprio botão.",
+        "diagnosticsThisComputer": "O arquivo abrange o Orca neste computador, não em {{host}}.",
         "loadFailed": "Não foi possível carregar as configurações deste host.",
         "updateHostToChange": "Atualize o Orca em {{host}} para alterar esta configuração lá.",
         "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",
@@ -28858,7 +28884,7 @@
       "chatBillingDetail": "pagamento por uso",
       "chatBillingShort": "GCP",
       "loginNow": "Login atual do agy",
-      "signedInUnread": "O agy está conectado",
+      "signedInUnread": "Conectado",
       "unreadDetail": "Mostre a conta para ver qual é. O macOS pode pedir que você permita o acesso às Chaves.",
       "showAccount": "Mostrar conta",
       "agyCli": "agy CLI",
@@ -30794,7 +30820,9 @@
       "hostLaunchUnproven": "O servidor do Orca em {{distro}} executa esta versão do Orca, mas não pode receber estes projetos, então atualizar não vai ajudar. Ele pode ter sido iniciado fora dos hosts WSL, por exemplo por um host SSH. Remova o host {{distro}} nas Configurações e adicione-o novamente.",
       "hostNotWslLaunched": "O servidor do Orca em {{distro}} não foi iniciado como host WSL (geralmente foi um host SSH desta distro que o iniciou), então ele não pode receber estes projetos. Atualizar não vai ajudar. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar a letra de unidade em que alguns projetos estão salvos. Confirme que a unidade está conectada e tente novamente.",
-      "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo."
+      "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo.",
+      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas destes arquivos. Salve-os ou feche-os e tente novamente:",
+      "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente."
     },
     "step": {
       "preparing": "Preparando",
@@ -30874,6 +30902,9 @@
       "distroReplacedRegistryUnreadable": "Não foi possível ler a lista de distribuições WSL do Windows, então nada foi movido. Escolha Mover para o host novamente.",
       "distroReplacedMoveRunning": "Uma mudança para o host de {{distro}} já está em andamento. Escolha Mover para o host novamente quando terminar.",
       "deferred": "Concluindo sua movimentação para o host {{distro}}: alguns terminais ou chats ainda estão ocupados.",
+      "waitingConnectFailed": "Sua movimentação para o host {{distro}} está aguardando porque o Orca não conseguiu se conectar a ele.",
+      "waitingConnectOnLaunchOff": "Sua movimentação para o host {{distro}} está aguardando porque Conectar ao iniciar está desativado. Escolha Verificar novamente para continuar.",
+      "waitingTryFailed": "A última tentativa de mover para o host {{distro}} não funcionou. Escolha Verificar novamente para tentar outra vez.",
       "stuck": "Uma movimentação anterior para o host {{distro}} ainda não terminou de se acomodar.",
       "declined": "A movimentação está pausada porque você trouxe estes projetos de volta para este computador.",
       "stateLost": "O Orca perdeu sua escolha anterior para {{distro}}, então não moverá estes projetos por conta própria.",
@@ -30961,6 +30992,11 @@
       "openSettings": "Abrir configurações de hosts do WSL",
       "driveNoPathWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e este não tem um caminho de unidade do Windows que o Orca possa abrir. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
       "folderDriveNoPathWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL, e estas não têm um caminho de unidade do Windows que o Orca possa abrir. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão."
+    },
+    "typingLock": {
+      "title": "Concluindo a movimentação do projeto…",
+      "giveBackTitle": "Preparando seus projetos para serem movidos novamente…",
+      "description": "Seu texto não salvo é mantido. Você poderá digitar novamente em instantes. Os terminais e os chats continuam em execução."
     }
   },
   "automations": {
@@ -31379,7 +31415,7 @@
       "serveSimUnavailable": "serve-sim não está disponível.",
       "serveSimNoEndpoints": "serve-sim não retornou endpoints de streaming.",
       "serveSimEndpointUnreachable": "serve-sim foi iniciado, mas seu endpoint de streaming não está acessível.",
-      "deviceHubInputBlocked": "O Device Hub do Xcode assumiu a entrada deste simulador, então toques e digitação não chegarão até ele. Feche o Device Hub e conecte o simulador novamente.",
+      "deviceHubInputBlocked": "O Device Hub do Xcode ou outra ferramenta de automação assumiu a entrada deste simulador, então toques e digitação podem não chegar até ele. Feche essa ferramenta e conecte o simulador novamente, ou use Reparar entrada no painel do emulador.",
       "androidSdkMissing": "Android SDK não encontrado. Instale o Android Studio e defina ANDROID_HOME.",
       "adbUnavailable": "adb não está disponível.",
       "noAndroidDevices": "Nenhum dispositivo Android ou AVD encontrado. Crie um no Android Studio.",
@@ -31508,6 +31544,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Sem moldura"
+    },
+    "repair": {
+      "title": "Reparar a entrada em {{device}}?",
+      "description": "Isso reinicia a interface do sistema do simulador e fecha os apps em execução, portanto dados não salvos podem ser perdidos. O simulador continua ligado.",
+      "action": "Reparar entrada",
+      "shared": "Outros espaços de trabalho também estão usando este simulador e serão desconectados.",
+      "restarted": "Os serviços de entrada do simulador foram reiniciados. Toque na tela para verificar se a entrada funciona.",
+      "failed": "Não foi possível reparar a entrada do simulador.",
+      "working": "Reparando a entrada e reconectando…",
+      "open": "Reparar entrada…"
     }
   },
   "ephemeralVm": {
@@ -35295,6 +35341,7 @@
         "step2Title": "Adicionar ao Discord",
         "step2Desc": "Instale o aplicativo do Orca em um servidor ou compartilhe um convite de uso único com um administrador do servidor.",
         "existingServers": "Já instalado em",
+        "newServers": "Novos desde o seu convite",
         "addToServer": "Adicionar",
         "step2InviteHint": "O convite só instala o aplicativo do Orca e não vincula nenhuma conta do Discord. Aprove a instalação ou envie este convite de uso único a um administrador do servidor.",
         "preparingLink": "Preparando o link de convite…",
@@ -35901,7 +35948,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} foi adicionado ao {{distro}}",
+    "addedNext": "Inicie agentes e terminais pela nova entrada. Controle de código-fonte, worktrees e branches ficam na entrada do Windows.",
+    "back": "Voltar",
     "choice": "Manter em {{drive}} e executar agentes no {{distro}}",
+    "confirm": "Confirmar",
+    "done": "Concluído",
     "updateHost": "Atualize o Orca no {{distro}} para executar agentes lá em uma pasta de uma unidade do Windows.",
     "warning": "Somente para agentes e terminais. Controle de código-fonte, worktrees e branches ficam na entrada do Windows. Edições feitas pelo Windows aparecem ao atualizar. A busca e a abertura rápida podem ficar lentas ou expirar em pastas grandes. O Git que os agentes executam lá por conta própria pode relatar falsas alterações de fim de linha e ficar lento."
   },
@@ -36319,6 +36371,7 @@
     "toolsLabel": "Ferramentas do app",
     "workspaces": "Espaços de Trabalho",
     "more": "Mais",
+    "resources": "Recursos",
     "customize": "Personalizar",
     "pageRegion": "Página",
     "account": "Conta",
@@ -36953,5 +37006,13 @@
     "noticeSettingsLink": "Configurações › Agentes",
     "turnOff": "Desativar",
     "gotIt": "Entendi"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "A clonagem é executada sem interação (BatchMode=yes) na máquina onde o repositório será armazenado, usando as chaves SSH e o agente dessa máquina em vez dos deste computador.",
+      "sshPassphrase": "Uma chave protegida por frase secreta não pode solicitar sua digitação nessa máquina. Carregue-a em um agente nessa máquina (ssh-add) e tente novamente.",
+      "untrustedHostKey": "Essa máquina ainda não confia nesta chave de host — conecte-se uma vez a partir de um shell nessa máquina para registrá-la no arquivo known_hosts dela.",
+      "httpsSignIn": "Esta clonagem não pode solicitar que você entre na sua conta, então o Git precisa de uma credencial salva para este host na máquina que realiza a clonagem (para o GitHub, entre com gh auth login e depois execute gh auth setup-git). Se houver várias contas salvas, indique qual usar na URL: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

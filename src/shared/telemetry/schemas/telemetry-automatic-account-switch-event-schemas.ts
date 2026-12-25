@@ -35,8 +35,22 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'all-paused',
   'not-signed-in',
   'could-not-check',
-  'history-cannot-move'
+  'history-cannot-move',
+  'external_login',
+  'source_unknown',
+  'not_eligible'
 ] as const
+const switchReasons = [
+  ...AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS,
+  'person_or_newer_work',
+  'timeout',
+  'switch_failed',
+  'continue_failed',
+  'identity_late',
+  'host_spent',
+  'unnamed'
+] as const
+export type AutomaticAccountSwitchReason = (typeof switchReasons)[number]
 export const automaticAccountSwitchSkipReasonSchema = lazyZodSchema(() =>
   z.enum(AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS)
 )
@@ -93,6 +107,8 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       launch_source: launchSourceSchema.optional(),
+      reason: z.enum(switchReasons).optional(),
+      previous: z.enum([...switchReasons, 'moved']).optional(),
       outcome: automaticAccountSwitchOutcomeSchema,
       skip_reason: automaticAccountSwitchSkipReasonSchema.optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
@@ -130,6 +146,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
+      reason: z.enum(['person_or_newer_work', 'continue_failed']).optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })

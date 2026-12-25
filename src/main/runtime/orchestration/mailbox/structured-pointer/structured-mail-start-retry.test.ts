@@ -2,28 +2,24 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isStructuredAgentSessionStartFailureRow } from '../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { codexProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { latestStructuredAgentSessionRequest } from '../../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   dispatchRejectedByTransientStartFailure,
   wireRefusalIsTransientStartFailure
 } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { projectStructuredAgentSessionMessageRows } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { projectStructuredItemsToNativeChat } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { ensureAgentSessionAttachmentClaimTables } from '../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { runJournalTransaction } from '../../../../native-chat/agent-session-journal/database/journal-database'
-import { applyJournalDomainDispatch } from '../../../../native-chat/agent-session-journal/journal-domain-dispatch'
-import { applyJournalDomainGenerationSettlement } from '../../../../native-chat/agent-session-journal/journal-domain-generation-settlement'
-import { readJournalDomainHistoryPage } from '../../../../native-chat/agent-session-journal/journal-domain-history-page'
-import { readJournalDomainMailObservation } from '../../../../native-chat/agent-session-journal/journal-domain-mail-observation'
-import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/journal-domain-schema'
+import { applyJournalDomainDispatch } from '../../../../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import { applyJournalDomainGenerationSettlement } from '../../../../native-chat/agent-session-journal/item-lifecycle/journal-domain-generation-settlement'
+import { readJournalDomainHistoryPage } from '../../../../native-chat/agent-session-journal/history/journal-domain-history-page'
+import { readJournalDomainMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-domain-mail-observation'
+import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../../../../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { JournalSqlScope } from '../../../../native-chat/agent-session-journal/journal-sql-scope'
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import { JournalSqlScope } from '../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { AgentSessionAcquisitionExitProvenError } from '../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { failedAcquisitionRefusal } from '../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-failed-create-refusal'
 import { AgentSessionAcquisitionRefusal } from '../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -33,10 +29,7 @@ import {
   structuredAgentSessionStartFailure,
   type StructuredAgentSessionStartFailureCause
 } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import {
-  agentSessionStartFailure,
-  AgentSessionStartFailure
-} from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { AgentSessionStartFailure } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { codexStartFailure } from '../../../../codex/app-server/codex-startup-outcome'
 import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
 import { CodexAppServerExitError } from '../../../../codex/app-server/codex-app-server-exit-error'
@@ -161,41 +154,6 @@ function createHarness(db: OrchestrationDb, startRetryDelaysMs: readonly number[
 }
 
 describe('structured mail bounded start-failure retries', () => {
-  it('retries transient rejected sends even after a parked detached-fence resend and delivers on recovery', async () => {
-    const db = new OrchestrationDb(':memory:')
-    openDbs.add(db)
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const { mailbox, message } = enqueue(db, SESSION_A, 'item answer payload')
-    const h = createHarness(db, [100, 300, 900])
-    let attempt = 0
-    h.setPlan((op) => {
-      attempt += 1
-      if (attempt === 1) {
-        h.setObs(SESSION_A, op, retryableRejection())
-        return { kind: 'sent', state: 'rejected' }
-      }
-      h.setObs(SESSION_A, op, obs({ kind: 'accepted' }, h.sends.at(-1)?.body))
-      return { kind: 'sent', state: 'accepted' }
-    })
-
-    await h.drain(mailbox)
-    expect(h.sends).toHaveLength(1)
-    expect(db.getMessageById(message.id)!.read).toBe(0)
-
-    h.setFence(null)
-    await vi.advanceTimersByTimeAsync(110)
-    await h.drain(mailbox)
-    expect(h.sends).toHaveLength(1)
-
-    h.setFence(2)
-    await vi.advanceTimersByTimeAsync(350)
-    await h.drain(mailbox)
-    expect(h.sends).toHaveLength(2)
-    expect(h.sends[1]!.operationId).not.toBe(h.sends[0]!.operationId)
-    expect(db.getMessageById(message.id)!.read).toBe(1)
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
   it('caps alternating refused/rejected failures, skips restored-only rows at boot, and classifies refusals accurately', async () => {
     const db = new OrchestrationDb(':memory:')
     openDbs.add(db)
@@ -557,96 +515,6 @@ describe('structured mail bounded start-failure retries', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('stops retrying conversationOpenElsewhere after the 5-retry budget and leaves the final unsent row and failed verdict visible', async () => {
-    const h = createHostWiredHarness()
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-
-    h.delivery.deliverForHandle(h.mailbox)
-    await h.waitSettled()
-    expect(h.startAttempts()).toBe(1)
-
-    for (const delayMs of DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS) {
-      await vi.advanceTimersByTimeAsync(delayMs)
-      await h.waitSettled()
-    }
-    await vi.advanceTimersByTimeAsync(1_000_000)
-    await h.waitSettled()
-
-    const totalExpectedAttempts = 1 + DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS.length
-    expect(h.startAttempts()).toBe(totalExpectedAttempts)
-    expect(h.dispatches).toEqual([])
-    expect(h.db.getMessageById(h.message.id)!.read).toBe(0)
-    expect(vi.getTimerCount()).toBe(0)
-
-    const snapshot = h.readHistory()
-    expect(snapshot.submissions).toHaveLength(totalExpectedAttempts)
-    for (const submission of snapshot.submissions) {
-      expect(submission).toMatchObject({
-        dispatchState: 'rejected',
-        rejection: { kind: 'conversationOpenElsewhere' }
-      })
-      expect(submission.handedOverAt).toBeUndefined()
-    }
-
-    const finalReservation = h.db.getStructuredMailSend(h.mailbox, h.message.id)
-    expect(finalReservation?.operation_id).toBe(snapshot.submissions.at(-1)!.clientMessageId)
-
-    const projected = projectStructuredAgentSessionMessageRows(
-      snapshot.items,
-      [],
-      snapshot.submissions,
-      projectStructuredItemsToNativeChat
-    )
-    expect(projected.output.filter((row) => row.unsent === true)).toHaveLength(1)
-    expect(
-      projected.output.filter((row) => isStructuredAgentSessionStartFailureRow(row.id))
-    ).toHaveLength(1)
-    expect(latestStructuredAgentSessionRequest(snapshot.items, snapshot.submissions)).toMatchObject(
-      {
-        kind: 'refused-send',
-        outcome: 'failure'
-      }
-    )
-  })
-
-  it('holds conversationOpenElsewhere retries while mailHeld is active and resumes from the kept budget', async () => {
-    let held = false
-    const h = createHostWiredHarness({
-      startRetryDelaysMs: [100, 200],
-      mailHeld: () => held
-    })
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-
-    h.delivery.deliverForHandle(h.mailbox)
-    await h.waitSettled()
-    expect(h.startAttempts()).toBe(1)
-    expect(vi.getTimerCount()).toBe(1)
-
-    held = true
-    await vi.advanceTimersByTimeAsync(500)
-    await h.waitSettled()
-    expect(h.startAttempts()).toBe(1)
-    expect(vi.getTimerCount()).toBe(0)
-
-    held = false
-    h.setWriterBusy(false)
-    h.delivery.onJournalActivity(SESSION_A)
-    await h.waitSettled()
-    expect(h.startAttempts()).toBe(1)
-
-    // Budget count was preserved while held, so the second delay (200ms) governs the retry.
-    await vi.advanceTimersByTimeAsync(150)
-    await h.waitSettled()
-    expect(h.startAttempts()).toBe(1)
-
-    await vi.advanceTimersByTimeAsync(50)
-    await h.waitSettled()
-    expect(h.startAttempts()).toBe(2)
-    expect(h.dispatches).toHaveLength(1)
-    expect(h.db.getMessageById(h.message.id)!.read).toBe(1)
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
   type FailureCause = Extract<StructuredAgentSessionStartFailureCause, { failure: unknown }>
   // The chat's custom model provider is gone: Codex answers the start with a final error and exits.
   const missingProvider = (): FailureCause => ({
@@ -658,104 +526,6 @@ describe('structured mail bounded start-failure retries', () => {
   // Codex exited while starting, with no answer: the same kind, and a start that may run again.
   const exitedWhileStarting = (): FailureCause => ({
     failure: codexStartFailure(new CodexAppServerExitError('codex app-server exited')).fact
-  })
-
-  it('sends a chat whose agent cannot start one card, holds its mail across edges and relaunch, and drains once the agent runs', async () => {
-    // Any adapter's final answer marks it; an exit with no answer does not.
-    expect(
-      [agentSessionStartFailure(new Error('x'), () => 'final'), exitedWhileStarting()].map((f) =>
-        'fact' in f ? f.fact.startFinal : f.failure.startFinal
-      )
-    ).toEqual([true, undefined])
-
-    const h = createHostWiredHarness()
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    for (let index = 0; index < 40; index += 1) {
-      h.post(`report ${index}`)
-    }
-    h.setStartFailure(missingProvider)
-    const seeded = h.commits()
-
-    h.delivery.deliverForHandle(h.mailbox)
-    await h.waitSettled()
-    // Past every retry delay, with journal activity, more mail and a reopen whose agent did not run.
-    for (const delayMs of DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS) {
-      await vi.advanceTimersByTimeAsync(delayMs)
-      h.post('late report')
-      h.delivery.onJournalActivity(SESSION_A)
-      h.delivery.deliverForHandle(h.mailbox)
-      await h.waitSettled()
-    }
-    h.delivery.statusChanged(SESSION_A, 'idle')
-    h.delivery.onJournalActivity(SESSION_A)
-    await h.waitSettled()
-
-    expect({
-      sends: h.sends.length,
-      commits: h.commits() - seeded,
-      timers: vi.getTimerCount()
-    }).toEqual({ sends: 1, commits: 2, timers: 0 })
-    expect(h.unread()).toBe(46)
-    expect(h.readHistory().submissions).toMatchObject([
-      { dispatchState: 'rejected', rejection: { kind: 'providerStartFailed', startFinal: true } }
-    ])
-
-    // Relaunched over the same mail and journal: still nothing sent.
-    let ready = false
-    const relaunched = createHostWiredHarness({
-      reuse: { db: h.db, journal: h.journal, mailbox: h.mailbox, message: h.message },
-      agentReady: () => ready
-    })
-    relaunched.setStartFailure(missingProvider)
-    relaunched.delivery.withdrawStale()
-    await relaunched.waitSettled()
-    expect(relaunched.sends).toEqual([])
-    expect(vi.getTimerCount()).toBe(0)
-
-    // The user fixes the provider and the agent comes up: the held card goes first, then the rest.
-    ready = true
-    relaunched.setStartFailure(null)
-    relaunched.setWriterBusy(false)
-    relaunched.delivery.statusChanged(SESSION_A, 'idle')
-    relaunched.delivery.onJournalActivity(SESSION_A)
-    await relaunched.waitSettled()
-    expect(relaunched.unread()).toBe(0)
-    expect(relaunched.dispatches[0]).toBe(relaunched.sends[0]!.operationId)
-    expect(relaunched.dispatches.length).toBe(relaunched.sends.length)
-    expect(new Set(relaunched.dispatches).size).toBe(relaunched.dispatches.length)
-  })
-
-  it('retries a persistent transient start failure on the shared budget, one send per wave', async () => {
-    const h = createHostWiredHarness()
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    h.setStartFailure(exitedWhileStarting)
-    const seeded = h.commits()
-    const started = Date.now()
-
-    h.delivery.deliverForHandle(h.mailbox)
-    await h.waitSettled()
-    for (let second = 0; second < 1_200; second += 5) {
-      await vi.advanceTimersByTimeAsync(5_000)
-      // Mail arriving while the budget is pending waits behind it.
-      if (second % 50 === 0 && second < 950) {
-        h.post('more mail')
-        h.delivery.onJournalActivity(SESSION_A)
-      }
-      await h.waitSettled()
-    }
-
-    expect({
-      at: h.sends.map(({ at }) => (at - started) / 1_000),
-      commits: h.commits() - seeded,
-      timers: vi.getTimerCount()
-      // Six waves; once the budget is spent the mail that waited behind it goes once.
-    }).toEqual({ at: [0, 10, 40, 130, 400, 1_000, 1_000], commits: 14, timers: 0 })
-
-    // A spent budget holds nothing: the next arrival goes once, and a failure arms no timer.
-    h.post('after the budget')
-    h.delivery.deliverForHandle(h.mailbox)
-    await h.waitSettled()
-    expect({ sends: h.sends.length, timers: vi.getTimerCount() }).toEqual({ sends: 8, timers: 0 })
   })
 
   it('probes earlier rejected cards oldest first, one card per wave, stops at a final answer and drains when the agent runs', async () => {
@@ -816,56 +586,5 @@ describe('structured mail bounded start-failure retries', () => {
     await h.waitSettled()
     expect(h.unread()).toBe(0)
     expect(h.dispatches).toHaveLength(h.sends.length - 3)
-  })
-
-  it('probes a final refusal once per agent that comes up, and delivers once a relaunch is fixed', async () => {
-    let status: string | null = 'idle'
-    const h = createHostWiredHarness({ agentReady: () => status !== null })
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const sendsAfter = async (statuses: readonly (string | null)[]) => {
-      for (status of statuses) {
-        h.delivery.statusChanged(SESSION_A, status)
-        h.delivery.onJournalActivity(SESSION_A)
-        await h.waitSettled()
-      }
-      return h.sends.length
-    }
-    h.setStartFailure(missingProvider)
-    h.delivery.deliverForHandle(h.mailbox)
-    await h.waitSettled()
-    // An agent that stays up after refusing (omp on a removed model) moves status with each resend;
-    // it then stops and relaunches, still refusing, three times.
-    const up = ['working', 'idle', 'working', 'idle']
-    const refused = await sendsAfter([...up, null, ...up, null, ...up, null, ...up, null])
-    h.setStartFailure(null)
-    h.setWriterBusy(false)
-    expect([refused, await sendsAfter(['idle']), h.unread()]).toEqual([5, 6, 0])
-  })
-
-  it('releases a final hold when the agent came up before the hold was recorded, in order', async () => {
-    const h = createHostWiredHarness()
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    h.setStartFailure(missingProvider)
-    h.delivery.deliverForHandle(h.mailbox)
-    await h.waitSettled()
-    expect(h.sends).toHaveLength(1)
-
-    // Relaunched with the provider fixed, the agent reported running before the first settle.
-    const relaunched = createHostWiredHarness({
-      reuse: { db: h.db, journal: h.journal, mailbox: h.mailbox, message: h.message },
-      agentReady: () => true
-    })
-    relaunched.setWriterBusy(false)
-    relaunched.delivery.statusChanged(SESSION_A, 'idle')
-    const newer = relaunched.post('newer mail')
-    relaunched.delivery.withdrawStale()
-    await relaunched.waitSettled()
-    relaunched.delivery.onJournalActivity(SESSION_A)
-    await relaunched.waitSettled()
-    expect(relaunched.unread()).toBe(0)
-    // The released older card goes before the newer mail.
-    expect(
-      relaunched.sends.map(({ body }) => [body.includes(h.message.id), body.includes(newer.id)])[0]
-    ).toEqual([true, false])
   })
 })

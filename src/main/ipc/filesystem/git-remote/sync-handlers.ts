@@ -42,7 +42,7 @@ export function registerGitRemoteSyncHandlers(
       }
     ): Promise<GitUpstreamStatus> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
+      // Background poll: its Git or UNC read would boot a stopped WSL distro.
       await assertWslUncPathRunning(args.worktreePath)
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -122,7 +122,7 @@ export function registerGitRemoteSyncHandlers(
         required: true
       })
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro (E9).
+      // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro.
       if (args.background === true) {
         await assertWslUncPathRunning(args.worktreePath)
       }

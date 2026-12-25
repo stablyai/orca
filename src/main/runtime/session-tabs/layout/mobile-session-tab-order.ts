@@ -1,4 +1,4 @@
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../restoration/mobile-session-publication-preservation'
+import type { MobileBrowserTabOwnership } from '../restoration/mobile-browser-tab-ownership'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type {
   RuntimeMobileSessionTabGroup,
@@ -24,9 +24,7 @@ export function resolveMobileSessionHostTabId(
 }
 
 export type RuntimeMobileSessionTabOrderHost = {
-  isRendererOwnedMobileBrowserTab(
-    ...args: Parameters<BrowserOwnership['isRendererOwnedMobileBrowserTab']>
-  ): boolean
+  isRendererOwnedMobileBrowserTab: MobileBrowserTabOwnership['isRendererOwned']
   getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo>
 }
 

@@ -1,5 +1,5 @@
 /**
- * IPC for converting UNC Windows-drive projects to their drive paths (D1c), and what the last
+ * IPC for converting UNC Windows-drive projects to their drive paths, and what the last
  * startup did with a journaled conversion. Refused off Windows and while the internal WSL hosts
  * gate is closed, before anything is read.
  */

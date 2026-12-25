@@ -28,7 +28,7 @@ import {
   type ProviderSwitchOwedWorkBlock
 } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   interruptStructuredSessionTurn,
   structuredSessionSupportsTurnInterrupt

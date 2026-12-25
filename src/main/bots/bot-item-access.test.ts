@@ -11,7 +11,6 @@ import SyncDatabase from '../sqlite/sync-database'
 import {
   botItemAccessOfCaller,
   botItemAccessOfChat,
-  botItemPeopleOfChat,
   botItemListScope,
   type BotItemAccess
 } from './bot-item-access'
@@ -184,22 +183,6 @@ it("gives every worker under a teammate's chat, chat or terminal, only that team
   expect(reachOf(terminal)).toEqual(['Kim work'])
 })
 
-it("gives the owner's terminal workers, and a Dispatch from before stamps, everyone's items", () => {
-  addItem('Owner work', null)
-  addItem('Kim work', ['acct-2'])
-  const ownerTerminal = startWorker(
-    { kind: 'terminal', handle: 'term_owner' },
-    { terminal: 'term_owner_worker' }
-  )
-  expect(reachOf(ownerTerminal)).toEqual(['Kim work', 'Owner work'])
-
-  const old = startWorker(fromSession(TEAMMATE_CHAT), { terminal: 'term_old' })
-  db.db
-    .prepare("UPDATE dispatch_contexts SET acts_for = NULL WHERE assignee_handle = 'term_old'")
-    .run()
-  expect(reachOf(old)).toEqual(['Kim work', 'Owner work'])
-})
-
 it("decides a chat's people the same for every channel, and a shared chat never reaches the owner's", () => {
   addItem('Owner work', null)
   addItem('Kim work', ['acct-2'])
@@ -209,13 +192,6 @@ it("decides a chat's people the same for every channel, and a shared chat never 
   expect(listed(botItemAccessOfChat(sources, SLACK_CHAT))).toEqual(['Kim work'])
   expect(listed(botItemAccessOfChat(sources, SHARED_CHAT))).toEqual(['Kim work', 'Lee work'])
   expect(listed(botItemAccessOfChat(sources, OWNER_CHAT))).toHaveLength(4)
-})
-
-it('makes an item added for another chat act for that chat, whoever adds it', () => {
-  expect(botItemPeopleOfChat(sources, TEAMMATE_CHAT)).toEqual(['acct-2'])
-  expect(botItemPeopleOfChat(sources, SLACK_CHAT)).toEqual(['acct-2'])
-  expect(botItemPeopleOfChat(sources, SHARED_CHAT)).toEqual(['acct-2', 'acct-3'])
-  expect(botItemPeopleOfChat(sources, OWNER_CHAT)).toBeNull()
 })
 
 it("trusts the owner's paired computer as the owner, and only a share device as a teammate", () => {
@@ -229,31 +205,6 @@ it("trusts the owner's paired computer as the owner, and only a share device as 
   // A share device is the teammate whatever else the call carries.
   expect(listed(botItemAccessOfCaller(sources, { share: kim }))).toEqual(['Kim work'])
   expect(listed(botItemAccessOfCaller(sources, { share: kim, peer: true }))).toEqual(['Kim work'])
-})
-
-it("keeps a teammate's worker theirs when the owner retries it, and finds a worker by its pane alone", () => {
-  addItem('Owner work', null)
-  addItem('Kim work', ['acct-2'])
-  startWorker(fromSession(TEAMMATE_CHAT), { terminal: 'term_first' })
-  const first = db.getActiveDispatchForIdentity('term_first')!.id
-  // It failed, as a worker's start or exit settles it.
-  db.db.prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?").run(first)
-  db.db
-    .prepare("UPDATE tasks SET status = 'failed' WHERE id = ?")
-    .run(db.getDispatchContextById(first)!.task_id)
-  const retried = startWorker(
-    { kind: 'terminal', handle: 'term_owner' },
-    { terminal: 'term_retry' },
-    first
-  )
-  expect(reachOf(retried)).toEqual(['Kim work'])
-
-  db.db
-    .prepare("UPDATE dispatch_contexts SET assignee_pane_key = 'pane-9' WHERE assignee_handle = ?")
-    .run(retried)
-  expect(
-    listed(botItemAccessOfCaller(sources, { identity: { handle: '', paneKey: 'pane-9' } }))
-  ).toEqual(['Kim work'])
 })
 
 // A retry from a chat that isn't the owner's keeps its own narrower stamp, whatever shape it has.

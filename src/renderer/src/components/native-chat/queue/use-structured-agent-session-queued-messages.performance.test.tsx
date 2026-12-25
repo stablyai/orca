@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { resetStructuredAgentSessionSendsForTests } from '../session/structured/delivery/structured-agent-session-message-sender'
-import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
+import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 import { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type * as QueueBatchView from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
@@ -97,6 +97,7 @@ const base: Omit<Args, 'queuedMessages'> = {
   submissions: [],
   hasPendingPrompt: false,
   isWorking: false,
+  sendsWait: false,
   steerInterrupts: false,
   stopping: false,
   transcriptShown: true,
@@ -191,6 +192,7 @@ it('reads no queue IDs on a same-revision publication while a send is unconfirme
     }
     const live: Partial<Args> = {
       isWorking: true,
+      sendsWait: true,
       turnId: 'turn-1',
       sending: [lost]
     }
