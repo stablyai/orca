@@ -122,7 +122,15 @@ export const botTaskSentSchema = lazyZodSchema(() =>
   obj({
     provider: en(TASK_PROVIDERS),
     surface: en(['list', 'board', 'detail', 'project']),
-    result: en(['sent', 'start_failed', 'send_failed', 'open_failed', 'bot_unavailable']),
+    result: en([
+      'sent',
+      'unconfirmed',
+      'invalid_task',
+      'start_failed',
+      'send_failed',
+      'open_failed',
+      'bot_unavailable'
+    ]),
     has_note: z.boolean()
   }).strict()
 )

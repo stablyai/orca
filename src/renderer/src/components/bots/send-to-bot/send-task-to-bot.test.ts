@@ -77,6 +77,13 @@ describe('sendTaskToBot', () => {
     host.send.mockReturnValueOnce({ outcome: Promise.resolve('unconfirmed') })
     expect(await sendTaskToBot(target, bot, '')).toBeNull()
     expect(host.open).toHaveBeenCalledTimes(1)
-    expect(results()).toEqual(['send_failed'])
+    expect(results()).toEqual(['unconfirmed'])
+  })
+
+  it('starts nothing for a link that carries credentials', async () => {
+    const task = { ...target.task, url: 'https://user:token@github.example.com/acme/web/issues/4' }
+    expect(await sendTaskToBot({ ...target, task }, bot, '')).toContain('Triage')
+    expect(host.start).not.toHaveBeenCalled()
+    expect(results()).toEqual(['invalid_task'])
   })
 })

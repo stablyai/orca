@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
 import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
-import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import { formatRelativeTime, getStateLabel } from '@/components/github/work-item-state-presentation'
@@ -68,7 +68,7 @@ export function PullRequestPageHeader({
   onUseWorkItem: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasBots = useBotPresence(useBotsEnabled())
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const intlLocale = useIntlLocale()
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const headBranch = workItem.branchName
@@ -82,7 +82,7 @@ export function PullRequestPageHeader({
     ? t('auto.components.PullRequestPage.a459866967', 'Resume workspace attached to PR')
     : t('auto.components.PullRequestPage.25690a3855', 'Start workspace from PR')
   const moreActionsLabel = t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')
-  const sendToBot = hasBots ? (
+  const sendToBot = hasReachableBot ? (
     <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
   ) : null
   const canReview =

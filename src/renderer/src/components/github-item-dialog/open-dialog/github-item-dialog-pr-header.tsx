@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
 import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
-import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -49,7 +49,7 @@ export function GitHubItemDialogPRHeader({
   handleCopyWorkItemLink: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasBots = useBotPresence(useBotsEnabled())
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const intlLocale = useIntlLocale()
   const Icon = workItem.type === 'pr' ? GitPullRequest : CircleDot
 
@@ -121,7 +121,9 @@ export function GitHubItemDialogPRHeader({
               size="icon-sm"
               menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
               menu={
-                hasBots ? <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} /> : null
+                hasReachableBot ? (
+                  <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
+                ) : null
               }
             >
               <Button

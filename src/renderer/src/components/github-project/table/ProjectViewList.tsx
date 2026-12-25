@@ -30,7 +30,7 @@ import type {
 } from '../../../../../shared/github/projects/project-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 
 type SortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
 
@@ -78,7 +78,7 @@ export default function ProjectViewList({
   onOpenInBrowser,
   sourceTarget
 }: Props): React.JSX.Element {
-  const hasBots = useBotPresence(useBotsEnabled())
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   // Keep header sorting local; null restores the view’s saved GitHub sort order.
   const [sortOverride, setSortOverride] = useState<SortOverride | null>(null)
@@ -253,7 +253,7 @@ export default function ProjectViewList({
                       onOpenInBrowser={() => onOpenInBrowser?.(row)}
                       sourceHost={table.project.host}
                       sourceTarget={sourceTarget}
-                      hasBots={hasBots}
+                      hasReachableBot={hasReachableBot}
                     />
                   ))
                 : null}

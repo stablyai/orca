@@ -51,7 +51,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
 import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
-import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
@@ -69,7 +69,7 @@ export function TaskPageGitHubRows({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const hasBots = useBotPresence(useBotsEnabled())
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const {
     repos,
     allWorktrees,
@@ -145,10 +145,12 @@ export function TaskPageGitHubRows({
               <span className="font-mono text-[11px] font-normal">#{item.number}</span>
             </span>
           )
-          const splitsStart = item.type === 'pr' || hasBots
+          const splitsStart = item.type === 'pr' || hasReachableBot
           const menuItems = (
             <>
-              {hasBots ? <SendToBotMenuItem target={githubSendTarget(item, 'list')} /> : null}
+              {hasReachableBot ? (
+                <SendToBotMenuItem target={githubSendTarget(item, 'list')} />
+              ) : null}
               {attachedWorkspace ? (
                 <DropdownMenuItem onSelect={() => handleUseWorkItem(item)}>
                   <Plus className="size-4" />

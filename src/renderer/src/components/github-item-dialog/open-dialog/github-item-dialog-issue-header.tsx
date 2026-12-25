@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
 import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
-import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -65,7 +65,7 @@ export function GitHubItemDialogIssueHeader({
   issueAttachedWorkspaceLabel: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasBots = useBotPresence(useBotsEnabled())
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const intlLocale = useIntlLocale()
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const issueStateBadgeTone =
@@ -186,9 +186,9 @@ export function GitHubItemDialogIssueHeader({
                 'More issue workspace actions'
               )}
               menu={
-                issueAttachedWorkspace || hasBots ? (
+                issueAttachedWorkspace || hasReachableBot ? (
                   <>
-                    {hasBots ? (
+                    {hasReachableBot ? (
                       <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
                     ) : null}
                     {issueAttachedWorkspace ? (

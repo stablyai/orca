@@ -13,7 +13,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { openSendTaskToBot, type SendTaskToBotTarget } from './send-task-to-bot-open'
 
-/** Render only while the user has a bot; the surface reads that once, not each row. */
+/** Render only while a bot can take the task; the surface reads that once, not each row. */
 export function SendToBotMenuItem({ target }: { target: SendTaskToBotTarget }): React.JSX.Element {
   const t = useTranslate()
   return (

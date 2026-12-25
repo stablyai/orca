@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
+import { canTakeTask } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { botTaskReference } from '../../../../../shared/bots/bot-task-handoff'
@@ -31,7 +32,7 @@ import {
   filterByName
 } from '../groups/BotPickList'
 import { useBotHostLabels } from '../hosts/use-bot-host-label'
-import { canTakeTask, sendTaskToBot } from './send-task-to-bot'
+import { sendTaskToBot } from './send-task-to-bot'
 import { closeSendTaskToBot, type SendTaskToBotRequest } from './send-task-to-bot-open'
 
 export function SendTaskToBotFlow({

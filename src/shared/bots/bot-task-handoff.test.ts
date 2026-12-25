@@ -2,16 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { formatBotTaskHandoff } from './bot-task-handoff'
 
 describe('formatBotTaskHandoff', () => {
-  it('sends the link, then the trimmed note, and names the chat after the task', () => {
+  it('sends the link, then the trimmed note', () => {
     expect(
       formatBotTaskHandoff(
         { provider: 'github', url: 'https://github.example.com/acme/web/pull/12', number: 12 },
         '  Find the cause \n'
       )
-    ).toEqual({
-      text: 'https://github.example.com/acme/web/pull/12\n\nFind the cause',
-      conversationName: 'acme/web#12'
-    })
+    ).toBe('https://github.example.com/acme/web/pull/12\n\nFind the cause')
     expect(
       formatBotTaskHandoff(
         {
@@ -22,10 +19,7 @@ describe('formatBotTaskHandoff', () => {
         },
         ' '
       )
-    ).toEqual({
-      text: 'https://gitlab.example.com/group/sub/app/-/merge_requests/7',
-      conversationName: 'group/sub/app!7'
-    })
+    ).toBe('https://gitlab.example.com/group/sub/app/-/merge_requests/7')
     expect(
       formatBotTaskHandoff(
         {
@@ -35,10 +29,7 @@ describe('formatBotTaskHandoff', () => {
         },
         ''
       )
-    ).toEqual({
-      text: 'ABC-3 https://linear.example.com/a/issue/ABC-3',
-      conversationName: 'ABC-3'
-    })
+    ).toBe('ABC-3 https://linear.example.com/a/issue/ABC-3')
   })
 
   it('refuses a link that carries credentials or is not a web page, and an identifier with prose', () => {

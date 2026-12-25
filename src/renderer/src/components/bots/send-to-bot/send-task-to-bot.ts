@@ -4,19 +4,13 @@ import { sendStructuredAgentSessionMessage } from '@/components/native-chat/sess
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
 import { readHostBots, startBotSession } from '@/lib/bot-catalog'
-import { isBotHostDown } from '@/lib/bot-host-views'
+import { canTakeTask } from '@/lib/bot-host-views'
 import { botTarget, isSameBot, type BotRef } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotTaskHandoff } from '../../../../../shared/bots/bot-task-handoff'
 import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
 import { botErrorMessage } from '../bot-presentation'
 import { openReviewedBotChat } from '../bot-session-open'
 import { closeSendTaskToBot, type SendTaskToBotTarget } from './send-task-to-bot-open'
-
-/** Whether the bot can take a task now: its host answers and it isn't paused. */
-export function canTakeTask(bot: Bot): boolean {
-  return !bot.paused && !isBotHostDown(bot.hostId)
-}
 
 /** Why it wasn't sent, for the picker to show over the kept note; null once the chat has it. */
 export async function sendTaskToBot(
@@ -50,7 +44,7 @@ export async function sendTaskToBot(
     )
   }
   if (!message) {
-    report('start_failed')
+    report('invalid_task')
     return notSent()
   }
   let sessionId: string
@@ -63,7 +57,7 @@ export async function sendTaskToBot(
   const sent = sendStructuredAgentSessionMessage({
     sessionId,
     target: botTarget(bot),
-    text: message.text,
+    text: message,
     callerKeepsText: true
   })
   const outcome = await sent?.outcome
@@ -75,6 +69,6 @@ export async function sendTaskToBot(
   closeSendTaskToBot()
   // An unconfirmed message may have arrived, so its chat shows it instead of a retry sending it twice.
   const opened = await openReviewedBotChat(bot, sessionId).catch(() => false)
-  report(outcome === 'unconfirmed' ? 'send_failed' : opened ? 'sent' : 'open_failed')
+  report(outcome === 'unconfirmed' ? 'unconfirmed' : opened ? 'sent' : 'open_failed')
   return null
 }

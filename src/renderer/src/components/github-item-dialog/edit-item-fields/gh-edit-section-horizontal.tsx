@@ -3,7 +3,7 @@ import { ArrowRight, FolderKanban, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
 import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
-import { useBotPresence, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -86,7 +86,7 @@ export function GHEditSectionHorizontal({
   onUse: (item: GitHubWorkItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasBots = useBotPresence(useBotsEnabled())
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 px-4 py-2.5">
       <GHEditSectionStatusPopover
@@ -141,9 +141,11 @@ export function GHEditSectionHorizontal({
             'More issue workspace actions'
           )}
           menu={
-            hasAttachedWorkspace || hasBots ? (
+            hasAttachedWorkspace || hasReachableBot ? (
               <>
-                {hasBots ? <SendToBotMenuItem target={githubSendTarget(item, 'detail')} /> : null}
+                {hasReachableBot ? (
+                  <SendToBotMenuItem target={githubSendTarget(item, 'detail')} />
+                ) : null}
                 {hasAttachedWorkspace ? (
                   <DropdownMenuItem onSelect={() => onUse(item)}>
                     <Plus className="size-4" />

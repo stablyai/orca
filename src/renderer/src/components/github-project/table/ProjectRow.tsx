@@ -38,7 +38,7 @@ type Props = {
   onOpenInBrowser?: () => void
   sourceHost?: string
   sourceTarget: RuntimeClientTarget
-  hasBots: boolean
+  hasReachableBot: boolean
 }
 
 export default function ProjectRow({
@@ -57,7 +57,7 @@ export default function ProjectRow({
   onOpenInBrowser,
   sourceHost,
   sourceTarget,
-  hasBots
+  hasReachableBot
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const disabled = row.itemType === 'REDACTED'
@@ -68,7 +68,9 @@ export default function ProjectRow({
       : null
   const { number, url, title } = row.content
   const sendTarget =
-    hasBots && number != null && url ? githubSendTarget({ url, number, title }, 'project') : null
+    hasReachableBot && number != null && url
+      ? githubSendTarget({ url, number, title }, 'project')
+      : null
   const rowInner = (
     <div
       className={cn(
