@@ -87,10 +87,10 @@ export function waitingForManualContinue(
   holds: UsageLimitAccountHolds,
   id: string,
   cut: HostUsageLimitCut & SwitchReset
-): boolean {
+) {
   const record = deps.host.store.getRecord(id)
   const floor = record && deps.host.usageLimitAutoContinue?.manualSwitchAt?.(record.provider)
-  return Boolean(
+  return (
     floor &&
     cut.turnEndedAt &&
     cut.turnEndedAt <= floor &&

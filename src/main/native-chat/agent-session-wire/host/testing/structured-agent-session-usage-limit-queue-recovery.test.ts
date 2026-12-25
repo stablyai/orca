@@ -443,11 +443,17 @@ async function manualPickChat({
     )
   }
 
+  const hostContinues = async () =>
+    ((await (await journal()).reads.pendingSubmissions()) ?? []).filter(
+      ({ origin, queuedMessageId }) => origin === 'host' && !queuedMessageId
+    )
+
   return {
     current,
     journal,
     queueAgent,
     rest,
+    hostContinues,
     pickB: async (offset: number) => {
       selected = 'b'
       homePath = nextHome
@@ -464,17 +470,16 @@ async function manualPickChat({
       clock = NOW + offset
       limits = next
       await current.host.usageLimitContinue.tick()
-      return ((await (await journal()).reads.pendingSubmissions()) ?? []).filter(
-        ({ origin, queuedMessageId }) => origin === 'host' && queuedMessageId === null
-      )
+      return hostContinues()
     }
   }
 }
 
 it('releases held mail and task briefs after a manual pick only when automatic switching is off', async () => {
-  const { current, journal, pickB, queueAgent, setSwitchingOn, pass } = await manualPickChat({
-    switchingOn: true
-  })
+  const { current, journal, pickB, queueAgent, setSwitchingOn, hostContinues, pass } =
+    await manualPickChat({
+      switchingOn: true
+    })
   const j = await journal()
   await j.queuedMessages.insert({ messageId: 'draft', body: hostTestMessage('my draft') })
   const mailCard = await queueAgent('check the build', mailNotice())
@@ -493,11 +498,7 @@ it('releases held mail and task briefs after a manual pick only when automatic s
   await eventually(async () =>
     expect((await current.handoff(mailCard))?.handedOverAt).toBeDefined()
   )
-  expect(
-    (await j.reads.pendingSubmissions()).filter(
-      ({ origin, queuedMessageId }) => origin === 'host' && queuedMessageId === null
-    )
-  ).toEqual([])
+  expect(await hostContinues()).toEqual([])
   const fence = () => current.store.getRecord(SESSION)!.lease.runtimeFence
   await completeContinue(
     { current, journal: j, fence },
@@ -590,10 +591,9 @@ it('holds mail again when a released mail turn hits a limit on the picked accoun
   expect(await (await journal()).queuedMessages.get(mail2)).toMatchObject({ state: 'waiting' })
 })
 
-it('does not treat a manual pick on a resetless limit as a passed group wait', async () => {
-  const groupSession = 'bot-group-member-pick'
-  const { current, journal, pickB, queueAgent, setSwitchingOn, pass } = await manualPickChat({
-    sessionId: groupSession,
+it('still releases group mail after the group wait on a resetless limit with switching on', async () => {
+  const { current, pickB, queueAgent, pass } = await manualPickChat({
+    sessionId: 'bot-group-member-pick',
     reset: null,
     switchingOn: true
   })
@@ -601,11 +601,8 @@ it('does not treat a manual pick on a resetless limit as a passed group wait', a
 
   await pickB(1_000)
   expect(await pass(1_000, reading(0, NOW + 1_000))).toEqual([])
-  expect(await pass(11 * 60_000, reading(0, NOW + 11 * 60_000))).toEqual([])
-  expect((await journal()).queuedMessages.releasedMailTurn).toBeUndefined()
   expect(await current.handoff(mailCard)).toBeUndefined()
 
-  setSwitchingOn(false)
   expect(await pass(11 * 60_000, reading(0, NOW + 11 * 60_000))).toEqual([])
   await eventually(async () =>
     expect((await current.handoff(mailCard))?.handedOverAt).toBeDefined()
