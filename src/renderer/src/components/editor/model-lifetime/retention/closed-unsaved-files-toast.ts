@@ -13,7 +13,7 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { holdsText, isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { holdTextsBeingReopened, isReopened, reportReopenedTexts } from './reopened-text-report'
 import {
   recordSelfWrite,
@@ -186,10 +186,10 @@ function settleKeptTexts(reopened: readonly PersistedOpenFile[]): void {
     new Set(
       Object.values(strandedEditorDrafts)
         .flat()
-        .filter(
-          (kept) =>
-            (kept.workspaceMissing || isReopened(kept)) &&
-            reopened.some((file) => isSameUnsavedText(file, kept))
+        .filter((kept) =>
+          kept.workspaceMissing
+            ? reopened.some((file) => isSameUnsavedText(file, kept))
+            : isReopened(kept) && holdsText(new Set(reopened), kept)
         )
     )
   )
