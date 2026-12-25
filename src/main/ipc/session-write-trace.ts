@@ -202,10 +202,9 @@ export function registerSessionReadAndFlushHandlers(
   ipc.handle(
     'session:list-unsaved-server-files',
     async (_event, environmentId: string): Promise<string[]> => {
-      await runtime.remoteServerLayouts?.partitions.ready()
-      const saved = store.getWorkspaceSession(toRuntimeExecutionHostId(environmentId))
       return (
-        runtime.remoteServerLayouts?.partitions.overlay.listUnsavedFiles(environmentId, saved) ?? []
+        (await runtime.remoteServerLayouts?.partitions.overlay.listUnsavedFiles(environmentId)) ??
+        []
       )
     }
   )

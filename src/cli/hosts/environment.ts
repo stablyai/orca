@@ -14,6 +14,7 @@ import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import { countServerUnsavedFiles, formatRemovedEnvironment } from './server-unsaved-file-count'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
@@ -190,16 +191,22 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       formatEnvironment(value)
     )
   },
-  'environment rm': async ({ flags, json }) => {
-    const selector = getRequiredStringFlag(flags, 'environment')
-    const removed = redactRuntimeEnvironment(
-      await removeEnvironment(getDefaultUserDataPath(), selector)
+  'environment rm': async ({ client, flags, json }) => {
+    const userDataPath = getDefaultUserDataPath()
+    const { id } = await resolveEnvironment(
+      userDataPath,
+      getRequiredStringFlag(flags, 'environment')
     )
+    // Before the removal, after which the running Orca deletes them.
+    const unsaved = await countServerUnsavedFiles(client, id)
+    const removed = redactRuntimeEnvironment(await removeEnvironment(userDataPath, id))
     printResult(
-      localSuccess({ removed }),
+      localSuccess({
+        removed,
+        ...(typeof unsaved === 'number' ? { discardedUnsavedFiles: unsaved } : {})
+      }),
       json,
-      (result: EnvironmentRemoveResult) =>
-        `Removed environment ${result.removed.name} (${result.removed.id}).`
+      (result: EnvironmentRemoveResult) => formatRemovedEnvironment(result, unsaved)
     )
   }
 }

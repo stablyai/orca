@@ -17,7 +17,7 @@ import {
   orderedWindowKeys,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
-import { readableDraft } from './remote-server-draft-origins'
+import { readableDraft, type StoredDraft } from './remote-server-draft-origins'
 import { mergeDesktopOverlayIntoSession } from './remote-server-desktop-overlay-merge'
 import type { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import type { PureClientPartitionsHooks } from './remote-server-layout-types'
@@ -45,10 +45,17 @@ export function splitRetiredTexts(
   liveWindowKeys: readonly string[]
 ): Drafts {
   const shown: Record<string, PersistedOpenFile> = {}
+  const live = liveWindowKeys.flatMap((key) => entry.byWindow[key] ?? [])
+  const isOlderCopy = (tabKey: string, draft: StoredDraft): boolean =>
+    draft.continuedElsewhere === true &&
+    live.some(({ drafts }) => drafts[tabKey] && !drafts[tabKey].continuedElsewhere)
   const kept = emptyOverlayBucket()
   for (const windowKey of orderedWindowKeys(entry.byWindow).toReversed()) {
     for (const [tabKey, draft] of Object.entries(entry.byWindow[windowKey]!.drafts)) {
       const isShown = liveWindowKeys.includes(windowKey) && !draft.waiting
+      if (isShown && isOlderCopy(tabKey, draft)) {
+        continue
+      }
       addDraft(isShown ? shown : kept.drafts, tabKey, readableDraft(draft, undefined))
     }
     delete entry.byWindow[windowKey]

@@ -5,6 +5,7 @@ type OnRemoved = (environmentId: string) => void
 
 let beforeRemoval: RemovalHook | null = null
 let afterRemoval: RemovalHook | null = null
+let forgetRemoved: ((isKept: (environmentId: string) => boolean) => Promise<void>) | null = null
 const removedListeners = new Set<OnRemoved>()
 
 export function setBeforeRuntimeEnvironmentRemoval(hook: RemovalHook | null): void {
@@ -14,6 +15,23 @@ export function setBeforeRuntimeEnvironmentRemoval(hook: RemovalHook | null): vo
 /** Every removal path runs this once the store no longer holds the server. */
 export function setAfterRuntimeEnvironmentRemoval(hook: RemovalHook | null): void {
   afterRemoval = hook
+}
+
+/** Drops what is stored for servers no longer kept, whoever removed them. */
+export function setForgetRemovedRuntimeEnvironments(
+  hook: ((isKept: (environmentId: string) => boolean) => Promise<void>) | null
+): void {
+  forgetRemoved = hook
+}
+
+export async function forgetRemovedRuntimeEnvironments(
+  isKept: (environmentId: string) => boolean
+): Promise<void> {
+  try {
+    await forgetRemoved?.(isKept)
+  } catch (error) {
+    console.warn('[runtime-environments] Forgetting removed servers failed:', error)
+  }
 }
 
 /** Subscribe to paired-server removals so caches release removed environment entries in O(1). */

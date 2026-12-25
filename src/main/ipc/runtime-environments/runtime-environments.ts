@@ -34,7 +34,9 @@ import { resetSharedControlSupport } from './connections/runtime-environment-sha
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
-import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
+import { isRelayedThroughAny } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { forgetRemovedRuntimeEnvironments } from './catalog/runtime-environment-removal-hooks'
+import { isKeptRuntimeHost, readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
   clientHostRouteIdentities,
@@ -161,6 +163,12 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
 /** The known hosts prove which are gone; their sessions and port forwards go with them. */
 async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
   const known = await readKnownRuntimeHostIds(getUserDataPath())
+  if (known) {
+    // First, so a connection retired later has no unsaved texts to hand back to a dropped session.
+    await forgetRemovedRuntimeEnvironments(
+      (id) => isKeptRuntimeHost(id, known) || isRelayedThroughAny(id, known)
+    )
+  }
   try {
     reconcileOrphanedRuntimeSessions(store, known)
   } catch (error) {

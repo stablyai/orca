@@ -10,6 +10,7 @@ import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-cl
 import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
+import { forgetServersExcept } from './remote-server-removed-servers'
 
 const ENV = 'env-retired'
 const WS = 'repo::/ws'
@@ -18,16 +19,18 @@ const FILE = '/ws/a.txt'
 let profileDir: string
 let layouts: RemoteServerLayoutManager
 let saved: WorkspaceSessionState
+let windows: string[]
 
-async function launch(): Promise<void> {
+async function launch(whileLoading?: () => void): Promise<void> {
   layouts = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
   layouts.partitions.initialize(profileDir, {
-    getLiveWindowKeys: () => ['main'],
+    getLiveWindowKeys: () => windows,
     readStoredSession: () => saved,
     onHandBackToStore: (_hostId, session) => {
       saved = session
     }
   })
+  whileLoading?.()
   await layouts.partitions.ready()
 }
 
@@ -74,6 +77,7 @@ const connection = (pairingRevision: number): RuntimeHostStatusOwner =>
 beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'orca-retired-texts-'))
   saved = getDefaultWorkspaceSession()
+  windows = ['main']
   await launch()
   layouts.partitions.onPureClientActivated(ENV)
   settle()
@@ -154,16 +158,18 @@ it('does not bring back a text the window discarded while disconnected', () => {
 })
 
 it('lists a stored text for the Remove dialog without counting it as read by a window', async () => {
+  const typed = Object.values(draft('typed'))[0]!
   layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
   await restart()
   connection(1).dispose()
-  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
-  const files = (): string[] => layouts.partitions.overlay.listUnsavedFiles(ENV, saved)
-  expect(files()).toHaveLength(1)
+  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [typed] } }
+  const files = (): Promise<string[]> => layouts.partitions.overlay.listUnsavedFiles(ENV)
+  expect(await files()).toHaveLength(1)
 
+  saved = { ...saved, openFilesByWorktree: { [WS]: [] } }
   layouts.partitions.onPureClientActivated(ENV)
   settle()
-  expect(files()).toHaveLength(1)
+  expect(await files()).toHaveLength(1)
   expect(storedTexts()).toEqual(['typed'])
 })
 
@@ -172,6 +178,99 @@ it('drops the unsaved texts of a removed server', async () => {
   await restart()
   connection(1).dispose()
   layouts.forgetEnvironment(ENV, { removeLastSeen: true })
+  await restart()
+  expect(storedTexts()).toEqual([])
+})
+
+it('forgets a kept text that a window saved and then discarded before it settled', async () => {
+  const typed = Object.values(draft('typed'))[0]!
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  await restart()
+  connection(1).dispose()
+  for (const files of [[typed], []]) {
+    saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
+    layouts.partitions.overlay.noteSavedSession(ENV)
+  }
+  layouts.partitions.onPureClientActivated(ENV)
+  settle()
+  expect(storedTexts()).toEqual([])
+})
+
+it('keeps only the newer text when a second window typed on', () => {
+  windows = ['main', 'w2']
+  for (const [windowKey, text] of [
+    ['main', 'a'],
+    ['w2', 'a'],
+    ['w2', 'ab']
+  ] as const) {
+    layouts.partitions.applyDesktopOverlayPatch(ENV, windowKey, { draftsSet: draft(text) })
+  }
+  connection(1).dispose()
+  expect(storedTexts()).toEqual(['ab'])
+})
+
+it('keeps a text over two disconnects while no window shows it', async () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  await restart()
+  for (let round = 0; round < 2; round++) {
+    connection(1).dispose()
+    saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+  }
+  expect(storedTexts()).toEqual(['typed'])
+})
+
+it('keeps a text the window holds but shows in no tab yet', () => {
+  const waiting = Object.entries(draft('typed')).map(([key, file]) => [
+    key,
+    { ...file, waiting: true }
+  ])
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsSet: Object.fromEntries(waiting)
+  })
+  connection(1).dispose()
+  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
+  layouts.partitions.onPureClientActivated(ENV)
+  settle()
+  expect(storedTexts()).toEqual(['typed'])
+})
+
+it('does not bring back an old text of the saved session', () => {
+  saved = { ...saved, openFilesByWorktree: { [WS]: Object.values(draft('old')) } }
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed on') })
+  connection(1).dispose()
+  expect(storedTexts()).toEqual(['typed on'])
+})
+
+it('keeps the text when the connection is retired while the files still load', async () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  layouts.partitions.dispose()
+  await launch(() => connection(1).dispose())
+  expect(storedTexts()).toEqual(['typed'])
+})
+
+it('does not count a discarded text the frozen saved session still holds', async () => {
+  saved = { ...saved, openFilesByWorktree: { [WS]: Object.values(draft('old')) } }
+  expect(await layouts.partitions.overlay.listUnsavedFiles(ENV)).toEqual([])
+})
+
+it('counts the texts of a move in progress', async () => {
+  layouts.partitions.overlay.stageMovedDrafts(ENV, {
+    migrationId: 'move',
+    drafts: { [WS]: Object.values(draft('moving')) },
+    isMovedWorkspace: () => true
+  })
+  expect(await layouts.partitions.overlay.listUnsavedFiles(ENV)).toHaveLength(1)
+})
+
+it('drops the unsaved texts of a server removed outside the app, and only those', async () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  await restart()
+  await forgetServersExcept(layouts, (id) => id === ENV)
+  expect(storedTexts()).toEqual(['typed'])
+
+  await forgetServersExcept(layouts, () => false)
   await restart()
   expect(storedTexts()).toEqual([])
 })
