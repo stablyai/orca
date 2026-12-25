@@ -1,7 +1,9 @@
 import {
   buildConfiguredProxyEnv,
-  getProxyBypassRulesFromEnvironment,
-  normalizeNoProxyRules,
+  chromiumBypassRulesToNoProxyEntries,
+  inheritedNoProxyEntries,
+  LOOPBACK_NO_PROXY_ENTRIES,
+  NO_PROXY_ENV_KEYS,
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -35,22 +37,80 @@ export function hasEnvKeyValue(
   return names.some((name) => Boolean(env[name]?.trim()))
 }
 
-export function readInheritedBypassRules(
+/** An override for one spelling of a proxy variable must replace its pair, or tools preferring the
+ *  other spelling keep the inherited value. */
+export function dropProxyEnvOverriddenBy(
   env: NodeJS.ProcessEnv,
+  overrides: Readonly<Record<string, string>>,
   platform: NodeJS.Platform = process.platform
-): string[] {
-  const direct = getProxyBypassRulesFromEnvironment(env)
-  if (direct) {
-    return direct.split(';').filter(Boolean)
-  }
-  if (platform === 'win32') {
-    for (const [key, value] of Object.entries(env)) {
-      if (key.toLowerCase() === NO_PROXY_KEY_LOWER && value?.trim()) {
-        return normalizeNoProxyRules(value).split(';').filter(Boolean)
-      }
+): void {
+  const normalize = (key: string): string =>
+    platform === 'win32' ? key.toUpperCase() : key.toLowerCase()
+  const overridden = new Set(Object.keys(overrides).map(normalize))
+  for (const key of Object.keys(env)) {
+    if (schemeEnvName(key) && overridden.has(normalize(key))) {
+      delete env[key]
     }
   }
-  return []
+}
+
+function schemeEnvName(key: string): string | null {
+  const name = key.toLowerCase()
+  return name === NO_PROXY_KEY_LOWER ||
+    name === 'http_proxy' ||
+    name === 'https_proxy' ||
+    name === 'all_proxy'
+    ? name
+    : null
+}
+
+export function readInheritedBypassRules(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+  options: { mergeSpellings?: boolean } = {}
+): string[] {
+  if (options.mergeSpellings !== true) {
+    for (const name of NO_PROXY_ENV_KEYS) {
+      const found = Object.entries(env).find(
+        ([key, value]) =>
+          (platform === 'win32' ? key.toLowerCase() === name.toLowerCase() : key === name) &&
+          Boolean(value?.trim())
+      )
+      if (found) {
+        const entries = inheritedNoProxyEntries(found[1])
+        if (entries.length > 0) {
+          return entries
+        }
+      }
+    }
+    return []
+  }
+  const entries: string[] = []
+  for (const [key, value] of Object.entries(env)) {
+    if (isInheritedNoProxyKey(key, platform) && value?.trim()) {
+      entries.push(...inheritedNoProxyEntries(value))
+    }
+  }
+  return [...new Set(entries)]
+}
+
+/** A value that is exactly `*` means "never proxy" in curl; a `*` inside a longer list does not. */
+export function hasStandaloneInheritedWildcard(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  for (const [key, value] of Object.entries(env)) {
+    if (isInheritedNoProxyKey(key, platform) && value === '*') {
+      return true
+    }
+  }
+  return false
+}
+
+function isInheritedNoProxyKey(key: string, platform: NodeJS.Platform): boolean {
+  return platform === 'win32'
+    ? key.toLowerCase() === NO_PROXY_KEY_LOWER
+    : key === 'NO_PROXY' || key === NO_PROXY_KEY_LOWER
 }
 
 export function applyProxyEnvToChild(
@@ -85,7 +145,10 @@ export function applyProxyEnvToChild(
     }
   }
   const noProxy = [
-    ...new Set([...readInheritedBypassRules(baseEnv, platform), ...extraBypassRules])
+    ...new Set([
+      ...readInheritedBypassRules(baseEnv, platform, { mergeSpellings: true }),
+      ...extraBypassRules
+    ])
   ].join(',')
   nextEnv.NO_PROXY = noProxy
   nextEnv.no_proxy = noProxy
@@ -111,4 +174,38 @@ export function withConfiguredProxyEnv(
   return applyProxyEnvToChild(baseEnv, proxyUrl, proxyEnv.NO_PROXY.split(',').filter(Boolean), {
     platform
   })
+}
+
+/** The Settings proxy wins over an inherited one; no Settings proxy keeps `env`.
+ *  Bypass is the inherited NO_PROXY, the Settings bypass converted for NO_PROXY, and loopback. */
+export function withSettingsProxyEnv(
+  env: NodeJS.ProcessEnv | undefined,
+  settings = readNetworkProxySettings(),
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv | undefined {
+  const proxyEnv = buildConfiguredProxyEnv(settings)
+  if (!proxyEnv.HTTPS_PROXY) {
+    return env
+  }
+  const baseEnv = { ...(env ?? process.env) }
+  const inheritedEntries = readInheritedBypassRules(baseEnv, platform, { mergeSpellings: true })
+  const settingsEntries = chromiumBypassRulesToNoProxyEntries(settings?.httpProxyBypassRules)
+  const globalBypass =
+    settingsEntries.includes('*') || hasStandaloneInheritedWildcard(baseEnv, platform)
+  const bypassEntries = [
+    ...inheritedEntries.filter((entry) => entry !== '*'),
+    ...settingsEntries.filter((entry) => entry !== '*'),
+    ...LOOPBACK_NO_PROXY_ENTRIES
+  ]
+  if (platform === 'win32') {
+    // Windows env names ignore case, so a mixed-case alias would fight the value written here.
+    const replaced = new Set(Object.keys(proxyEnv).map((key) => key.toLowerCase()))
+    for (const key of Object.keys(baseEnv)) {
+      if (replaced.has(key.toLowerCase())) {
+        delete baseEnv[key]
+      }
+    }
+  }
+  const noProxy = globalBypass ? '*' : [...new Set(bypassEntries)].join(',')
+  return { ...baseEnv, ...proxyEnv, NO_PROXY: noProxy, no_proxy: noProxy }
 }

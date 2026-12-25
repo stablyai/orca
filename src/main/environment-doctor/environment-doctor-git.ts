@@ -1,6 +1,9 @@
 import { resolve } from 'node:path'
 import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { getGitCurrentBranchName } from '../../shared/git/refs/git-current-branch'
+import { gitProxyEnvironment } from '../git/command-runner/git-environment/git-proxy-bypass-args'
+import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { classifyGitCommand } from '../../shared/git/commands/git-command-classification'
 import {
   check,
   PROBE_TIMEOUT_MS,
@@ -22,8 +25,18 @@ export type GitCheckoutProbe =
 type GitRunner = (args: string[], timeoutMs?: number) => Promise<EnvironmentDoctorCommandResult>
 
 function gitRunner(cwd: string, deps: EnvironmentDoctorDeps): GitRunner {
-  return (args, timeoutMs = PROBE_TIMEOUT_MS) =>
-    runSafely(deps, 'git', args, { cwd, timeoutMs, guardGitPrompts: true })
+  return (args, timeoutMs = PROBE_TIMEOUT_MS) => {
+    const settings = classifyGitCommand(args) === 'network' ? readNetworkProxySettings() : null
+    const bypass = settings ? gitProxyEnvironment(undefined, process.platform, settings) : null
+    const runArgs = bypass?.bypassArgs.length ? [...bypass.bypassArgs, ...args] : args
+    return runSafely(deps, 'git', runArgs, {
+      cwd,
+      timeoutMs,
+      guardGitPrompts: true,
+      proxySettings: settings,
+      extraEnv: bypass?.bypassEnv
+    })
+  }
 }
 
 /** One rev-parse resolves the checkout root, so a doctor started in a subfolder reads the repo's files. */

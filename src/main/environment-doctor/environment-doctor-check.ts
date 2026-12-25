@@ -5,6 +5,7 @@ import type {
 } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { stripCredentialsFromMessage } from '../../shared/git/remotes/git-remote-error'
 import { errorMessage } from '../../shared/errors/error-message'
+import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 
 export type EnvironmentDoctorCommandResult = {
   code: number | null
@@ -18,6 +19,10 @@ export type EnvironmentDoctorRunOptions = {
   timeoutMs: number
   /** Disable Git credential UI so a probe fails fast instead of waiting on a prompt. */
   guardGitPrompts?: boolean
+  /** Settings snapshot the caller already read, so its proxy env and bypass args agree. */
+  proxySettings?: NetworkProxySettings | null
+  /** Extra child environment, such as the GIT_CONFIG_* overflow from large bypass lists. */
+  extraEnv?: Record<string, string>
 }
 
 export type EnvironmentDoctorDeps = {

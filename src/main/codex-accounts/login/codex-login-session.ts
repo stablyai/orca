@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { resolveCodexCommandAsync } from '../../codex-cli/command'
@@ -81,11 +82,11 @@ async function runCodexLoginProcess(
   }
 
   if (dependencies.copyLink && !deviceAuth) {
-    const { copyCodexLoginLink } = await import('./codex-copy-login')
+    const { runCopyLinkLogin } = await import('./codex-copy-login')
     if (cancellation.isCancelled()) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
-    return copyCodexLoginLink({
+    return runCopyLinkLogin({
       command: wslInfo ? dependencies.wslCommand : (hostCodexCommand ?? 'codex'),
       home: managedHomePath,
       wsl: wslInfo,
@@ -104,7 +105,7 @@ async function runCodexLoginProcess(
       ? {
           command: dependencies.wslCommand,
           args: buildWslCodexLoginArgs(wslInfo.distro, wslInfo.linuxPath, {
-            orcaOpensSignInLink: openAuthUrl !== null
+            orcaOpensSignInLink: dependencies.copyLink || openAuthUrl !== null
           }),
           env: process.env,
           codexCommand: 'codex',
@@ -295,13 +296,9 @@ function createHostLoginSpawn(managedHomePath: string, deviceAuth: boolean, code
   const { spawnCmd, spawnArgs } = interactiveLogin
     ? { spawnCmd: interactiveLogin.command, spawnArgs: interactiveLogin.args }
     : getSpawnArgsForWindows(codexCommand, loginArgs)
-  return {
-    command: spawnCmd,
-    args: spawnArgs,
-    env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: managedHomePath }),
-    codexCommand,
-    interactiveLogin
-  }
+  const baseEnv = { ...process.env, CODEX_HOME: managedHomePath }
+  const env = withSettingsProxyEnv(withCliRuntimeOnPath(codexCommand, baseEnv)) ?? baseEnv
+  return { command: spawnCmd, args: spawnArgs, env, codexCommand, interactiveLogin }
 }
 
 async function assertWslCodexCliAvailable(wslInfo: {

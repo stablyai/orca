@@ -16,9 +16,11 @@ import {
 } from '../../provider-process/provider-executable-missing'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
 import type { LoginCancellation } from './codex-login-types'
+import { PROXY_ENVIRONMENT_KEYS } from '../../../shared/network/network-proxy'
+import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
 
-// The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
-export async function copyCodexLoginLink(options: {
+/** Copy-link login runs the host app server with the Settings proxy, never the whole login env. */
+export async function runCopyLinkLogin(options: {
   command: string
   home: string
   wsl: WslUncPathInfo | null
@@ -27,7 +29,36 @@ export async function copyCodexLoginLink(options: {
   authenticated: () => boolean
   onAuthUrl: (url: string) => void
 }): Promise<void> {
-  const { command, home, wsl, cancellation } = options
+  const env = options.wsl ? undefined : copyLinkEnv(options.home)
+  if (options.cancellation.isCancelled()) {
+    throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
+  }
+  return copyCodexLoginLink({ ...options, env })
+}
+
+function copyLinkEnv(home: string): Record<string, string> {
+  const proxy: Record<string, string> = { CODEX_HOME: home }
+  for (const [key, value] of Object.entries(withSettingsProxyEnv({ ...process.env }) ?? {})) {
+    if (value !== undefined && PROXY_ENVIRONMENT_KEYS.includes(key)) {
+      proxy[key] = value
+    }
+  }
+  return proxy
+}
+
+// The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
+export async function copyCodexLoginLink(options: {
+  command: string
+  home: string
+  wsl: WslUncPathInfo | null
+  /** Proxy environment plus CODEX_HOME for the host app server; WSL keeps its own. */
+  env?: Record<string, string>
+  timeoutMs: number
+  cancellation: LoginCancellation
+  authenticated: () => boolean
+  onAuthUrl: (url: string) => void
+}): Promise<void> {
+  const { command, wsl, cancellation } = options
   const serverArgs = [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
   assertWslDistroAllowed(command, args)
@@ -48,7 +79,7 @@ export async function copyCodexLoginLink(options: {
         command,
         args,
         cliPath: wsl ? null : command,
-        env: wsl ? undefined : { CODEX_HOME: home },
+        env: wsl ? undefined : options.env,
         timeoutMs: options.timeoutMs,
         signal: controller.signal,
         onNotification(method, params) {
