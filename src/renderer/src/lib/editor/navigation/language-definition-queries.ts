@@ -53,6 +53,18 @@ export const JS_DEFINITIONS = `
   (variable_declarator name: (array_pattern (identifier) @name))
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
+  (assignment_expression
+    left: (member_expression
+      object: [(identifier) (member_expression)] @_exports
+      property: (property_identifier) @name)
+    right: [(arrow_function) (function_expression) (generator_function) (class) (call_expression) (new_expression) (object) (array) (string) (number)]
+    (#any-of? @_exports "exports" "module.exports"))
+  (assignment_expression
+    left: (member_expression) @_exports
+    right: (object (pair
+      key: (property_identifier) @name
+      value: [(arrow_function) (function_expression) (generator_function) (call_expression arguments: (arguments [(arrow_function) (function_expression)]))]))
+    (#eq? @_exports "module.exports"))
   (import_statement) @import
 `
 
