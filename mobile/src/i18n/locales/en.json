@@ -5398,6 +5398,7 @@
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers",
       "workflow": "Workflow",
+      "doneCount": "{{count}} done",
       "endedTitle": "Finished",
       "workflowsSection": "Workflows",
       "workflowFailed": "Failed",

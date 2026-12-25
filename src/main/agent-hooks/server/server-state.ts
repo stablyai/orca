@@ -39,7 +39,7 @@ import type {
 } from './server-types'
 import { RevisionedMap } from './revisioned-map'
 import { noteRestoredStateEdge } from './status-restored-state'
-import type { TerminalModelWait } from './server-model-wait'
+import type { TerminalModelWait } from './terminal-model-waits'
 import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
 import { paneAgentIdentity, type PaneAgentIdentity } from './pane-agent-identity'
 import { cliWriterTopology } from './cli-writer-observation'
@@ -262,7 +262,6 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
   protected statusPersistDueAt = 0
   protected lastStatusPersistStartedAt = Number.NEGATIVE_INFINITY
   protected lastPersistedAuthorityFingerprint: string | null = null
-  protected assistantMessageRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   protected activeHookTurnCompletedAtByPaneKey = new Map<string, number>()
   protected closedAgentStatusTabIds = new Set<string>()
   protected closedAgentStatusPaneKeys = new Set<string>()
