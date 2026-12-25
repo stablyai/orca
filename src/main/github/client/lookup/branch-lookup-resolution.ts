@@ -24,7 +24,7 @@ import { lookupPRByBranchName } from './pr-branch-lookup'
 import { lookupPRByNumber } from './pr-number-lookup'
 import { derivePRRefreshData } from './branch-lookup-derived-data'
 import { assemblePRRefreshFoundOutcome } from './pr-refresh-outcome-assembly'
-import { branchHeadKey, getConfiguredPushHead, getTrackedUpstreamHead } from './branch-review-heads'
+import { branchHeadKey, secondaryHeadReaders } from './branch-review-heads'
 import { lookupCheckedOutPR, readCheckedOutPR } from './checked-out-pull-request'
 import {
   createImplicitDefaultBranchPRPolicy,
@@ -175,15 +175,11 @@ export async function resolvePRForBranchOutcome(input: {
       pendingBranchLookupError = branchLookup.pendingError
       hasPendingBranchLookupError = true
     }
-    // Tracked upstream, then the configured push head, disambiguate head branch and fork owner.
     const triedHeads = new Set(headRepo ? [branchHeadKey(headRepo, branchName)] : [])
     // Manual refresh re-reads this worktree's branch Git config, not owner/repo identity.
     const headArgs = [repoPath, branchName, connectionId, localGitOptions] as const
-    const secondaryHeads = [
-      () => getTrackedUpstreamHead(...headArgs, headRepo, options.userRefresh === true),
-      () => getConfiguredPushHead(...headArgs, options.userRefresh === true)
-    ]
-    for (const resolveHead of secondaryHeads) {
+    const userRefresh = options.userRefresh === true
+    for (const resolveHead of secondaryHeadReaders(headArgs, headRepo, userRefresh)) {
       const head = data ? null : await resolveHead()
       if (head === 'unresolved-repository') {
         trackedRepositoryUnresolved = true
