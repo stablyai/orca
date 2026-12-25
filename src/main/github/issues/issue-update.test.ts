@@ -83,6 +83,13 @@ describe('saving a description others edited meanwhile', () => {
       saved: 'Steps\nsame\nby ana'
     },
     {
+      name: 'adds their paragraph once when ours holds it and goes on',
+      base: 'Steps',
+      theirs: 'Steps\nby ana',
+      mine: 'Steps\nby ana\nmore',
+      saved: 'Steps\nby ana\nmore'
+    },
+    {
       name: 'writes ours on a line both changed, and keeps the rest of theirs',
       base: 'Title\nSteps\nEnd',
       theirs: 'Title\nSteps by ana\nEnd\nCause',
@@ -148,10 +155,25 @@ describe('saving a description others edited meanwhile', () => {
       theirs: 'Steps\nby ana',
       mine: 'Steps\nA\nB',
       saved: 'Steps\nby ana\nA\nB'
+    },
+    {
+      name: 'repeats a deletion that never reached GitHub, where others changed the line',
+      base: 'Steps\n- [ ] a\nEnd',
+      failed: ['Steps\nEnd'],
+      theirs: 'Steps\n- [x] a\nEnd',
+      mine: 'Steps\nEnd'
+    },
+    {
+      name: 'takes back a deletion that never reached GitHub, where others changed the line',
+      base: 'Steps\nA\nby ana',
+      failed: ['Steps\nA'],
+      theirs: 'Steps\nA\nby ana2',
+      mine: 'Steps\nA\nby ana\nB',
+      saved: 'Steps\nA\nby ana2\nB'
     }
-  ])('writes our text once when a retry $name', async ({ failed, theirs, mine, saved }) => {
+  ])('writes our text once when a retry $name', async ({ base, failed, theirs, mine, saved }) => {
     onGitHub = theirs
-    const updates = { body: mine, baseBody: 'Steps', unconfirmedBodies: failed }
+    const updates = { body: mine, baseBody: base ?? 'Steps', unconfirmedBodies: failed }
     await updateIssue('/repo', 7, updates, null, {}, undefined, repository)
     expect(onGitHub).toBe(saved ?? mine)
   })

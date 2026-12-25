@@ -37,13 +37,13 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
   return edits
 }
 
-/** Whether our edit already decides these lines; two additions at one place are both kept. */
+/** Whether our edit already decides these lines; two additions at one place are both kept, unless ours holds theirs. */
 function replaces(ours: LineEdit, theirs: LineEdit): boolean {
   return (
     (ours.start < theirs.end && theirs.start < ours.end) ||
     (ours.start === theirs.start &&
       ours.end === theirs.end &&
-      ours.lines.join('\n') === theirs.lines.join('\n'))
+      `\n${ours.lines.join('\n')}\n`.includes(`\n${theirs.lines.join('\n')}\n`))
   )
 }
 
@@ -101,7 +101,8 @@ async function mergeEdit(base: string, mine: string, current: string): Promise<s
   return [...merged, ...from.slice(at)].join('\n')
 }
 
-/** Whether `current` holds the edit from `base` to `attempt`: no line it wrote is missing, none it removed is back. */
+/** Whether `current` holds the edit from `base` to `attempt`: no line it wrote is missing, none it removed is back.
+ *  New lines where it only deleted may be those lines reworded, so they count as back. */
 async function holdsEdit(base: string, attempt: string, current: string): Promise<boolean> {
   const from = comparableLines(attempt)
   const undo = await lineEdits(from, comparableLines(base))
@@ -113,7 +114,14 @@ async function holdsEdit(base: string, attempt: string, current: string): Promis
   return !since.some(
     (edit) =>
       edit.lines.some((line) => removed.has(line)) ||
-      undo.some((ours) => Math.max(ours.start, edit.start) < Math.min(ours.end, edit.end))
+      undo.some(
+        (ours) =>
+          Math.max(ours.start, edit.start) < Math.min(ours.end, edit.end) ||
+          (ours.start === ours.end &&
+            edit.lines.length > 0 &&
+            edit.start <= ours.start &&
+            ours.start <= edit.end)
+      )
   )
 }
 
