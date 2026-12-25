@@ -90,13 +90,18 @@ export type MobileSessionTabGroups = {
   nativeSessions: { openNativeSession: ReturnType<typeof useMobileStructuredSessionOpening> }
 }
 
-export type MobileSessionActionGroups = {
+export type MobileSessionTerminalActionGroups = {
   terminalWebview: ReturnType<typeof useMobileSessionTerminalWebview>
   terminalSend: ReturnType<typeof useMobileSessionTerminalSendActions>
   terminalInput: ReturnType<typeof useMobileSessionTerminalInput>
   fileActions: ReturnType<typeof useMobileSessionFileActions>
   accessorySelection: ReturnType<typeof useMobileSessionAccessorySelection>
   attachments: ReturnType<typeof useMobileSessionAttachments>
+  hostSettings: ReturnType<typeof useTerminalHostSettings>
+  dockKeys: ReturnType<typeof useTerminalDockKeys>
+}
+
+export type MobileSessionActionGroups = MobileSessionTerminalActionGroups & {
   terminalCreate: ReturnType<typeof useMobileSessionTerminalCreateActions>
   contentCreate: ReturnType<typeof useMobileSessionContentCreateActions>
   closeActions: ReturnType<typeof useMobileSessionCloseActions>
@@ -104,8 +109,6 @@ export type MobileSessionActionGroups = {
   presentation: ReturnType<typeof useMobileSessionPresentation>
   panelRoutes: ReturnType<typeof useMobileSessionPanelRouteActions>
   bot: ReturnType<typeof useMobileSessionBot>
-  hostSettings: ReturnType<typeof useTerminalHostSettings>
-  dockKeys: ReturnType<typeof useTerminalDockKeys>
 }
 
 /** What the session screen renders from. */

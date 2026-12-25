@@ -1,4 +1,4 @@
-import type { MobileSessionGroups } from '../../session/mobile-session-groups'
+import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-scope'
 import { hashMarkdownContent } from '../../../../src/shared/editor/markdown/mobile-markdown-document'
 import {
   getDocumentEditDraftSnapshot,
@@ -235,11 +235,6 @@ export const persistedDraftsEqual = (
       d.filePath === b[i].filePath &&
       d.isLiveDirty === b[i].isLiveDirty
   )
-
-export type OrphanedMarkdownDraftsScope = Pick<
-  MobileSessionGroups,
-  'route' | 'tabState' | 'documents' | 'selection'
->
 
 export function liveHostTabIds(
   s: OrphanedMarkdownDraftsScope,

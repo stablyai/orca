@@ -1,6 +1,4 @@
 import type { MobileSessionStateGroups, MobileSessionTabGroups } from './mobile-session-groups'
-import { useMobileStructuredSessionOpening } from './use-mobile-structured-session-opening'
-import { useNotificationPaneNavigation } from './tabs/use-notification-pane-navigation'
 import { useMobileSessionTerminalSubscription } from '../terminal/session/streaming/use-mobile-session-terminal-subscription'
 import { useMobileSessionTerminalStreamDisplay } from '../terminal/session/streaming/use-mobile-session-terminal-stream-display'
 import { useMobileSessionTerminalList } from '../terminal/session/inventory/use-mobile-session-terminal-list'
@@ -9,12 +7,11 @@ import { useMobileSessionDocumentReaders } from '../files/session-documents/use-
 import { useMobileSessionDiffComments } from '../source-control/review/review-notes/use-mobile-session-diff-comments'
 import { useMobileSessionMarkdownActions } from '../files/session-documents/use-mobile-session-markdown-actions'
 import { useMobileSessionTabReconciliation } from './tabs/use-mobile-session-tab-reconciliation'
-import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
 import { useMobileSessionLifecycle } from './use-mobile-session-lifecycle'
 import { useMobileSessionKeyboardState } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { useMobileSessionStartup } from './use-mobile-session-startup'
 import { useMobileSessionPreferenceFocus } from './use-mobile-session-preference-focus'
-import { useMobileSessionTabSwitching } from './tabs/use-mobile-session-tab-switching'
+import { useMobileSessionTabNavigation } from './tabs/use-mobile-session-tab-navigation'
 import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-tab'
 
 /** The session's terminal streams, tab strip and documents, over the screen state. */
@@ -187,10 +184,11 @@ export function useMobileSessionTabGroups(
   })
   useMobileSessionStoredChatTab({ route, tabState, selection, nativeChat })
   const preferenceFocus = useMobileSessionPreferenceFocus({ terminalPreferences })
-  const tabSwitching = useMobileSessionTabSwitching({
+  const { tabSwitching, nativeSessions } = useMobileSessionTabNavigation({
     route,
     connection,
     tabState,
+    terminalState,
     documents,
     panes,
     streams,
@@ -202,26 +200,6 @@ export function useMobileSessionTabGroups(
     documentReaders,
     tabReconciliation
   })
-  // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
-  const openNativeSession = useMobileStructuredSessionOpening({
-    route,
-    connection,
-    tabState,
-    selection,
-    feedback,
-    tabSwitching
-  })
-  useNotificationPaneNavigation({
-    sessionTabs: tabState.sessionTabs,
-    terminalsLoaded: terminalState.terminalsLoaded,
-    connState: connection.connState,
-    switchSessionTab: tabSwitching.switchSessionTab,
-    worktreeId: route.worktreeId,
-    openNativeSession,
-    awaitingInitialRouteOpenRef: subscriptions.awaitingInitialRouteOpenRef
-  })
-  useMarkViewedAgentRead(connection.client, connection.connState, selection.activeSessionTab)
-  const nativeSessions = { openNativeSession }
   return {
     terminalSubscriber,
     streamDisplay,

@@ -1,17 +1,10 @@
-import { useTerminalHostSettings } from '../terminal/preferences/use-terminal-host-settings'
 import type {
   MobileSessionActionGroups,
   MobileSessionStateGroups,
   MobileSessionTabGroups
 } from './mobile-session-groups'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
-import { useMobileSessionTerminalWebview } from '../terminal/session/use-mobile-session-terminal-webview'
-import { useMobileSessionTerminalSendActions } from '../terminal/session/input-controls/use-mobile-session-terminal-send-actions'
-import { useMobileSessionFileActions } from '../files/session-documents/use-mobile-session-file-actions'
-import { useMobileSessionTerminalInput } from '../terminal/session/input-controls/use-mobile-session-terminal-input'
-import { useMobileSessionAccessorySelection } from '../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
-import { useTerminalDockKeys } from '../terminal/session/accessory-keys/use-terminal-dock-keys'
-import { useMobileSessionAttachments } from '../files/attachments/use-mobile-session-attachments'
+import { useMobileSessionTerminalActionGroups } from './use-mobile-session-terminal-action-groups'
 import { useMobileSessionTerminalCreateActions } from '../terminal/session/creation/use-mobile-session-terminal-create-actions'
 import { useMobileSessionContentCreateActions } from './use-mobile-session-content-create-actions'
 import { useMobileSessionCloseActions } from './tabs/use-mobile-session-close-actions'
@@ -32,7 +25,6 @@ export function useMobileSessionActionGroups(
     screenLayout,
     tabState,
     terminalState,
-    terminalPreferences,
     documents,
     diffNotes,
     creation,
@@ -40,131 +32,20 @@ export function useMobileSessionActionGroups(
     hostDetails,
     connectionRefs,
     panes,
-    visiblePanes,
     streams,
-    gestureQueues,
     selection,
-    liveInput,
-    deferredActions,
     hostFeatures,
     feedback,
-    dictationControls,
     nativeChat,
     subscriptions,
     terminalSubscriber,
-    streamDisplay,
     terminalList,
     tabApplication,
-    documentReaders,
     diffNoteActions,
-    markdownActions,
     tabReconciliation,
-    keyboardState,
     tabSwitching
   } = groups
-  const hostSettings = useTerminalHostSettings({ connection })
-  const terminalWebview = useMobileSessionTerminalWebview({
-    route,
-    connection,
-    tabState,
-    terminalState,
-    terminalPreferences,
-    documents,
-    connectionRefs,
-    panes,
-    visiblePanes,
-    streams,
-    gestureQueues,
-    selection,
-    liveInput,
-    nativeChat,
-    subscriptions,
-    terminalSubscriber,
-    streamDisplay,
-    tabApplication,
-    documentReaders,
-    keyboardState,
-    tabSwitching,
-    hostSettings
-  })
-  const terminalSend = useMobileSessionTerminalSendActions({
-    connection,
-    tabState,
-    connectionRefs,
-    streams,
-    selection,
-    liveInput,
-    deferredActions,
-    feedback,
-    nativeChat,
-    terminalWebview,
-    hostSettings
-  })
-  const terminalInput = useMobileSessionTerminalInput({
-    connection,
-    connectionRefs,
-    streams,
-    gestureQueues,
-    selection,
-    liveInput,
-    feedback,
-    subscriptions,
-    terminalSubscriber,
-    tabReconciliation,
-    terminalWebview
-  })
-  const fileActions = useMobileSessionFileActions({
-    route,
-    connection,
-    tabState,
-    streams,
-    selection,
-    liveInput,
-    feedback,
-    dictationControls,
-    nativeChat,
-    markdownActions,
-    tabReconciliation,
-    tabSwitching,
-    terminalWebview,
-    terminalInput
-  })
-  const accessorySelection = useMobileSessionAccessorySelection({
-    route,
-    connection,
-    tabState,
-    terminalState,
-    connectionRefs,
-    streams,
-    selection,
-    liveInput,
-    deferredActions,
-    feedback,
-    subscriptions,
-    terminalSend
-  })
-  // The key row and the input fields share held ctrl/alt/shift, and the Duo rail renders the row apart from the fields.
-  const dockKeys = useTerminalDockKeys({
-    activeHandle: tabState.activeHandle,
-    sendInput: terminalSend.handleAccessoryKey
-  })
-  const attachments = useMobileSessionAttachments({
-    route,
-    connection,
-    tabState,
-    terminalState,
-    diffNotes,
-    sheets,
-    connectionRefs,
-    streams,
-    selection,
-    liveInput,
-    hostFeatures,
-    feedback,
-    nativeChat,
-    terminalWebview,
-    accessorySelection
-  })
+  const terminalActions = useMobileSessionTerminalActionGroups(groups)
   const terminalCreate = useMobileSessionTerminalCreateActions({
     route,
     connection,
@@ -244,7 +125,7 @@ export function useMobileSessionActionGroups(
     hostFeatures,
     feedback,
     diffNoteActions,
-    attachments,
+    attachments: terminalActions.attachments,
     terminalCreate
   })
   const bot = useMobileSessionBot(
@@ -263,20 +144,13 @@ export function useMobileSessionActionGroups(
     itemAccess
   )
   return {
-    terminalWebview,
-    terminalSend,
-    terminalInput,
-    fileActions,
-    accessorySelection,
-    attachments,
+    ...terminalActions,
     terminalCreate,
     contentCreate,
     closeActions,
     bulkClose,
     presentation,
     panelRoutes,
-    bot,
-    hostSettings,
-    dockKeys
+    bot
   }
 }

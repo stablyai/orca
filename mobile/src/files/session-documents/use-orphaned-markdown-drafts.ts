@@ -1,3 +1,4 @@
+import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-scope'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   discardMarkdownTabDraft,
@@ -18,11 +19,8 @@ import {
   orphanedMarkdownDraftTabs,
   persistedDraftsEqual,
   removeOrphanedTabFromScope,
-  selectFirstOrphanedTab,
-  type OrphanedMarkdownDraftsScope
+  selectFirstOrphanedTab
 } from './orphaned-markdown-draft-tabs'
-
-export type { OrphanedMarkdownDraftsScope }
 
 const RETRY_DELAYS_MS = [1_000, 3_000, 10_000] as const
 const EMPTY_IDS: ReadonlySet<string> = new Set()
