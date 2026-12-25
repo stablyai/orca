@@ -2,12 +2,12 @@ import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import { antigravitySessionSlotDir } from './antigravity-session-store'
+import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import { antigravitySessionSlotDir } from '../sessions/antigravity-session-store'
 import { findAntigravityTranscriptSource } from './antigravity-transcript-source-discovery'
 
 const files = vi.hoisted(() => ({ userData: '' }))
-vi.mock('../orca-profiles/profile-storage-paths', () => ({
+vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => files.userData
 }))
 
