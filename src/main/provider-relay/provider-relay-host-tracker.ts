@@ -1,106 +1,41 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 
-type HostStoppableSink = {
-  hostStopped: () => void
-}
-
-type ConnectedListenerSource =
-  | { add: (listener: () => void) => () => void }
-  | { add: (listener: () => void) => unknown; delete: (listener: () => void) => unknown }
-
-function subscribeConnected(
-  listeners: ConnectedListenerSource | undefined,
-  onConnected: () => void
-): (() => void) | null {
-  if (!listeners) {
-    return null
-  }
-  if ('delete' in listeners) {
-    listeners.add(onConnected)
-    return () => {
-      listeners.delete(onConnected)
-    }
-  }
-  const dispose = listeners.add(onConnected)
-  return typeof dispose === 'function' ? dispose : null
-}
-
-/** Tracks each relay's daemon start (`launchNonce`) and stops stale sinks on replacement hello. */
+/** Which daemon start each bound relay lives on, and what to do once another one answers. */
 export class ProviderRelayHostTracker {
-  private readonly sinkInstances = new Map<string, string>()
-  private stopConnected: (() => void) | null = null
-  /** Kept across disconnects (client clears identity before notifying) for fallback PID checks. */
+  /** Relay ID to its daemon's `launchNonce`; a daemon that sends none is never judged replaced. */
+  private readonly owners = new Map<string, string>()
+  /** The client forgets its daemon's identity on disconnect, before telling us; a reattach compares against this. */
   private lastDaemonPid: number | null = null
 
   constructor(private readonly client: DaemonClient) {}
 
   get daemonPid(): number | null {
-    return this.rememberDaemon()
+    return (this.lastDaemonPid = this.client.getDaemonIdentity()?.pid ?? this.lastDaemonPid)
   }
 
-  get daemonInstance(): string | null {
-    return this.client.getDaemonIdentity()?.launchNonce ?? null
-  }
-
-  rememberDaemon(): number | null {
-    const pid = this.client.getDaemonIdentity()?.pid ?? null
-    if (pid !== null) {
-      this.lastDaemonPid = pid
+  bind(relayId: string): string | undefined {
+    const identity = this.client.getDaemonIdentity()
+    this.lastDaemonPid = identity?.pid ?? this.lastDaemonPid
+    this.release(relayId)
+    if (identity?.launchNonce) {
+      this.owners.set(relayId, identity.launchNonce)
     }
-    return pid ?? this.lastDaemonPid
+    return identity?.launchNonce
   }
 
-  track(relayId: string, instance: string | null): void {
-    if (instance) {
-      this.sinkInstances.set(relayId, instance)
-    } else {
-      this.sinkInstances.delete(relayId)
-    }
+  release(relayId: string): void {
+    this.owners.delete(relayId)
   }
 
-  forget(relayId: string): void {
-    this.sinkInstances.delete(relayId)
-  }
-
-  /** Captures owning host before reconnect; prefers `launchNonce` over reusable PIDs. */
-  sameHostCheck(relayId: string): () => boolean {
-    const ownerInstance = this.sinkInstances.get(relayId) ?? this.daemonInstance
-    const daemonPid = this.daemonPid
-    return () =>
-      ownerInstance !== null
-        ? this.daemonInstance === ownerInstance
-        : this.daemonPid === daemonPid
-  }
-
-  watch(sinks: ReadonlyMap<string, HostStoppableSink>): void {
-    if (this.stopConnected) {
-      return
-    }
-    this.stopConnected = subscribeConnected(this.client.connectedListeners, () => {
-      this.notifyReplacedHost(sinks)
+  /** An explicit disconnect starts no reattach, so only the next hello shows a relay's daemon was replaced. */
+  watch(sinks: ReadonlyMap<string, { hostStopped: () => void }>): () => void {
+    return this.client.connectedListeners.add(() => {
+      const instance = this.client.getDaemonIdentity()?.launchNonce
+      for (const [relayId, owner] of this.owners) {
+        if (instance && owner !== instance) {
+          sinks.get(relayId)?.hostStopped()
+        }
+      }
     })
-  }
-
-  stop(): void {
-    this.stopConnected?.()
-    this.stopConnected = null
-  }
-
-  /** A hello from a new daemon start proves earlier relays are gone (e.g. after auto-respawn). */
-  private notifyReplacedHost(sinks: ReadonlyMap<string, HostStoppableSink>): void {
-    const nextInstance = this.daemonInstance
-    if (!nextInstance) {
-      return
-    }
-    const entries = [...sinks.entries()]
-    for (const [relayId, sink] of entries) {
-      if (sinks.get(relayId) !== sink) {
-        continue
-      }
-      const ownerInstance = this.sinkInstances.get(relayId)
-      if (ownerInstance !== undefined && ownerInstance !== nextInstance) {
-        sink.hostStopped()
-      }
-    }
   }
 }

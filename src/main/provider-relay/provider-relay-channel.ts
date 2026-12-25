@@ -54,15 +54,16 @@ export class ProviderRelayChannel {
   readonly linePieces = new ProviderRelayLinePieces()
   private stopEvents: (() => void) | null = null
   private stopDisconnects: (() => void) | null = null
+  private stopHellos: (() => void) | null = null
 
   private readonly acks: ProviderRelayAckBatch
   private readonly completion: ProviderRelayCompletion
-  private readonly hostTracker: ProviderRelayHostTracker
+  private readonly hosts: ProviderRelayHostTracker
 
   constructor(readonly client: DaemonClient) {
     this.acks = new ProviderRelayAckBatch(client)
     this.completion = new ProviderRelayCompletion(client, (id) => this.list(undefined, [id]))
-    this.hostTracker = new ProviderRelayHostTracker(client)
+    this.hosts = new ProviderRelayHostTracker(client)
   }
 
   get bound(): boolean {
@@ -74,16 +75,15 @@ export class ProviderRelayChannel {
   }
 
   get daemonPid(): number | null {
-    return this.hostTracker.daemonPid
+    return this.hosts.daemonPid
   }
 
   get daemonInstance(): string | null {
-    return this.hostTracker.daemonInstance
+    return this.client.getDaemonIdentity()?.launchNonce ?? null
   }
 
   bind(relayId: string, sink: ProviderRelaySink): () => void {
-    this.hostTracker.rememberDaemon()
-    const instance = this.daemonInstance
+    const instance = this.hosts.bind(relayId)
     if (instance) {
       retainProviderRelay(instance, relayId)
     }
@@ -92,7 +92,6 @@ export class ProviderRelayChannel {
     this.completion.forget(relayId)
     this.linePieces.forget(relayId)
     this.sinks.set(relayId, sink)
-    this.hostTracker.track(relayId, instance)
     return () => {
       if (this.sinks.get(relayId) === sink) {
         this.release(relayId)
@@ -105,7 +104,7 @@ export class ProviderRelayChannel {
   release(relayId: string): void {
     const sink = this.sinks.get(relayId)
     this.sinks.delete(relayId)
-    this.hostTracker.forget(relayId)
+    this.hosts.release(relayId)
     this.linePieces.forget(relayId)
     sink?.unbound()
     if (this.sinks.size === 0) {
@@ -181,11 +180,11 @@ export class ProviderRelayChannel {
     /** A quit stops further dispatches but keeps a removed relay's real exit for the child. */
     quitting?: () => boolean
   ): Promise<{ fromSeq: number; result: ProviderRelayAttachResult } | null> {
-    const sameHost = this.hostTracker.sameHostCheck(relayId)
+    const daemonPid = this.daemonPid
     await this.client.ensureConnected()
     return retryRelayAttach({
       current: () => current() && !quitting?.(),
-      sameHost,
+      sameHost: () => this.daemonPid === daemonPid,
       fromSeq,
       attach: (cursor) => this.attach(relayId, cursor, policy()),
       tagged: () => this.linePieces.echoes(relayId),
@@ -297,7 +296,7 @@ export class ProviderRelayChannel {
         sink.disconnected(explicit)
       }
     })
-    this.hostTracker.watch(this.sinks)
+    this.stopHellos = this.hosts.watch(this.sinks)
   }
 
   hostStopped = (): void => this.sinks.forEach((sink) => sink.hostStopped())
@@ -305,9 +304,10 @@ export class ProviderRelayChannel {
   private stopListening(): void {
     this.stopEvents?.()
     this.stopDisconnects?.()
-    this.hostTracker.stop()
+    this.stopHellos?.()
     this.stopEvents = null
     this.stopDisconnects = null
+    this.stopHellos = null
   }
 
   private route(event: RelayChannelEvent): void {
