@@ -11,6 +11,7 @@ import {
 } from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
 import { BotGroupStore } from '../../../bots/bot-group-store'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
+import { BotGroupDb } from '../../orchestration/db/bot-groups/bot-group-store-db'
 import { RpcDispatcher } from '../dispatcher'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { CONVERSATION_METHODS } from './conversation'
@@ -450,6 +451,7 @@ describe('conversation reference RPC', () => {
     try {
       const activeSessionId = 'bot-group-member-active'
       const removedSessionId = 'bot-group-member-removed'
+      const orchestration = { db, botGroups: new BotGroupDb(db) }
       const store = new BotGroupStore(db)
       const group = {
         id: 'group-1',
@@ -523,7 +525,7 @@ describe('conversation reference RPC', () => {
             issues: [],
             scannedAt: new Date(1).toISOString()
           }),
-          getOrchestrationDb: () => ({ db }),
+          getOrchestrationDb: () => orchestration,
           ensureStructuredAgentSessionHost: ensureHost
         },
         CONVERSATION_METHODS
