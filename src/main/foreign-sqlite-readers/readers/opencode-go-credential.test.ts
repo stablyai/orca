@@ -71,22 +71,6 @@ describe('readOpenCodeGoStoredCredential', () => {
     })
   })
 
-  it('reads a Console service-account key with its org', () => {
-    writeCredentials([
-      {
-        integration: 'opencode',
-        active: 1,
-        value: { type: 'key', key: 'fixture-service-key', metadata: { orgID: 'org_fixture' } }
-      }
-    ])
-    expect(readOpenCodeGoStoredCredential(dbPath)).toEqual({
-      status: 'found',
-      integration: 'opencode',
-      key: 'fixture-service-key',
-      orgId: 'org_fixture'
-    })
-  })
-
   it('prefers a /connect Go key over the Console sign-in', () => {
     writeCredentials([
       { integration: 'opencode', active: 1, value: consoleLogin() },

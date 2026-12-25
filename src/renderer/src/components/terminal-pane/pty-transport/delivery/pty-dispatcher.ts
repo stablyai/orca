@@ -51,7 +51,7 @@ const ptyExitSidecars = new Map<
   string,
   Set<(code: number, context: { hadPrimary: boolean }) => void>
 >()
-export const ptyWriteUnavailableHandlers = new Map<string, () => void>()
+export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
 let ptyDispatcherAttached = false
 
 let pushListenerUnsubscribes: (() => void)[] = []
@@ -117,7 +117,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     unsubscribes.push(unsubscribeReconnect)
   }
   const unsubscribeWriteUnavailable = window.api.pty.onWriteUnavailable?.((payload) => {
-    ptyWriteUnavailableHandlers.get(payload.id)?.()
+    ptyWriteUnavailableHandlers.get(payload.id)?.(payload.inputClosed)
   })
   if (unsubscribeWriteUnavailable) {
     unsubscribes.push(unsubscribeWriteUnavailable)

@@ -6,10 +6,10 @@ import {
   type AgentSessionContextItem,
   type AgentSessionContextLabel
 } from '../../../shared/agent-session/conversation-context/agent-session-context-details'
+import { isRecord } from '#shared/validation/record'
 import {
   claudeContextCategories,
   claudeContextReportFromControl,
-  isRecord,
   positiveCount
 } from './claude-context-usage'
 

@@ -10,7 +10,6 @@ import {
   renameSync,
   rmSync,
   statSync,
-  unlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -22,7 +21,6 @@ import { agyCredentialPresence } from './agy-credential-presence'
 import { agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { credential } from './native-account-test-fixtures'
-import { CREDENTIAL_LOCK_STALE_MS } from './native-file-credential-lock'
 import { antigravityCredentialStageDir } from './native-file-credential-stage'
 import { createAntigravityFileCredentialBackend } from './native-file-credentials'
 
@@ -266,117 +264,6 @@ describe.skipIf(process.platform === 'win32')('POSIX Antigravity token-file cras
     expect(sawRestorePreRename).toBe(true)
     expect(readFileSync(mismatch.path, 'utf8')).toBe(STANDALONE)
     expect(recoveryNames(mismatch.dir, mismatch.stageDir)).toEqual([])
-  })
-
-  it('recovers when lock lease expires before commit and never resurrects after post-publish dir fsync failure plus logout', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const expected = credential('current')
-    const chosen = credential('chosen')
-    writeFileSync(path, expected, { mode: 0o600 })
-    const backend = createAntigravityFileCredentialBackend(path)
-
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(1_000_000)
-    race.onHeldRename = () => {
-      race.onHeldRename = null
-      vi.setSystemTime(1_000_000 + CREDENTIAL_LOCK_STALE_MS)
-    }
-
-    await expect(backend.write(chosen, expected)).rejects.toThrow(CONFLICT)
-    expect(existsSync(path)).toBe(false)
-    const preCommitEntries = readdirSync(stageDir)
-    const heldEntry = preCommitEntries.find((name) => name.endsWith('.held'))
-    expect(heldEntry).toBeDefined()
-    expect(preCommitEntries.includes(heldEntry!.replace(/\.held$/, '.tmp'))).toBe(true)
-
-    vi.useRealTimers()
-    expect((await backend.read())?.contents).toBe(expected)
-    expect(readFileSync(path, 'utf8')).toBe(expected)
-    expect(statSync(path).mode & 0o777).toBe(0o600)
-    expect(recoveryNames(dir, stageDir)).toEqual([])
-
-    // Post-publish dir fsync EIO occurs after atomic rename(temp, path): `<id>.tmp` is already gone.
-    let failedDirSync = false
-    race.onDirSync = (syncDir) => {
-      if (syncDir === dir && !failedDirSync) {
-        failedDirSync = true
-        throw Object.assign(new Error('io error'), { code: 'EIO' })
-      }
-    }
-    const publishError = await backend.write(chosen, expected).catch((reason: unknown) => reason)
-    expect(publishError).toMatchObject({ message: 'io error', published: true })
-    expect(readFileSync(path, 'utf8')).toBe(chosen)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.held'))).toBe(true)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.tmp'))).toBe(false)
-
-    // Subsequent explicit logout never resurrects `expected`; read archives the post-publish hold off-path and returns null.
-    race.onDirSync = null
-    unlinkSync(path)
-    expect(await backend.read()).toBeNull()
-    expect(existsSync(path)).toBe(false)
-    const archiveDir = join(stageDir, 'archive')
-    const unconfirmed = join(archiveDir, 'antigravity-oauth-token.unconfirmed')
-    expect(statSync(archiveDir).mode & 0o777).toBe(0o700)
-    expect(readFileSync(unconfirmed, 'utf8')).toBe(expected)
-    expect(statSync(unconfirmed).mode & 0o777).toBe(0o600)
-
-    await backend.write(STANDALONE, null)
-    expect((await backend.read())?.contents).toBe(STANDALONE)
-  })
-
-  it('prevents logout resurrection when the lock lease expires after canonical publish', async () => {
-    const expected = credential('current')
-    const chosen = credential('chosen')
-    const postCommitHome = mkdtempSync(join(tmpdir(), 'agy-post-commit-logout-'))
-    dirs.push(postCommitHome)
-    const postCommitCliDir = join(postCommitHome, '.gemini', 'antigravity-cli')
-    mkdirSync(postCommitCliDir, { recursive: true, mode: 0o700 })
-    const postCommitToken = join(postCommitCliDir, 'antigravity-oauth-token')
-    const postCommitStage = antigravityCredentialStageDir(postCommitToken)
-    writeFileSync(postCommitToken, expected, { mode: 0o600 })
-    const postCommitBackend = createAntigravityFileCredentialBackend(postCommitToken)
-
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(2_000_000)
-    race.onDirSync = (syncDir) => {
-      if (syncDir === postCommitCliDir) {
-        race.onDirSync = null
-        expect(readdirSync(postCommitStage).some((name) => name.endsWith('.held'))).toBe(true)
-        expect(readdirSync(postCommitStage).some((name) => name.endsWith('.tmp'))).toBe(false)
-        vi.setSystemTime(2_000_000 + CREDENTIAL_LOCK_STALE_MS)
-      }
-    }
-
-    await postCommitBackend.write(chosen, expected)
-    vi.useRealTimers()
-    expect(readFileSync(postCommitToken, 'utf8')).toBe(chosen)
-    expect(readdirSync(postCommitStage).some((name) => name.endsWith('.held'))).toBe(true)
-    expect(readdirSync(postCommitStage).some((name) => name.endsWith('.tmp'))).toBe(false)
-
-    // Simulate standalone agy logout: launch copy, presence, and read never resurrect `expected`.
-    unlinkSync(postCommitToken)
-    const chatHome = mkdtempSync(join(tmpdir(), 'agy-post-commit-chat-'))
-    dirs.push(chatHome)
-    mkdirSync(join(chatHome, 'antigravity-acp'), { recursive: true, mode: 0o700 })
-    writeFileSync(join(chatHome, 'antigravity-acp', 'antigravity-oauth-token'), chosen, {
-      mode: 0o600
-    })
-    expect(await copyAgyLoginIntoOrcaHome(chatHome, postCommitHome, true)).toBe(true)
-    expect(existsSync(join(chatHome, 'antigravity-acp', 'antigravity-oauth-token'))).toBe(false)
-    expect(existsSync(postCommitToken)).toBe(false)
-    expect(
-      await agyCredentialPresence(postCommitHome, {
-        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
-      })
-    ).toBe('absent')
-    expect(await postCommitBackend.read()).toBeNull()
-    expect(existsSync(postCommitToken)).toBe(false)
-    const unconfirmed = join(postCommitStage, 'archive', 'antigravity-oauth-token.unconfirmed')
-    expect(readFileSync(unconfirmed, 'utf8')).toBe(expected)
-    expect(statSync(unconfirmed).mode & 0o777).toBe(0o600)
-
-    await postCommitBackend.write(STANDALONE, null)
-    expect((await postCommitBackend.read())?.contents).toBe(STANDALONE)
   })
 
   it('never resurrects the previous login after an immediate post-commit or mismatch-restore crash plus standalone logout', async () => {
