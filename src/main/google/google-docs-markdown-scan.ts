@@ -1,7 +1,8 @@
 // Linear scans for link destinations and code spans.
 
 const LINK_SCHEME = /https?\\?:\\?\/\\?\//y
-const LINK_TITLE = /\s+"[^"]*"\)/y
+const LINK_TITLE =
+  /\s+(?:"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|\([^()\\]*(?:\\.[^()\\]*)*\))\s*\)/y
 const WHITESPACE = /\s/
 
 type LinkDestination = { url: string; end: number }
