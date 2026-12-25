@@ -168,6 +168,7 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
     mocks.listConfirmedRunningWslDistros.mockResolvedValue(['Ubuntu'])
     mocks.readWslDistroRunningState.mockResolvedValue('running')
     mocks.spawnProcess.mockImplementation(() => (child = fakeHoldChild()))
+    mocks.readOrcadActivationRecord.mockResolvedValue({ active: 'v2' })
   })
 
   afterEach(() => {
@@ -213,9 +214,9 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
       throw new Error('Lost the active record write reply.')
     })
     mocks.deployOrcad.mockResolvedValueOnce({ outcome: 'already-active', fullVersion: 'v2' })
-    mocks.rebuildOrcadManagedTunnel.mockImplementationOnce(async (_path, _id, mayRebuild) => {
+    mocks.rebuildOrcadManagedTunnel.mockImplementationOnce(async (_path, _id, repair) => {
       advanceRuntimeEnvironmentTransportGeneration('env-1')
-      expect(mayRebuild()).toBe(true)
+      repair.check()
       throw new Error('Could not rebuild forwarding.')
     })
     const invalidateTransport = vi.fn(() => {
@@ -281,6 +282,33 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
       mocks.resolveLinkedOrcadContext.mockReset()
       mocks.readOrcadActivationTransaction.mockReset()
       mocks.withManagedOrcadLifecycle.mockReset()
+      const repair = currentOrcadUpdateTransportRepair(
+        '/tmp/user-data',
+        'env-1',
+        sshDeployment,
+        'v2'
+      )
+      if (repair) {
+        finishOrcadUpdateTransportRepair('/tmp/user-data', 'env-1', repair)
+      }
+    }
+  })
+
+  it('keeps the original repair pending if the host changes builds before the update returns', async () => {
+    mocks.deployOrcad.mockImplementationOnce(async (options: OrcadDeployOptions) => {
+      options.beforeActivationPublish?.('v2')
+      return { outcome: 'installed-and-activated', fullVersion: 'v2' }
+    })
+    mocks.readOrcadActivationRecord.mockResolvedValueOnce({ active: 'v3' })
+    const offerId = 'superseded-deploy'
+    try {
+      await expect(
+        runUpdate('build-box.example.com', {}, undefined, () => {}, offerId)
+      ).rejects.toThrow('The server changed.')
+      expect(
+        currentOrcadUpdateTransportRepair('/tmp/user-data', 'env-1', sshDeployment, 'v2')
+      ).toMatchObject({ offerId })
+    } finally {
       const repair = currentOrcadUpdateTransportRepair(
         '/tmp/user-data',
         'env-1',

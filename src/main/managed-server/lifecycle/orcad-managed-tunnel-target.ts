@@ -80,7 +80,7 @@ export const PERSISTED_PORT_TARGETING: OrcadManagedTunnelTargeting = {
 type VerifiedOrcadForwardArgs = {
   targetId: string
   connection: SshConnection
-  forwards: SshPortForwardManager
+  forwards: Pick<SshPortForwardManager, 'addForward' | 'removeForwardAndWait'>
   localPort: number
   label: string
   remotePort: number
@@ -88,6 +88,7 @@ type VerifiedOrcadForwardArgs = {
   rereadRemotePort?: () => Promise<number>
   /** Omit when the caller validates identity itself. */
   verify?: (localPort: number) => Promise<OrcadForwardIdentity>
+  requireVerified?: boolean
   stillCurrent: () => boolean | Promise<() => boolean>
 }
 
@@ -101,12 +102,20 @@ export type OrcadTunnelStartChecks = Pick<
 
 export async function environmentForwardChecks(
   targeting: OrcadManagedTunnelTargeting,
-  input: OrcadTunnelPortInput
-): Promise<Required<Pick<VerifiedOrcadForwardArgs, 'remotePort' | 'rereadRemotePort' | 'verify'>>> {
+  input: OrcadTunnelPortInput,
+  repairOnly = false
+): Promise<
+  Required<
+    Pick<VerifiedOrcadForwardArgs, 'remotePort' | 'rereadRemotePort' | 'verify' | 'requireVerified'>
+  >
+> {
   return {
     remotePort: await targeting.resolveRemotePort(input),
+    requireVerified: repairOnly,
     rereadRemotePort: async () => {
-      await targeting.wakeStoppedServer?.(input)
+      if (!repairOnly) {
+        await targeting.wakeStoppedServer?.(input)
+      }
       return targeting.resolveRemotePort(input)
     },
     verify: async () => {
@@ -143,6 +152,10 @@ export async function forwardToVerifiedOrcad(
     }
     if (identity.verdict === 'verified' || identity.verdict === 'unreachable') {
       if (identity.verdict === 'unreachable') {
+        if (args.requireVerified) {
+          await args.forwards.removeForwardAndWait(forward.id)
+          throw new Error(identity.detail)
+        }
         // Unreachable servers may be down or starting; this is not proof of a foreign server.
         console.warn(
           `[ssh] Managed Orca server did not answer through its tunnel: ${identity.detail}`

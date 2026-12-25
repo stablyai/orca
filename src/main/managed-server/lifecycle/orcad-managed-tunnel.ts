@@ -45,7 +45,8 @@ const pairingRepairs = new Map<string, ManagedOrcadPairingRepairs>()
 
 function pairingRecovery(
   userDataPath: string,
-  checkRepair?: () => void
+  checkRepair?: () => void,
+  repairOnly = false
 ): ManagedOrcadPairingRecovery {
   let repairs = pairingRepairs.get(userDataPath)
   if (!repairs) {
@@ -56,11 +57,15 @@ function pairingRecovery(
     resolve: async (environmentId) => await resolveEnvironment(userDataPath, environmentId),
     repairs,
     ensure: (environment) =>
-      managedTunnels.ensure(environment, async () => {
-        const current = await resolveEnvironmentOrNull(userDataPath, environment.id)
-        checkRepair?.()
-        return current
-      })
+      managedTunnels.ensure(
+        environment,
+        async () => {
+          const current = await resolveEnvironmentOrNull(userDataPath, environment.id)
+          checkRepair?.()
+          return current
+        },
+        { repairOnly }
+      )
   }
 }
 
@@ -84,19 +89,13 @@ export async function ensureOrcadManagedTunnel(
 export async function rebuildOrcadManagedTunnel(
   userDataPath: string,
   selector: string,
-  mayRebuild?: () => boolean
+  repair?: { check: () => void }
 ): Promise<'built' | 'repaired'> {
   const { id } = await resolveEnvironment(userDataPath, selector)
-  const checkRepair =
-    mayRebuild &&
-    (() => {
-      if (!mayRebuild()) {
-        throw new Error('The server changed. Check for updates again.')
-      }
-    })
+  const checkRepair = repair?.check
   return buildOnBindableLocalPort(userDataPath, id, () =>
     buildWithPairingRepair(
-      pairingRecovery(userDataPath, checkRepair),
+      pairingRecovery(userDataPath, checkRepair, Boolean(repair)),
       id,
       (environment) =>
         managedTunnels.rebuild(
@@ -106,7 +105,7 @@ export async function rebuildOrcadManagedTunnel(
             checkRepair?.()
             return current
           },
-          mayRebuild
+          checkRepair
         ),
       checkRepair
     )

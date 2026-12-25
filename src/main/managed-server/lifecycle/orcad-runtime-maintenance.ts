@@ -46,6 +46,7 @@ import type { requireManagedOrcadEnvironment } from './orcad-managed-runtime-con
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 import type { OrcadDeployOptions } from '../install/orcad-remote-deploy'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
+import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
 import {
   pruneManagedOrcadVersions,
@@ -283,6 +284,11 @@ export async function runManagedOrcadUpdate(
         args.checkConnection
       )
       updated = await resolveEnvironment(userDataPath, environment.id)
+      const { active } = await readOrcadActivationRecord(slot)
+      args.checkConnection?.()
+      if (active !== result.fullVersion) {
+        throw new Error('The server changed. Check for updates again.')
+      }
       if (forwardingRepairPending === undefined) {
         finishOrcadUpdateTransportRepair(userDataPath, environment.id, repair)
       }

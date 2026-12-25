@@ -61,10 +61,7 @@ export async function repairOrcadUpdateTransport(
   }
   let forwardingFailure: string | undefined
   try {
-    await rebuildOrcadManagedTunnel(path, id, () => {
-      assertPending()
-      return true
-    })
+    await rebuildOrcadManagedTunnel(path, id, { check: assertPending })
   } catch (error) {
     assertPending()
     forwardingFailure = errorMessage(error)

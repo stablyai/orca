@@ -20,7 +20,7 @@ export type ManagedServerUpdate = {
   run:
     | { phase: 'idle' }
     | { phase: 'updating' }
-    | { phase: 'updated' }
+    | { phase: 'updated'; forwardingRepairPending?: string }
     /** Update anyway confirms the same restart conditions as on the desktop. */
     | { phase: 'confirm'; pastLiveTerminals: OrcadManagedPastLiveTerminals }
     | { phase: 'failed'; reason: string }
@@ -140,7 +140,7 @@ export async function runManagedServerUpdate(
     )
     if (outcome.outcome !== 'deferred') {
       // The reply names the build the server now runs, so "Updated to" never waits on the read below.
-      const { activeVersion } = outcome
+      const { activeVersion, forwardingRepairPending } = outcome
       write(key, owner, (update) => ({
         ...update,
         status: update.status && {
@@ -149,7 +149,7 @@ export async function runManagedServerUpdate(
           availableUpdate:
             update.status.availableUpdate === activeVersion ? null : update.status.availableUpdate
         },
-        run: { phase: 'updated' }
+        run: { phase: 'updated', forwardingRepairPending }
       }))
     } else {
       const confirmation = pastLiveTerminals ? null : orcadUpdateAnywayConfirmation(outcome)
