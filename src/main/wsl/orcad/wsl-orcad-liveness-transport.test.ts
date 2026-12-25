@@ -336,7 +336,7 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
   })
 })
 
-// QA (F22): `wsl --terminate` with no Orca wsl.exe in the distro leaves no note or mark, so a
+// QA: `wsl --terminate` with no Orca wsl.exe in the distro leaves no note or mark, so a
 // background sequence's next wsl.exe must wait for a running list probed after it was asked for.
 describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => {
   let distroId = 0

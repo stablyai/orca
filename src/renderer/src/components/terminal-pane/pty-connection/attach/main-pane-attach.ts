@@ -8,6 +8,7 @@ import {
 } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
@@ -85,7 +86,7 @@ export function reattachMainStartedPane(session: ConnectPanePtySession): Promise
       : false
   })().catch((error: unknown) => {
     if (!session.disposed) {
-      session.reportError(error instanceof Error ? error.message : String(error))
+      session.reportError(errorMessage(error))
     }
     return false
   })
@@ -107,6 +108,7 @@ export function restartMainStartedPane(
     null
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
+  session.userRestart = false
   const today = asToday
     ? () => {
         if (session.disposed) {
@@ -265,7 +267,7 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
     return accepted
   } catch (error) {
     await abandon()
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (isCurrent() && isPaneOwnerRefusal(message)) {
       session.reportError(message)
       armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))

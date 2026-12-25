@@ -98,10 +98,30 @@ function unconcludedMergeMessage(operation: PullLikeOperation): string {
 }
 
 // Share merge-error patterns so unconcluded/fresh-conflict wording stays consistent.
-const UNCONCLUDED_MERGE_ERROR_PATTERN = /unmerged files|needs merge|not concluded your merge/i
-const FRESH_MERGE_CONFLICT_ERROR_PATTERN = /automatic merge failed|CONFLICT \(|fix conflicts/i
+export const UNCONCLUDED_MERGE_ERROR_PATTERN =
+  /unmerged files|needs merge|not concluded your merge/i
+export const FRESH_MERGE_CONFLICT_ERROR_PATTERN =
+  /automatic merge failed|CONFLICT \(|fix conflicts/i
 // Why: Git's rebase stop lines (merge and apply backends); a rebase has no merge to commit.
 const REBASE_STOP_PATTERN = /could not apply|Failed to merge in the changes/i
+export const FORCE_PUSH_REJECTED_PATTERN =
+  /non-fast-forward|fetch first|updates were rejected|stale info/i
+export const PUSH_REJECTED_PATTERN = /non-fast-forward|fetch first|updates were rejected/i
+export const LOCAL_CHANGES_BLOCKED_PATTERN =
+  /local changes.*would be overwritten|Please commit your changes or stash them|cannot (?:pull with )?rebase: (?:You have unstaged changes|Your index contains uncommitted changes)|Pull would overwrite local changes/i
+export const UNTRACKED_FILES_BLOCKED_PATTERN =
+  /Pull would overwrite untracked files|untracked working tree files would be overwritten/i
+export const FORCE_PUSH_DESTINATION_UNVERIFIED_MESSAGE =
+  'Could not verify the push destination. Set the branch upstream or choose an explicit destination, then refresh and review.'
+export const FORCE_PUSH_DESTINATION_CHANGED_MESSAGE =
+  'The push destination changed. Refresh and review the remote branch.'
+
+export const unwrapRemoteOperationRawError = (error: unknown): string | null =>
+  error instanceof Error
+    ? stripCredentialsFromMessage(
+        stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
+      )
+    : null
 
 export function resolveRemoteOperationErrorMessage(
   error: unknown,
@@ -110,13 +130,10 @@ export function resolveRemoteOperationErrorMessage(
   if (error instanceof SyncRequiresReviewError) {
     return error.message
   }
-  if (!(error instanceof Error)) {
+  const message = unwrapRemoteOperationRawError(error)
+  if (message === null) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }
-
-  const message = stripCredentialsFromMessage(
-    stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
-  )
 
   if (message.startsWith(PUSH_TRACKING_FAILURE_PREFIX)) {
     return translate(
@@ -159,12 +176,12 @@ export function resolveRemoteOperationErrorMessage(
 
   if (options?.isForcePush) {
     switch (message) {
-      case 'Could not verify the push destination. Set the branch upstream or choose an explicit destination, then refresh and review.':
+      case FORCE_PUSH_DESTINATION_UNVERIFIED_MESSAGE:
         return translate(
           'sourceControl.remoteError.forcePushDestinationUnverified',
           'Set an upstream branch or choose an explicit push destination, then refresh and review the remote branch.'
         )
-      case 'The push destination changed. Refresh and review the remote branch.':
+      case FORCE_PUSH_DESTINATION_CHANGED_MESSAGE:
         return translate(
           'sourceControl.remoteError.forcePushDestinationChanged',
           'The push destination changed. Refresh and review the remote branch.'
@@ -186,7 +203,7 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   // Sync already pulled; NFF means the remote raced before its inner push. Choose sync wording before the shared push path, never misleading Pull first advice.
-  if (options?.isSync && /non-fast-forward|fetch first|updates were rejected/i.test(message)) {
+  if (options?.isSync && PUSH_REJECTED_PATTERN.test(message)) {
     return translate(
       'sourceControl.remoteError.syncRemoteMoved',
       'Sync failed — remote moved while syncing. Try again.'
@@ -194,10 +211,7 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   // Lease rejection means remote changed since our snapshot; Pull first could reintroduce commits the explicit force-push meant to replace.
-  if (
-    options?.isForcePush &&
-    /non-fast-forward|fetch first|updates were rejected|stale info/i.test(message)
-  ) {
+  if (options?.isForcePush && FORCE_PUSH_REJECTED_PATTERN.test(message)) {
     return translate(
       'sourceControl.remoteError.forcePushRejected',
       'Force push rejected — remote changed since last fetch. Fetch first, then try again.'
@@ -205,7 +219,7 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   // Share rejected/NFF handling across publish and push for consistent actions.
-  if (/non-fast-forward|fetch first|updates were rejected/i.test(message)) {
+  if (PUSH_REJECTED_PATTERN.test(message)) {
     return translate(
       'sourceControl.remoteError.pushRejected',
       'Push rejected — remote has changes. Pull first, then try again.'
@@ -214,15 +228,7 @@ export function resolveRemoteOperationErrorMessage(
 
   // Collapse overwritten-worktree refusal to one line instead of listing every affected path in the toast.
   // Rebase (and pull with rebase) refuses any dirty tree with Git's require_clean_work_tree() line.
-  if (
-    /local changes.*would be overwritten|Please commit your changes or stash them|cannot (?:pull with )?rebase: (?:You have unstaged changes|Your index contains uncommitted changes)/i.test(
-      message
-    )
-  ) {
-    return localChangesBlockedMessage(pullLikeOperation)
-  }
-
-  if (/Pull would overwrite local changes/i.test(message)) {
+  if (LOCAL_CHANGES_BLOCKED_PATTERN.test(message)) {
     return localChangesBlockedMessage(pullLikeOperation)
   }
 

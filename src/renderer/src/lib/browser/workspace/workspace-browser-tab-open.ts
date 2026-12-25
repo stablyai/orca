@@ -134,7 +134,7 @@ export async function openWorkspaceBrowserTab(
   const availability = getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
   assertManagedBrowserEnabled(availability, presentation)
   const route =
-    getFixedWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId, state) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route) {
     throw hostUnavailableFailure(presentation.error, 'no active worktree route')

@@ -24,10 +24,10 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { hostBotsKey } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
+import { hostBotsKey } from './core/host-bots-read'
+import type { PhoneBot } from './core/host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
 import { MobileBotItemRow } from './items/MobileBotItemRow'
@@ -40,7 +40,7 @@ import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-yo
 import { needsYouItemKey, openPhoneAsk, type PhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
-import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
+import { MobileBotGroupItemsFilter, MobileBotGroupScopeChip } from './MobileBotGroupItemsFilter'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
 import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
 import { mobileGroupOwnerBadge, useMobileGroupSources } from './phone-group-item-source'
@@ -322,6 +322,7 @@ export function MobileBotGroupItems({
           />
         }
       />
+      {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
       <ScrollView
         style={styles.root}
         contentContainerStyle={styles.scrollContent}
