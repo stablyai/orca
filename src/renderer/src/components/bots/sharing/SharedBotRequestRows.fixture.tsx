@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { SharedBotRequestView } from '../../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotRequestView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { BotRow } from '../BotRow'
+import { BotRow } from '../sidebar/rows/BotRow'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { SharedBotRequestList, SharedBotRequestRow } from './SharedBotRequestRows'
 

@@ -20,7 +20,7 @@ export const WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS = [
   6 * 60 * 60_000
 ] as const
 export const WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS = 7 * 24 * 60 * 60_000
-/** Timer re-checks of a deferred move; after the last, it waits for a wake or the user. */
+/** Timer re-checks of a deferred move; the last delay repeats, and none spends an attempt. */
 export const WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS = [60_000, 5 * 60_000, 30 * 60_000] as const
 /** Waiting that is not a failed attempt, retried without costing one. */
 export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS = 5 * 60_000
@@ -35,6 +35,19 @@ export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT =
  * earlier move of the distro is still finishing (desktop rewrite, retention, recovery).
  */
 const UNCOUNTED_FAILURES = new Set(['wsl_move_window_unavailable', 'wsl_move_already_in_flight'])
+
+/** The shortest a run of `retries` failures that paused nothing can have lasted. */
+function leastBackoffMs(retries: number): number {
+  const delays = WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS
+  return Array.from({ length: Math.max(0, retries - 1) }).reduce<number>(
+    (total, _, index) => total + delays[Math.min(index, delays.length - 1)],
+    0
+  )
+}
+
+export function wslMoveBackoffOverADay(state: WslMoveOrchestratorState): boolean {
+  return state.kind === 'backoff' && leastBackoffMs(state.retries ?? 0) >= 24 * 60 * 60_000
+}
 
 type Backoff = Extract<WslMoveOrchestratorState, { kind: 'backoff' }>
 type Moving = Extract<WslMoveOrchestratorState, { kind: 'moving' }>
@@ -80,7 +93,7 @@ function uncountedWait(
 
 export function failedAttempt(
   record: WslMoveOrchestratorRecord,
-  reason: string,
+  { reason, error, detail }: { reason: string; error?: string; detail?: string },
   now: number,
   appVersion: string,
   paused: boolean
@@ -112,7 +125,9 @@ export function failedAttempt(
       kind: 'backoff',
       nextAttemptAt: now + delay,
       reason,
-      retries: retries + 1
+      retries: retries + 1,
+      ...(error ? { error } : {}),
+      ...(detail ? { detail } : {})
     }
     return withWslMoveOrchestratorState(record, next, now)
   }
@@ -130,7 +145,7 @@ export function failedAttempt(
   const delay = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
   return withWslMoveOrchestratorState(
     record,
-    { kind: 'backoff', nextAttemptAt: now + delay, reason },
+    { kind: 'backoff', nextAttemptAt: now + delay, reason, ...(detail ? { detail } : {}) },
     now,
     counted
   )

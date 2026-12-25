@@ -132,7 +132,7 @@ async function deleteOneSkill(
 }
 
 /**
- * Finishes a delete journal startup kept for a stopped distro (E9) before this delete reuses its
+ * Finishes a delete journal startup kept for a stopped distro before this delete reuses its
  * slot, which would strand that delete's staged folders. False when it could not finish.
  */
 async function replayKeptSkillDeleteJournal(

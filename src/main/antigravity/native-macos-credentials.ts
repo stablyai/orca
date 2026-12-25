@@ -151,7 +151,8 @@ function stableFrom(attributes: string): number {
   return modified === null ? Number.POSITIVE_INFINITY : modified + 1000
 }
 
-async function readMacOSKeychainLock(
+/** The default keychain unless given a path. */
+export async function readMacOSKeychainLock(
   keychainPath?: string,
   signal?: AbortSignal
 ): Promise<'unlocked' | 'locked' | 'timeout'> {
@@ -276,11 +277,6 @@ export async function readAntigravityMacOSCredentialPresence(
   options?: { signal?: AbortSignal }
 ): Promise<'present' | 'absent' | 'locked' | 'timeout'> {
   return (await readAntigravityMacOSCredentialPresenceDetail(target, options)).presence
-}
-
-/** Whether agy's keychain item exists, read from its attributes so macOS asks for no access. */
-export async function hasAntigravityMacOSCredential(target = nativeTarget): Promise<boolean> {
-  return (await readAntigravityMacOSCredentialRevision(target)) !== null
 }
 
 export async function readAntigravityMacOSCredential(

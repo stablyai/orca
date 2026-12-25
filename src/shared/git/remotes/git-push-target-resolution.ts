@@ -22,6 +22,9 @@ export type GitPushTargetResolution =
   | { kind: 'first-publish'; remote?: string; requireAbsentRemoteBranch?: string }
   | { kind: 'rejected'; message: string }
 
+export const LOCAL_PUSH_DESTINATION_MESSAGE =
+  'Push destination is configured to the local repository ("."); set branch.<name>.pushRemote to a remote to publish.'
+
 function formatRejectedPushTargetMessage(
   branch: string,
   remote: string,
@@ -110,8 +113,14 @@ export async function resolveConfiguredGitPushTarget(
       getGitConfigValue(runGit, `branch.${branch}.base`)
     ])
     const remote = pushRemote?.remote
-    if (!pushRemote || !remote || remote === '.') {
+    if (!pushRemote || !remote) {
       return { kind: 'first-publish' }
+    }
+    if (remote === '.') {
+      // Publishing to origin predates this check; never pick another remote over an explicit local destination.
+      return pushRemote.isExplicitPushRemote && !(await hasConfiguredRemote(runGit, 'origin'))
+        ? { kind: 'rejected', message: LOCAL_PUSH_DESTINATION_MESSAGE }
+        : { kind: 'first-publish' }
     }
     if (!mergeRef) {
       return await resolveHeadPushTarget(runGit, { branch, remote, baseRef })
@@ -134,7 +143,7 @@ export async function resolveConfiguredGitPushTarget(
         verifyRemoteHead: true
       })
     ) {
-      return { kind: 'target', remote, refspec: `HEAD:${branchRef}` }
+      return { kind: 'target', remote, refspec: `HEAD:refs/heads/${branchRef}` }
     }
     return await resolveOriginFallbackOrReject(runGit, { branch, remote, branchRef, baseRef })
   } catch (error) {

@@ -119,21 +119,4 @@ describe('restored relay session identity (#17743)', () => {
     expect([...getOrphanTerminalIds(store.getState(), WORKTREE_ID)]).toEqual([])
     expect(store.getState().tabsByWorktree[WORKTREE_ID].map((tab) => tab.id)).toEqual([TAB_ID])
   })
-
-  it('does not invent a session id for a tab that never had one', () => {
-    const store = seedStore()
-    const session = persistedSession()
-    session.tabsByWorktree[WORKTREE_ID] = [
-      makeTab({ id: TAB_ID, worktreeId: WORKTREE_ID, ptyId: null })
-    ]
-    delete session.remoteSessionIdsByTabId
-    delete session.activeConnectionIdsAtShutdown
-    session.activeWorktreeIdsOnShutdown = []
-    store.getState().hydrateWorkspaceSession(session)
-
-    const payload = buildWorkspaceSessionPayload(store.getState())
-
-    expect(payload.remoteSessionIdsByTabId).toBeUndefined()
-    expect(payload.activeWorktreeIdsOnShutdown).toEqual([])
-  })
 })

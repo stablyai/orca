@@ -47,6 +47,7 @@ export function workerAskNotices(
     | 'hasMessageWaiterFor'
     | 'ensureOrchestrationFederationRelay'
     | 'readTerminalMailHold'
+    | 'waitForMailHoldVerdict'
     | 'getTerminalOrchestrationCliTarget'
   >,
   taker: string
@@ -54,7 +55,7 @@ export function workerAskNotices(
   const db = runtime.getOrchestrationDb()
   const dropped = taker.startsWith('dropped:') ? taker.slice('dropped:'.length) : null
   return ({ messageId }) => {
-    const question = db.getQuestionRaw(messageId)
+    const question = db.questions.getQuestionRaw(messageId)
     if (question?.status !== 'pending' || question.told !== null) {
       return 'told'
     }
@@ -71,11 +72,11 @@ export function workerAskNotices(
       body,
       threadId: messageId
     }
-    const federated = db.getFederatedDispatch(question.dispatch_id)
+    const federated = db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
     if (federated) {
       // As coordinator mail to a paired worker goes; a worker too old to take it isn't told.
       if (federated.protocol_version >= ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION) {
-        db.enqueueFederationRelay({
+        db.relayQueue.enqueueFederationRelay({
           dispatchId: question.dispatch_id,
           direction: 'to_worker',
           kind: 'control_message',
@@ -90,7 +91,7 @@ export function workerAskNotices(
       }
       return 'told'
     }
-    const inserted = db.insertMessage({
+    const inserted = db.messages.insertMessage({
       ...notice,
       replyTo: messageId,
       to: `dispatch:${question.dispatch_id}`,
