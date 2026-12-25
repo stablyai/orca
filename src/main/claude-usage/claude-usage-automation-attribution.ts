@@ -88,8 +88,7 @@ export async function resolveAutomationRunUsage(
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
-  // A stale-chat run can never match: the matcher pins to this session id and requires first >= startedAt,
-  // and rescans only widen each session's window. Scan before concluding, or a huge history is rescanned for nothing.
+  // Rescans only move a session's start earlier, so this run can never match.
   if (pinnedSessionPredatesRun(access.getState().sessions, input)) {
     return unavailable('no_matching_session', 'No Claude usage session matched this run.')
   }

@@ -51,8 +51,7 @@ export async function resolveCodexAutomationRunUsage(
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
-  // Same stale-chat skip as the Claude path: a pinned session older than the run can never match,
-  // and forcing a full history scan cannot change that.
+  // Rescans only move a session's start earlier, so this run can never match.
   if (pinnedSessionPredatesRun(deps.getState().sessions, input)) {
     return unavailable('no_matching_session', 'No Codex usage session matched this run.')
   }
