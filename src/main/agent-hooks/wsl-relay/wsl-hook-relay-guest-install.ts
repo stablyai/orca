@@ -6,10 +6,9 @@ import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
-import { installWslGuestHooks } from './wsl-hook-fs-adapter'
+import { installWslGuestHooks, wslPolytokenSettingsKey } from './wsl-hook-fs-adapter'
 import { REINSTALL_MIN_INTERVAL_MS, type WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
-import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
 import { openCodePluginSettingsKey } from '../installation/opencode-plugin-settings'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 
@@ -34,7 +33,7 @@ type GuestInstallState = {
   ompStatusExtension?: string
   lastInstallAt?: number
   lastOpenCodeSettings?: string
-  lastPolytokenRoots?: string
+  lastPolytokenRoots?: string | null
   // Failed attempts throttle retries without claiming the guest accepted those settings.
   lastAttemptOpenCodeSettings?: string
   lastInstallMux?: SshChannelMultiplexer
@@ -89,7 +88,7 @@ async function installGuestHooksAndPlugins(
   state.lastInstallMux = mux
   state.lastInstallAt = Date.now()
   const hookSettings = deps.managedHookSettings()
-  state.lastPolytokenRoots = JSON.stringify(polytokenLaunchRoots(hookSettings))
+  state.lastPolytokenRoots = wslPolytokenSettingsKey(hookSettings)
   state.lastAttemptOpenCodeSettings = openCodePluginSettingsKey(hookSettings)
   await installWslGuestHooks({
     mux,
@@ -99,6 +98,7 @@ async function installGuestHooksAndPlugins(
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
     settings: hookSettings,
+    getSettings: deps.managedHookSettings,
     warn: deps.warn
   })
   // Record plugin overlays for PTY environments only while this relay still owns the state.
@@ -160,7 +160,7 @@ export async function maybeRerunWslRelayGuestInstall(
         !guestHome ||
         mux.isDisposed() ||
         (state.lastInstallMux === mux &&
-          state.lastPolytokenRoots === JSON.stringify(polytokenLaunchRoots(settings)) &&
+          state.lastPolytokenRoots === wslPolytokenSettingsKey(settings) &&
           (waited || Date.now() - (state.lastInstallAt ?? 0) < REINSTALL_MIN_INTERVAL_MS) &&
           (state.lastOpenCodeSettings === settingsKey ||
             state.lastAttemptOpenCodeSettings === settingsKey))

@@ -28,6 +28,11 @@ export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl
   if (isWsl) {
     return {
       ...settings,
+      // Keep the guest's legacy policy for other agents without granting Polytoken a user-wide write.
+      disabledTuiAgents:
+        !pending && isAgentStatusHooksEnabledForAgent(settings, 'polytoken')
+          ? settings.disabledTuiAgents
+          : [...new Set([...(settings.disabledTuiAgents ?? []), 'polytoken' as const])],
       agentHookAdmission: undefined,
       agentStatusHooksEnabled:
         pending || (admission?.version === 3 && admission.autoOff)

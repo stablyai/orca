@@ -15,7 +15,8 @@ import {
 export async function writeManagedScriptRemote(
   sftp: SFTPWrapper,
   remotePath: string,
-  content: string
+  content: string,
+  shouldContinue: () => boolean = () => true
 ): Promise<void> {
   const dir = dirnamePosix(remotePath)
   await mkdirpRemote(sftp, dir)
@@ -23,7 +24,7 @@ export async function writeManagedScriptRemote(
     const existing = await readFile(sftp, remotePath)
     if (existing === content) {
       // chmod bumps ctime, so only repair the mode when it is actually wrong.
-      if ((await getRemoteFileModeOrDefault(sftp, remotePath, 0)) !== 0o755) {
+      if ((await getRemoteFileModeOrDefault(sftp, remotePath, 0)) !== 0o755 && shouldContinue()) {
         await chmod(sftp, remotePath, 0o755)
       }
       return
@@ -37,7 +38,9 @@ export async function writeManagedScriptRemote(
   try {
     await writeFile(sftp, tmp, content, 0o755)
     await chmod(sftp, tmp, 0o755)
-    await rename(sftp, tmp, remotePath)
+    if (shouldContinue()) {
+      await rename(sftp, tmp, remotePath)
+    }
   } finally {
     try {
       await unlink(sftp, tmp)

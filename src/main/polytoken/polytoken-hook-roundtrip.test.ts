@@ -1,8 +1,9 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { runProcess } from '@orca/process-host'
 import { expect, it, vi } from 'vitest'
+import { polytokenProfileFiles } from './polytoken-profile-files'
 import { polytokenHookService } from './hook-service'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { createHookListenerState } from '../../shared/agent-hook-listener/listener-state'
@@ -34,6 +35,17 @@ it.skipIf(process.platform === 'win32')(
       const a = join(home, 'first')
       const b = join(home, 'second profile')
       const first = await install(a)
+      const copied = await readFile(join(a, 'hooks.json'), 'utf8')
+      const config = join(b, 'hooks.json')
+      await mkdir(b)
+      await writeFile(config, copied)
+      const conflict = await polytokenHookService.install({
+        agentDefaultEnv: { polytoken: { POLYTOKEN_CONFIG_PATH: b } }
+      })
+      expect(conflict.state).toBe('error')
+      expect(await readFile(config, 'utf8')).toBe(copied)
+      const template = getSharedManagedScriptPath(polytokenProfileFiles(config).template)
+      await writeFile(config, await readFile(template, 'utf8'))
       const second = await install(b)
       const spool = join(home, 'spool')
       await writeFile(join(home, 'endpoint'), '')

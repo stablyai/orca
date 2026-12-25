@@ -18,6 +18,7 @@ export type ManagedHookDetectionSettings = Partial<
     | 'agentDefaultEnv'
     | 'disabledTuiAgents'
     | 'agentStatusHooksEnabled'
+    | 'agentHookAdmission'
     | 'claudeSubagentNavigationEnabled'
   >
 > | null

@@ -30,6 +30,7 @@ export type GuardedHookPublisher = (
 type RemoteWriteOptions = {
   computedFrom: string | null
   publish?: GuardedHookPublisher
+  shouldContinue?: () => boolean
 }
 
 export async function readTextFileRemote(
@@ -147,6 +148,9 @@ async function replaceTextFile(
     await chmod(sftp, tmp, mode)
     // Last check before publish; only this round trip is left for a save to slip through.
     if (options && (await readTextFileRemote(sftp, remotePath)) !== options.computedFrom) {
+      return false
+    }
+    if (options?.shouldContinue?.() === false) {
       return false
     }
     if (options?.publish) {

@@ -32,7 +32,12 @@ type Action = Parameters<typeof updatePolytokenHooks>[1]
 
 function planHooks(raw: string | null, action: Action, script: string, configPath: string) {
   try {
-    const { text, state, managedHooksPresent } = updatePolytokenHooks(raw, action, script)
+    // Existing arrays are inspection-only, including copies of a different profile.
+    const { text, state, managedHooksPresent } = updatePolytokenHooks(
+      raw,
+      raw !== null && action === 'install' ? 'status' : action,
+      script
+    )
     const status: AgentHookInstallStatus = {
       agent: 'polytoken',
       configPath,
@@ -51,12 +56,16 @@ function planHooks(raw: string | null, action: Action, script: string, configPat
   }
 }
 
+function cancelled() {
+  return skippedStatus('polytoken', 'hooks_disabled', 'Hook installation cancelled.')
+}
+
 function manualMerge(configPath: string, template: string, ready: boolean) {
   return hooksJsonErrorStatus(
     'polytoken',
     configPath,
     ready
-      ? `Existing hooks left unchanged. Merge the Orca entries from ${template} into ${configPath}, then retry.`
+      ? `Existing hooks left unchanged. Merge the Orca entries from ${template} into ${configPath}, replacing copied Orca entries. Rename any conflicting custom hooks first, then retry.`
       : `Move the conflicting template at ${template} aside and retry setup before merging.`
   )
 }
@@ -87,8 +96,6 @@ async function localHooks(
   await refreshPolytokenProfile()
   const configPath = localPolytokenHookPath(settings)
   const lock = getSharedManagedScriptPath(SCRIPT_NAME)
-  const cancelled = () =>
-    skippedStatus('polytoken', 'hooks_disabled', 'Hook installation cancelled.')
   return withHooksJsonPathLock<AgentHookInstallStatus>(lock, async () => {
     if (action === 'remove') {
       const paths = await localPolytokenProfiles(true)
@@ -202,8 +209,12 @@ export const polytokenHookService = {
   async installRemote(
     sftp: SFTPWrapper & { publishGuarded?: GuardedHookPublisher },
     home: string,
-    configDir: string | undefined
+    configDir: string | undefined,
+    shouldContinue: () => boolean = () => true
   ): Promise<AgentHookInstallStatus> {
+    if (!shouldContinue()) {
+      return cancelled()
+    }
     if (!configDir || !posix.isAbsolute(configDir) || configDir.includes('\0')) {
       return hooksJsonErrorStatus(
         'polytoken',
@@ -215,6 +226,9 @@ export const polytokenHookService = {
     const files = polytokenProfileFiles(configPath)
     const script = posix.join(home, '.orca', 'agent-hooks', files.script)
     const raw = await readTextFileRemote(sftp, configPath)
+    if (!shouldContinue()) {
+      return cancelled()
+    }
     const next = planHooks(raw, 'install', script, configPath)
     if (!('text' in next)) {
       return next
@@ -224,24 +238,37 @@ export const polytokenHookService = {
       const managed = updatePolytokenHooks(null, 'install', script).text
       const ready = await writeTextFileRemoteAtomic(sftp, template, managed, {
         computedFrom: null,
-        publish: sftp.publishGuarded
+        publish: sftp.publishGuarded,
+        shouldContinue
       })
-      return manualMerge(configPath, template, ready)
+      return shouldContinue() ? manualMerge(configPath, template, ready) : cancelled()
     }
     if (
       raw === null &&
       !(await writeTextFileRemoteAtomic(sftp, configPath, next.text, {
         computedFrom: raw,
-        publish: sftp.publishGuarded
+        publish: sftp.publishGuarded,
+        shouldContinue
       }))
     ) {
+      if (!shouldContinue()) {
+        return cancelled()
+      }
       return hooksJsonErrorStatus(
         'polytoken',
         configPath,
         'Polytoken hooks changed during installation'
       )
     }
-    await writeManagedScriptRemote(sftp, script, polytokenHookScript(posix.dirname(configPath)))
-    return next.status
+    if (!shouldContinue()) {
+      return cancelled()
+    }
+    await writeManagedScriptRemote(
+      sftp,
+      script,
+      polytokenHookScript(posix.dirname(configPath)),
+      shouldContinue
+    )
+    return shouldContinue() ? next.status : cancelled()
   }
 }

@@ -1,6 +1,7 @@
 // Adapt the guest fs bridge to SFTP so WSL can reuse SSH hook installers over the existing relay.
 import type { SFTPWrapper, Stats } from 'ssh2'
 
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
@@ -16,6 +17,12 @@ import {
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
+export function wslPolytokenSettingsKey(settings: ManagedHookDetectionSettings): string | null {
+  return settings && isAgentStatusHooksEnabledForAgent(settings, 'polytoken')
+    ? JSON.stringify(polytokenLaunchRoots(settings))
+    : null
+}
+
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
   guestHome: string
@@ -23,18 +30,25 @@ export async function installWslGuestHooks(options: {
   distro: string
   installHooks: typeof installRemoteManagedAgentHooks
   settings: ManagedHookDetectionSettings
+  getSettings: () => ManagedHookDetectionSettings
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
 }): Promise<void> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
+  const key = wslPolytokenSettingsKey(settings)
+  const allowed = key !== null
+  const canInstallPolytoken = () =>
+    allowed && wslPolytokenSettingsKey(options.getSettings()) === key
   let detected
   try {
     detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
-        commands: buildManagedHookDetectionCommands(settings, 'linux'),
-        polytokenConfigEnv: polytokenLaunchRoots(settings)
+        commands: buildManagedHookDetectionCommands(settings, 'linux').filter(
+          ({ id }) => id !== 'polytoken' || allowed
+        ),
+        ...(allowed ? { polytokenConfigEnv: polytokenLaunchRoots(settings) } : {})
       })
     )
   } catch (error) {
@@ -64,10 +78,15 @@ export async function installWslGuestHooks(options: {
     }
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
-  const remoteAgents = agents.filter((agent) => agent !== 'codex')
+  const remoteAgents = agents.filter(
+    (agent) => agent !== 'codex' && (agent !== 'polytoken' || canInstallPolytoken())
+  )
+  if (!remoteAgents.length) {
+    return
+  }
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
-    ...(polytokenConfigDir ? { polytokenConfigDir } : {}),
+    ...(remoteAgents.includes('polytoken') ? { polytokenConfigDir, canInstallPolytoken } : {}),
     ...(claudeVersion ? { claudeVersion } : {}),
     spoolClaudeToolEvents: true
   })

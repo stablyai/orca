@@ -36,6 +36,7 @@ export type RemoteManagedHookInstallOptions = {
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
   polytokenConfigDir?: string
+  canInstallPolytoken?: () => boolean
   claudeVersion?: string
   /** Enabled only for WSL guest installs whose relay hands spooled tool events over on attach. */
   spoolClaudeToolEvents?: boolean
@@ -94,7 +95,12 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
   [
     'polytoken',
     (sftp, remoteHome, options) =>
-      polytokenHookService.installRemote(sftp, remoteHome, options?.polytokenConfigDir)
+      polytokenHookService.installRemote(
+        sftp,
+        remoteHome,
+        options?.polytokenConfigDir,
+        options?.canInstallPolytoken
+      )
   ],
   ['muse', (sftp, remoteHome) => museHookService.installRemote(sftp, remoteHome)],
   ['zcode', (sftp, remoteHome) => zcodeHookService.installRemote(sftp, remoteHome)],
