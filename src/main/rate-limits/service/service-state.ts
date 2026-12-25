@@ -128,11 +128,26 @@ export abstract class RateLimitServiceState {
   protected lastClaudeCheckCompletedAt: number | null = null
   // Capture account attribution once per cycle instead of rerunning auth preparation on every post.
   protected lastClaudeAuthSnapshot: {
+    checkedAt?: number
     configDir: string | null
     home: string | undefined
     provenance: string
     readingAccount?: UsageReadingAccount
   } | null = null
+
+  protected recordClaudeCheck(reading: ProviderRateLimits | null): void {
+    this.lastClaudeCheckCompletedAt = reading?.updatedAt ?? null
+    const login = this.lastClaudeAuthSnapshot
+    if (!login) {
+      return
+    }
+    if (!reading) {
+      delete login.checkedAt
+    } else if (reading.status === 'ok') {
+      login.checkedAt = Math.max(login.checkedAt ?? 0, reading.updatedAt)
+    }
+  }
+
   /** Where the applied host-runtime Claude/Codex readings were taken. */
   protected usageReadingAccounts: Partial<
     Record<'claude' | 'codex', { home: string; provenance: string }>

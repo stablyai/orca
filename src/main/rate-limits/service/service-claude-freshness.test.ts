@@ -656,6 +656,54 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
     }
   })
 
+  it('keeps a checked Claude credit across idle posts until a terminal observes new usage', async () => {
+    const configDir = '/tmp/claude-host'
+    const service = makeService(['claude'], configDir)
+    const resetsAt = START + 3_600_000
+    const post = (sessionId: string, used_percentage: number, turnEndedAt?: number) =>
+      service.ingestLiveClaudeRateLimits({
+        configDir,
+        sessionId,
+        durationMs: 600_000,
+        turnEndedAt,
+        fiveHour: null,
+        sevenDay: { used_percentage, resets_at: resetsAt }
+      })
+    const check = async (usedPercent: number) => {
+      mockHttp(
+        async () =>
+          new Response(
+            JSON.stringify({
+              seven_day: { utilization: usedPercent, resets_at: new Date(resetsAt).toISOString() }
+            })
+          )
+      )
+      await service.refreshClaudeForTarget(HOST, true)
+    }
+    try {
+      await check(20)
+      vi.setSystemTime(START + 60_000)
+      // First posts after restart establish each terminal's baseline.
+      post('idle', 99)
+      post('active', 97)
+      expect((await service.getState()).claude?.weekly?.usedPercent).toBe(20)
+      post('active', 100)
+      expect((await service.getState()).claude?.weekly?.usedPercent).toBe(100)
+
+      vi.setSystemTime(START + 120_000)
+      await check(0)
+      vi.setSystemTime(START + 180_000)
+      post('active', 100)
+      post('idle', 98, START + 90_000)
+      expect((await service.getState()).claude).toMatchObject({
+        weekly: { usedPercent: 0 },
+        updatedAt: START + 120_000
+      })
+    } finally {
+      service.stop()
+    }
+  })
+
   it('deduplicates overlapping same-target refreshes while re-resolving rotated tokens, provenance changes, and explicit upgrades', async () => {
     vi.spyOn(cliVersion, 'probeRecentClaudeCliVersion').mockResolvedValue('2.1.500')
     let [baseGets, grantGets, immediatePercent] = [0, 0, 72]
@@ -759,7 +807,7 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       const [, afterProv] = await Promise.all([s1, s2])
       expect([afterProv.claude?.status, afterProv.claude?.session?.usedPercent]).toEqual(['ok', 82])
 
-      // Restored monthly window is not identical; identical ok after masked error clears streak/watch.
+      // A restored monthly window changes the observation.
       const obs = okReading('claude', 37)
       expect([
         isIdenticalClaudeObservation(obs, { ...obs }),
@@ -786,7 +834,8 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       published.length = 0
       await runAuto(tLive + 30_000, () => okResponse(50, tLive))
       const okWrites = recordSpy.mock.calls.filter(([, l]) => l?.status === 'ok').length
-      expect([okWrites, published]).toEqual([0, []])
+      // A successful check after a credit can lower usage without moving the reset time.
+      expect([okWrites, published]).toEqual([1, [50]])
       await runAuto(tLive + MIN_REFETCH_MS + 30_000, () => errResponse(500, 'boom'))
       vi.setSystemTime(tLive + MIN_REFETCH_MS + 60_000)
       expect(service.requestUsageReading('claude')).toBe(true)

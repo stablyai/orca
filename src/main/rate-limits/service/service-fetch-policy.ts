@@ -193,7 +193,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     if (!this.isClaudeOAuthUsageEnabled()) {
       return this.claudeUsageWithoutOAuth()
     }
-    this.lastClaudeCheckCompletedAt = fresh.updatedAt
+    this.recordClaudeCheck(fresh)
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
     const current = this.state.claude
     if (
@@ -282,7 +282,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       fresh,
       before,
       current,
-      claudeResetInFlight: this.claudeResetInFlight,
       now: Date.now(),
       applyStalePolicy: (next, prev) => this.applyStalePolicy(next, prev)
     })
@@ -322,7 +321,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     ) {
       this.liveClaudeUsage = null
     }
-    this.lastClaudeAuthSnapshot = snapshot
+    const last = this.lastClaudeAuthSnapshot
+    this.lastClaudeAuthSnapshot =
+      last?.provenance === snapshot.provenance && last.configDir === snapshot.configDir
+        ? { ...snapshot, checkedAt: last.checkedAt }
+        : snapshot
   }
 
   protected claudeWatchConfigDir(

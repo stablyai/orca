@@ -68,7 +68,9 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         : null
     const now = Date.now()
     const reportHome =
-      slot && configDir ? (liveUsageHomeKey(configDir) ?? configDir) : snapshot.configDir
+      slot && configDir
+        ? (liveUsageHomeKey(configDir) ?? configDir)
+        : JSON.stringify([snapshot.provenance, configDir])
     // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
     const reporterKey = event.sessionId
       ? event.paneKey
@@ -76,7 +78,12 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         : event.sessionId
       : null
     const sessionReports = this.claudeSessionReports
-    // An idle session's older snapshot must not roll back newer account usage.
+    const checkedAt = slot ? undefined : this.lastClaudeAuthSnapshot?.checkedAt
+    const startedAt = !slot && event.durationMs !== undefined ? now - event.durationMs : undefined
+    const newSession = startedAt !== undefined && previous && startedAt > previous.updatedAt
+    const oldSession = checkedAt !== undefined && startedAt !== undefined && startedAt < checkedAt
+    const oldTurn =
+      checkedAt !== undefined && event.turnEndedAt !== undefined && event.turnEndedAt < checkedAt
     const keepIfNewer = (
       kind: ClaudeLiveUsageWindowKind,
       incoming: RateLimitWindow | null,
@@ -88,19 +95,28 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       if (incoming.resetsAt !== null && incoming.resetsAt <= now) {
         return null
       }
-      const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, now)
-      if (
-        current &&
-        sessionReports.isUnchanged(reporterKey, reportHome, kind, incoming) &&
-        !isSameClaudeUsageWindow(current, incoming) &&
-        sessionReports.isResetWindow(reportHome, kind, incoming, now)
-      ) {
+      const last = sessionReports.lastWindow(reporterKey, reportHome, kind)
+      // Remember old posts below so the next change can count, even after a restart.
+      if (oldTurn || (oldSession && reporterKey && !last)) {
         return null
       }
       if (
+        isSameClaudeUsageWindow(last, incoming) &&
+        (!slot ||
+          (current &&
+            !isSameClaudeUsageWindow(current, incoming) &&
+            sessionReports.isResetWindow(reportHome, kind, incoming, now)))
+      ) {
+        return null
+      }
+      const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, now)
+      if (
         (isStaleClaudeUsageWindow(current, incoming, now) ||
           (current && incoming.resetsAt === null && incoming.usedPercent < current.usedPercent)) &&
-        !(reset && isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt))
+        !(
+          (reset || newSession) &&
+          isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt)
+        )
       ) {
         return null
       }

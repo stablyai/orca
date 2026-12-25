@@ -1,5 +1,5 @@
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isSameClaudeUsageReset, isSameClaudeUsageWindow } from './claude-usage-window'
+import { isSameClaudeUsageReset } from './claude-usage-window'
 
 export type ClaudeLiveUsageWindowKind = 'session' | 'weekly'
 
@@ -32,23 +32,13 @@ export class ClaudeLiveUsageSessionReports {
     }
   }
 
-  private lastWindow(
+  lastWindow(
     sessionId: string | null,
     configDir: string | null,
     kind: ClaudeLiveUsageWindowKind
   ): RateLimitWindow | null {
     const last = sessionId === null ? undefined : this.lastBySession.get(sessionId)
     return last?.configDir === configDir ? last[kind] : null
-  }
-
-  isUnchanged(
-    sessionId: string | null,
-    configDir: string | null,
-    kind: ClaudeLiveUsageWindowKind,
-    incoming: RateLimitWindow
-  ): boolean {
-    const previous = this.lastWindow(sessionId, configDir, kind)
-    return Boolean(previous && isSameClaudeUsageWindow(previous, incoming))
   }
 
   // Usage only grows within a window, so a session's own drop is a redeemed reset.

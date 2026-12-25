@@ -33,21 +33,6 @@ describe('ClaudeLiveUsageSessionReports', () => {
     expect(reports.getTrackedCounts().resetWindows).toBe(0)
   })
 
-  it('marks only known-repeating sessions as unchanged so unseen and sessionless reports are not frozen after a reset', () => {
-    const reports = new ClaudeLiveUsageSessionReports()
-    const now = 1_700_000_000_000
-    const resetsAt = now + 60 * 60 * 1000
-    const stale = { usedPercent: 80, windowMinutes: 300, resetsAt, resetDescription: null }
-    const postReset = { usedPercent: 25, windowMinutes: 300, resetsAt, resetDescription: null }
-
-    reports.remember('idle-pane', null, { session: stale, weekly: null }, now)
-
-    expect(reports.isUnchanged('idle-pane', null, 'session', stale)).toBe(true)
-    expect(reports.isUnchanged('idle-pane', null, 'session', postReset)).toBe(false)
-    expect(reports.isUnchanged('new-pane', null, 'session', postReset)).toBe(false)
-    expect(reports.isUnchanged(null, null, 'session', postReset)).toBe(false)
-  })
-
   it('reads paneKey from statusline forms so one resumed session_id across two panes does not fabricate a reset', () => {
     const now = 1_700_000_000_000
     const resetsAtSec = Math.floor((now + 60 * 60 * 1000) / 1000)
