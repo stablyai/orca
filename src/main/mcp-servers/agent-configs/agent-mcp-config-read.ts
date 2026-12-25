@@ -173,17 +173,6 @@ async function readLocation(
   return servers ?? []
 }
 
-/** The servers the agent's own files in `projectPath`'s repo define; its user files go unread. */
-export async function readAgentProjectMcpServers(
-  agent: McpConfigAgent,
-  projectPath: string
-): Promise<AgentMcpConfigServer[]> {
-  const read = await Promise.all(
-    agentMcpProjectConfigLocations(agent, projectPath).map((location) => readLocation(location))
-  )
-  return read.flat()
-}
-
 /**
  * Every server name the agent's own files in `projectPath`'s repo define, whether or not Orca can
  * carry the entry (e.g. `${VAR}` or SSE entries); its user files go unread.

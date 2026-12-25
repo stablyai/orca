@@ -17,13 +17,6 @@ export type LinearIssueAttributeFilter = {
   labelIds: string[]
 }
 
-export const EMPTY_LINEAR_ISSUE_ATTRIBUTE_FILTER: LinearIssueAttributeFilter = Object.freeze({
-  stateIds: Object.freeze([]) as unknown as string[],
-  priorities: Object.freeze([]) as unknown as number[],
-  assignee: null,
-  labelIds: Object.freeze([]) as unknown as string[]
-}) as LinearIssueAttributeFilter
-
 const ATTRIBUTE_FILTER_KEYS = new Set(['stateIds', 'priorities', 'assignee', 'labelIds'])
 
 function compareStrings(a: string, b: string): number {

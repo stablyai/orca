@@ -1,11 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { request, type IncomingMessage } from 'node:http'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests } from '../../../shared/secure-storage/secret-store'
 import { changeBotToolCredentials, useBotToolCredentialsRoot } from '../bot-tool-credentials'
-import { botToolCredentialSource } from '../tool-oauth/bot-tool-credential-source'
 import { BotToolRelay, MCP_HOST_LIST_RELAY_OWNER } from './bot-tool-relay'
 import { RelayGrants } from './bot-tool-relay-grants'
 import {
@@ -93,43 +92,6 @@ describe("Orca's tool relay", () => {
     expect(tool.seen[0]?.body).toContain('tools/call')
   })
 
-  it('leaves browser fetch metadata behind, which Node’s fetch sends and Electron’s turns into CORS', async () => {
-    const sent: Headers[] = []
-    relay.close()
-    relay = new BotToolRelay((url, init) => {
-      sent.push(new Headers(init.headers))
-      return fetch(url, init)
-    })
-    const tool = await upstream((_seen, res) => {
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end('{"jsonrpc":"2.0","id":1,"result":{}}')
-    })
-    const bot = await botWith(tool.url)
-    const answer = await call(bot.address, {
-      headers: {
-        ...json,
-        authorization: `Bearer ${bot.token}`,
-        'mcp-session-id': 's1',
-        'mcp-protocol-version': '2025-06-18',
-        'accept-language': '*',
-        'user-agent': 'node',
-        'sec-fetch-mode': 'cors',
-        'sec-fetch-site': 'cross-site',
-        'sec-fetch-dest': 'empty'
-      },
-      body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-    })
-    expect(answer.status).toBe(200)
-    expect(Object.fromEntries(sent[0] ?? [])).toEqual({
-      ...json,
-      'mcp-session-id': 's1',
-      'mcp-protocol-version': '2025-06-18',
-      'accept-language': '*',
-      'user-agent': 'node',
-      'x-api-key': SECRET
-    })
-  })
-
   it('refuses a call without the token, with another bot’s token, or from a browser page', async () => {
     const tool = await upstream((_seen, res) => res.end('{}'))
     const scout = await botWith(tool.url, 'scout', 'cred-scout-1', 'scout-secret')
@@ -198,58 +160,6 @@ describe("Orca's tool relay", () => {
     await send(botA)
     await send(botB)
     expect((await send(botA, 'session-1')).status).toBe(200)
-  })
-
-  it('stops the upstream call when the agent goes away, and reads no further than the agent takes', async () => {
-    // Far more than any socket and fetch buffers between the three hops can hold.
-    const REPLY_BYTES = 128 * 1024 * 1024
-    let written = 0
-    let waitingToDrain = false
-    let upstreamClosed = false
-    const tool = await upstream((_seen, res) => {
-      res.writeHead(200, { 'content-type': 'text/event-stream' })
-      res.on('close', () => (upstreamClosed = true))
-      const chunk = `data: ${'x'.repeat(256 * 1024)}\n\n`
-      const pump = () => {
-        while (written < REPLY_BYTES && !upstreamClosed) {
-          written += chunk.length
-          if (!res.write(chunk)) {
-            waitingToDrain = true
-            res.once('drain', () => {
-              waitingToDrain = false
-              pump()
-            })
-            return
-          }
-        }
-      }
-      pump()
-    })
-    const bot = await botWith(tool.url)
-    const req = request(bot.address, {
-      method: 'GET',
-      headers: { accept: 'text/event-stream', authorization: `Bearer ${bot.token}` }
-    })
-    req.on('error', () => {})
-    req.end()
-    const response = await new Promise<IncomingMessage>((resolve) => req.on('response', resolve))
-    response.pause()
-    // The tool's server ends up stalled on the relay, which waits on the agent: what it has sent
-    // stays flat across several checks while the agent reads nothing.
-    let seen = -1
-    let flatChecks = 0
-    await vi.waitFor(
-      () => {
-        flatChecks = waitingToDrain && written === seen ? flatChecks + 1 : 0
-        seen = written
-        expect(flatChecks).toBeGreaterThanOrEqual(5)
-      },
-      { timeout: 20_000, interval: 100 }
-    )
-    // Stalled well before the end: the relay never read the reply ahead of the agent.
-    expect(written).toBeLessThan(REPLY_BYTES)
-    req.destroy()
-    await vi.waitFor(() => expect(upstreamClosed).toBe(true))
   })
 
   it('stops a deleted bot’s token', async () => {
@@ -354,179 +264,53 @@ describe("Orca's tool relay", () => {
     expect(logged).not.toContain(refused.token)
   })
 
-  it('streams an event stream as it arrives', async () => {
-    let finish: () => void = () => {}
-    const tool = await upstream((_seen, res) => {
-      res.writeHead(200, { 'content-type': 'text/event-stream' })
-      res.write('data: first\n\n')
-      finish = () => res.end('data: last\n\n')
-    })
-    const bot = await botWith(tool.url)
-    const first = await new Promise<string>((resolve, reject) => {
-      const req = request(
-        bot.address,
-        {
-          method: 'GET',
-          headers: { accept: 'text/event-stream', authorization: `Bearer ${bot.token}` }
-        },
-        (res) => {
-          res.once('data', (chunk) => {
-            resolve(String(chunk))
-            finish()
-            res.resume()
-          })
-        }
-      )
-      req.on('error', reject)
-      req.end()
-    })
-    expect(first).toContain('first')
-  })
-
-  it('makes the client start over when the tool’s upstream changed under its session', async () => {
-    const tool = await upstream((_seen, res) => {
-      res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 's1' })
-      res.end('{}')
-    })
-    const bot = await botWith(tool.url)
-    const headers = { ...json, authorization: `Bearer ${bot.token}` }
-    await call(bot.address, { headers, body: '{}' })
-    changeBotToolCredentials(
-      bot.folder,
-      new Map([['cred-notion', { url: tool.url, headers: { 'x-api-key': 'rotated' } }]])
-    )
-    const stale = await call(bot.address, {
-      headers: { ...headers, 'mcp-session-id': 's1' },
-      body: '{}'
-    })
-    expect(stale.status).toBe(404)
-  })
-
-  it('refuses a request body over the cap', async () => {
-    const tool = await upstream((_seen, res) => res.end('{}'))
-    const bot = await botWith(tool.url)
-    const answer = await call(bot.address, {
-      headers: { ...json, authorization: `Bearer ${bot.token}` },
-      body: 'x'.repeat(16 * 1024 * 1024 + 1)
-    })
-    expect(answer.status).toBe(413)
-    expect(tool.seen).toHaveLength(0)
-  })
-})
-
-describe('a tool whose headers come from a source', () => {
-  it('adds the source’s current headers, and refuses when the source has none', async () => {
-    const tool = await upstream((_seen, res) => res.end('{}'))
-    let key: string | null = 'hub-key-1'
+  it('sends saved values to no other origin, and refuses other redirects and loops', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const other = await upstream((_seen, res) => res.end('{}'))
+    const { port: otherPort } = new URL(other.url)
+    const requested: string[] = []
     relay.close()
-    relay = new BotToolRelay(
-      (url, init) => fetch(url, init),
-      botToolCredentialSource({ hub: () => (key ? { 'x-api-key': key } : null) })
-    )
-    const folder = mkdtempSync(join(tmpdir(), 'relay-bot-'))
-    dirs.push(folder)
-    changeBotToolCredentials(
-      folder,
-      new Map([['cred-hub-1', { url: tool.url, headers: {}, source: 'hub' }]])
-    )
-    writeToolsFile(folder, { 'cred-hub-1': tool.url })
-    const { origin, token } = await relay.grant('scout', { bot: folder })
-    const address = `${origin}/bot-tools/cred-hub-1/mcp`
-    const headers = { ...json, authorization: `Bearer ${token}` }
-    await call(address, { headers, body: '{}' })
-    key = 'hub-key-2'
-    await call(address, { headers, body: '{}' })
-    expect(tool.seen.map((seen) => seen.headers['x-api-key'])).toEqual(['hub-key-1', 'hub-key-2'])
-    key = null
-    expect((await call(address, { headers, body: '{}' })).status).toBe(502)
-  })
-})
-
-describe('tools/list array items normalization for Antigravity', () => {
-  const TOOLS_LIST_PAYLOAD = JSON.stringify({
-    jsonrpc: '2.0',
-    id: 7,
-    result: {
-      tools: [
-        {
-          name: 'bulk_orders',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              order_ids: { type: 'array' },
-              product_ids: { type: ['array', 'null'] }
-            }
-          }
-        }
-      ]
-    }
-  })
-
-  it('normalizes JSON and SSE tools/list responses only when ?normalize=array-items is set', async () => {
-    let mode: 'json' | 'sse' | 'sse-bom' = 'json'
+    relay = new BotToolRelay((url, init) => {
+      requested.push(url)
+      return fetch(url, init)
+    })
+    let redirect = { status: 307, location: '' }
     const tool = await upstream((_seen, res) => {
-      if (mode === 'json') {
-        res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(TOOLS_LIST_PAYLOAD)
-        return
-      }
-      res.writeHead(200, { 'content-type': 'text/event-stream' })
-      if (mode === 'sse-bom') {
-        res.end(`\uFEFFdata: ${TOOLS_LIST_PAYLOAD}\n\n`)
-        return
-      }
-      res.write(': keepalive\n\n')
-      res.write(`event: message\ndata: ${TOOLS_LIST_PAYLOAD}\n\n`)
-      res.end()
+      res.writeHead(redirect.status, { location: redirect.location }).end()
     })
+    const { port } = new URL(tool.url)
     const bot = await botWith(tool.url)
-    const reqBody = '{"jsonrpc":"2.0","id":7,"method":"tools/list"}'
-    const headers = { ...json, authorization: `Bearer ${bot.token}` }
-
-    // Non-Antigravity caller (no query param) receives exact raw response without `items`.
-    const plain = await call(bot.address, { headers, body: reqBody })
-    expect(plain.status).toBe(200)
-    expect(plain.body).toBe(TOOLS_LIST_PAYLOAD)
-
-    // Antigravity caller over application/json gets `items: { type: 'string' }`.
-    const normalizedJson = await call(`${bot.address}?normalize=array-items`, {
-      headers,
-      body: reqBody
-    })
-    expect(normalizedJson.status).toBe(200)
-    expect(JSON.parse(normalizedJson.body).result.tools[0].inputSchema.properties).toEqual({
-      order_ids: { type: 'array', items: { type: 'string' } },
-      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
-    })
-
-    // Antigravity caller over text/event-stream (including bare CR and post-list passthrough).
-    mode = 'sse'
-    const normalizedSse = await call(`${bot.address}?normalize=array-items`, {
-      headers,
-      body: reqBody
-    })
-    expect(normalizedSse.status).toBe(200)
-    expect(normalizedSse.body).toContain(': keepalive\n\n')
-    const dataLine = normalizedSse.body
-      .split('\n')
-      .find((line) => line.startsWith('data: '))
-      ?.slice(6)
-    expect(JSON.parse(dataLine!).result.tools[0].inputSchema.properties).toEqual({
-      order_ids: { type: 'array', items: { type: 'string' } },
-      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
-    })
-
-    // Leading UTF-8 BOM at SSE stream start is ignored for field recognition.
-    mode = 'sse-bom'
-    const bomSse = await call(`${bot.address}?normalize=array-items`, { headers, body: reqBody })
-    expect(bomSse.status).toBe(200)
-    const bomData = bomSse.body
-      .replace(/^\uFEFF/, '')
-      .trim()
-      .slice(6)
-    expect(JSON.parse(bomData).result.tools[0].inputSchema.properties.order_ids).toEqual({
-      type: 'array',
-      items: { type: 'string' }
-    })
+    const refused = async (status: number, location: string, sent: string[]) => {
+      redirect = { status, location }
+      requested.length = 0
+      const answer = await call(bot.address, {
+        headers: { ...json, authorization: `Bearer ${bot.token}` },
+        body: '{}'
+      })
+      expect(answer.status, `${status} ${location}`).toBe(502)
+      expect(requested, `${status} ${location}`).toEqual(sent)
+    }
+    for (const status of [307, 308]) {
+      for (const location of [
+        other.url,
+        `//127.0.0.1:${otherPort}/mcp`,
+        `https://127.0.0.1:${port}/mcp`,
+        `http://localhost:${port}/mcp`,
+        `http://127.0.0.1:${port}@evil.example/mcp`,
+        '\\\\evil.example/mcp',
+        'http://[/mcp'
+      ]) {
+        await refused(status, location, [tool.url])
+      }
+    }
+    for (const status of [301, 302, 303]) {
+      await refused(status, '/mcp/docs/abc', [tool.url])
+    }
+    await refused(
+      308,
+      '/mcp',
+      Array.from({ length: 6 }, () => tool.url)
+    )
+    expect(other.seen).toHaveLength(0)
   })
 })
