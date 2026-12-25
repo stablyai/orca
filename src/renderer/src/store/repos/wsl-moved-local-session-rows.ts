@@ -80,7 +80,10 @@ function withLocalChatHost(session: WorkspaceSessionState): WorkspaceSessionStat
     unifiedTabs: Object.fromEntries(
       Object.entries(session.unifiedTabs ?? {}).map(([owner, tabs]) => [
         owner,
-        tabs.map((tab): Tab => ({ ...tab, executionHostId: LOCAL_EXECUTION_HOST_ID }))
+        tabs.map((tab): Tab => ({
+          ...tab,
+          executionHostId: tab.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+        }))
       ])
     )
   }

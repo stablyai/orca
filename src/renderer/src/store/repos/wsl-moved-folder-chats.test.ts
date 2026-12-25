@@ -309,6 +309,14 @@ describe('a moved folder workspace', () => {
     expect(chatsHere().flat().toSorted()).toEqual(['tab-host-1', 'tab-host-2', 'tab-kept'])
   })
 
+  it('leaves a host’s chat saved among the local ones to the host’s list', async () => {
+    const local = partition('local', ['kept', 'host-9'])
+    local.unifiedTabs![KEY]![1]!.executionHostId = HOST
+    await hydrate(getDefaultWorkspaceSession, () => local)
+    await connect()
+    expect(chatsHere().flat().toSorted()).toEqual(['tab-host-1', 'tab-host-2', 'tab-kept'])
+  })
+
   const NOTE = '/home/dev/notes/note.txt'
   const texts = () => {
     const { openFiles, editorDrafts } = useAppStore.getState()
