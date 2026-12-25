@@ -337,6 +337,29 @@ describe('deleteSkills', () => {
     expect(await exists(link)).toBe(true)
   })
 
+  it('never deletes plugin files through a linked skills folder and a linked plugin', async () => {
+    const { home, stateDirectory } = await fixture()
+    const pluginSource = join(home, 'src', 'acme')
+    const pluginSkillFile = join(pluginSource, 'skills', 'helper', 'SKILL.md')
+    await mkdir(join(pluginSkillFile, '..'), { recursive: true })
+    await writeFile(join(pluginSource, 'plugin.json'), JSON.stringify({ name: 'acme' }))
+    await writeFile(pluginSkillFile, '---\nname: helper\ndescription: H\n---\n')
+    const plugins = join(home, '.gemini', 'config', 'plugins')
+    await mkdir(plugins, { recursive: true })
+    await symlink(pluginSource, join(plugins, 'acme'), 'junction')
+    await mkdir(join(home, '.claude'), { recursive: true })
+    const linkedRoot = join(home, '.claude', 'skills')
+    await symlink(join(pluginSource, 'skills'), linkedRoot, 'junction')
+
+    const result = await run(
+      home,
+      stateDirectory,
+      await request(join(linkedRoot, 'helper', 'SKILL.md'))
+    )
+    expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
+    expect(await exists(pluginSkillFile)).toBe(true)
+  })
+
   it('skips a blocked skill without touching disk', async () => {
     const { home, stateDirectory, file } = await fixture()
     const deleteRequest = await request(file)
