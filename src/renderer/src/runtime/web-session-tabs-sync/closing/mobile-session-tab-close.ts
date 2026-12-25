@@ -1,5 +1,12 @@
+import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import {
+  editorCloseTarget,
+  editorTabNeedsSavePrompt
+} from '@/store/slices/editor/tabs/editor-tab-close-target'
+import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 const EDITOR_SESSION_CONTENT_TYPES = new Set([
@@ -9,6 +16,19 @@ const EDITOR_SESSION_CONTENT_TYPES = new Set([
   'check-details',
   'git-graph'
 ])
+
+/** Answers whether closing the tab drops unsaved text, once custom editors handed theirs over. */
+export function checkUnsavedTextOfSessionTab(
+  tabId: string,
+  answer: (holdsUnsavedText: boolean) => void
+): void {
+  const { file } = editorCloseTarget(useAppStore.getState(), tabId)
+  runAfterEditorFramesFlush(useAppStore.getState(), file ? [file.id] : [], () => {
+    const state = useAppStore.getState()
+    const { tab } = editorCloseTarget(state, tabId)
+    answer(tab ? editorTabNeedsSavePrompt(state, tab) : needsSavePromptOnClose(state, tabId))
+  })
+}
 
 export function closeMobileSessionTabInStore(
   store: Pick<AppState, 'unifiedTabsByWorktree' | 'openFiles' | 'closeFile' | 'closeUnifiedTab'> &

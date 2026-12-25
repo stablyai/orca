@@ -1,10 +1,16 @@
 // Shared transport & ownership-port contracts for desktop main's remote layout client.
 
 import type { ReadMovedDrafts } from './remote-server-moved-drafts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type {
+  WindowWorkspaceRef,
+  WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
 import { sameJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
@@ -33,7 +39,11 @@ export type PureClientPartitionsHooks = {
   readonly readMovedDrafts?: ReadMovedDrafts
   /** The main window still shows its page from before a move's commit. */
   readonly isMoveReloadPending?: () => boolean
+  /** Windows save this server's unsaved texts to its saved session again, as an older Orca runs there. */
+  readonly savesToSession?: (environmentId: string) => boolean
 }
+
+export type OverlayHooks = Omit<PureClientPartitionsHooks, 'onHandBackToStore' | 'onFreezeChanged'>
 
 export type RemoteLayoutUpstreamCallbacks = {
   readonly onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -275,9 +285,23 @@ export function updatedEntriesFromRemoteCache(
   return updated
 }
 
+export const listCachedWorkspaces = (
+  sessions: ReadonlyMap<string, { readonly cache: ReadableRemoteLayoutCache }>,
+  servers: ReadonlyMap<string, unknown>
+): WindowWorkspaceRef[] =>
+  [...sessions].flatMap(([environmentId, { cache }]) =>
+    servers.has(environmentId)
+      ? cache.snapshot().map(({ key }) => ({
+          hostId: toRuntimeExecutionHostId(environmentId),
+          workspaceKey: key
+        }))
+      : []
+  )
+
 export type RemoteServerCatalogLookup = {
   readonly hasWorkspace: (ws: WorkspaceIdentity) => boolean
   readonly hasWorkspaceForRepo: (hostId: ExecutionHostId, repoId: string) => boolean
+  readonly listWorkspaces: () => readonly WindowWorkspaceRef[]
 }
 
 export type RemoteSplitWorkspaceLayouts = {

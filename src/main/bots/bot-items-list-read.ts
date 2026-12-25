@@ -1,5 +1,6 @@
 // Bot item list filters and shared account scoping.
-import type { BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
+import type { BotItemStatus } from '../../shared/bots/items/bot-items'
+import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
   botId: string
@@ -12,7 +13,7 @@ export type BotItemListQuery = {
    *  accounts, or null for the owner's; absent: everyone's. */
   actsForAccounts?: readonly string[] | null
   /** Only items linking this: `item list --link`. */
-  link?: { kind: BotItemLinkKind; ref: string }
+  link?: BotItemLinkInput
   /** Only these items; the counts stay the whole scope's. */
   uids?: readonly string[]
   /** Default: newest change first (`desc`); `asc` reads oldest first. */

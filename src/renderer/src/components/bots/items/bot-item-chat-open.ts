@@ -4,7 +4,7 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemChatOpenTargetResult } from '../../../../../shared/rpc-contract/bots-items-params'
 import { openBotSession } from '../bot-session-open'
 
@@ -19,9 +19,10 @@ export async function openBotItemChat(
   signal: AbortSignal,
   onOpened: (() => void) | null
 ): Promise<void> {
-  const { id, kind, gone } = item.chat
+  const { id, kind, gone, wasHome } = item.chat
   // A replaced Home Chat reads as a plain chat, or still as Home on a page read before the change.
-  const mayBeOldHome = kind === 'chat' || (kind === 'home' && id !== bot.chatSessionId)
+  const mayBeOldHome =
+    (kind === 'chat' && wasHome !== false) || (kind === 'home' && id !== bot.chatSessionId)
   if (gone || !mayBeOldHome) {
     openBotSession(bot, sessionId)
     onOpened?.()

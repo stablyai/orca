@@ -6,7 +6,7 @@ import type {
   WorkerThreadRequestQueueOptions
 } from './worker-thread-transport'
 
-export type { WorkerThreadRequestOwner, WorkerThreadRequestQueueOptions }
+export type { WorkerThreadRequestOwner }
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
 

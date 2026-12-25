@@ -14,10 +14,7 @@ import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/ses
 import type { StructuredAgentSessionAdmission } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { structuredSessionBackgroundTasksHoldWork } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
-import type {
-  AgentSessionStatusSummary,
-  AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 
 function summaryBusy(summary: AgentSessionStatusSummary | null | undefined): boolean {
   return (
@@ -81,7 +78,7 @@ export function admitStructuredAgentSession(
     if (!target) {
       return true
     }
-    const result = await callRuntimeRpc<AgentSessionHistoryResult>(
+    const result = await callRuntimeRpc(
       target,
       'agentSession.history',
       { sessionId: tab.entityId, direction: 'tail', limit: 1 },
