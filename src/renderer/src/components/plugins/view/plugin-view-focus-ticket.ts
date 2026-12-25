@@ -1,4 +1,4 @@
-import type { PluginViewRequest } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import type { PluginViewRequest } from '#shared/plugins/view/plugin-view-protocol'
 
 const FOCUS_TIMEOUT_MS = 5_000
 
