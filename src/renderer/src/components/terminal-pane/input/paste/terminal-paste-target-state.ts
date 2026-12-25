@@ -77,7 +77,7 @@ export function isTerminalPanePasteFocusCurrent({
   return !isOtherPasteTarget(activeElement)
 }
 
-function isOtherPasteTarget(element: Element | null): boolean {
+export function isOtherPasteTarget(element: Element | null): boolean {
   const tagName = element?.tagName?.toUpperCase()
   return isEditableKeyboardTarget(element) || tagName === 'IFRAME' || tagName === 'WEBVIEW'
 }

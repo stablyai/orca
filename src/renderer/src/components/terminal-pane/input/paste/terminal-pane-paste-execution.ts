@@ -81,7 +81,10 @@ export function createTerminalPanePasteExecution(
         paneContainer: pane.container
       })
     // Moving on during a slow clipboard read must not cost the paste its own pane.
-    const movedOnDuringRead = pasteWaitsOutsideTheApp() && !isFocusCurrent()
+    const movedOnDuringRead =
+      pasteWaitsOutsideTheApp() &&
+      pane.container.contains(activeElementAtDispatch) &&
+      !isFocusCurrent()
     const execution = await pasteTextIntoTerminalPane({
       pane,
       text,

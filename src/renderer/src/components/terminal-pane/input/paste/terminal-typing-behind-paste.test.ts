@@ -10,6 +10,10 @@ function slowClipboardTerminal() {
   const pty: string[] = []
   const type = (data: string): void =>
     sendTypingBehindPaste(terminal, data, () => void pty.push(data))
+  let shell = 'pty-1'
+  const replaceShell = (): void => {
+    shell = 'pty-2'
+  }
   const paste = (accepted = true) => {
     let deliver!: (text: string) => void
     const read = new Promise<string>((resolve) => {
@@ -17,6 +21,7 @@ function slowClipboardTerminal() {
     })
     const done = pasteTerminalClipboard({
       terminal,
+      getPtyId: () => shell,
       readClipboardContent: async () => ({
         text: await read,
         filePaths: [],
@@ -35,7 +40,7 @@ function slowClipboardTerminal() {
     })
     return { deliver, done }
   }
-  return { pty, type, paste }
+  return { pty, type, paste, replaceShell }
 }
 
 it('writes slow pastes and later typing in the order they were entered', async () => {
@@ -75,4 +80,15 @@ it('never submits typing whose paste was refused', async () => {
   next.deliver('NEXT')
   await Promise.all([refused.done, next.done])
   expect(pty).toEqual(['NEXT', 'n'])
+})
+
+it("keeps a replaced shell's paste away from the new shell and its typing", async () => {
+  const { pty, type, paste, replaceShell } = slowClipboardTerminal()
+  const stale = paste()
+  replaceShell()
+  type('n')
+  expect(pty).toEqual(['n'])
+  stale.deliver('STALE')
+  await stale.done
+  expect(pty).toEqual(['n'])
 })

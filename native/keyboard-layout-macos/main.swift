@@ -109,9 +109,6 @@ enum SettleExit: Int32 {
   case ownerTimedOut = 4
 }
 
-/// A copy landing within a quick read simply wins the race, as it does when Orca reads directly.
-let quickReadSeconds = 0.25
-
 final class PasteboardSettler {
   private let board = NSPasteboard.general
   private var delivered: [NSPasteboard.PasteboardType: Data] = [:]
@@ -119,7 +116,6 @@ final class PasteboardSettler {
 
   /// Reads what Orca's paste will read, in the same order and no more: asking makes the owner do work.
   func settle(wholeContent: Bool) -> SettleExit {
-    let started = ProcessInfo.processInfo.systemUptime
     let generation = board.changeCount
     let hasText = resolveText()
     if wholeContent || !hasText {
@@ -128,16 +124,14 @@ final class PasteboardSettler {
     if !hasText {
       if board.availableType(from: [.fileURL, .png, .tiff]) == nil {
         resolve(["public.plain-text"])
-      } else if wholeContent, !resolve(["public.png"]) {
-        resolve(["public.tiff"])
+      } else if wholeContent {
+        resolve([board.availableType(from: [.png]) == nil ? "public.tiff" : "public.png"])
       }
     }
     if ownerTimedOut {
       return .ownerTimedOut
     }
-    let slow = ProcessInfo.processInfo.systemUptime - started > quickReadSeconds
-    return slow && board.changeCount != generation && !stillHoldsWhatWasDelivered()
-      ? .replaced : .ready
+    return board.changeCount == generation || stillHoldsWhatWasDelivered() ? .ready : .replaced
   }
 
   private func resolveText() -> Bool {
@@ -146,21 +140,17 @@ final class PasteboardSettler {
     return !(text ?? "").isEmpty
   }
 
-  @discardableResult
-  private func resolve(_ types: [String]) -> Bool {
-    var found = false
+  private func resolve(_ types: [String]) {
     for item in board.pasteboardItems ?? [] {
       for type in types.map({ NSPasteboard.PasteboardType($0) }) where item.types.contains(type) {
         if ownerTimedOut {
-          return found
+          return
         }
-        if let data = timed({ item.data(forType: type) }), !data.isEmpty {
-          found = true
+        if let data = timed({ item.data(forType: type) }) {
           delivered[type] = delivered[type] ?? data
         }
       }
     }
-    return found
   }
 
   private func timed<Value>(_ read: () -> Value?) -> Value? {
@@ -191,7 +181,6 @@ func exitWhenReplaced() {
       return
     }
     _ = PasteboardSynchronize(client)
-    Thread.sleep(forTimeInterval: quickReadSeconds)
     while !PasteboardSynchronize(client).contains(.modified) {
       if getppid() == 1 {
         _exit(0)

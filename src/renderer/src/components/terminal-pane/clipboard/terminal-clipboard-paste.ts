@@ -105,6 +105,7 @@ async function pasteClipboardInTurn(
     })
   } catch (error) {
     if (isClipboardTextTooLargeError(error)) {
+      turn.drop()
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-too-large' }
     }
@@ -169,6 +170,7 @@ async function pasteClipboardInTurn(
       forceBracketedPaste: true
     })
     if (result !== true) {
+      turn.drop()
       return { status: 'skipped', reason: 'image-paste-rejected' }
     }
     if (isLocal) {
@@ -176,6 +178,7 @@ async function pasteClipboardInTurn(
     }
     return { status: 'pasted', kind: 'image-path' }
   } catch (error) {
+    turn.drop()
     onImagePasteError?.(error)
     return { status: 'skipped', reason: 'image-paste-failed' }
   }

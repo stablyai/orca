@@ -15,14 +15,13 @@ import {
   resolveTerminalPasteRuntime,
   resolveTerminalPasteRuntimeEnvironmentId
 } from './terminal-paste-runtime'
-import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
+import { isOtherPasteTarget, isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
 import {
   pasteTextIntoTerminalPane,
   protectedPanePasteOptions
 } from './terminal-pane-paste-dispatch'
 import { useAppStore } from '@/store/index'
 import { pasteWaitsOutsideTheApp } from './terminal-typing-behind-paste'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
@@ -90,8 +89,26 @@ export const executeTerminalPaneMenuPasteText = async (
   return true
 }
 
-const focusIsInAnotherInput = (pane: ManagedPane): boolean =>
-  isEditableTarget(document.activeElement) && !pane.container.contains(document.activeElement)
+const MENU_FOCUS_SETTLE_MS = 200
+
+/** True once the user, no longer frozen out by a slow clipboard, has started typing somewhere else. */
+const watchForMovingOn = (pane: ManagedPane): (() => boolean) => {
+  let focusAfterMenu: Element | null | undefined
+  const timer = setTimeout(() => {
+    focusAfterMenu = document.activeElement
+  }, MENU_FOCUS_SETTLE_MS)
+  return () => {
+    clearTimeout(timer)
+    const { activeElement } = document
+    return (
+      pasteWaitsOutsideTheApp() &&
+      focusAfterMenu !== undefined &&
+      activeElement !== focusAfterMenu &&
+      !pane.container.contains(activeElement) &&
+      isOtherPasteTarget(activeElement)
+    )
+  }
+}
 
 export const pasteTerminalPaneMenuClipboard = async (
   context: TerminalPaneMenuPasteContext,
@@ -113,6 +130,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     worktreeId,
     transport
   )
+  const hasMovedOn = watchForMovingOn(pane)
   const result = await pasteTerminalClipboard({
     terminal: pane.terminal,
     getPtyId: () => context.paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null,
@@ -151,7 +169,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     return
   }
   // Refocus after completed paste only; a rejected async target must not steal focus from a newer control.
-  if (!pasteWaitsOutsideTheApp() || !focusIsInAnotherInput(pane)) {
+  if (!hasMovedOn()) {
     pane.terminal.focus()
   }
 }

@@ -9,7 +9,6 @@ import {
   writePasteAheadOfHeldTyping,
   type TerminalPasteTurn
 } from '@/components/terminal-pane/input/paste/terminal-typing-behind-paste'
-import { isClipboardUnresponsiveError } from '../../../../../shared/clipboard/clipboard-text'
 import { TERMINAL_PASTE_MAX_BYTES } from '@/components/terminal-pane/input/paste/terminal-paste-limits'
 import { pasteTerminalText } from '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
 import { isTerminalPanePasteFocusCurrent } from '@/components/terminal-pane/input/paste/terminal-paste-target-state'
@@ -40,10 +39,8 @@ export function createPreviewClipboardPaster(deps: {
         maxBytes: TERMINAL_PASTE_MAX_BYTES,
         settleFirst: true
       })
-    } catch (error) {
-      if (isClipboardUnresponsiveError(error)) {
-        turn.drop()
-      }
+    } catch {
+      turn.drop()
       return
     }
     const pasteTerminal = deps.getTerminal()
@@ -59,7 +56,10 @@ export function createPreviewClipboardPaster(deps: {
       })
     // Moving on during a slow clipboard read must not cost the paste its own terminal.
     const movedOnDuringRead =
-      pasteWaitsOutsideTheApp() && activeElementAtDispatch !== null && !isFocusCurrent()
+      pasteWaitsOutsideTheApp() &&
+      activeElementAtDispatch !== null &&
+      deps.container.contains(activeElementAtDispatch) &&
+      !isFocusCurrent()
     const targetIsCurrent = (): boolean =>
       !deps.isDisposed() &&
       deps.getTerminal() === pasteTerminal &&

@@ -2,7 +2,11 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** A macOS clipboard owner can take seconds to deliver a paste; keys typed meanwhile must still land after it. */
-type PendingPaste = { onTurn: (() => void) | null; cancelled: boolean }
+type PendingPaste = {
+  onTurn: (() => void) | null
+  cancelled: boolean
+  isShellCurrent: () => boolean
+}
 type HeldInput = { send: () => void }
 
 export type TerminalPasteTurn = {
@@ -35,6 +39,23 @@ function drain(terminal: object, queue: (PendingPaste | HeldInput)[]): void {
   queues.delete(terminal)
 }
 
+function abandonPastes(terminal: object): void {
+  const queue = queues.get(terminal) ?? []
+  queues.delete(terminal)
+  for (const entry of queue.splice(0)) {
+    if (!('send' in entry)) {
+      entry.cancelled = true
+      entry.onTurn?.()
+    }
+  }
+}
+
+function abandonPastesForReplacedShell(terminal: object): void {
+  if (queues.get(terminal)?.some((entry) => !('send' in entry) && !entry.isShellCurrent())) {
+    abandonPastes(terminal)
+  }
+}
+
 export function pasteWaitsOutsideTheApp(): boolean {
   return getShortcutPlatform() === 'darwin' && !isWebClientLocation()
 }
@@ -47,7 +68,13 @@ export function beginTerminalPaste(
     return { ready: () => Promise.resolve(true), end: () => undefined, drop: () => undefined }
   }
   const ptyId = getPtyId()
-  const paste: PendingPaste = { onTurn: null, cancelled: false }
+  abandonPastesForReplacedShell(terminal)
+  const paste: PendingPaste = {
+    onTurn: null,
+    cancelled: false,
+    // A paste made before the first bind may follow the terminal onto the shell it gets.
+    isShellCurrent: () => ptyId === null || getPtyId() === ptyId
+  }
   const queue = queues.get(terminal) ?? []
   queues.set(terminal, queue)
   queue.push(paste)
@@ -68,8 +95,7 @@ export function beginTerminalPaste(
           paste.onTurn = resolve
         })
       }
-      // A paste made before the first bind may follow the terminal onto the shell it gets.
-      return !paste.cancelled && (ptyId === null || getPtyId() === ptyId)
+      return !paste.cancelled && paste.isShellCurrent()
     },
     end: () => finish(false),
     drop: () => finish(true)
@@ -78,6 +104,7 @@ export function beginTerminalPaste(
 
 /** Sends typed input now, or after the paste the terminal is still waiting for. */
 export function sendTypingBehindPaste(terminal: object, data: string, send: () => void): void {
+  abandonPastesForReplacedShell(terminal)
   const queue = queues.get(terminal)
   if (!queue || terminalWritingPaste === terminal) {
     send()
@@ -88,13 +115,7 @@ export function sendTypingBehindPaste(terminal: object, data: string, send: () =
     return
   }
   // Ctrl+C abandons the line, so nothing waiting for the clipboard may reach the prompt after it.
-  queues.delete(terminal)
-  for (const entry of queue.splice(0)) {
-    if (!('send' in entry)) {
-      entry.cancelled = true
-      entry.onTurn?.()
-    }
-  }
+  abandonPastes(terminal)
   send()
 }
 
