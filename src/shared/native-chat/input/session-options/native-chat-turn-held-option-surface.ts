@@ -27,13 +27,13 @@ type ScopeTurn = {
 }
 const turnsByScope = new Map<string, ScopeTurn>()
 
-function scopeTurn(scopeKey: string): ScopeTurn {
+function scopeTurn(scopeKey: string, working: boolean): ScopeTurn {
   const existing = turnsByScope.get(scopeKey)
   if (existing) {
     return existing
   }
   const turn: ScopeTurn = {
-    working: false,
+    working,
     sending: NO_NATIVE_CHAT_TURN_OPTION_PICKS,
     shown: new Map()
   }
@@ -73,7 +73,9 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
   onHeldPickFailed?: (error: unknown) => void
 }): NativeChatTurnHeldOptionSurface {
   const { surface: inner, scopeKey } = args
-  let turn = scopeTurn(scopeKey)
+  // The turn state this surface was last told, so a record taken after a drop still holds picks mid-turn.
+  let working = false
+  let turn = scopeTurn(scopeKey, working)
   const listeners = new Set<(snapshot: SessionOptionDescriptor[]) => void>()
   const held = (): NativeChatTurnOptionPicks =>
     heldPicksByScope.get(scopeKey) ?? NO_NATIVE_CHAT_TURN_OPTION_PICKS
@@ -92,18 +94,20 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
     )
     return turn.working ? withoutMidTurnActions(shown) : shown
   }
+  let snapshot = build()
   const drops = (): number => dropsByScope.get(scopeKey) ?? 0
   let seenDrops = drops()
-  // True once when the chat was left since last seen; its sending picks go with it.
+  // True once when the chat was left since last seen; its sending picks go with it. Safe in render: it
+  // only rebuilds the snapshot, which getSnapshot hands out.
   const tookDrop = (): boolean => {
     if (drops() === seenDrops) {
       return false
     }
     seenDrops = drops()
-    turn = scopeTurn(scopeKey)
+    turn = scopeTurn(scopeKey, working)
+    snapshot = build()
     return true
   }
-  let snapshot = build()
   const publish = (): SessionOptionDescriptor[] => {
     snapshot = build()
     for (const listener of listeners) {
@@ -230,7 +234,10 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
 
   return {
     ...inner,
-    getSnapshot: () => snapshot,
+    getSnapshot: () => {
+      tookDrop()
+      return snapshot
+    },
     subscribe: (listener) => {
       listeners.add(listener)
       turn.shown.set(publish, inner)
@@ -262,6 +269,7 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
       return turn.sending.keys().next().value ?? null
     },
     setWorking: (next) => {
+      working = next
       const dropped = tookDrop()
       const picks = held()
       if (next === turn.working && (next || picks.size === 0)) {

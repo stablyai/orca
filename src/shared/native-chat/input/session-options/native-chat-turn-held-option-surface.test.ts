@@ -98,6 +98,20 @@ describe('native chat turn-held option picks', () => {
     expect(other.model()?.appliesAfterTurn).toBeUndefined()
   })
 
+  it('keeps holding picks after a drop is first read during render, mid-turn', async () => {
+    const { dispatch, surface, model } = create()
+    surface.setWorking(true)
+    await surface.setOption('model', 'sonnet')
+    dropNativeChatTurnHeldOptionPicks(scopeKey)
+    // A render read takes the drop; no setWorking follows, as isWorking did not change.
+    expect(surface.sendingHeldPick()).toBeNull()
+    expect(model()?.appliesAfterTurn).toBeUndefined()
+
+    await surface.setOption('model', 'haiku')
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(model()).toMatchObject({ kind: { currentValue: 'haiku' }, appliesAfterTurn: true })
+  })
+
   it('keeps a rebuilt surface waiting while a held pick is typed', async () => {
     let finish: (() => void) | undefined
     const dispatch = vi.fn(() => new Promise<object>((resolve) => (finish = () => resolve({}))))
