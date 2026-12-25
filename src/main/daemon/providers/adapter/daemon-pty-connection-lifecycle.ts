@@ -24,6 +24,7 @@ import { supportsColorQueryReplyColors } from '../../protocol/daemon-protocol-ve
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscriptions {
+  private suspendedForRespawn = false
   private colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
 
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
@@ -66,30 +67,32 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     const spawns = [...this.pendingSpawnOperationsBySessionId]
     // The daemon may still run an attach whose request timed out, and cannot take it back.
     const hasAttach = spawns.some(([, operations]) => [...operations].some((op) => op.attaches))
-    let stopWatchingExits = (): void => {}
-    const suspended =
+    this.suspendedForRespawn =
       this.activeSessionIds.size > 0 &&
       !hasAttach &&
       this.client.suspend((resumed) => {
-        stopWatchingExits()
+        this.suspendedForRespawn = false
         if (!resumed) {
           stopEventRouting()
         }
       })
-    if (!suspended) {
+    if (!this.suspendedForRespawn) {
       stopEventRouting()
       this.client.disconnect()
       return
     }
-    stopWatchingExits = this.client.onEvent(() => {
-      if (this.activeSessionIds.size === 0) {
-        // A daemon left without terminals can only be replaced once no client holds a connection.
-        this.client.discardSuspended()
-      }
-    })
     for (const [sessionId] of spawns) {
-      this.interruptedSpawnSessionIds.add(sessionId)
-      this.client.notify('detach', { sessionId })
+      if (!this.activeSessionIds.has(sessionId)) {
+        this.interruptedSpawnSessionIds.add(sessionId)
+        this.client.notify('detach', { sessionId })
+      }
+    }
+  }
+
+  /** A daemon left without terminals can only be replaced once no client holds a connection. */
+  protected closeSuspendedIfEmpty(): void {
+    if (this.suspendedForRespawn && this.activeSessionIds.size === 0) {
+      this.client.discardSuspended()
     }
   }
 
