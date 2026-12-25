@@ -9,6 +9,7 @@ import type { NativeChatTabSession } from '../../../tab-bar/session-actions/tab-
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
+import { NativeChatContinueInImButton } from './NativeChatContinueInImButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
@@ -103,6 +104,9 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
+        {bot && sharedHost === null && (homeOf === null || homeOf === 'owner') ? (
+          <NativeChatContinueInImButton bot={bot} sessionId={nativeChat.sessionId} />
+        ) : null}
         {handOff && focused ? (
           <Tooltip>
             <TooltipTrigger asChild>

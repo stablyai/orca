@@ -148,7 +148,14 @@ export class LarkRouter {
     }
     const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
-    const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
+    const thread = isGroup
+      ? findLarkGroupThread(this.deps.stateStore, event)
+      : (event.threadId
+          ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
+          : null) ??
+        (event.rootId
+          ? this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
+          : null)
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined

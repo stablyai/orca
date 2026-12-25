@@ -19,6 +19,7 @@ import {
   withBotCancelledWait
 } from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
+import { LARK_APP_ID_PATTERN } from '../connector-bot-lark-contract'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -134,6 +135,22 @@ export const BotChatOpen = lazyZodSchema(() =>
     focus: OptionalBoolean
   })
 )
+
+/** Push one of a bot's native chats into the owner's paired local IM DM as a topic thread. */
+export const BotChatContinueInConnector = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    /** Chat id (with or without `chat:` prefix); omitted inherits the calling bot chat. */
+    chatId: OptionalString,
+    channel: z.enum(['lark']).optional(),
+    /** Optional specific Feishu / Lark appId belonging to this bot when multiple apps are connected. */
+    appId: z.string().trim().regex(LARK_APP_ID_PATTERN, 'Invalid appId format').optional()
+  })
+)
+export type BotChatContinueInConnectorParams = z.infer<typeof BotChatContinueInConnector>
 
 /** Some of a bot's chats, by the ids `orca bot chats` prints, closed with their history kept. */
 export const BotChatsClose = lazyZodSchema(() =>

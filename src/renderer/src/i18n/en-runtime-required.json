@@ -2019,6 +2019,16 @@
         "confirm_other": "Cancel {{count}} stale items?"
       }
     },
+    "lark": {
+      "mirrorConversation": "Feishu / Lark topic",
+      "mirrorDm": "Feishu / Lark DM",
+      "mirrorInputOnly": "Messages you type here stay in Orca and are not mirrored to Feishu / Lark.",
+      "mirrorOwnDmAudience": "Your messages and the bot’s replies sync to your Feishu / Lark DM topic. Tool calls and workers stay in Orca.",
+      "mirrorToConversation": "Also posts to Feishu / Lark",
+      "mirrorToDm": "Also posts to your Feishu / Lark DM",
+      "postFailed": "Not posted to Feishu / Lark",
+      "posting": "Posting to Feishu / Lark…"
+    },
     "new": {
       "parts": {
         "automations_one": "{{count}} automation",

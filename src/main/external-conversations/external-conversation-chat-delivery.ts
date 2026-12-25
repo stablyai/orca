@@ -207,6 +207,11 @@ export class ChatDeliveries {
     return sent.length === 1 ? sent[0]?.deliveryId : undefined
   }
 
+  /** Marks an in-flight native turn as conversation-owned once a connector link attaches mid-turn. */
+  markDelivered(sessionId: string): void {
+    this.delivered.add(sessionId)
+  }
+
   /** A chat that already took its message elsewhere (an automation run): its turn is the conversation's. */
   adopt(key: ConversationKey, chat: LinkableChat, text: string): void {
     // Marked first, so the running turn the link joins is the conversation's.

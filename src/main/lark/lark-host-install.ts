@@ -8,6 +8,7 @@ import {
   createLazyLocalChatActions,
   registerLocalChatActions
 } from '../local-connectors/chat-actions'
+import { registerContinueInConnectorAdapter } from '../local-connectors/continue-in-connector-contract'
 import { defaultLarkCredentialStorePath } from './lark-credential-store'
 import type { LarkHostService, LarkHostServiceDeps } from './lark-host-service'
 export type { LarkHostService } from './lark-host-service'
@@ -37,6 +38,16 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
       () => import('./lark-actions').then((m) => m.larkChatActions)
     )
   )
+  const loadContinueAdapter = () =>
+    import('./lark-continue-in-connector').then((m) => m.larkContinueInConnectorAdapter)
+  const unregisterContinue = registerContinueInConnectorAdapter({
+    channel: 'lark',
+    label: 'Feishu / Lark',
+    checkAvailable: async (bot, runtime, appId) =>
+      (await loadContinueAdapter()).checkAvailable(bot, runtime, appId),
+    openAnchorThread: async (input) => (await loadContinueAdapter()).openAnchorThread(input),
+    afterLinked: async (input) => (await loadContinueAdapter()).afterLinked?.(input)
+  })
   const installed = installLocalConnectorHost({
     tag: 'lark',
     isEnabled,
@@ -55,6 +66,7 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
   return {
     ...installed,
     stop: () => {
+      unregisterContinue()
       unregisterActions()
       installed.stop()
     }
