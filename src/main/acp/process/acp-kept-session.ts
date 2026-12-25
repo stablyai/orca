@@ -203,9 +203,28 @@ export class AcpKeptSession {
     this.onRelease = fn
   }
 
+  /** Daemon relay identifier for this kept session. */
+  get relayId(): string {
+    return this.child.relayId
+  }
+
+  /** Whether the daemon replay has been acknowledged by this app's reader. */
+  get replayAcked(): boolean {
+    return this.child.replayAcked()
+  }
+
   /** Acks the replay once the chat's reader took it, within a bound (see `settleRelayedReplay`). */
   replaySettled(): Promise<void> {
     return settleRelayedReplay(this.child)
+  }
+
+  /** Settles replay before retiring an outgrown kept agent; false leaves retirement pending. */
+  async settleReplayForOutgrown(): Promise<boolean> {
+    if (this.child.replayAcked()) {
+      return true
+    }
+    await this.replaySettled()
+    return this.child.replayAcked()
   }
 
   /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`: until the replay is acked, an owed

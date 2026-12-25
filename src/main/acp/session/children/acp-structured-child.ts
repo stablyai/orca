@@ -6,6 +6,7 @@ import type {
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { StructuredAgentSessionSetOptionInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isAutoPermissionOmitted } from '../../launch/acp-launch-permission-modes'
+import type { AcpLaunchedCli } from '../../launch/acp-launched-cli-freshness'
 import { acpRunningPermission } from '../../options/acp-live-permission-mode'
 import { AcpAgentError } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpSignInRequiredFailure } from '../../turns/acp-prompt-failure'
@@ -61,6 +62,8 @@ export type AcpStructuredChild = Pick<
   authRetired?: boolean
   /** OpenCode 2.3.1+ background compaction setting applied at spawn (absent for kept reattaches). */
   backgroundCompactionApplied?: boolean
+  /** Launched binary stamp and update epoch for CLI upgrade detection. */
+  launchedCli?: AcpLaunchedCli
   closing?: Promise<boolean>
   releaseSpawnWindow?: () => void
   dispose: () => void

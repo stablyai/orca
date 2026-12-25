@@ -1,4 +1,8 @@
-import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type {
+  AgentSessionIdleConfirmation,
+  StructuredAgentSessionAdapter
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { AcpCliFreshnessTracker } from '../launch/acp-launched-cli-freshness'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
@@ -191,4 +195,82 @@ export function acpChildAuthRetired(session: AcpStructuredChild | undefined): bo
     isAcpReadySession(session) &&
     (session.connection.sharedServerAuthRetired === true || session.authRetired === true)
   )
+}
+
+const isKeptReplaySettled = (session: AcpStructuredChild): boolean => {
+  const kept = session.connection.kept
+  return !kept
+    ? true
+    : (kept.replayAcked ?? (kept.launchOutgrown !== 'pending' && kept.launchOutgrown !== false))
+}
+
+export function acpCliUpgradeRestart(
+  sessions: ReadonlyMap<string, AcpStructuredChild>,
+  tracker: AcpCliFreshnessTracker
+): NonNullable<StructuredAgentSessionAdapter['requiresCliUpgradeRestart']> {
+  return async (sessionId, fence, owesWork) => {
+    const session = sessions.get(sessionId)
+    if (
+      !session ||
+      session.ended ||
+      session.journalClosed !== null ||
+      session.fence !== fence ||
+      !session.launchedCli ||
+      !(await tracker.isOutdated(session.launchedCli))
+    ) {
+      return false
+    }
+    session.connection.drainSharedServer?.()
+    if (await owesWork()) {
+      return false
+    }
+    const kept = session.connection.kept
+    if (kept) {
+      const settled = kept.settleReplayForOutgrown
+        ? await kept.settleReplayForOutgrown()
+        : (await kept.replaySettled(), isKeptReplaySettled(session))
+      if (!settled) {
+        return 'pending'
+      }
+    }
+    tracker.noteRelayRetired(sessionId, session.launchedCli.relayId)
+    return true
+  }
+}
+
+export function acpCliBinaryOutdatedForIdleSweep(
+  sessions: ReadonlyMap<string, AcpStructuredChild>,
+  tracker: AcpCliFreshnessTracker
+): NonNullable<StructuredAgentSessionAdapter['isCliBinaryOutdatedForIdleSweep']> {
+  return async (sessionId) => {
+    const session = sessions.get(sessionId)
+    if (
+      !session ||
+      session.ended ||
+      session.journalClosed !== null ||
+      !session.launchedCli ||
+      !isKeptReplaySettled(session)
+    ) {
+      return false
+    }
+    const outdated = await tracker.isOutdated(session.launchedCli)
+    if (outdated) {
+      session.connection.drainSharedServer?.()
+    }
+    return outdated
+  }
+}
+
+export function createAcpCliFreshnessHooks(
+  agent: string,
+  sessions: ReadonlyMap<string, AcpStructuredChild>,
+  now: () => number
+) {
+  const tracker = new AcpCliFreshnessTracker(agent, { now })
+  return {
+    tracker,
+    requiresCliUpgradeRestart: acpCliUpgradeRestart(sessions, tracker),
+    isCliBinaryOutdatedForIdleSweep: acpCliBinaryOutdatedForIdleSweep(sessions, tracker),
+    dispose: () => tracker.dispose()
+  }
 }

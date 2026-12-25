@@ -28,6 +28,11 @@ import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import {
+  captureAcpChildCliFreshness,
+  type AcpCliFreshnessTracker,
+  type AcpLaunchFreshnessInput
+} from '../../launch/acp-launched-cli-freshness'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
 
@@ -38,7 +43,8 @@ export async function startAcpStructuredSession(
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
   graceMs: () => number,
-  sharedServers?: AcpSharedServerPool
+  sharedServers?: AcpSharedServerPool,
+  cliFreshness?: AcpCliFreshnessTracker
 ): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
@@ -53,6 +59,8 @@ export async function startAcpStructuredSession(
     let accountTarget: string | undefined
     let launchedAccountId: string | undefined
     let savedManagedAccount = false
+    let spawnedLaunch: AcpLaunchFreshnessInput | undefined
+    const freshnessSnapshot = cliFreshness?.snapshot()
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps,
@@ -60,6 +68,7 @@ export async function startAcpStructuredSession(
       ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
       track: (connection, launch, releaseWindow, keptAccountKey) => {
+        spawnedLaunch = launch
         releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
@@ -128,6 +137,16 @@ export async function startAcpStructuredSession(
       interrupt: (id, reason) => children.interrupt(id, reason),
       recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason)
     })
+    if (spawnedLaunch) {
+      session.launchedCli = await captureAcpChildCliFreshness(
+        cliFreshness,
+        spawnedLaunch,
+        sessionId,
+        Boolean(session.connection.kept),
+        session.connection.kept?.relayId ?? session.connection.relayId,
+        freshnessSnapshot
+      )
+    }
     if (attempt.signal.aborted) {
       session.dispose()
       throw new Error('closed while starting')

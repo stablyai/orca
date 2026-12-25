@@ -29,11 +29,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     private readonly closeAdapters: () => Promise<void>
   ) {}
 
-  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean =>
-    this.agents.registration(agent)?.adapter.supportsLocation?.(location) ?? false
-
-  supportsLocation = (location: AgentSessionExecutionLocation): boolean =>
-    this.adapters().some((adapter) => adapter.supportsLocation?.(location) ?? false)
+  supportsCreate = (loc: AgentSessionExecutionLocation, agent: string): boolean =>
+    this.agents.registration(agent)?.adapter.supportsLocation?.(loc) ?? false
+  supportsLocation = (loc: AgentSessionExecutionLocation): boolean =>
+    this.adapters().some((a) => a.supportsLocation?.(loc) ?? false)
 
   /** Closure is permanent; late acquisition must never reopen routing to closed adapters. */
   async acquire(input: Parameters<Adapter['acquire']>[0]) {
@@ -163,8 +162,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
   keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
-  requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
-    this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  requiresCliUpgradeRestart = (id: string, f: number, o: () => Promise<boolean>) =>
+    this.live(id)?.requiresCliUpgradeRestart?.(id, f, o) ?? false
+  isCliBinaryOutdatedForIdleSweep = (id: string) =>
+    this.live(id)?.isCliBinaryOutdatedForIdleSweep?.(id) ?? false
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
@@ -173,34 +174,28 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>
     this.live(i.sessionId)?.capturePendingOutput?.(i)
   heldSends = (id: string) => this.live(id)?.heldSends?.(id)
-  holdsLiveProviderProcess = (id: string, gen: string): boolean =>
-    this.live(id)?.holdsLiveProviderProcess?.(id, gen) ?? false
+  holdsLiveProviderProcess = (id: string, g: string) =>
+    this.live(id)?.holdsLiveProviderProcess?.(id, g) ?? false
 
   // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
   // still reads its ending, so both calls reach the adapters by exact generation, not by route.
-  startupEnding = (sessionId: string, acquisitionGeneration: string) =>
+  startupEnding = (id: string, g: string) =>
     this.adapters()
-      .map((adapter) => adapter.startupEnding?.(sessionId, acquisitionGeneration))
-      .find((ending) => ending !== undefined)
+      .map((a) => a.startupEnding?.(id, g))
+      .find((e) => e !== undefined)
 
-  endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
-    this.adapters().some((each) => each.endedBeforeAcquire?.(sessionId, generation))
-
-  retireStartup = (sessionId: string, acquisitionGeneration: string): void =>
-    this.adapters().forEach((adapter) => adapter.retireStartup?.(sessionId, acquisitionGeneration))
-
-  awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number) =>
-    this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt)
-
-  routePromptCancel: NonNullable<Adapter['routePromptCancel']> = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.routePromptCancel?.(input)
-
-  dismissPrompt: NonNullable<Adapter['dismissPrompt']> = async (input) =>
-    this.owner(input.sessionId).dismissPrompt?.(input)
-
+  endedBeforeAcquire = (id: string, g: string): boolean =>
+    this.adapters().some((each) => each.endedBeforeAcquire?.(id, g))
+  retireStartup = (id: string, g: string): void =>
+    this.adapters().forEach((adapter) => adapter.retireStartup?.(id, g))
+  awaitStoppedRequestEnd = async (id: string, at: number) =>
+    this.liveOwnerOrNull(id)?.awaitStoppedRequestEnd?.(id, at)
+  routePromptCancel: NonNullable<Adapter['routePromptCancel']> = (i) =>
+    this.liveOwnerOrNull(i.sessionId)?.routePromptCancel?.(i)
+  dismissPrompt: NonNullable<Adapter['dismissPrompt']> = async (i) =>
+    this.owner(i.sessionId).dismissPrompt?.(i)
   readCommands = (id: string) => this.liveOwnerOrNull(id)?.readCommands?.(id)
-  commandsPending = (id: string, includeRecovery?: boolean) =>
-    this.liveOwnerOrNull(id)?.commandsPending?.(id, includeRecovery)
+  commandsPending = (id: string, r?: boolean) => this.liveOwnerOrNull(id)?.commandsPending?.(id, r)
   refreshCommands = async (id: string) => this.liveOwnerOrNull(id)?.refreshCommands?.(id)
 
   atRestCommands: StructuredAgentSessionAtRestCommands = {
@@ -226,16 +221,12 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   setOption: Adapter['setOption'] = (input) => this.owner(input.sessionId).setOption(input)
 
-  canSetOptionWhileIdle: Adapter['canSetOptionWhileIdle'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.canSetOptionWhileIdle?.(input) === true
+  canSetOptionWhileIdle: Adapter['canSetOptionWhileIdle'] = (i) =>
+    this.live(i.sessionId)?.canSetOptionWhileIdle?.(i) === true
   noteModelPick: Adapter['noteModelPick'] = (i) => this.live(i.sessionId)?.noteModelPick?.(i)
-  captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
-      kind: 'codex-unavailable'
-    }
-
-  projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
-    this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
+  captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (i) =>
+    this.live(i.sessionId)?.captureMessageSteeringInputs?.(i) ?? { kind: 'codex-unavailable' }
+  projectOptions: Adapter['projectOptions'] = (id, o) => this.live(id)?.projectOptions?.(id, o)
 
   readOptions = (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions

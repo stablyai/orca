@@ -91,6 +91,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   onExit: Conn['onExit'] = (listener) =>
     this.exitState.onExit(listener, this.closeRequested, this.lostBeforeExit)
   retireSharedServer = (): void => this.host.retireIfSolo(this)
+  drainSharedServer = (): void => this.host.drain(false, false)
   initialize: Conn['initialize'] = () =>
     this.leaseClosed
       ? Promise.reject(new AcpConnectionClosedError())

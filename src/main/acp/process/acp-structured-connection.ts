@@ -29,6 +29,9 @@ export type AcpKeptSessionLike = Pick<
   | 'releaseOutput'
 > & {
   earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
+  readonly relayId?: string
+  readonly replayAcked?: boolean
+  settleReplayForOutgrown?: () => Promise<boolean>
 }
 
 export type AcpStructuredConnection = Pick<
@@ -78,6 +81,8 @@ export type AcpStructuredConnection = Pick<
   readonly sharedServerAuthRetired?: boolean
   /** Retires a degraded shared server from the pool when no other lease is active on it. */
   retireSharedServer?: () => void
+  /** Drains an outdated shared server so new chats spawn fresh while active siblings finish cleanly. */
+  drainSharedServer?: () => void
   /** The earlier app's prompt to a kept agent, when this agent reads its failure differently. */
   earlierPrompt?: (sentAt?: number) => ReturnType<AcpKeptSession['earlierPrompt']>
 }

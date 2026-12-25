@@ -49,26 +49,35 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly textTasks: AcpTextTasks
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   private readonly dispatchGates = new AcpSessionDispatchGates()
+  private readonly cliFreshness: ReturnType<typeof relayWork.createAcpCliFreshnessHooks>
+  readonly requiresCliUpgradeRestart!: NonNullable<SessionAdapter['requiresCliUpgradeRestart']>
+  readonly isCliBinaryOutdatedForIdleSweep!: NonNullable<
+    SessionAdapter['isCliBinaryOutdatedForIdleSweep']
+  >
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
-    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
+    this.cliFreshness = relayWork.createAcpCliFreshnessHooks(
+      deps.spec.agent,
+      this.children.sessions,
+      () => this.now()
+    )
+    const { requiresCliUpgradeRestart, isCliBinaryOutdatedForIdleSweep } = this.cliFreshness
+    Object.assign(
+      this,
+      { requiresCliUpgradeRestart, isCliBinaryOutdatedForIdleSweep },
+      reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory }
+    )
   }
 
-  generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
-    this.textTasks.generate(input)
-
-  copyConversation: NonNullable<SessionAdapter['copyConversation']> = (input) =>
-    this.copies.copy(input)
-
-  supportsLocation = (location: AgentSessionExecutionLocation): boolean => {
-    const { spec, isWindowsProcessStartTimeAvailable } = this.deps
-    return supportsAcpStructuredLocation(spec, location, isWindowsProcessStartTimeAvailable)
-  }
+  generateText: NonNullable<SessionAdapter['generateText']> = (i) => this.textTasks.generate(i)
+  copyConversation: NonNullable<SessionAdapter['copyConversation']> = (i) => this.copies.copy(i)
+  supportsLocation = (loc: AgentSessionExecutionLocation): boolean =>
+    supportsAcpStructuredLocation(this.deps.spec, loc, this.deps.isWindowsProcessStartTimeAvailable)
 
   async acquire(input: Parameters<SessionAdapter['acquire']>[0]) {
     const sessionId = input.identity.sessionId
@@ -87,7 +96,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         attempt,
         this.now,
         this.graceMs,
-        this.sharedServers
+        this.sharedServers,
+        this.cliFreshness.tracker
       )
     } catch (error) {
       throw acpAcquireFailure(error)
@@ -97,13 +107,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     }
   }
 
-  open: NonNullable<SessionAdapter['open']> = (input) => openAcpStart(this.children, input)
-
-  startupEnding: NonNullable<SessionAdapter['startupEnding']> = (sessionId, generation) =>
-    this.children.endings.get(sessionId, generation)
-
-  retireStartup: NonNullable<SessionAdapter['retireStartup']> = (sessionId, generation) =>
-    this.children.endings.retire(sessionId, generation)
+  open: NonNullable<SessionAdapter['open']> = (i) => openAcpStart(this.children, i)
+  startupEnding: NonNullable<SessionAdapter['startupEnding']> = (id, g) =>
+    this.children.endings.get(id, g)
+  retireStartup: NonNullable<SessionAdapter['retireStartup']> = (id, g) =>
+    this.children.endings.retire(id, g)
 
   async dispatch(input: Parameters<SessionAdapter['dispatch']>[0]): Promise<DispatchOutcome> {
     const lost = this.children.sessions.get(input.sessionId)
@@ -186,25 +194,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   compact: NonNullable<SessionAdapter['compact']> = async (input) =>
     compactAcpSession(this.live(input.sessionId), input, this.setOption, this.children.sessions)
 
-  cancelTurn: SessionAdapter['cancelTurn'] = async (input) => {
-    const session = this.live(input.sessionId)
-    // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
-    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
-    if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
-      return { cancelled: false, refusal: { turnNotRunning: true } }
-    }
-    // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
-    // a permission card's Cancel stops only its own turn.
-    if (!input.prompt) {
-      childStop.closeAcpChildSessions(session)
-    }
-    if (!stop.acpStopHasWork(session)) {
-      return { cancelled: false, refusal: { turnNotRunning: true } }
-    }
-    // The host waits for turn completion or grace expiry, never for the cancel write.
-    stop.interruptAcpTurn(session)
-    return { cancelled: true }
-  }
+  cancelTurn: SessionAdapter['cancelTurn'] = (input) =>
+    stop.cancelAcpStructuredTurn(this.live(input.sessionId), input)
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? adapterDeps.ACP_STOP_GRACE_MS
 
@@ -216,40 +207,40 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return session
   }
 
-  awaitStoppedRequestEnd = stop.requestEndWait((id) => this.children.sessions.get(id), this.graceMs)
-
+  awaitStoppedRequestEnd = stop.requestEndWait((id) => this.session(id), this.graceMs)
   settlePermissionTransition = stop.acpPermissionTransition(
     this.live,
     this.graceMs,
     () => this.deps
   )
-
   launchAccountKey = (id: string) =>
     relayWork.acpChildLaunchAccountKey(this.session(id), this.deps.spec.launchAccount)
   launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
   launchAuthSwitched = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
-  permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
+  permissionModeRequiresAcquisition = (id: string, m: AgentChatPermissionChoice) => {
     const s = this.session(id)
     return childState.isAcpReadySession(s)
-      ? perm.acpPermissionModeRequiresAcquisition(s, mode)
+      ? perm.acpPermissionModeRequiresAcquisition(s, m)
       : undefined
   }
   runningPermissionMode = (id: string) => childState.acpRunningPermissionMode(this.session(id))
-  permissionModeRefusedByPolicy = (id: string, mode: AgentChatPermissionChoice) =>
-    childState.isAcpPermissionModeRefusedByPolicy(this.session(id), mode)
+  permissionModeRefusedByPolicy = (id: string, m: AgentChatPermissionChoice) =>
+    childState.isAcpPermissionModeRefusedByPolicy(this.session(id), m)
   permissionModePickRefused = this.permissionModeRefusedByPolicy
 
-  applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (input) => {
-    const s = this.live(input.sessionId)
-    if (s.fence !== input.fence) {
-      return
+  applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (i) => {
+    const s = this.live(i.sessionId)
+    if (s.fence === i.fence) {
+      await perm.applyAcpPermissionModeWithDeferral(
+        s,
+        i.mode,
+        this.writeBound(s),
+        perm.acpDeferredPermissionHooks(s, this.deps)
+      )
     }
-    const hooks = perm.acpDeferredPermissionHooks(s, this.deps)
-    await perm.applyAcpPermissionModeWithDeferral(s, input.mode, this.writeBound(s), hooks)
   }
 
-  answerPrompt: SessionAdapter['answerPrompt'] = (input) =>
-    this.live(input.sessionId).prompts.answer(input)
+  answerPrompt: SessionAdapter['answerPrompt'] = (i) => this.live(i.sessionId).prompts.answer(i)
 
   setOption = (input: SetOptionInput) => {
     const s = this.live(input.sessionId)
@@ -263,40 +254,31 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private writeBound = (session: AcpStructuredSession, signal?: AbortSignal) =>
     acpOptionWriteBound(this.deps, session, signal, (e) => this.children.connectionLost(session, e))
 
-  canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
-    childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
-
-  readOptions = async (input: { sessionId: string; fence: number }) =>
-    readAcpLiveOptions(this.live(input.sessionId))
-
+  canSetOptionWhileIdle = (i: SetOptionInput): boolean =>
+    childState.canSetAcpOptionWhileIdle(this.session(i.sessionId), i)
+  readOptions = async (i: { sessionId: string; fence: number }) =>
+    readAcpLiveOptions(this.live(i.sessionId))
   // Not gated on ready: a list reported mid-startup is published only when it arrives.
   readCommands = (id: string) => this.session(id)?.options.readCommands()
-
-  capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
-    this.children.capturePendingOutput?.(input)
-
+  capturePendingOutput: SessionAdapter['capturePendingOutput'] = (i) =>
+    this.children.capturePendingOutput?.(i)
   holdsDispatch = (id: string): boolean => {
     const s = this.session(id)
     return s ? childState.isAcpReadySession(s) && s.turns.running : false
   }
-
-  steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
-    const session = this.children.sessions.get(sessionId)
+  steeringMode: SessionAdapter['steeringMode'] = (id) => {
+    const s = this.session(id)
     // The host keeps later messages until a held steer settles, unless the agent takes them now.
-    return childState.isAcpReadySession(session) &&
-      session.turns.running &&
-      session.turns.steersMail &&
-      session.turns.takesSteerNow &&
-      !this.dispatchGates.preparing(session)
+    return childState.isAcpReadySession(s) &&
+      s.turns.running &&
+      s.turns.steersMail &&
+      s.turns.takesSteerNow &&
+      !this.dispatchGates.preparing(s)
       ? 'inject'
       : 'queue'
   }
-
-  takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
-
-  queueBoundaryState = (id: string) =>
-    this.dispatchGates.queueBoundaryState(this.children.sessions.get(id))
-
+  takesSendNow = (id: string) => childState.takesSteer(this.session(id))
+  queueBoundaryState = (id: string) => this.dispatchGates.queueBoundaryState(this.session(id))
   private session = (id: string) => this.children.sessions.get(id)
   confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())
   reconcileStaleChildWork = (id: string) =>
@@ -305,51 +287,49 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   keptLaunchOutgrown = (id: string, o: boolean, w: () => Promise<boolean>) =>
     relayWork.acpChildKeptLaunchOutgrown(this.session(id), o, w, this.deps.backgroundCompaction)
 
-  endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
-    this.children.endedBeforeAcquire.get(sessionId) === generation
+  endedBeforeAcquire = (id: string, gen: string): boolean =>
+    this.children.endedBeforeAcquire.get(id) === gen
 
-  holdsLiveProviderProcess = (sessionId: string, generation: string): boolean => {
-    const session = this.children.sessions.get(sessionId)
-    return session?.acquisitionGeneration === generation && !session.connection.exited
+  holdsLiveProviderProcess = (id: string, gen: string): boolean => {
+    const s = this.session(id)
+    return s?.acquisitionGeneration === gen && !s.connection.exited
   }
 
-  acknowledgeSessionRelease = (sessionId: string): void => {
-    const s = this.children.sessions.get(sessionId)
+  acknowledgeSessionRelease = (id: string): void => {
+    const s = this.session(id)
     if (s?.ended) {
       trackAcpBackgroundWrite(this.children.pendingBackgroundWrites, s.resumeCursorWrite)
-      this.children.sessions.delete(sessionId)
+      this.children.sessions.delete(id)
     }
   }
 
   // Until startup opens the session, the host retains responsibility for held sends.
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.children.sessions.get(sessionId)?.turns?.heldSends
-
+  heldSends = (id: string): ReadonlySet<string> | undefined => this.session(id)?.turns?.heldSends
   stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (i) =>
     childStop.stopAcpChildren(this.live(i.sessionId), i.fence, i.taskIds, i.acknowledge)
-
-  backgroundTaskStops = (sessionId: string) =>
-    childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
+  backgroundTaskStops = (id: string) => childStop.acpChildStopCapabilities(this.session(id))
 
   // A released or closed session's start has no reader left for its ending.
-  closeSession = (sessionId: string): Promise<boolean> => {
-    this.children.endings.retire(sessionId)
-    return this.children.close(sessionId)
-  }
+  closeSession = (id: string): Promise<boolean> => (
+    this.children.endings.retire(id),
+    this.children.close(id)
+  )
   disposeSession = this.closeSession
   releaseAcquisition = (input: { sessionId: string }) => this.closeSession(input.sessionId)
-  hasOwnedAcquisition = (sessionId: string): boolean =>
-    this.children.sessions.has(sessionId) ||
-    this.children.starts.failedSessionIds().includes(sessionId) ||
-    this.children.retiringCompactions.has(sessionId)
-  forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
+  hasOwnedAcquisition = (id: string): boolean =>
+    this.children.sessions.has(id) ||
+    this.children.starts.failedSessionIds().includes(id) ||
+    this.children.retiringCompactions.has(id)
+  forceCloseSession = (id: string): Promise<boolean> => this.children.close(id, false)
 
-  closeAll = (): Promise<void> =>
+  closeAll = (): Promise<void> => (
+    this.cliFreshness.dispose(),
     sharedPool.closeAdapterWithSharedServers(
       this.children,
       [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
       this.sharedServers
     )
+  )
 
   drainPendingWrites = () => this.children.drainPendingWrites()
 

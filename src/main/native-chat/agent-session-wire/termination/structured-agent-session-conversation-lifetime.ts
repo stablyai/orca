@@ -193,10 +193,10 @@ export function createStructuredAgentSessionConversationLifetime(
     providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     awaitsSchedule: (id, now) => deps().adapter.awaitsSchedule?.(id, now) === true,
-    reconcileStaleChildWork: (sessionId) =>
-      deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
-    drainProviderEvidence: (sessionId) =>
-      drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
+    reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
+    isCliBinaryOutdated: (id) => deps().adapter.isCliBinaryOutdatedForIdleSweep?.(id) ?? false,
+    drainProviderEvidence: (id) =>
+      drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, id),
     // Host eviction is reportable interruption, not personal cancellation.
     stopAgent: (sessionId, evictedBy, onlyIf) =>
       stopAgent(sessionId, { cause: 'evict', evictedBy, resting: true, onlyIf }),

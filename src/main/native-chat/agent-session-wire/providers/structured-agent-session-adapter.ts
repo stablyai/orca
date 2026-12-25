@@ -269,6 +269,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number,
     owesWork: () => Promise<boolean>
   ): Promise<boolean | 'pending'> | boolean
+  /** Lightweight stat-only check for idle sweep: true when the live child's CLI binary changed on
+   *  disk (must never spawn `--version` or any subprocess). */
+  isCliBinaryOutdatedForIdleSweep?(sessionId: string): Promise<boolean> | boolean
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string
