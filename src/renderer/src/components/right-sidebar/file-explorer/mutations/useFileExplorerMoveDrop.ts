@@ -1,9 +1,9 @@
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
-import { useCallback, type RefObject } from 'react'
+import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
-import { holdFileExplorerFocus } from './hold-file-explorer-focus'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
@@ -16,7 +16,6 @@ type UseFileExplorerMoveDropParams = {
   refreshDir: (dirPath: string) => Promise<void>
   getOperationOwnerForPath: (path: string) => FileExplorerOperationOwner | undefined
   setDropTargetDir: (dir: string | null) => void
-  treeRef: RefObject<HTMLElement | null>
 }
 
 export function useFileExplorerMoveDrop({
@@ -24,8 +23,7 @@ export function useFileExplorerMoveDrop({
   activeWorktreeId,
   refreshDir,
   getOperationOwnerForPath,
-  setDropTargetDir,
-  treeRef
+  setDropTargetDir
 }: UseFileExplorerMoveDropParams): (sourcePath: string, destDir: string) => void {
   return useCallback(
     (sourcePath: string, destDir: string) => {
@@ -55,9 +53,9 @@ export function useFileExplorerMoveDrop({
       const newPath = joinPath(destDir, fileName)
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
+      awaitUndoAfterFileOperation()
       const run = async (): Promise<void> => {
         const historyMark = getFileExplorerHistoryMark()
-        const settleFocus = holdFileExplorerFocus(treeRef)
         try {
           const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
           const operationRoute = operationGuard.route
@@ -111,21 +109,12 @@ export function useFileExplorerMoveDrop({
               })
             )
           )
-          settleFocus(false)
           return
         }
         await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
-        settleFocus(true)
       }
       void run()
     },
-    [
-      worktreePath,
-      activeWorktreeId,
-      refreshDir,
-      getOperationOwnerForPath,
-      setDropTargetDir,
-      treeRef
-    ]
+    [worktreePath, activeWorktreeId, refreshDir, getOperationOwnerForPath, setDropTargetDir]
   )
 }

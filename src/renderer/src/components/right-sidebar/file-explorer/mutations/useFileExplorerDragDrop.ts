@@ -112,8 +112,7 @@ export function useFileExplorerDragDrop({
     activeWorktreeId,
     refreshDir,
     getOperationOwnerForPath,
-    setDropTargetDir,
-    treeRef: scrollRef
+    setDropTargetDir
   })
 
   const clearNativeDragState = useCallback(() => {

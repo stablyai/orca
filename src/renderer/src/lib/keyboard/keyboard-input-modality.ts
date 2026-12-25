@@ -101,11 +101,6 @@ if (import.meta.hot) {
   import.meta.hot.dispose(stopFocusModalityTracking)
 }
 
-/** During a focus event: whether our own code moved the focus, not a press or assistive tech. */
-export function isScriptFocus(): boolean {
-  return scriptFocusDepth > 0
-}
-
 /** Whether the latest press was a touch (e.g. the tap that just opened a menu), not a click or key. */
 export function lastPressWasTouch(): boolean {
   return modality === 'pointer' && lastPointerWasTouch

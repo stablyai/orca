@@ -119,8 +119,7 @@ function renderDeletionOnDisk(
       closeFile,
       refreshDir,
       setSelectedPaths,
-      isWindows: false,
-      treeRef: { current: null }
+      isWindows: false
     })
   )
   const startDelete = (name: string, isSymlink = false): void => {

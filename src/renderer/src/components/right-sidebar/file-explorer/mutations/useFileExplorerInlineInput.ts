@@ -10,8 +10,8 @@ import { basename, dirname, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
-import { holdFileExplorerFocus } from './hold-file-explorer-focus'
 import {
   createRuntimePath,
   deleteRuntimePath
@@ -191,10 +191,10 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
-          // A click elsewhere also submits, and then focus belongs there.
-          const settleFocus = scrollRef.current?.contains(document.activeElement)
-            ? holdFileExplorerFocus(scrollRef)
-            : null
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
           await renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
@@ -203,7 +203,6 @@ export function useFileExplorerInlineInput({
             operationOwner: inlineInput.operationOwner,
             refreshDir
           })
-          settleFocus?.(true)
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
           const historyMark = getFileExplorerHistoryMark()
