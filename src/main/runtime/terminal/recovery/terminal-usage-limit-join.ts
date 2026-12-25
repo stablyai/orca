@@ -1,4 +1,5 @@
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { isAgentPaneIdlePhase } from '../../session-lifecycle/projection/automatic-pane-move'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
@@ -17,6 +18,7 @@ import { externalStop } from '../../../providers/accounts/automatic-switch-adapt
 import * as stay from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-switch-reason'
 import {
   isTerminalAccountSpent,
+  isTerminalPaneCurrent,
   terminalCut,
   terminalSwitchReasonOutcome,
   type TerminalLimitSwitchOutcome,
@@ -188,12 +190,10 @@ export async function continueLimitedTerminal(
     agy,
     pane,
     paneKey,
-    row,
     account,
     limit,
     turnEndedAt,
     onward,
-    onwardAccount,
     now,
     deadline,
     isCurrent,
@@ -242,30 +242,28 @@ export async function continueLimitedTerminal(
     stopped ??= typeof reason === 'string' ? reason : externalStop(reason.external, originalId)
   }
   const switched = await joinOrRunTerminalSwitch({
-    inFlightMap: args.inFlightMap,
-    paneKey,
-    pane,
-    row,
+    ...args,
     adapter: { ...adapter, switch: (req) => adapter.switch({ ...req, stop }) },
-    limit,
-    turnEndedAt,
     resetAt,
-    account,
     onward: onward ?? undefined,
-    onwardAccount,
     originalId,
     originalCut,
     recordOffHost,
-    ackFollow,
-    deps,
-    isCurrent,
-    deadline
+    ackFollow
   })
-  // A switch that threw also reads as not ok; a pane that moved on stays silent.
-  if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
-    return !switched.ok && (isCurrent() || deps.now() >= deadline)
-      ? refused(UNMOVED, true)
-      : UNMOVED
+  if (args.worker?.dispatchId !== args.dispatchId) {
+    return UNMOVED
+  }
+  if (!switched.ok) {
+    // The deadline ends the switch, but the original pane and task can still receive its failure.
+    const current =
+      canContinue() &&
+      isTerminalPaneCurrent(deps, isAgentPaneIdlePhase, terminal, pane, args.stateStartedAt()) &&
+      (deps.paneMover().paneRestartDispatchId?.(paneKey) ?? null) === (args.dispatchId ?? null)
+    return current ? refused(UNMOVED, true) : UNMOVED
+  }
+  if (!isCurrent()) {
+    return UNMOVED
   }
   const reason = terminalSwitchReasonOutcome(switched.value, denied)
   const freshLimit = recordOffHost()
