@@ -189,7 +189,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
   protected readonly crewDatabaseWatch = new CrewDatabaseWatch(this.crewChanges)
   /** Hook rows whose clocks moved with no row change (repeated waits); only crew reads note them. */
   readonly crewStatusFreshness = new CrewChanges()
-  protected _orchestrationDb: OrchestrationDb | null = null
+  protected abstract _orchestrationDb: OrchestrationDb | null
 
   protected getOrchestrationDbIfAvailable(): OrchestrationDb | null {
     return this._orchestrationDb
