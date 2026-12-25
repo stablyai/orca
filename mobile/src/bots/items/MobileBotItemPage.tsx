@@ -364,6 +364,7 @@ export function MobileBotItemPage({
                   hasEarlier={view.hasEarlier}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
+                  onOpenWorker={onOpenWorker}
                 />
               </ItemWaitChatOpener>
             </ScrollView>
