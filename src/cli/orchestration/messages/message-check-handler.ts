@@ -29,7 +29,6 @@ import {
   orchestrationCallerLabel,
   resolveOrchestrationTerminalHandle
 } from '../identity/terminal-identity'
-import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 type CheckResult = {
   messages: MessageSummary[]
@@ -65,11 +64,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     const ack = getPresentNonBlankStringFlag(flags, 'ack')
     await refuseAgentServerRoute('check', ctx)
-    const caller = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
-    const terminal =
-      caller && flags.has('terminal')
-        ? await resolveRecipientReference(client, caller, { flag: '--terminal' })
-        : caller
+    const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
       flags.has('terminal') || terminal === undefined ? undefined : readCallerPaneKey(process.env)
