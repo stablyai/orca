@@ -31161,6 +31161,23 @@
       "title": "Finalizando el traslado del proyecto…",
       "giveBackTitle": "Preparando tus proyectos para trasladarlos de nuevo…",
       "description": "Tu texto sin guardar se conserva. Podrás volver a escribir en un momento. Las terminales y los chats siguen en marcha."
+    },
+    "leftOut": {
+      "remove": "Quitar de este equipo",
+      "nowOnHost": "Su carpeta ahora es un proyecto en el host {{distro}}.",
+      "removeFolderConfirm": "Esto solo quita {{name}} de Orca en este equipo. Sus archivos se quedan donde están y el script de archivado de su grupo no se ejecuta.",
+      "adding": "Agregando…",
+      "openChats_one": "Se cerrará {{count}} chat abierto de este proyecto.",
+      "openChats_other": "Se cerrarán {{count}} chats abiertos de este proyecto.",
+      "openTerminals_one": "Se cerrará {{count}} terminal abierta de este proyecto.",
+      "openTerminals_other": "Se cerrarán {{count}} terminales abiertas de este proyecto.",
+      "addConfirm": "Esto abre la misma carpeta como un proyecto nuevo en el host {{distro}} e inicia {{distro}} si está detenido. Sus chats, su historial y sus automatizaciones se quedan en este equipo y no se trasladan. La copia de aquí se mantiene hasta que la quites, pero ya no puede moverse al host.",
+      "addFolderConfirm": "Esto abre la misma carpeta como un proyecto de carpeta nuevo en el host {{distro}}, fuera de su grupo de aquí, e inicia {{distro}} si está detenido. Sus chats, su historial y sus automatizaciones se quedan en este equipo y no se trasladan. La copia de aquí se mantiene hasta que la quites.",
+      "removeFailed": "No se pudo quitar {{name}} de Orca",
+      "removeLeavesHistory": "No cambia nada en el host {{distro}}. Las pestañas y el historial de terminal de esta copia se quitan de Orca, y sus chats ya no aparecen bajo un proyecto. Sus automatizaciones siguen en la lista, pero dejan de ejecutarse. Nada de esto pasa al host.",
+      "nowInHostProject": "En el host {{distro}}, su carpeta se abre en el proyecto de {{path}}.",
+      "openTerminals_many": "Se cerrarán {{count}} terminales abiertas de este proyecto.",
+      "openChats_many": "Se cerrarán {{count}} chats abiertos de este proyecto."
     }
   },
   "automations": {
