@@ -350,15 +350,17 @@ describe('past conversations of a chat', () => {
     await storeOf(
       releasedChat('chat-one', 'codex', ['x-1'], { pastConversations: claudePast('c-1') })
     )
-    expect(() =>
-      assertLegacyAiVaultResumeAllowed({
-        executionHostId: 'local',
-        codexHome: null,
-        agent: 'claude',
-        sessionId: 'c-1',
-        filePath: '/c/c-1.jsonl'
-      })
-    ).toThrow('agent_session_ownership_unknown')
+    for (const sessionId of ['c-1', 'some-other-id']) {
+      expect(() =>
+        assertLegacyAiVaultResumeAllowed({
+          executionHostId: 'local',
+          codexHome: null,
+          agent: 'claude',
+          sessionId,
+          filePath: '/c/c-1.jsonl'
+        })
+      ).toThrow('agent_session_ownership_unknown')
+    }
   })
 
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {
