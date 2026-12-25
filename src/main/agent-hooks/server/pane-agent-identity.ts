@@ -17,6 +17,8 @@ export type PaneAgentIdentity = {
   sessionOwner?: AgentProcessIdentity
   /** Shared servers survive the pane; their conversation must not be launched again on wake. */
   executionHost?: 'pane-owned' | 'shared' | 'unverifiable'
+  /** The pane runs only a client of that shared host, and the client ends with its command. */
+  attachedClient?: true
 }
 
 /** The one rule for which agent conversation a pane holds: its hook row in any at-rest shape,
@@ -101,6 +103,11 @@ export function paneAgentIdentity(args: {
 /** A restored pane resumes no conversation its user ended, nor one a shared server still runs. */
 export function refusesPaneResume(identity: PaneAgentIdentity | null | undefined): boolean {
   return endedByUser(identity) || identity?.executionHost === 'shared'
+}
+
+/** A shared server outlives the command at the pane's shell; a client attached to one does not. */
+export function outlivesPaneCommand(identity: PaneAgentIdentity | null | undefined): boolean {
+  return identity?.executionHost === 'shared' && !identity.attachedClient
 }
 
 /** The pane's agent ended and its user chose it: a signal's end (a host power-off, #9827) keeps
