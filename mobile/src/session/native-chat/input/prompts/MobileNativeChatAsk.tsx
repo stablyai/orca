@@ -106,7 +106,7 @@ export function MobileNativeChatAsk({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const micLive = isAskMicLive(askDictation)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() => drafts?.step ?? 0)
   const questionKey = questionKeys?.[index] ?? String(index)
   const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(
     askDictation?.activeQuestionKey === questionKey
@@ -144,9 +144,7 @@ export function MobileNativeChatAsk({
     setOtherText(carry(otherText, (qi) => answers.seeds[qi]?.other ?? ''))
     const at = questionKeys.indexOf(shownKeys[index]!)
     setIndex(Math.max(0, at))
-    if (at === -1) {
-      setStepsGone((count) => count + 1)
-    }
+    setStepsGone((count) => (at === -1 ? count + 1 : count))
     setViewedOption(null)
     // React renders again at once with the carried state; this pass's lines no longer match it.
     return null
@@ -157,6 +155,7 @@ export function MobileNativeChatAsk({
     inputRef.current?.blur()
     scrollRef.current?.scrollTo({ y: 0, animated: false })
     setIndex(next)
+    drafts?.onStep?.(next(index))
   }
 
   // A question with no options is answered by typing alone.
