@@ -1,14 +1,13 @@
 import {
   assertManagedOrcadConnected,
-  assertManagedOrcadOffer,
+  assertManagedOrcadSshOffer,
   managedOrcadDisconnectRevision
 } from './orcad-managed-update-disconnect'
 import {
   currentOrcadUpdateTransportRepair,
-  finishOrcadUpdateTransportRepair,
-  recordOrcadUpdateTransportRepair
+  recordOrcadUpdateTransportRepair,
+  repairOrcadUpdateTransport
 } from './orcad-update-transport-repair'
-import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
 import { OrcadStopDispatchRefusedError } from './orcad-managed-remote-stop'
 import { errorMessage } from '#shared/errors/error-message'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -86,8 +85,33 @@ export async function updateManagedOrcadEnvironment(
           )
       : undefined
     if (offer) {
-      assertManagedOrcadOffer(managed, offer)
+      const { environment, deployment } = managed
+      assertManagedOrcadSshOffer(deployment, offer)
       checkConnection?.()
+      if (offer.pairingRevision !== (environment.pairingRevision ?? environment.createdAt)) {
+        const repair = currentOrcadUpdateTransportRepair(userDataPath, environment.id, deployment)
+        if (args.invalidateTransport && repair?.pairingRevision === offer.pairingRevision) {
+          const context = await resolveLinkedOrcadContext(environment, deployment, args.signal)
+          if (context.activationRecord.active === repair.version) {
+            checkConnection?.()
+            await repairOrcadUpdateTransport(
+              userDataPath,
+              environment.id,
+              deployment,
+              repair,
+              args.invalidateTransport,
+              checkConnection
+            )
+            clearOrcadUpdateFailedThisLaunch({ kind: 'ssh', id: deployment.sshTargetId })
+            return {
+              outcome: 'already-current',
+              environment: redactRuntimeEnvironment(environment),
+              activeVersion: repair.version
+            } as const
+          }
+        }
+        throw new Error('The server changed. Check for updates again.')
+      }
     }
     const admitIntent = admitOrcadRecordForIntent(intent, getAppEnvironment().getVersion())
     // Checked under the host fence: another desktop may have activated a build since the confirm.
@@ -157,6 +181,7 @@ export async function runManagedOrcadUpdate(
         recordOrcadUpdateTransportRepair(userDataPath, environment.id, {
           sshTargetId: deployment.sshTargetId,
           sshTargetGeneration: deployment.sshTargetGeneration,
+          pairingRevision: environment.pairingRevision ?? environment.createdAt,
           disconnectRevision,
           version
         })
@@ -234,7 +259,7 @@ export async function runManagedOrcadUpdate(
     const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
     args.checkConnection?.()
     const repairDeployment = getOrcadSshDeployment(updated)
-    const pendingRepair = () =>
+    const repair =
       repairDeployment &&
       currentOrcadUpdateTransportRepair(
         userDataPath,
@@ -242,19 +267,15 @@ export async function runManagedOrcadUpdate(
         repairDeployment,
         result.fullVersion
       )
-    const repair = pendingRepair()
-    if (args.invalidateTransport && repair) {
-      try {
-        await rebuildOrcadManagedTunnel(userDataPath, environment.id, () => {
-          args.checkConnection?.()
-          return pendingRepair() === repair
-        })
-      } finally {
-        if (pendingRepair() === repair) {
-          await args.invalidateTransport(environment.id)
-        }
-      }
-      finishOrcadUpdateTransportRepair(userDataPath, environment.id, repair)
+    if (args.invalidateTransport && repairDeployment && repair) {
+      await repairOrcadUpdateTransport(
+        userDataPath,
+        environment.id,
+        repairDeployment,
+        repair,
+        args.invalidateTransport,
+        args.checkConnection
+      )
     } else if (!args.invalidateTransport && (started || !alreadyActive)) {
       await followLaunchedServerPort(userDataPath, environment.id)
     }

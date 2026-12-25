@@ -36,14 +36,13 @@ export function assertManagedOrcadConnected(
   }
 }
 
-export function assertManagedOrcadOffer(
-  { environment, deployment }: Awaited<ReturnType<typeof requireManagedOrcadEnvironment>>,
+export function assertManagedOrcadSshOffer(
+  deployment: Awaited<ReturnType<typeof requireManagedOrcadEnvironment>>['deployment'],
   offer: OrcadManagedUpdateOffer
 ): void {
   if (
     offer.sshTargetId !== deployment.sshTargetId ||
-    offer.sshTargetGeneration !== deployment.sshTargetGeneration ||
-    offer.pairingRevision !== (environment.pairingRevision ?? environment.createdAt)
+    offer.sshTargetGeneration !== deployment.sshTargetGeneration
   ) {
     throw new Error('The server changed. Check for updates again.')
   }
