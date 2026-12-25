@@ -114,17 +114,18 @@ export async function recordRefusedAutomationRun(input: {
 export async function recordUnevaluableAutomation(input: {
   runs: AutomationRunWriter
   automation: Automation
+  scheduledFor: number
   error: unknown
 }): Promise<void> {
-  const { automation } = input
+  const { automation, scheduledFor } = input
   const failure = automationRunFailure('unevaluableSchedule')
   try {
     // Keep nextRunAt for automatic retry after repair; fold repeated failures to avoid row churn.
-    if (await input.runs.repeatSkip(automation.id, failure.error, automation.nextRunAt)) {
+    if (await input.runs.repeatSkip(automation.id, failure.error, scheduledFor)) {
       return
     }
     console.error('[automations] failed to evaluate automation:', automation.id, input.error)
-    const run = await input.runs.createRun(automation, automation.nextRunAt)
+    const run = await input.runs.createRun(automation, scheduledFor)
     if (run.status !== 'pending') {
       return
     }
