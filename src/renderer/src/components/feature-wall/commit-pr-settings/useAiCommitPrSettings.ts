@@ -10,7 +10,10 @@ import {
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { getTextGenerationModels } from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
+import {
+  getTextGenerationModels,
+  savedThinkingLevel
+} from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
@@ -112,9 +115,10 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
   const activeModel = activeCapability
     ? resolveCommitMessageSelectedModel(config, activeCapability)
     : null
-  const activeThinking = activeModel
-    ? resolveCommitMessageSelectedThinking(config, activeModel)
-    : undefined
+  const activeThinking =
+    activeCapability && activeModel
+      ? resolveCommitMessageSelectedThinking(config, activeCapability, activeModel)
+      : undefined
   const unsupportedDefaultAgent =
     resolvedAgentId === null &&
     !config.agentId &&
@@ -207,13 +211,12 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
       selectedModelByAgent[agent] = modelChanged ? modelId : capability.defaultModelId
     }
     const selectedThinkingByModel = { ...latest.selectedThinkingByModel }
+    const savedEffort = savedThinkingLevel(selectedThinkingByModel, models, agent, modelId)
     const effort =
-      effortChanged || (modelChanged && !selectedThinkingByModel[modelId])
-        ? draft?.choices.options?.effort
-        : undefined
+      effortChanged || (modelChanged && !savedEffort) ? draft?.choices.options?.effort : undefined
     if (effort !== undefined) {
       selectedThinkingByModel[modelId] = effort
-    } else if (effortChanged || !selectedThinkingByModel[modelId]) {
+    } else if (effortChanged || !savedEffort) {
       const model = models.find((model) => model.id === modelId)
       if (model?.defaultThinkingLevel) {
         selectedThinkingByModel[modelId] = model.defaultThinkingLevel

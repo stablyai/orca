@@ -2,6 +2,10 @@ import { getCommitMessageAgentSpec } from '../generation/commit-message-agent-sp
 import { isGlobalAiTextAction } from '../recipes/source-control-ai-actions'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../generation/commit-message-host-key'
 import { removeSourceControlAiArgumentFlag } from '../recipes/source-control-ai-argument-flags'
+import {
+  getTextGenerationModels,
+  listingReplacesSavedModel
+} from './source-control-ai-model-selection'
 import { normalizeSourceControlAiSettings } from './source-control-ai-settings'
 import type {
   SourceControlAiWriteTarget,
@@ -12,7 +16,8 @@ import type { GlobalSettings } from '../../../settings/global-settings-types'
 import type { Repo } from '../../../repository/repo-types'
 import type {
   AiTextOperation,
-  SourceControlAiModelChoice
+  SourceControlAiModelChoice,
+  SourceControlAiSettings
 } from './source-control-ai-settings-types'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { CommandTemplateBackslash } from '../generation/commit-message-prompt'
@@ -31,11 +36,36 @@ type ActionModelChoiceInput = {
   backslash?: CommandTemplateBackslash
 }
 
+/** Saved ids whose effort the edited row shows because a host lists it in their place. */
+function replacedModelIds(
+  choice: SourceControlAiModelChoice | undefined,
+  input: ActionModelChoiceInput,
+  source: SourceControlAiSettings,
+  remoteHostKeys: Iterable<string>
+): Set<string> {
+  const { agentId, change } = input
+  const spec = getCommitMessageAgentSpec(agentId)
+  if (change.field !== 'effort' || !spec) {
+    return new Set()
+  }
+  const listings = [LOCAL_COMMIT_MESSAGE_HOST_KEY, ...remoteHostKeys]
+    .map((hostKey) =>
+      getTextGenerationModels(spec.models, source, input.settings.commitMessageAi, hostKey, agentId)
+    )
+    .filter((models) => models.some((model) => model.id === change.modelId))
+  return new Set(
+    Object.keys(choice?.selectedThinkingByModel ?? {}).filter((savedId) =>
+      listings.some((models) => listingReplacesSavedModel(models, agentId, savedId, change.modelId))
+    )
+  )
+}
+
 /** A user pick applies to every host known at save time, including hosts reading the host map. */
 function writeChoice(
   choice: SourceControlAiModelChoice | undefined,
   input: ActionModelChoiceInput,
-  remoteHostKeys: Iterable<string>
+  remoteHostKeys: Iterable<string>,
+  replacedIds: ReadonlySet<string>
 ): SourceControlAiModelChoice | undefined {
   const next = structuredClone(choice ?? {})
   const { agentId, change } = input
@@ -69,7 +99,9 @@ function writeChoice(
   if (change.field === 'effort') {
     next.selectedThinkingByModel = { ...next.selectedThinkingByModel }
     if (change.value === undefined) {
-      delete next.selectedThinkingByModel[change.modelId]
+      for (const modelId of [change.modelId, ...replacedIds]) {
+        delete next.selectedThinkingByModel[modelId]
+      }
     } else {
       next.selectedThinkingByModel[change.modelId] = change.value
     }
@@ -151,7 +183,8 @@ export function saveSourceControlAiActionModelChoice(
           input.backslash
         )
       : { agentArgs: recipe?.agentArgs ?? '', unrecognized: false }
-  const nextChoice = writeChoice(choice, input, remoteHostKeys)
+  const replacedIds = replacedModelIds(choice, input, source, remoteHostKeys)
+  const nextChoice = writeChoice(choice, input, remoteHostKeys, replacedIds)
   const modelOverridesByOperation = { ...scope?.modelOverridesByOperation }
   if (nextChoice) {
     modelOverridesByOperation[input.actionId] = nextChoice

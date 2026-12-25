@@ -20,6 +20,7 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
 import { projectSourceControlAiToLegacyCommitMessageAi as projectLegacySettings } from './settings/source-control-ai-legacy-projection'
 import {
+  findSavedModel,
   getFreshAccountModelListing,
   getTextGenerationModels,
   listsAccountModels,
@@ -230,7 +231,7 @@ export function resolveSourceControlAiForOperation(
     isAvailable: (modelId) => !listing || listing.some((candidate) => candidate.id === modelId)
   })
   const pickedModel =
-    models.find((candidate) => candidate.id === persistedModelId) ??
+    (persistedModelId ? findSavedModel(models, resolvedAgent, persistedModelId) : undefined) ??
     (runsUnlistedPicks && persistedModelId
       ? getCommitMessageModel(resolvedAgent, persistedModelId)
       : undefined)
@@ -246,6 +247,7 @@ export function resolveSourceControlAiForOperation(
   }
   const thinkingLevel = resolveThinkingLevel({
     model,
+    models,
     source,
     legacy,
     repoOverrides,

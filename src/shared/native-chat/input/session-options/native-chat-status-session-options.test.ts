@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
 import type { CatalogModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import {
+  CLAUDE_WINDOW_SUFFIX_LISTINGS,
+  claudeModelListing
+} from '../../../agent-session/options/model-catalog/claude-model-list.test-fixture'
 import { createNativeChatPtySessionOptions } from './native-chat-pty-session-options'
 import {
   takeNativeChatStatusReport,
@@ -27,10 +31,19 @@ function chip(
   })!
   const report = (model: string, effort?: string, sessionId = 'session-a') => {
     const models = listed ?? claude.models
-    const reported = takeNativeChatStatusReport(memory, scopeKey, 'claude', claude, models, {
-      model,
-      providerSession: { id: sessionId, effort }
-    })
+    const currentModel = row('model')?.kind
+    const reported = takeNativeChatStatusReport(
+      memory,
+      scopeKey,
+      'claude',
+      claude,
+      models,
+      {
+        model,
+        providerSession: { id: sessionId, effort }
+      },
+      currentModel?.type === 'select' ? currentModel.currentValue : undefined
+    )
     if (reported) {
       surface.reportSessionOptions(reported.values, reported.forNewModel)
     }
@@ -271,4 +284,32 @@ it('disambiguates duplicate provider routes, preserves selected routes safely, a
   expect(shown('model')).toBe(arn)
   report('claude-sonnet-5-5', 'session-b', 'medium')
   expect(shown('model')).toBe('claude-sonnet-5-5')
+})
+
+it('keeps the controls of a chat whose reported route is listed only under a labelled row', async () => {
+  const run = 'custom-provider/claude-opus-5-6'
+  const listing = CLAUDE_WINDOW_SUFFIX_LISTINGS.find(({ rows }) => rows[0][0] === `${run}[1m]`)!
+  const listed = claude.listModels!.parse(
+    claudeModelListing(
+      listing.models.map((model) => ({
+        ...Object(model),
+        supportsEffort: true,
+        supportedEffortLevels: ['low', 'high']
+      }))
+    )
+  )
+  for (const [picked, shownModel] of [
+    [undefined, `${run}[1m]`],
+    [`${run}[1m]`, `${run}[1m]`],
+    ['opus', 'opus'],
+    // A chat launched with or switched to the id itself keeps it.
+    [run, run]
+  ] as const) {
+    const { surface, report, shown } = chip(`status-report-labelled-${picked}`, { listed })
+    if (picked) {
+      surface.fillAppliedSessionOptions({ model: picked })
+    }
+    report(run, 'high')
+    expect([shown('model'), shown('effort')]).toEqual([shownModel, 'high'])
+  }
 })

@@ -1,5 +1,9 @@
 import type { CommitMessageAiSettings } from '../../../../../shared/source-control/ai/generation/commit-message-ai-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import {
+  findSavedModel,
+  savedThinkingLevel
+} from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   getCommitMessageAgentCapability,
@@ -36,7 +40,7 @@ export function resolveCommitMessageSelectedModel(
 ): CommitMessageModelCapability {
   const persisted = config.selectedModelByAgent[capability.id]
   if (persisted) {
-    const found = capability.models.find((m) => m.id === persisted)
+    const found = findSavedModel(capability.models, capability.id, persisted)
     if (found) {
       return found
     }
@@ -46,12 +50,18 @@ export function resolveCommitMessageSelectedModel(
 
 export function resolveCommitMessageSelectedThinking(
   config: CommitMessageAiSettings,
+  capability: CommitMessageAgentCapability,
   model: CommitMessageModelCapability
 ): string | undefined {
   if (!model.thinkingLevels) {
     return undefined
   }
-  const persisted = config.selectedThinkingByModel[model.id]
+  const persisted = savedThinkingLevel(
+    config.selectedThinkingByModel,
+    capability.models,
+    capability.id,
+    model.id
+  )
   if (persisted && model.thinkingLevels.some((l) => l.id === persisted)) {
     return persisted
   }
@@ -68,9 +78,10 @@ export function seedCommitMessageAiEnablePatch(
   const seedModel = seedCapability
     ? resolveCommitMessageSelectedModel(config, seedCapability)
     : null
-  const seedThinking = seedModel
-    ? resolveCommitMessageSelectedThinking(config, seedModel)
-    : undefined
+  const seedThinking =
+    seedCapability && seedModel
+      ? resolveCommitMessageSelectedThinking(config, seedCapability, seedModel)
+      : undefined
   const nextSelectedModelByAgent = { ...config.selectedModelByAgent }
   if (seedCapability && !nextSelectedModelByAgent[seedCapability.id]) {
     nextSelectedModelByAgent[seedCapability.id] = seedCapability.defaultModelId

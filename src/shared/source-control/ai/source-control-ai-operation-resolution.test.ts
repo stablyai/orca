@@ -1,4 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  CLAUDE_WINDOW_SUFFIX_LISTINGS,
+  claudeModelListing
+} from '../../agent-session/options/model-catalog/claude-model-list.test-fixture'
+import { parseClaudeModels } from './generation/commit-message-model-parsers'
+import { saveSourceControlAiActionModelChoice } from './settings/source-control-ai-action-model-choice'
+import { withDiscoveredModels } from './settings/source-control-ai-model-selection'
 import { resolveSourceControlAiForOperation } from './source-control-ai-operation-resolution'
 import { getDefaultSourceControlAiSettings } from './settings/source-control-ai-settings'
 import type { CommitMessageAiModelCapability } from './generation/commit-message-ai-types'
@@ -67,4 +74,61 @@ describe('resolveSourceControlAiForOperation with an account model listing', () 
       })
     ).toBe('gpt-6.2-new')
   })
+})
+
+it('runs a saved Claude pick and its effort on the labelled row that replaced its id', () => {
+  const saved = 'custom-provider/claude-opus-5-6'
+  const listing = CLAUDE_WINDOW_SUFFIX_LISTINGS.find(({ rows }) => rows[0][0] === `${saved}[1m]`)!
+  const discovered = parseClaudeModels(
+    claudeModelListing(
+      listing.models.map((model) => ({
+        ...Object(model),
+        supportsEffort: true,
+        supportedEffortLevels: ['low', 'high']
+      }))
+    )
+  )
+  const defaults = getDefaultSourceControlAiSettings()
+  const sourceControlAi: SourceControlAiSettings = {
+    ...defaults,
+    ...withDiscoveredModels(defaults, 'claude', discovered, 'local', NOW),
+    agentId: 'claude',
+    selectedModelByAgent: { claude: saved },
+    modelOverridesByOperation: { branchName: { selectedThinkingByModel: { [saved]: 'high' } } }
+  }
+  const run = (source: SourceControlAiSettings) => {
+    const resolved = resolveSourceControlAiForOperation({
+      settings: { sourceControlAi: source },
+      operation: 'branchName'
+    })
+    return resolved.ok ? resolved.value.params : undefined
+  }
+  expect(run(sourceControlAi)).toMatchObject({ model: `${saved}[1m]`, thinkingLevel: 'high' })
+  expect(run(sourceControlAi)?.usesOrcaDefaultModel).toBeUndefined()
+
+  // Resetting the shown effort also clears the one saved under the old id.
+  const reset = saveSourceControlAiActionModelChoice({
+    target: { type: 'global' },
+    settings: { sourceControlAi, commitMessageAi: undefined },
+    actionId: 'branchName',
+    agentId: 'claude',
+    change: { field: 'effort', modelId: `${saved}[1m]`, value: undefined }
+  })
+  expect('sourceControlAi' in reset && run(reset.sourceControlAi)?.thinkingLevel).toBe('low')
+
+  // A listing that still names both windows keeps each one's own effort.
+  const bothListed = {
+    ...sourceControlAi,
+    ...withDiscoveredModels(
+      defaults,
+      'claude',
+      [...discovered, { ...discovered[0], id: saved }],
+      'local',
+      NOW
+    )
+  }
+  expect(run(bothListed)).toMatchObject({ model: saved, thinkingLevel: 'high' })
+  expect(
+    run({ ...bothListed, selectedModelByAgent: { claude: `${saved}[1m]` } })?.thinkingLevel
+  ).toBe('low')
 })

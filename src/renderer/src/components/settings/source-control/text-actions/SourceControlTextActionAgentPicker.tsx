@@ -23,6 +23,7 @@ import {
   resolveCommitMessageAgentChoice
 } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
+  findSavedModel,
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
@@ -207,11 +208,13 @@ const TextActionPicker = memo(
             (model) => [model.id, model]
           )
         )
+        const listedModels = [...models.values()]
         const effortByModel = Object.fromEntries(
-          [...models.values()].map((model) => [
+          listedModels.map((model) => [
             model.id,
             resolveThinkingLevel({
               model,
+              models: listedModels,
               source: ownSource,
               legacy,
               repoOverrides: ownRepo,
@@ -245,7 +248,7 @@ const TextActionPicker = memo(
             catalog: {
               origin: 'probe',
               fetchedAt: 0,
-              models: [...models.values()].map((model) => ({
+              models: listedModels.map((model) => ({
                 id: model.id,
                 label: model.label,
                 isDefault: model.id === params?.model,
@@ -256,6 +259,7 @@ const TextActionPicker = memo(
                   })) ?? [],
                 defaultEffort: resolveThinkingLevel({
                   model,
+                  models: listedModels,
                   source: inheritedSource,
                   legacy: inheritedLegacy,
                   repoOverrides: inheritedRepo,
@@ -288,7 +292,7 @@ const TextActionPicker = memo(
       const saved = readSourceControlAiModelChoiceForHost(choice, hostKey, entry.agent)
       const models = entry.catalog.origin !== 'unknown' ? entry.catalog.models : []
       // A pick this host can't run falls through to what generation runs instead.
-      const selectedModel = saved && models.some((model) => model.id === saved) ? saved : undefined
+      const selectedModel = saved ? findSavedModel(models, entry.agent, saved)?.id : undefined
       const model = selectedModel ?? entry.terminal.model
       const effort = entry.textGeneration?.effortByModel[model ?? '']
       return {
