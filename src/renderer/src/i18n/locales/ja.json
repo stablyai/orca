@@ -21791,7 +21791,7 @@
         "continueRebaseNeedsNewerHost": "リベースを続行するには、このホストの Orca を更新する必要があります。そのホストで Orca を更新してください。"
       },
       "runtimeGitWorkingTreeClient": {
-        "discardStagedNeedsNewerHost": "ステージ済みの変更を安全に破棄するには、このホストに最新バージョンの Orca が必要です。Orca を更新するか、「アンステージ」を使用して変更を確認してから破棄してください。",
+        "discardStagedNeedsNewerHost": "ステージ済みの変更を安全に破棄するには、このホストの Orca を更新する必要があります。Orca を更新するか、「アンステージ」でステージを解除し、変更を確認してから破棄してください。",
         "resolveConflictNeedsNewerHost": "競合を解決するには、このホストに新しいバージョンの Orca が必要です。このホストの Orca を更新してください。"
       },
       "bitbucket": {
@@ -27688,7 +27688,7 @@
       "switchFailed": "ブランチを切り替えられませんでした。もう一度お試しください。",
       "switchFailedTitle": "ブランチを切り替えられませんでした",
       "switchFailedIn": "{{workspace}} でブランチを切り替えられませんでした",
-      "switchedIn": "{{workspace}} で",
+      "switchedIn": "ワークスペース: {{workspace}}",
       "thisComputer": "このコンピューター",
       "updateHost": "ここからブランチを切り替えるには、{{host}} の Orca を更新してください。"
     },
@@ -27889,7 +27889,7 @@
       "startingDistro": "{{distro}} を起動しています…",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
-      "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
+      "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリのルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
       "folderLoadError": "このフォルダーを読み込めませんでした：",
       "emptyFolder": "このフォルダーにはファイルがありません",
       "combinedSearchExplanation": "ディスク上にあるファイルが検索対象です。"
@@ -28573,7 +28573,7 @@
   },
   "csv": {
     "detectingDelimiter": "デリミタを検出中…",
-    "indexProgress": "CSV をインデックス作成中… {{percent}}%",
+    "indexProgress": "CSV のインデックスを作成中… {{percent}}%",
     "loadingCell": "読み込み中…",
     "nextRows": "次の行",
     "previousRows": "前の行",
@@ -28602,7 +28602,7 @@
     "sortDescending": "選択した列を降順に並べ替え",
     "originalOrder": "元の行順",
     "save": "保存",
-    "inspectionOnly": "検査のみ · ファイルの行順は変更されません",
+    "inspectionOnly": "表示のみ · ファイルの行順は変更されません",
     "error": {
       "tooManyCells": "CSV に含まれるセルが多すぎるため、安全にプレビューできません。",
       "recordTooLarge": "CSV レコードが大きすぎるため、安全にプレビューできません。",
@@ -29394,14 +29394,14 @@
     "changes": {
       "empty": "一致するファイルはありません。",
       "conflict": "競合",
-      "description": "コミットされていないファイル · ファイルをクリックすると、Orca での変更が表示されます。",
+      "description": "コミットされていないファイル · ファイルをクリックすると、変更内容が Orca で表示されます。",
       "search": "変更されたファイルをフィルタリングする",
       "untracked": "未追跡",
       "staged": "ステージ済み",
       "count": "変更されたファイル ({{count}})",
       "unstaged": "未ステージ",
       "unavailable": "ワークスペースの所有者は利用できなくなりました。",
-      "stale": "このファイルには未コミットの変更がなくなりました。Space を更新して一覧を更新してください。",
+      "stale": "このファイルには未コミットの変更がなくなりました。スペースを更新して一覧を更新してください。",
       "openFailed": "変更を開けませんでした"
     },
     "breakdown": {
@@ -29412,7 +29412,7 @@
     },
     "empty": {
       "title": "ワークスペースのストレージ使用量を確認",
-      "description": "ワークスペースをスキャンしてサイズを比較し、最大のフォルダーを調べて、再利用できるスペースを確認します。",
+      "description": "ワークスペースをスキャンしてサイズを比較し、最大のフォルダーを調べて、解放できるスペースを確認します。",
       "scan": "ワークスペースをスキャン"
     },
     "window": {
@@ -31204,7 +31204,7 @@
     "oldServer": "このサーバーのOrcaは現在のブランチのみ表示します",
     "copyBranch": "ブランチ名をコピー",
     "switchWorkspace": "ワークスペースに切り替え",
-    "workspaceClosed": "このブランチは別のワークスペースで開かれていません。",
+    "workspaceClosed": "このブランチはもう別のワークスペースで開かれていません。",
     "workspaceCheckFailed": "このワークスペースを確認できませんでした。接続後にもう一度お試しください。",
     "refresh": "コミットを更新",
     "branchTag": "ブランチ / タグ",
@@ -31227,7 +31227,7 @@
     "updateActionsHost": "コミットを操作するには、{{host}}のOrcaを更新してください",
     "thisHost": "このホスト",
     "cannotApplyMerge": "ここではマージコミットをチェリーピックまたは取り消しできません",
-    "confirmCommitAction": "{{commit}}に{{action}}を実行しますか？",
+    "confirmCommitAction": "{{commit}} に対して「{{action}}」を実行しますか？",
     "cancelAction": "キャンセル",
     "checkoutCommit": "コミットをチェックアウト",
     "cherryPick": "チェリーピック",
@@ -35615,7 +35615,7 @@
   },
   "backgroundWorkerPaused": {
     "title": "クラッシュが繰り返されたため、一部のバックグラウンド処理を一時停止しました",
-    "description": "再試行するまで Claude チャットの復元はオフになります。コピー、巻き戻し、Space のスキャンは、もう一度開始すると再開します。",
+    "description": "再試行するまで Claude チャットの復元はオフになります。コピー、巻き戻し、スペースのスキャンは、もう一度開始すると再開します。",
     "retry": "再試行"
   },
   "perfNotices": {
@@ -35888,7 +35888,7 @@
       "failedTitle": "クリーンアップを完了できませんでした",
       "failedDescription": "ルールは有効のままです。次回の実行時に再試行されます。",
       "kept_one": "変更があるか使用中のため {{count}} 件は削除されませんでした。{{continues}}",
-      "kept_other": "変更があるか使用中のため {{count}} 件は削除されませんでした。{{continues}}",
+      "kept_other": "変更されたか使用中のため {{count}} 件は削除されませんでした。{{continues}}",
       "noDeletions": "削除されたワークスペースはありません",
       "notSavedDescription": "何も削除されておらず、ルールも変更されていません。",
       "notSavedTitle": "自動クリーンアップをオンにできませんでした",
