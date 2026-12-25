@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore } from '../../relay/src/credentials/credential-store'
 import { AssignBodySchema, type DeviceRow } from '../src/admin'
-import { DIRECTOR_URL_KEY } from '../src/host-relay-director'
+import { DIRECTOR_URL_KEY } from '../src/host-relay/director-placement'
 import { DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -55,18 +55,18 @@ function setup() {
     env.HOST_RELAY = hosts.namespace
     const relay = hosts.namespace.get(HOST)
     const state = hosts.objects.get(HOST)!.state
-    const devices = () => relay['store'].exportDevices().map((d) => [d.user_id, d.relay_device_id, d.revoked_at])
+    const devices = () => relay['database'].store.exportDevices().map((d) => [d.user_id, d.relay_device_id, d.revoked_at])
     // A phone paired (or revoked) on the object: never in the legacy director's database.
     const pair = async (id: string, userId = USER, revokedAt: number | null = null) => {
       const d = device(id, userId, revokedAt)
-      await relay['store'].database.query(
+      await relay['database'].store.database.query(
         `INSERT INTO relay_devices (user_id, relay_host_id, relay_device_id, current_hash, current_version, current_expires_at,
            grace_hash, grace_version, grace_expires_at, revoked_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, NULL, NULL, NULL, ?, ?)`,
         [d.user_id, HOST, d.relay_device_id, d.current_hash, d.current_expires_at, d.revoked_at, d.updated_at]
       )
     }
-    const invites = () => Number(relay['store']['sql'].exec('SELECT COUNT(*) AS n FROM relay_invites').toArray()[0].n)
-    const credentials = () => new RelayCredentialStore(relay['store'].database)
+    const invites = () => Number(relay['database'].store['sql'].exec('SELECT COUNT(*) AS n FROM relay_invites').toArray()[0].n)
+    const credentials = () => new RelayCredentialStore(relay['database'].store.database)
     const native = (userId = USER, cellUrl = EDGE_URL) => relay.directorAssign({ userId, relayHostId: HOST, cellUrl })
     return { relay, state, devices, pair, invites, credentials, native, metrics }
   }
@@ -83,7 +83,7 @@ describe('a legacy push onto a natively assigned host', () => {
     expect(await h.relay.adminAssign(push(1, []), null)).toEqual({ outcome: 'unchanged', assignmentEpoch: 1 })
     expect(h.devices()).toEqual([[USER, 'phone-1', null]])
     expect(h.invites()).toBe(1)
-    expect(await h.relay['store'].verifyAssignment(USER, HOST, 1)).toBe(true)
+    expect(await h.relay['database'].store.verifyAssignment(USER, HOST, 1)).toBe(true)
     expect(h.metrics).toContain('director:legacy_assign:devices_kept')
   })
 
@@ -99,8 +99,8 @@ describe('a legacy push onto a natively assigned host', () => {
     // passes, so it converges); the phones stay.
     expect(await h.relay.adminAssign(push(3, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 3 })
     expect(h.devices()).toEqual([[USER, 'phone-1', null]])
-    expect(await h.relay['store'].verifyAssignment(USER, HOST, 3)).toBe(true)
-    expect(await h.relay['store'].verifyAssignment(USER, HOST, 2)).toBe(false)
+    expect(await h.relay['database'].store.verifyAssignment(USER, HOST, 3)).toBe(true)
+    expect(await h.relay['database'].store.verifyAssignment(USER, HOST, 2)).toBe(false)
   })
 
   it('a phone revoked on the object stays revoked whatever the push carries', async () => {
