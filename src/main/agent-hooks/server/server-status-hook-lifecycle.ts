@@ -15,7 +15,7 @@ import {
   isServerRow,
   type EnrichedAgentHookEventPayload,
   type HookServerStartOptions,
-  type LocalHookAdmission
+  type AdmittedLocalHook
 } from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
 import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
@@ -71,7 +71,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     res: ServerResponse,
     source: AgentHookSource,
     body: unknown,
-    admission: LocalHookAdmission | null
+    admission: AdmittedLocalHook | null
   ): Promise<void> {
     const event = admission?.event
     if (event && source === 'claude' && this.claudePermissionHooks.hold(req, res, event)) {

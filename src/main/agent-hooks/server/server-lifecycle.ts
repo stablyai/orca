@@ -25,7 +25,7 @@ import { AgentHookServerClaudeStatusLineModel } from './server-claude-statusline
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
-import type { HookServerStartOptions, LocalHookAdmission } from './server-types'
+import type { HookServerStartOptions, AdmittedLocalHook } from './server-types'
 
 export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStatusLineModel {
   private readonly startup = new AgentHookStartup()
@@ -174,7 +174,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           source,
           aliasedBody
         )
-        let admission: LocalHookAdmission | null = null
+        let admission: AdmittedLocalHook | null = null
         try {
           if (!live()) {
             res.writeHead(204)

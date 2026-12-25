@@ -25,7 +25,7 @@ import {
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type {
   EnrichedAgentHookEventPayload,
-  LocalHookAdmission,
+  AdmittedLocalHook,
   NormalizedLocalHook
 } from './server-types'
 import { AgentHookServerSavedStatus } from './server-saved-status'
@@ -190,7 +190,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
   protected ingestLocalHook(
     source: AgentHookSource,
     aliasedBody: unknown
-  ): LocalHookAdmission | null {
+  ): AdmittedLocalHook | null {
     if (!this.localHooks.accepts(source, aliasedBody)) {
       return null
     }

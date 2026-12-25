@@ -220,7 +220,7 @@ export type NormalizedLocalHook = {
 }
 
 /** What a local hook post may do: write its pane's status, and tell plugins of its tool call. */
-export type LocalHookAdmission = {
+export type AdmittedLocalHook = {
   event: AgentHookEventPayload | null
   toolCallOwner: AgentToolCallOwner
 }
