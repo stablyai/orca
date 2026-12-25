@@ -3,6 +3,7 @@ import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
+import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
@@ -56,6 +57,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   const { fetchSessionTabs } = scope.tabReconciliation
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
   const hostUpdate = useHostUpdateToast()
+  const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
 
   type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
@@ -301,6 +303,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   return {
     handleCreateTerminal,
     launchQuickCommand: (command: TerminalQuickCommand) =>
-      launchMobileSessionQuickCommand(scope, handleCreateTerminal, command)
+      launchMobileSessionQuickCommand(scope, handleCreateTerminal, command, hostPlatform)
   }
 }

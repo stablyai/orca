@@ -6,9 +6,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   hasControlByte,
+  joinStartupCommandLines,
   TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES
 } from './startup-command-submission'
 import { quoteStartupArg } from '../../agent-launch/startup/tui-agent-startup-shell'
+import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
 import { errorMessage } from '../../errors/error-message'
 
 export const STAGED_STARTUP_COMMAND_PREFIX = 'orca-launch-'
@@ -84,12 +86,19 @@ export function stageStartupCommand(args: {
   command: string
   shellPath: string | undefined
   orcaBuiltLine?: boolean
+  startupCommandDelivery?: StartupCommandDelivery
   platform?: NodeJS.Platform
   directory?: string
 }): StartupCommandStaging {
   const platform = args.platform ?? process.platform
   if (!shouldStageStartupCommand({ ...args, platform })) {
-    return { command: args.command, delivery: 'typed' }
+    // ksh, tcsh and nu can neither source the script nor safely take a paste.
+    const joinsLines =
+      platform !== 'win32' && !args.orcaBuiltLine && args.startupCommandDelivery === 'shell-ready'
+    return {
+      command: joinsLines ? joinStartupCommandLines(args.command) : args.command,
+      delivery: 'typed'
+    }
   }
   const directory = args.directory ?? tmpdir()
   if (!staleSweepStarted) {

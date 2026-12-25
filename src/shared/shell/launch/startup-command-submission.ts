@@ -39,6 +39,30 @@ export function hasControlByte(line: string): boolean {
   return false
 }
 
+const LINE_BREAK_RE = /\r\n|\r|\n/
+
+/** For shells that cannot take the lines as one unit: a raw line break lets a foreground program read the later lines. */
+export function joinStartupCommandLines(command: string): string {
+  if (!LINE_BREAK_RE.test(command)) {
+    return command
+  }
+  return command
+    .split(LINE_BREAK_RE)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join('; ')
+}
+
+/** Only POSIX hosts deliver several lines as one unit; the lines are joined for any other or unknown host. */
+export function multilineStartupCommandForHost(
+  command: string,
+  hostPlatform: NodeJS.Platform | undefined
+): string {
+  return hostPlatform === undefined || hostPlatform === 'win32'
+    ? joinStartupCommandLines(command)
+    : command.replace(/\r\n?/g, '\n')
+}
+
 export function buildStartupCommandSubmission(
   command: string,
   { bracketedPasteSafe }: StartupCommandSubmissionOptions

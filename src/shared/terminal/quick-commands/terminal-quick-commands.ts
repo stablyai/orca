@@ -230,23 +230,3 @@ export function applyTerminalQuickCommandMutation(
 export function buildTerminalQuickCommandInput(command: TerminalCommandQuickCommand): string {
   return command.appendEnter ? `${command.command}\r` : command.command
 }
-
-const LINE_BREAK_RE = /\r\n|\r|\n/
-
-// Why: quick-command lines are independent shell commands; one shell command
-// list prevents foreground programs from reading later lines as stdin.
-export function flattenTerminalQuickCommand(
-  command: TerminalCommandQuickCommand
-): TerminalCommandQuickCommand {
-  if (!LINE_BREAK_RE.test(command.command)) {
-    return command
-  }
-  return {
-    ...command,
-    command: command.command
-      .split(LINE_BREAK_RE)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-      .join('; ')
-  }
-}

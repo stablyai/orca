@@ -1,13 +1,16 @@
 import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
+import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
-  flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { multilineStartupCommandForHost } from '../../../../../shared/shell/launch/startup-command-submission'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 
 export type RunQuickCommandInNewTabArgs = {
@@ -40,6 +43,18 @@ function resolveQuickCommandLaunchGroupId(
   requestedGroupId: string | null | undefined
 ): string | null {
   return requestedGroupId ?? useAppStore.getState().activeGroupIdByWorktree[worktreeId] ?? null
+}
+
+/** The OS of the machine that spawns the terminal: a WSL workspace still spawns on Windows. */
+function terminalHostPlatform(
+  state: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string
+): NodeJS.Platform | undefined {
+  const fact = resolveWorktreeExecutionHostPlatform(state, readRuntimeStatuses(), worktreeId, null)
+  if (fact.kind !== 'known') {
+    return undefined
+  }
+  return fact.hostKind === 'local' ? CLIENT_PLATFORM : fact.platform
 }
 
 /** Queue terminal commands until shell readiness and always append Enter (run differs from right-click Insert). Agent prompts use their launch path; OpenCode2 submits after TUI readiness because --prompt can remain unsent. */
@@ -93,9 +108,16 @@ export function runQuickCommandInNewTab({
     return null
   }
   const store = useAppStore.getState()
+  const startupCommand = multilineStartupCommandForHost(
+    command.command,
+    terminalHostPlatform(store, worktreeId)
+  )
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: { command: flattenTerminalQuickCommand(command).command }
+    pendingStartup: {
+      command: startupCommand,
+      ...(startupCommand.includes('\n') ? { startupCommandDelivery: 'shell-ready' as const } : {})
+    }
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.

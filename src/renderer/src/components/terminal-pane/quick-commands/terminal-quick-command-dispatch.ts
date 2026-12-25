@@ -1,9 +1,10 @@
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   buildTerminalQuickCommandInput,
-  flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { joinStartupCommandLines } from '../../../../../shared/shell/launch/startup-command-submission'
+import { wrapTerminalBracketedPasteText } from '../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { recordTerminalUserInputForLeaf } from '../input/terminal-input-activity'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
@@ -11,6 +12,7 @@ type QuickCommandPane = {
   leafId: string
   terminal: {
     focus: () => void
+    modes: { bracketedPasteMode: boolean }
   }
 }
 
@@ -34,8 +36,12 @@ export function sendTerminalQuickCommandToPane({
     return false
   }
 
+  const text =
+    /[\r\n]/.test(command.command) && pane.terminal.modes.bracketedPasteMode
+      ? wrapTerminalBracketedPasteText(command.command)
+      : joinStartupCommandLines(command.command)
   const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command)),
+    buildTerminalQuickCommandInput({ ...command, command: text }),
     'driving'
   )
   if (sent) {
