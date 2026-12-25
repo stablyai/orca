@@ -9304,7 +9304,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Загрузка общих ссылок…",
-          "noMatches": "По этому запросу ссылок не найдено."
+          "noMatches": "По этому запросу ссылок не найдено.",
+          "refreshFailed": "Не удалось обновить ссылки"
         },
         "managedInstall": {
           "versionLabel": "Версия",

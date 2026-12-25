@@ -7745,7 +7745,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
-          "noMatches": "이 검색과 일치하는 링크가 없습니다."
+          "noMatches": "이 검색과 일치하는 링크가 없습니다.",
+          "refreshFailed": "링크를 새로고침할 수 없습니다"
         },
         "managedInstall": {
           "versionLabel": "버전",

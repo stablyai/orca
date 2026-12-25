@@ -7772,7 +7772,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "正在加载分享链接…",
-          "noMatches": "没有符合搜索条件的链接"
+          "noMatches": "没有符合搜索条件的链接",
+          "refreshFailed": "无法刷新链接"
         },
         "managedInstall": {
           "versionLabel": "版本",

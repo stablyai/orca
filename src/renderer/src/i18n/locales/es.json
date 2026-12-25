@@ -7900,7 +7900,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Cargando enlaces compartidos…",
-          "noMatches": "Ningún enlace coincide con esta búsqueda."
+          "noMatches": "Ningún enlace coincide con esta búsqueda.",
+          "refreshFailed": "No se pudieron actualizar los enlaces"
         },
         "managedInstall": {
           "versionLabel": "Versión",
