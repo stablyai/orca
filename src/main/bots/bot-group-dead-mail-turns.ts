@@ -74,7 +74,7 @@ async function settle(
   const db = groups.runtime.getOrchestrationDb()
   if (
     db.structuredMailSends.holdsStructuredMailSendOperation(turn.sessionId, turn.operationId) ||
-    lineMailIds(messageId, turn.sessionId).some((id) => db.getMessageById(id)?.read === 0)
+    lineMailIds(messageId, turn.sessionId).some((id) => db.inbox.getMessageById(id)?.read === 0)
   ) {
     return false
   }

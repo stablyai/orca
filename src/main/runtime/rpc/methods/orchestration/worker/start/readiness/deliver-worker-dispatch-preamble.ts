@@ -89,10 +89,11 @@ export async function deliverWorkerDispatchPreamble(args: {
           : terminalHandle,
     devMode: args.devMode,
     ...cliTarget,
-    unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+    unreadMail:
+      args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {
-    const dispatch = args.db.getDispatchContextById(args.dispatchId)
+    const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',
@@ -105,7 +106,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   if (structuredSession) {
     // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+    if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
     const delivery = await sendStructuredWorkerPreamble({
@@ -144,7 +145,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
   if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
-    args.db.recordDispatchBriefContext(args.dispatchId, {
+    args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, {
       runsInAntigravity: cliTarget.runsInAntigravity
     })
   }
@@ -166,7 +167,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       }
   const sent = await sendGuardedWorkerBrief(
     briefGuard,
-    () => mayWorkerTakeBrief(args.db.getWorkerDispatch(args.dispatchId)),
+    () => mayWorkerTakeBrief(args.db.workerDispatches.getWorkerDispatch(args.dispatchId)),
     (write) =>
       sendAgentTurn({
         kind: 'terminal',

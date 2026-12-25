@@ -24,15 +24,15 @@ function createWorkerChain(hops: number): string[] {
   const ids: string[] = []
   let prev: string | undefined
   for (let i = 0; i < hops; i += 1) {
-    const task = db.createTask({ runId: 'run_legacy_local', spec: `Step ${i}` })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `Step ${i}` })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: 50,
       taskId: task.id,
       followUpOf: prev,
       startOptions: { agent: 'codex' }
     })
-    db.failDispatch(dispatch.id, `exit ${i}`, { workerProcessExited: true })
+    db.dispatchCompletion.failDispatch(dispatch.id, `exit ${i}`, { workerProcessExited: true })
     ids.push(dispatch.id)
     prev = dispatch.id
   }
@@ -72,7 +72,7 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
   it('blocks stale admission when a write arrives between readStates() return and deferred keep()', async () => {
     vi.useFakeTimers()
     const settled = createWorkerChain(1)[0]
-    const taskId = db.getDispatchContextById(settled)!.task_id
+    const taskId = db.dispatches.getDispatchContextById(settled)!.task_id
     db.db
       .prepare('UPDATE tasks SET result = ? WHERE id = ?')
       .run(JSON.stringify({ subject: 'old report', body: null }), taskId)

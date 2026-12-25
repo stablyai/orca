@@ -327,12 +327,19 @@ describe('bot deletion & group cleanup invariants', () => {
     const taker = { kind: 'session' as const, sessionId: 's' }
     const settled = (id: string, toBotId: string, outcome: 'dropped' | 'answered') => {
       admit(id, toBotId, 'handoff')
-      db.markAsRead([id], taker)
+      db.inbox.markAsRead([id], taker)
       db.botRequestOutcomes.recordBotRequestOutcome(id, outcome)
     }
     settled('m-settled', 'b-dead', 'dropped')
     settled('m-reply', 'b-dead', 'dropped')
-    db.insertMessage({ id: 'n', from: 'o', to: 'g', subject: 'd', body: 'd', threadId: 'm-reply' })
+    db.messages.insertMessage({
+      id: 'n',
+      from: 'o',
+      to: 'g',
+      subject: 'd',
+      body: 'd',
+      threadId: 'm-reply'
+    })
     admit('m-open', 'b-dead', 'question')
     settled('m-live', 'b-other', 'answered')
 

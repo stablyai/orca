@@ -74,7 +74,7 @@ describe('message batch atomicity', () => {
 
     expect(() =>
       method === 'markAsDelivered'
-        ? db?.markAsDelivered(messageIds, 'recipient')
+        ? db?.inbox.markAsDelivered(messageIds, 'recipient')
         : db?.[method](messageIds, { kind: 'orca' })
     ).toThrow('blocked')
 
@@ -92,8 +92,8 @@ describe('message batch atomicity', () => {
     `)
 
     expect(() =>
-      db?.commitWorkerDoneMessageMutation(() => {
-        db?.insertMessage({
+      db?.messages.commitWorkerDoneMessageMutation(() => {
+        db?.messages.insertMessage({
           runId: 'run_legacy_local',
           id: 'inner',
           from: 'worker',

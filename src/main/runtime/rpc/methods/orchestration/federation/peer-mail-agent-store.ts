@@ -57,7 +57,11 @@ export async function storePeerMailForAgent<R>(
     ...(params.keepLegacyAttachedRouting ? { keepLegacyAttachedRouting: true } : {})
   })
   if (!recipient.ok) {
-    if (params.dropIfRunMissing && to.startsWith('run:') && !db.getRun(to.slice('run:'.length))) {
+    if (
+      params.dropIfRunMissing &&
+      to.startsWith('run:') &&
+      !db.runs.getRun(to.slice('run:'.length))
+    ) {
       console.warn(
         `[orchestration] Dropped ${params.messageId} for ${to}: that Run no longer exists`
       )

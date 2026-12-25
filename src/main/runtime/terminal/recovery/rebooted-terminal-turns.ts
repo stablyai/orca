@@ -79,7 +79,7 @@ async function recoverTurn(
     storedPaneBindingIn(runtime.getWorkspaceSessionForWorktree(worktreeId), pane)
   const allowed = () =>
     store.getSettings().nativeChatResumeWorkOnRestart === true &&
-    !runtime.getExistingOrchestrationDb()?.getActiveDispatchForPane(paneKey)
+    !runtime.getExistingOrchestrationDb()?.dispatchLookup.getActiveDispatchForPane(paneKey)
   const saved = findPaneSleepingRecord(
     runtime.getWorkspaceSessionForWorktree(worktreeId),
     worktreeId,

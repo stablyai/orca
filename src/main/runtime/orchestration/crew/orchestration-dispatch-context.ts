@@ -1,7 +1,7 @@
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { creatorFirstParent, crewTaskDisplay } from './crew-rules'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { OrchestrationDb } from '../db/orchestration-db'
+import type { OrchestrationProjectionReads } from './orchestration-projection-view'
 import { buildWorkerAttentionContext } from '../workers/reports/worker-attention-context'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { createOrchestrationProjectionScope } from './runtime-agent-orchestration-scope'
@@ -16,7 +16,7 @@ export function composeOrchestrationDispatch(
   deps: RuntimeAgentOrchestrationDependencies,
   dispatch: DispatchContextRow,
   handle: string,
-  db: OrchestrationDb | null,
+  db: OrchestrationProjectionReads | null,
   options: DispatchProjectionOptions,
   scope: ReturnType<typeof createOrchestrationProjectionScope>
 ): AgentStatusOrchestrationContext {
@@ -29,7 +29,7 @@ export function composeOrchestrationDispatch(
   const runCoordinatorHandle = owningRun?.coordinator_handle ?? undefined
   const legacyActiveRun =
     owningRun?.legacy === 1 && (dispatch.status === 'pending' || dispatch.status === 'dispatched')
-      ? db?.getActiveCoordinatorRun?.()
+      ? db?.coordinatorRuns.getActiveCoordinatorRun()
       : undefined
   const handleWorktreeId = legacyActiveRun ? deps.getWorktreeId(handle) : null
   const coordinatorWorktreeId = legacyActiveRun
@@ -122,7 +122,7 @@ export function composeOrchestrationDispatch(
       coordinatorIsSelf || coordinator.paneKey === selfPane
     ) ?? {}
   const attention =
-    !deferAttention && db && typeof db.getWorkerAttentionFacts === 'function'
+    !deferAttention && db && typeof db.terminalListing.getWorkerAttentionFacts === 'function'
       ? buildWorkerAttentionContext({ db, dispatch, task, evidence, session, now: scope.now })
       : undefined
   return {

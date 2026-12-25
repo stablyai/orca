@@ -35,10 +35,12 @@ export function structuredMailboxEnded(
   db: OrchestrationDb | null | undefined
 ): boolean {
   if (mailboxHandle.startsWith('dispatch:')) {
-    const status = db?.getDispatchContextById?.(mailboxHandle.slice('dispatch:'.length))?.status
+    const status = db?.dispatches.getDispatchContextById(
+      mailboxHandle.slice('dispatch:'.length)
+    )?.status
     return status !== 'pending' && status !== 'dispatched'
   }
-  return mailboxHandle.startsWith('run:') && !db?.getRun?.(mailboxHandle.slice('run:'.length))
+  return mailboxHandle.startsWith('run:') && !db?.runs.getRun(mailboxHandle.slice('run:'.length))
 }
 
 /** The one authority every handover asks: whether this session may still be handed this mail now.
@@ -56,13 +58,13 @@ export function structuredMailOwed(input: {
 }): QueuedMessageOwed {
   const { db, mailboxHandle } = input
   try {
-    const delivery = db.getOutstandingMailboxDelivery?.(mailboxHandle)
+    const delivery = db.mailboxDeliveries.getOutstandingMailboxDelivery(mailboxHandle)
     const held = delivery?.id === input.claimedDeliveryId ? undefined : delivery?.messageIds
     // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
     const here =
       input.messageIds.length > 0 &&
       input.messageIds.every(
-        (id) => !held?.includes(id) && db.areUnreadMessages(mailboxHandle, [id])
+        (id) => !held?.includes(id) && db.inbox.areUnreadMessages(mailboxHandle, [id])
       )
     if (!here || input.ended(mailboxHandle)) {
       return 'stale'
@@ -248,17 +250,17 @@ export function settleStructuredMailAttempt(
     }
     retire(false)
     if (owed === 'stale') {
-      db.markAsUndelivered([row.message_id])
+      db.inbox.markAsUndelivered([row.message_id])
       decision.released = true
     }
   }
   switch (state.kind) {
     case 'accepted': {
-      const message = db.getMessageById(row.message_id)
+      const message = db.inbox.getMessageById(row.message_id)
       if (message) {
         reconcileLifecycleMessage(db, message)
       }
-      const corrected = db.getMessageById(row.message_id)
+      const corrected = db.inbox.getMessageById(row.message_id)
       if (
         corrected &&
         !corrected.read &&
@@ -277,7 +279,7 @@ export function settleStructuredMailAttempt(
       if (
         repoint &&
         owed === 'owed' &&
-        (db.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id ||
+        (db.inbox.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id ||
           repoint(row))
       ) {
         decision.released = db.structuredMailSends.releaseStructuredMailSend(row, true)
@@ -328,9 +330,9 @@ export function settleStructuredMailAttempt(
       break
     case 'waiting':
     case 'unreadable': {
-      const unread = db.getMessageById(row.message_id)
+      const unread = db.inbox.getMessageById(row.message_id)
       if (unread && !unread.read && !unread.delivered_at) {
-        db.markAsDelivered([row.message_id], row.mailbox_handle)
+        db.inbox.markAsDelivered([row.message_id], row.mailbox_handle)
       }
       decision.outstanding = true
       decision.wake = owed === 'owed' && state.kind === 'waiting'

@@ -22,7 +22,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
         },
         ctx
       )
-    const first = db.createTask({ spec: 'first' })
+    const first = db.tasks.createTask({ spec: 'first' })
     const firstDispatch = createRootDispatch(db, first.id, WORKER)
     return { db, send, first, firstDispatch }
   }
@@ -30,7 +30,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
   it('refuses the finished Dispatch IDs and names the open Dispatch', async () => {
     const { db, send, first, firstDispatch } = setupFinishedThenOpen()
     await send(first.id, firstDispatch.id, 'failed')
-    const next = db.createTask({ spec: 'next' })
+    const next = db.tasks.createTask({ spec: 'next' })
     const open = createRootDispatch(db, next.id, WORKER)
     const messagesBefore = db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
 
@@ -39,7 +39,7 @@ describe('worker_done from a worker given a newer Dispatch', () => {
       message: expect.stringMatching(`--task-id ${next.id} --dispatch-id ${open.id}.*--type status`)
     })
     expect(db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual(messagesBefore)
-    expect(db.getDispatchContextById(open.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(open.id)?.status).toBe('dispatched')
 
     await expect(send(next.id, open.id, 'succeeded')).resolves.toMatchObject({
       lifecycle: { action: 'completed' }

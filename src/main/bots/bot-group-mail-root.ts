@@ -157,7 +157,7 @@ export function mailRoot(
     readMessageSenderDispatch(db, mail.id)?.dispatchId ??
     (mail.from_handle.startsWith('dispatch:')
       ? mail.from_handle.slice('dispatch:'.length)
-      : db.getActiveDispatchForIdentity(mail.from_handle)?.id)
+      : db.dispatchLookup.getActiveDispatchForIdentity(mail.from_handle)?.id)
   // A follow-up is a new Dispatch: it serves the operation its newest bound ancestor started for.
   const operationId = dispatch
     ? (lineageAncestors(db, dispatch)

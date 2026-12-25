@@ -75,7 +75,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   const again = isResend(input) ? input : null
   const members = (
     isResend(input)
-      ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
+      ? input.flatMap(({ row }) => db.inbox.getMessageById(row.message_id) ?? [])
       : [...input]
   ).toSorted((a, b) => a.sequence - b.sequence)
   // Before any send: a refusal would only retry, or keep re-offering escalations, for nothing.
@@ -124,7 +124,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   }
   // Re-read after the awaits above: a message offered whole under another send (one in doubt, or
   // another chat's) is never offered whole again, only pointed at.
-  const current = members.map((message) => db.getMessageById(message.id) ?? message)
+  const current = members.map((message) => db.inbox.getMessageById(message.id) ?? message)
   const offered = current.map(
     (message) =>
       message.whole_offer_operation_id != null &&
@@ -233,7 +233,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     ctx.startRetry?.clearDeadline(mailboxHandle)
     attempts = db.structuredMailSends.moveStructuredMailSends(attempts, operationId)
     if (escalationIds) {
-      db.markAsDelivered([...escalationIds], mailboxHandle)
+      db.inbox.markAsDelivered([...escalationIds], mailboxHandle)
       escalationIds.forEach((id) => ctx.deps.escalationAdmission?.(id, mailboxHandle, true))
     }
   }

@@ -97,7 +97,7 @@ export function botItemAccessOfCaller(
   }
   const dispatch = sources
     .getOrchestrationDb()
-    .getActiveDispatchForIdentity(identity.handle, identity.paneKey ?? undefined)
+    .dispatchLookup.getActiveDispatchForIdentity(identity.handle, identity.paneKey ?? undefined)
   if (!dispatch?.acts_for) {
     return BOT_ITEMS_EVERYONE
   }

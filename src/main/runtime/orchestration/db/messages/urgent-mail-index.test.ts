@@ -12,7 +12,7 @@ it('drops idx_messages_undelivered_urgent on open, returns urgent mail in order,
   try {
     const initial = new OrchestrationDb(file)
     openDbs.push(initial)
-    const run = initial.createRun({
+    const run = initial.runs.createRun({
       objective: 'urgent index upgrade',
       coordinatorHandle: null,
       coordinatorPaneKey: null

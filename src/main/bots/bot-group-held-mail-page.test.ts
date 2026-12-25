@@ -11,7 +11,11 @@ function heldMail(heldCount: number) {
   store.bindWorker('ctx_bound', 'op-1')
   const mailboxHandle = 'run:release'
   const report = (dispatchId: string) =>
-    db.insertMessage({ from: `dispatch:${dispatchId}`, to: mailboxHandle, subject: 'Done' }).id
+    db.messages.insertMessage({
+      from: `dispatch:${dispatchId}`,
+      to: mailboxHandle,
+      subject: 'Done'
+    }).id
   const held = Array.from({ length: heldCount }, () => report('ctx_unbound'))
   const select = (ownerId = sessionId) =>
     selectOwnedMail(

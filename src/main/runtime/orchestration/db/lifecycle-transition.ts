@@ -1,9 +1,10 @@
+import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
+import { OrchestrationStore } from './orchestration-store'
 import { clearWorkerMailCutoff } from './messages/worker-mail-cutoff'
 import { noteQuestionEdge } from './messages/question-edges'
 import type Database from '../../../sqlite/sync-database'
 import { workerDockSourcesFor } from './worker-dock-source-presence'
 import { OrchestrationError } from '../orchestration-error'
-import type { OrchestrationDb } from './orchestration-db'
 import { notifyPeerMailQueued } from '../federation/peer-mail/peer-mail-waiters'
 
 /** Callers own transactions so lifecycle projections and mailbox effects commit atomically together. */
@@ -122,13 +123,6 @@ const PROJECTION_COLUMNS = new Set([
   'runtime_epoch'
 ])
 
-export function transitionLifecycle(
-  this: OrchestrationDb,
-  params: LifecycleTransitionParams
-): { changed: boolean } {
-  return transitionLifecycleWithDb(this.db, params)
-}
-
 /** DB-shaped variant used by low-level writers and tests. */
 export function transitionLifecycleWithDb(
   db: Database.Database,
@@ -216,10 +210,10 @@ export function transitionLifecycleWithDb(
   return { changed: true }
 }
 
-export type LifecycleTransitionMethods = {
-  transitionLifecycle: typeof transitionLifecycle
-}
-
-export function attachLifecycleTransition(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { transitionLifecycle })
+export class LifecycleStore extends OrchestrationStore {
+  transitionLifecycle(params: LifecycleTransitionParams): { changed: boolean } {
+    return notifyCrewAfter(this.orchestration, 'transitionLifecycle', params, () =>
+      transitionLifecycleWithDb(this.db, params)
+    )
+  }
 }

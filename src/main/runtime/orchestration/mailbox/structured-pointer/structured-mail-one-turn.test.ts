@@ -180,9 +180,9 @@ describe('structured mail: one turn per wake', () => {
   let db: OrchestrationDb
   let chat: Chat
   const send = (subject: string, type: MessageType = 'status', body = subject) =>
-    db.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject, body, type }).id
+    db.messages.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject, body, type }).id
   const itemMail = () =>
-    db.insertMessage({
+    db.messages.insertMessage({
       from: BOT_ITEM_MAIL_SENDER,
       to: MAILBOX,
       subject: 'item changed',
@@ -205,7 +205,7 @@ describe('structured mail: one turn per wake', () => {
     delivery.deliverForHandle(MAILBOX)
     await drain()
     expect(chat.handed()).toEqual([ids])
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1, 1, 1])
+    expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1, 1, 1])
     const card = [...chat.cards.values()][0]!.body
     expect(card.blocks[0]).toMatchObject({
       text: expect.stringMatching(
@@ -249,7 +249,7 @@ describe('structured mail: one turn per wake', () => {
       await drain()
       // Never admitted: each goes again alone. Admitted: the card answers for every message.
       expect(chat.handed()).toEqual(when === 'before' ? ids.map((id) => [id]) : [ids])
-      expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+      expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1])
       expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
@@ -272,7 +272,7 @@ describe('structured mail: one turn per wake', () => {
     delivery.withdrawStale([MAILBOX])
     await drain()
     expect(chat.handed()).toEqual([ids])
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+    expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1])
     expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
 
@@ -314,7 +314,7 @@ describe('structured mail: one turn per wake', () => {
       expect(chat.handed()).toEqual([ids, ids, ids])
       // The content went once; every later card only points at it, and the mail waits for `check`.
       expect(texts().map((text) => pointer.test(text))).toEqual([false, true, true])
-      expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
+      expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
       expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
@@ -328,7 +328,7 @@ describe('structured mail: one turn per wake', () => {
     expect(chat.handed()).toEqual([ids])
     const [waiting] = [...chat.cards.values()]
     // `orchestration check` reads the middle message before the chat takes the card.
-    db.markAsReadAndDelivered([ids[1]!], { kind: 'shell' })
+    db.inbox.markAsReadAndDelivered([ids[1]!], { kind: 'shell' })
     expect(delivery.owedNow(SESSION, waiting!.body.from!, db)).toBe('stale')
     delivery.withdrawStale([MAILBOX])
     await drain()
@@ -340,7 +340,7 @@ describe('structured mail: one turn per wake', () => {
     }
     delivery.withdrawStale([MAILBOX])
     await drain()
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+    expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1])
     expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
 
@@ -366,7 +366,7 @@ describe('structured mail: one turn per wake', () => {
       await drain()
       // A page of 50 fits no card; its oldest 25 do. The other 25 stay unread, ahead of the 51st.
       expect(chat.handed()).toEqual([[first], backlog.slice(0, 25)])
-      expect(backlog.slice(25).map((id) => db.getMessageById(id)?.delivered_at)).toEqual(
+      expect(backlog.slice(25).map((id) => db.inbox.getMessageById(id)?.delivered_at)).toEqual(
         Array.from({ length: 26 }, () => null)
       )
       chat.takeWaiting()

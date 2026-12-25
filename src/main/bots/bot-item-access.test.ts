@@ -146,9 +146,9 @@ function startWorker(
   retryOf?: string
 ): string {
   const taskId = retryOf
-    ? db.getDispatchContextById(retryOf)!.task_id
-    : db.createTask({ runId: 'run_legacy_local', spec: 'Look into it' }).id
-  const { dispatch } = db.createStartingWorkerDispatch({
+    ? db.dispatches.getDispatchContextById(retryOf)!.task_id
+    : db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Look into it' }).id
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator,
     maxDepth: 10,
     taskId,
@@ -228,11 +228,11 @@ it.each([
     .run(asker, record)
   // A worker the owner's chat started: its stamp names him, so it reaches everyone's.
   startWorker(fromSession(OWNER_CHAT), { terminal: 'term_owner_first' })
-  const first = db.getActiveDispatchForIdentity('term_owner_first')!.id
+  const first = db.dispatchLookup.getActiveDispatchForIdentity('term_owner_first')!.id
   db.db.prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?").run(first)
   db.db
     .prepare("UPDATE tasks SET status = 'failed' WHERE id = ?")
-    .run(db.getDispatchContextById(first)!.task_id)
+    .run(db.dispatches.getDispatchContextById(first)!.task_id)
   const retried = startWorker(fromSession(asker), { terminal: 'term_asker_retry' }, first)
   expect(reachOf(retried)).toEqual(['Owner work'])
 })

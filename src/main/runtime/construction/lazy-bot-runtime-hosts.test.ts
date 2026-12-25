@@ -37,7 +37,7 @@ async function coldRuntime() {
     db.close()
   })
   const address = botGroupRoomMailAddress(room.id)
-  const mail = () => db.insertMessage({ from: 'peer', to: address, subject: 'Answer' })
+  const mail = () => db.messages.insertMessage({ from: 'peer', to: address, subject: 'Answer' })
   const unread = () => db.botGroups.mail.listUnreadBotGroupRoomMail(address).map((row) => row.id)
   return { runtime, db, slot, hosts, quit, address, mail, unread }
 }
@@ -91,7 +91,7 @@ it('keeps broken room storage closed and retries after the old messages table is
   db.botGroups.records.putBotGroup({ ...room, members: [{ botId: 'scout', sessionId }] })
   const pending = mail()
   const deleted = botGroupRoomMailAddress('deleted')
-  db.insertMessage({ from: 'peer', to: deleted, subject: 'Answer' })
+  db.messages.insertMessage({ from: 'peer', to: deleted, subject: 'Answer' })
   await expect(loadStoredBotGroups(runtime)).resolves.toBeNull()
   expect(db.botGroups.mail.listUnreadBotGroupRoomMail(deleted)).toEqual([])
   expect(unread()).toEqual([pending.id])

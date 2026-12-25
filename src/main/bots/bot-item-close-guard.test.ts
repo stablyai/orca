@@ -68,17 +68,17 @@ describe('bot item close guard', () => {
   })
 
   function makeWorker(state: 'running' | 'completed' | 'failed'): string {
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'Work on PR' })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work on PR' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: 10,
       taskId: task.id,
       startOptions: { agent: 'codex' }
     })
     if (state === 'completed') {
-      db.completeDispatch(dispatch.id)
+      db.dispatchCompletion.completeDispatch(dispatch.id)
     } else if (state === 'failed') {
-      db.failDispatch(dispatch.id, 'Exited', { workerProcessExited: true })
+      db.dispatchCompletion.failDispatch(dispatch.id, 'Exited', { workerProcessExited: true })
     }
     return dispatch.id
   }

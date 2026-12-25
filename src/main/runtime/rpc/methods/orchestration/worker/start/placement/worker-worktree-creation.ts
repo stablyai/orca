@@ -174,12 +174,12 @@ export async function createWorkerWorktree(args: {
     readUnattendedSetupTrustContext(runtime)
   )
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
+  db.workerStages.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-      db.recordWorkerStage({
+      db.workerStages.recordWorkerStage({
         dispatchId,
         stage: 'worktree_creating',
         terminalHandle: terminal.handle,
@@ -245,7 +245,7 @@ export async function createWorkerWorktree(args: {
     hostScope: repoWorktreeHostScope(repo),
     baseRef: created.worktree.baseRef
   })
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId,
     stage: 'worktree_created',
     worktreeId: created.worktree.id,

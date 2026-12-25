@@ -41,7 +41,7 @@ describe('importPairedServerItem', () => {
     runtime.setOrchestrationDb(db)
 
     const workerDispatchId = 'ctx_112233445566'
-    db.enqueueFederationRelay({
+    db.relayQueue.enqueueFederationRelay({
       dispatchId: workerDispatchId,
       direction: 'to_home',
       kind: 'worker_done',
@@ -78,7 +78,7 @@ describe('importPairedServerItem', () => {
     expect(imported).toEqual({ card: false })
     expect(db.peerMail.getPeerMailConversation(workerDispatchId)).toBeUndefined()
     expect(callServer).not.toHaveBeenCalled()
-    expect(db.listPendingFederationRelay(workerDispatchId, 'to_home', 10)).toMatchObject([
+    expect(db.relayAcks.listPendingFederationRelay(workerDispatchId, 'to_home', 10)).toMatchObject([
       { dispatch_id: workerDispatchId, message_id: 'msg_worker_report' }
     ])
   })
@@ -130,9 +130,9 @@ describe('importPairedServerItem', () => {
       })
 
     await expect(reply('msg_missing_run', 'run:run_000000000000')).resolves.toEqual({ card: false })
-    expect(computer.getMessageById('msg_missing_run')).toBeUndefined()
+    expect(computer.inbox.getMessageById('msg_missing_run')).toBeUndefined()
     await reply('msg_behind_it', `orca_session_id:${home}`)
-    expect(computer.getMessageById('msg_behind_it')).toMatchObject({
+    expect(computer.inbox.getMessageById('msg_behind_it')).toMatchObject({
       to_handle: `orca_session_id:${home}`
     })
 
@@ -142,7 +142,7 @@ describe('importPairedServerItem', () => {
     })
     receiveBotHomeMail(runtime, botChat('Docs', home), { others })
     await reply('msg_closed_chat', `orca_session_id:${closed}`)
-    expect(computer.getMessageById('msg_closed_chat')).toMatchObject({
+    expect(computer.inbox.getMessageById('msg_closed_chat')).toMatchObject({
       to_handle: `orca_session_id:${closed}`
     })
   })

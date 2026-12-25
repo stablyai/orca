@@ -213,7 +213,7 @@ function deliverNotice(
     if (!notice.claim() || sender === 'gone') {
       return null
     }
-    return db.insertMessage({
+    return db.messages.insertMessage({
       from: request.to_handle,
       to: sender.to,
       subject,

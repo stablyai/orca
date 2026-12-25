@@ -81,8 +81,9 @@ export function botAddressReach(
   if (to.startsWith('run:')) {
     const runId = to.slice('run:'.length)
     const member =
-      db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)?.run_id === runId
-    const run = member ? undefined : db.getRun(runId)
+      db.dispatchLookup.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+        ?.run_id === runId
+    const run = member ? undefined : db.runs.getRun(runId)
     const coordinator = run ? currentRunCoordinatorOrcaSessionId(run) : null
     const bot = coordinator ? botOfSession(runtime.bots, coordinator) : null
     const chat = coordinator && isOrcaSessionId(coordinator) ? coordinator : null
@@ -150,13 +151,16 @@ export function creatorSession(
   db: OrchestrationDb,
   sender: OrchestrationCallerIdentity
 ): { sessionId: string | null; dispatchId: string | null; terminalCreated: boolean } {
-  let dispatch = db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+  let dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+    sender.address,
+    sender.paneKey ?? undefined
+  )
   if (!dispatch) {
     return { sessionId: null, dispatchId: null, terminalCreated: false }
   }
   const dispatchId = dispatch.id
   for (let hop = 0; hop < MAX_CREATOR_HOPS && dispatch.creator_dispatch_id; hop += 1) {
-    const creator = db.getDispatchContextById(dispatch.creator_dispatch_id)
+    const creator = db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     if (!creator) {
       break
     }

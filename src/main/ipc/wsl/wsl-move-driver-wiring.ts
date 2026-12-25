@@ -183,13 +183,15 @@ export function createWslMoveDriverDeps(
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
     dispatches: () =>
-      (runtime.getExistingOrchestrationDb()?.listLegacyWorkerTerminalRecoveryRows() ?? []).map(
-        (row) => ({
-          dispatchId: row.dispatch_id,
-          worktreeId: row.worktree_id,
-          state: row.worker_state
-        })
-      )
+      (
+        runtime
+          .getExistingOrchestrationDb()
+          ?.terminalRecovery.listLegacyWorkerTerminalRecoveryRows() ?? []
+      ).map((row) => ({
+        dispatchId: row.dispatch_id,
+        worktreeId: row.worktree_id,
+        state: row.worker_state
+      }))
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>
