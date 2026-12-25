@@ -20,11 +20,11 @@ type ExactRefRow = {
 /** `atBranch` names the branch when `ref` is a commit linked in its place. */
 type RemoteFileTarget = { remote: HostedRemote; ref: string; atBranch?: string }
 
-/** Where to link `commit` on the web: at the commit once a remote has it, else at the upstream or default branch. */
+/** Links HEAD once a remote has it, else the upstream or default branch. A given `commit` never falls back to a branch. */
 export async function getRemoteFileTarget(
   repoPath: string,
   options: LocalGitExecOptions,
-  commit = 'HEAD'
+  commit?: string
 ): Promise<RemoteFileTarget | null> {
   const controller = new AbortController()
   const deadline = Date.now() + 5_000
@@ -129,7 +129,7 @@ export async function getRemoteFileTarget(
         ? target(match.remote, match.source.slice('refs/heads/'.length), ref)
         : null
     }
-    const sha = (await run(['rev-parse', '--verify', `${commit}^{commit}`])).trim()
+    const sha = (await run(['rev-parse', '--verify', `${commit ?? 'HEAD'}^{commit}`])).trim()
     const branch = (await run(['symbolic-ref', '--quiet', 'HEAD'])).trim()
     const exactPattern = (ref: string) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`
     const readExact = async (candidates: string[]) => {
@@ -172,7 +172,11 @@ export async function getRemoteFileTarget(
       upstreamSource = (await run(['config', '--get', `${section}.merge`])).trim()
     }
     const preference = [...new Set([upstreamRemote, 'origin', ...urls.keys()])]
+    const onlyRemote = urls.size === 1 ? [...urls.keys()][0] : ''
     const prepareFallback = () => {
+      if (commit) {
+        return target(onlyRemote, commit)
+      }
       let selected =
         upstreamRemote !== '.' &&
         (!upstreamRef || refs.has(upstreamRef)) &&
@@ -210,8 +214,8 @@ export async function getRemoteFileTarget(
           }
         }
       }
-      // Every host opens its default branch at HEAD; a bare or single-branch clone has no ref naming it.
-      const hosted = preference.find((name) => hostedRemotes.has(name))
+      // Hosts open their default branch at HEAD. Any other remote may be an unrelated repo, so never guess it.
+      const hosted = [upstreamRemote, 'origin', onlyRemote].find((name) => hostedRemotes.has(name))
       return selected ?? (hosted === undefined ? null : target(hosted, 'HEAD'))
     }
     fallback = prepareFallback()
