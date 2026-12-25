@@ -37,7 +37,7 @@ const SkillBundleInstallIngressSchema = lazyZodSchema(() =>
   ])
 )
 
-export const SkillBundleSelectedSkillSchema = lazyZodSchema(() =>
+const SkillBundleSelectedSkillSchema = lazyZodSchema(() =>
   z
     .object({ id: ID_SCHEMA, name: SKILL_NAME_SCHEMA, digest: z.string().regex(DIGEST_PATTERN) })
     .strict()
@@ -170,7 +170,6 @@ export type SkillBundleInstallPreviewRequest = z.infer<
 export type SkillBundleInstallPreview = z.infer<typeof SkillBundleInstallPreviewSchema>
 export type SkillBundleInstallResult = z.infer<typeof SkillBundleInstallResultSchema>
 export type SkillBundleSkillResult = SkillBundleInstallResult['skills'][number]
-export type SkillBundlePlacementResult = SkillBundleSkillResult['placements'][number]
 export const SkillBundleInstallProgressSchema = lazyZodSchema(() =>
   z
     .object({

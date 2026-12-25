@@ -1,6 +1,14 @@
 import { connectRuntimeHostAndReloadProjects } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  openWslHostSetAsideDialog,
+  useWslHostToSetAside
+} from '@/runtime/hosts/wsl/wsl-host-set-aside'
+import {
+  getSetAsideButtonLabel,
+  getSetAsideNeededLabel
+} from '../../wsl-host-set-aside/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'
@@ -20,8 +28,23 @@ export function useNativeChatHostOutageNotice(
         : connectRuntimeHostAndReloadProjects(environmentId)
     ).finally(() => setConnecting(false))
   }
+  const distroToSetAside = useWslHostToSetAside(outage?.environmentId)
   if (!outage) {
     return null
+  }
+  if (outage.kind === 'offline' && distroToSetAside) {
+    const { environmentId } = outage
+    return {
+      key: 'host-outage',
+      kind: 'host',
+      tone: 'warning',
+      text: getSetAsideNeededLabel(distroToSetAside, t),
+      action: {
+        label: getSetAsideButtonLabel(t),
+        onClick: () => openWslHostSetAsideDialog({ environmentId, distro: distroToSetAside }),
+        disabled: connecting
+      }
+    }
   }
   if (outage.kind === 'stopped') {
     return {

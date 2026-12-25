@@ -1,5 +1,9 @@
-import { RuntimePtyExitSurfaceReads } from './pty-exit-surface-reads'
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import { OrcaRuntimeWithHasRecentTerminalOutputPath } from '../output/terminal-output-path'
+import { PtyExitFacts } from './pty-exit-facts'
+import { PtyExitListeners } from './pty-exit-listeners'
+import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
+import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
+import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,
   describeTerminalExitCause,
@@ -17,19 +21,58 @@ import {
 } from '../../orchestration/workers/lifecycle/external-worker-terminal-exit'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
-import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
+import { CoordinatorPaneRetirement } from './coordinator-pane-retirement'
 import { agentExitEnding, CLOSED_WORKER_GONE } from './agent-exit-ending'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
-import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
-export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurfaceReads {
+export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHasRecentTerminalOutputPath {
+  abstract resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
+
+  protected readonly ptyExitFacts = new PtyExitFacts(
+    {
+      getStore: () => this.store,
+      resolveTerminalPane: (paneKey) => this.resolveTerminalPane(paneKey),
+      paneOf: (pty) => this.paneOfPty(pty),
+      tryGetSessionHostId: (worktreeId) => this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    },
+    this.intentionalPtyStops
+  )
+
+  readonly coordinatorPanes = new CoordinatorPaneRetirement(
+    {
+      getExistingDb: () => this.getExistingOrchestrationDb(),
+      getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+      getLeaves: () => this.leaves.values(),
+      getProviderSessionRows: () => this.getAgentProviderSessionRows()
+    },
+    this.ptyExitFacts
+  )
+
+  protected readonly ptyExitListeners = new PtyExitListeners({
+    hasRecord: (ptyId) => this.ptysById.has(ptyId),
+    isKnownExited: (ptyId) => this.isPtyKnownExited(ptyId),
+    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId)
+  })
+
+  private readonly terminalWorkerModelWait = new TerminalWorkerModelWait({
+    getDb: () => this._orchestrationDb,
+    getTerminalHandleForPaneKey: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    resolvePtyId: (handle) => this.resolveLeafForHandle(handle)?.ptyId,
+    readLogicalScreenLines: (ptyId) => this.terminalScreens.readLogicalLines(ptyId),
+    reportDeps: this.workerTurnStopReportDeps
+  })
+
+  observeWorkerModelWait(paneKey: string, wait: TerminalModelWait): Promise<boolean> {
+    return this.terminalWorkerModelWait.observe(paneKey, wait)
+  }
+
   /** Proven agent exits deferred while an in-place replacement stop is in flight, replayed if the stop fails. */
   private readonly deferredAgentExitPaneByPtyId = new Map<string, string>()
 
-  protected override onPtyStopSettled(ptyId: string, stopped: boolean): void {
-    super.onPtyStopSettled(ptyId, stopped)
+  protected onPtyStopSettled(ptyId: string, stopped: boolean): void {
+    this.openCodeRunLifetime.onStopSettled(ptyId, stopped)
+    this.commandCodeCompletion.onStopSettled(ptyId, stopped)
     const paneKey = this.deferredAgentExitPaneByPtyId.get(ptyId)
     if (!paneKey) {
       return
@@ -104,61 +147,6 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     fail()
   }
 
-  /** A coordinator terminal that ended with nothing left in its pane: its Runs have no reader. */
-  protected retireExitedCoordinatorRuns(
-    paneKeys: Iterable<string | null>,
-    ptyId: string | null,
-    exitIncarnationId: PtyIncarnationId | undefined
-  ): void {
-    try {
-      // A restored terminal can end before anything opened the database its Runs are in.
-      const db = this.getExistingOrchestrationDb()
-      if (!db) {
-        return
-      }
-      for (const paneKey of paneKeys) {
-        if (paneKey && !this.paneHasSuccessorProcess(paneKey, ptyId, exitIncarnationId)) {
-          retireCoordinatorPaneRuns(db, paneKey)
-        }
-      }
-    } catch (error) {
-      // The exit's cleanup goes on: its Runs stay bound, as before this retirement existed.
-      console.warn('[orchestration] could not retire an ended terminal from its Runs', error)
-    }
-  }
-
-  /** The panes a close removes, read before it does: a tab's every leaf, or the one pane. */
-  protected terminalCloseLeafIds(worktreeId: string, target: TerminalSurfaceCloseTarget): string[] {
-    if (target.kind === 'pane') {
-      return [target.leafId]
-    }
-    const layout =
-      this.getWorkspaceSessionForWorktree(worktreeId)?.terminalLayoutsByTabId?.[target.tabId]
-    const graphLeafIds = [...this.leaves.values()]
-      .filter((leaf) => leaf.tabId === target.tabId)
-      .map((leaf) => leaf.leafId)
-    return [...new Set([...collectLeafIds(layout?.root), ...graphLeafIds])]
-  }
-  /** A closed pane whose leaf no layout holds any more and no live terminal shows: a slept or
-   *  host-lost coordinator closes without an exit, so its close retires its Runs. */
-  protected retireClosedCoordinatorPanes(
-    worktreeId: string,
-    tabId: string,
-    leafIds: readonly string[]
-  ): void {
-    const layouts = this.getWorkspaceSessionForWorktree(worktreeId)?.terminalLayoutsByTabId ?? {}
-    const remaining = new Set(
-      Object.values(layouts).flatMap((layout) => collectLeafIds(layout?.root))
-    )
-    const gone = leafIds.filter((leafId) => !remaining.has(leafId))
-    // A pane a live terminal still shows retires on that terminal's exit.
-    this.retireExitedCoordinatorRuns(
-      gone.map((leafId) => `${tabId}:${leafId}`),
-      null,
-      undefined
-    )
-  }
-
   private observeWorkerTerminalExit(
     db: OrchestrationDb,
     handle: string,
@@ -226,7 +214,8 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     this.retireStatusAfterProvenAgentExit(ptyId)
     void this.clearAgentTitleAtShell(ptyId)
     // Closing a terminal ends its agent before the PTY exits, and that is still the close.
-    const closed = this.stopRequestedPtyIds.has(ptyId) && !this.stoppedUnasked(stops, pty)
+    const closed =
+      this.stopRequestedPtyIds.has(ptyId) && !this.ptyExitFacts.stoppedUnasked(stops, pty)
     this.settleEndedAgentSession(ptyId, {
       ...agentExitEnding(closed),
       startDecides: true

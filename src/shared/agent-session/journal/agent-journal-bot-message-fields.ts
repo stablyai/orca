@@ -18,7 +18,7 @@ export type AgentJournalConnectorDelivery = {
 /** A returned queued message a connector message carries, as Retry addresses it. */
 export type AgentJournalCarriedCard = { messageId: string; fingerprint: string }
 
-/** A continuation's claim on the requests a cut owed (Phase 1): the cut it continues (a turn's or a
+/** A continuation's claim on the requests a cut owed: the cut it continues (a turn's or a
  *  send's id) and the deliveries that cut answered, as their own stamps. Which rows it holds is
  *  what its admission committed (journal_connector_replies.claim_message_id), never this list. */
 export type AgentJournalConnectorClaim = {

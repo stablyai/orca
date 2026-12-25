@@ -4,6 +4,7 @@ import type {
   EnvironmentDoctorCheckStatus
 } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { stripCredentialsFromMessage } from '../../shared/git/remotes/git-remote-error'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type EnvironmentDoctorCommandResult = {
   code: number | null
@@ -63,7 +64,7 @@ export async function runSafely(
     return {
       code: null,
       stdout: '',
-      stderr: error instanceof Error ? error.message : String(error),
+      stderr: errorMessage(error),
       timedOut: false
     }
   }

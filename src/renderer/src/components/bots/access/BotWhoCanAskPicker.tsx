@@ -10,6 +10,7 @@ import {
   CommandSeparator
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
 import { foundAsMember, type BotPeopleFound } from '../../../../../shared/bots/bot-people-found'
 import { memberSearchText } from '../../../../../shared/bots/bot-member-search-text'
@@ -56,9 +57,18 @@ export function useMemberSearch(
 const matches = (name: string, needle: string): boolean =>
   needle === '' || name.toLowerCase().includes(needle)
 
-function PersonLabel({ name, handle }: { name: string; handle?: string }): React.JSX.Element {
+function PersonLabel({
+  name,
+  handle,
+  wrap = false
+}: {
+  name: string
+  handle?: string
+  /** A group's whole name shows: its end can be all that tells it from another. */
+  wrap?: boolean
+}): React.JSX.Element {
   return (
-    <span className="min-w-0 flex-1 truncate">
+    <span className={cn('min-w-0 flex-1', wrap ? 'break-words' : 'truncate')}>
       {name}
       {handle && handle !== name ? (
         <span className="ml-1.5 text-xs text-muted-foreground">{handle}</span>
@@ -142,7 +152,11 @@ export function BotWhoCanAskPicker({
             roleColor={color ?? service.roleMeta?.(member.id)?.color}
           />
         </span>
-        <PersonLabel name={member.name || member.id} handle={handle} />
+        <PersonLabel
+          name={member.name || member.id}
+          handle={handle}
+          wrap={member.kind === 'group'}
+        />
         {member.kind === 'role' ? (
           <span className="shrink-0 text-xs text-muted-foreground">{roleTag}</span>
         ) : member.kind === 'group' ? (
@@ -223,7 +237,11 @@ export function BotWhoCanAskPicker({
                 muted={member.kind === 'role' && service.roleMeta?.(member.id)?.deleted === true}
               />
             </span>
-            <PersonLabel name={member.name || member.id} handle={handles.get(member.id)} />
+            <PersonLabel
+              name={member.name || member.id}
+              handle={handles.get(member.id)}
+              wrap={member.kind === 'group'}
+            />
             <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
           </CommandItem>
         ))}

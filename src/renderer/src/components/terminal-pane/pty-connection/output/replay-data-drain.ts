@@ -24,6 +24,7 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
 
 export type ReplayDataDrain = {
   pendingReattachFit: SafeFitContinuationHandle | null
@@ -35,7 +36,28 @@ export type ReplayDataDrain = {
   scheduleReplayDataDrain: () => void
 }
 
-export function bindReplayDataDrain(session: ConnectPanePtySession): void {
+export type ReplayDataDrainSession = PaneSessionBase &
+  PaneSnapshotReplay &
+  ReplayDataDrain &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportStreamGeneration'
+    | 'reattachReplayPayloadSignalGeneration'
+    | 'reattachReplayImageTitle'
+    | 'hasLiveAgentReattachStatusOrTitleSignal'
+    | 'reattachReplayPayloadHasCursorAgentSignal'
+    | 'pendingReplayData'
+    | 'replayPayloadGeneration'
+    | 'writeReplayDataAsync'
+    | 'rememberReattachPayloadAgentSignal'
+    | 'chooseReattachReplayReset'
+    | 'createReattachGridPush'
+    | 'beginReattachLiveDataDeferral'
+    | 'replayWriteQueue'
+    | 'finishReattachLiveDataDeferral'
+  >
+
+export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
   session.sendFocusedReattachFocusInAfterReplay = (
     expectedPtyId: string | null = session.transport.getPtyId(),
     expectedStreamGeneration = session.transportStreamGeneration

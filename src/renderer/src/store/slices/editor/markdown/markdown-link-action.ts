@@ -8,8 +8,8 @@ import {
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
-import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
-import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -22,9 +22,15 @@ import type { AppStoreGet, AppStoreSet } from '../../../types'
 export function createMarkdownLinkAction(
   _set: AppStoreSet,
   get: AppStoreGet
-): Pick<EditorSlice, 'activateMarkdownLink'> {
+): {
+  /** `clickOrder` is taken at the click, so one that waited for this chunk never beats a newer open. */
+  activateMarkdownLink: (
+    clickOrder: number,
+    ...args: Parameters<EditorSlice['activateMarkdownLink']>
+  ) => ReturnType<EditorSlice['activateMarkdownLink']>
+} {
   return {
-    activateMarkdownLink: async (rawHref, ctx) => {
+    activateMarkdownLink: async (clickOrder, rawHref, ctx) => {
       const initialState = get()
       let inferredRuntimeEnvironmentId: string | null | undefined
       if (!ctx.sourceOwner && ctx.runtimeEnvironmentId === undefined) {
@@ -86,7 +92,10 @@ export function createMarkdownLinkAction(
         return
       }
 
-      const isCurrent = beginLinkOpenRequest()
+      const isCurrent = beginLinkOpenRequest(clickOrder)
+      if (!isCurrent()) {
+        return
+      }
       const openEditTarget = (
         file: {
           filePath: string

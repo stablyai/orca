@@ -27,6 +27,7 @@ export type PtyConnectionDeps = {
   cwdPromise?: Promise<string>
   launchInputAttempt?: TerminalLaunchInputAttemptOwner
   placement?: TerminalPanePlacement
+  freshSplit?: true
   /** Input handed off from a predecessor mount of the same deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Captures newly retained input for a remount-safe deferred split handoff. */

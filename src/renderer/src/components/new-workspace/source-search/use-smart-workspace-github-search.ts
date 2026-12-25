@@ -74,7 +74,7 @@ export function useSmartWorkspaceGithubSearch({
   )
   const { failed, setFailed, retry, takeRetry } = useSourceSearchRecovery(searchScope)
 
-  // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes (E9).
+  // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes.
   const settledLinkQueryRef = useRef<string | null>(null)
   useEffect(() => {
     setFailed(false)

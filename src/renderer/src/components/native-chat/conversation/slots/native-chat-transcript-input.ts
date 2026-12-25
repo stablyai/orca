@@ -30,6 +30,7 @@ export type NativeChatTranscriptSlotsInput = {
   /** Turns the reader opened. Everything else with a duration stays folded. */
   expandedTurnKeys: ReadonlySet<string>
   isWorking: boolean
+  queueSendsNext?: boolean
   /** Session-level lifecycle, which outlives a transcript that never said "done". */
   lifecycleWorking: boolean
   /** Only where `/btw` listens: find the newest response that offers Fork. */
@@ -58,4 +59,8 @@ export type NativeChatTranscriptSlotsInput = {
   /** The answer an ask's row draws inline by its last live read, for its height estimate. */
   inlineAskOf?: (item: NativeChatBotAskedItem, ownerBotId?: string) => BotItemInlineAsk | null
   timedRows?: readonly { key: string; at: number }[]
+}
+
+export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?: boolean): boolean {
+  return subagentId === null && Boolean(queueSendsNext)
 }
