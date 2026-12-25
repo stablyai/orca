@@ -15,7 +15,8 @@ import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
-  emptyBotToolDraft
+  emptyBotToolDraft,
+  type BotToolDraft
 } from '../../../../../shared/bots/tools/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolEditorFooter } from './BotToolEditorFooter'
@@ -68,6 +69,7 @@ export function BotToolEditor({
     saved ? draftFromServer(saved.server) : initial ? draftFromServer(initial) : emptyBotToolDraft()
   )
   const [source, setSource] = useState('')
+  const [readText, setReadText] = useState('')
   const [manual, setManual] = useState(Boolean(saved ?? initial))
   const [touched, setTouched] = useState(false)
   const [pending, setPending] = useState(false)
@@ -79,6 +81,7 @@ export function BotToolEditor({
   const [found, setFound] = useState<BotToolServer[] | null>(null)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const detailsRef = useRef<HTMLDivElement>(null)
+  const footerRef = useRef<HTMLDivElement>(null)
 
   // Prefilled catalog entries (e.g. GitHub token header) focus the empty secret input instead of the paste box.
   useEffect(() => {
@@ -108,10 +111,15 @@ export function BotToolEditor({
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
 
-  const apply = (text: string) => {
+  const unread = source !== readText
+  const warnsAboutCommand = (next: BotToolDraft): boolean => next.mode === 'command' && !words
+
+  /** The one server the text names; null when it names several or can't be read. */
+  const apply = (text: string): BotToolDraft | null => {
     setPending(false)
     setManual(false)
     setError(null)
+    setPasteError(null)
     setFound(null)
     try {
       const servers = parsePaste ? parsePaste(text) : [parseBotToolPaste(text, context.platform, t)]
@@ -119,15 +127,15 @@ export function BotToolEditor({
         setFound(servers)
         setChecked(new Set(servers.map((server) => server.name)))
         setDraft(emptyBotToolDraft())
-      } else {
-        const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
-        setDraft(nextDraft)
-        if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
-          setExpanded(true)
-          setTouched(true)
-        }
+        return null
       }
-      setPasteError(null)
+      const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
+      setDraft(nextDraft)
+      if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
+        setExpanded(true)
+        setTouched(true)
+      }
+      return nextDraft
     } catch (caught) {
       setDraft(emptyBotToolDraft())
       setPasteError(
@@ -135,45 +143,69 @@ export function BotToolEditor({
           ? caught.message
           : t('bots.tools.pasteInvalid', 'The paste is invalid.')
       )
+      return null
     }
   }
-  const changeSource = (text: string): void => {
-    setSource(text)
+  const readSource = (text: string): BotToolDraft | null => {
+    setReadText(text)
     if (manual) {
       setPending(true)
       setPasteError(null)
-    } else {
-      apply(text)
+      return null
     }
+    return apply(text)
+  }
+  const clearSource = (): void => {
+    setPending(false)
+    setSource('')
+    setReadText('')
+  }
+  const save = (saving: Promise<void>): void => {
+    setBusy(true)
+    onSavingChange?.(true)
+    setError(null)
+    void saving
+      .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
+      .finally(() => {
+        setBusy(false)
+        onSavingChange?.(false)
+      })
   }
   const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
   const canSubmit =
-    !busy && !pending && !pasteError && !collision && (!invalid || canSubmitUntouchedInitial)
+    !busy &&
+    !pending &&
+    (unread || (!pasteError && !collision && (!invalid || canSubmitUntouchedInitial)))
   return (
     <form
       className={cn('flex min-h-0 min-w-0 flex-col gap-4', heading && 'flex-1')}
       onSubmit={(event) => {
         event.preventDefault()
-        if (busy || pending || pasteError || collision) {
+        if (!canSubmit) {
+          return
+        }
+        if (unread) {
+          const next = readSource(source)
+          // A command is saved by the next submit, once its warning shows.
+          if (
+            next &&
+            !warnsAboutCommand(next) &&
+            !taken.has(next.name) &&
+            !botToolDraftError(next, context.platform, t, saved)
+          ) {
+            save(onSave(botToolDraftInput(next)))
+          }
           return
         }
         if (invalid) {
           setTouched(true)
           return
         }
-        setBusy(true)
-        onSavingChange?.(true)
-        setError(null)
-        const saving =
+        save(
           many && found
             ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
             : onSave(botToolDraftInput(draft))
-        void saving
-          .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
-          .finally(() => {
-            setBusy(false)
-            onSavingChange?.(false)
-          })
+        )
       }}
     >
       <div
@@ -187,11 +219,22 @@ export function BotToolEditor({
           {'folder' in context && !words ? (
             <BotToolExecutionContext context={context} host={host} />
           ) : null}
-          {!saved && (!heading || !expanded || pending || pasteError || many) ? (
+          {!saved && (!heading || !expanded || unread || pending || pasteError || many) ? (
             <BotToolSourceField
               value={source}
-              onChange={changeSource}
-              invalid={Boolean(pasteError)}
+              onChange={(text, pasted) => {
+                setSource(text)
+                if (pasted) {
+                  readSource(text)
+                }
+              }}
+              onBlur={(event) => {
+                // Reading here could move the footer button out from under the click.
+                if (unread && !footerRef.current?.contains(event.relatedTarget)) {
+                  readSource(source)
+                }
+              }}
+              invalid={Boolean(pasteError) && !unread}
               autoFocus={!initial}
               hintHidden={many}
               words={words}
@@ -219,8 +262,7 @@ export function BotToolEditor({
             <BotToolPasteDecision
               onUsePaste={() => apply(source)}
               onKeepDetails={() => {
-                setPending(false)
-                setSource('')
+                clearSource()
                 setPasteError(null)
                 setExpanded(true)
               }}
@@ -255,12 +297,16 @@ export function BotToolEditor({
                 draft={draft}
                 focusName={Boolean(saved)}
                 onChange={(next) => {
+                  if (
+                    (['mode', 'url', 'command', 'args'] as const).some(
+                      (key) => next[key] !== draft[key]
+                    )
+                  ) {
+                    clearSource()
+                  }
                   setDraft(next)
                   setManual(true)
                   setTouched(true)
-                  if (!pending) {
-                    setSource('')
-                  }
                   setPasteError(null)
                   setError(null)
                 }}
@@ -280,12 +326,12 @@ export function BotToolEditor({
               }}
             />
           ) : null}
-          {pasteError || error || showInvalid ? (
+          {!unread && (pasteError || error || showInvalid) ? (
             <p className="text-xs text-destructive" role="alert">
               {pasteError ?? error ?? invalid}
             </p>
           ) : null}
-          {draft.mode === 'command' && !words ? (
+          {warnsAboutCommand(draft) ? (
             <p className="text-xs text-muted-foreground">
               {host
                 ? t(
@@ -302,6 +348,7 @@ export function BotToolEditor({
         </fieldset>
       </div>
       <BotToolEditorFooter
+        ref={footerRef}
         busy={busy}
         canSubmit={canSubmit}
         editing={Boolean(saved)}
