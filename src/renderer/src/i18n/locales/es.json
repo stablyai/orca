@@ -23778,7 +23778,7 @@
         "statusCanContinueNow": "{{agent}} ya puede continuar.",
         "titleCanContinueNow": "{{agent}} ya puede continuar",
         "turnOnAutoContinue": "Continuar automáticamente al restablecerse",
-        "titleLimitHit": "{{agent}} alcanzó el límite",
+        "titleLimitHit": "Límite de la cuenta alcanzado",
         "titleModelLimitHit": "Límite de {{model}} alcanzado",
         "titleUnnamedModelLimitHit": "Límite del modelo alcanzado",
         "titleIsBack": "{{agent}} vuelve a estar disponible",
@@ -36940,5 +36940,13 @@
     "noticeSettingsLink": "Ajustes › Agentes",
     "turnOff": "Desactivar",
     "gotIt": "Entendido"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "La clonación se ejecuta sin interacción (BatchMode=yes) en la máquina donde se guardará el repositorio, usando las claves SSH y el agente de esa máquina en lugar de los de este equipo.",
+      "sshPassphrase": "Una clave protegida con una frase de contraseña no puede solicitarla allí, así que cárgala en un agente de esa máquina (ssh-add) y vuelve a intentarlo.",
+      "untrustedHostKey": "Esa máquina aún no confía en esta clave de host: conéctate una vez desde una shell de esa máquina para registrarla en su archivo known_hosts.",
+      "httpsSignIn": "Esta clonación no puede pedirte que inicies sesión, por lo que Git necesita una credencial guardada para este host en la máquina que realiza la clonación (para GitHub, inicia sesión con gh auth login y luego ejecuta gh auth setup-git). Si hay varias cuentas guardadas, indica cuál usar en la URL: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }
