@@ -24,11 +24,20 @@ import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 
 const THREAD = 'thread-goal'
 const SESSION = 'goal-chat'
 const PERSON_TURN = 'turn-person'
+const GOAL_TURN = 'turn-goal-1'
+const MAIL: AgentMessageSource = {
+  kind: 'agent',
+  senders: [],
+  orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
+}
+
+type SendOptions = { queue?: true; effort?: string; from?: AgentMessageSource }
 
 let cleanup: (() => Promise<void>) | undefined
 afterEach(async () => {
@@ -39,6 +48,7 @@ afterEach(async () => {
 function createFakeCodex() {
   let handlers: CodexAppServerConnectionHandlers = {}
   const steers: string[] = []
+  const interrupts: unknown[] = []
   const emit = (method: string, params: Record<string, unknown>) =>
     handlers.onNotification?.(method, { threadId: THREAD, ...params })
   const item = (turnId: string, type: string, fields: Record<string, unknown> = {}) =>
@@ -69,6 +79,9 @@ function createFakeCodex() {
           queueMicrotask(() => echo(turnId, sent))
           return { turnId }
         }
+        if (method === 'turn/interrupt') {
+          interrupts.push(params)
+        }
         return method.endsWith('/list') ? { data: [] } : {}
       },
       notify: () => {},
@@ -80,6 +93,7 @@ function createFakeCodex() {
   return {
     connect,
     steers,
+    interrupts,
     start,
     item,
     end: (turnId: string) =>
@@ -154,17 +168,18 @@ async function openGoalChat() {
     fields: attachFingerprintFields(params)
   })
   expect(await host.attach(caller, params)).toMatchObject({ ok: true })
-  const send = async (text: string, delivery?: 'queue-if-active') => {
+  const send = async (text: string, { queue, effort, from }: SendOptions = {}) => {
     const clientOperationId = operationId()
     const result = await host.send(caller, {
       ...structuredAgentSessionMessageSendMutation({
         sessionId: SESSION,
         clientOperationId,
         expectedRuntimeFence: store.getRecord(SESSION)!.lease.runtimeFence,
-        body: structuredAgentSessionSendBody(text, []),
-        ...(delivery ? { delivery } : {})
+        body: { ...structuredAgentSessionSendBody(text, []), ...(from ? { from } : {}) },
+        ...(queue ? { delivery: 'queue-if-active' } : {}),
+        ...(effort ? { options: { effort } } : {})
       }),
-      userSend: true
+      ...(from ? {} : { userSend: true })
     })
     expect(result).toMatchObject({ ok: true })
     return clientOperationId
@@ -177,11 +192,26 @@ async function openGoalChat() {
     )
   /** Queues both; the second's admission runs behind the queue's look at the first. */
   const queueTwo = async (first: string, second: string) => {
-    const id = await send(first, 'queue-if-active')
-    await send(second, 'queue-if-active')
+    const id = await send(first, { queue: true })
+    await send(second, { queue: true })
     return () => queuedMessages.get(id)
   }
-  return { codex, send, accepted, queueTwo, settle: () => host.flushStreamedEvents(SESSION) }
+  const setApprovalMode = (permissionMode: string) =>
+    store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: store.getRecord(SESSION)!.lease.runtimeFence,
+      permissionMode,
+      now
+    })
+  return {
+    codex,
+    send,
+    accepted,
+    queueTwo,
+    queued: (id: string) => queuedMessages.get(id),
+    setApprovalMode,
+    settle: () => host.flushStreamedEvents(SESSION)
+  }
 }
 
 const steer = (text: string, turnId: string) =>
@@ -214,4 +244,36 @@ it('hands queued messages in order to the turns a goal opens, never to the turn 
       steer('fourth', 'turn-goal-2')
     ])
   )
+})
+
+/** A goal's own turn running after a person's turn set its effort. */
+async function openGoalTurn() {
+  const chat = await openGoalChat()
+  chat.codex.setGoal()
+  await chat.accepted(await chat.send('open the turn', { effort: 'low' }))
+  chat.codex.end(PERSON_TURN)
+  chat.codex.start(GOAL_TURN)
+  await chat.settle()
+  return chat
+}
+
+it.each<[string, SendOptions]>([
+  ['a steer', { effort: 'low' }],
+  ["another agent's mail", { queue: true, from: MAIL }]
+])('lets %s past a queued message whose settings need a new turn', async (_name, options) => {
+  const { codex, send, queued } = await openGoalTurn()
+  const differs = await send('differs', { queue: true, effort: 'high' })
+  await send('goes past', options)
+  await vi.waitFor(() => expect(codex.steers).toEqual([steer('goes past', GOAL_TURN)]))
+  expect(await queued(differs)).toMatchObject({ state: 'waiting' })
+})
+
+it('never cancels a goal turn for a message queued after an approval mode change', async () => {
+  const { codex, queueTwo, setApprovalMode, settle } = await openGoalTurn()
+  await setApprovalMode('full-access')
+  const first = await queueTwo('first', 'second')
+  await settle()
+  expect(await first()).toMatchObject({ state: 'waiting' })
+  expect(codex.interrupts).toEqual([])
+  expect(codex.steers).toEqual([])
 })

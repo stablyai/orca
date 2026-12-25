@@ -58,6 +58,8 @@ export function createCodexDispatchReceiptCorrelation(
   // How each echoed send was taken, kept past its settling: a repeated echo (Codex sends the item's
   // start and completion) after a failed first write reads the same join.
   const echoedJoins = new Map<string, AgentJournalTurnJoin>()
+  /** How an armed send was written: into a running turn (`steer`) or as a turn start. A start
+   *  echoed (`echoTurnId`) into a turn already running when it was written joined it: `steer`. */
   const sentVia = (id: string, echoTurnId?: string): AgentJournalTurnJoin | null => {
     const entry = armed.get(id)
     const via = entry?.turn?.via ?? entry?.expected?.via ?? null
