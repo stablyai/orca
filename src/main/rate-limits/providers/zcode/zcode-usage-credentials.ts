@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   readZcodeV2PlanCredential,
   localZcodeCredentialHost,
