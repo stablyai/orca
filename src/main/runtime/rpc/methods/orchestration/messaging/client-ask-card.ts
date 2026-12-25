@@ -9,7 +9,7 @@ import {
   botRequestCardBody,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../../../shared/bots/bot-request-card'
+} from '../../../../../../shared/bots/requests/bot-request-card'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { clientAskReplies } from '../../../../orchestration/federation/client-asks/client-ask-replies'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'

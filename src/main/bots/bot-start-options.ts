@@ -6,7 +6,7 @@ import {
   type AgentChatPermissionChoice,
   type NewChatPermissionSettings
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import { botLaunchSeedOptions } from '../../shared/bots/chats/bot-launch'
 import {
   explicitStructuredLaunchSeedOptions,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
