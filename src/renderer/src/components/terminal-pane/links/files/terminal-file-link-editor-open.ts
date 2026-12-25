@@ -41,7 +41,7 @@ function isOpenedEditorViewCurrent(worktreeId: string, opened: EditorOpenResult)
 export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
-  position: { line: number | null; column: number | null },
+  position: { line: number | null; column: number | null; preferRichMarkdownLine?: boolean },
   isCurrentRequest: () => boolean
 ) {
   const language = detectLanguage(file.filePath)
@@ -61,7 +61,11 @@ export function openLinkedFileInEditor(
     if (position.line === null || !isCurrentRequest()) {
       return
     }
-    if (lineRevealNeedsSourceView(file.filePath, language)) {
+    const preferRichMarkdownLine =
+      language === 'markdown' &&
+      position.column === null &&
+      position.preferRichMarkdownLine === true
+    if (!preferRichMarkdownLine && lineRevealNeedsSourceView(file.filePath, language)) {
       useAppStore.getState().setMarkdownViewMode(shown.fileId, 'source')
     }
     // Reveal only in this view; other document views keep their cursors, and later clicks supersede this request.
@@ -73,6 +77,7 @@ export function openLinkedFileInEditor(
       shown.fileId,
       {
         viewStateId: shown.viewStateId,
+        preferRichMarkdownLine,
         canApply: () => isCurrentRequest() && isOpenedEditorViewCurrent(file.worktreeId, shown)
       }
     )

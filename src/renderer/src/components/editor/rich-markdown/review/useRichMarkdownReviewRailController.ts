@@ -171,28 +171,23 @@ export function useRichMarkdownReviewRailController({
     [editorRef]
   )
 
-  const scrollRichMarkdownReviewNoteSourceIntoView = useCallback(
-    (comment: DiffComment): void => {
+  const revealSourceRange = useCallback(
+    (bounds: RichMarkdownAnnotationHighlightRange & { caret?: number }): void => {
       const editor = editorRef.current
       const container = scrollContainerRef.current
       if (!editor || !container) {
         return
       }
       const viewport = richMarkdownViewport(container)
-      const ranges = getRichMarkdownAnnotationHighlightRangesForComment(
-        editor,
-        comment,
-        markdownSourceLineOffsetRef.current
-      )
-      const bounds = getRichMarkdownRangeBounds(ranges)
-      if (!bounds) {
-        return
-      }
-      setActiveReviewCommentId(comment.id)
       viewport.scroll(() => {
         const maxPos = editor.state.doc.content.size
-        const startCoords = editor.view.coordsAtPos(Math.max(1, Math.min(bounds.from, maxPos)))
-        const endCoords = editor.view.coordsAtPos(Math.max(1, Math.min(bounds.to, maxPos)))
+        const startCoords = editor.view.coordsAtPos(
+          Math.max(1, Math.min(bounds.caret ?? bounds.from, maxPos))
+        )
+        const endCoords =
+          bounds.caret === undefined
+            ? editor.view.coordsAtPos(Math.max(1, Math.min(bounds.to, maxPos)))
+            : startCoords
         const containerRect = container.getBoundingClientRect()
         const sourceTop = startCoords.top - containerRect.top + container.scrollTop
         const sourceBottom = endCoords.bottom - containerRect.top + container.scrollTop
@@ -203,7 +198,27 @@ export function useRichMarkdownReviewRailController({
       })
       pulseRichMarkdownSourceRange({ from: bounds.from, to: bounds.to })
     },
-    [editorRef, markdownSourceLineOffsetRef, pulseRichMarkdownSourceRange, scrollContainerRef]
+    [editorRef, pulseRichMarkdownSourceRange, scrollContainerRef]
+  )
+
+  const scrollRichMarkdownReviewNoteSourceIntoView = useCallback(
+    (comment: DiffComment): void => {
+      const editor = editorRef.current
+      if (!editor || !scrollContainerRef.current) {
+        return
+      }
+      const ranges = getRichMarkdownAnnotationHighlightRangesForComment(
+        editor,
+        comment,
+        markdownSourceLineOffsetRef.current
+      )
+      const bounds = getRichMarkdownRangeBounds(ranges)
+      if (bounds) {
+        setActiveReviewCommentId(comment.id)
+        revealSourceRange(bounds)
+      }
+    },
+    [editorRef, markdownSourceLineOffsetRef, revealSourceRange, scrollContainerRef]
   )
 
   // Replace a queued frame so it measures with the current comments and offset.
@@ -239,6 +254,7 @@ export function useRichMarkdownReviewRailController({
     notePositions,
     reviewRailOpen,
     reviewRailVisible,
+    revealSourceRange,
     scrollRichMarkdownReviewNoteCardIntoView,
     scrollRichMarkdownReviewNoteSourceIntoView,
     setReviewRailOpen,

@@ -1,10 +1,14 @@
 import type React from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import type { PendingMarkdownAnchor } from '@/store/slices/editor/types/pending-editor-reveal'
+import type {
+  PendingEditorReveal,
+  PendingMarkdownAnchor
+} from '@/store/slices/editor/types/pending-editor-reveal'
 
 export type RichMarkdownEditorProps = {
   fileId: string
+  lineReveal?: PendingEditorReveal | null
   viewStateId: string
   content: string
   filePath: string

@@ -320,7 +320,7 @@ export function openDetectedFilePath(
           : {})
       },
       linkIntent,
-      { line, column },
+      { line, column, preferRichMarkdownLine: deps.preferRichMarkdownLine },
       isCurrentRequest
     )
     if (opened === null) {

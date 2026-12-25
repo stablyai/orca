@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
@@ -18,11 +19,13 @@ import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdow
 import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
 export function EditorMarkdownFileSurface({
   activeFile,
+  lineReveal,
   viewStateScopeId,
   editorViewStateKey,
   currentContent,
@@ -39,6 +42,7 @@ export function EditorMarkdownFileSurface({
   monacoEditor
 }: {
   activeFile: OpenFile
+  lineReveal?: PendingEditorReveal | null
   viewStateScopeId: string
   editorViewStateKey: string
   currentContent: string
@@ -68,6 +72,16 @@ export function EditorMarkdownFileSurface({
     }
   }, [consumePendingMarkdownAnchor, pendingAnchor])
   const renderedMode = inlineMarkdownRenderState?.renderMode
+  useEffect(() => {
+    if (
+      lineReveal &&
+      renderedMode === 'preview' &&
+      useAppStore.getState().pendingEditorReveal === lineReveal &&
+      lineReveal.canApply?.() !== false
+    ) {
+      appStoreActions.setMarkdownViewMode(activeFile.id, 'source')
+    }
+  }, [activeFile.id, lineReveal, renderedMode])
   const revealsAnchor = renderedMode === 'rich-editor' || renderedMode === 'preview'
   useEffect(() => {
     // Why: Monaco cannot reveal a heading; drop the anchor so it cannot jump a later rich render.
@@ -136,6 +150,7 @@ export function EditorMarkdownFileSurface({
           <RichMarkdownErrorBoundary key={viewStateScopeId} fileId={activeFile.id}>
             <RichMarkdownEditor
               fileId={activeFile.id}
+              lineReveal={lineReveal}
               viewStateId={viewStateScopeId}
               content={editorContent}
               filePath={activeFile.filePath}

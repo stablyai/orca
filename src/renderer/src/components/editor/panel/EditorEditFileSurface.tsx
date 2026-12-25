@@ -323,6 +323,7 @@ export function EditorEditFileSurface({
   ) : isMarkdown ? (
     <EditorMarkdownFileSurface
       activeFile={activeFile}
+      lineReveal={matchedReveal?.preferRichMarkdownLine ? matchedReveal : null}
       viewStateScopeId={viewStateScopeId}
       editorViewStateKey={editorViewStateKey}
       currentContent={currentContent}

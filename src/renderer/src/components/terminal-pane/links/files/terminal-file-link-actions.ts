@@ -56,6 +56,7 @@ export type TerminalFileLinkActionDeps = {
   relativeLinkCwd?: string | null
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
+  preferRichMarkdownLine?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
   sourceTabId?: string | null

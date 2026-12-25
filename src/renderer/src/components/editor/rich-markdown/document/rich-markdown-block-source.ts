@@ -1,7 +1,9 @@
 import type { Editor } from '@tiptap/core'
 import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Selection } from '@tiptap/pm/state'
+import { forEachLine } from '../../model-lifetime/buffer-text/text-line-offsets'
 import { diffArrays } from 'diff'
 import { extractAbsorbedBlankLines } from '@tiptap/markdown'
 import {
@@ -145,6 +147,58 @@ function readSourceDocument(
     return null
   }
   return { source, leading, blocks }
+}
+
+/** Map an authored line to its text block, even inside a list with identical items. */
+export function resolveRichMarkdownSourceLine(
+  editor: Editor,
+  source: string,
+  line: number
+): { from: number; to: number; caret: number } | null {
+  const context = contexts.get(editor)
+  if (!context || line < 1) {
+    return null
+  }
+  const normalized = source.replace(/\r\n/g, '\n')
+  let lineEnd = -1
+  forEachLine(normalized, (start, end, number) => {
+    if (number === line) {
+      lineEnd = normalized.slice(start, end).trim() ? end : -1
+      return false
+    }
+    return true
+  })
+  if (lineEnd < 0) {
+    return null
+  }
+  try {
+    const doc = getRichMarkdownSerializationDocument(editor)
+    const mapped = readSourceDocument(editor, context, normalized, doc)
+    if (!mapped) {
+      return null
+    }
+    let offset = mapped.leading.length
+    let pos = 0
+    for (const block of mapped.blocks) {
+      if (lineEnd > offset && lineEnd <= offset + block.source.length) {
+        // A partial block may parse differently (e.g. an unfinished table). Only use a matching prefix.
+        const prefix = parse(editor, context, block.source.slice(0, lineEnd - offset))
+        const { $head } = Selection.atEnd(prefix)
+        const difference = prefix.content.findDiffStart(Fragment.from(block.node))
+        if (!$head.parent.isTextblock || (difference !== null && difference < $head.pos)) {
+          return null
+        }
+        const caret = pos + $head.pos
+        const live = doc.resolve(caret)
+        return { from: live.start(), to: live.end(), caret }
+      }
+      offset += block.source.length + block.separator.length
+      pos += block.node.nodeSize
+    }
+  } catch {
+    // A custom token without a reliable source span can still be opened precisely in Monaco.
+  }
+  return null
 }
 
 /** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */

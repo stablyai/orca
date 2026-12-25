@@ -43,7 +43,10 @@ export function scheduleEditorLineReveal(
   line: number,
   column?: number,
   fileId?: string,
-  options?: Pick<PendingEditorReveal, 'viewStateId' | 'canApply' | 'onApplied'> & {
+  options?: Pick<
+    PendingEditorReveal,
+    'viewStateId' | 'canApply' | 'onApplied' | 'preferRichMarkdownLine'
+  > & {
     beforePublish?: () => void
   }
 ): void {

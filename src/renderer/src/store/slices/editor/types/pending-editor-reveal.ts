@@ -6,6 +6,8 @@ export type PendingEditorReveal = {
   matchLength: number
   /** Line and column come from ripgrep, which breaks lines at LF only. */
   lfPosition?: boolean
+  /** A line-only chat citation can reveal a block in the user's rich Markdown view. */
+  preferRichMarkdownLine?: boolean
   viewStateId?: string
   canApply?: () => boolean
   onApplied?: () => void

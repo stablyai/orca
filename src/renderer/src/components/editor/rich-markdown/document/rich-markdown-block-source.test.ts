@@ -6,6 +6,7 @@ import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
+import { resolveRichMarkdownSourceLine } from './rich-markdown-block-source'
 
 function createEditor(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()
@@ -18,6 +19,20 @@ function createEditor(source: string): Editor {
   normalizeEmptyListItems(editor)
   return editor
 }
+
+it('maps a CRLF source line to the cited list item even when another has the same text', () => {
+  const source = ['# Notes', '', '- Same', '- Middle', '- Same', '', 'After'].join('\r\n')
+  const editor = createEditor(source)
+  try {
+    const target = resolveRichMarkdownSourceLine(editor, source, 5)
+    expect(target).not.toBeNull()
+    expect(editor.state.doc.resolve(target!.caret).index(1)).toBe(2)
+    expect(editor.state.doc.textBetween(target!.from, target!.to)).toBe('Same')
+    expect(resolveRichMarkdownSourceLine(editor, source, 6)).toBeNull()
+  } finally {
+    editor.destroy()
+  }
+})
 
 function roundTrip(markdown: string): string {
   const editor = createEditor(markdown)
