@@ -1,5 +1,5 @@
 import type { Context } from 'hono'
-import type { ResolvedRelayAssignment } from '../assignment/assignment-store.js'
+import type { ResolvedRelayAssignment } from '../assignment/assignment-types.js'
 import { RelayDrainReturnAdmission } from '../assignment/public-admission/drain-return-admission.js'
 import type { AssignmentAdmissionRejection } from '../assignment/public-admission/public-assignment-admission.js'
 import type { RelayConfig } from '../config.js'

@@ -1,7 +1,7 @@
 import { ResolveRequestSchema } from '@orca-cloud/relay-contract/director-messages'
 import { RELAY_PROTOCOL_LIMITS } from '@orca-cloud/relay-contract/protocol-limits'
 import type { Hono } from 'hono'
-import { RelayAssignmentRowBusyError } from '../assignment/assignment-store.js'
+import { RelayAssignmentRowBusyError } from '../assignment/assignment-locks.js'
 import type { RelayConfig } from '../config.js'
 import { isRelayDatabaseTransientError } from '../database/database.js'
 import { mayBeOnEdge } from '../edge-relay.js'
