@@ -24790,7 +24790,13 @@
       },
       "paste": {
         "clipboardUnpastable": "コピーしたファイルを貼り付けられませんでした。ターミナルにドラッグしてみてください。"
-      }
+      },
+      "draftRestored": "未送信の下書きをチャットに復元しました",
+      "draftChanged": "ペインまたは下書きが変更されました。メニューを開き直してもう一度お試しください。",
+      "restoreDraft": "前のチャットの下書きを復元",
+      "draftCopied": "下書きのテキストとファイル参照をコピーしました",
+      "draftCopyFailed": "下書きをコピーできませんでした",
+      "copyPreviousDraft": "前のチャットの下書きをコピー"
     },
     "jiraUserPicker": {
       "select": "{{value0}} を選択してください",
