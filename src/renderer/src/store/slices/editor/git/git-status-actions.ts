@@ -2,12 +2,13 @@ import {
   omitWorktreeRecordKey as omitKey,
   setBoundedWorktreeRecordEntry
 } from '../bounded-worktree-record'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   areGitStatusEntriesEqual,
   areTrackedConflictMapsEqual,
   reconcileOpenFilesForStatus,
+  reconcileGitStatusHuge,
+  consumeGitStatusRenameRevalidation,
   withGitStatusOwner
 } from './git-status-reconciliation'
 import {
@@ -17,11 +18,11 @@ import {
 } from './branch-compare-state'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
-import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitStatusActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'gitStatusByWorktree'
@@ -30,6 +31,7 @@ export function createGitStatusActions(
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
   | 'gitStatusHugeByWorktree'
+  | 'consumeGitStatusRenameRevalidation'
   | 'gitStatusReadErrorByWorktree'
   | 'gitBranchLineTotalByWorktree'
   | 'gitIgnoredPathsByWorktree'
@@ -46,6 +48,8 @@ export function createGitStatusActions(
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
     gitStatusHugeByWorktree: {},
+    consumeGitStatusRenameRevalidation: (worktreeId, ownerHostId) =>
+      set((s) => consumeGitStatusRenameRevalidation(s, worktreeId, ownerHostId)),
     gitStatusReadErrorByWorktree: {},
     gitBranchLineTotalByWorktree: {},
     gitIgnoredPathsByWorktree: {},
@@ -166,12 +170,12 @@ export function createGitStatusActions(
           prevIgnored.length === nextIgnored.length &&
           prevIgnored.every((p, i) => p === nextIgnored[i])
 
-        const prevHuge = s.gitStatusHugeByWorktree[worktreeId]
-        // Staged and conflicted rows past the cap are listed too; the banner names the cap itself.
-        const nextHuge = status.didHitLimit
-          ? { limit: Math.min(nextEntries.length, DEFAULT_GIT_STATUS_LIMIT) }
-          : undefined
-        const hugeUnchanged = (prevHuge?.limit ?? null) === (nextHuge?.limit ?? null)
+        const nextHugeMap = reconcileGitStatusHuge(
+          s.gitStatusHugeByWorktree,
+          worktreeId,
+          nextEntries.length,
+          status.didHitLimit === true
+        )
 
         const prevBranchLineTotal = s.gitBranchLineTotalByWorktree[worktreeId] ?? null
         // Omission preserves deferred totals; explicit unavailability clears only its own fork point.
@@ -220,7 +224,7 @@ export function createGitStatusActions(
           openFilesUnchanged &&
           operationUnchanged &&
           ignoredUnchanged &&
-          hugeUnchanged &&
+          nextHugeMap === s.gitStatusHugeByWorktree &&
           branchLineTotalUnchanged &&
           readErrorUnchanged &&
           statusHeadUnchanged &&
@@ -235,12 +239,6 @@ export function createGitStatusActions(
           : nextBranchLineTotal
             ? { ...s.gitBranchLineTotalByWorktree, [worktreeId]: nextBranchLineTotal }
             : omitKey(s.gitBranchLineTotalByWorktree, worktreeId)
-
-        const nextHugeMap = hugeUnchanged
-          ? s.gitStatusHugeByWorktree
-          : nextHuge
-            ? { ...s.gitStatusHugeByWorktree, [worktreeId]: nextHuge }
-            : omitKey(s.gitStatusHugeByWorktree, worktreeId)
 
         const nextStatusHeadMap = statusHeadUnchanged
           ? s.gitStatusHeadByWorktree

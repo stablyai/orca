@@ -1,3 +1,5 @@
+import type { EditorSlice } from '../types/editor-slice'
+import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { omitWorktreeRecordKey } from '../bounded-worktree-record'
 import { translate } from '@/i18n/i18n'
@@ -236,4 +238,43 @@ export function withGitStatusOwner(
   return owner === undefined
     ? omitWorktreeRecordKey(owners, worktreeId)
     : { ...owners, [worktreeId]: owner }
+}
+
+type GitStatusHugeMap = EditorSlice['gitStatusHugeByWorktree']
+
+export function consumeGitStatusRenameRevalidation<
+  T extends Pick<EditorSlice, 'gitStatusHugeByWorktree' | 'gitStatusOwnerByWorktree'>
+>(
+  state: T,
+  worktreeId: string,
+  ownerHostId: ExecutionHostId | null
+): T | Pick<EditorSlice, 'gitStatusHugeByWorktree'> {
+  const huge = state.gitStatusHugeByWorktree[worktreeId]
+  const owner = state.gitStatusOwnerByWorktree[worktreeId]
+  if (!huge?.revalidateAfterRename || (owner && owner !== ownerHostId)) {
+    return state
+  }
+  return {
+    gitStatusHugeByWorktree: {
+      ...state.gitStatusHugeByWorktree,
+      [worktreeId]: { limit: huge.limit }
+    }
+  }
+}
+
+export function reconcileGitStatusHuge(
+  hugeByWorktree: GitStatusHugeMap,
+  worktreeId: string,
+  entryCount: number,
+  didHitLimit: boolean
+): GitStatusHugeMap {
+  const prev = hugeByWorktree[worktreeId]
+  // Staged and conflicted rows past the cap are listed too; the banner names the cap itself.
+  const next = didHitLimit ? { limit: Math.min(entryCount, DEFAULT_GIT_STATUS_LIMIT) } : undefined
+  if (!prev?.revalidateAfterRename && (prev?.limit ?? null) === (next?.limit ?? null)) {
+    return hugeByWorktree
+  }
+  return next
+    ? { ...hugeByWorktree, [worktreeId]: next }
+    : omitWorktreeRecordKey(hugeByWorktree, worktreeId)
 }

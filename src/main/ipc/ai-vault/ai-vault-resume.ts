@@ -82,6 +82,9 @@ export async function prepareAiVaultSessionResume(
   if (executionHost?.kind === 'ssh') {
     return { useRealCodexHome: false }
   }
+  if ('copyCommandOnly' in args) {
+    return withInstalledOpenCode2Command(args, { useRealCodexHome: false })
+  }
   // Resuming a session is a user act: start its stopped distro before the gated transcript reads.
   await wakeNativeChatTranscriptDistro(wslDistroForPath(args.filePath))
   if (!isWslUncPath(args.filePath)) {

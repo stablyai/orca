@@ -1,5 +1,5 @@
 // Reconciles and retries relayed remote MCP sign-in callbacks across transient host disconnects.
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   finishMcpServerSignIn,

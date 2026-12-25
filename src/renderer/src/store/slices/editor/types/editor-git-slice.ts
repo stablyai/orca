@@ -36,7 +36,11 @@ export type EditorGitSlice = {
   /** The paused operation's run identity from the last status read; Abort is bound to it. */
   gitOperationRunIdentityByWorktree: Record<string, string | null | undefined>
   // Why: set when status hit the entry limit; SCM shows "too many changes" and pauses polling. `{ limit }` when huge, else absent.
-  gitStatusHugeByWorktree: Record<string, { limit: number }>
+  gitStatusHugeByWorktree: Record<string, { limit: number; revalidateAfterRename?: true }>
+  consumeGitStatusRenameRevalidation: (
+    worktreeId: string,
+    ownerHostId: ExecutionHostId | null
+  ) => void
   // Git's error from the latest failed status read; entries keep the last successful read.
   gitStatusReadErrorByWorktree: Record<string, string>
   // Why: absent means "not known exact" (stale fork point, old server, capped listing); never fall back to a previous total.

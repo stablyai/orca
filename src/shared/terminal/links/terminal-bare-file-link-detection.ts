@@ -13,7 +13,7 @@ import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './termina
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
-const BARE_FILENAME_PATTERN = /^\.?[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
+const BARE_FILENAME_PATTERN = /^\.*[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
 // pytest names a test by node id (`test_x.py::TestA::test_b`); the part before `::` is its file.

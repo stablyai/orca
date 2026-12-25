@@ -189,13 +189,12 @@ export async function runOnceDue(
     const event = retry.kind === 'retry' ? retry.event : undefined
     // A refused once run claims nothing, so the next tick tries again; an unchanged refusal
     // short-circuits here without rescanning history or re-publishing.
-    if (refusal) {
-      if (
-        sameOnceRefusalSkip(runs, refusal.error, trigger, scheduledFor, event?.key) ||
-        (await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event))
-      ) {
-        return null
-      }
+    if (
+      refusal &&
+      (sameOnceRefusalSkip(runs, refusal.error, trigger, scheduledFor, event?.key) ||
+        (await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)))
+    ) {
+      return null
     }
     if (prefetchedRuns) {
       const latestRetry = onceStartRetryState(ctx.store.listAutomationRuns(automationId), now)

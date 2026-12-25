@@ -14,7 +14,6 @@ import {
   remapClosedTerminalTabSnapshotCwds,
   type ClosedTerminalTabSnapshot
 } from '../../../terminals/tabs/recently-closed-terminal-tabs'
-import '../../tabs/worktree-layout-lifecycle'
 import { renameWorktreeLayoutKeys } from '../../tabs/rename-worktree-layout'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
@@ -86,6 +85,13 @@ export function buildWorktreeRenameState(
   const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T =>
     remapBrowserWorktreeRef(value, oldWorktreeId, newWorktreeId, oldWorktreePath, newWorktreePath)
   const renameValueByKey: Partial<Record<(typeof WORKTREE_ID_KEYED_MAP_KEYS)[number], unknown>> = {
+    // The cap stays visible until a fresh result; permit one eligible read at the new path.
+    gitStatusHugeByWorktree: (
+      huge: AppState['gitStatusHugeByWorktree'][string]
+    ): AppState['gitStatusHugeByWorktree'][string] => ({
+      ...huge,
+      revalidateAfterRename: true
+    }),
     recentlyClosedBrowserTabsByWorktree: (
       snapshots: { workspace: BrowserWorkspace; pages: BrowserPage[] }[]
     ) =>

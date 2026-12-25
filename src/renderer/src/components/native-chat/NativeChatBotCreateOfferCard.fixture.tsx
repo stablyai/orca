@@ -9,7 +9,7 @@ import {
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
 import type { BotOfferSourceState } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import { NewBotDialog } from '../bots/NewBotDialog'
+import { NewBotDialog } from '../bots/create/NewBotDialog'
 import { NativeChatBotCreateOfferCard } from './NativeChatBotCreateOfferCard'
 
 function makeBot(id: string, name: string, createdAt: number, avatar: string | null = null): Bot {

@@ -241,6 +241,7 @@
         "chatFrom": "{{chat}} · from {{source}}",
         "kept": "Orca · {{chat}} wrote over it",
         "owner": "You, in Settings",
+        "cli": "From the Orca CLI",
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes"
@@ -1066,6 +1067,11 @@
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
       "readFailed": "Couldn’t load bots on {{host}}.",
       "invites": "Invites",
+      "listedElsewhere": "Listed separately: {{names}}",
+      "pinPlace": "Pinned, {{position}} of {{count}}",
+      "pinnedOne": "Pinned {{name}}",
+      "pinsNotSaved": "Couldn’t save pins",
+      "unpinnedOne": "Unpinned {{name}}",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
       "allBots": "All bots"
     },
@@ -1176,6 +1182,7 @@
       "unchecked": "Changes could not be checked",
       "ignoredNamesMore": "{{names}} and more",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml.",
       "ignoredUnchecked": "Ignored files could not be fully checked",
       "removeTitle": "Remove workspace",
       "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept."
@@ -1198,7 +1205,8 @@
       "status": "Status",
       "handOff": "Hand off",
       "handOffToAgent": "To an agent",
-      "handOffToBot": "To a bot"
+      "handOffToBot": "To a bot",
+      "workspaceKept": "Kept \"{{name}}\""
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -1312,7 +1320,9 @@
       "removeHostFailed": "Could not remove host. Please try again."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Failed to trust archive script."
+      "trustArchiveScriptFailed": "Failed to trust archive script.",
+      "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
+      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace."
     }
   },
   "webShell": {
@@ -2077,7 +2087,8 @@
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAutoDescription": "Reviews approval requests for you",
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
-        "permissionFullAccessDescription": "Never asks before edits or commands",
+        "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
+        "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
         "clearDescription": "Clear conversation context",
@@ -2463,7 +2474,6 @@
       "passed_other": "{{count}} passed",
       "neutral_one": "{{count}} neutral",
       "neutral_other": "{{count}} neutral",
-      "unavailable": "Checks unavailable",
       "stateOpen": "Open",
       "stateMerged": "Merged",
       "stateDraft": "Draft",
@@ -3262,10 +3272,8 @@
       "fromSender": "From"
     },
     "backgroundTask": {
-      "monitoring": "Monitoring background tasks",
       "stop": "Stop",
       "stopTask": "Stop {{value0}}",
-      "stopAll": "Stop background tasks",
       "agent": "Background agent",
       "workflow": "Background workflow",
       "command": "Background command",
@@ -3273,19 +3281,6 @@
       "task": "Background task",
       "detailsUnavailable": "Task details are unavailable for this session.",
       "outputFile": "Output: {{value0}}",
-      "countAgents_one": "{{count}} agent",
-      "countAgents_other": "{{count}} agents",
-      "countShell_one": "{{count}} shell",
-      "countShell_other": "{{count}} shells",
-      "countShellCommandOne": "1 shell command",
-      "countMonitors_one": "{{count}} monitor",
-      "countMonitors_other": "{{count}} monitors",
-      "countWorkflows_one": "{{count}} workflow",
-      "countWorkflows_other": "{{count}} workflows",
-      "countTasks_one": "{{count}} task",
-      "countTasks_other": "{{count}} tasks",
-      "headerTotalCount_one": "{{count}} background task",
-      "headerTotalCount_other": "{{count}} background tasks",
       "stateWorking": "working",
       "stateMonitoring": "monitoring",
       "stateWaiting": "waiting",
@@ -3299,21 +3294,7 @@
       "groupShell": "Shell",
       "groupMonitors": "Monitors",
       "groupWorkflows": "Workflows",
-      "groupTasks": "Tasks",
-      "stateWorkingCount_one": "{{value0}} working",
-      "stateWorkingCount_other": "{{value0}} working",
-      "stateMonitoringCount_one": "{{value0}} monitoring",
-      "stateMonitoringCount_other": "{{value0}} monitoring",
-      "stateWaitingCount_one": "{{value0}} waiting",
-      "stateWaitingCount_other": "{{value0}} waiting",
-      "stateBlockedCount_one": "{{value0}} blocked",
-      "stateBlockedCount_other": "{{value0}} blocked",
-      "stateDoneCount_one": "{{value0}} done",
-      "stateDoneCount_other": "{{value0}} done",
-      "stateIdleCount_one": "{{value0}} stopped",
-      "stateIdleCount_other": "{{value0}} stopped",
-      "stateUnverifiableCount_one": "{{value0}} with status unavailable",
-      "stateUnverifiableCount_other": "{{value0}} with status unavailable"
+      "groupTasks": "Tasks"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "Close other tabs"
@@ -3360,7 +3341,7 @@
       "goal": "Set a goal"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continue in terminal"
+      "continueInTerminal": "Open a copy in terminal"
     },
     "nativeChatRenderData": {
       "notFoundTitle": "Can't find this conversation yet",
@@ -3612,6 +3593,7 @@
       "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
       "hostFault": "Orca ran into a problem, so this didn't go through.",
       "hostFaultTryAgain": "Orca ran into a problem, so this didn't go through. Try again.",
+      "hostDiskFull": "{{agent}} stopped because the disk on the computer running this chat was full.",
       "hostStopped": "{{agent}} never finished starting, so Orca stopped it.",
       "providerRateLimited": "{{agent}} is rate-limited and retrying.",
       "providerRetrying": "{{agent}} hit a temporary problem and is retrying.",
@@ -3734,6 +3716,7 @@
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
       "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
       "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+      "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
       "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
       "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
@@ -3989,7 +3972,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Another chat or terminal is opening. Wait, then try again.",
-      "continueInChat": "Continue in chat",
+      "continueInChat": "Resume in new chat",
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",
@@ -3999,11 +3982,6 @@
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
       "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
       "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat text",
-      "size": "Size",
-      "moreChat": "More text settings"
     },
     "terminalToolbar": {
       "directionPad": "D-pad",
@@ -4561,11 +4539,6 @@
       "switchAccount": "Switch account",
       "accounts": "Accounts",
       "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
-      "title": "Usage limit",
-      "titleSession": "Session limit",
-      "titleWeekly": "Weekly limit",
-      "titleWeeklyModel": "Weekly model limit",
-      "titleCredits": "Extra usage limit",
       "metaReset": "Reset",
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -4705,6 +4678,7 @@
         "update": "Update from",
         "message": "Message from",
         "notSentYet": "not sent yet",
+        "workerWaiting": "Waiting",
         "notTakenYet": "Not taken yet",
         "namesAndMore": "{{names}} and {{count}} more"
       },
@@ -4756,9 +4730,9 @@
       "chip": "Goal",
       "exitMode": "Exit goal mode",
       "placeholder": "Describe your goal, define measurable outcomes for best results",
-      "pursuing": "Pursuing goal",
-      "set": "Goal set",
-      "paused": "Paused goal",
+      "pursuing": "Goal",
+      "set": "Goal",
+      "paused": "Goal paused",
       "blocked": "Goal blocked",
       "limited": "Goal limited",
       "clear": "Clear goal",
@@ -4940,8 +4914,6 @@
         "template": "Template",
         "dismiss": "Dismiss",
         "notSent": "Couldn't send that to the bot. Try again.",
-        "notNow": "Not now",
-        "heading": "New bot",
         "runsOn": "Runs on {{agent}}",
         "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "asksFor": "Asks for {{agent}}",
@@ -4951,7 +4923,9 @@
         "agentOff": "Off in Agent settings on {{computer}}",
         "cantRunOn": "Can’t run on {{computer}}",
         "respondOnDesktop": "Open this chat on desktop to respond.",
-        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop."
+        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop.",
+        "fallbackTitle": "New bot offer",
+        "createdCapsule": "Created {{name}}"
       },
       "toolAdded": {
         "added": "Added",
@@ -4971,8 +4945,15 @@
         "noCalls": "No calls yet",
         "lastCall": "Last call {{ago}}",
         "copied": "Copied",
-        "copyUrl": "Copy URL",
-        "copyFailed": "Retry copy"
+        "copyFailed": "Retry copy",
+        "named": "Webhook “{{name}}”",
+        "urlInSettings": "In {{bot}}’s settings, under Webhooks",
+        "urlOnComputer": "Copy its URL from Orca on a computer",
+        "ready": "{{name}} is ready",
+        "gettingLink": "Getting its link…",
+        "pasteLink": "Paste its link into the service that calls it.",
+        "linkTitle": "Webhook link",
+        "keyHidden": "Its key is hidden here. Copy link includes it."
       },
       "memory": {
         "added": "Added",
@@ -4982,9 +4963,6 @@
         "openMemory": "Open memory"
       },
       "google": {
-        "receipt": {
-          "change": "Change"
-        },
         "path": {
           "title": "How should we set it up?",
           "doIt": "Do it for me",
@@ -5043,8 +5021,7 @@
         "choice": {
           "gmail": "Gmail",
           "calendar": "Calendar",
-          "files": "Drive, Docs and Sheets",
-          "drive": "Drive"
+          "files": "Drive, Docs and Sheets"
         },
         "notes": {
           "project": {
@@ -5120,26 +5097,15 @@
         "stopSetup": "Stop setup"
       },
       "importDone": {
-        "heading": "Import finished",
         "title": "{{name}} came over from {{app}}",
-        "open": "Open",
-        "stayed": "Stayed in {{app}}: {{things}}. Nothing in {{app}} was changed.",
         "unchanged": "Nothing in {{app}} was changed.",
-        "paused": "Automations are paused so nothing runs twice. Turn them on once the old bot is switched off in {{app}}.",
-        "soulOnComputer": "Open the soul and memory in Orca on your computer."
-      },
-      "importPlan": {
-        "comes": "Comes over",
-        "changed": "Comes over with changes",
-        "already": "Already here",
-        "stays": "Stays in {{app}}",
-        "fromAgain": "From {{app}}, again",
-        "from": "From {{app}}",
-        "selected": "{{chosen}} of {{total}} selected · keys and logins are never copied",
-        "importOne": "Import 1 item",
-        "importMany": "Import {{count}} items",
-        "askedOne": "Asked to import 1 item",
-        "askedMany": "Asked to import {{count}} items"
+        "soulOnComputer": "Open the soul and memory in Orca on your computer.",
+        "automations_one": "{{count}} automation",
+        "automations_other": "{{count}} automations",
+        "pausedTitle": "{{things}} paused",
+        "pausedWhy": "Turn them on once the old {{name}} is off.",
+        "openAutomations": "Open automations",
+        "stayedUnchanged": "{{things}} stayed in {{app}}, unchanged."
       },
       "composio": {
         "setUpTitle": "{{app}} needs a one-time setup in Composio",
@@ -5200,19 +5166,14 @@
         "stopWaiting": "Stop waiting"
       },
       "webhookSetup": {
-        "heading": "Set up a webhook",
-        "on": "On",
-        "hint": "Point your service at this URL",
-        "gettingUrl": "Getting the URL…",
-        "keyAndSecret": "Key and signing secret",
         "headerKey": "Header key",
         "copy": "Copy",
         "signingSecret": "Signing secret",
-        "noSecret": "None",
         "sampleCall": "Sample call",
-        "sampleNote": "Starts a real run",
         "send": "Send",
-        "copiedReceipt": "✓ URL copied"
+        "keysShort": "Key and secret",
+        "notSet": "None",
+        "startsRealRun": "Starts a real run"
       },
       "tool": {
         "needsSignIn": "{{tool}} needs sign-in",
@@ -5231,7 +5192,20 @@
         "failed": "Failed",
         "todo": "Not started"
       },
-      "finishOnComputer": "Finish it in Orca on your computer"
+      "finishOnComputer": "Finish it in Orca on your computer",
+      "importPlan": {
+        "bringAgain": "Bring {{name}} over from {{app}} again",
+        "bring": "Bring {{name}} over from {{app}}",
+        "things": "{{count}} things come over.",
+        "nothingPicked": "Nothing is picked.",
+        "pick": "Pick what comes over",
+        "bringOver": "Bring it over",
+        "bringing": "Bringing {{name}} over",
+        "neverCopied": "Keys and logins are never copied.",
+        "leftOutTitle": "Left out",
+        "alreadyTitle": "Already here",
+        "staysTitle": "Stays in {{app}}"
+      }
     },
     "eventRow": {
       "running": "Running",
@@ -5423,7 +5397,27 @@
       "taskCount_one": "{{count}} task",
       "taskCount_other": "{{count}} tasks",
       "workerCount_one": "{{count}} worker",
-      "workerCount_other": "{{count}} workers"
+      "workerCount_other": "{{count}} workers",
+      "workflow": "Workflow",
+      "doneCount": "{{count}} done",
+      "endedTitle": "Finished",
+      "workflowsSection": "Workflows",
+      "workflowFailed": "Failed",
+      "workflowRunning": "Running",
+      "workflowQueued": "Queued",
+      "workflowStopped": "Stopped",
+      "workflowUnknown": "Status unknown",
+      "workflowNotRun": "Not run",
+      "workflowDone": "Done",
+      "workflowAgents": "Agents",
+      "workflowMore": "+{{count}} more",
+      "workflowRunFailed": "Run failed",
+      "workflowProgress": "{{done}} of {{total}} dispatched agents done",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows",
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} more not listed",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "Waiting on {{count}} command",
@@ -5736,6 +5730,7 @@
       "discardConfirmMessage": "Discard changes to \"{{path}}\"? This cannot be undone.",
       "discardButton": "Discard",
       "switchBranchTitle": "Switch branch",
+      "loadBranchesFailed": "Unable to load branches",
       "prCreatedTitle": "Pull request created",
       "openPrWithWarning": "Open it in your browser?\n\n{{warning}}",
       "openPrMessage": "Open it in your browser?"
@@ -5866,7 +5861,8 @@
     },
     "commitRunners": {
       "commitFailed": "Commit failed",
-      "actionFailed": "Source control action failed"
+      "actionFailed": "Source control action failed",
+      "unconfirmed": "Not confirmed. Check the commits before committing again."
     },
     "loaders": {
       "loadFailed": "Unable to load source control",
@@ -6684,6 +6680,7 @@
     "listErrors": {
       "connectJiraFailed": "Failed to connect Jira",
       "connectLinearFailed": "Failed to connect Linear",
+      "createIssueUnconfirmed": "Not confirmed. Check the issues before creating it again.",
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
@@ -7071,17 +7068,20 @@
       "changeTemplate": "Change template, {{name}}"
     },
     "connectorOffer": {
-      "connected": "Connected",
       "paused": "Paused until {{host}} signs in to Orca.",
-      "onComputer": "Connect it in Orca on your computer, from the card in this chat.",
-      "addGitHubAccess": "Add repositories or organizations in Orca on your computer, from the card in this chat.",
-      "addWorkspace": "Add another workspace in Orca on your computer, from the card in this chat.",
-      "slack": "Chat with the bot from Slack channels and direct messages.",
-      "google": "Let the bot work in your Gmail, Calendar and Drive, and start automations on new mail.",
-      "linear": "Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.",
-      "github": "Hand the bot work by @mentioning it, and start automations on GitHub events.",
-      "heading": "Connect a service",
-      "connect": "Connect {{service}}"
+      "connect": "Connect {{service}}",
+      "slackWhy": "Message {{bot}} from Slack.",
+      "googleWhy": "So {{bot}} can use your mail, calendar and files.",
+      "linearWhy": "Give {{bot}} issues from Linear.",
+      "githubWhy": "Mention {{bot}} on issues and pull requests.",
+      "ghSignedOut": "GitHub is signed out on {{host}}",
+      "ghRunLogin": "Run gh auth login there.",
+      "copyCommand": "Copy command",
+      "addAccess": "Add access",
+      "addMore": "Give {{bot}} more of {{service}}",
+      "moreGitHub": "More repositories or organizations",
+      "moreWorkspaces": "Another workspace",
+      "connectedCapsule": "{{service}} connected"
     },
     "section": {
       "title": "Bots",
@@ -8556,8 +8556,10 @@
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
+        "privateSignInServer": "This app’s sign-in server, {{origin}}, is on a private address. Orca blocks that for an app on a public address.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
+        "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."
@@ -8741,6 +8743,13 @@
         "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
         "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
         "continue": "Continue in Slack"
+      },
+      "admin": {
+        "ask": "Ask your admin",
+        "asked": "Your Slack admin has been notified.",
+        "check": "Check again",
+        "denied": "Slack didn’t allow this. Only your Slack admin can change that.",
+        "noAnswer": "Your Slack admin hasn’t answered yet."
       }
     },
     "cloudSignIn": {
@@ -9691,6 +9700,7 @@
       "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
     },
     "runFailures": {
+      "precheckExitLine": "Exit {{exitCode}} · {{line}}",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "noRunnableHost": "This automation has no host to run on.",
@@ -9748,6 +9758,7 @@
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
       "blocked": {
         "trustWorkspace": "The agent is waiting for you to trust this folder.",
@@ -9899,6 +9910,11 @@
                 "message": "Codex usage updates the next time Codex runs."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "No usage in this window yet"
+              }
+            },
             "1804cd8c3f": "Refreshing sign-in",
             "bf2e739f18": "Sign-in unavailable",
             "f8f0f9d8cc": "Network issue",
@@ -9950,6 +9966,9 @@
           },
           "StatusBar": {
             "c676918adc": "System default"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Earlier reading from {{time}}"
           }
         }
       }
@@ -10055,6 +10074,7 @@
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
           "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
@@ -10079,6 +10099,7 @@
           "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
@@ -10596,7 +10617,7 @@
       "startedTitle": "Deletion started, but hit a problem",
       "startedMessage": "Email help@stably.ai if you need help.",
       "unsureTitle": "Couldn’t confirm deletion",
-      "unsureMessage": "Email help@stably.ai before you try again.",
+      "unsureMessage": "Check your internet connection and try again, or email help@stably.ai.",
       "failedTitle": "Couldn’t delete your account",
       "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
       "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."
@@ -10623,6 +10644,18 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comment by {{author}} marked as abuse",
+      "duplicate": "Comment by {{author}} marked as duplicate",
+      "lowQuality": "Comment by {{author}} marked as low quality",
+      "offTopic": "Comment by {{author}} marked as off-topic",
+      "outdated": "Comment by {{author}} marked as outdated",
+      "resolved": "Comment by {{author}} marked as resolved",
+      "spam": "Comment by {{author}} marked as spam",
+      "hidden": "Hidden comment by {{author}}"
     }
   }
 }

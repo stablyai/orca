@@ -4,7 +4,7 @@ import type { SourceControlScope } from '../panel/worktree-scope'
 import { useSourceControlFileWatch, useWorktreeGitOwnerTarget } from './worktree-git-owner-target'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
@@ -26,7 +26,7 @@ import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from './git-status-push-signal-refresh'
 import { useGitStatusUpstreamRefWatch } from './use-git-status-upstream-ref-watch'
 import { useGitStatusTurnCompletion } from './use-git-status-turn-completion'
-import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
+import { selectRightSidebarPanelsShown } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import {
   admissionTierForGitStatusRefreshReason,
   createGitStatusRefreshPacing,
@@ -68,6 +68,7 @@ export function useWorktreeGitStatusObservation(
   const huge = useAppStoreKey('gitStatusHugeByWorktree', (gitStatusHugeByWorktree) =>
     activeWorktreeId ? gitStatusHugeByWorktree[activeWorktreeId] : undefined
   )
+  const statusOwner = useAppStoreEntry('gitStatusOwnerByWorktree', activeWorktreeId)
   const fetchUpstreamStatus = appStoreActions.fetchUpstreamStatus
   const setUpstreamStatus = appStoreActions.setUpstreamStatus
   const pollingAllowed = useAppStore((s) =>
@@ -117,6 +118,12 @@ export function useWorktreeGitStatusObservation(
   const activeStatusPollScope = shouldPollActiveWorktreeGitStatus
     ? `${activeExecutionHostId}\0${activeWorktreeId}\0${worktreePath}`
     : null
+  const renameRefreshScope =
+    canFetchActiveWorktreeGitStatus &&
+    huge?.revalidateAfterRename &&
+    (!statusOwner || statusOwner === activeExecutionHostId)
+      ? activeWorktreeId
+      : null
   const fileWatchRuntimeEnvironmentId = useSourceControlFileWatch(
     owner,
     shouldPollActiveWorktreeGitStatus
@@ -151,7 +158,8 @@ export function useWorktreeGitStatusObservation(
         if (!copy) {
           return
         }
-        // Only the first status after the user's own switch here may start WSL (E9); polls, remounts
+        appStoreActions.consumeGitStatusRenameRevalidation(activeWorktreeId, copy.hostId)
+        // Only the first status after the user's own switch here may start WSL; polls, remounts
         // and restores stay gated.
         const wakeWslDistro = takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-status')
         await refreshGitStatusForWorktree({
@@ -247,7 +255,8 @@ export function useWorktreeGitStatusObservation(
   useGitStatusWindowPresence(
     statusSchedulerRef,
     canFetchActiveWorktreeGitStatus,
-    activeStatusPollScope
+    activeStatusPollScope,
+    renameRefreshScope
   )
 
   useRefreshOnHostContact(activeExecutionHostId, statusSchedulerRef, canApplyScheduledStatusRef)

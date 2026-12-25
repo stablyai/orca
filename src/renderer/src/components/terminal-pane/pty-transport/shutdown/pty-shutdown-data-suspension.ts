@@ -14,6 +14,7 @@ export const ptyShutdownLifecycleHandlers = new Map<
 
 export type PtyDataHandlerShutdownSnapshot = {
   ptyId: string
+  readonly reused?: boolean
   dataHandler?: (data: string, meta?: PtyDataMeta) => void
   replayHandler?: (data: string) => void
   teardownHandler?: () => void
@@ -22,6 +23,7 @@ export type PtyDataHandlerShutdownSnapshot = {
 }
 
 type PendingPtyHandlerShutdown = {
+  spawn?: symbol
   owners: number
   committed: boolean
   outputQueue: PtyShutdownOutputQueue
@@ -34,6 +36,13 @@ type PendingPtyHandlerShutdown = {
 const pendingPtyHandlerShutdowns = new Map<string, PendingPtyHandlerShutdown>()
 const rolledBackShutdownEvents = new Map<string, PtyShutdownOutputQueue>()
 const ROLLED_BACK_SHUTDOWN_REPLAY_MAX_PTYS = 64
+
+export function markFreshPtyDuringShutdown(id: string): void {
+  const pending = pendingPtyHandlerShutdowns.get(id)
+  if (pending) {
+    pending.spawn = Symbol()
+  }
+}
 
 /** Suspend delivery until every overlapping shutdown owner commits or rolls back. */
 export function unregisterPtyDataHandlers(ptyIds: string[]): PtyDataHandlerShutdownSnapshot[] {
@@ -65,8 +74,12 @@ export function unregisterPtyDataHandlers(ptyIds: string[]): PtyDataHandlerShutd
       settled = true
       settlePtyDataHandlerShutdown(id, committed)
     }
+    const spawn = pending.spawn
     snapshots.push({
       ptyId: id,
+      get reused() {
+        return spawn !== pending.spawn
+      },
       dataHandler: ptyDataHandlers.get(id),
       replayHandler: ptyReplayHandlers.get(id),
       teardownHandler: ptyTeardownHandlers.get(id),
