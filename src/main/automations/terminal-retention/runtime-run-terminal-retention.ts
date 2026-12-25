@@ -70,14 +70,16 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       try {
-        // Sleep only this PTY, preserving other live terminals and the agent resume state.
-        const sleep = await runtime.sleepTerminalsForWorktree(`id:${run.workspaceId}`, {
-          soleLivePtyId: ptyId
-        })
+        const worktree = `id:${run.workspaceId}`
+        const sleep = await runtime.sleepTerminalsForWorktree(worktree, { soleLivePtyId: ptyId })
         // A retry may find no live PTYs if an earlier sleep stopped the process before failing.
         const slept =
           sleep.livePtyIds.length === 0 ||
-          (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId))
+          (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId)) ||
+          // Another live terminal keeps the workspace awake: only the run's own terminal sleeps.
+          (sleep.stoppedPtyIds.length === 0 &&
+            sleep.livePtyIds.includes(ptyId) &&
+            (await runtime.sleepTerminalBesideOthers(worktree, ptyId)))
         if (!slept) {
           return false
         }
