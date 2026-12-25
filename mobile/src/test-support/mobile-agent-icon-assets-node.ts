@@ -3,6 +3,7 @@ import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agen
 
 export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropType>> = {
   openclaude: 1,
+  ethan: 42,
   grok: 2,
   copilot: 3,
   opencode: 4,

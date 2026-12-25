@@ -16,6 +16,7 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   // Why: the community skills CLI has no MiniMax Code target key yet.
   'minimax-code': null,
   pi: 'pi',
+  ethan: null,
   omp: null,
   'prime-agent': null,
   qoder: 'qoder',

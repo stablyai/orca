@@ -1,4 +1,5 @@
 import qoderUrl from '../../../../../shared/agent-icons/qoder.png?url'
+import ethanUrl from '../../../../../shared/agent-icons/ethan.png?url'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import mimoCodeUrl from '../../../../../shared/agent-icons/mimo-code.png?url'
 import minimaxCodeUrl from '../../../../../shared/agent-icons/minimax-code.png?url'
@@ -42,6 +43,7 @@ export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   'prime-agent': primeAgentUrl,
   qoder: qoderUrl,
   'qoder-cn': qoderUrl,
+  ethan: ethanUrl,
   gemini: geminiUrl,
   antigravity: antigravityUrl,
   goose: gooseUrl,

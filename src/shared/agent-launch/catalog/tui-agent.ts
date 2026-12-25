@@ -10,6 +10,7 @@ export type TuiAgent =
   | 'mimo-code'
   | 'minimax-code' // MiniMax Code
   | 'pi' // Pi (pi.dev)
+  | 'ethan' // Ethan (ethan-agent)
   | 'omp' // OMP (omp.sh)
   | 'qoder'
   | 'qoder-cn' // Qoder CLI China

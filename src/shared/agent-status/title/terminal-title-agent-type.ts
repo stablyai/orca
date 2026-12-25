@@ -200,6 +200,7 @@ const getAgentLabel: (title: string) => string | null =
 
 const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   'DeepSeek Harness': 'dsh',
+  Ethan: 'ethan',
   'Claude Code': 'claude',
   OpenClaude: 'openclaude',
   Codex: 'codex',

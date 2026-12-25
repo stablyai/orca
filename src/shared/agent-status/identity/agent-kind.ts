@@ -17,6 +17,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   'mimo-code': 'mimo-code',
   'minimax-code': 'minimax-code',
   pi: 'pi',
+  ethan: 'ethan',
   omp: 'omp',
   'prime-agent': 'prime-agent',
   qoder: 'qoder',
