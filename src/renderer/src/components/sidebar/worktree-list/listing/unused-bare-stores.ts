@@ -1,21 +1,34 @@
 import type { AppState } from '@/store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
+import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
+import {
+  createLiveAgentWorktreeIdsSelector,
+  sameWorktreeIdSet
+} from '@/lib/workspace/activity/worktree-activity-state'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getVisibleWorktreeTerminalActivityTabs } from './visible-worktree-activity-inputs'
 
-type BareStoreState = Pick<
-  AppState,
-  'worktreesByRepo' | 'repos' | 'tabsByWorktree' | 'unifiedTabsByWorktree' | 'browserTabsByWorktree'
->
+const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
+export const UNUSED_BARE_STORE_FIELDS = [
+  'worktreesByRepo',
+  'repos',
+  ...SEAM_TAB_MAP_FIELDS,
+  ...SEAM_BROWSER_TAB_FIELDS,
+  'agentStatusEpoch',
+  'agentStatusByPaneKey'
+] as const
+type BareStoreState = Pick<AppState, (typeof UNUSED_BARE_STORE_FIELDS)[number]>
 
 export const NO_UNUSED_BARE_STORES: ReadonlySet<string> = new Set()
 const bareRowsCache = new WeakMap<AppState['worktreesByRepo'], readonly Worktree[]>()
+const selectLiveAgentWorktreeIds = createLiveAgentWorktreeIdsSelector()
 let lastUnusedBareStores = NO_UNUSED_BARE_STORES
 
 function bareRowsOf(worktreesByRepo: AppState['worktreesByRepo']): readonly Worktree[] {
@@ -27,7 +40,7 @@ function bareRowsOf(worktreesByRepo: AppState['worktreesByRepo']): readonly Work
   return rows
 }
 
-/** Host identities of bare repositories with nothing open in them: Git storage, not checkouts (#16553). */
+/** Host identities of bare repositories with nothing open or running in them: Git storage, not checkouts (#16553). */
 export function selectUnusedBareStores(
   state: BareStoreState,
   ownership: WindowOwnershipLookup
@@ -37,10 +50,16 @@ export function selectUnusedBareStores(
     return NO_UNUSED_BARE_STORES
   }
   const repoMap = getIndexedRepoMap(state.repos)
+  const liveAgentWorktreeIds = selectLiveAgentWorktreeIds(
+    state,
+    getVisibleWorktreeTerminalActivityTabs(state.tabsByWorktree),
+    getAgentStatusEpochNow(state.agentStatusEpoch)
+  )
   const hasOpenWork = ({ id, repoId, hostId }: Worktree): boolean =>
     [state.tabsByWorktree, state.unifiedTabsByWorktree, state.browserTabsByWorktree].some(
       (tabs) => (tabs[id]?.length ?? 0) > 0
     ) ||
+    liveAgentWorktreeIds.has(id) ||
     // Another window's tabs are not in this store, so its workspaces count as open.
     getWorkspaceMarkerWindowKey(
       id,
