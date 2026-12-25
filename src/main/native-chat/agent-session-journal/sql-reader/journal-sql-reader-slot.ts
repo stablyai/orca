@@ -41,7 +41,7 @@ export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
   private nextId = 0
   private readonly pending = new Map<number, PendingRead>()
-  private opening = true
+  opening = true
   private readonly running: JournalReaderRunningRecord
   failed = false
   private failure?: Error
@@ -56,14 +56,6 @@ export class ReaderSlot {
     return { ...this.admission.stats(), unreleasedBytes: this.worker.unreleasedBytes ?? 0 }
   }
 
-  get openingDatabaseRead() {
-    if (!this.opening || this.pendingCount !== 1) {
-      return
-    }
-    const request = this.pending.values().next().value?.operation
-    return request?.kind === 'database' ? request.operation : undefined
-  }
-
   get pendingCount(): number {
     return this.pending.size + this.conversions
   }
@@ -73,7 +65,8 @@ export class ReaderSlot {
     originalFilename: string,
     workerPath: string,
     private readonly admission = new JournalReaderAdmission(Infinity),
-    replyCredit?: JournalReaderReplyCredit
+    replyCredit?: JournalReaderReplyCredit,
+    private readonly onState?: (failure?: { error: Error; wasOpening: boolean }) => void
   ) {
     this.credit = replyCredit?.claim()
     try {
@@ -103,6 +96,7 @@ export class ReaderSlot {
         if (this.pending.size === 0) {
           this.worker.unref()
         }
+        this.notifyIdle()
         return
       }
       if (reply.creditWaitExpired) {
@@ -111,7 +105,7 @@ export class ReaderSlot {
       const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
       reportSlowReaderReply(reply, pending?.operation.kind)
       if (reply.id !== undefined) {
-        this.deletePending(reply.id)
+        this.deletePending(reply.id, false)
       }
       if (reply.type === 'failed') {
         release?.()
@@ -128,6 +122,7 @@ export class ReaderSlot {
           this.credit?.release(reply.bytes)
         }
       }
+      this.notifyIdle()
     })
     this.worker.on('error', (error) => this.fail(error))
     this.worker.once('exit', (code) => {
@@ -159,27 +154,30 @@ export class ReaderSlot {
     this.conversions++
     const operation = { kind: 'conversion-prepare', sessionId } as const
     const request = this.send(operation)
+    const release = () => {
+      this.conversions--
+      this.notifyIdle()
+    }
+    let handed = false
     try {
       const response = await request.result
       if (response.type !== 'prepared') {
         throw new Error('journal reader returned no prepared conversion')
       }
       if (!response.conversion) {
-        this.conversions--
         return null
       }
       const { chat } = describeJournalReaderOperation(operation)
-      const release = () => void this.conversions--
+      handed = true
       return new JournalSqlConversionReader(response.conversion, this, request.id, release, chat)
-    } catch (error) {
-      this.conversions--
-      throw error
+    } finally {
+      if (!handed) {
+        release()
+      }
     }
   }
 
-  runsOn(workers: readonly unknown[]): boolean {
-    return workers.includes(this.worker)
-  }
+  runsOn = (workers: readonly unknown[]): boolean => workers.includes(this.worker)
   /** `chat` names a reservation step's chat, which its operation doesn't carry. */
   request(operation: JournalSqlReaderOperation, options: ReaderSlotRequestOptions = {}) {
     return collectProviderHistory(this, operation, this.send(operation, options), options.signal)
@@ -215,8 +213,8 @@ export class ReaderSlot {
           return
         }
         if (!posted) {
-          this.deletePending(id)
           entry.reject(abortSignalReason(signal!))
+          this.deletePending(id)
         } else {
           // Keep pending/admission accounting until the worker replies, while releasing the caller now.
           abandoned = true
@@ -255,28 +253,23 @@ export class ReaderSlot {
       this.recordRunning()
       // A read withdrawn while its reader is still opening leaves at once.
       void waitForPromiseWithSignal(this.ready.promise, admits ? signal : undefined)
-        .then(async () => {
-          if (!admits || !this.pending.has(id)) {
-            return
-          }
-          const granted = await this.admission.admit(admissionSignal)
+        .then(() =>
+          admits && this.pending.has(id) ? this.admission.admit(admissionSignal) : undefined
+        )
+        .then((granted) => {
           if (!this.pending.has(id)) {
-            granted.consumed()
+            granted?.consumed()
             return
           }
           ticket = granted
-        })
-        .then(() => {
-          if (this.pending.has(id)) {
-            posted = true
-            onPosted?.()
-            this.worker.postMessage({ id, operation } satisfies JournalSqlReaderRequest)
-          }
+          posted = true
+          onPosted?.()
+          this.worker.postMessage({ id, operation } satisfies JournalSqlReaderRequest)
         })
         .catch((error: unknown) => {
           ticket?.consumed()
-          this.deletePending(id)
           reject(error)
+          this.deletePending(id)
         })
     })
     return { id, result }
@@ -285,43 +278,50 @@ export class ReaderSlot {
   close(): Promise<void> {
     releaseJournalReaderRecord(this)
     this.running.release()
-    return (this.closing ??= Promise.resolve()
-      .then(() => {
-        const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
-        this.ready.reject(error)
-        this.rejectPending(error)
-        return this.worker.terminate()
-      })
-      .then(() => this.exited.promise))
+    return (this.closing ??= Promise.resolve().then(async () => {
+      const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
+      this.ready.reject(error)
+      this.rejectPending(error)
+      await this.worker.terminate()
+      await this.exited.promise
+    }))
   }
 
   private fail(error: Error): void {
-    if (this.closing) {
+    if (this.closing || this.failed) {
       return
     }
+    const wasOpening = this.opening
     this.failed = true
     this.failure ??= error
     this.ready.reject(error)
     this.rejectPending(error)
+    this.onState?.({ error, wasOpening })
+  }
+
+  private notifyIdle(): void {
+    if (!this.opening && !this.failed && !this.closing && this.pendingCount === 0) {
+      this.onState?.()
+    }
   }
 
   private rejectPending(error: Error): void {
-    for (const pending of this.pending.values()) {
-      pending.reject(error)
-    }
+    this.pending.forEach((pending) => pending.reject(error))
     this.pending.clear()
     this.recordRunning()
   }
 
-  private deletePending(id: number): void {
+  private deletePending(id: number, notify = true): void {
     this.pending.delete(id)
     this.recordRunning()
     if (this.pending.size === 0) {
       this.worker.unref()
+      if (notify) {
+        this.notifyIdle()
+      }
     }
   }
 
-  private recordRunning(): void {
+  private recordRunning = () =>
     this.running.update(this.pending, this.nextId, journalReaderThreadId(this.worker))
-  }
 }

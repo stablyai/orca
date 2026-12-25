@@ -5,14 +5,17 @@ import type {
   JournalSqlConversionReader
 } from './sql-reader/journal-sql-reader-reservations'
 import { ReaderSlot } from './sql-reader/journal-sql-reader-slot'
-import { JOURNAL_SQL_READERS } from './sql-reader/journal-sql-reader-requests'
 import type { JournalForkPreparationInput } from './forks/journal-fork-preparation'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../shared/concurrency/abort-signal-reason'
 import type { JournalOutlineCache } from './outline/journal-domain-outline'
-import type { JournalLegacyChatComparison } from './journal-sql-reader-protocol'
+import type {
+  JournalLegacyChatComparison,
+  JournalSqlReaderOperation
+} from './journal-sql-reader-protocol'
+import { AgentSessionJournalError } from './writing/journal-write-guards'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -39,25 +42,24 @@ import {
   JournalSqlReaderIdleShrink,
   retireJournalReaderSlot
 } from './sql-reader/journal-sql-reader-burst-shrink'
-import { JournalSqlReaderCoalescing } from './sql-reader/journal-sql-reader-coalescing'
+import {
+  JournalSqlReaderCoalescing,
+  type ReaderSlotRequestOptions
+} from './sql-reader/journal-sql-reader-coalescing'
+import { JournalSqlReaderLine } from './sql-reader/journal-sql-reader-line'
 
-/** Four WAL readers isolate slow pages; each request executes entirely on its assigned connection. */
+/** Four WAL readers isolate slow pages; unpinned reads share one line and run on the first free reader. */
 export class JournalSqlReaderPool {
   private readonly overlaps = new JournalTurnOverlapBatch(this)
   private readonly slots: ReaderSlot[] = []
   private readonly retiring = new Set<Promise<void>>()
   private readonly idleShrink = new JournalSqlReaderIdleShrink(this.slots, (index, fullyIdle) => {
     const slot = this.slots[index]!
-    if (this.closed || slot.pendingCount > 0 || slot === this.forkSlot) {
+    const held = fullyIdle ? !this.line.isEmpty : slot === this.conversionSlot
+    if (this.closed || slot.pendingCount > 0 || slot.opening || slot === this.forkSlot || held) {
       return
     }
-    if (slot === this.conversionSlot) {
-      if (!fullyIdle) {
-        return
-      }
-      this.conversionSlot = undefined
-    }
-    retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
+    this.retireSlot(slot)
   })
   private closed = false
   private closing?: Promise<void>
@@ -67,8 +69,14 @@ export class JournalSqlReaderPool {
   private forkSlot?: ReaderSlot
   private forkRelease?: PromiseWithResolvers<void>
   private readonly replyCredit = new JournalReaderReplyCredit()
+  private readonly line = new JournalSqlReaderLine(
+    this.slots,
+    (slot) => slot === this.forkSlot,
+    () => this.createSlot(),
+    (slot) => this.idleShrink.onSlotUsed(slot)
+  )
   private readonly coalescing = new JournalSqlReaderCoalescing(
-    (operation, options) => this.slot().request(operation, options),
+    (operation, options) => this.dispatch(operation, options),
     () => this.assertPoolReadable()
   )
   /** Lifetime totals of readers already replaced, so the pool's totals never go backwards. */
@@ -89,26 +97,7 @@ export class JournalSqlReaderPool {
   }
 
   retention(): JournalReaderRetention {
-    const total: JournalReaderRetention = {
-      inFlight: 0,
-      unconsumed: 0,
-      waiting: 0,
-      oldestWaitMs: 0,
-      ...this.replaced,
-      outstandingBytes: this.replyCredit.outstandingBytes()
-    }
-    for (const slot of this.slots) {
-      const stats = slot.admissionStats()
-      total.inFlight += stats.inFlight
-      total.unconsumed += stats.unconsumed
-      total.waiting += stats.waiting
-      total.oldestWaitMs = Math.max(total.oldestWaitMs, stats.oldestWaitMs)
-      total.receivedBytes += stats.receivedBytes
-      total.consumedBytes += stats.consumedBytes
-      total.creditWaitsExpired += stats.creditWaitsExpired
-      total.outstandingBytes += stats.unreleasedBytes
-    }
-    return total
+    return this.line.retention(this.replaced, this.replyCredit.outstandingBytes())
   }
 
   async prepareFork(
@@ -120,12 +109,13 @@ export class JournalSqlReaderPool {
         throw new Error('journal reader pool is closed')
       }
       throwIfSignalAborted(signal)
-      const current = this.forkRelease.promise
-      await waitForPromiseWithSignal(current, signal)
+      await waitForPromiseWithSignal(this.forkRelease.promise, signal)
     }
     throwIfSignalAborted(signal)
-    const slot = this.slot(true)
+    this.assertPoolReadable()
+    const slot = this.line.pinSlot(this.conversionSlot)
     this.forkSlot = slot
+    this.line.serve()
     const gate = Promise.withResolvers<void>()
     this.forkRelease = gate
     const release = () => {
@@ -133,6 +123,7 @@ export class JournalSqlReaderPool {
         this.forkSlot = undefined
         this.forkRelease = undefined
         gate.resolve()
+        this.line.serve()
       }
     }
     try {
@@ -163,7 +154,7 @@ export class JournalSqlReaderPool {
   /** Null when the original journal is gone. Opens the original, so it waits out a retirement. */
   async compareLegacyChat(sessionId: string): Promise<JournalLegacyChatComparison | null> {
     await this.releaseSourceLease()
-    const response = await this.slot().request({ kind: 'legacy-compare', sessionId })
+    const response = await this.dispatch({ kind: 'legacy-compare', sessionId })
     if (response.type !== 'legacy-compare') {
       throw new Error('journal reader returned no legacy compare')
     }
@@ -182,7 +173,8 @@ export class JournalSqlReaderPool {
   private async conversionReader(): Promise<ReaderSlot> {
     await this.releaseSourceLease()
     if (!this.conversionSlot || this.conversionSlot.failed) {
-      this.conversionSlot = this.slot()
+      this.assertPoolReadable()
+      this.conversionSlot = this.line.pinSlot()
     }
     return this.conversionSlot
   }
@@ -192,6 +184,7 @@ export class JournalSqlReaderPool {
       this.closed ||
       this.sourceLease ||
       this.forkSlot ||
+      !this.line.isEmpty ||
       this.slots.some((slot) => slot.pendingCount !== 0)
     ) {
       return null
@@ -227,7 +220,7 @@ export class JournalSqlReaderPool {
   }
 
   async importState(sessionId: string) {
-    const response = await this.slot().request({ kind: 'import-state', sessionId })
+    const response = await this.dispatch({ kind: 'import-state', sessionId })
     if (response.type !== 'import-state') {
       throw new Error('journal reader returned no import state')
     }
@@ -244,10 +237,7 @@ export class JournalSqlReaderPool {
   }
 
   async database(operation: JournalSqlDatabaseRead, options?: { signal?: AbortSignal }) {
-    const response = await this.slot(false, operation).request(
-      { kind: 'database', operation },
-      options
-    )
+    const response = await this.dispatch({ kind: 'database', operation }, options)
     if (response.type !== 'database') {
       throw new Error('journal reader returned no database result')
     }
@@ -271,40 +261,51 @@ export class JournalSqlReaderPool {
 
   private assertPoolReadable(databaseRead?: JournalSqlDatabaseRead): void {
     if (this.closed) {
-      throw new Error('journal SQL reader pool is closed')
+      throw new AgentSessionJournalError('journal_closed', 'journal SQL reader pool is closed')
     }
     if (databaseRead?.kind !== 'records') {
       this.assertReadable?.()
     }
   }
 
-  private slot(forFork = false, databaseRead?: JournalSqlDatabaseRead): ReaderSlot {
-    this.assertPoolReadable(databaseRead)
-    for (let index = this.slots.length - 1; index >= 0; index--) {
-      if (this.slots[index]!.failed) {
-        retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
+  private dispatch(operation: JournalSqlReaderOperation, options?: ReaderSlotRequestOptions) {
+    this.assertPoolReadable(operation.kind === 'database' ? operation.operation : undefined)
+    return this.line.request(operation, options)
+  }
+
+  private retireSlot(slot: ReaderSlot): void {
+    const index = this.slots.indexOf(slot)
+    if (index === -1) {
+      return
+    }
+    if (slot === this.conversionSlot) {
+      this.conversionSlot = undefined
+    }
+    retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
+  }
+
+  private createSlot(): ReaderSlot {
+    const slot: ReaderSlot = new ReaderSlot(
+      this.filename,
+      this.originalFilename,
+      this.workerPath,
+      new JournalReaderAdmission(),
+      this.replyCredit,
+      (failure) => {
+        if (this.closed) {
+          return
+        }
+        if (!failure) {
+          this.line.serve()
+          return
+        }
+        this.retireSlot(slot)
+        this.line.onSlotFailed(slot, failure.error, failure.wasOpening)
       }
-    }
-    let slot = this.slots
-      .filter((slot) => slot !== this.forkSlot && (!forFork || slot !== this.conversionSlot))
-      .toSorted((a, b) => a.pendingCount - b.pendingCount)[0]
-    // Avoid opening a second worker for one cleanup page during PR watch discovery.
-    const opening = databaseRead?.kind === 'retired-heads' ? slot?.openingDatabaseRead : undefined
-    const shareWatchReader =
-      opening?.kind === 'pr-watch' && opening.operation.kind === 'watch-chats'
-    const busy = !slot || (slot.pendingCount > 0 && !shareWatchReader)
-    if (busy && this.slots.length < JOURNAL_SQL_READERS) {
-      slot = new ReaderSlot(
-        this.filename,
-        this.originalFilename,
-        this.workerPath,
-        new JournalReaderAdmission(),
-        this.replyCredit
-      )
-      this.slots.push(slot)
-    }
-    this.idleShrink.onSlotUsed(slot!)
-    return slot!
+    )
+    this.slots.push(slot)
+    this.idleShrink.onSlotUsed(slot)
+    return slot
   }
 
   close(): Promise<void> {
@@ -312,6 +313,7 @@ export class JournalSqlReaderPool {
     this.coalescing.clear()
     this.sourceLease?.abort()
     this.closed = true
+    this.line.close()
     this.forkRelease?.resolve()
     return (this.closing ??= Promise.all([
       this.sourceRelease?.promise,
