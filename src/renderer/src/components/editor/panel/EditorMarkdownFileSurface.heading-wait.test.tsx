@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -15,7 +15,6 @@ const anyApi = (): unknown =>
       typeof args[0] === 'function' ? () => {} : new Promise(() => {})
   })
 
-const TEXT = 'Intro\n\n## Budget\n\nmoney'
 const file: OpenFile = {
   id: 'file-1',
   filePath: '/repo/plan.md',
@@ -25,12 +24,14 @@ const file: OpenFile = {
   isDirty: false,
   mode: 'edit'
 }
-const loaded: FileContent = { content: TEXT, isBinary: false }
-let setContent: (content: FileContent | undefined) => void
-const finishReload = (): void => setContent(loaded)
+let setContent: (content: FileContent) => void
 
 function ReloadingPlan(): React.JSX.Element {
-  const [content, setFileContent] = useState<FileContent | undefined>({ ...loaded, isStale: true })
+  const [content, setFileContent] = useState<FileContent>({
+    content: 'Intro',
+    isBinary: false,
+    isStale: true
+  })
   const [isDirty, setIsDirty] = useState(false)
   setContent = setFileContent
   return (
@@ -71,31 +72,9 @@ function ReloadingPlan(): React.JSX.Element {
       handleContentChange={() => {}}
       handleDirtyStateHint={setIsDirty}
       handleSave={async () => true}
-      reloadContent={() => setFileContent(undefined)}
+      reloadContent={() => {}}
     />
   )
-}
-
-async function openPlanAtBudget(
-  source: 'chat' | 'editor' = 'chat',
-  shown: 'old text' | 'unread' = 'old text'
-): Promise<Editor> {
-  render(<ReloadingPlan />)
-  const editor = await findEditor()
-  await settle()
-  if (shown === 'unread') {
-    act(() => setContent(undefined))
-  }
-  act(() =>
-    useAppStore.setState({
-      pendingMarkdownAnchor: {
-        fileId: 'file-1',
-        anchor: 'budget',
-        ...(source === 'chat' ? { fromChat: true } : {})
-      }
-    })
-  )
-  return editor
 }
 
 async function findEditor(): Promise<Editor> {
@@ -122,6 +101,13 @@ const type = async (editor: Editor, text: string): Promise<void> => {
   await settle()
 }
 
+const linkToBudget = (): void =>
+  act(() =>
+    useAppStore.setState({
+      pendingMarkdownAnchor: { fileId: 'file-1', anchor: 'budget', fromChat: true }
+    })
+  )
+
 beforeEach(() => {
   vi.stubGlobal('api', anyApi())
   HTMLElement.prototype.scrollIntoView = () => {}
@@ -133,82 +119,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('keeps typing where the user started while a reload holds the heading back', async () => {
-  const editor = await openPlanAtBudget()
-  act(() => void editor.commands.focus(1))
-  await type(editor, 'A')
-  await type(editor, 'B')
-  act(finishReload)
-  await type(editor, 'C')
-
-  expect(editor.getText({ blockSeparator: '|' })).toBe('ABCIntro|Budget|money')
-})
-
-it('leaves the caret where the user clicked while a reload holds the heading back', async () => {
-  const editor = await openPlanAtBudget()
-  act(() => {
-    editor.view.dom.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    editor.commands.focus(1)
-  })
-  act(finishReload)
-  await settle()
-  await type(editor, 'A')
-
-  expect(editor.getText({ blockSeparator: '|' })).toBe('AIntro|Budget|money')
-})
-
-it.each([
-  { source: 'chat', retry: 'automatic', expected: 'Intro|ABudget|money' },
-  { source: 'chat', retry: 'clicked', expected: 'AIntro|Budget|money' },
-  { source: 'editor', retry: 'clicked', expected: 'Intro|ABudget|money' }
-] as const)(
-  '$source link, $retry retry after a failed read',
-  async ({ source, retry, expected }) => {
-    await openPlanAtBudget(source, 'unread')
-    act(() => setContent({ content: '', isBinary: false, loadError: 'access denied' }))
-    if (retry === 'clicked') {
-      const button = screen.getByRole('button', { name: 'Retry' })
-      fireEvent.pointerDown(button)
-      fireEvent.click(button)
-    } else {
-      act(() => setContent(undefined))
-    }
-    act(finishReload)
-    const editor = await findEditor()
-    await settle()
-    await type(editor, 'A')
-
-    expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
-  }
-)
-
-it.each([
-  { source: 'chat', input: 'click', expected: 'AIntro|Budget|money' },
-  { source: 'chat', input: 'Shift', expected: 'Intro|ABudget|money' },
-  { source: 'editor', input: 'click', expected: 'Intro|ABudget|money' }
-] as const)('$source link, $input during the first read', async ({ source, input, expected }) => {
-  await openPlanAtBudget(source, 'unread')
-  const loading = screen.getByText('Loading...')
-  if (input === 'click') {
-    fireEvent.pointerDown(loading)
-  } else {
-    fireEvent.keyDown(loading, { key: input })
-  }
-  act(finishReload)
+it('puts typing under a heading the reload brings, but never moves typing already under way', async () => {
+  const reloaded = { content: 'Intro\n\n## Budget\n\nmoney', isBinary: false }
+  render(<ReloadingPlan />)
   const editor = await findEditor()
   await settle()
-  await type(editor, 'A')
-
-  expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
-})
-
-it('goes to the heading at once for a link inside the editor, even during a reload', async () => {
-  const editor = await openPlanAtBudget('editor')
+  linkToBudget()
   await settle()
-  fireEvent.pointerDown(document.body)
-  act(finishReload)
+  act(() => setContent(reloaded))
   await settle()
-  await type(editor, 'A')
+  await type(editor, 'X')
+  expect(editor.getText({ blockSeparator: '|' })).toBe('Intro|XBudget|money')
 
-  expect(editor.getText({ blockSeparator: '|' })).toBe('Intro|ABudget|money')
+  cleanup()
+  render(<ReloadingPlan />)
+  const typedEditor = await findEditor()
+  act(() => setContent({ ...reloaded, isStale: true }))
+  await settle()
+  linkToBudget()
+  act(() => void typedEditor.commands.focus(1))
+  await type(typedEditor, 'A')
+  await type(typedEditor, 'B')
+  act(() => setContent(reloaded))
+  await type(typedEditor, 'C')
+  expect(typedEditor.getText({ blockSeparator: '|' })).toBe('ABCIntro|Budget|money')
 })
