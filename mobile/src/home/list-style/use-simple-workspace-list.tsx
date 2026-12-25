@@ -1,5 +1,6 @@
 import { useCallback, type ReactElement } from 'react'
-import { FoldRow } from '../../host-screen/workspace-list/host-list-fold'
+import { FoldFooter, FoldRow } from '../../components/list/section-fold'
+import { useHostListFolds } from '../../host-screen/workspace-list/host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
@@ -46,7 +47,7 @@ export function useSimpleWorkspaceList(props: {
   /** Bot rows keep their own drawing. */
   renderBotItem: (info: { item: WorkspaceListItem }) => ReactElement
 }) {
-  const { searching, collapsedGroups, onToggleCollapsed, computerOf } = props
+  const { searching, collapsedGroups, computerOf } = props
   const reduced = useReduceMotion()
   const keyOf = useCallback(
     (item: WorkspaceListItem) =>
@@ -66,7 +67,14 @@ export function useSimpleWorkspaceList(props: {
     ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0) > 0,
     [childrenNeedingYou, attentionKeyOf]
   )
-  const folds = useInactiveFolds(props.sections, !searching, holdsAttention)
+  const inactive = useInactiveFolds(props.sections, !searching, holdsAttention, reduced)
+  const folds = useHostListFolds({
+    sections: inactive.sections,
+    collapsedGroups,
+    toggleCollapsed: props.onToggleCollapsed,
+    reduced
+  })
+  const { toggle: toggleCollapsed, phaseOf: sectionPhaseOf } = folds
   const lineage = useLineageFolds({
     sections: folds.sections,
     onToggle: props.onToggleLineage,
@@ -83,27 +91,36 @@ export function useSimpleWorkspaceList(props: {
           section={section}
           first={section.key === firstKey}
           collapsed={searching ? false : collapsedGroups.has(collapseKey)}
-          onToggle={searching ? undefined : () => onToggleCollapsed(collapseKey)}
+          onToggle={searching ? undefined : () => toggleCollapsed(collapseKey)}
         />
       )
     },
-    [collapsedGroups, searching, onToggleCollapsed, firstKey]
+    [collapsedGroups, searching, toggleCollapsed, firstKey]
   )
 
-  const { renderFooter } = folds
+  const { renderFooter } = inactive
   const renderSectionFooter = useCallback(
-    ({ section }: { section: Section }) => renderFooter(section),
-    [renderFooter]
+    ({ section }: { section: Section }) => (
+      <FoldFooter phase={sectionPhaseOf(section, 0)} reduced={reduced}>
+        {renderFooter(section)}
+      </FoldFooter>
+    ),
+    [renderFooter, sectionPhaseOf, reduced]
   )
 
   const { computerTitle, onOpen, renderBotItem, groupByRepo } = props
   const { toggle: toggleLineage } = lineage
-  const phaseFor = useCombinedFoldPhase(lineage.phaseOf, folds.phaseOf)
+  const rowPhaseOf = useCombinedFoldPhase(lineage.phaseOf, inactive.phaseOf)
+  const phaseFor = useCombinedFoldPhase(sectionPhaseOf, rowPhaseOf)
   const renderItem = useCallback(
     (info: { item: WorkspaceListItem; index: number; section: Section }) => {
       const { row, view } = info.item
       if (view.botFacts || view.botChatLine || view.botWorkspace) {
-        return renderBotItem(info)
+        return (
+          <FoldRow phase={sectionPhaseOf(info.section, info.index)} reduced={reduced}>
+            {renderBotItem(info)}
+          </FoldRow>
+        )
       }
       return (
         <FoldRow phase={phaseFor(info.section, info.index)} reduced={reduced}>
@@ -131,6 +148,7 @@ export function useSimpleWorkspaceList(props: {
       searching,
       toggleLineage,
       phaseFor,
+      sectionPhaseOf,
       reduced
     ]
   )

@@ -5,10 +5,13 @@ import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/u
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
+import { UpdateCheckAttempts } from './update-check-attempts'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
+  protected readonly checkAttempts = new UpdateCheckAttempts(() => this.handleStalledUpdateCheck())
+
   protected isTeamUpdatesDisabled(): boolean {
     return isTeamUpdatesDisabled(this.getTeamUpdatePolicy?.(), app.getVersion())
   }
@@ -67,17 +70,17 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       return
     }
     if (
-      this.activeUpdateCheckAttemptId === null &&
+      this.checkAttempts.activeId === null &&
       !this.backgroundCheckLaunchPending &&
       this.currentStatus.state !== 'checking'
     ) {
       return
     }
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.backgroundCheckLaunchPending = false
     this.backgroundCheckPromotedToUserInitiated = false
-    if (this.awaitingNudgeCheckOutcome) {
-      this.deferPendingUpdateNudgeUntilRetry()
+    if (this.nudgeCampaign.isAwaitingOutcome) {
+      this.nudgeCampaign.deferUntilRetry()
     }
     if (includeUserInitiated) {
       this.userInitiatedCheck = false
@@ -137,46 +140,12 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     this.restoreReleaseUpdateSource()
   }
 
-  protected clearPrereleaseFallbackContext(): void {
-    this.pendingPrereleaseFallback = null
-  }
-
-  protected clearPendingUpdateNudge(): void {
-    this.activeUpdateNudgeId = null
-    this.awaitingNudgeCheckOutcome = false
-    this._setPendingUpdateNudgeId?.(null)
-  }
-
-  protected deferPendingUpdateNudgeUntilRetry(): void {
-    this.activeUpdateNudgeId = null
-    this.awaitingNudgeCheckOutcome = false
-  }
-
   protected clearPublishingWindowLastGoodCheck(): void {
     this.publishingWindowLastGoodCheck = null
   }
 
   protected getPublishingWindowLastGoodCheck(): { lastGoodTag: string } | null {
     return this.publishingWindowLastGoodCheck
-  }
-
-  protected getPersistedPendingUpdateNudgeId(): string | null {
-    return this._getPendingUpdateNudgeId?.() ?? null
-  }
-
-  protected decorateStatusWithActiveNudge(status: UpdateStatus): UpdateStatus {
-    // Attach campaign IDs only to actionable/error states whose dismissal acknowledges them.
-    if (!this.activeUpdateNudgeId) {
-      return status
-    }
-    if (
-      status.state === 'idle' ||
-      status.state === 'checking' ||
-      status.state === 'not-available'
-    ) {
-      return status
-    }
-    return { ...status, activeNudgeId: this.activeUpdateNudgeId }
   }
 
   private decorateStatusWithDelayedUpdate(status: UpdateStatus): UpdateStatus {
@@ -205,37 +174,7 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
         status.state === 'not-available' ||
         status.state === 'available' ||
         status.state === 'error')
-    const shouldPreserveNudgeForPublishingWindow =
-      this.publishingWindowLastGoodCheck !== null &&
-      (status.state === 'idle' ||
-        status.state === 'not-available' ||
-        status.state === 'available' ||
-        status.state === 'error')
-    if (this.awaitingNudgeCheckOutcome) {
-      if (status.state === 'available') {
-        if (shouldPreserveNudgeForPublishingWindow) {
-          // Dismissing a temporary last-good update must not consume the newest-release campaign.
-          this.deferPendingUpdateNudgeUntilRetry()
-        } else {
-          this.awaitingNudgeCheckOutcome = false
-        }
-      } else if (
-        status.state === 'idle' ||
-        status.state === 'not-available' ||
-        status.state === 'error'
-      ) {
-        if (shouldPreserveNudgeForPublishingWindow) {
-          // Last-good not-available may precede the newest campaign release finishing publication.
-          this.deferPendingUpdateNudgeUntilRetry()
-        } else {
-          // A no-update result consumes the campaign so up-to-date users are not nudged every poll.
-          if (this.activeUpdateNudgeId) {
-            this._setDismissedUpdateNudgeId?.(this.activeUpdateNudgeId)
-          }
-          this.clearPendingUpdateNudge()
-        }
-      }
-    }
+    this.nudgeCampaign.settleOutcome(status.state, this.publishingWindowLastGoodCheck !== null)
 
     const preparedStatus: UpdateStatus =
       status.state === 'downloaded' && this.canInstallOnNormalQuit(status.version)
@@ -245,7 +184,7 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       this.activeUpdateSource === 'release'
         ? this.decorateStatusWithDelayedUpdate(preparedStatus)
         : { ...preparedStatus, source: this.activeUpdateSource }
-    const decoratedStatus = this.decorateStatusWithActiveNudge(
+    const decoratedStatus = this.nudgeCampaign.decorate(
       this.automaticDownloadVersion !== null &&
         'version' in sourcedStatus &&
         sourcedStatus.version === this.automaticDownloadVersion
@@ -253,8 +192,8 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
         : sourcedStatus
     )
 
-    if (this.isUpdateCheckResultState(status.state)) {
-      this.finishActiveUpdateCheckAttempt()
+    if (status.state !== 'checking') {
+      this.checkAttempts.finish()
     }
 
     if (
@@ -290,8 +229,7 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     this.sendToMainWindow('updater:status', decoratedStatus)
   }
 
-  protected abstract finishActiveUpdateCheckAttempt(): void
-  protected abstract isUpdateCheckResultState(state: UpdateStatus['state']): boolean
+  protected abstract handleStalledUpdateCheck(): void
   protected abstract launchPendingUserInitiatedCheckAfterInFlight(options: UpdateCheckOptions): void
   protected abstract checkForUpdatesFromMenu(options?: UpdateCheckOptions): void
 }

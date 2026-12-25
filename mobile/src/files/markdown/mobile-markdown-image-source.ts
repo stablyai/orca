@@ -29,7 +29,12 @@ const remoteImageRead = bindDeferredRpcOperation(
 
 // Absolute paths leave the workspace; an external-file tab's document has no workspace images.
 function isOutsideWorkspace(path: string): boolean {
-  return /^[\\/]/.test(path) || isWindowsAbsolutePathLike(path) || path.includes('\0')
+  return (
+    /^file:/i.test(path) ||
+    /^[\\/]/.test(path) ||
+    isWindowsAbsolutePathLike(path) ||
+    path.includes('\0')
+  )
 }
 
 export async function loadMarkdownPreviewImage(
@@ -53,14 +58,18 @@ export async function loadMarkdownPreviewImage(
     throw new Error('Unsupported image location')
   }
   const path = link.pathText
-  if (isOutsideWorkspace(path) || isOutsideWorkspace(documentPath)) {
+  // GitHub reads a path such as /assets/logo.png from the repository root, not the disk root.
+  // A file: or sandbox: URL also routes to such a path, but names the disk root.
+  const fromRoot = href.startsWith('/') && /^\/(?![\\/])/.test(path)
+  const target = fromRoot ? `.${path}` : path
+  if (isOutsideWorkspace(target) || isOutsideWorkspace(documentPath)) {
     throw new Error('Image must be inside this workspace')
   }
   const source = documentPath.replaceAll('\\', '/')
-  const directory = source.slice(0, source.lastIndexOf('/') + 1)
+  const directory = fromRoot ? '' : source.slice(0, source.lastIndexOf('/') + 1)
   const relativePath = relativePathInsideRoot(
     '/workspace',
-    resolveRuntimePath(`/workspace/${directory}`, path)
+    resolveRuntimePath(`/workspace/${directory}`, target)
   )
   const artifactKind = relativePath ? classifyMobileArtifact(relativePath) : null
   if (!relativePath || (artifactKind !== 'image' && artifactKind !== 'vector')) {

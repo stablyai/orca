@@ -1,0 +1,57 @@
+import { HIDDEN_OUTPUT_RESTORE_PENDING_CHARS } from './hidden-output-restore-limits'
+import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
+
+/** Live output held back while a restore repaints the pane, bounded by a character cap. */
+export class HiddenOutputRestoreQueue {
+  private queued: PendingHiddenOutputRestoreChunk[] = []
+  private chars = 0
+  private overflow = false
+
+  get chunks(): readonly PendingHiddenOutputRestoreChunk[] {
+    return this.queued
+  }
+
+  /** The cap was hit: the next drain discards the queue, so nothing more is worth holding. */
+  get overflowed(): boolean {
+    return this.overflow
+  }
+
+  /** Output is waiting, or was lost to the cap. */
+  get blocksOutput(): boolean {
+    return this.queued.length > 0 || this.overflow
+  }
+
+  /** False when the chunk would pass the cap; the caller then overflows the queue. */
+  push(chunk: PendingHiddenOutputRestoreChunk): boolean {
+    if (this.chars + chunk.data.length > HIDDEN_OUTPUT_RESTORE_PENDING_CHARS) {
+      return false
+    }
+    this.queued.push(chunk)
+    this.chars += chunk.data.length
+    return true
+  }
+
+  takeAll(): PendingHiddenOutputRestoreChunk[] {
+    const chunks = this.queued
+    this.queued = []
+    this.chars = 0
+    return chunks
+  }
+
+  /** Marks the queue overflowed and hands back what it held. */
+  takeAllAsOverflow(): PendingHiddenOutputRestoreChunk[] {
+    this.overflow = true
+    return this.takeAll()
+  }
+
+  takeOverflow(): boolean {
+    const overflowed = this.overflow
+    this.overflow = false
+    return overflowed
+  }
+
+  clear(): void {
+    this.takeAll()
+    this.overflow = false
+  }
+}

@@ -4,8 +4,6 @@ import { WorktreeCardSurface } from './worktree-card-surface'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import { useWorktreeCardController } from '../controller/use-worktree-card-controller'
 
-import '../controller/worktree-card-model'
-
 const WorktreeCard = React.memo(function WorktreeCard({
   worktree,
   repo,
@@ -33,6 +31,7 @@ const WorktreeCard = React.memo(function WorktreeCard({
   compactLine = false,
   lineOwnerHostId,
   lineNote,
+  lineTask,
   inPinnedSection = false,
   activationRowKey,
   renameRowKey,
@@ -78,6 +77,7 @@ const WorktreeCard = React.memo(function WorktreeCard({
     compactLine,
     lineOwnerHostId,
     lineNote,
+    lineTask,
     inPinnedSection,
     activationRowKey,
     renameRowKey,

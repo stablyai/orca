@@ -20,7 +20,7 @@ import {
   botMemoryKnown,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotTurnGiven as Given } from './bot-turn-given'
+import { type BotTurnGiven as Given, readThroughKey, runningBotTurn } from './bot-turn-given'
 import { memoryFactProof, writtenHomeFileText, wroteMemoryFacts } from './bot-turn-source'
 import {
   besideTurn,
@@ -143,27 +143,27 @@ export function endBotTurnMemory(
     memoryAtStart: null,
     topicsAtStart: null,
     receiptAtStart: null,
-    turnEpoch: endEpoch,
-    turnActive: true
+    ...runningBotTurn(endEpoch)
   })
+  let keys: AgentSessionBotContextKeys | undefined
   return record
     .after(
       entry.botId,
       async (recorded) => {
         const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
         const journal = await readItems(since)
-        const { items } = journal
+        const { items, cursor } = journal
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
         // The other conversations, read only when this end can take a fact into the shared
         // baseline: their outside turns may have written it.
-        const own = { sessionId, scannedThrough: since, turn }
         const opened = turnOpenedAt(items, turnId)
         const { label, alone, alongside } = besideTurn(
-          own,
+          { sessionId, scannedThrough: since, resumedAfter: entry.resumedAfter, turn },
           opened,
           chats,
           () => eligibleTurnPeers(given, sessionId, entry.botId, opened),
-          MAX_CONCURRENT_WRITER_PEERS
+          MAX_CONCURRENT_WRITER_PEERS,
+          recorded !== null
         )
         const ended = turnRows(journal, turnId, turn)
         const edited = hasEditRow(ended)
@@ -173,10 +173,14 @@ export function endBotTurnMemory(
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
         const hadTopics = given.get(sessionId)?.topics
-        if (edited && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
-          if (botMemoryTopicsKey(topics) !== topicsAtStart && (await alone())) {
-            update(sessionId, { topics })
-          }
+        if (
+          edited &&
+          hadTopics &&
+          botMemoryTopicsKey(hadTopics) === topicsAtStart &&
+          botMemoryTopicsKey(topics) !== topicsAtStart &&
+          (await alone())
+        ) {
+          update(sessionId, { topics })
         }
         // Not known yet: everything in the file is new.
         const before = recorded ?? ''
@@ -209,7 +213,7 @@ export function endBotTurnMemory(
         const by = hasChange ? await label() : null
         // Read through the head: an empty window (a refused send's end names no turn row) must
         // not leave the mark at 0, which would make the next end's window the whole chat.
-        const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
+        const head = cursor?.sequence ?? items.reduce((max, row) => Math.max(max, row.sequence), 0)
         const soulEdit = since !== null ? writtenHomeFileText(ended, entry.folder, 'SOUL.md') : null
         const soulText = soulEdit
           ? (soulEdit.text ?? (await fs.readText(join(entry.folder, 'SOUL.md'))))
@@ -282,24 +286,23 @@ export function endBotTurnMemory(
           now.turnEpoch === endEpoch
             ? turnSettledAt(items, turn, turnId, now.lastTurnCompletedAt)
             : null
-        update(sessionId, {
-          scannedThrough: scanned,
-          ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
+        const ownKeys = {
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
+          ...(ownMemory ? { memory } : {})
+        }
+        update(sessionId, {
+          ...ownKeys,
+          scannedThrough: head,
+          ...(now.untaggedEpoch === endEpoch ? { untaggedEpoch: null } : {}),
+          ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownMemory
             ? {
-                memory,
                 memoryText: botMemoryKnown(now.memoryText, tagged.text),
                 memoryRecord: record.version(entry.botId)
               }
             : {})
         })
-        if (uncompacted && (ownSoul !== null || ownMemory)) {
-          recordBotContextKeys?.({
-            ...(ownSoul !== null ? { soul: ownSoul } : {}),
-            ...(ownMemory ? { memory } : {})
-          })
-        }
+        keys = { ...ownKeys, ...(cursor ? { readThrough: readThroughKey(cursor) } : {}) }
         if (change) {
           record.noted(entry.botId, { kind: 'chat', sessionId: writer, source: by }, change)
         }
@@ -324,5 +327,6 @@ export function endBotTurnMemory(
       },
       sessionId
     )
+    .then(() => keys && recordBotContextKeys?.(keys))
     .catch(() => {})
 }

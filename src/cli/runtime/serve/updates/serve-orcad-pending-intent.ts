@@ -48,6 +48,17 @@ export function clearOrcadUpdateFailureNotice(userDataPath: string): Promise<voi
   return rm(orcadUpdateNoticePath(userDataPath), { force: true })
 }
 
+/** Asks for the same update again with the Node build, on behalf of the server that has already exited. */
+export async function writePendingOrcadActivationIntent(
+  userDataPath: string,
+  intent: OrcadPendingActivationIntent
+): Promise<void> {
+  const path = orcadPendingActivationPath(userDataPath)
+  const tempPath = `${path}.${process.pid}.tmp`
+  await writeFile(tempPath, `${JSON.stringify(intent, null, 2)}\n`, { mode: 0o600 })
+  await rename(tempPath, path)
+}
+
 export function consumePendingOrcadActivationIntent(userDataPath: string): Promise<void> {
   return rm(orcadPendingActivationPath(userDataPath), { force: true })
 }

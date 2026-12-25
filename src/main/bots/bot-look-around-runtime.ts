@@ -7,10 +7,10 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { AutomationService } from '../automations/automation-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
-import { systemBackgroundRunPower } from './bot-background-run-power'
+import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
 import { writeInChat } from './bot-chat-status-line'
-import { lookAroundOffNoteBody } from '../../shared/bots/bot-look-around-off-note'
+import { lookAroundOffNoteBody } from '../../shared/bots/look-around/bot-look-around-off-note'
 import {
   limitedLookContinuesInItsChat,
   LOOK_FAILURES_TO_TURN_OFF,
