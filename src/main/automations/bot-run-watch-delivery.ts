@@ -45,7 +45,6 @@ export async function watchAndDeliverBotRun({
   const onAbort = (): void => turns.dispose()
   signal?.addEventListener('abort', onAbort, { once: true })
   let completionSucceeded: boolean | undefined
-  let completionNotStarted = false
   try {
     if (signal?.aborted) {
       turns.dispose()
@@ -74,7 +73,6 @@ export async function watchAndDeliverBotRun({
       ended
     })
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
-    completionNotStarted = 'outcome' in ended && delivered.notStarted === true
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)
@@ -88,8 +86,7 @@ export async function watchAndDeliverBotRun({
               bot,
               scheduledFor: run.scheduledFor,
               rerun: run.rerun !== undefined,
-              succeeded: completionSucceeded,
-              ...(completionNotStarted ? { notStarted: true } : {})
+              succeeded: completionSucceeded
             }
           : undefined
       void sessions.release(send.sessionId, reconcile)

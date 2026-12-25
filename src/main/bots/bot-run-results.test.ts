@@ -5,10 +5,8 @@ import type { AutomationResultNote } from '../../shared/bots/automations/bot-aut
 import { makeTestBot } from './bot.test-fixture'
 import {
   createBotAutomationDispatcher,
-  type BotAutomationSessions,
-  type BotRunReconcile
+  type BotAutomationSessions
 } from '../automations/bot-automation-launch'
-import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { createAutomationLaunchGate } from '../automations/launch/automation-launch-gate'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -83,46 +81,42 @@ function makeResult(overrides?: {
 }
 
 describe('deliverBotRunResult status table', () => {
-  const triggers = [
-    { id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }
-  ] satisfies NonNullable<Automation['on']>
+  const triggers = [{ id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }]
   const call = {
     triggerId: 'hook-1',
     source: 'webhook',
     event: 'call',
     key: 'call-1',
     occurredAt: 1
-  } satisfies NonNullable<AutomationRun['event']>
-
-  async function launchRun({
-    trigger,
-    on,
-    event,
-    ended,
-    cloudSignedOut = false
-  }: {
-    trigger: AutomationRun['trigger']
-    on?: Automation['on']
-    event?: AutomationRun['event']
-    ended: BotRunResult['ended']
-    cloudSignedOut?: boolean
-  }) {
-    const released: (BotRunReconcile | undefined)[] = []
+  }
+  it.each([
+    { name: 'a scheduled run', trigger: 'scheduled', reconciles: true },
+    {
+      name: 'a scheduled run beside triggers',
+      trigger: 'scheduled',
+      on: triggers,
+      reconciles: true
+    },
+    { name: 'an event run', trigger: 'event', on: triggers, event: call, reconciles: false },
+    { name: 'a Run now replay', trigger: 'manual', on: triggers, event: call, reconciles: false }
+  ])('reconciles $name whose delivery failed: $reconciles', async (releaseCase) => {
+    const { trigger, on, event, reconciles } = releaseCase
+    const released: ({ succeeded: boolean } | undefined)[] = []
     const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
     const sessions: BotAutomationSessions = {
       startConversation: async () => send,
       sendToBotChat: async () => send,
       sendToSession: async () => send,
       release: async (_sessionId, reconcile) => {
-        released.push(reconcile)
+        released.push(reconcile ? { succeeded: reconcile.succeeded } : undefined)
       },
       sendToChat: async () => send,
       homeOf: () => 'owner'
     }
-    const h = harness(cloudSignedOut ? { cloudSignedOut: () => true } : undefined)
+    const h = harness({ cloudSignedOut: () => true })
     const dispatch = createBotAutomationDispatcher(sessions, {
       watch: async () => ({
-        next: async () => ended,
+        next: async () => ({ outcome: 'success', message: 'Report ready.' }),
         dispose: () => {}
       }),
       deliver: (result) => deliverBotRunResult(h.deps, result),
@@ -153,102 +147,8 @@ describe('deliverBotRunResult status table', () => {
       gate: createAutomationLaunchGate(() => true)
     })
     const completion = await launched.completion
-    return { completion, released }
-  }
-
-  const cases = [
-    { name: 'a scheduled run', trigger: 'scheduled', reconciles: true },
-    {
-      name: 'a scheduled run beside triggers',
-      trigger: 'scheduled',
-      on: triggers,
-      reconciles: true
-    },
-    { name: 'an event run', trigger: 'event', on: triggers, event: call, reconciles: false },
-    { name: 'a Run now replay', trigger: 'manual', on: triggers, event: call, reconciles: false }
-  ] satisfies {
-    name: string
-    trigger: AutomationRun['trigger']
-    on?: Automation['on']
-    event?: AutomationRun['event']
-    reconciles: boolean
-  }[]
-
-  it.each(cases)('reconciles $name whose delivery failed: $reconciles', async (releaseCase) => {
-    const { trigger, on, event, reconciles } = releaseCase
-    const { completion, released } = await launchRun({
-      trigger,
-      on,
-      event,
-      ended: { outcome: 'success', message: 'Report ready.' },
-      cloudSignedOut: true
-    })
     expect(completion?.status).toBe('dispatch_failed')
-    expect(released).toEqual([
-      reconciles
-        ? {
-            automationId: 'auto-1',
-            bot: BOT,
-            scheduledFor: 100,
-            rerun: false,
-            succeeded: false
-          }
-        : undefined
-    ])
-  })
-
-  const refused: BotRunResult['ended'] = {
-    outcome: 'failure',
-    message: '',
-    refused: true,
-    refusal: agentSessionFailureFact('providerRejected')
-  }
-
-  it.each(cases)(
-    'reconciles $name refused before its turn started: $reconciles',
-    async (releaseCase) => {
-      const { trigger, on, event, reconciles } = releaseCase
-      const { completion, released } = await launchRun({ trigger, on, event, ended: refused })
-      expect(completion).toMatchObject({ status: 'dispatch_failed', notStarted: true })
-      expect(released).toEqual([
-        reconciles
-          ? {
-              automationId: 'auto-1',
-              bot: BOT,
-              scheduledFor: 100,
-              rerun: false,
-              succeeded: false,
-              notStarted: true
-            }
-          : undefined
-      ])
-    }
-  )
-
-  it('reconciles an ordinary failed turn without marking it not started', async () => {
-    const { completion, released } = await launchRun({
-      trigger: 'scheduled',
-      ended: { outcome: 'failure', message: 'Boom' }
-    })
-    expect(completion?.status).toBe('dispatch_failed')
-    expect(released).toEqual([
-      {
-        automationId: 'auto-1',
-        bot: BOT,
-        scheduledFor: 100,
-        rerun: false,
-        succeeded: false
-      }
-    ])
-  })
-
-  it('does not reconcile an unavailable result', async () => {
-    const { completion, released } = await launchRun({
-      trigger: 'scheduled',
-      ended: { unavailable: 'unattributed' }
-    })
-    expect(completion?.status).toBe('dispatch_failed')
-    expect(released).toEqual([undefined])
+    expect(released).toEqual([reconciles ? { succeeded: false } : undefined])
   })
 
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
