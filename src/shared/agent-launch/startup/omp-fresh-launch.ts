@@ -7,7 +7,7 @@ export const OMP_FRESH_CONFIG_FILENAME = 'fresh-session.yml'
 export const OMP_FRESH_CONFIG_SOURCE = 'autoResume: false\n'
 
 // Unknown flags may consume values or select a subcommand; leave those commands intact.
-// Flags below follow `omp --help` (19.8.14); session resume/picker flags stay unknown so they bail out.
+// Session selectors, including --session-id, stay unknown so they bail out.
 const VALUE_FLAGS = new Set([
   '--model',
   '--provider',
@@ -33,12 +33,10 @@ const VALUE_FLAGS = new Set([
   '--prompt-cache-key',
   '--system-prompt-template',
   '--agent-name',
-  '--alias',
   '--cwd',
   '--mode',
   '--add-dir',
   '--session-dir',
-  '--session-id',
   '--models',
   '--service-tier',
   '--hook',
@@ -51,7 +49,11 @@ const VALUE_FLAGS = new Set([
   '--output-schema-mode',
   '--warn-cost',
   '--max-cost',
-  '--approval-mode'
+  '--approval-mode',
+  '--spinner-interval',
+  '--max-fps',
+  '--motion',
+  '--prepaint'
 ])
 const SWITCH_FLAGS = new Set([
   '--no-extensions',
@@ -76,7 +78,9 @@ const SWITCH_FLAGS = new Set([
   '--no-title',
   '--no-ui',
   '--print-thoughts',
-  '--auto-approve'
+  '--auto-approve',
+  '--yolo',
+  '--allow-home'
 ])
 // `@` keeps an echo-on prompt from printing the substituted body.
 const CMD_FRESH_CONFIG_FOR = 'for %! in (.) do @'
