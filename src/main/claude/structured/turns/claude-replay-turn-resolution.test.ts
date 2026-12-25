@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
+import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
+import { claudeHeldSends } from './claude-command-lifecycle'
+import {
+  resolveClaudeReplayTurn,
+  withClaudeReplaySettlements
+} from './claude-replay-turn-resolution'
 import {
   seedRetiredClaudeDispatchWaiters,
   waitForReplay
@@ -425,4 +430,18 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
   } finally {
     db.close()
   }
+})
+
+it('reports waiter changes made while publishing a frame without settlements', async () => {
+  const session = replaySession()
+  const changes: string[][] = []
+  reportClaudeHeldSends(session, () => changes.push([...claudeHeldSends(session)]))
+  const publish = (action: () => void) => withClaudeReplaySettlements(session, [], action, () => {})
+  publish(() => {
+    waitForReplay(session, false, SENT, 'key', 'client-1', null)
+  })
+  await Promise.resolve()
+  publish(() => resolveClaudeReplayTurn(session, lifecycle('cancelled')))
+  await Promise.resolve()
+  expect(changes).toEqual([['client-1'], []])
 })
