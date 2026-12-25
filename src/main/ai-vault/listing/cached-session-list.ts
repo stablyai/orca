@@ -112,17 +112,15 @@ export async function listAiVaultSessions(
   const cachedList =
     args?.force === true
       ? undefined
-      : servingCachedList(
-          [key, fullKey],
-          depth,
-          args,
-          now,
+      : servingCachedList([key, fullKey], depth, args, now, {
           checkOwnership,
-          initialOwnedSessionKeysKey,
-          initialPlacedKeysKey
-        )
+          ownedKey: initialOwnedSessionKeysKey,
+          placedKey: initialPlacedKeysKey
+        })
   if (cachedList) {
-    return truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
+    return initialPlacedKeys !== null && cachedList.key === key && cachedList.depth === depth
+      ? cachedList.result
+      : truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
   }
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
@@ -262,9 +260,7 @@ function servingCachedList(
   depth: AiVaultSessionDepth,
   args: AiVaultListArgs | undefined,
   now: number,
-  checkOwnership: boolean,
-  ownedSessionKeysKey: string | null,
-  placedSessionKeysKey: string | null
+  own: { checkOwnership: boolean; ownedKey: string | null; placedKey: string | null }
 ): CachedAiVaultList | undefined {
   for (const key of keys) {
     const entry = cachedLists.get(key)
@@ -272,8 +268,8 @@ function servingCachedList(
       entry &&
       entry.expiresAt > now &&
       aiVaultCachedDepthServes(entry.depth, depth, args?.scopePaths) &&
-      (!checkOwnership || entry.ownedSessionKeysKey === ownedSessionKeysKey) &&
-      entry.placedSessionKeysKey === placedSessionKeysKey
+      (!own.checkOwnership || entry.ownedSessionKeysKey === own.ownedKey) &&
+      entry.placedSessionKeysKey === own.placedKey
     ) {
       cachedLists.delete(key)
       cachedLists.set(key, entry)

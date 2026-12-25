@@ -18,7 +18,7 @@ import { asRecord } from '../../parsing/session-record-fields'
 import type { FileWithMtime } from '../../session-scanner-types'
 import { claudeProjectBuckets } from './claude-project-dir-encoding'
 
-const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+export const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const ARCHIVE_MARKER_BYTES = 4096
 const ARCHIVE_LOOKUP_CONCURRENCY = 4
 const PROMPT_TAIL_BYTES = 64 * 1024

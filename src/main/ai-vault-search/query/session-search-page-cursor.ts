@@ -40,6 +40,17 @@ export function sessionSearchPageKey(request: SessionSearchRequest): string {
   return createHash('sha256').update(identity).digest('base64url').slice(0, 16)
 }
 
+/** Fingerprint of placed session keys so placement changes restart pagination cleanly as stale-cursor. */
+export function sessionSearchPlacementKey(
+  placedSessionKeys?: readonly string[]
+): string | undefined {
+  if (!placedSessionKeys?.length) {
+    return undefined
+  }
+  const identity = JSON.stringify([...new Set(placedSessionKeys)].sort())
+  return createHash('sha256').update(identity).digest('base64url').slice(0, 16)
+}
+
 export function encodeSessionSearchCursor(
   generation: number,
   offset: number,

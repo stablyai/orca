@@ -35,6 +35,8 @@ export type SessionSearchRankedCursor = {
   g: number
   r: number
   k: string
+  /** Optional placement fingerprint; mismatches reject as stale-generation to restart pagination. */
+  p?: string
   o: number
   hits: SessionSearchFrozenHit[]
   retrieval: {
@@ -130,7 +132,7 @@ function parseRankedCursor(value: unknown): SessionSearchRankedCursor | null {
   if (!isPlainRecord(value)) {
     return null
   }
-  const { v, i, g, r, k, o, hits, retrieval, incomplete, queryTruncated } = value
+  const { v, i, g, r, k, p, o, hits, retrieval, incomplete, queryTruncated } = value
   if (
     v !== 2 ||
     typeof i !== 'string' ||
@@ -141,6 +143,7 @@ function parseRankedCursor(value: unknown): SessionSearchRankedCursor | null {
     !Number.isSafeInteger(r) ||
     typeof k !== 'string' ||
     k.length > 128 ||
+    (p !== undefined && (typeof p !== 'string' || p.length > 128)) ||
     !isNonNegativeSafeInt(o) ||
     !Array.isArray(hits) ||
     hits.length > SESSION_SEARCH_MAX_CANDIDATES ||
@@ -167,6 +170,7 @@ function parseRankedCursor(value: unknown): SessionSearchRankedCursor | null {
     g,
     r,
     k,
+    ...(p !== undefined ? { p } : {}),
     o,
     hits: parsedHits,
     retrieval: parsedRetrieval,
@@ -179,13 +183,57 @@ export function encodeRankedSessionSearchCursor(cursor: SessionSearchRankedCurso
   return `${PREFIX}${Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url')}`
 }
 
+export function createRankedSessionSearchCursor(args: {
+  incarnation: string
+  generation: number
+  revision: number
+  pageKey: string
+  placementKey?: string
+  offset: number
+  hits: SessionSearchFrozenHit[]
+  retrieval: SessionSearchRankedCursor['retrieval']
+  incomplete: boolean
+  queryTruncated: boolean
+}): SessionSearchRankedCursor {
+  return {
+    v: 2,
+    i: args.incarnation,
+    g: args.generation,
+    r: args.revision,
+    k: args.pageKey,
+    ...(args.placementKey !== undefined ? { p: args.placementKey } : {}),
+    o: args.offset,
+    hits: args.hits,
+    retrieval: args.retrieval,
+    incomplete: args.incomplete,
+    queryTruncated: args.queryTruncated
+  }
+}
+
+export function buildRankedRetrieval(
+  retrieved: {
+    plan: NonNullable<SessionSearchRankedCursor['retrieval']>['plan']
+    route: NonNullable<SessionSearchRankedCursor['retrieval']>['route']
+    repairedTerms?: string[]
+  } | null
+): SessionSearchRankedCursor['retrieval'] {
+  return retrieved
+    ? {
+        plan: retrieved.plan,
+        route: retrieved.route,
+        ...(retrieved.repairedTerms ? { repairedTerms: retrieved.repairedTerms } : {})
+      }
+    : null
+}
+
 /** Legacy cursors retain raw-generation fencing and offset interpretation. */
 export function decodeRankedSessionSearchCursor(
   raw: string,
   generation: number,
   revision: number,
   key: string,
-  incarnation: string
+  incarnation: string,
+  placementKey?: string
 ): SessionSearchRankedCursor | null {
   if (!raw.startsWith(PREFIX)) {
     return null
@@ -209,7 +257,7 @@ export function decodeRankedSessionSearchCursor(
   ) {
     throw new SessionSearchCursorError('malformed', generation, cursor.g)
   }
-  if (cursor.r !== revision || cursor.i !== incarnation) {
+  if (cursor.r !== revision || cursor.i !== incarnation || cursor.p !== placementKey) {
     throw new SessionSearchCursorError('stale-generation', generation, cursor.g)
   }
   if (cursor.k !== key) {

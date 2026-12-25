@@ -132,7 +132,7 @@ export async function selectCwdBucketFiles(
   args: Pick<
     InScopeDiscoveryArgs,
     'scopePaths' | 'limit' | 'excludedFilePaths' | 'issues' | 'signal'
-  > & { placedSessionIds?: ReadonlySet<string> }
+  > & { placedSessionIds?: ReadonlySet<string>; ownedSessionIds?: ReadonlySet<string> }
 ): Promise<FileWithMtime[]> {
   const { layout } = inventory
   const collected = new Map<string, FileWithMtime>()
@@ -159,6 +159,7 @@ export async function selectCwdBucketFiles(
       collected: directory.unverified ? unverified : collected,
       ...(inventory.scopeOnly ? { unknown: unverified } : {}),
       ...(placed ? { placed, placedSessionIds: args.placedSessionIds } : {}),
+      ...(args.ownedSessionIds ? { ownedSessionIds: args.ownedSessionIds } : {}),
       limit: args.limit,
       excludedFilePaths: args.excludedFilePaths,
       excludeFile: inventory.archives?.excludeFile,

@@ -54,9 +54,9 @@ import {
 } from '../scanners/antigravity/antigravity-transcript-candidates'
 import {
   admitsScopedSession,
+  bucketPlacementIds,
   effectiveDiscoveryScopePaths,
   isPlacedJournalCandidate,
-  placedBucketSessionIds,
   resolveScopePlacement,
   type ScopePlacement
 } from './session-scope-placed'
@@ -99,7 +99,7 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
       limit: scopeOnly ? args.limit * 2 : args.limit,
       excludedFilePaths: args.alreadyParsedFilePaths,
       issues: args.issues,
-      placedSessionIds: placedBucketSessionIds(inventory.layout.agent, placement.placedKeys),
+      ...bucketPlacementIds(inventory.layout.agent, placement),
       signal: args.options.signal
     })
     const selected = new Set(files.map((file) => file.path))

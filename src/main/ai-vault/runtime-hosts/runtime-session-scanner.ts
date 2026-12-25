@@ -80,6 +80,7 @@ export async function scanRuntimeAiVaultSessions(
   const executionHostId = toRuntimeExecutionHostId(environmentId)
   // Captured before the call: a re-pair mid-scan leaves rows fenced to the older pairing, never the newer.
   const pairingRevision = await savedPairingRevision(userDataPath, environmentId)
+  const boundedScope = boundedAiVaultScopeArgs(args.scopePaths, args.scopeOnly)
   const response = await callRuntimeEnvironment(
     userDataPath,
     environmentId,
@@ -92,7 +93,16 @@ export async function scanRuntimeAiVaultSessions(
       force: args.force,
       ...(args.afterFingerprint !== undefined ? { afterFingerprint: args.afterFingerprint } : {}),
       // Cap paths for older hosts too; omitted scope paths lose deep-history coverage, not recent sessions.
-      ...boundedAiVaultScopeArgs(args.scopePaths, args.scopeOnly),
+      ...boundedScope,
+      ...(boundedScope.scopeOnly === true && args.scopeWorkspaceId
+        ? {
+            scopeWorkspaceId: args.scopeWorkspaceId,
+            ...(args.scopeWorkspacePriorIds?.length
+              ? { scopeWorkspacePriorIds: args.scopeWorkspacePriorIds }
+              : {}),
+            ...(args.scopeWorkspaceSharesPath === true ? { scopeWorkspaceSharesPath: true } : {})
+          }
+        : {}),
       executionHostId
     },
     options.timeoutMs,

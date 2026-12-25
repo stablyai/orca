@@ -1,4 +1,4 @@
-import { basename, extname, join } from 'node:path'
+import { extname, join } from 'node:path'
 import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   openTranscriptReadStream,
@@ -24,6 +24,7 @@ import { scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
 import { noteAiVaultScanFileFound } from '../scan-lifecycle/ai-vault-scan-progress'
 import type { ClaudeArchiveFilter } from '../scanners/claude/session-scanner-claude-archive'
+import { classifyBucketFile, recordBucketFile } from './session-scope-placed'
 
 // Limit representative probing when a bucket contains transcripts without cwd records.
 const REPRESENTATIVE_CWD_LINE_LIMIT = 200
@@ -229,6 +230,7 @@ export async function collectBucketFiles(args: {
   // Explicitly placed session files stay outside the shared recency cap so newer unrelated files cannot evict them.
   placed?: Map<string, FileWithMtime>
   placedSessionIds?: ReadonlySet<string>
+  ownedSessionIds?: ReadonlySet<string>
   limit: number
   excludedFilePaths: ReadonlySet<string>
   excludeFile?: ClaudeArchiveFilter['excludeFile']
@@ -248,9 +250,11 @@ export async function collectBucketFiles(args: {
       continue
     }
     try {
-      const isPlaced = Boolean(
-        args.placed && args.placedSessionIds?.has(basename(path, extname(path)))
-      )
+      const kind = classifyBucketFile(path, args.placedSessionIds, args.ownedSessionIds)
+      if (kind === 'skip') {
+        continue
+      }
+      const isPlaced = kind === 'placed' && args.placed !== undefined
       let collected = args.collected
       if (!isPlaced && args.inScope) {
         const cwd = await readFirstCwd(path, args.issues, args.agent, args.signal)
@@ -273,11 +277,7 @@ export async function collectBucketFiles(args: {
         ino: fileStat.ino
       })
       const file = { ...observed, modifiedAt: fileStat.mtime.toISOString() }
-      if (isPlaced && args.placed) {
-        args.placed.set(path, file)
-      } else {
-        addBoundedFile(collected, args.limit, file)
-      }
+      recordBucketFile(path, file, isPlaced, args.placed, collected, args.limit, addBoundedFile)
     } catch (err) {
       throwIfAiVaultScanCancelled(args.signal)
       args.issues({ agent: args.agent, path, ...scanIssueTextFromError(err) })

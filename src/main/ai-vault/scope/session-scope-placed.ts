@@ -1,10 +1,16 @@
+import { basename, extname } from 'node:path'
 import {
   aiVaultSessionInScope,
   type createAiVaultScopeCwdMatcher
 } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
-import type { AiVaultScanOptions, SessionFileCandidate } from '../session-scanner-types'
+import { CLAUDE_SESSION_UUID } from '../scanners/claude/session-scanner-claude-archive'
+import type {
+  AiVaultScanOptions,
+  FileWithMtime,
+  SessionFileCandidate
+} from '../session-scanner-types'
 import { scopeOnlyScan } from './session-scope-cwd'
 
 export type ScopePlacement = {
@@ -45,17 +51,57 @@ export function isPlacedJournalCandidate(
   return journal !== null && placedKeys!.has(`${candidate.agent}\0${journal.orcaSessionId}`)
 }
 
-export function placedBucketSessionIds(
+export function bucketSessionIds(
   agent: AiVaultSession['agent'],
-  placedKeys: ReadonlySet<string> | null
+  keys: ReadonlySet<string> | null
 ): ReadonlySet<string> | undefined {
-  if (agent !== 'claude' || !placedKeys) {
+  if (agent !== 'claude' || !keys) {
     return undefined
   }
   const prefix = `${agent}\0`
   return new Set(
-    [...placedKeys].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+    [...keys].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
   )
+}
+
+export function bucketPlacementIds(agent: AiVaultSession['agent'], placement: ScopePlacement) {
+  const placedSessionIds = bucketSessionIds(agent, placement.placedKeys)
+  const ownedSessionIds = bucketSessionIds(agent, placement.ownedKeys)
+  return {
+    ...(placedSessionIds ? { placedSessionIds } : {}),
+    ...(ownedSessionIds ? { ownedSessionIds } : {})
+  }
+}
+
+export function classifyBucketFile(
+  path: string,
+  placedSessionIds?: ReadonlySet<string>,
+  ownedSessionIds?: ReadonlySet<string>
+): 'placed' | 'skip' | 'check' {
+  const sessionId = basename(path, extname(path))
+  if (placedSessionIds?.has(sessionId)) {
+    return 'placed'
+  }
+  if (ownedSessionIds && CLAUDE_SESSION_UUID.test(sessionId) && !ownedSessionIds.has(sessionId)) {
+    return 'skip'
+  }
+  return 'check'
+}
+
+export function recordBucketFile(
+  path: string,
+  file: FileWithMtime,
+  isPlaced: boolean,
+  placed: Map<string, FileWithMtime> | undefined,
+  collected: Map<string, FileWithMtime>,
+  limit: number,
+  addBounded: (map: Map<string, FileWithMtime>, limit: number, file: FileWithMtime) => void
+): void {
+  if (isPlaced && placed) {
+    placed.set(path, file)
+    return
+  }
+  addBounded(collected, limit, file)
 }
 
 export function admitsScopedSession(
