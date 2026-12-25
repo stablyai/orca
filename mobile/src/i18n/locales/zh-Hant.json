@@ -4672,7 +4672,6 @@
     "useCloseActions": {
       "closeFailed": "無法關閉分頁。請再試一次。",
       "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。",
-      "closeFailedUnsavedChanges": "無法關閉分頁。這個檔案在電腦上有未儲存的變更，請在電腦上儲存或關閉。",
       "chatNameEmpty": "聊天名稱不可空白",
       "chatRenameChangedElsewhere": "此聊天已在其他位置重新命名。",
       "chatRenameNotConfirmed": "請重試。"

@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { StatusDot } from '../../components/feedback/StatusDot'
-import { TransientToast } from '../../components/feedback/TransientToast'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerSelection } from '../../platform/haptics/haptics'
@@ -64,7 +63,6 @@ export type MobileSessionSidebarController = Pick<
   | 'createTabBusy'
   | 'connState'
   | 'statusDot'
-  | 'toast'
 > &
   MobileSessionSidebarPlacesController
 
@@ -102,8 +100,7 @@ export function MobileSessionSidebar({
     handleOpenNewTab,
     createTabBusy,
     connState,
-    statusDot,
-    toast
+    statusDot
   } = controller
   const stopConfirm = useMobileSessionTabStopConfirm(
     handleCloseSessionTab,
@@ -283,10 +280,6 @@ export function MobileSessionSidebar({
           </MotionView>
         )}
       </Pressable>
-      {/* The session's own toast is off screen while this covers it. */}
-      {sidebar.docked ? null : (
-        <TransientToast message={toast} bottomInset={pillBottom + PILL_HEIGHT} />
-      )}
       {stopConfirm.confirm}
     </View>
   )

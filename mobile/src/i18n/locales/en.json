@@ -3498,7 +3498,6 @@
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
       "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
-      "closeFailedUnsavedChanges": "Couldn't close the tab. This file has unsaved changes on your computer. Save or close it there.",
       "chatNameEmpty": "A chat name can't be empty",
       "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
       "chatRenameNotConfirmed": "Try again."

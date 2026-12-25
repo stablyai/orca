@@ -4667,7 +4667,6 @@
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
       "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
-      "closeFailedUnsavedChanges": "Impossible de fermer l’onglet. Ce fichier contient des modifications non enregistrées sur votre ordinateur. Enregistrez-le ou fermez-le là-bas.",
       "chatNameEmpty": "Le nom du chat ne peut pas être vide",
       "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
       "chatRenameNotConfirmed": "Réessayez."

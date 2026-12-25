@@ -5,7 +5,7 @@ import {
   editorTabNeedsSavePrompt
 } from '@/store/slices/editor/tabs/editor-tab-close-target'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
-import { runAfterEditorFramesFlush } from '@/components/editor/save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 

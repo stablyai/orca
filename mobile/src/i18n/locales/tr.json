@@ -4552,7 +4552,6 @@
     "useCloseActions": {
       "closeFailed": "Sekme kapatılamadı. Tekrar deneyin.",
       "closeFailedDesktopNotReady": "Sekme kapatılamadı. Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
-      "closeFailedUnsavedChanges": "Sekme kapatılamadı. Bu dosyanın bilgisayarınızda kaydedilmemiş değişiklikleri var. Dosyayı orada kaydedin veya kapatın.",
       "chatNameEmpty": "Sohbet adı boş olamaz",
       "chatRenameChangedElsewhere": "Sohbet başka bir yerde yeniden adlandırıldı.",
       "chatRenameNotConfirmed": "Tekrar deneyin."
