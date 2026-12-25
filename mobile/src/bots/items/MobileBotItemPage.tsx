@@ -20,7 +20,7 @@ import {
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/items/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
+import { ListGroup } from '../../components/list/ListGroup'
 import { ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -347,9 +347,9 @@ export function MobileBotItemPage({
                 </View>
               ) : null}
               {links.section}
-              <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
               <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                 <MobileBotItemActivity
+                  key={itemKey}
                   viewer={bot}
                   item={item}
                   events={view.events}

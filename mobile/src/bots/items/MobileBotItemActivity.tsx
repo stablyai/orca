@@ -25,6 +25,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
+import { SectionHeader } from '../../components/list/ListGroup'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import {
   botItemFoldedAskSummary,
@@ -89,6 +90,7 @@ export function MobileBotItemActivity({
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
   // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
   const [foldVisit, setFoldVisit] = useState<'pending' | 'open' | { askId: string }>('pending')
+  const [commentsOnly, setCommentsOnly] = useState(false)
   const [expandedAsks, setExpandedAsks] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingReveal, setPendingReveal] = useState<{ id: string; at: number } | null>(null)
   const endFlash = useCallback(() => setFlash(null), [])
@@ -116,9 +118,12 @@ export function MobileBotItemActivity({
   if (nextFold !== foldVisit) {
     setFoldVisit(nextFold)
   }
-  const earlierKeys = new Set(earlier.map((entry) => entry.key))
-  const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
-  const shownEntries = earlierFolded ? recent : visibleEntries
+  // Keep the fold boundary and reply targets independent of the display filter.
+  const filtered = (rows: readonly BotItemActivityEntry[]) =>
+    commentsOnly ? rows.filter((entry) => entry.kind === 'comment') : rows
+  const earlierKeys = new Set(filtered(earlier).map((entry) => entry.key))
+  const earlierFolded = typeof nextFold === 'object' && earlierKeys.size > 0
+  const shownEntries = filtered(earlierFolded ? recent : visibleEntries)
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
   )
@@ -244,6 +249,19 @@ export function MobileBotItemActivity({
   }
   return (
     <View>
+      <SectionHeader
+        title={t('bots.items.view.activity', 'Activity')}
+        action={
+          <MobileBotTextButton
+            label={
+              commentsOnly
+                ? t('bots.items.view.showAllActivity', 'Show all activity')
+                : t('bots.items.view.showCommentsOnly', 'Show comments only')
+            }
+            onPress={() => setCommentsOnly((current) => !current)}
+          />
+        }
+      />
       {earlierFolded ? (
         <Pressable
           testID="bot-item-show-earlier"
@@ -258,7 +276,7 @@ export function MobileBotItemActivity({
           <ChevronDown size={ICON} color={colors.textMuted} strokeWidth={2} />
           <Text style={styles.earlierLabel}>
             {t('bots.items.view.showEarlierCount', 'Show {{count}} earlier', {
-              count: earlier.length
+              count: earlierKeys.size
             })}
           </Text>
         </Pressable>
@@ -299,7 +317,7 @@ export function MobileBotItemActivity({
           held={unanswered.id !== openedOn}
         />
       ) : null}
-      {entries.length > 0 || pending.shown.length > 0 ? null : (
+      {(commentsOnly ? comments.size : entries.length) > 0 || pending.shown.length > 0 ? null : (
         <Text style={[styles.line, styles.none]}>
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </Text>
