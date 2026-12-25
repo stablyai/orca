@@ -17,6 +17,8 @@ type CutPieces = {
   run: 'strike' | 'bold' | null
   /** Parser runs that count toward the run's cap. */
   parses: number
+  /** Characters those runs read again after a strike cut. */
+  parsedChars: number
 }
 
 const EMPHASIS_RUN = /^([*_])\1{0,2}$/
@@ -26,6 +28,8 @@ const PLAIN_URL =
   /^(\*{0,3}|~{1,2})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[a-z\d/=#%+-])?)(\*{0,3}|~{1,2})$/i
 // Each parse sets up a whole parser (~0.1 ms), so a tree of cut bold or struck urls stays within a frame.
 const MAX_CUT_PARSES = { bold: 32, strike: 32 }
+// One piece can hold thousands of `~~`, so its length needs a limit too.
+const MAX_STRIKE_CUT_CHARS = 2048
 
 /** The text of a bare-url link written as itself, not `<url>` or `[url](url)`. */
 function autolinkLiteralText(node: MarkdownNode): { text: string; start: number } | null {
@@ -226,20 +230,22 @@ export function remarkAutolinkLiteralProseBoundary(
   const readPieces = (pieces: string[]): CutPieces => {
     const plain = pieces.map((piece, index) => plainPiece(piece, index, strikesSingleTilde))
     const run = cutRun(pieces)
-    return { pieces, plain, run, parses: run ? plain.filter((nodes) => !nodes).length : 0 }
+    const parsed = run ? pieces.filter((_, index) => !plain[index]) : []
+    const parsedChars = run === 'strike' ? parsed.join('').length : 0
+    return { pieces, plain, run, parses: parsed.length, parsedChars }
   }
 
   const splitAutolinkLiterals = (
     node: MarkdownNode,
     source: string,
-    remaining: { bold: number; strike: number },
+    remaining: { bold: number; strike: number; strikeChars: number },
     endsAtStrike = true
   ): void => {
     if (!node.children) {
       return
     }
-    const isOverCap = ({ run, parses }: CutPieces): boolean =>
-      run !== null && parses > remaining[run]
+    const isOverCap = ({ run, parses, parsedChars }: CutPieces): boolean =>
+      run !== null && (parses > remaining[run] || parsedChars > remaining.strikeChars)
     const children: MarkdownNode[] = []
     for (const child of node.children) {
       const literal = autolinkLiteralText(child)
@@ -254,7 +260,7 @@ export function remarkAutolinkLiteralProseBoundary(
       if (isStrikeOverCap) {
         cut = read(false)
       }
-      const { pieces, plain, run, parses } = cut
+      const { pieces, plain, run, parses, parsedChars } = cut
       if (pieces.length < 2 || isOverCap(cut)) {
         splitAutolinkLiterals(child, source, remaining, endsAtStrike && !isStrikeOverCap)
         children.push(child)
@@ -262,6 +268,7 @@ export function remarkAutolinkLiteralProseBoundary(
       }
       if (run) {
         remaining[run] -= parses
+        remaining.strikeChars -= parsedChars
       }
       const split = pieces.flatMap((piece, index) => plain[index] ?? parseInline(piece))
       if (literal) {
@@ -274,5 +281,9 @@ export function remarkAutolinkLiteralProseBoundary(
     node.children = children
   }
 
-  return (tree, file) => splitAutolinkLiterals(tree, String(file), { ...MAX_CUT_PARSES })
+  return (tree, file) =>
+    splitAutolinkLiterals(tree, String(file), {
+      ...MAX_CUT_PARSES,
+      strikeChars: MAX_STRIKE_CUT_CHARS
+    })
 }
