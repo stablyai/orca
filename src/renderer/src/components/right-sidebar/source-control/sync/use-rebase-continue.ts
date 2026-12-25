@@ -75,7 +75,8 @@ export function useSourceControlRebaseContinue({
       statusHead,
       emptyObservation,
       emptyObservation ? rebaseStop : null,
-      () => current
+      () => current,
+      refreshActiveGitStatusAfterMutation
     ).finally(() => {
       if (inspectAttempt.current === attempt) {
         setIsRetryingRebaseInspect(false)
@@ -90,6 +91,7 @@ export function useSourceControlRebaseContinue({
     emptyObservation,
     operationStore,
     rebaseStop,
+    refreshActiveGitStatusAfterMutation,
     scope,
     shouldInspect,
     statusHead,

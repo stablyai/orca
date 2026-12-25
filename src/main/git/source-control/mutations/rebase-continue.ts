@@ -65,6 +65,9 @@ async function inspectRebaseStop(
   const indexAfter = await readRebaseIndexObservation(worktreePath, options)
   const after = await readRebaseStopToken(worktreePath, options)
   if (!indexBefore || indexBefore !== indexAfter || !sameStop(before, after)) {
+    if (!after.incarnation && (await detectConflictOperation(worktreePath, options)) !== 'rebase') {
+      return { outcome: 'not_rebasing' }
+    }
     return {
       outcome: 'failed',
       message: HOST_COPY.rebaseStateChanged,

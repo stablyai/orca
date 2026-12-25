@@ -87,12 +87,18 @@ export async function inspectRebaseStop(
   statusHead: string | null,
   emptyObservation: string | null,
   emptyStop: RebaseStopReading | null,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  refreshStatus: () => Promise<void>
 ) {
   try {
     const result = await continueRuntimeGitRebase(context, 'inspect')
     // A reading superseded by a newer HEAD's inspection must not overwrite that one.
     if (isCurrent()) {
+      if (result.outcome === 'not_rebasing') {
+        // Clearing an empty stop here would trigger another inspection before status catches up.
+        await refreshStatus()
+        return
+      }
       if (result.outcome === 'failed') {
         operationStore.setState({
           ...(emptyObservation ? {} : { rebaseStop: null }),

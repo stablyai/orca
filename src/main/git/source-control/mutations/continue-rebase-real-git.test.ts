@@ -1,8 +1,9 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectConflictOperation } from './git-conflict-operation'
 import { continueRebase } from './rebase-continue'
+import * as rebaseIndex from './rebase-index-observation'
 import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
 describe('continueRebase against real git', () => {
   const tempPaths: string[] = []
@@ -20,6 +21,29 @@ describe('continueRebase against real git', () => {
     expect(inspected.outcome).toBe('inspected')
     return inspected.stop
   }
+
+  it('reports a rebase that finishes between inspection reads as no longer active', async () => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    expect(() => git('rebase', 'main')).toThrow()
+    expect(() => git('rebase', '--skip')).toThrow()
+    write('b.txt', 'resolved b\n')
+    git('add', 'b.txt')
+
+    const readIndex = rebaseIndex.readRebaseIndexObservation
+    const spy = vi.spyOn(rebaseIndex, 'readRebaseIndexObservation')
+    spy.mockImplementationOnce(async (...args) => {
+      const index = await readIndex(...args)
+      git('rebase', '--continue')
+      return index
+    })
+    try {
+      await expect(continueRebase(repoPath, 'inspect')).resolves.toEqual({
+        outcome: 'not_rebasing'
+      })
+    } finally {
+      spy.mockRestore()
+    }
+  })
 
   it('continues only the inspected stop, reporting a later conflict and then completion', async () => {
     const { repoPath, git, write } = createFeatureBehindConflictingMain()
