@@ -26,7 +26,7 @@ import { cancelOrcaSignIn } from '@/components/orca-profiles/OrcaSignInProgress'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
-const ACCOUNT_ACTION_ROW_CLASS = 'py-2'
+const ACCOUNT_ACTION_ROW_CLASS = 'min-h-8'
 
 export type AppRailAccountMenuContentProps = {
   account: AppRailAccount | null
