@@ -458,7 +458,6 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     expect(bgAttempts).toBe(0)
   })
 
-  // Round 3 Item 1 (Codex R3 Blocker 1)
   it('skips scheduled team-policy refresh while suspended and preserves its normal timer without an extra wake fetch on resume', async () => {
     vi.useFakeTimers({ now: 1_700_000_000_000 })
     const active = seedProfile(userDataPath, EXPIRED_AT)
@@ -494,12 +493,11 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     expect(refreshCount).toBe(1)
   })
 
-  // Round 3 Item 2 (Codex R3 Blockers 2 & 3)
   it('completes connector setup hello when suspend lands during beforeFirstHello and honors a 429 Retry-After across suspend and resume', async () => {
     const authConfig = server.authConfig()
     seedProfile(userDataPath, EXPIRED_AT)
 
-    // Part A: suspend arrives while beforeFirstHello is pending (Codex R3 Blocker 2).
+    // Part A: suspend arrives while beforeFirstHello is pending.
     const mint = desktopConnectorTokenMint(authConfig, userDataPath, SLEEP_FIXTURE_USER.userId)
     const transport = new ConnectorAccountTransport(server.baseUrl, mint)
     const seamFixture = fakeSeam()
@@ -537,7 +535,7 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     pollClient.stop()
     publishSystemResume()
 
-    // Part B: 429 Retry-After returned to setup hello while suspended is honored after resume (Codex R3 Blocker 3).
+    // Part B: 429 Retry-After returned to setup hello while suspended is honored after resume.
     vi.useFakeTimers({ now: 1_700_000_000_000 })
     publishSystemSuspend()
     let helloAttempts = 0
@@ -575,7 +573,6 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     expect(helloAttempts).toBe(2)
   })
 
-  // Round 3 Item 3 (Codex R3 Blocker 4) & Round 4 Fix (c) (relay-renewal-origin.ts:104)
   async function verifyBrokerRetryAfterAcrossSuspend(status: 429 | 503): Promise<void> {
     vi.useFakeTimers({ now: 1_700_000_000_000 })
     const authConfig = server.authConfig()
@@ -671,7 +668,6 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     await verifyBrokerRetryAfterAcrossSuspend(429)
   })
 
-  // Round 3 Item 4 (Fable R3 Defect #1)
   it('clears the suspend gate on a foreground reconcile so a later resume does not publish offline after an org switch', async () => {
     vi.useFakeTimers({ now: 1_700_000_000_000 })
     let orgId = 'org_before_switch'
@@ -721,7 +717,6 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     expect(coordinator.readiness().ready).toBe(true)
   })
 
-  // Round 4 Fix (a): connector-poll-client.ts:156, :284 & Codex R4
   it('retries foreground setup hello on timed backoff while suspended, unblocks a later helloTaken, and honors Retry-After', async () => {
     vi.useFakeTimers({ now: 1_700_000_000_000 })
     const failed503 = (retryAfterMs: number | null = null) => ({
@@ -824,7 +819,6 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     clientC.stop()
   })
 
-  // Round 4 Fix (b): connector-poll-client.ts:278
   it('keeps unattended rehello after a 409 poll refusal gated while suspended until resume', async () => {
     vi.useFakeTimers({ now: 1_700_000_000_000 })
     let helloAttempts = 0
@@ -866,7 +860,6 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     expect(helloAttempts).toBe(2)
   })
 
-  // Round 4 Fix (c): relay-renewal-origin.ts:104
   it('preserves server Retry-After from a wrapped 503 RelayTokenUnansweredError across suspend and resume', async () => {
     await verifyBrokerRetryAfterAcrossSuspend(503)
   })
