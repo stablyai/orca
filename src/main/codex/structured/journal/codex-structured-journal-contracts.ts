@@ -1,3 +1,4 @@
+import type { RestoredCodexOrder } from './codex-turn-ordinals'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -16,7 +17,7 @@ import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agen
 
 export type CodexJournalItemNotification = Pick<
   Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
-  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt' | 'helperSnapshot'
 >
 
 export type CodexActiveJournalItem = {
@@ -85,7 +86,12 @@ export type CodexJournalTranslator = {
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
   /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */
-  seedTurnOrdinals: (threadId: string, turnId: string, messageItemIds: readonly string[]) => void
+  seedTurnOrdinals: (
+    threadId: string,
+    turnId: string,
+    messageItemIds: readonly string[],
+    restored?: RestoredCodexOrder
+  ) => void
   /** Rows history import left running, by `codexTurnItemKey`. */
   seedSavedRows: (rows: ReadonlyMap<string, AgentJournalItemIdentity> | undefined) => void
   /** A kept agent's running items, from Codex's history: a replay from mid-item keeps their fields. */

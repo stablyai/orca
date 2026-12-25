@@ -2,6 +2,7 @@ import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type CopyOrcaIdMenuItemCopy = {
@@ -17,16 +18,25 @@ async function copyOrcaId(
   copy: CopyOrcaIdMenuItemCopy,
   onSettled: (() => void) | undefined
 ): Promise<void> {
+  const isCurrent = beginAsyncClipboardCopy()
   try {
     const orcaSessionId = await resolveOrcaSessionId()
+    if (!isCurrent()) {
+      return
+    }
     if (orcaSessionId) {
-      await window.api.ui.writeClipboardText(orcaSessionId)
-      toast.success(copy.copied)
+      await copyClipboardText({
+        text: orcaSessionId,
+        successMessage: copy.copied,
+        failureMessage: copy.failed
+      })
     } else {
       toast.error(copy.failed)
     }
   } catch {
-    toast.error(copy.failed)
+    if (isCurrent()) {
+      toast.error(copy.failed)
+    }
   } finally {
     onSettled?.()
   }

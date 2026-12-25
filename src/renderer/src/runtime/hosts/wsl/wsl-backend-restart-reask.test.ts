@@ -166,8 +166,8 @@ it('re-asks refused explorer roots and preflight on restart without wakeWslDistr
       rootError,
       isDirStale: () => false,
       loadDir: () => Promise.resolve(true),
-      refreshReopenedDirs: () => Promise.resolve(),
       refreshTree: () => Promise.resolve(),
+      refreshReopenedDirs: () => Promise.resolve(),
       resetAndLoad,
       resetSelection: noop,
       clearNameFilter: noop

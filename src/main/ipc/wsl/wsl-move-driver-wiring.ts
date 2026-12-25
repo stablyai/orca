@@ -34,6 +34,7 @@ import {
   wslMoveTabTitle,
   wslMoveSleptSpoolRoot
 } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
+import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs'
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
@@ -70,8 +71,8 @@ import { makeTerminalScrollbackSnapshotRef } from '../../pty/scrollback/terminal
 import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/project-move-pause'
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
-import { ptyPaneKey } from '../pty/pane/key-state'
-import { tryGetProviderForPty } from '../pty/provider/registry'
+import { ptyPaneKey } from '../../pty/pane/key-state'
+import { tryGetProviderForPty } from '../../providers/pty/registry'
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
   setWslMoveReloadableWindow(() => {
@@ -123,8 +124,9 @@ export function createWslMoveDriverDeps(
   const userDataPath = app.getPath('userData')
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
-    listTerminals: (workspaceIds) => runtime.listWslMoveLiveTerminals(workspaceIds),
-    paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? runtime.wslMovePaneKeyForPty(ptyId),
+    listTerminals: (workspaceIds) => runtime.wslMoveTerminals.list(workspaceIds),
+    paneKeyForPty: (ptyId) =>
+      ptyPaneKey.get(ptyId) ?? runtime.wslMoveTerminals.paneKeyForPty(ptyId),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -169,14 +171,15 @@ export function createWslMoveDriverDeps(
     readCatalog: () => ({
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces(),
-      projectGroups: store.getProjectGroups()
+      projectGroups: store.getProjectGroups(),
+      savedTabs: wslMoveOpenableTabs(store)
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     exportManifest: (request) => exportWslMoveManifest(store, request),
-    ...wslMoveMappedDrivePorts(),
+    ...wslMoveMappedDrivePorts(store),
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
-    refreshTerminals: () => runtime.refreshWslMoveLiveTerminals(),
+    refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
     listPanes: (scope) => listWslMovePanes(facts, scope),
     ...(process.platform === 'win32' ? { shellCwds: readWslMovePaneShellCwds } : {}),
     sessionFocus: () => wslMoveSessionFocus(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)),
@@ -195,8 +198,8 @@ export function createWslMoveDriverDeps(
           pausedIds,
           stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
           exitCheckFollows: use === 'move',
-          refreshTerminals: () => runtime.refreshWslMoveLiveTerminalsAfterSleep(),
-          hasLiveTerminal: (worktreeId) => runtime.listWslMoveLiveTerminals([worktreeId]).length > 0
+          refreshTerminals: () => runtime.wslMoveTerminals.refreshAfterSleep(),
+          hasLiveTerminal: (worktreeId) => runtime.wslMoveTerminals.list([worktreeId]).length > 0
         })
         if (slept.failedWorktreeIds.length > 0) {
           console.warn(
@@ -207,7 +210,7 @@ export function createWslMoveDriverDeps(
         return slept
       },
       livePtyIds: (workspaceIds) =>
-        runtime.listWslMoveLiveTerminals(workspaceIds).map((terminal) => terminal.ptyId),
+        runtime.wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
       captureRestoreHints: (panes, distro, mappedDrives) =>
         captureWslMoveRestoreHints(
           new HistoryReader(getDaemonHistoryDir()),

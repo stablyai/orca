@@ -70,9 +70,10 @@ export async function prepareGroupFolderCreation(args: {
   const owner = projectGroupHookOwner(group)
   const skip = resolveRuntimeSetupDecision(input) === 'skip'
   // A window or caller that quotes its own commands did so for the shell it last knew about.
-  if (!input.rendererOwnsSetup && !input.startupCommand) {
-    await refreshGitBashForConfiguredShell(args.settings.terminalWindowsShell)
-  }
+  const gitBashProbe =
+    !input.rendererOwnsSetup && !input.startupCommand
+      ? await refreshGitBashForConfiguredShell(args.settings.terminalWindowsShell)
+      : undefined
   let prepared: Awaited<ReturnType<typeof prepareRuntimeLocalWorktreeSetup>> | undefined
   if (owner && isRepoOnCatalogHost(owner) && !skip) {
     try {
@@ -93,6 +94,7 @@ export async function prepareGroupFolderCreation(args: {
           workspacePath: workspace.folderPath
         },
         settings: args.settings,
+        gitBashProbe,
         trust: args.trust,
         runtimeTarget: undefined,
         shouldUseSetupRunner: true
@@ -131,7 +133,8 @@ export async function prepareGroupFolderCreation(args: {
   const built = await resolveManagedWorktreeCreateStartup(
     request,
     args.settings,
-    args.startupBuilders
+    args.startupBuilders,
+    gitBashProbe
   )
   const started = await startRuntimeLocalWorktreeTerminals({
     request,

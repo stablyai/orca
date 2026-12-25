@@ -268,28 +268,26 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       processIncarnation: this.getTerminalPromptRequestBinding(handle).processIncarnation,
       generation,
       baseline,
-      submit: withheldFor
-        ? { pastedAt, renderWait, withheldFor }
-        : { pastedAt, renderWait, enteredAt }
+      submit: { pastedAt, renderWait, ...(withheldFor ? { withheldFor } : { enteredAt }) },
+      reportsStatus: this.agentPromptReceipts.hasCurrentStatusReport(handle, ptyId)
     })
     options.onInputAccepted?.({ handle, accepted: true, bytesWritten, prompt: inputAccepted })
     // Without a lifecycle verifier, report accepted input; inability to prove submission must not fail Dispatch.
     if (!settlementAgent || withheldFor) {
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    this.registerAgentPromptRequest(
-      ptyId,
+    this.agentPromptCorrelation.register(ptyId, {
       generation,
-      options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
-    )
+      requestId: options.requestId,
+      baselineWorkingSequence: baseline.workingSequence,
+      baselineExplicitWorkingStartedAt: baseline.explicitWorkingStartedAt
+    })
     const prompt = await settleAcceptedAgentPromptDelivery({
       inputAccepted,
       baseline,
       readActivity,
       acceptTurnStart: (evidence) =>
-        this.acceptAgentPromptTurnStart(
+        this.agentPromptCorrelation.acceptTurnStart(
           ptyId,
           generation,
           options.requestId!,
@@ -297,7 +295,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           baseline.explicitWorkingStartedAt,
           evidence
         ),
-      forgetRequest: () => this.forgetAgentPromptRequest(ptyId, generation, options.requestId!),
+      forgetRequest: () =>
+        this.agentPromptCorrelation.forget(ptyId, generation, options.requestId!),
       markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
       signal: observationSignal,
       timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs

@@ -58,7 +58,7 @@ export function registerWorktreeHookCheckHandler(
         const created = await readCreateSourceSetupHooks({
           repo,
           source: args.createSource,
-          runtime,
+          runtime: runtime.remoteFetches,
           gitOptions: getWorktreeCreatePrefetchGitOptions(store, repo)
         })
         if (created) {

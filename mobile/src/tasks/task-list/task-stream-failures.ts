@@ -1,3 +1,4 @@
+import { CancelledError } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
@@ -51,6 +52,10 @@ export function useStreamFailures() {
 }
 
 export function streamFailure(provider: TaskProvider, err: unknown): string {
+  // Cancelled because nothing shows that list any more; it is still unread, not failed.
+  if (err instanceof CancelledError) {
+    return ''
+  }
   if (provider === 'linear') {
     return linearIssueReadFailureMessage(err)
   }
