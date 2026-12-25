@@ -13,11 +13,9 @@ import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-servi
 import { CodexAccountService } from '../../codex-accounts/service'
 import { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
 import { ClaudeAccountService } from '../../claude-accounts/service'
-import { getInitialCodexRateLimitTarget } from '../../rate-limits/providers/codex/codex-rate-limit-target'
 import { getInitialClaudeRateLimitTarget } from '../../rate-limits/providers/claude/claude-rate-limit-target'
 import { resolveKimiHome } from '../../kimi/kimi-runtime-home'
 import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/local-account-runtime'
-import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/providers/codex/codex-rate-limit-wsl-home-gate'
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
 import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
@@ -32,6 +30,7 @@ import {
   installStatusBarUsagePolicySync,
   type ProviderAccountStatusBarVisibilitySource
 } from './status-bar-usage-policy-sync'
+import { configureCodexUsage } from './configure-codex-usage'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 
 export { installStatusBarUsagePolicySync, type ProviderAccountStatusBarVisibilitySource }
@@ -144,11 +143,7 @@ export function createProviderAccountServices(
         console.warn('[accounts] Failed to note unmoved chat after account switch:', error)
       })
   })
-  // Background quota polls must not boot stopped distros; user-driven resets may prepare them.
-  rateLimits.setCodexHomePathResolver((target) =>
-    resolveCodexRateLimitHomeUnlessStopped(codexRuntimeHome, target)
-  )
-  rateLimits.setCodexFetchTarget(getInitialCodexRateLimitTarget(store.getSettings()))
+  configureCodexUsage(rateLimits, store, codexRuntimeHome)
   // Read credentials where Kimi’s CLI refreshes its token, including WSL (#12370).
   rateLimits.setKimiHomeResolver(() =>
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))

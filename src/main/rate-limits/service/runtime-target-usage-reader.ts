@@ -17,6 +17,7 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
+import type { CodexRateLimitFetchOptions } from '../providers/codex/codex-rate-limit-fetch-options'
 import { raceDeadline } from './antigravity-target-usage-read'
 import { usageReadError } from './target-usage-read-error'
 import {
@@ -37,6 +38,12 @@ type ProviderRead = {
   heldLoginChanged?: boolean
 }
 
+type ResolvedCodexHome = {
+  skip: boolean
+  homePath: string | null
+  readingAccount?: UsageReadingAccount
+}
+
 type TargetUsageHost = {
   providerUsageAbortSignal: (provider: TargetUsageReadProvider) => AbortSignal
   isProviderUsageEnabled: (provider: TargetUsageReadProvider) => boolean
@@ -47,11 +54,8 @@ type TargetUsageHost = {
   ) => Promise<ClaudeRuntimeAuthPreparation> | undefined
   shouldAllowClaudePtyFallback: (preparation: ClaudeRuntimeAuthPreparation | undefined) => boolean
   shouldAllowClaudeUsagePanelSupplement: () => boolean
-  resolveCodexHome: (target: NormalizedCodexAccountSelectionTarget) => Promise<{
-    skip: boolean
-    homePath: string | null
-    readingAccount?: UsageReadingAccount
-  }>
+  resolveCodexHome: (target: NormalizedCodexAccountSelectionTarget) => Promise<ResolvedCodexHome>
+  codexProbeOptions: (home: ResolvedCodexHome) => CodexRateLimitFetchOptions
   getMissingWslCodexHomeResult: (
     target: NormalizedCodexAccountSelectionTarget
   ) => ProviderRateLimits | null
@@ -261,7 +265,7 @@ export class RuntimeTargetUsageReader {
     const providerSignal = this.host.providerUsageAbortSignal('codex')
     const combinedSignal = AbortSignal.any([signal, providerSignal])
     // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
-    let home: Awaited<ReturnType<TargetUsageHost['resolveCodexHome']>> | undefined
+    let home: ResolvedCodexHome | undefined
     try {
       home = await raceDeadline(this.host.resolveCodexHome(target), combinedSignal)
     } catch (error) {
@@ -291,8 +295,7 @@ export class RuntimeTargetUsageReader {
       return { reading: null }
     }
     const reading = await fetchCodexRateLimits({
-      codexHomePath: home.homePath,
-      readingAccount: home.readingAccount,
+      ...this.host.codexProbeOptions(home),
       networkProxySettings: this.host.networkProxySettings(),
       signal: combinedSignal
     })

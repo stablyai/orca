@@ -4,12 +4,17 @@ import type { ActiveRateLimitProvider, InternalRateLimitState } from './service-
 import type {
   ProviderRateLimits,
   AntigravityAccountUsage,
-  InactiveAntigravityRead
+  InactiveAntigravityRead,
+  UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { MuseWeeklyExpiry, withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import { RateLimitServicePublication } from './service-publication'
+import type {
+  CodexHostCommandResolver,
+  CodexRateLimitFetchOptions
+} from '../providers/codex/codex-rate-limit-fetch-options'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
   /** When a provider's reading was last checked; Claude counts its last completed check. */
@@ -52,6 +57,25 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
   }
 
   protected antigravityInFlightAborted = false
+  private resolveCodexHostCommand?: CodexHostCommandResolver
+
+  setCodexHostCommandResolver(resolver: CodexHostCommandResolver): void {
+    this.resolveCodexHostCommand = resolver
+  }
+
+  protected codexProbeOptions(home: {
+    homePath: string | null
+    readingAccount?: UsageReadingAccount
+  }): CodexRateLimitFetchOptions {
+    const { homePath: codexHomePath, readingAccount } = home
+    // A host-wide wrapper cannot attest which login it used for a managed or shared home.
+    const systemDefault = readingAccount?.runtime === 'host' && readingAccount.accountId === null
+    return {
+      codexHomePath,
+      readingAccount,
+      resolveHostCommand: systemDefault ? this.resolveCodexHostCommand : undefined
+    }
+  }
 
   protected isAntigravityLaneBusy(): boolean {
     return (

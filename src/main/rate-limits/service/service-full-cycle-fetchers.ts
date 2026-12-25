@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto'
-import type {
-  ProviderRateLimits,
-  UsageReadingAccount
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+import type { CodexRateLimitFetchOptions } from '../providers/codex/codex-rate-limit-fetch-options'
 import type { ActiveClaudeOutcomeHooks } from './service-inactive-claude-coordination'
 import type { OpenCodeGoApiKeyResolution } from '../providers/opencode-go/opencode-go-api-key-source'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -104,8 +102,7 @@ export type StartFullCycleProviderFetchesArgs = {
   bindClaudeOutcome?: () => ActiveClaudeOutcomeHooks
   codexDisabled: boolean
   codexFetchGated: boolean
-  codexHomePath: string | null
-  codexReadingAccount: UsageReadingAccount | undefined
+  codexProbeOptions: CodexRateLimitFetchOptions
   missingWslCodexHome: ProviderRateLimits | null
   opencodeSkipped: boolean
   openCodeGoApiKey: string
@@ -252,8 +249,7 @@ export function startFullCycleProviderFetches(
           codexSignal.aborted
             ? providerDisabledUsageSnapshot('codex')
             : fetchCodexRateLimits({
-                codexHomePath: args.codexHomePath,
-                readingAccount: args.codexReadingAccount,
+                ...args.codexProbeOptions,
                 networkProxySettings: args.networkProxySettings,
                 signal: codexSignal
               })

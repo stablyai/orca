@@ -72,9 +72,10 @@ export class PrimaryStateWriteOperations {
     writeToDiskSync(context)
   }
 
-  /** Wait for any queued save-first/write-behind memory admissions to settle before flushing. */
-  waitForAdmittedMutations = (): Promise<void> =>
-    this[primaryStateWriteOperationsContext].admissionTail ?? Promise.resolve()
+  /** A prototype method so Store readers can also wait for queued changes to settle in memory. */
+  waitForAdmittedMutations(): Promise<void> {
+    return this[primaryStateWriteOperationsContext].admissionTail ?? Promise.resolve()
+  }
 
   flushActiveViewPreferenceOrThrow(): void {
     if (this[primaryStateWriteOperationsContext].runtime.profileMaintenancePending) {

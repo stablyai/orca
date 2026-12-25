@@ -85,4 +85,28 @@ describe('app-server probes', () => {
     expect(probe).not.toHaveBeenCalled()
     expect(result?.updatedAt).toBe(3)
   })
+
+  it('reserves a single reset readback only for a held configured command', async () => {
+    const key = 'custom-reset-home'
+    const readback = { afterConfirmedReset: true }
+    await runGuardedCodexProbe(key, undefined, async (report) => {
+      report('refused', true)
+      return failure(1)
+    })
+    expect(heldCodexProbeReplay(key, undefined)?.updatedAt).toBe(1)
+    expect(
+      heldCodexProbeReplay(key, { ...readback, resolveHostCommand: async () => null })?.updatedAt
+    ).toBe(1)
+    expect(heldCodexProbeReplay(key, readback)).toBeUndefined()
+    const read = await runGuardedCodexProbe(key, readback, async (report) => {
+      report('unavailable')
+      return failure(2)
+    })
+    expect(read?.updatedAt).toBe(2)
+    expect(heldCodexProbeReplay(key, readback)?.updatedAt).toBe(1)
+
+    const stock = 'stock-reset-home'
+    await probeWith(stock, 'refused', 3)
+    expect(heldCodexProbeReplay(stock, readback)?.updatedAt).toBe(3)
+  })
 })

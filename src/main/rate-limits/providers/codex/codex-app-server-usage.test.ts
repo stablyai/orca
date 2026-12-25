@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,11 +37,19 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
 })
 
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
-import { consumeCodexRateLimitResetCredit } from './codex-fetcher'
+import {
+  resolveCodexHomeProcessLockKey,
+  withCodexHomeProcessLock
+} from '../../../codex-cli/codex-home-process-lock'
+import { Store } from '../../../persistence/loading-store/store'
+import { configureCodexUsage } from '../../../providers/accounts/configure-codex-usage'
+import { RateLimitService } from '../../service/rate-limit-service'
+import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import {
   chatgptAuth,
   createCodexTestHomeTracker,
-  createFakeAppServerChild
+  createFakeAppServerChild,
+  usageRpcChild
 } from './codex-app-server-usage.test-fixture'
 
 const { homeWithAuth, cleanup } = createCodexTestHomeTracker('codex-appserver-')
@@ -60,6 +69,89 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   httpFetch.mockReset()
+})
+
+it('keeps a quoted host command and profile scoped to the system default login', async () => {
+  const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+  const program = join(home, process.platform === 'win32' ? 'Custom Codex.exe' : 'Custom Codex')
+  writeFileSync(program, '', { mode: 0o755 })
+  const target = { runtime: 'host', wslDistro: null } as const
+  const settings = {
+    agentCmdOverrides: { codex: `"${program}" --profile "Usage Fixture"` },
+    agentDefaultEnv: {
+      codex: { CODEX_HOME: join(home, 'other'), WRAPPER_MODE: 'usage', MISE_OFFLINE: '0' }
+    }
+  }
+  const store = new Store({
+    dataFile: join(home, 'state.json'),
+    serializedState: JSON.stringify({ settings })
+  })
+  const service = new RateLimitService()
+  let accountId: string | null = null
+  configureCodexUsage(service, store, {
+    prepareForRateLimitFetch: async () => ({
+      kind: 'ready',
+      codexHomePath: home,
+      readingAccount: { ...target, accountId }
+    })
+  })
+  spawn.mockImplementation(({ program: command }) => usageRpcChild(command === program ? 37 : 17))
+  const read = () =>
+    service.readUsageForRuntimeTarget(
+      target,
+      ['codex'],
+      () => ({ claude: null, codex: accountId }),
+      true
+    )
+  try {
+    expect((await read()).codex).toMatchObject({
+      accountId: null,
+      reading: { session: { usedPercent: 37 } }
+    })
+    const launch = spawn.mock.calls[0][0]
+    expect(launch.program).toBe(program)
+    expect(launch.args.slice(0, 4)).toEqual([
+      '--profile',
+      'Usage Fixture',
+      '-c',
+      'cli_auth_credentials_store=file'
+    ])
+    expect(launch.args.at(-1)).toBe('app-server')
+    expect(launch.env.CODEX_HOME).toBe(home)
+    expect(launch.env.WRAPPER_MODE).toBe('usage')
+    expect(launch.env.MISE_OFFLINE).toBe('1')
+
+    accountId = 'managed'
+    expect((await read()).codex).toMatchObject({
+      accountId: 'managed',
+      reading: { session: { usedPercent: 17 } }
+    })
+  } finally {
+    service.stop()
+  }
+})
+
+it('releases the home lock on cancellation while command lookup is still pending', async () => {
+  const codexHomePath = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+  const controller = new AbortController()
+  const started = Promise.withResolvers<void>()
+  const lookup = Promise.withResolvers<null>()
+  const reading = fetchCodexRateLimits({
+    codexHomePath,
+    signal: controller.signal,
+    resolveHostCommand: () => {
+      started.resolve()
+      return lookup.promise
+    }
+  })
+  await started.promise
+  const next = withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(codexHomePath), async () => {
+    lookup.resolve(null)
+  })
+  controller.abort()
+
+  await next
+  expect((await reading).error).toBe('Rate-limit fetch aborted')
 })
 
 describe('Codex reset credit redemption via app-server first', () => {

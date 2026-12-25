@@ -88,13 +88,19 @@ async function fetchViaRpc(
           runCodexAppServerProbe(
             {
               codexHomePath,
+              resolveHostCommand: options?.resolveHostCommand,
               networkProxySettings: options?.networkProxySettings,
               envOverride: attemptEnv,
               signal: options?.signal,
               rpcTimeoutMs: RPC_TIMEOUT_MS,
               disableLazyToolInstall: true
             },
-            (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options, onContact })
+            (ctx) =>
+              readCodexRateLimitsViaRpc({
+                ...ctx,
+                fetchOptions: options,
+                onContact: (contact) => onContact(contact, ctx.configured)
+              })
           )
         )
       })

@@ -7,7 +7,13 @@ import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-option
 import type { CodexProbeContact } from './codex-rpc-failure-kind'
 
 type Outcome = 'ok' | 'strike' | 'hold' | 'none'
-type Slot = { failures: number; inFlight: number; last?: ProviderRateLimits; refusal?: number }
+type Slot = {
+  failures: number
+  inFlight: number
+  last?: ProviderRateLimits
+  refusal?: number
+  retryAfterReset?: RefreshRetry
+}
 
 const MAX_AUTOMATIC_FAILURES = 3
 // Rotated-out bearers keep their strikes; evicting the oldest stops them crowding out new logins.
@@ -62,6 +68,7 @@ function settle(slots: Map<string, Slot>, key: string, slot: Slot, outcome: Outc
   if (outcome === 'ok') {
     slot.failures = 0
     slot.last = undefined
+    slot.retryAfterReset = undefined
   } else if (outcome !== 'none') {
     slot.failures = outcome === 'hold' ? MAX_AUTOMATIC_FAILURES : slot.failures + 1
   }
@@ -118,12 +125,23 @@ export async function codexProbeKey(
   return `${home}\n${login === null ? 'keyring' : fingerprint(login)}`
 }
 
+// A confirmed reset can try discovery once past a wrapper refusal, scoped to this login and home.
+function probeRetryFor(key: string, options?: CodexRateLimitFetchOptions): RefreshRetry | null {
+  if (options?.afterConfirmedReset && !options.resolveHostCommand) {
+    const readback = probeSlots.get(key)?.retryAfterReset
+    if (readback) {
+      return readback
+    }
+  }
+  return refreshRetryFor(options)
+}
+
 /** The result a held probe replays (null when none was saved), or undefined when the probe may run. */
 export function heldCodexProbeReplay(
   key: string,
   options: CodexRateLimitFetchOptions | undefined
 ): ProviderRateLimits | null | undefined {
-  return isHeld(probeSlots, key) && !refreshRetryFor(options)?.available
+  return isHeld(probeSlots, key) && !probeRetryFor(key, options)?.available
     ? (probeSlots.get(key)?.last ?? null)
     : undefined
 }
@@ -141,19 +159,24 @@ const PROBE_OUTCOMES: Record<CodexProbeContact, Outcome> = {
 export async function runGuardedCodexProbe(
   key: string,
   options: CodexRateLimitFetchOptions | undefined,
-  probe: (onContact: (contact: CodexProbeContact) => void) => Promise<ProviderRateLimits | null>
+  probe: (
+    onContact: (contact: CodexProbeContact, configured?: boolean) => void
+  ) => Promise<ProviderRateLimits | null>
 ): Promise<ProviderRateLimits | null> {
-  const retry = refreshRetryFor(options)
+  const retry = probeRetryFor(key, options)
   const hadRetry = retry?.available === true
   const slot = reserve(probeSlots, key, retry)
   if (!slot) {
     return probeSlots.get(key)?.last ?? null
   }
   const spentRetry = hadRetry && retry?.available === false
-  const seen: { contact: CodexProbeContact } = { contact: 'none' }
+  const seen: { contact: CodexProbeContact; configured?: boolean } = { contact: 'none' }
   let result: ProviderRateLimits | null = null
   try {
-    result = await probe((contact) => (seen.contact = contact))
+    result = await probe((contact, configured) => {
+      seen.contact = contact
+      seen.configured = configured
+    })
     return result
   } finally {
     const { contact } = seen
@@ -164,6 +187,7 @@ export async function runGuardedCodexProbe(
     const outcome = PROBE_OUTCOMES[contact]
     if ((outcome === 'hold' || outcome === 'strike') && result && !options?.signal?.aborted) {
       slot.last = result
+      slot.retryAfterReset = seen.configured ? { available: true } : undefined
     }
     settle(probeSlots, key, slot, outcome)
   }
