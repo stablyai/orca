@@ -15,7 +15,7 @@ export async function run(...names) {
     await step('start client', () => C.startApp(tag, OFF)); await step('client settings', C.basics); log('paired ' + short(await pair())); await sleep(5000)
     const open = async () => { let r; for (let i = 0; i < 40; i++) { r = await C.js(`const n=p=>p.replace(/\\\\/g,'/').toLowerCase();const all=Object.entries(g().worktreesByRepo).flatMap(([k,v])=>v.map(x=>[x.id,x.path,x.hostId||x.executionHostId||g().repos.find(r=>r.id===k)?.executionHostId]));const x=all.find(x=>n(x[1])===n(A.p)&&/^runtime:/.test(x[2]||''));if(!x)return {all};g().setActiveView('terminal');g().setActiveWorktree(x[0],x[2]);return x`, { p: P }).catch(String); if (Array.isArray(r)) break; await sleep(2500) } log('project on the client ' + short(r)); if (!Array.isArray(r)) return false; await sleep(8000); return true }
     if (!await open()) { await C.shot('no-project'); return log('SETUP: the client does not show the project, no case run') }
-    const T = texts({ X: C, tag, row: 'desk', w, dir: P + '\\', open, repair: () => pair('repair') })
+    const T = texts({ X: C, tag, row: 'desk', w, dir: P + '\\', open, repair: (how = 'repair') => pair(how) })
     for (const n of names) { log(`##### ${n}`); try {
       if (n === 'control') { await T.type('a.txt', 'TEXTA' + w); await T.look('0 typed'); await T.restart('nothing disconnected'); await T.back(); await T.look('0 after a restart, never disconnected'); await T.clean('after 0') }
       else if (n === 'cli') await removedByCommand(T, tag, w, open)
