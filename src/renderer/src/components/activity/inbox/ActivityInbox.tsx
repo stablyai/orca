@@ -58,6 +58,8 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
+import { useActivityInboxBulk } from './use-activity-inbox-bulk'
+import { useActivityInboxAllChats, useActivityInboxListRow } from './use-activity-inbox-all-chats'
 import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
 
@@ -122,14 +124,15 @@ export default function ActivityInbox({
   const folders = useAppStore(selectFolderWorkspaces)
   const worktreeRows = useAppStore(selectWorktreesByRepo)
   const detectedRows = useAppStore(selectDetectedWorktreesByRepo)
+  const showAllChats = useAppStoreKey('activityInboxShowAllChats')
   // One status change rebuilds one entry: unchanged threads keep their object, and so their cached entry.
   const agentEntryCache = useMemo<AgentEntryCache>(
     () => recomputeOn([bots, lineage, folders, worktreeRows, detectedRows], () => new WeakMap()),
     [bots, lineage, folders, worktreeRows, detectedRows]
   )
   const { entries: agentEntries, hiddenUnread } = useMemo(
-    () => agentEntriesOf(allThreads, bots, agentEntryCache),
-    [allThreads, bots, agentEntryCache]
+    () => agentEntriesOf(allThreads, bots, agentEntryCache, showAllChats),
+    [allThreads, bots, agentEntryCache, showAllChats]
   )
   // Item rows only for bots the dot counts (live, unpaused, with items needing you).
   const countedBotsByKey = useMemo(
@@ -200,7 +203,7 @@ export default function ActivityInbox({
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
-  const shownEntries = useMemo(
+  const filteredEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
@@ -210,9 +213,11 @@ export default function ActivityInbox({
       }),
     [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
   )
+  const allChats = useActivityInboxAllChats(filteredEntries, showAllChats, setOpened)
+  const { shownEntries, listRows, setShowAllChats } = allChats
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
-  const windowed = shownEntries.length >= VIRTUALIZED_LIST_MIN_ROWS
+  const windowed = listRows.length >= VIRTUALIZED_LIST_MIN_ROWS
   if (unreadsOnly && popoverItem && !popoverItem.windowed && windowed) {
     setPopoverItem((current) => current && { ...current, windowed })
   }
@@ -228,10 +233,10 @@ export default function ActivityInbox({
   const pickedKeys = useActivityInboxPickedKeys(selection)
 
   const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
-  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
+  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it. So is a running chat.
   const markAllReadThreads = useMemo(
     () => [
-      ...agentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
+      ...agentEntries.filter((entry) => !entry.todo && !entry.running).map((entry) => entry.thread),
       ...hiddenUnread
     ],
     [agentEntries, hiddenUnread]
@@ -317,7 +322,7 @@ export default function ActivityInbox({
     }
   )
   const closePopover = useCallback(() => setPopoverItem(null), [])
-  const firstRowKey = shownEntries[0]?.key ?? null
+  const firstRowKey = listRows[0]?.key ?? null
   // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
   const keptPastReply =
     unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
@@ -349,19 +354,9 @@ export default function ActivityInbox({
       threadActions.selectThread
     ]
   )
+  const listRow = useActivityInboxListRow(renderRow, getActivityInboxRowKey)
 
-  const bulk = useCallback(
-    (action: Parameters<typeof actions.bulk>[0]) => {
-      actions.bulk(action)
-      // Clearing every row takes the toolbar with it: keep focus in Activity.
-      requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) {
-          scrollRef.current?.focus({ preventScroll: true })
-        }
-      })
-    },
-    [actions]
-  )
+  const bulk = useActivityInboxBulk(actions, scrollRef)
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
@@ -378,7 +373,8 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      {hasRows || statusFilter !== 'all' ? (
+      {/* With only unlisted chats the toolbar stays: its menu is the way to show them. */}
+      {hasRows || statusFilter !== 'all' || allThreads.length > 0 ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -390,6 +386,8 @@ export default function ActivityInbox({
           onUnreadsOnlyChange={setUnreadsOnly}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
+          showAllChats={showAllChats}
+          onShowAllChatsChange={setShowAllChats}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
@@ -417,10 +415,10 @@ export default function ActivityInbox({
               onFocus={keyboard.onFocus}
             >
               <VirtualizedList
-                rows={shownEntries}
+                rows={listRows}
                 minimumRows={unreadsOnly && popoverItem?.windowed ? 1 : undefined}
-                getRowKey={getActivityInboxRowKey}
-                renderRow={renderRow}
+                getRowKey={listRow.getKey}
+                renderRow={listRow.render}
                 scrollElement={scrollElement}
                 estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
                 activeRowKey={popoverItemKey ?? keyboard.focusedKey ?? undefined}
@@ -430,6 +428,7 @@ export default function ActivityInbox({
           </ActivityInboxRowHandlersContext.Provider>
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
+            showAllChats={showAllChats}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />

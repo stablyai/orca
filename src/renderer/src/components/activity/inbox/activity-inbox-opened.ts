@@ -1,6 +1,7 @@
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityInboxKind } from './activity-inbox'
+import { isRunningActivityState } from '../events/activity-event-state'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { Bot } from '../../../../../shared/bot-types'
 
@@ -32,10 +33,20 @@ export function withOpenedEntry(
     if (chatPaneKeySessionId(opened.thread.paneKey) !== null) {
       return entries
     }
+    // A closed running pane left nothing to read, and would still say Working.
+    if (opened.running) {
+      return entries
+    }
     return [...entries, { ...opened, gone: true }]
   }
   // Listed again only once it no longer waits on you, so it is no to-do now.
-  const { todo: _wasToDo, ...rest } = opened
+  const { todo: _wasToDo, running: wasRunning, liveOnly: wasLiveOnly, ...rest } = opened
+  const kind = activityInboxKind(thread)
+  // A row opened as progress follows its pane as Show all chats would list it, even once the option turns off in
+  // another window; a row opened as news stays news.
+  const progress = (wasRunning === true || wasLiveOnly === true) && kind === null
+  const running = progress && isRunningActivityState(thread.currentAgentState)
+  const liveOnly = progress && !running && thread.events.length === 0
   return [
     ...entries,
     {
@@ -44,8 +55,10 @@ export function withOpenedEntry(
       thread,
       bot: botOfThread ? botOfThread(thread) : opened.bot,
       at: thread.latestTimestamp,
-      ask: activityInboxKind(thread) === 'ask',
-      read: !thread.unread
+      ask: kind === 'ask',
+      read: running || !thread.unread,
+      ...(running ? { running: true as const } : {}),
+      ...(liveOnly ? { liveOnly: true as const } : {})
     }
   ]
 }

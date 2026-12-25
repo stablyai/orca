@@ -6,10 +6,12 @@ import { useTranslate } from '@/i18n/use-translate'
 /** `onShowRead` when Unreads is hiding read rows, `onClearFilters` when status/search filters hide rows. */
 export function ActivityInboxEmpty({
   onShowRead,
-  onClearFilters
+  onClearFilters,
+  showAllChats = false
 }: {
   onShowRead?: () => void
   onClearFilters?: () => void
+  showAllChats?: boolean
 } = {}): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -30,7 +32,9 @@ export function ActivityInboxEmpty({
         </Button>
       ) : (
         <span className="self-stretch -mx-2 text-balance text-xs leading-relaxed text-muted-foreground">
-          {t('activityInbox.caughtUpDetail', 'Agent notifications appear here.')}
+          {showAllChats
+            ? t('activityInbox.noChatsDetail', 'Running, waiting and finished chats show up here.')
+            : t('activityInbox.caughtUpDetail', 'Agent notifications appear here.')}
         </span>
       )}
     </div>

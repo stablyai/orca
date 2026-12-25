@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -14,11 +15,15 @@ import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
 export function ActivityInboxStatusFilterMenu({
   statusFilter,
   statusLabels,
-  onChange
+  onChange,
+  showAllChats = false,
+  onShowAllChatsChange
 }: {
   statusFilter: ActivityInboxStatusFilter
   statusLabels: Record<ActivityInboxStatusFilter, string>
   onChange: (filter: ActivityInboxStatusFilter) => void
+  showAllChats?: boolean
+  onShowAllChatsChange?: (on: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const triggerLabel =
@@ -76,6 +81,17 @@ export function ActivityInboxStatusFilterMenu({
           active={statusFilter === 'failed'}
           onSelect={() => onChange('failed')}
         />
+        {onShowAllChatsChange ? (
+          <>
+            <DropdownMenuSeparator />
+            <StatusFilterItem
+              label={t('activityInbox.showAllChats', 'Show all chats')}
+              active={showAllChats}
+              toggle
+              onSelect={() => onShowAllChatsChange(!showAllChats)}
+            />
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -84,14 +100,20 @@ export function ActivityInboxStatusFilterMenu({
 function StatusFilterItem({
   label,
   active,
+  toggle = false,
   onSelect
 }: {
   label: string
   active: boolean
+  /** An on/off option rather than one choice of several. */
+  toggle?: boolean
   onSelect: () => void
 }): React.JSX.Element {
   return (
-    <DropdownMenuItem onSelect={onSelect}>
+    <DropdownMenuItem
+      onSelect={onSelect}
+      {...(toggle ? { role: 'menuitemcheckbox', 'aria-checked': active } : {})}
+    >
       <span>{label}</span>
       {active ? <Check className="ml-auto size-3.5 text-foreground" aria-hidden /> : null}
     </DropdownMenuItem>
