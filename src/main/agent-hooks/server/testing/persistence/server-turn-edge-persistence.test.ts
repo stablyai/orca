@@ -38,45 +38,56 @@ describe('saved agent status between batched saves', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('saves sleep after a completed turn immediately and leaves unrelated progress batched', () => {
-    server.setTerminalPaneLifecycle({
-      ownsProcess: () => true,
-      isStopping: () => false,
-      isReversibleStop: () => true,
-      isPlaced: () => true
-    })
-    const send = (hookEventName: 'UserPromptSubmit' | 'Stop', state: 'working' | 'done') =>
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          worktreeId: 'wt-1',
-          source: 'claude',
-          hookEventName,
-          launchToken: 'launch-a',
-          providerSession: { key: 'session_id', id: '11111111-1111-4111-8111-111111111111' },
-          payload: { agentType: 'claude', state, prompt: 'turn' }
-        },
-        'ssh'
+  it.each([
+    ['pane retirement', () => server.retirePaneAuthority(PANE)],
+    ['process retirement', () => server.retireProcessAuthority(PANE)]
+  ])(
+    'saves a first report after %s on its own and leaves unrelated progress batched',
+    (_label, retire) => {
+      const send = (
+        hookEventName: 'UserPromptSubmit' | 'Stop',
+        launchToken: string,
+        sessionId: string,
+        state: 'working' | 'done',
+        prompt: string
+      ) =>
+        server.ingestRemote(
+          {
+            paneKey: PANE,
+            worktreeId: 'wt-1',
+            source: 'claude',
+            hookEventName,
+            launchToken,
+            providerSession: { key: 'session_id', id: sessionId },
+            payload: { agentType: 'claude', state, prompt }
+          },
+          'ssh'
+        )
+
+      send('UserPromptSubmit', 'launch-a', '11111111-1111-4111-8111-111111111111', 'working', 'old')
+      send('Stop', 'launch-a', '11111111-1111-4111-8111-111111111111', 'done', 'old')
+      report(GOOD_PANE, 'working', 'first')
+      vi.advanceTimersByTime(0)
+
+      retire()
+      vi.advanceTimersByTime(0)
+
+      report(GOOD_PANE, 'working', 'pending')
+      send(
+        'UserPromptSubmit',
+        'launch-b',
+        '22222222-2222-4222-8222-222222222222',
+        'working',
+        'restarted'
       )
+      vi.advanceTimersByTime(1_000)
 
-    send('UserPromptSubmit', 'working')
-    vi.advanceTimersByTime(0)
-    report(GOOD_PANE, 'working', 'first')
-    send('Stop', 'done')
-    vi.advanceTimersByTime(1_000)
-
-    report(GOOD_PANE, 'working', 'pending')
-    expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'inc-1')).toBe(true)
-    server.reconcileEndedProcessForPaneKeys([PANE])
-    vi.advanceTimersByTime(0)
-
-    const { entries } = JSON.parse(readSavedStatus(lastStatusPath()))
-    expect(entries[PANE].paneSleep).toEqual({ ptyId: 'pty-1', incarnationId: 'inc-1' })
-    expect(entries[PANE].agentPresence?.ended).toBe(true)
-    expect(saved(GOOD_PANE).prompt).toBe('first')
-    vi.advanceTimersByTime(180_000)
-    expect(saved(GOOD_PANE).prompt).toBe('pending')
-  })
+      expect(saved(PANE).prompt).toBe('restarted')
+      expect(saved(GOOD_PANE).prompt).toBe('first')
+      vi.advanceTimersByTime(180_000)
+      expect(saved(GOOD_PANE).prompt).toBe('pending')
+    }
+  )
 
   it('retries a failed batched save as a batch', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
