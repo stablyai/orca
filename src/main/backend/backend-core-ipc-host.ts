@@ -5,9 +5,11 @@ import {
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
 } from '../../shared/backend/backend-runtime-contract'
-import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
+
+export { registerLazyIpcGroup as registerLazyBackendIpcGroup } from '../ipc/lazy-ipc-group'
 
 type CoreIpcInvokeEvent = Parameters<IpcHandleListener>[0]
 type SyntheticSender = CoreIpcInvokeEvent['sender']
@@ -104,50 +106,6 @@ export function createBackendSyntheticSenderRegistry(options?: {
         cleanup(senderId)
       }
     }
-  }
-}
-
-/** Registers lazy IPC handlers onto an arbitrary registrar without importing Electron runtime APIs. */
-export function registerLazyBackendIpcGroup(
-  registrar: IpcHandleRegistrar,
-  channels: readonly string[],
-  load: (ipc: IpcHandleRegistrar) => Promise<void>
-): void {
-  let loaded: Map<string, IpcHandleListener> | null = null
-  let pending: Promise<Map<string, IpcHandleListener>> | null = null
-  const ensureLoaded = (): Promise<Map<string, IpcHandleListener>> => {
-    if (loaded) {
-      return Promise.resolve(loaded)
-    }
-    pending ??= (async () => {
-      const handlers = new Map<string, IpcHandleListener>()
-      await load({ handle: (ch, fn) => handlers.set(ch, fn) })
-      loaded = handlers
-      return handlers
-    })().catch((error: unknown) => {
-      pending = null
-      throw error
-    })
-    return pending
-  }
-  const run = (
-    handlers: Map<string, IpcHandleListener>,
-    channel: string,
-    event: CoreIpcInvokeEvent,
-    args: unknown[]
-  ): unknown => {
-    const fn = handlers.get(channel)
-    if (!fn) {
-      throw new Error(`No lazy IPC handler registered for ${channel}`)
-    }
-    return fn(event, ...args)
-  }
-  for (const channel of channels) {
-    registrar.handle(channel, (event, ...args) =>
-      loaded
-        ? run(loaded, channel, event, args)
-        : ensureLoaded().then((handlers) => run(handlers, channel, event, args))
-    )
   }
 }
 

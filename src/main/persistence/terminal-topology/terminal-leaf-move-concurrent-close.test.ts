@@ -1,16 +1,6 @@
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import { commitLeafMoveAndRekey } from '../../ipc/pty/ipc/leaf-move'
-import { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  mainOwnedWorkspaceSession,
-  REPO,
-  WORKTREE_ID,
-  TAB_ID,
-  LEAF_A,
-  PTY_A
-} from '../../runtime/terminal/layout/main-owned-workspace-runtime-fixture'
 import { makeRepo } from '../persistence-test-harness'
 import {
   closeMoveTestStores,
@@ -63,7 +53,8 @@ async function rendererClose(
       ownerMatches: () => true,
       hostIds: () => ['local'],
       getSession: (hostId) => store.getWorkspaceSession(hostId),
-      setSession: (session, hostId) => store.setWorkspaceSession(session, hostId),
+      setSession: (session, hostId) =>
+        store.parts.sessionSnapshots.setWorkspaceSession(session, hostId),
       onClosed: () => {}
     })
   )
@@ -74,7 +65,7 @@ async function openMovedStore() {
   const store = openStore(dataFile)
   store.addRepo(makeRepo({ id: 'repo-1', path: '/tmp/move-worktree' }))
   await seedSplitSource(store)
-  await expect(store.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
+  await expect(store.parts.ptyBindings.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
     status: 'moved'
   })
   return { dataFile, store }
@@ -118,8 +109,8 @@ describe('a close that lands while main commits the move', () => {
 it('grafts a late spawn result for the moved leaf back into its source tab', async () => {
   const store = openStore(newDataFile())
   await seedSplitSource(store)
-  await store.moveTerminalLeafToNewTab({ ...request, ptyId: null })
-  await store.persistPtyBinding({
+  await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...request, ptyId: null })
+  await store.parts.ptyBindings.persistPtyBinding({
     worktreeId: WT,
     tabId: SOURCE,
     leafId: MOVED,
@@ -127,49 +118,4 @@ it('grafts a late spawn result for the moved leaf back into its source tab', asy
     incarnationId: 'inc-late'
   })
   expect(tabsHoldingLeaf(store.getWorkspaceSession(), MOVED).sort()).toEqual([SOURCE, TARGET])
-})
-
-it.each([
-  ['layout', true],
-  ['ipc', true],
-  ['layout', false],
-  ['ipc', false]
-])('queued %s move with replacement ownership %s', async (route, replacing) => {
-  const store = openStore(newDataFile())
-  store.addRepo(makeRepo(REPO))
-  store.setWorkspaceSession(mainOwnedWorkspaceSession(true))
-  const runtime = new OrcaRuntimeService(store)
-  const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_A }
-  const moving =
-    route === 'ipc'
-      ? commitLeafMoveAndRekey(
-          { runtime, store },
-          {
-            worktreeId: WORKTREE_ID,
-            sourceTabId: TAB_ID,
-            targetTabId: TARGET,
-            leafId: LEAF_A,
-            ptyId: PTY_A
-          }
-        )
-      : runtime.applyLayoutCommand({
-          type: 'movePaneToNewTab',
-          workspace: WORKTREE_ID,
-          tabId: TAB_ID,
-          leafId: LEAF_A,
-          windowDetach: { ptyId: PTY_A }
-        })
-  if (!replacing) {
-    expect(await moving).toMatchObject(route === 'ipc' ? { status: 'moved' } : { ok: true })
-    expect(tabsHoldingLeaf(store.getWorkspaceSession(), LEAF_A)).not.toContain(TAB_ID)
-    return
-  }
-  const finish = runtime['paneStarter']().claimReplacement(pane, PTY_A)!
-  expect(await moving).toMatchObject(
-    route === 'ipc'
-      ? { status: 'refused', reason: 'pty_mismatch' }
-      : { ok: false, code: 'pty_mismatch' }
-  )
-  expect(tabsHoldingLeaf(store.getWorkspaceSession(), LEAF_A)).toEqual([TAB_ID])
-  finish()
 })

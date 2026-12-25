@@ -14,7 +14,7 @@ import {
   subscribeWslDistroHostRuns
 } from '@/components/sidebar/project-admission/host-selection/wsl-host-offer-actions'
 import { addWslHostDistro } from '@/components/sidebar/host-admission/wsl/add-wsl-host-distro'
-import { wslHostAddRefusalMessage } from '@/components/sidebar/host-admission/wsl/wsl-host-failure-text'
+import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
 import {
   findWslHostForDistro,

@@ -17,7 +17,7 @@ import {
   pinnedListenerAddress,
   type DefaultRouteInterfaceLookup
 } from './network/pairing-network-interfaces'
-import type { RuntimeRpcMobilePairing } from '../runtime-rpc-mobile-pairing'
+import type { OrcaRuntimeRpcServer } from '../runtime-rpc'
 
 // Unscanned chained offers expire quickly so a leaked QR stops working on its own.
 const DELEGATED_OFFER_TTL_MS = 10 * 60 * 1000
@@ -31,8 +31,8 @@ const DESKTOP_NO_LAN_ROUTE_GUIDANCE =
 const NO_ROUTE_GUIDANCE =
   'Sign this server in to Orca so your phone can reach it through Orca Relay while your computer sleeps.'
 
-type ChainedOfferServer = Pick<
-  RuntimeRpcMobilePairing,
+export type ChainedOfferServer = Pick<
+  OrcaRuntimeRpcServer,
   | 'createMobilePairingOffer'
   | 'getBoundWebSocketHost'
   | 'getDeviceRegistry'
@@ -136,8 +136,8 @@ async function createChainedMobileOffer(
 }
 
 async function mintOffer(
-  server: Pick<RuntimeRpcMobilePairing, 'createMobilePairingOffer'>,
-  offer: Omit<Parameters<RuntimeRpcMobilePairing['createMobilePairingOffer']>[0], 'connectionMode'>,
+  server: Pick<OrcaRuntimeRpcServer, 'createMobilePairingOffer'>,
+  offer: Omit<Parameters<OrcaRuntimeRpcServer['createMobilePairingOffer']>[0], 'connectionMode'>,
   address: string | null,
   options: {
     connectionMode: 'automatic' | 'local-only'

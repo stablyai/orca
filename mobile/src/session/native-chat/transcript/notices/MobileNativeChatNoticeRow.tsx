@@ -208,10 +208,9 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
-      return (
+      const divider = (
         // No label on the row: it would replace the text and hide the source link from screen readers.
         <View style={mobileNativeChatDividerStyles.divider}>
-          <View style={mobileNativeChatDividerStyles.rule} />
           <Text style={[mobileNativeChatDividerStyles.dividerLabel, dividerType(fontScale)]}>
             {copy.forkedFrom}{' '}
             {openForkSource ? (
@@ -226,8 +225,17 @@ export function MobileNativeChatNoticeRow({
               sourceName
             )}
           </Text>
-          <View style={mobileNativeChatDividerStyles.rule} />
         </View>
+      )
+      return look.sourceKeepsSchedules ? (
+        <View style={mobileNativeChatDividerStyles.boundary}>
+          {divider}
+          <Text style={[mobileNativeChatDividerStyles.sub, dividerType(fontScale)]}>
+            {copy.forkedFromSchedules}
+          </Text>
+        </View>
+      ) : (
+        divider
       )
     }
     case 'command-output':

@@ -8,7 +8,7 @@ export function openDispatchForResend(
   address: string,
   paneKey: string | null | undefined
 ): DispatchContextRow | undefined {
-  const open = db.getActiveDispatchForIdentity(address, paneKey ?? undefined)
+  const open = db.dispatchLookup.getActiveDispatchForIdentity(address, paneKey ?? undefined)
   return open?.status === 'dispatched' ? open : undefined
 }
 
