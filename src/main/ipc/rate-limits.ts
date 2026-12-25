@@ -30,17 +30,24 @@ async function confirmDshGatewayCheck(
   if (!parent || parent.isDestroyed() || !parent.isVisible() || parent.isMinimized()) {
     return false
   }
+  const target = { url: `${gateway.baseUrl}/models`, model: gateway.model }
   const { response } = await dialog.showMessageBox(parent, {
     type: 'warning',
     message: translateMain(
       'auto.main.ipc.dshGatewayConfirm.title',
       'Send the DeepSeek Harness gateway key once?'
     ),
-    detail: translateMain(
-      'auto.main.ipc.dshGatewayConfirm.detail',
-      '{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key over unencrypted HTTP to check for model {{model}}.',
-      { url: `${gateway.baseUrl}/models`, model: gateway.model }
-    ),
+    detail: gateway.baseUrl.startsWith('https:')
+      ? translateMain(
+          'auto.main.ipc.dshGatewayConfirm.detailHttps',
+          '{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key once over HTTPS to check for model {{model}}.',
+          target
+        )
+      : translateMain(
+          'auto.main.ipc.dshGatewayConfirm.detail',
+          '{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key over unencrypted HTTP to check for model {{model}}.',
+          target
+        ),
     buttons: [
       translateMain('auto.main.ipc.dshGatewayConfirm.send', 'Send once'),
       translateMain('auto.main.ipc.dshGatewayConfirm.cancel', 'Cancel')

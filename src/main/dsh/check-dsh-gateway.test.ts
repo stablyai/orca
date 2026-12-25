@@ -63,6 +63,35 @@ it('sends an HTTP key only after confirmation for the displayed route', async ()
   expect(received).toEqual(['Bearer gateway-test-only'])
 })
 
+it('requires fresh approval for each HTTPS check with an inherited key', async () => {
+  const { check, settings, gateway } = await gatewayFixture()
+  settings.agentDefaultEnv = {}
+  settings.nativeChatInheritShellEnvironment = true
+  vi.spyOn(loginShell, 'resolveLoginShellEnvironment').mockResolvedValue({
+    ORCA_DSH_GATEWAY_API_KEY: 'shell-test-only'
+  })
+  vi.spyOn(shellCache, 'cachedLoginShellVariable').mockReturnValue('shell-test-only')
+  const request = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json({ data: [{ id: 'test' }] }))
+  gateway.baseUrl = 'https://localhost:8080/v1'
+  const original = await check()
+  expect(original?.status).toBe('manual')
+  gateway.baseUrl = 'https://localhost:8081/v1'
+  const changed = await check(original?.configKey)
+  expect(changed?.status).toBe('manual')
+  expect((await check(changed?.configKey, async () => false))?.status).toBe('manual')
+  expect(request).not.toHaveBeenCalled()
+
+  expect((await check(changed?.configKey))?.status).toBe('connected')
+  expect((await check())?.status).toBe('manual')
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request).toHaveBeenCalledWith(
+    'https://localhost:8081/v1/models',
+    expect.objectContaining({ headers: { Authorization: 'Bearer shell-test-only' } })
+  )
+})
+
 it('revokes a pending confirmation even when the same gateway is re-enabled', async () => {
   const { check, settings, gateway, received, listeners } = await gatewayFixture()
   const first = await check()

@@ -6522,7 +6522,7 @@
             "museUsageMenu": "Muse 使用情况",
             "antigravityUsageMenu": "Antigravity 用量",
             "gatewayChecking": "检查中…",
-            "gatewayManual": "手动刷新以检查 HTTP 网关",
+            "gatewayManual": "手动刷新并确认地址以检查网关",
             "gatewayConnected": "已连接",
             "gatewayUnauthorized": "网关认证失败",
             "gatewayModelMissing": "网关未列出该模型",
@@ -15805,7 +15805,7 @@
           "gatewayBaseUrl": "网关地址",
           "gatewayModel": "模型 ID",
           "gatewayProtocol": "API 协议",
-          "gatewayKeyHelp": "如果网关需要密钥，请设置环境变量 ORCA_DSH_GATEWAY_API_KEY。使用 HTTP 时，状态栏仅在你手动刷新并确认地址后发送密钥。",
+          "gatewayKeyHelp": "无密钥网关会自动检测。如需密钥，请设置环境变量 ORCA_DSH_GATEWAY_API_KEY。手动刷新状态并确认地址后，Orca 只发送一次密钥。",
           "gatewayEnable": "保存并启用",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -21997,6 +21997,7 @@
         "dshGatewayConfirm": {
           "title": "要发送一次 DeepSeek Harness 网关密钥吗？",
           "detail": "{{url}}\n\n请先确认你信任此地址对应的程序，再继续操作。Orca 将通过未加密的 HTTP 发送密钥，检查模型 {{model}} 是否可用。",
+          "detailHttps": "{{url}}\n\n请先确认你信任此地址对应的程序，再继续操作。Orca 将通过 HTTPS 发送一次密钥，检查模型 {{model}} 是否可用。",
           "send": "仅发送一次",
           "cancel": "取消"
         }

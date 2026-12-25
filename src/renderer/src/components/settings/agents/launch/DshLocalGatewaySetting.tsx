@@ -228,7 +228,7 @@ function GatewayForm({
         <p className="min-w-0 grow basis-48 text-xs text-muted-foreground wrap-anywhere">
           {t(
             'auto.components.settings.DeepSeekAccountsSection.gatewayKeyHelp',
-            'If your gateway requires a key, set ORCA_DSH_GATEWAY_API_KEY in the environment. For HTTP, the status bar sends the key only after you refresh manually and confirm the address.'
+            'Orca checks gateways without a key automatically. If your gateway requires a key, set ORCA_DSH_GATEWAY_API_KEY in the environment. Each manual refresh sends the key once, after you confirm the address.'
           )}
         </p>
         <Button type="submit" size="xs" disabled={pending || !onSave}>

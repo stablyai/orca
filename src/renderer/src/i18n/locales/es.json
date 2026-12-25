@@ -6568,7 +6568,7 @@
             "museUsageMenu": "Uso de Muse",
             "antigravityUsageMenu": "Uso de Antigravity",
             "gatewayChecking": "Comprobando…",
-            "gatewayManual": "Actualiza para comprobar la puerta de enlace HTTP",
+            "gatewayManual": "Actualiza y confirma la dirección para comprobar la puerta de enlace",
             "gatewayConnected": "Conectado",
             "gatewayUnauthorized": "Error de autenticación de la puerta de enlace",
             "gatewayModelMissing": "El modelo no figura en la puerta de enlace",
@@ -15979,7 +15979,7 @@
           "gatewayBaseUrl": "URL base",
           "gatewayModel": "ID de modelo",
           "gatewayProtocol": "Protocolo de API",
-          "gatewayKeyHelp": "Si tu puerta de enlace requiere una clave, configura la variable de entorno ORCA_DSH_GATEWAY_API_KEY. Con HTTP, la barra de estado solo envía la clave después de que actualices manualmente y confirmes la dirección.",
+          "gatewayKeyHelp": "Orca comprueba automáticamente las puertas de enlace sin clave. Si se requiere una clave, configura la variable de entorno ORCA_DSH_GATEWAY_API_KEY. En cada actualización manual, Orca envía la clave una sola vez tras confirmar la dirección.",
           "gatewayEnable": "Guardar y activar",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -22244,6 +22244,7 @@
         "dshGatewayConfirm": {
           "title": "¿Enviar la clave de la puerta de enlace de DeepSeek Harness una sola vez?",
           "detail": "{{url}}\n\nContinúa solo si confías en el programa que responde en esta dirección. Orca enviará la clave por HTTP sin cifrar para comprobar si el modelo {{model}} está disponible.",
+          "detailHttps": "{{url}}\n\nContinúa solo si confías en el programa que responde en esta dirección. Orca enviará la clave una sola vez por HTTPS para comprobar si el modelo {{model}} está disponible.",
           "send": "Enviar una vez",
           "cancel": "Cancelar"
         }

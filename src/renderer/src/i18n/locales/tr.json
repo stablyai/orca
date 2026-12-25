@@ -7568,7 +7568,7 @@
             "antigravityUsageMenu": "Antigravity Kullanımı",
             "copilotUsageMenu": "Copilot kullanımı",
             "gatewayChecking": "Kontrol ediliyor…",
-            "gatewayManual": "HTTP ağ geçidini kontrol etmek için yenileyin",
+            "gatewayManual": "Ağ geçidini kontrol etmek için yenileyin ve adresi onaylayın",
             "gatewayConnected": "Bağlandı",
             "gatewayUnauthorized": "Ağ geçidi kimlik doğrulaması başarısız",
             "gatewayModelMissing": "Model ağ geçidinde listelenmiyor",
@@ -16867,7 +16867,7 @@
           "gatewayBaseUrl": "Temel URL",
           "gatewayModel": "Model kimliği",
           "gatewayProtocol": "API protokolü",
-          "gatewayKeyHelp": "Ağ geçidiniz anahtar gerektiriyorsa ORCA_DSH_GATEWAY_API_KEY ortam değişkenini ayarlayın. HTTP kullanıldığında durum çubuğu anahtarı yalnızca elle yenileyip adresi onayladıktan sonra gönderir.",
+          "gatewayKeyHelp": "Orca, anahtar gerektirmeyen ağ geçitlerini otomatik olarak kontrol eder. Anahtar gerekiyorsa ORCA_DSH_GATEWAY_API_KEY ortam değişkenini ayarlayın. Her elle yenilemede, adresi onayladıktan sonra Orca anahtarı yalnızca bir kez gönderir.",
           "gatewayEnable": "Kaydet ve etkinleştir",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -23012,6 +23012,7 @@
         "dshGatewayConfirm": {
           "title": "DeepSeek Harness ağ geçidi anahtarı bir defaya mahsus gönderilsin mi?",
           "detail": "{{url}}\n\nYalnızca bu adreste yanıt veren programa güveniyorsanız devam edin. Orca, {{model}} modelinin kullanılabilir olup olmadığını kontrol etmek için anahtarı şifrelenmemiş HTTP bağlantısı üzerinden gönderecek.",
+          "detailHttps": "{{url}}\n\nYalnızca bu adreste yanıt veren programa güveniyorsanız devam edin. Orca, {{model}} modelinin kullanılabilir olup olmadığını kontrol etmek için anahtarı HTTPS üzerinden yalnızca bir kez gönderecek.",
           "send": "Bir kez gönder",
           "cancel": "İptal"
         }

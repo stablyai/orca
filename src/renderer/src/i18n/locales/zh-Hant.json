@@ -7666,7 +7666,7 @@
             "claudeConfirmActiveResetCount": "這將為目前使用中的帳戶使用 {{count}} 次{{kind}}中的 1 次，並{{effect}}。",
             "staleCodexSessions_one": "{{count}} 個 Codex 工作階段仍在使用舊帳戶。",
             "gatewayChecking": "檢查中…",
-            "gatewayManual": "請手動重新整理以檢查 HTTP 閘道",
+            "gatewayManual": "手動重新整理並確認位址以檢查閘道",
             "gatewayConnected": "已連線",
             "gatewayUnauthorized": "閘道驗證失敗",
             "gatewayModelMissing": "閘道未列出此模型",
@@ -16950,7 +16950,7 @@
           "gatewayBaseUrl": "閘道網址",
           "gatewayModel": "模型 ID",
           "gatewayProtocol": "API 通訊協定",
-          "gatewayKeyHelp": "如果閘道需要金鑰，請設定環境變數 ORCA_DSH_GATEWAY_API_KEY。使用 HTTP 時，狀態列只會在你手動重新整理並確認位址後傳送金鑰。",
+          "gatewayKeyHelp": "無需金鑰的閘道會自動檢查。如需金鑰，請設定環境變數 ORCA_DSH_GATEWAY_API_KEY。手動重新整理狀態並確認位址後，Orca 只會傳送一次金鑰。",
           "gatewayEnable": "儲存並啟用",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -23099,6 +23099,7 @@
         "dshGatewayConfirm": {
           "title": "要傳送一次 DeepSeek Harness 閘道金鑰嗎？",
           "detail": "{{url}}\n\n請先確認你信任此位址的程式，再繼續操作。Orca 會透過未加密的 HTTP 傳送金鑰，檢查模型 {{model}} 是否可用。",
+          "detailHttps": "{{url}}\n\n請先確認你信任此位址的程式，再繼續操作。Orca 會透過 HTTPS 傳送一次金鑰，檢查模型 {{model}} 是否可用。",
           "send": "僅傳送一次",
           "cancel": "取消"
         }

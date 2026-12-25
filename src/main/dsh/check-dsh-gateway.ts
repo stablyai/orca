@@ -98,11 +98,7 @@ async function probeGateway(
 ): Promise<DshGatewayStatus> {
   try {
     const key = await resolveGatewayKey(settings, Boolean(confirm))
-    const requiresConsent = key && gateway.baseUrl.startsWith('http:')
-    if (
-      requiresConsent &&
-      (!confirm || !pending.isCurrent() || !(await confirm(gateway, pending.signal)))
-    ) {
+    if (key && (!confirm || !pending.isCurrent() || !(await confirm(gateway, pending.signal)))) {
       return 'manual'
     }
     const response = await directFetchWithOsTrust(
@@ -136,7 +132,7 @@ async function probeGateway(
     return result.data.some((entry) => entry?.id === gateway.model) ? 'connected' : 'model-missing'
   } catch (error) {
     if (error === GATEWAY_KEY_CHANGED) {
-      return gateway.baseUrl.startsWith('http:') ? 'manual' : 'unverified'
+      return 'manual'
     }
     return error instanceof SyntaxError ? 'unverified' : 'unreachable'
   }

@@ -76,7 +76,7 @@ export function gatewayStatusLabel(status: DshGatewayStatus | 'checking', t: Tra
     case 'manual':
       return t(
         'auto.components.status.bar.StatusBar.gatewayManual',
-        'Refresh to check the HTTP gateway'
+        'Refresh and confirm the address to check the gateway'
       )
     case 'unauthorized':
       return t(

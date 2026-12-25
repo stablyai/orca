@@ -6447,7 +6447,7 @@
             "confirmHostReset": "{{host}} の {{account}} の Codex レート制限リセット枠を 1 回使用し、現在の使用量制限を直ちにリセットします。",
             "antigravityUsageMenu": "Antigravity 使用量",
             "gatewayChecking": "確認中…",
-            "gatewayManual": "手動で更新して HTTP ゲートウェイを確認",
+            "gatewayManual": "手動で更新し、アドレスを確認してゲートウェイをチェック",
             "gatewayConnected": "接続済み",
             "gatewayUnauthorized": "ゲートウェイの認証に失敗しました",
             "gatewayModelMissing": "ゲートウェイにこのモデルがありません",
@@ -15738,7 +15738,7 @@
           "gatewayBaseUrl": "ベース URL",
           "gatewayModel": "モデル ID",
           "gatewayProtocol": "API プロトコル",
-          "gatewayKeyHelp": "ゲートウェイにキーが必要な場合は、環境変数 ORCA_DSH_GATEWAY_API_KEY を設定してください。HTTP の場合、ステータスバーは手動で更新してアドレスを確認した後にのみキーを送信します。",
+          "gatewayKeyHelp": "キーが不要なゲートウェイは自動的に確認されます。キーが必要な場合は、環境変数 ORCA_DSH_GATEWAY_API_KEY を設定してください。手動で更新してアドレスを確認するたびに、Orca はキーを 1 回だけ送信します。",
           "gatewayEnable": "保存して有効化",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -21895,6 +21895,7 @@
         "dshGatewayConfirm": {
           "title": "DeepSeek Harness のゲートウェイキーを今回だけ送信しますか？",
           "detail": "{{url}}\n\nこのアドレスで応答するプログラムを信頼できる場合のみ続行してください。Orca はモデル {{model}} が利用可能かどうかを確認するため、暗号化されていない HTTP でキーを送信します。",
+          "detailHttps": "{{url}}\n\nこのアドレスで応答するプログラムを信頼できる場合のみ続行してください。Orca はモデル {{model}} が利用可能かどうかを確認するため、HTTPS でキーを 1 回だけ送信します。",
           "send": "今回だけ送信",
           "cancel": "キャンセル"
         }

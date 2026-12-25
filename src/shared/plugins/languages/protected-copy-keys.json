@@ -849,6 +849,7 @@
     "auto.main.ipc.diagnostics.uploadConfirm.title",
     "auto.main.ipc.dshGatewayConfirm.cancel",
     "auto.main.ipc.dshGatewayConfirm.detail",
+    "auto.main.ipc.dshGatewayConfirm.detailHttps",
     "auto.main.ipc.dshGatewayConfirm.send",
     "auto.main.ipc.dshGatewayConfirm.title",
     "auto.store.pluginAutoUpdates.many",

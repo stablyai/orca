@@ -6450,7 +6450,7 @@
             "museUsageMenu": "Muse 사용량",
             "antigravityUsageMenu": "Antigravity 사용량",
             "gatewayChecking": "확인 중…",
-            "gatewayManual": "새로 고침하여 HTTP 게이트웨이 확인",
+            "gatewayManual": "새로 고침하고 주소를 확인하여 게이트웨이 점검",
             "gatewayConnected": "연결됨",
             "gatewayUnauthorized": "게이트웨이 인증 실패",
             "gatewayModelMissing": "게이트웨이 목록에 모델이 없습니다",
@@ -15738,7 +15738,7 @@
           "gatewayBaseUrl": "기본 URL",
           "gatewayModel": "모델 ID",
           "gatewayProtocol": "API 프로토콜",
-          "gatewayKeyHelp": "게이트웨이에 키가 필요하면 ORCA_DSH_GATEWAY_API_KEY 환경 변수를 설정하세요. HTTP의 경우 상태 표시줄은 수동으로 새로 고치고 주소를 확인한 후에만 키를 전송합니다.",
+          "gatewayKeyHelp": "키가 필요 없는 게이트웨이는 Orca가 자동으로 확인합니다. 키가 필요하면 ORCA_DSH_GATEWAY_API_KEY 환경 변수를 설정하세요. 수동으로 새로 고치고 주소를 확인할 때마다 Orca가 키를 한 번만 전송합니다.",
           "gatewayEnable": "저장 및 활성화",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -21895,6 +21895,7 @@
         "dshGatewayConfirm": {
           "title": "DeepSeek Harness 게이트웨이 키를 이번 한 번만 전송할까요?",
           "detail": "{{url}}\n\n이 주소에서 응답하는 프로그램을 신뢰하는 경우에만 계속하세요. Orca는 {{model}} 모델을 사용할 수 있는지 확인하기 위해 암호화되지 않은 HTTP로 키를 전송합니다.",
+          "detailHttps": "{{url}}\n\n이 주소에서 응답하는 프로그램을 신뢰하는 경우에만 계속하세요. Orca는 {{model}} 모델을 사용할 수 있는지 확인하기 위해 HTTPS로 키를 한 번만 전송합니다.",
           "send": "한 번만 전송",
           "cancel": "취소"
         }
