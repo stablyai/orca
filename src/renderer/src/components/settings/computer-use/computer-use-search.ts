@@ -4,6 +4,23 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 // The pane overview lands on its first card: macOS permissions, else the skill setup.
 export const COMPUTER_USE_SETTINGS_TARGET_ID = 'computer-use-overview'
+export const APPSHOT_SETTINGS_TARGET_ID = 'computer-use-appshot'
+
+export const getAppshotSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: APPSHOT_SETTINGS_TARGET_ID,
+    title: translate('settings.computerUse.appshot.label', 'Appshot'),
+    description: translate(
+      'settings.computerUse.appshot.searchDescription',
+      'Attach the front window of another app to your last used chat with a shortcut.'
+    ),
+    keywords: searchKeywords([
+      ['settings.computerUse.appshot.searchKeywordWindow', 'window screenshot'],
+      ['settings.computerUse.appshot.searchKeywordShortcut', 'global shortcut'],
+      ['settings.computerUse.appshot.searchKeywordChat', 'attach to chat']
+    ])
+  }
+])
 
 export const getComputerUsePaneSearchEntries = createLocalizedCatalog(() => [
   {

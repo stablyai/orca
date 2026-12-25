@@ -35,7 +35,10 @@ export async function pickDesktopWindow(requester: string, signal: AbortSignal):
   const close = (): void => picker.shutdown()
   signal.addEventListener('abort', close, { once: true })
   try {
-    return await picker.pick(requester, signal)
+    const picked = await picker.pick(requester, signal)
+    // The team can turn Computer Use off while the picker waits for the person.
+    assertTeamAllowsComputerUse()
+    return picked
   } finally {
     signal.removeEventListener('abort', close)
     close()

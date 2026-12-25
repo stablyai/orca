@@ -2011,7 +2011,7 @@ private func accessibilityTrusted() -> Bool {
     AXIsProcessTrusted()
 }
 
-private func accessibilityTrustedSettled() -> Bool {
+func accessibilityTrustedSettled() -> Bool {
     // Fresh helper processes can receive transient TCC preflight denials before the real grant settles.
     PermissionTrustSettling.settle(probe: accessibilityTrusted).settled
 }
@@ -2020,7 +2020,7 @@ private func screenCaptureTrusted() -> Bool {
     CGPreflightScreenCaptureAccess()
 }
 
-private func screenCaptureTrustedSettled() -> Bool {
+func screenCaptureTrustedSettled() -> Bool {
     PermissionTrustSettling.settle(timeoutMs: 2_000, probe: screenCaptureTrusted).settled
 }
 

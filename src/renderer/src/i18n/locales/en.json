@@ -2806,7 +2806,11 @@
         "label": "Appshot",
         "description": "Press the shortcut in any app to pick its front window and attach it to your last used chat. Return attaches, Esc cancels. Uses the Accessibility and Screenshots access above.",
         "shortcut": "Appshot shortcut",
-        "shortcutDescription": "Electron accelerator with at least one modifier, for example Control+Alt+Command+A."
+        "shortcutDescription": "Electron accelerator with at least one modifier, for example Control+Alt+Command+A.",
+        "searchDescription": "Attach the front window of another app to your last used chat with a shortcut.",
+        "searchKeywordWindow": "window screenshot",
+        "searchKeywordShortcut": "global shortcut",
+        "searchKeywordChat": "attach to chat"
       }
     },
     "browserUse": {

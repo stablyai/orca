@@ -1,6 +1,9 @@
 /** Main pushes a finished Appshot to the renderer that owns the chat message boxes. */
 export const NATIVE_CHAT_APPSHOT_CHANNEL = 'nativeChat:appshot'
 
+/** A renderer reports that one of its chat message boxes was used, so main knows the last used chat's window. */
+export const NATIVE_CHAT_COMPOSER_USED_CHANNEL = 'nativeChat:composerUsed'
+
 export const NATIVE_CHAT_APPSHOT_DEFAULT_SHORTCUT = 'Control+Alt+Command+A'
 
 export type NativeChatAppshotSettings = {

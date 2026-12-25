@@ -18,8 +18,12 @@ export type NativeChatAppshotDeps = {
   unregister: (accelerator: string) => void
   /** Opens the helper's window picker; resolves with its raw result. Aborting closes the overlay. */
   pick: (signal: AbortSignal) => Promise<unknown>
-  /** Delivers to the window used last; false when there is none to take it. */
+  /** False when no chat window is open to take the image. */
+  hasRecipient: () => boolean
+  /** Delivers to the window whose chat was used last; false when there is none to take it. */
   send: (payload: NativeChatAppshotPayload) => boolean
+  /** Tells the person outside the app windows that no chat can take the image. */
+  notifyNoChat: () => void
 }
 
 function unavailableReason(error: unknown): NativeChatAppshotUnavailableReason {
@@ -79,12 +83,16 @@ export class NativeChatAppshotController {
     if (this.running || !this.registered) {
       return
     }
+    if (!this.deps.hasRecipient()) {
+      this.deps.notifyNoChat()
+      return
+    }
     const controller = new AbortController()
     this.running = controller
     try {
       const payload = nativeChatAppshotPayloadFromPick(await this.deps.pick(controller.signal))
-      if (payload && !controller.signal.aborted) {
-        this.deps.send(payload)
+      if (payload && !controller.signal.aborted && !this.deps.send(payload)) {
+        this.deps.notifyNoChat()
       }
     } catch (error) {
       if (!controller.signal.aborted) {

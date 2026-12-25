@@ -33,7 +33,7 @@ private final class SelectionPanel: NSPanel {
 
     /// Preselects the frontmost window of another app and returns its image on Return.
     nonisolated static func request(_ requester: String) throws -> [String: Any] {
-        guard DesktopTargets.permitted() else {
+        guard accessibilityTrustedSettled(), screenCaptureTrustedSettled(), DesktopTargets.permitted() else {
             throw ProviderError.coded("permission_denied", "Grant Orca Computer Use Accessibility and Screen Recording access in System Settings.")
         }
         let reply = PickReply()

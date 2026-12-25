@@ -1,13 +1,27 @@
-import { app, globalShortcut, powerMonitor } from 'electron'
+import {
+  app,
+  globalShortcut,
+  ipcMain,
+  Notification,
+  powerMonitor,
+  type IpcMainEvent
+} from 'electron'
+import { translateMain } from '../i18n/main-i18n'
 import type { Store } from '../persistence/loading-store/store'
-import { focusedFullWindow } from '../window/app-window-registry'
+import {
+  focusedFullWindow,
+  fullAppWindows,
+  isAppWindowRendererCrashed,
+  type AppWindowEntry
+} from '../window/app-window-registry'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import {
   NATIVE_CHAT_APPSHOT_CHANNEL,
-  nativeChatAppshotSupported,
-  type NativeChatAppshotPayload
+  NATIVE_CHAT_COMPOSER_USED_CHANNEL,
+  nativeChatAppshotSupported
 } from '../../shared/native-chat/appshot/native-chat-appshot'
 import { NativeChatAppshotController } from './native-chat-appshot-controller'
+import { NativeChatAppshotRecipient } from './native-chat-appshot-recipient'
 
 const supported = (): boolean =>
   nativeChatAppshotSupported(process.platform, process.getSystemVersion())
@@ -17,14 +31,22 @@ async function pickWindow(signal: AbortSignal): Promise<unknown> {
   return pickDesktopWindow('Appshot', signal)
 }
 
-/** To the window whose chat was used last: another app is in front while a window is picked. */
-function send(payload: NativeChatAppshotPayload): boolean {
-  const contents = focusedFullWindow()?.window.webContents
-  if (!contents || contents.isDestroyed()) {
-    return false
+const appshotWindow = (entry: AppWindowEntry) => ({
+  webContentsId: entry.webContentsId,
+  crashed: isAppWindowRendererCrashed(entry),
+  contents: entry.window.webContents
+})
+
+// A system notification, because another app is in front and no Orca window may be open.
+function notifyNoChat(): void {
+  try {
+    new Notification({
+      title: 'Appshot',
+      body: translateMain('nativeChat.appshot.noChat', 'Open a chat in Orca to attach an Appshot.')
+    }).show()
+  } catch {
+    console.warn('[appshot] no chat window to attach to')
   }
-  contents.send(NATIVE_CHAT_APPSHOT_CHANNEL, payload)
-  return true
 }
 
 /** Registers the opt-in Appshot shortcut from settings until quit. macOS desktop launches only:
@@ -35,6 +57,15 @@ export function startNativeChatAppshot(
   if (process.platform !== 'darwin' || isBackgroundLaunch()) {
     return
   }
+  const recipient = new NativeChatAppshotRecipient(
+    () => fullAppWindows().map(appshotWindow),
+    () => {
+      const entry = focusedFullWindow()
+      return entry ? appshotWindow(entry) : null
+    }
+  )
+  const onChatUsed = (event: IpcMainEvent): void => recipient.chatUsed(event.sender.id)
+  ipcMain.on(NATIVE_CHAT_COMPOSER_USED_CHANNEL, onChatUsed)
   const controller = new NativeChatAppshotController({
     supported,
     register: (accelerator, run) => {
@@ -46,7 +77,13 @@ export function startNativeChatAppshot(
     },
     unregister: (accelerator) => globalShortcut.unregister(accelerator),
     pick: pickWindow,
-    send
+    hasRecipient: () => recipient.current() !== null,
+    send: (payload) => {
+      const window = recipient.current()
+      window?.contents.send(NATIVE_CHAT_APPSHOT_CHANNEL, payload)
+      return window !== null
+    },
+    notifyNoChat
   })
   controller.apply(store.getSettings())
   const stop = store.onSettingsChanged((updates, settings) => {
@@ -59,6 +96,7 @@ export function startNativeChatAppshot(
   powerMonitor.on('suspend', cancel)
   app.once('will-quit', () => {
     stop()
+    ipcMain.off(NATIVE_CHAT_COMPOSER_USED_CHANNEL, onChatUsed)
     powerMonitor.off('lock-screen', cancel)
     powerMonitor.off('suspend', cancel)
     controller.dispose()

@@ -16,7 +16,9 @@ function setup(overrides: Partial<NativeChatAppshotDeps> = {}) {
     }),
     unregister: vi.fn((accelerator: string) => void shortcuts.delete(accelerator)),
     pick: vi.fn(async () => ({ kind: 'image', png: PNG, width: 10, height: 10 })),
+    hasRecipient: () => true,
     send: vi.fn(() => true),
+    notifyNoChat: vi.fn(),
     ...overrides
   }
   return { deps, shortcuts, controller: new NativeChatAppshotController(deps) }
@@ -69,6 +71,19 @@ describe('NativeChatAppshotController', () => {
     finish({ kind: 'cancelled' })
     await first
     expect(deps.send).not.toHaveBeenCalled()
+  })
+
+  it('captures nothing without a chat window, and says so when it closes during the pick', async () => {
+    const none = setup({ hasRecipient: () => false })
+    none.controller.apply({ nativeChatAppshotEnabled: true })
+    await none.controller.trigger()
+    expect(none.deps.pick).not.toHaveBeenCalled()
+    expect(none.deps.notifyNoChat).toHaveBeenCalledTimes(1)
+
+    const closed = setup({ send: vi.fn(() => false) })
+    closed.controller.apply({ nativeChatAppshotEnabled: true })
+    await closed.controller.trigger()
+    expect(closed.deps.notifyNoChat).toHaveBeenCalledTimes(1)
   })
 
   it.each<[string, (controller: NativeChatAppshotController) => void]>([

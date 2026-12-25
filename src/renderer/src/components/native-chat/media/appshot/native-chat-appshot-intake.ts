@@ -1,8 +1,11 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { NativeChatAppshotPayload } from '../../../../../../shared/native-chat/appshot/native-chat-appshot'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { nativeChatComposerDestinationIn } from '../../composer/focus/native-chat-composer-destination'
+import type { NativeChatAppshotPayload } from '#shared/native-chat/appshot/native-chat-appshot'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  lastUsedNativeChatComposer,
+  observeNativeChatComposerUse
+} from '../../composer/focus/native-chat-composer-destination'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 
 type AppshotIntakeDeps = {
@@ -13,7 +16,7 @@ type AppshotIntakeDeps = {
 }
 
 const defaultDeps: AppshotIntakeDeps = {
-  destination: () => nativeChatComposerDestinationIn(document.body)?.handle ?? null,
+  destination: () => lastUsedNativeChatComposer(document.body),
   notify: (message) => toast.error(message),
   now: () => new Date()
 }
@@ -67,5 +70,14 @@ export async function receiveNativeChatAppshot(
 }
 
 export function installNativeChatAppshotIntake(): (() => void) | undefined {
-  return window.api.nativeChat?.onAppshot?.((payload) => void receiveNativeChatAppshot(payload))
+  const { onAppshot, reportComposerUsed } = window.api.nativeChat ?? {}
+  if (!onAppshot || window.api.platform?.get().platform !== 'darwin') {
+    return undefined
+  }
+  const stopReceiving = onAppshot((payload) => void receiveNativeChatAppshot(payload))
+  const stopReporting = reportComposerUsed && observeNativeChatComposerUse(reportComposerUsed)
+  return () => {
+    stopReceiving()
+    stopReporting?.()
+  }
 }
