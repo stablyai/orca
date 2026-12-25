@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -32,21 +33,7 @@ export function BotItemQuestionChatAction({
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   const snapshot = useWindowOwnershipSnapshot()
   const visible = useAppStoreFields(
-    [
-      'unifiedTabsByWorktree',
-      'repos',
-      'worktreesByRepo',
-      'detectedWorktreesByRepo',
-      'folderWorkspaces',
-      'projectGroups',
-      'runtimeEnvironments',
-      'runtimeEnvironmentCatalogHydrated',
-      'settings',
-      'restoredRuntimeHostIdByWorkspaceSessionKey',
-      'removedRuntimeEnvironmentIds',
-      'activeWorktreeId',
-      'activeWorkspaceExecutionHostId'
-    ],
+    ['unifiedTabsByWorktree', ...workspaceOwnerKeys],
     (state) =>
       !isBotGroupMemberSession(sessionId) &&
       questionHomeOwned(state, workspaceId, bot.hostId, sessionId, snapshot)
