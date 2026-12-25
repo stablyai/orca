@@ -1,6 +1,6 @@
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ExactWorkerProviderSession } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
-import { heldLaunchConfig } from '../../../terminal/launch/launch-evidence'
+import { endedLaunchConfig, heldLaunchConfig } from '../../../terminal/launch/launch-evidence'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { selectExactWorkerProviderSession } from './worker-provider-session'
 
@@ -49,7 +49,15 @@ export class WorkerTerminalProviderSession {
       observedAfter,
       statuses: this.host.getPaneStatuses(paneKey)
     })
-    const launchConfig = session ? heldLaunchConfig(pty, session.agent) : undefined
-    return session && launchConfig ? { ...session, launchConfig } : session
+    if (!session) {
+      return null
+    }
+    const held = heldLaunchConfig(pty, session.agent)
+    const ended = endedLaunchConfig(pty, session.agent)
+    return {
+      ...session,
+      ...(held ? { launchConfig: held } : {}),
+      ...(ended ? { endedLaunchConfig: ended } : {})
+    }
   }
 }

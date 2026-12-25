@@ -8,7 +8,12 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
   | { readonly kind: 'unknown' }
-  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
+  | {
+      readonly kind: 'gone'
+      readonly incarnationId: PtyIncarnationId | null
+      /** What this process launched, for a record taken only after it ended; never a running one. */
+      readonly ended?: EndedLaunch
+    }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -25,6 +30,8 @@ export type PtyLaunchFacts = {
   launchConfig?: SleepingAgentLaunchConfig | null
 }
 
+type EndedLaunch = { readonly agent: TuiAgent; readonly config: SleepingAgentLaunchConfig }
+
 type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
 
 /** The recipe of the Orca launch running in this PTY's process as `agent`; a typed agent gets none.
@@ -35,12 +42,34 @@ export function heldLaunchConfig(
 ): SleepingAgentLaunchConfig | undefined {
   const evidence = pty?.launchEvidence
   return evidence?.kind === 'held' &&
-    // A launch recorded before its process id was known belongs to the process until a replacement.
-    (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
+    isOfProcess(evidence, pty) &&
     agent &&
     sameAgentIdentity(evidence.agent, agent)
     ? evidence.config
     : undefined
+}
+
+/** The recipe of the Orca launch as `agent` that already ended in this PTY's process. */
+export function endedLaunchConfig(
+  pty: PtyLaunchFacts | null | undefined,
+  agent: string | null | undefined
+): SleepingAgentLaunchConfig | undefined {
+  const evidence = pty?.launchEvidence
+  return evidence?.kind === 'gone' &&
+    evidence.ended &&
+    isOfProcess(evidence, pty) &&
+    agent &&
+    sameAgentIdentity(evidence.ended.agent, agent)
+    ? evidence.ended.config
+    : undefined
+}
+
+/** A launch recorded before its process id was known belongs to the process until a replacement. */
+function isOfProcess(
+  evidence: { readonly incarnationId: PtyIncarnationId | null },
+  pty: PtyLaunchFacts | null | undefined
+): boolean {
+  return evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId
 }
 
 /** Past this, a shell without command marks may be back in front of an exited agent. */
@@ -98,6 +127,21 @@ export function retireLaunch(
 ): void {
   pty.launchEvidence = { kind: 'gone', incarnationId }
   pty.launchConfig = null
+}
+
+/** This process's own launch finished; a later mark keeps what the first one ended. */
+export function endLaunch(pty: PtyLaunchFacts): void {
+  const evidence = pty.launchEvidence
+  const ended =
+    evidence?.kind === 'held' && isOfProcess(evidence, pty)
+      ? { agent: evidence.agent, config: evidence.config }
+      : evidence?.kind === 'gone' && isOfProcess(evidence, pty)
+        ? evidence.ended
+        : undefined
+  retireLaunch(pty)
+  if (ended) {
+    pty.launchEvidence = { kind: 'gone', incarnationId: pty.incarnationId, ended }
+  }
 }
 
 /** Learning the first id of the same process binds its evidence; a new process can't still run its

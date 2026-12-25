@@ -183,17 +183,20 @@ export function recordWorkerResumeSession(
     .run(value, resourceId, value)
 }
 
-/** The recipe this row already holds for the same conversation: a capture after the agent exited no
- *  longer reads its launch, but the conversation it reports is still the one that launch started. */
+/** A capture after the launch ended no longer reads it as running. The row's own conversation keeps
+ *  its recipe, and the first one a worker Orca still owns reports is the one its launch started. */
 function recordedLaunchConfigOf(
   db: OrchestrationDb,
   resourceId: string,
   session: ExactWorkerProviderSession,
   connectionId: string | null
 ): SleepingAgentLaunchConfig | undefined {
-  const stored = readWorkerResumeSession(db.getWorkerTerminalResource(resourceId))
-  return stored &&
-    stored.agent === session.agent &&
+  const resource = db.getWorkerTerminalResource(resourceId)
+  const stored = readWorkerResumeSession(resource)
+  if (!stored) {
+    return resource?.ownership_state === 'owned' ? session.endedLaunchConfig : undefined
+  }
+  return stored.agent === session.agent &&
     stored.captureHostId === getConnectionExecutionHostId(connectionId) &&
     agentProviderSessionsEqual(session.agent, stored.providerSession, session.providerSession)
     ? stored.launchConfig
