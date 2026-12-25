@@ -22,10 +22,9 @@ same way in POSIX shells, PowerShell, and cmd.exe.
 If the selected executable cannot run, report its exact error and stop. Do not fall through
 to another executable, which could silently target a different Orca build. Exception: when
 `ORCA_CLI_COMMAND` or `ORCA_TERMINAL_HANDLE` is set (Orca supplied the executable), a
-sandboxed shell that reports it as not found (for example, `No such file or directory` or
-exit code 127), not recognized, or access denied before Orca itself runs cannot reach
-Orca's install or CLI shim. Re-run that command, and later Orca commands, with escalated
-permissions (sandbox bypassed) before giving up.
+sandboxed shell that reports it as not found (`No such file or directory`, exit 127), not
+recognized or access denied before Orca itself runs cannot read Orca's install. Re-run that
+command, and later Orca commands, with escalated permissions before giving up.
 
 <!-- block: no-guessing -->
 
