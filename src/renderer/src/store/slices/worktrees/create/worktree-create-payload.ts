@@ -10,7 +10,10 @@ import type {
 } from '../../../../../../shared/worktree/create-types'
 import type { Project, ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type {
+  PersistedTrustedOrcaHooks,
+  ShippedRepoHookSettings
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   getRepoExecutionHostId,
@@ -24,7 +27,6 @@ import type {
 } from '../../../../../../shared/worktree/lineage-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
-import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 
 export type ActiveWorkspaceSelection = {
   activeWorkspaceKey: string | null

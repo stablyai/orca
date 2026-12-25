@@ -31,10 +31,10 @@ import { showCreatedWorktreeBaseRefNotices } from '@/components/sidebar/workspac
 import { applyCreatedWorktree } from './created-worktree-state-merge'
 import {
   localCompanionSetupApprovals,
-  pickClientHookSettings,
   type CreateWorktreeCall,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
+import { pickClientHookSettings } from './client-hook-settings'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
