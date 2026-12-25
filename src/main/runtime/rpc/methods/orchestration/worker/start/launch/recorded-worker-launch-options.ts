@@ -70,7 +70,9 @@ export function parseRetriedWorkerLaunchOptions(
   dispatch: { follow_up_of_dispatch_id: string | null }
 ): RecordedWorkerLaunchOptions {
   const prior = parseRecordedWorkerLaunchOptions(raw)
-  return dispatch.follow_up_of_dispatch_id && !prior.model && !prior.effort
+  const requestedNothing = !prior.model && !prior.effort
+  // A launch refuses an effort without its model.
+  return dispatch.follow_up_of_dispatch_id && requestedNothing && prior.effective?.model
     ? { ...prior, ...prior.effective }
     : prior
 }

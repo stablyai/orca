@@ -10,12 +10,17 @@ afterEach(() => {
   db.close()
 })
 
-type RequestedPreferences = { model: string | null; effort: string | null }
+type LaunchPreferences = { model: string | null; effort: string | null }
 type RetryFlags = { agent?: string; model?: string; effort?: string }
 
-const NOTHING_REQUESTED: RequestedPreferences = { model: null, effort: null }
+const NOTHING_REQUESTED: LaunchPreferences = { model: null, effort: null }
+const OPUS_MAX: LaunchPreferences = { model: 'opus', effort: 'max' }
 
-function startChatWorker(requested: RequestedPreferences, followUpOf?: string) {
+function startChatWorker(
+  requested: LaunchPreferences,
+  effective: LaunchPreferences,
+  followUpOf?: string
+) {
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'Continue the work' })
   return db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
@@ -26,14 +31,14 @@ function startChatWorker(requested: RequestedPreferences, followUpOf?: string) {
       agent: 'claude',
       launch: {
         requested: { agent: 'claude', ...requested },
-        effective: { agent: 'claude', model: 'opus', effort: 'max' }
+        effective: { agent: 'claude', ...effective }
       }
     }
   }).dispatch
 }
 
-function startFollowUp(requested: RequestedPreferences) {
-  return startChatWorker(requested, startChatWorker(NOTHING_REQUESTED).id)
+function startFollowUp(requested: LaunchPreferences, effective = OPUS_MAX) {
+  return startChatWorker(requested, effective, startChatWorker(NOTHING_REQUESTED, effective).id)
 }
 
 function retryDefaults(prior: { id: string; task_id: string }, flags: RetryFlags = {}) {
@@ -55,7 +60,7 @@ describe('withRetryWorkerLaunchDefaults', () => {
   })
 
   it('never pins the defaults a first Dispatch started with', async () => {
-    const params = await retryDefaults(startChatWorker(NOTHING_REQUESTED))
+    const params = await retryDefaults(startChatWorker(NOTHING_REQUESTED, OPUS_MAX))
     expect(params.agent).toBe('claude')
     expect(params.model).toBeUndefined()
     expect(params.effort).toBeUndefined()
@@ -66,6 +71,14 @@ describe('withRetryWorkerLaunchDefaults', () => {
     const params = await retryDefaults(startFollowUp({ model: 'sonnet', effort: null }))
     expect(params.model).toBe('sonnet')
     expect(params.effort).toBeUndefined()
+  })
+
+  it('never inherits an effective effort that has no model', async () => {
+    const params = await retryDefaults(
+      startFollowUp(NOTHING_REQUESTED, { model: null, effort: 'high' })
+    )
+    expect(params.effort).toBeUndefined()
+    expect(params.inheritedLaunchPreferences).toBeUndefined()
   })
 
   it.each([{ model: 'sonnet' }, { agent: 'codex' }])(
