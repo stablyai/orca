@@ -1,4 +1,7 @@
-import { UPDATE_CHECK_SILENT_SETTLE_DELAY_MS, UPDATE_CHECK_STALL_TIMEOUT_MS } from './updater-state'
+import {
+  UPDATE_CHECK_SILENT_SETTLE_DELAY_MS,
+  UPDATE_CHECK_STALL_TIMEOUT_MS
+} from '../lifecycle/updater-state'
 
 /** Identifies the one update check in flight, so late events, promises, and timers from older checks are ignored. */
 export class UpdateCheckAttempts {
