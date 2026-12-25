@@ -127,6 +127,11 @@ async function switchRoom() {
       text,
       revision: made.store.get(group.id).revision
     })
+  /** Until a post waits in the queue and its own look at it is over: posting returns before either. */
+  const queued = async () => {
+    await eventually(async () => expect(await rig.journal().queuedMessages.list()).toHaveLength(1))
+    await rig.host.wakeQueuedMessages.andDeliver(SEAT)
+  }
   /** A worker's mail, as the room records and delivers it. */
   const mail = async (text: string) => {
     const sent = rig.send(text, 'queue-if-active', {
@@ -185,6 +190,7 @@ async function switchRoom() {
   return {
     ...made,
     power,
+    queued,
     env,
     group,
     rig,
@@ -280,13 +286,12 @@ it('leaves the session of a removed assistant on its old agent', async () => {
 it.each(['a new save', 'an earlier save'])(
   'leaves an agent waiting for its usage limit to reset, with the posts it held (%s)',
   async (saved) => {
-    const { env, rig, ran, save, post, settle, reachLimit, said } = await switchRoom()
+    const { env, ran, save, post, queued, settle, reachLimit, said } = await switchRoom()
     await post('Read the plan.')
     await settle(0)
     await reachLimit()
     await post('Held before the switch.')
-    // The post's own look at the queue is over, so only the save can start it.
-    await rig.host.wakeQueuedMessages.andDeliver(SEAT)
+    await queued()
     expect(ran).toHaveLength(1)
     if (saved === 'a new save') {
       await save(codex)
@@ -307,7 +312,8 @@ it.each(['a new save', 'an earlier save'])(
 it.each(['paused', 'switched off'])(
   'keeps a held post for later when the agent changes while the assistant is %s',
   async (off) => {
-    const { env, power, rig, ran, save, post, settle, reachLimit, said } = await switchRoom()
+    const { env, power, rig, ran, save, post, queued, settle, reachLimit, said } =
+      await switchRoom()
     const turnOn = async (on: boolean) => {
       if (off === 'paused') {
         await env.bots.update('scout', { paused: !on })
@@ -319,7 +325,7 @@ it.each(['paused', 'switched off'])(
     await settle(0)
     await reachLimit()
     await post('Held before the switch.')
-    await rig.host.wakeQueuedMessages.andDeliver(SEAT)
+    await queued()
     await turnOn(false)
     await save(codex)
     // A queue woken by the save would have looked by now.
