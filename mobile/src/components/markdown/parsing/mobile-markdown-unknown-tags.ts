@@ -162,10 +162,13 @@ export function splitTagLines(markdown: string): string {
     .replace(BEFORE_TAG_LINE, (match, code?: string) => (code ? match : `${match}\n`))
 }
 
-/** Puts tags back where the parser kept text whole: code, image alt text and addresses. */
+/** Puts tags back where the parser kept text whole: code, image alt text, footnote labels and addresses. */
 function showTagsInToken(token: Token, env: MathEnv, encode: (url: string) => string): void {
   token.content = showTags(token.content, env)
   token.info = showTags(token.info, env)
+  if (typeof token.meta?.label === 'string') {
+    token.meta.label = showTags(token.meta.label, env)
+  }
   if (token.type === 'link_open' || token.type === 'image') {
     for (const attr of token.attrs ?? []) {
       attr[1] = attr[1].replace(
