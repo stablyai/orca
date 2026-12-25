@@ -3,20 +3,28 @@ title: Work on a remote machine over SSH
 description: Run git worktrees and AI coding agents on a remote dev box, GPU host, or cloud sandbox over SSH while editing and reviewing locally in Orca.
 ---
 
-Run git worktrees and coding agents on a remote dev box, GPU host, or cloud sandbox over SSH while keeping Orca's editor, diff viewer, and browser on your laptop. You can open remote git repositories or plain remote folders. To compare all four compute modes, see [Ways to run Orca](/docs/ways-to-run).
+Run coding agents on a remote dev box, GPU host, or cloud sandbox over SSH while keeping Orca's editor, diff viewer, and browser on your laptop. Orca supports both remote Git repositories (with remote git worktrees) and plain remote folders (without Git). To compare all four compute modes, see [Ways to run Orca](/docs/ways-to-run).
 
 ## Setup
 
 1. Add the host under [Settings → SSH](/docs/settings#ssh) (or import it from `~/.ssh/config`).
-1. Click **Test** to verify connectivity, and make sure `git` and your agent CLIs are installed and signed in on the remote host.
-1. Click **Add project**, select the SSH target as the host, and pick the remote repository or folder.
+1. Click **Test** to verify connectivity, and make sure your agent CLIs (plus `git`, if you are opening a Git repository) are installed and signed in on the remote host.
+1. Click **Add project**, select the SSH target as the host, and pick either a remote Git repository or a plain remote folder.
 
-## Run
+<span id="run" />
+
+## Run (Git repositories)
 
 1. Create a worktree and select your SSH target under **Run on**. Orca runs `git worktree add` on the remote host.
 1. Launch an agent — it runs on the remote machine, not your laptop.
 1. Edit files inline — Orca streams saves to the remote filesystem.
 1. Review the diff, commit, and push from your laptop as usual.
+
+## Run (plain remote folders)
+
+1. Open the remote folder workspace you added in Setup (no git worktree is created).
+1. Launch an agent in that workspace — it runs on the remote machine against the remote folder.
+1. Browse and edit remote files inline; Orca streams saves to the remote filesystem. Git diff, commit, and push actions apply only to Git repositories.
 
 ## Disconnects
 

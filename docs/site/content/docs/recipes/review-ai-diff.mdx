@@ -10,7 +10,7 @@ Use this loop to inspect AI-generated changes hunk by hunk, batch your feedback 
 1. Open the worktree's [diff viewer](/docs/review/diff-viewer).
 1. Review each changed file. For each hunk, check: Is the change necessary? Is it minimal? Does it match the surrounding code?
 1. Use [Annotate AI Diff](/docs/review/annotate-ai-diff) (hover a line and click **+**, or press `c`) to leave inline comments on anything you want revised.
-1. When you've finished scanning the diff, click **Send to agent**. Orca batches every unresolved comment into one line-anchored prompt.
+1. When you've finished scanning the diff, click **Send to agent** at the top of the diff, then choose the target agent in the **Send notes to** menu (or start a new agent from the same menu). Orca batches every unresolved comment into one line-anchored prompt.
 1. Watch the agent revise. Its [status indicator](/docs/model/agents-sessions#state-indicators) shows a **spinner** while working, an **amber question mark** if it needs your input, and an **emerald dot** when done.
 1. When it finishes, re-open the diff. Your comments stay pinned to their lines — resolve the ones that are fixed and leave follow-ups on anything still open.
 1. Repeat until the diff is clean, then [commit and push](/docs/review/commit-push).

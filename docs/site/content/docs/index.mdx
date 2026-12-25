@@ -5,18 +5,20 @@ description: 'Orca is the open-source desktop IDE for running Claude Code, Codex
 
 import { ImagePlaceholder } from '@/components/docs/prose'
 
-Orca is an open-source desktop IDE for running multiple AI coding agents side by side. Every task gets its own git worktree, its own agent session (Chat UI or terminal), and its own browser tab — so you can fan out work across Claude Code, Codex, Cursor CLI, Antigravity, and other supported agents without stashing, branch-juggling, or losing context.
+Orca is an open-source desktop IDE for running multiple AI coding agents side by side. Every task gets its own git worktree, its own agent session (terminal, or [Chat UI](/docs/agents/native-chat) for supported agents), and an optional per-worktree browser tab — so you can fan out work across Claude Code, Codex, Cursor CLI, Antigravity, and other supported agents without stashing, branch-juggling, or losing context.
 
 <ImagePlaceholder
   src="/docs/videos/orca-split-screen.mp4"
   caption="Orca main window: sidebar of worktrees, split panes with agent terminals and a diff view"
 />
 
+<span id="when-to-use-orca" />
+
 ## What you can do with Orca
 
 - **Run parallel agents on isolated branches** — send the same task to two or three agents in separate worktrees, compare their diffs, and ship the strongest solution.
 - **Review AI diffs with line-level feedback** — inspect changes against your base ref, annotate hunks inline, and send one batched revision prompt back to the agent.
-- **Bring your own subscriptions** — connect Claude Code, Codex, Cursor CLI, Gemini CLI, and dozens of other CLIs with one-click launch, usage tracking, and account hot-swapping.
+- **Bring your own subscriptions** — connect Claude Code, Codex, Cursor CLI, Gemini CLI, and dozens of other CLIs with one-click launch, plus usage tracking and account switching for supported providers.
 - **Run agents where the compute lives** — work locally on your desktop, over [SSH](/docs/ssh), on a [Remote Orca Server](/docs/remote-servers), or in disposable [Cloud VMs](/docs/ways-to-run#4-cloud-vms-per-workspace-environments).
 - **Delegate recurring work to bots** — set up an AI teammate with its own memory, schedules, and Slack, GitHub, or Linear connectors. See [Bots quickstart](/docs/bots).
 
@@ -29,6 +31,6 @@ Orca is an open-source desktop IDE for running multiple AI coding agents side by
 ## Next steps
 
 - **[Install Orca](/docs/install)** — download Orca for macOS, Windows, or Linux and configure updates.
-- **[Your first 3-agent session](/docs/first-session)** — go from an empty window to three parallel agents, a reviewed diff, and a shipped PR in under five minutes.
+- **[Your first 3-agent session](/docs/first-session)** — go from an empty window to three parallel agents, a reviewed diff, and a pull request.
 - **[Ways to run Orca](/docs/ways-to-run)** — choose between local desktop, SSH targets, Remote Orca Servers, and Cloud VMs.
 - **[Bots quickstart](/docs/bots)** — create a bot, give it a first job, and connect it to Slack, GitHub, or Linear.

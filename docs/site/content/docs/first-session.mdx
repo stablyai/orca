@@ -1,6 +1,6 @@
 ---
 title: Your first 3-agent session
-description: Go from an empty Orca window to three coding agents running in parallel across isolated git worktrees, reviewed and shipped in under five minutes.
+description: Go from an empty Orca window to three coding agents running in parallel across isolated git worktrees, with inline diff review and pull request creation.
 ---
 
 import { Callout, ImagePlaceholder } from '@/components/docs/prose'
@@ -51,15 +51,19 @@ Repeat steps 2 and 3 twice more so you have three isolated worktrees from the sa
 
 Send the same prompt to each agent. Each one edits its own branch and files without stepping on the others.
 
+<span id="5-watch-all-three-agents" />
+
 ## 5. Monitor progress across worktrees
 
 Each worktree keeps its own tab and split layout. Watch the sidebar's [status indicators](/docs/model/agents-sessions#state-indicators) to see which agent is working (spinner), waiting on you (amber question mark), or done (emerald dot). Jump between worktrees from the sidebar or with the [Jump Palette](/docs/model/quick-open) (`Cmd-K` on macOS, `Ctrl-K` on Windows / Linux by default). Inside a worktree, drag any tab to a pane edge to split it — see [Tabs, panes & split layouts](/docs/model/tabs-panes-splits).
+
+<span id="6-pick-a-winner-review-the-diff-ship-it" />
 
 ## 6. Review the winner and ship
 
 Once the agents finish, open each worktree's diff view to compare their approaches. On the strongest solution, use [Annotate AI Diff](/docs/review/annotate-ai-diff) to leave inline comments and send them back as one batched revision prompt.
 
-When the diff looks clean, commit, push, and open a pull request directly from Orca — see [Commit & push from Orca](/docs/review/commit-push). Delete the other two worktrees in one click to remove their folders and branches.
+When the diff looks clean, commit, push, and open a pull request directly from Orca — see [Commit & push from Orca](/docs/review/commit-push). Before deleting the other two worktrees, inspect any uncommitted work you might want to keep; deleting a worktree removes its folder and deletes its branch if merged (unmerged branches are kept for review — see [Preserved branches](/docs/model/worktrees#preserved-branches)).
 
 ## Next steps
 

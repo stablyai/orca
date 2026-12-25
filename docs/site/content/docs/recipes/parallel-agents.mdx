@@ -13,7 +13,7 @@ Run the same task across three agents on isolated git branches, compare their di
 1. Watch the sidebar [status indicators](/docs/model/agents-sessions#state-indicators) (spinner while working, amber question mark if waiting on you, emerald dot when done) and jump between worktrees with the [Jump Palette](/docs/model/quick-open) (`Cmd-K` on macOS, `Ctrl-K` on Windows / Linux by default). Each worktree keeps its own pane layout.
 1. When they finish, inspect each diff. On the strongest approach, use [Annotate AI Diff](/docs/review/annotate-ai-diff) for any final revisions.
 1. [Commit, push, and open a PR](/docs/review/commit-push) from the winning worktree.
-1. Delete the other two worktrees — one click removes each folder and branch.
+1. Before deleting the other two worktrees, inspect any uncommitted changes you want to keep. Deleting a worktree removes its folder and drops its branch if merged (unmerged branches are kept for review — see [Preserved branches](/docs/model/worktrees#preserved-branches)).
 
 ## Why it works
 
