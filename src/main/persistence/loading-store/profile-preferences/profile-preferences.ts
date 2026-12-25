@@ -22,6 +22,7 @@ import {
   type FeatureInteractionOperations
 } from '../../applying-settings/feature-interaction-recording'
 
+import { pendingAudience, trackAudience, type AudienceRuntime } from './android-audience'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
@@ -43,6 +44,7 @@ type ProfilePreferencesRuntime = Pick<
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
   | 'writesFrozen'
+  | keyof AudienceRuntime
   | 'protectedSecrets'
   | 'runDurableMutation'
   | 'settingsAppliedListeners'
@@ -66,11 +68,7 @@ export class ProfilePreferences {
   readonly [profilePreferencesContext]: ProfilePreferencesContext
 
   constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
-    this[profilePreferencesContext] = {
-      runtime,
-      scheduling,
-      switchWrites: {}
-    }
+    this[profilePreferencesContext] = { runtime, scheduling, switchWrites: {} }
   }
 
   getSettings(): GlobalSettings {
@@ -78,6 +76,10 @@ export class ProfilePreferences {
     return committedHooks
       ? { ...runtime.state.settings, ...committedHooks }
       : runtime.state.settings
+  }
+
+  getPendingAndroidAudienceBaseline() {
+    return pendingAudience(this[profilePreferencesContext].runtime)
   }
 
   onSettingsChanged(
@@ -111,6 +113,7 @@ export class ProfilePreferences {
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
     const { runtime, scheduling, switchWrites } = this[profilePreferencesContext]
+    const audienceBaseline = runtime.state.settings
     const ui = runtime.state.ui
     const previous = runtime.state.settings
     updateSettingsOperation(
@@ -119,6 +122,7 @@ export class ProfilePreferences {
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
         scheduleSave: () => {
+          trackAudience(runtime, audienceBaseline, updates)
           recordSwitchWrites(switchWrites, updates)
           scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },

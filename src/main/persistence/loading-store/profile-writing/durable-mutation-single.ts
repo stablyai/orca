@@ -1,3 +1,4 @@
+import { pendingAudience } from '../profile-preferences/android-audience'
 import { invalidateCachedSessionRefs } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
@@ -30,8 +31,11 @@ export async function executeSingleDurableMutation<T>(
     runtime.profileStateAuthority.assertWritable()
   }
   let mutation: DurableProfileStateMutation<T>
+  let audienceChanged: boolean
   try {
+    const previousAudience = pendingAudience(runtime)
     mutation = runner.runAdmittedCallback('mutate', mutate, (result) => result)
+    audienceChanged = pendingAudience(runtime) !== previousAudience
   } catch (error) {
     await stopAfterFailedPrimaryStateMutation(runtime, error)
     throw error
@@ -55,7 +59,8 @@ export async function executeSingleDurableMutation<T>(
     }
   } catch (error) {
     if (
-      (mutation.rollbackOnIndeterminate ||
+      (audienceChanged ||
+        mutation.rollbackOnIndeterminate ||
         profileStateWriterFailureOutcome(error) !== 'indeterminate') &&
       mutation.rollback
     ) {

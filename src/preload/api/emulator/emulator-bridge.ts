@@ -4,6 +4,13 @@ import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-con
 import type { PreloadApi } from '../../api-types'
 
 export const emulatorApi = {
+  deviceShare: (args: {
+    device: string
+    backend?: 'android' | 'ios'
+    action: 'start' | 'status' | 'stop'
+    environment?: string
+    name?: string
+  }) => ipcRenderer.invoke('emulator:deviceShare', args),
   startFrameStream: (args: {
     streamUrl: string
     streamKey?: string

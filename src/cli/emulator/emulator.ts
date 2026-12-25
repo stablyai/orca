@@ -1,3 +1,6 @@
+import { emulatorReverse } from './emulator-reverse'
+import { listEmulatorDevices } from './list-emulator-devices'
+import { installEmulatorApk } from './install-emulator-apk'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { attachEmulator } from './emulator-attach-command'
 import { pressEmulatorKey } from './emulator-key-command'
@@ -6,7 +9,6 @@ import { formatLogcat } from './emulator-logcat-format'
 import { typeEmulatorText } from './emulator-type-command'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
-import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 import {
   getOptionalPositiveIntegerFlag,
   getPresentNonBlankStringFlag,
@@ -18,36 +20,13 @@ import { getEmulatorCommandTarget } from './emulator-command-target'
 import { EMULATOR_DEVICE_ACTION_HANDLERS } from './emulator-device-actions'
 import { EMULATOR_STOP_HANDLERS } from './emulator-stop-commands'
 import { RuntimeClientError } from '../runtime/connection/types'
-import {
-  EMULATOR_INSTALL_RPC_TIMEOUT_MS,
-  EMULATOR_LAUNCH_RPC_TIMEOUT_MS
-} from '../../shared/emulator/simulator-app-timeouts'
+import { EMULATOR_LAUNCH_RPC_TIMEOUT_MS } from '../../shared/emulator/simulator-app-timeouts'
 
 type EmulatorGesturePoint = {
   edge?: number
   type: 'begin' | 'move' | 'end'
   x: number
   y: number
-}
-
-type EmulatorDeviceRow = {
-  backend?: 'ios' | 'android'
-  id?: string
-  name?: string
-  state?: string
-}
-
-function formatEmulatorDevices(value: unknown): string {
-  const devices = Array.isArray(value) ? (value as EmulatorDeviceRow[]) : []
-  if (devices.length === 0) {
-    return 'No emulator devices found.'
-  }
-  return devices
-    .map((device) => {
-      const platform = device.backend === 'android' ? 'Android' : 'iOS'
-      return `${platform.padEnd(8)} ${(device.state ?? '').padEnd(9)} ${device.name ?? ''}  (${device.id ?? ''})`
-    })
-    .join('\n')
 }
 
 function assertNormalizedCoordinate(value: number, name: string): void {
@@ -118,11 +97,17 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     const res = await client.call('emulator.list', { worktree: target.worktree })
     printResult(res, json, (v) => JSON.stringify(v, null, 2))
   },
-  'emulator devices': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.listDevices', { worktree: target.worktree })
-    printResult(res, json, formatEmulatorDevices)
+  'emulator share': async ({ flags, client }) => {
+    const { shareAndroidDevice } = await import('./share-android-device.js')
+    await shareAndroidDevice(
+      client.userDataPath,
+      getRequiredStringFlag(flags, 'environment'),
+      getRequiredStringFlag(flags, 'device'),
+      getRequiredStringFlag(flags, 'name')
+    )
   },
+  'emulator devices': listEmulatorDevices,
+  'emulator reverse': emulatorReverse,
   'emulator attach': attachEmulator,
   'emulator tap': async (context) => {
     const { flags, client, cwd, json } = context
@@ -179,25 +164,8 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(res, json, (r: unknown) => (typeof r === 'string' ? r : JSON.stringify(r, null, 2)))
   },
-  'emulator install': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const appPath = resolveRepoPathArgument(
-      getRequiredStringFlag(flags, 'path'),
-      cwd,
-      client.isRemote,
-      'Remote emulator install'
-    )
-    const res = await client.call(
-      'emulator.install',
-      {
-        path: appPath,
-        reinstall: flags.get('reinstall') === true,
-        ...target
-      },
-      { timeoutMs: EMULATOR_INSTALL_RPC_TIMEOUT_MS }
-    )
-    printResult(res, json, () => `Installed ${appPath}`)
-  },
+  'emulator install': installEmulatorApk,
+
   'emulator launch': async ({ flags, client, cwd, json }) => {
     const packageName = getRequiredStringFlag(flags, 'package')
     // A blank --activity must fail: dropped, it launches the app's default activity instead.

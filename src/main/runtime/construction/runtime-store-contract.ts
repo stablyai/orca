@@ -1,7 +1,11 @@
+import type { EmulatorHostPreferences } from '../../../shared/emulator/emulator-host-preferences'
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+
+type RuntimeHostSettings = EmulatorHostPreferences &
+  Partial<Pick<GlobalSettings, 'uiLanguage' | 'theme' | 'machineName'>>
 
 export type RuntimeStore = {
   getRepos: Store['getRepos']
@@ -147,7 +151,8 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+  getPendingAndroidAudienceBaseline?: Store['getPendingAndroidAudienceBaseline']
+  getSettings(): RuntimeHostSettings & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -220,7 +225,6 @@ export type RuntimeStore = {
     terminalScopeHistoryByWorktree?: GlobalSettings['terminalScopeHistoryByWorktree']
     terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
     terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
-    theme?: GlobalSettings['theme']
     terminalThemeDark?: GlobalSettings['terminalThemeDark']
     terminalThemeLight?: GlobalSettings['terminalThemeLight']
     terminalUseSeparateLightTheme?: GlobalSettings['terminalUseSeparateLightTheme']
@@ -258,9 +262,6 @@ export type RuntimeStore = {
     terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
     gitlabProjects?: GlobalSettings['gitlabProjects']
     mobileAutoRestoreFitMs?: number | null
-    mobileEmulatorEnabled?: boolean
-    mobileEmulatorDefaultDeviceUdid?: string | null
-    machineName?: GlobalSettings['machineName']
     voice?: VoiceSettings
     claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
     claudeAccountSwitchRunningSessions?: GlobalSettings['claudeAccountSwitchRunningSessions']

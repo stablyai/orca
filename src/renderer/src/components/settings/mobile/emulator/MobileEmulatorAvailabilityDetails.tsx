@@ -17,6 +17,7 @@ type EmulatorAvailability = {
 }
 
 type MobileEmulatorAvailabilityDetailsProps = {
+  local?: boolean
   availability: EmulatorAvailability | null
   configuredPath?: string | null
   onSetAndroidSdkPath: (path: string | null) => void | Promise<void>
@@ -63,6 +64,7 @@ const sdkPathActionClassName = 'h-6 px-2 text-muted-foreground hover:text-foregr
 
 export function MobileEmulatorAvailabilityDetails({
   availability,
+  local = true,
   configuredPath,
   onSetAndroidSdkPath
 }: MobileEmulatorAvailabilityDetailsProps): React.JSX.Element | null {
@@ -136,46 +138,48 @@ export function MobileEmulatorAvailabilityDetails({
             )
           }
           actions={
-            <>
-              {!android.sdkFound ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={(event) => openAppHttpLink(ANDROID_STUDIO_URL, { event })}
-                >
-                  {t(
-                    'auto.components.settings.MobileEmulatorSdkStatus.b94ff260e6',
-                    'Download Android Studio'
-                  )}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => void handleLocate()}
-                className={sdkPathActionClassName}
-              >
-                <FolderOpen className="size-3" />
-                {t(
-                  'auto.components.settings.MobileEmulatorSdkStatus.18925b082d',
-                  'Locate SDK folder'
-                )}
-              </Button>
-              {configuredPath ? (
+            local && (
+              <>
+                {!android.sdkFound ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={(event) => openAppHttpLink(ANDROID_STUDIO_URL, { event })}
+                  >
+                    {t(
+                      'auto.components.settings.MobileEmulatorSdkStatus.b94ff260e6',
+                      'Download Android Studio'
+                    )}
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   size="xs"
                   variant="ghost"
-                  onClick={() => void handleClear()}
+                  onClick={() => void handleLocate()}
                   className={sdkPathActionClassName}
                 >
-                  <X className="size-3" />
-                  {t('auto.components.settings.MobileEmulatorSdkStatus.8c52684db8', 'Clear')}
+                  <FolderOpen className="size-3" />
+                  {t(
+                    'auto.components.settings.MobileEmulatorSdkStatus.18925b082d',
+                    'Locate SDK folder'
+                  )}
                 </Button>
-              ) : null}
-            </>
+                {configuredPath ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => void handleClear()}
+                    className={sdkPathActionClassName}
+                  >
+                    <X className="size-3" />
+                    {t('auto.components.settings.MobileEmulatorSdkStatus.8c52684db8', 'Clear')}
+                  </Button>
+                ) : null}
+              </>
+            )
           }
         />
 

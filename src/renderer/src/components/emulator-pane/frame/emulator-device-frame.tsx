@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type PointerEvent,
-  type RefObject,
   type WheelEvent
 } from 'react'
 import {
@@ -13,9 +12,6 @@ import {
   resolveMirroredDisplayGeometry,
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
-  type DeviceFrameStyle,
-  type EmulatorDeviceVisualOrientation,
-  type EmulatorStreamOrientation,
   type StreamSize
 } from './emulator-device-frame-layout'
 import {
@@ -28,6 +24,7 @@ import {
   type EmulatorGesturePoint,
   type PointerSample
 } from '../input/emulator-screen-gesture'
+import { EmulatorWakeButton } from './emulator-wake-button'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
@@ -35,30 +32,10 @@ import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream
 import { cn } from '@/lib/class-names'
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
-import type { EmulatorKeyboardCapture } from '../input/emulator-keyboard-submenu'
+import type { EmulatorDeviceFrameProps } from './emulator-device-frame-props'
 import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../../lib/window-activity/use-window-stream-visibility'
 import { createHeldTouchWheelGuard } from '../input/held-touch-wheel-guard'
 import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
-
-type EmulatorDeviceFrameProps = {
-  worktreeId: string
-  deviceId?: string
-  previewUrl?: string
-  wsUrl?: string
-  streamKey?: string
-  deviceName?: string
-  loading: boolean
-  isLive: boolean
-  visualOrientation: EmulatorDeviceVisualOrientation
-  reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
-  keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
-  frameStyle: DeviceFrameStyle
-  /** False when backgrounded; parks the stream with the pane's visibility. */
-  isActive: boolean
-  onTap: (x: number, y: number) => void
-  onGesture: (points: EmulatorGesturePoint[]) => void
-  onStreamLost?: () => void
-}
 
 const MAX_GESTURE_SAMPLES = 32
 
@@ -99,8 +76,11 @@ export function EmulatorDeviceFrame({
     setStreamError(false)
     setStreamSize(null)
   }
-  const canInteract = isLive && !loading && !streamError
-  const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
+  const windowVisibleForStream = useEmulatorStreamWindowVisible()
+  const canInteract = isActive && windowVisibleForStream && isLive && !loading && !streamError
+  const scrcpyDeviceId = previewUrl?.endsWith('/stream.scrcpy')
+    ? (deviceId ?? null)
+    : scrcpyDeviceIdFromStreamUrl(previewUrl)
   const controlStream = useEmulatorControlStream(
     wsUrl,
     canInteract,
@@ -340,13 +320,15 @@ export function EmulatorDeviceFrame({
     )
   }, [])
 
-  const handleStreamError = useCallback(() => {
-    setStreamError(true)
-    onStreamLost?.()
-  }, [onStreamLost])
+  const handleStreamError = useCallback(
+    (message?: string) => {
+      setStreamError(true)
+      onStreamLost?.(message)
+    },
+    [onStreamLost]
+  )
 
   // Park inactive tabs and hidden windows to avoid frame IPC/decode churn, including over SSH, without detaching sessions.
-  const windowVisibleForStream = useEmulatorStreamWindowVisible()
   const showStream = isActive && isLive && windowVisibleForStream && Boolean(previewUrl)
   const streamAspectRatio = streamSize ? streamSize.width / streamSize.height : 9 / 19
   // An iOS simulator's orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
@@ -363,8 +345,11 @@ export function EmulatorDeviceFrame({
   return (
     <div
       ref={paneRef}
-      className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted"
+      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted"
     >
+      {showStream && controlStream.screenOn !== true && previewUrl?.endsWith('/stream.scrcpy') && (
+        <EmulatorWakeButton controlStream={controlStream} hasFrame={Boolean(streamSize)} />
+      )}
       <div
         className="relative"
         style={{

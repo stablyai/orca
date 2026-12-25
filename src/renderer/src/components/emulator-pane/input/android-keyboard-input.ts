@@ -1,5 +1,21 @@
 import { usKeyboardUsageForKey } from '../../../../../shared/emulator/emulator-keyboard-frame'
-import { ANDROID_KEY_BUTTONS, type ScrcpyKeyboard } from '../streaming/use-emulator-control-stream'
+import type { ScrcpyKeyboard } from '../streaming/use-emulator-control-stream'
+
+// Android keycode names (see android-input-mapping.ts) for the named keys; others type as text.
+const ANDROID_KEY_BUTTONS: Readonly<Record<string, string>> = {
+  Enter: 'enter',
+  Tab: 'tab',
+  Backspace: 'backspace',
+  Delete: 'forward_delete',
+  ArrowUp: 'dpad_up',
+  ArrowDown: 'dpad_down',
+  ArrowLeft: 'dpad_left',
+  ArrowRight: 'dpad_right',
+  Home: 'move_home',
+  End: 'move_end',
+  PageUp: 'page_up',
+  PageDown: 'page_down'
+}
 
 /**
  * Sends one Android pane key; false when it isn't a key the pane types. A key whose character a US

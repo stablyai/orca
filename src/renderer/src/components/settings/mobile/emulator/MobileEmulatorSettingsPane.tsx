@@ -1,6 +1,8 @@
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { EmulatorHostPreferences } from '../../../../../../shared/emulator/emulator-host-preferences'
 import { cn } from '@/lib/class-names'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { Badge } from '../../../ui/badge'
@@ -21,7 +23,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { appStoreActions } from '@/store/actions'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../../host-scope/settings-host-scope'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
@@ -45,8 +48,9 @@ type EmulatorAvailability = CodedMessage & {
 }
 
 type MobileEmulatorSettingsPaneProps = {
-  settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  target?: RuntimeClientTarget
+  settings: EmulatorHostPreferences
+  updateSettings: (updates: Partial<EmulatorHostPreferences>) => Promise<void>
 }
 
 function statusText(
@@ -109,6 +113,7 @@ function availabilityDetail(
 
 export function MobileEmulatorSettingsPane({
   settings,
+  target = LOCAL_SETTINGS_HOST_SCOPE.target,
   updateSettings
 }: MobileEmulatorSettingsPaneProps): React.JSX.Element {
   const t = useTranslate()
@@ -120,11 +125,7 @@ export function MobileEmulatorSettingsPane({
   const refreshAvailability = useCallback(async (): Promise<void> => {
     setRefreshing(true)
     try {
-      const result = (await callRuntimeRpc(
-        { kind: 'local' },
-        'emulator.availability',
-        {}
-      )) as EmulatorAvailability
+      const result = await callRuntimeRpc<EmulatorAvailability>(target, 'emulator.availability', {})
       setAvailability(result)
     } catch (error) {
       setAvailability({
@@ -145,7 +146,7 @@ export function MobileEmulatorSettingsPane({
     } finally {
       setRefreshing(false)
     }
-  }, [])
+  }, [target])
 
   // Probing runs adb, which can start the adb server, so check only while enabled.
   useEffect(() => {
@@ -157,6 +158,19 @@ export function MobileEmulatorSettingsPane({
   const devices = availability?.devices ?? []
   return (
     <div className="space-y-10">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          appStoreActions.openSettingsTarget({
+            pane: 'servers',
+            repoId: null,
+            sectionId: 'emulator-sharing'
+          })
+        }
+      >
+        {t('emulator.host.manage', 'Manage device sharing on this host')}
+      </Button>
       <SettingsGroup>
         <SearchableSetting
           title={t(
@@ -225,11 +239,12 @@ export function MobileEmulatorSettingsPane({
 
             {enabled ? (
               <MobileEmulatorAvailabilityDetails
+                local={target.kind === 'local'}
                 availability={availability}
                 configuredPath={settings.androidSdkPath ?? null}
                 onSetAndroidSdkPath={async (path) => {
                   // Rejects so the Locate/Clear toast reports a failed save instead of passing silently.
-                  await appStoreActions.updateSettingsOrThrow({ androidSdkPath: path })
+                  await updateSettings({ androidSdkPath: path })
                   await refreshAvailability()
                 }}
               />
@@ -264,7 +279,9 @@ export function MobileEmulatorSettingsPane({
             />
           </div>
 
-          {getShortcutPlatform() === 'darwin' && !isWebClientLocation() ? (
+          {target.kind === 'local' &&
+          getShortcutPlatform() === 'darwin' &&
+          !isWebClientLocation() ? (
             <div id={MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard}>
               <SettingsSwitchRow
                 label={t('emulator.iosClipboard.label', 'Copy from iOS Simulator to this computer')}
@@ -296,7 +313,11 @@ export function MobileEmulatorSettingsPane({
           )}
           keywords={getMobileEmulatorSearchEntries()[3]?.keywords}
         >
-          <MobileEmulatorAgentControlRow />
+          <MobileEmulatorAgentControlRow
+            hostId={
+              target.kind === 'local' ? 'local' : toRuntimeExecutionHostId(target.environmentId)
+            }
+          />
         </SearchableSetting>
       ) : null}
     </div>

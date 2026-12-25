@@ -1,7 +1,8 @@
 import { BrowserPane } from '../browser/BrowserPane'
 import { FloatingWorkspacePane } from '../floating-workspaces/FloatingWorkspacePane'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
-import { MobileEmulatorSettingsPane } from '../mobile/emulator/MobileEmulatorSettingsPane'
+import { HostEmulatorSettings } from '../mobile/emulator/HostEmulatorSettings'
+import { getSettingsHostServerName } from './settings-render-context'
 import { QuickCommandsPane } from '../quick-commands/QuickCommandsPane'
 import { TerminalPane } from '../terminal/TerminalPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
@@ -111,9 +112,11 @@ export function renderMobileEmulatorSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('mobile-emulator')}
     >
       {view.isSectionMounted('mobile-emulator') ? (
-        <MobileEmulatorSettingsPane
+        <HostEmulatorSettings
+          page="mobile"
           settings={model.settings}
-          updateSettings={model.updateSettings}
+          scope={model.settingsHostScope}
+          hostName={getSettingsHostServerName(model, t)}
         />
       ) : null}
     </SettingsSection>

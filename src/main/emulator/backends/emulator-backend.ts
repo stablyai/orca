@@ -22,6 +22,7 @@ export type EmulatorDevice = {
   isAvailable: boolean
   lastUsedAt?: string
   availabilityError?: string
+  androidUnavailableState?: string
   osVersion?: string
   apiLevel?: string
 }

@@ -48,6 +48,7 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorListSimulators',
   'emulatorAvailability',
   'emulatorListDevices',
+  'emulatorAndroidReverse',
   'emulatorAddFile',
   'emulatorInstall',
   'emulatorLaunch',

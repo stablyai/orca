@@ -1,3 +1,6 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ResolveEmulatorShareSource } from './emulator-device-sharing'
+import { sharedAndroidDevices } from '../../emulator/android/shared-android-devices'
 import { app, ipcMain, session } from 'electron'
 import { installServeSimControlOriginPolicy } from '../../emulator/serve-sim-control-origin'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
@@ -7,16 +10,19 @@ import {
   stopSimulatorClipboardWatches
 } from '../../emulator/simulator-host-clipboard'
 
+type EmulatorRuntime = Pick<OrcaRuntimeService, 'emulatorAttach' | 'getEmulatorBridge'>
+
 export const EMULATOR_IPC_CHANNELS = [
   'emulator:frameStreamStart',
   'emulator:frameStreamStop',
   'emulator:videoStreamStart',
   'emulator:videoStreamStop',
+  'emulator:deviceShare',
   'emulator:scrcpyKeyboard'
 ] as const
 
 export function registerLazyEmulatorHandlers(
-  resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined,
+  runtime: EmulatorRuntime,
   resolveIosDeviceForStreamUrl: (streamUrl: string) => string | null | undefined,
   androidClipboardSyncEnabled: () => boolean,
   iosClipboardSyncEnabled: () => boolean,
@@ -58,9 +64,15 @@ export function registerLazyEmulatorHandlers(
       import('./emulator-scrcpy-keyboard'),
       import('../../emulator/paired-emulator-video-url')
     ])
+    const { registerDeviceSharing } = await import('./emulator-device-sharing')
+    registerDeviceSharing(ipc, createShareSourceResolver(runtime))
     registerEmulatorFrameStreamHandlers(resolveIosDeviceForStreamUrl, ipc)
     registerEmulatorVideoStreamHandlers(
-      (id, streamUrl) => pairedForwardAvccUrl(streamUrl) ?? resolveIosVideoStreamUrl(id),
+      (id, streamUrl) =>
+        sharedAndroidDevices.ownsUrl(streamUrl)
+          ? streamUrl
+          : (pairedForwardAvccUrl(streamUrl) ??
+            runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id)),
       ipc
     )
     registerEmulatorScrcpyKeyboardHandler(ipc)
@@ -90,4 +102,39 @@ export function registerLazyEmulatorHandlers(
       (error: unknown) => console.warn('[emulator] failed to load scrcpy touch handler:', error)
     )
   })
+}
+
+function createShareSourceResolver(runtime: EmulatorRuntime): ResolveEmulatorShareSource {
+  return async (device, backend) => {
+    const result = await runtime.emulatorAttach({ device, backend, focus: false })
+    const info = result.info
+    if (!info || info.backend !== backend) {
+      throw new Error('The selected device could not be opened.')
+    }
+    if (backend === 'ios') {
+      const { deriveAvccUrlFromStreamUrl } =
+        await import('../../emulator/serve-sim-detached-session')
+      const url = deriveAvccUrlFromStreamUrl(info.streamUrl)
+      if (!url || !info.wsUrl) {
+        throw new Error('The simulator did not provide a video and control connection.')
+      }
+      return {
+        device: info.deviceUdid,
+        url,
+        wsUrl: info.wsUrl,
+        typeSimulator: async (text: string) => {
+          const bridge = runtime.getEmulatorBridge()
+          if (!bridge) {
+            throw new Error('The shared simulator session ended.')
+          }
+          await bridge.typeSharedSimulator(info, text)
+        }
+      }
+    }
+    const { scrcpyVideoRegistry } = await import('../../emulator/scrcpy-video-registry')
+    return {
+      device: info.deviceUdid,
+      url: await scrcpyVideoRegistry.pairedUrl(info.deviceUdid)
+    }
+  }
 }

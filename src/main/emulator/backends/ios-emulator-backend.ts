@@ -6,11 +6,7 @@ import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name
 import type { EmulatorSessionInfo } from '../emulator-types'
 import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import { addFileToSimulator } from '../simulator-file-add'
-import {
-  listSimulatorDevices,
-  resolveSimulatorUdid,
-  type SimulatorDevice
-} from '../simctl-simulator-devices'
+import { listSimulatorDevices, resolveSimulatorUdid } from '../simctl-simulator-devices'
 import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
 import {
   captureSimulatorScreenshot,
@@ -116,9 +112,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return (await listSimulatorDevices()).map(toEmulatorDevice)
   }
 
-  async listSimulators(): Promise<SimulatorDevice[]> {
-    return listSimulatorDevices()
-  }
+  listSimulators = listSimulatorDevices
 
   async checkServeSimAvailable(): Promise<void> {
     assertServeSimHostSupported()
@@ -157,7 +151,13 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
-  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
+  async type(
+    deviceId: string,
+    text: string,
+    paste = false,
+    sensitive = false,
+    sharedWsUrl?: string
+  ): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     await typeSimulatorText({
@@ -165,7 +165,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
       text,
       paste,
       sensitive,
-      wsUrl: this.helperWsUrl(udid),
+      wsUrl: sharedWsUrl ?? this.helperWsUrl(udid),
       usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
       // stdin, because any process on the host can read another's arguments.
       typeKeys: () => this.execServeSim(['type', '--stdin', '-d', udid], { input: text }),
@@ -317,10 +317,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {
-    if (!(await this.waitForEndpointReady(info.streamUrl))) {
-      return false
-    }
-    return this.hasHelperForSession(info)
+    return (await this.waitForEndpointReady(info.streamUrl)) && this.hasHelperForSession(info)
   }
 
   private async hasHelperForSession(info: EmulatorSessionInfo): Promise<boolean> {

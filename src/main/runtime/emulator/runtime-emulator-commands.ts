@@ -1,3 +1,4 @@
+import type { AndroidReverseParams } from '../../../shared/rpc-contract/emulator/android-reverse-params'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import {
   normalizeEmulatorKeyName,
@@ -192,6 +193,10 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return worktree ? await this.host.resolveEmulatorCleanupWorkspaceId(worktree) : undefined
   }
 
+  async emulatorAndroidReverse(params: AndroidReverseParams) {
+    return this.requireEmulatorBridge().androidBackend.reversePort(params)
+  }
+
   async emulatorInstall(
     params: EmulatorTargetParams & { path: string; reinstall?: boolean }
   ): Promise<{ ok: true }> {
@@ -318,13 +323,7 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   async emulatorCloseTab(params: { worktree?: string; tab?: string }) {
     return this.tabCommands.close(await this.resolveCleanupWorktreeId(params.worktree), params.tab)
   }
-
-  async emulatorExecRaw(params: {
-    command: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<unknown> {
+  async emulatorExecRaw(params: EmulatorTargetParams & { command: string }): Promise<unknown> {
     return this.emulatorExec(params)
   }
 }

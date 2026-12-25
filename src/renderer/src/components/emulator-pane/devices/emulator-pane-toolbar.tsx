@@ -15,33 +15,39 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   displayName: string
+  disconnect?: boolean
   isLive: boolean
   loading: boolean
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
+  onOpenPicker?: () => Promise<void> | void
   openPickerOnMount?: boolean
   isActive: boolean
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
   platform: EmulatorPlatform
-  actions: EmulatorDeviceActions
+  actions?: EmulatorDeviceActions
+  onSharedHome?: () => void
   keyboard: EmulatorKeyboardControls
 }
 
 export function EmulatorPaneToolbar({
   displayName,
+  disconnect,
   isLive,
   loading,
   devices,
   selectedUdid,
   serverLabel,
+  onOpenPicker,
   openPickerOnMount,
   isActive,
   onSelectDevice,
   onAttach,
   onShutdown,
+  onSharedHome,
   frame,
   onFrameChange,
   platform,
@@ -55,6 +61,9 @@ export function EmulatorPaneToolbar({
     : loading
       ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
       : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
+  const shutdownLabel = disconnect
+    ? t('emulator.share.disconnect', 'Disconnect from device')
+    : t('auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356', 'Shut down emulator')
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'
@@ -76,15 +85,16 @@ export function EmulatorPaneToolbar({
       </span>
       <div className="flex-1 @max-sm:hidden" />
       <EmulatorDevicePicker
+        disabled={loading}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        onOpenPicker={onOpenPicker}
         openOnMount={openPickerOnMount}
         isActive={isActive}
         onSelectDevice={onSelectDevice}
-        disabled={loading}
       />
-      {platform === 'android' && (
+      {actions && platform === 'android' && (
         <ToolbarIconButton
           label={t('emulator.actions.back', 'Back')}
           icon={<ArrowLeft className="size-3.5" />}
@@ -95,10 +105,10 @@ export function EmulatorPaneToolbar({
       <ToolbarIconButton
         label={t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
         icon={<Home className="size-3.5" />}
-        disabled={!isLive || loading}
-        onClick={() => actions.onButton('home')}
+        disabled={!isLive || loading || (!actions && !onSharedHome)}
+        onClick={actions ? () => actions.onButton('home') : onSharedHome}
       />
-      {platform === 'android' && (
+      {actions && platform === 'android' && (
         <ToolbarIconButton
           label={t('emulator.actions.recentApps', 'Recent apps')}
           icon={<SquareStack className="size-3.5" />}
@@ -110,9 +120,9 @@ export function EmulatorPaneToolbar({
       <ToolbarIconButton
         label={t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
         icon={<RotateCw className="size-3.5" />}
-        className={platform === 'android' ? '@max-md:hidden' : undefined}
-        disabled={!isLive || loading}
-        onClick={() => actions.onRotate()}
+        className={!disconnect && platform === 'android' ? '@max-md:hidden' : undefined}
+        disabled={!isLive || loading || !actions}
+        onClick={() => actions?.onRotate()}
       />
       <EmulatorFrameMenu
         frame={frame}
@@ -121,10 +131,7 @@ export function EmulatorPaneToolbar({
       />
       {isLive ? (
         <ToolbarIconButton
-          label={t(
-            'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-            'Shut down emulator'
-          )}
+          label={shutdownLabel}
           icon={<PowerOff className="size-3.5 text-muted-foreground" />}
           disabled={loading}
           onClick={onShutdown}
@@ -147,7 +154,7 @@ export function EmulatorPaneToolbar({
             : t('auto.components.emulator.pane.emulator.pane.toolbar.81b3571a07', 'Connect')}
         </Button>
       )}
-      {isLive && (
+      {isLive && actions && !disconnect && (
         <EmulatorMoreActionsMenu
           platform={platform}
           disabled={loading}
@@ -165,7 +172,7 @@ type ToolbarIconButtonProps = {
   icon: ReactNode
   className?: string
   disabled: boolean
-  onClick: () => void
+  onClick?: () => void
 }
 
 function ToolbarIconButton({ label, icon, className, disabled, onClick }: ToolbarIconButtonProps) {

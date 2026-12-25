@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { EmulatorHostPreferences } from '../../../../../../shared/emulator/emulator-host-preferences'
 import { isAndroidGpuMode } from '../../../../../../shared/emulator/emulator-boot-settings'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
@@ -7,9 +7,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { MOBILE_EMULATOR_SETTING_ANCHORS } from './mobile-emulator-search'
 
 type AndroidGraphicsSettingProps = {
-  settings: GlobalSettings
+  settings: EmulatorHostPreferences
   enabled: boolean
-  updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  updateSettings: (updates: Partial<EmulatorHostPreferences>) => Promise<void>
 }
 
 export function AndroidGraphicsSetting({

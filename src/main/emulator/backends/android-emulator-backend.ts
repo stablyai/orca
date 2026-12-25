@@ -1,3 +1,6 @@
+import { setTimeout as defaultSleep } from 'node:timers/promises'
+import type { AndroidReverseParams } from '../../../shared/rpc-contract/emulator/android-reverse-params'
+import { androidReversePort } from '../android/android-reverse-port'
 import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { runDeviceAdd } from '../emulator-dropped-file'
@@ -83,9 +86,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   private readonly bootTimeoutMs: number
   private readonly pollIntervalMs: number
   private readonly sleep: (ms: number) => Promise<void>
-  private readonly ensureJar: () => Promise<string>
-  private readonly startStreamSession: StartAndroidStream
-  private readonly streamMaxSize: number
   private readonly streams: AndroidStreamController
   private readonly input: AndroidDeviceInput
   // A second launch of a booting AVD exits on its lock, so concurrent attaches share one boot.
@@ -98,15 +98,12 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     this.bootTimeoutMs = options.bootTimeoutMs ?? ANDROID_AVD_BOOT_TIMEOUT_MS
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
     this.sleep = options.sleep ?? defaultSleep
-    this.ensureJar = options.ensureJar ?? ensureScrcpyServerJar
-    this.startStreamSession = options.startStreamSession ?? startAndroidStreamSession
-    this.streamMaxSize = options.streamMaxSize ?? 1280
     this.streams = new AndroidStreamController({
       runner: this.runner,
       sdk: () => this.requireSdk(),
-      ensureJar: this.ensureJar,
-      startStreamSession: this.startStreamSession,
-      maxSize: this.streamMaxSize
+      ensureJar: options.ensureJar ?? ensureScrcpyServerJar,
+      startStreamSession: options.startStreamSession ?? startAndroidStreamSession,
+      maxSize: options.streamMaxSize ?? 1280
     })
     this.input = new AndroidDeviceInput({
       runner: this.runner,
@@ -114,6 +111,10 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
       resolveSerial: (deviceId) => this.resolveDeviceId(deviceId),
       sleep: this.sleep
     })
+  }
+
+  reversePort(params: AndroidReverseParams) {
+    return androidReversePort(this.runner, this.requireSdk(), params)
   }
 
   isSupportedOnHost(): boolean {
@@ -166,7 +167,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     _options: { helperPid?: number; includeOrphaned?: boolean } = {}
   ): Promise<void> {
     // Only live handles establish ownership; scrcpy socket names are shared with other tools.
-    this.streams.stop(deviceId)
+    await this.streams.stop(deviceId)
   }
 
   async shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void> {
@@ -309,8 +310,4 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   private requireSdk(): AndroidSdkPaths {
     return this.sdkState.require()
   }
-}
-
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }

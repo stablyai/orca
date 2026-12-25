@@ -205,7 +205,7 @@ export async function registerCoreHandlers(
     })
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
-      (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
+      runtime,
       (url) => runtime.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
       () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false,
       () => store.getSettings().mobileEmulatorIosClipboardSync === true,

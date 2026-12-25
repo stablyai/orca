@@ -10,8 +10,10 @@ import {
   type KeyboardEvent,
   type RefObject
 } from 'react'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import {
+  showSharedSimulatorTextUnavailable,
+  showEmulatorKeyboardPasteResult
+} from './emulator-keyboard-notifications'
 import { syncSimulatorKeyboardLayout, typeEmulatorText } from './emulator-keyboard-runtime'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import type { ServeSimKeyboardFrame } from '../../../../../shared/emulator/emulator-keyboard-frame'
@@ -21,7 +23,7 @@ import {
   KEYBOARD_FRAME_DELAY_MS,
   type ScrcpyKeyboard
 } from '../streaming/use-emulator-control-stream'
-import { pasteTextIntoEmulator, type EmulatorKeyboardPasteResult } from './emulator-keyboard-paste'
+import { pasteTextIntoEmulator } from './emulator-keyboard-paste'
 import {
   HeldSimulatorInput,
   simulatorKeyFrames,
@@ -37,8 +39,10 @@ type UseEmulatorScreenKeyboardArgs = {
   captureRef: RefObject<EmulatorKeyboardCapture | null>
   /** Set for Android panes, which have no serve-sim socket for HID frames. */
   scrcpyKeyboard: ScrcpyKeyboard | null
+  sendSimulatorText: (text: string) => boolean
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
-  worktreeId: string
+  /** A relayed simulator only accepts input over its own control socket. */
+  worktreeId: string | null
 }
 
 export function useEmulatorScreenKeyboard({
@@ -46,14 +50,14 @@ export function useEmulatorScreenKeyboard({
   canInteract,
   captureRef,
   scrcpyKeyboard,
+  sendSimulatorText,
   sendKeyboardFrames,
   worktreeId
 }: UseEmulatorScreenKeyboardArgs) {
   const captureActiveRef = useRef(false)
   const pasteRequestIdRef = useRef(0)
-  // True once main has put the simulator's hardware layout on the Mac's, so physical keys type what the Mac key shows.
   const physicalKeysRef = useRef(false)
-  const printableAsTextRef = useRef(false)
+  const printableAsTextRef = useRef(worktreeId === null)
   const layoutSyncIdRef = useRef(0)
   const [keyboardCaptureActive, setKeyboardCaptureActive] = useState(false)
 
@@ -67,9 +71,17 @@ export function useEmulatorScreenKeyboard({
         captureActiveRef.current && sendKeyboardFrames(frames)
           ? (frames.length - 1) * KEYBOARD_FRAME_DELAY_MS
           : null,
-      typeText: (text) => typeEmulatorText(worktreeId, text)
+      typeText: async (text) => {
+        if (worktreeId !== null) {
+          await typeEmulatorText(worktreeId, text)
+          return
+        }
+        if (!sendSimulatorText(text)) {
+          showSharedSimulatorTextUnavailable()
+        }
+      }
     }),
-    [sendKeyboardFrames, worktreeId]
+    [sendKeyboardFrames, sendSimulatorText, worktreeId]
   )
   const { physicalDeadKeyRef, keyboardProxyRef, ...keyboardProxyHandlers } =
     useEmulatorKeyboardProxy({
@@ -81,6 +93,11 @@ export function useEmulatorScreenKeyboard({
     })
 
   const syncKeyboardLayout = useCallback((): void => {
+    if (worktreeId === null) {
+      physicalKeysRef.current = false
+      printableAsTextRef.current = true
+      return
+    }
     if (scrcpyKeyboard) {
       return
     }
@@ -280,6 +297,9 @@ export function useEmulatorScreenKeyboard({
       event.preventDefault()
       event.stopPropagation()
 
+      if (worktreeId === null) {
+        return showSharedSimulatorTextUnavailable()
+      }
       cancelActivePaste()
       const pasteRequestId = pasteRequestIdRef.current
       const paste = pasteTextIntoEmulator({
@@ -309,27 +329,4 @@ export function useEmulatorScreenKeyboard({
     keyboardProxyRef,
     ...keyboardProxyHandlers
   }
-}
-
-function showEmulatorKeyboardPasteResult(result: EmulatorKeyboardPasteResult): void {
-  if (result.status !== 'rejected' || result.reason === 'empty') {
-    return
-  }
-
-  if (result.reason === 'too-large') {
-    toast.error(
-      translate(
-        'auto.components.emulator.pane.useEmulatorScreenKeyboard.pasteTooLarge',
-        'Paste is too large for emulator keyboard input.'
-      )
-    )
-    return
-  }
-
-  toast.error(
-    translate(
-      'auto.components.emulator.pane.useEmulatorScreenKeyboard.pasteTargetUnavailable',
-      'Emulator keyboard paste failed because the device is not ready.'
-    )
-  )
 }

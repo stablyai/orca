@@ -1,4 +1,4 @@
-import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
+import type { AndroidViewerAccess } from '../../emulator/android/android-viewer-grants'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
@@ -9,51 +9,22 @@ import {
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
 import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
-import { resolveEmulatorTabSplit, type EmulatorSplitRequest } from './emulator-tabs'
-import { assertEmulatorEnabled } from './runtime-emulator-inventory'
+import { resolveEmulatorTabSplit } from './emulator-tabs'
+import { assertEmulatorEnabled, namesDevice, otherBackendError } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
-import {
-  getEmulatorOpeningMode,
-  type EmulatorSelectionRequired
-} from '../../../shared/emulator/emulator-opening-preferences'
+import { getEmulatorOpeningMode } from '../../../shared/emulator/emulator-opening-preferences'
 
-export type RuntimeEmulatorAttachParams = {
-  device?: string
-  /** Renderer for an AVD this attach boots; absent follows the host's setting. */
-  gpu?: AndroidGpuMode
-  /** Only devices of this backend; a paired desktop shows a server's iOS simulators only. */
-  backend?: EmulatorBackendKind
-  worktree?: string
-  focus?: boolean
-  userInitiated?: boolean
-  split?: EmulatorSplitRequest
-}
-type Result = {
-  attached: boolean
-  info?: EmulatorSessionInfo
-  selectionRequired?: EmulatorSelectionRequired
-}
-
-type ListedDevice = Awaited<ReturnType<EmulatorBridge['listAllDevices']>>[number]
-
-/** A device's id, or an Android AVD's name, which Android attaches also accept. */
-function namesDevice(item: ListedDevice, device: string): boolean {
-  return (
-    item.id === device ||
-    (item.backend === 'android' &&
-      ['avd', 'emulator'].includes(item.detail ?? '') &&
-      item.name === device)
-  )
-}
-
-function otherBackendError(backend: EmulatorBackendKind | undefined): EmulatorError {
-  return new EmulatorError(
-    'emulator_backend_unsupported',
-    `This emulator is ${backend === 'android' ? 'an Android' : 'an iOS'} device, which this window can't show.`
-  )
-}
-
+import type {
+  ListedDevice,
+  RuntimeEmulatorAttachParams,
+  RuntimeEmulatorAttachResult as Result
+} from './runtime-emulator-attach-types'
+export type { RuntimeEmulatorAttachParams } from './runtime-emulator-attach-types'
 export class RuntimeEmulatorAttach {
+  private readonly matchingStarts = new Map<
+    string | undefined,
+    { key: string; result: Promise<Result> }
+  >()
   private choiceGeneration = 0
   private readonly pendingByWorkspace = new Map<string | undefined, symbol>()
   constructor(
@@ -75,6 +46,39 @@ export class RuntimeEmulatorAttach {
   async attach(
     params: RuntimeEmulatorAttachParams,
     { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
+  ): Promise<Result> {
+    if (!params.userInitiated) {
+      return this.open(params, showsHostWindow)
+    }
+    const workspace = params.worktree
+    const key = JSON.stringify([
+      params.device,
+      params.backend,
+      params.gpu,
+      params.pairedAndroidVideo,
+      params.focus,
+      params.split,
+      showsHostWindow,
+      params.androidAudience?.peer
+    ])
+    const pending = this.matchingStarts.get(workspace)
+    if (params.device && pending?.key === key) {
+      return pending.result
+    }
+    const result = this.open(params, showsHostWindow)
+    this.matchingStarts.set(workspace, { key, result })
+    try {
+      return await result
+    } finally {
+      if (this.matchingStarts.get(workspace)?.result === result) {
+        this.matchingStarts.delete(workspace)
+      }
+    }
+  }
+
+  private async open(
+    params: RuntimeEmulatorAttachParams,
+    showsHostWindow: boolean
   ): Promise<Result> {
     let split: EmulatorTabSplit | undefined
     const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
@@ -98,7 +102,10 @@ export class RuntimeEmulatorAttach {
     if (ticket) {
       this.pendingByWorkspace.set(params.worktree, ticket)
     }
-    const assertCurrent = () => {
+    const assertCurrent = (access?: AndroidViewerAccess) => {
+      if (access && !access.allowed()) {
+        throw new Error('Android viewer access was withdrawn.')
+      }
       if (ticket && this.pendingByWorkspace.get(params.worktree) !== ticket) {
         throw new EmulatorError(
           'emulator_attach_superseded',
@@ -129,6 +136,29 @@ export class RuntimeEmulatorAttach {
         ? await this.host.resolveEmulatorWorkspaceId(params.worktree)
         : undefined
       assertCurrent()
+      let listed: Promise<ListedDevice[]> | undefined
+      const listAll = (): Promise<ListedDevice[]> => (listed ??= bridge.listAllDevices())
+      const authorize = async (id: string) => {
+        if (!params.androidAudience) {
+          return undefined
+        }
+        const rows = await listAll()
+        const row = rows.find((d) => d.id === id) ?? rows.find((d) => namesDevice(d, id))
+        assertCurrent()
+        if (!row) {
+          throw new Error('Refresh the device list and select a device.')
+        }
+        if (row.backend !== 'android') {
+          return undefined
+        }
+        const access = params.androidAudience.access(row, worktreeId)
+        if (!access.allowed()) {
+          throw new Error(
+            'This workspace does not have Android viewer access. Check sharing on the device host.'
+          )
+        }
+        return access
+      }
       const tabs = this.host.getEmulatorTabs?.()
       if (params.split && worktreeId && showsHostWindow && tabs) {
         split = await resolveEmulatorTabSplit(tabs, worktreeId, params.split)
@@ -145,13 +175,13 @@ export class RuntimeEmulatorAttach {
         const active = await bridge.getReusableActiveForWorktree(worktreeId)
         assertCurrent()
         if (active) {
+          const access =
+            active.backend === 'android' ? await authorize(active.deviceUdid) : undefined
+          assertCurrent()
           notify(worktreeId, active, params.focus)
-          return { attached: true, info: active }
+          return { attached: true, info: active, access }
         }
       }
-      // Listing runs simctl and adb, so one attach lists at most once.
-      let listed: Promise<ListedDevice[]> | undefined
-      const listAll = (): Promise<ListedDevice[]> => (listed ??= bridge.listAllDevices())
       const explicit = device
       if (explicit && (params.backend || params.gpu)) {
         const named = (await listAll()).find((item) => namesDevice(item, explicit))
@@ -218,13 +248,21 @@ export class RuntimeEmulatorAttach {
           emulatorFailureText('noDeviceSpecified')
         )
       }
+      const access = params.androidAudience ? await authorize(device) : undefined
+      assertCurrent(access)
       if (worktreeId) {
         const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
-        assertCurrent()
+        assertCurrent(access)
         if (reusable) {
           remember()
           notify(worktreeId, reusable, params.focus)
-          return { attached: true, info: reusable }
+          return { attached: true, info: reusable, access }
+        }
+        if (access && params.worktree) {
+          if ((await this.host.resolveEmulatorWorkspaceId(params.worktree)) !== worktreeId) {
+            throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
+          }
+          assertCurrent(access)
         }
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
@@ -232,14 +270,14 @@ export class RuntimeEmulatorAttach {
           throw otherBackendError(switching.backend)
         }
         await bridge.stopActiveForSwitch(worktreeId)
-        assertCurrent()
+        assertCurrent(access)
       }
       const lease = await bridge.acquireHelperForDevice(device, {
         gpu: params.gpu ?? settings.mobileEmulatorAndroidGpu
       })
       const { info } = lease
       try {
-        assertCurrent()
+        assertCurrent(access)
         if (
           params.worktree &&
           worktreeId &&
@@ -247,7 +285,7 @@ export class RuntimeEmulatorAttach {
         ) {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
-        assertCurrent()
+        assertCurrent(access)
       } catch (error) {
         await lease.release({ cleanupIfUnused: true }).catch(() => {})
         if (error instanceof Error && error.message === 'selector_not_found') {
@@ -264,7 +302,7 @@ export class RuntimeEmulatorAttach {
       if (worktreeId) {
         notify(worktreeId, info, params.focus)
       }
-      return { attached: true, info }
+      return { attached: true, info, access }
     } finally {
       if (ticket && this.pendingByWorkspace.get(params.worktree) === ticket) {
         this.pendingByWorkspace.delete(params.worktree)

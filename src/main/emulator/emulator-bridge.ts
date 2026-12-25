@@ -5,7 +5,6 @@ import { stopSimulatorClipboardWatches } from './simulator-host-clipboard'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
-import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
 import { assertExactRunningDevice } from './sensitive-text-input'
@@ -33,13 +32,11 @@ export class EmulatorBridge {
   private tearingDown = false
   private readonly backends: EmulatorBackend[]
   private readonly iosBackend: IosEmulatorBackend
-  private readonly androidBackend: AndroidEmulatorBackend
+  readonly androidBackend: AndroidEmulatorBackend
 
   constructor(options: EmulatorBridgeOptions = {}) {
-    this.iosBackend = new IosEmulatorBackend(
-      options,
-      (udid) => this.sessionRegistry.getSession(udid)?.wsUrl ?? null
-    )
+    const socketFor = (id: string) => this.sessionRegistry.getSession(id)?.wsUrl ?? null
+    this.iosBackend = new IosEmulatorBackend(options, socketFor)
     this.androidBackend = new AndroidEmulatorBackend()
     // Register all backends so explicit targets reach their own host-support errors.
     this.backends = [this.iosBackend, this.androidBackend]
@@ -51,9 +48,7 @@ export class EmulatorBridge {
     return listAvailableEmulatorDevices(this.backends)
   }
 
-  async listSimulators(): Promise<SimulatorDevice[]> {
-    return this.iosBackend.listSimulators()
-  }
+  listSimulators = () => this.iosBackend.listSimulators()
 
   async listActiveSessions(worktreeId?: string): Promise<EmulatorActiveSession[]> {
     return this.sessionRegistry.listLiveActive(worktreeId, (kind) => this.backendForKind(kind))
@@ -183,6 +178,10 @@ export class EmulatorBridge {
     await backend.type(device, text, paste, sensitive)
   }
 
+  typeSharedSimulator(info: EmulatorSessionInfo, text: string): Promise<void> {
+    return this.iosBackend.type(info.deviceUdid, text, false, false, info.wsUrl)
+  }
+
   async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
     await backend.key(device, key)
@@ -245,12 +244,17 @@ export class EmulatorBridge {
     )
   }
 
-  async kill(device?: string, worktreeId?: string): Promise<EmulatorEndedSession> {
+  private async stopTargetHelper(device?: string, worktreeId?: string) {
     const { backend, udid } = await this.resolveTargetUdid({ device, worktreeId })
     await backend.stopHelperForDevice(udid, {
       helperPid: this.sessionRegistry.getSession(udid)?.pid,
       includeOrphaned: true
     })
+    return { backend, udid }
+  }
+
+  async kill(device?: string, worktreeId?: string): Promise<EmulatorEndedSession> {
+    const { udid } = await this.stopTargetHelper(device, worktreeId)
     return { deviceUdid: udid, worktreeIds: this.sessionRegistry.clearSessionAndWorktrees(udid) }
   }
 
@@ -270,11 +274,7 @@ export class EmulatorBridge {
   }
 
   async shutdown(device?: string, worktreeId?: string): Promise<EmulatorEndedSession> {
-    const { backend, udid } = await this.resolveTargetUdid({ device, worktreeId })
-    await backend.stopHelperForDevice(udid, {
-      helperPid: this.sessionRegistry.getSession(udid)?.pid,
-      includeOrphaned: true
-    })
+    const { backend, udid } = await this.stopTargetHelper(device, worktreeId)
     await backend.shutdownDevice(udid)
     return { deviceUdid: udid, worktreeIds: this.sessionRegistry.clearSessionAndWorktrees(udid) }
   }
@@ -316,9 +316,7 @@ export class EmulatorBridge {
     return this.sessionRegistry.worktreesOf(udid)
   }
 
-  private async resolveTargetUdid(
-    opts?: EmulatorTargetOpts
-  ): Promise<{ backend: EmulatorBackend; udid: string }> {
+  private async resolveTargetUdid(opts?: EmulatorTargetOpts) {
     const { backend, device } = await this.resolveTarget(opts)
     return { backend, udid: await backend.resolveDeviceId(device) }
   }

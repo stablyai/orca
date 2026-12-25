@@ -1,4 +1,4 @@
-import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
+import { androidCommandRoute } from '@/lib/simulator/runtime/paired-android-project'
 import { useCallback, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
@@ -13,7 +13,11 @@ import {
   type EmulatorRotateDirection
 } from './emulator-rotation'
 
-export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
+export function useEmulatorPaneControls(
+  worktreeId: string,
+  onRotateSettled?: () => void,
+  device?: string
+) {
   const orientationRef = useRef<EmulatorStreamOrientation>('portrait')
   const visualOrientationEpochRef = useRef(0)
   const [visualOrientation, setVisualOrientation] =
@@ -21,33 +25,36 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
 
   const sendTap = useCallback(
     async (x: number, y: number) => {
-      await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.tap', {
+      const route = androidCommandRoute(worktreeId, device)
+      await callRuntimeRpc(route.target, 'emulator.tap', {
         x,
         y,
-        worktree: worktreeId
+        ...route.params
       })
     },
-    [worktreeId]
+    [worktreeId, device]
   )
 
   const sendButton = useCallback(
     async (name: string) => {
-      await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.button', {
+      const route = androidCommandRoute(worktreeId, device)
+      await callRuntimeRpc(route.target, 'emulator.button', {
         name,
-        worktree: worktreeId
+        ...route.params
       })
     },
-    [worktreeId]
+    [worktreeId, device]
   )
 
   const sendGesture = useCallback(
     async (points: EmulatorGesturePoint[]) => {
-      await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.gesture', {
+      const route = androidCommandRoute(worktreeId, device)
+      await callRuntimeRpc(route.target, 'emulator.gesture', {
         points,
-        worktree: worktreeId
+        ...route.params
       })
     },
-    [worktreeId]
+    [worktreeId, device]
   )
 
   const sendRotate = useCallback(
@@ -63,9 +70,10 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
         direction
       )
       const epoch = visualOrientationEpochRef.current
-      await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
+      const route = androidCommandRoute(worktreeId, device)
+      await callRuntimeRpc(route.target, 'emulator.rotate', {
         orientation,
-        worktree: worktreeId
+        ...route.params
       })
       if (visualOrientationEpochRef.current !== epoch) {
         return null
@@ -76,7 +84,7 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       onRotateSettled?.()
       return nextVisualOrientation
     },
-    [onRotateSettled, worktreeId]
+    [onRotateSettled, worktreeId, device]
   )
 
   const resetVisualOrientation = useCallback(() => {

@@ -1,3 +1,4 @@
+import { sharedAndroidDevices } from '../../emulator/android/shared-android-devices'
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
@@ -84,31 +85,37 @@ export function registerEmulatorVideoStreamHandlers(
           }
           // Local simulators only, for a full-trust window's pane, from the first shown picture.
           const ticket =
-            pairedForwardAvccUrl(streamUrl) === null && isTrustedClipboardSender(event)
+            !sharedAndroidDevices.ownsUrl(iosVideoStreamUrl) &&
+            pairedForwardAvccUrl(streamUrl) === null &&
+            isTrustedClipboardSender(event)
               ? simulatorClipboardSyncTicket()
               : null
           let unwatchClipboard: (() => void) | null = null
-          const stream = new AvccFrameStream(iosVideoStreamUrl, {
-            onFrame: (frame) => {
-              if (!owner.isDestroyed()) {
-                if (
-                  ticket !== null &&
-                  !frame.config &&
-                  frame.keyFrame &&
-                  !unwatchClipboard &&
-                  subscriptions.get(streamId) === pendingSubscription
-                ) {
-                  unwatchClipboard = watchSimulatorClipboard(args.deviceId, ticket)
+          const stream = new AvccFrameStream(
+            iosVideoStreamUrl,
+            {
+              onFrame: (frame) => {
+                if (!owner.isDestroyed()) {
+                  if (
+                    ticket !== null &&
+                    !frame.config &&
+                    frame.keyFrame &&
+                    !unwatchClipboard &&
+                    subscriptions.get(streamId) === pendingSubscription
+                  ) {
+                    unwatchClipboard = watchSimulatorClipboard(args.deviceId, ticket)
+                  }
+                  owner.send('emulator:videoStreamFrame', {
+                    streamId,
+                    deviceId: args.deviceId,
+                    ...frame
+                  })
                 }
-                owner.send('emulator:videoStreamFrame', {
-                  streamId,
-                  deviceId: args.deviceId,
-                  ...frame
-                })
-              }
+              },
+              onError: fail
             },
-            onError: fail
-          })
+            iosVideoStreamUrl.endsWith('/stream.scrcpy') ? 0 : undefined
+          )
           pendingSubscription.unsubscribe = () => {
             stream.stop()
             unwatchClipboard?.()
@@ -121,7 +128,7 @@ export function registerEmulatorVideoStreamHandlers(
           }
           return
         }
-        const unsubscribe = scrcpyVideoRegistry.subscribe(args.deviceId, (videoEvent) => {
+        const unsubscribe = scrcpyVideoRegistry.subscribeLocal(args.deviceId, (videoEvent) => {
           if (owner.isDestroyed()) {
             return
           }
@@ -130,7 +137,8 @@ export function registerEmulatorVideoStreamHandlers(
             // Shares the MJPEG error channel; the renderer matches it by stream id.
             owner.send('emulator:frameStreamError', {
               streamId,
-              message: 'The Android video stream ended.'
+              message:
+                videoEvent.message ?? 'The Android video stream ended. Reconnect to the device.'
             })
           } else if (videoEvent.type === 'meta') {
             owner.send('emulator:videoStreamMeta', {
