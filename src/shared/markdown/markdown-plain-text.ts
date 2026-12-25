@@ -93,7 +93,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
       fenceQuoteDepth = 0
       blocks.push({ text: '', isCode: false })
     }
-    if (inHtmlComment && depth !== commentQuoteDepth) {
+    if (inHtmlComment && depth < commentQuoteDepth) {
       inHtmlComment = false
     }
     if (inHtmlComment) {

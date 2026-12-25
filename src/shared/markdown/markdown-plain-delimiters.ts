@@ -48,28 +48,27 @@ export function indexCodeSpans(text: string): Map<number, number> {
   }
   const cursorByLength = new Map<number, number>()
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
-  let commentPos = 0
+  let nextComment = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
   let minStart = 0
   for (const { start, length, escaped } of runs) {
     const openStart = escaped ? start + 1 : start
-    if (lastCommentClose !== -1 && openStart >= minStart) {
-      while (commentPos < openStart) {
-        const commentAt = text.indexOf('<!--', Math.max(commentPos, minStart))
-        if (commentAt === -1 || commentAt >= openStart) {
-          commentPos = openStart
-          break
+    if (openStart >= minStart) {
+      while (nextComment !== -1 && nextComment < openStart) {
+        if (nextComment < minStart) {
+          nextComment = text.indexOf('<!--', minStart)
+          continue
         }
         let slashes = 0
-        while (commentAt - 1 - slashes >= 0 && text[commentAt - 1 - slashes] === '\\') {
+        while (nextComment - 1 - slashes >= 0 && text[nextComment - 1 - slashes] === '\\') {
           slashes += 1
         }
         const commentEnd =
-          slashes % 2 === 1 ? -1 : findHtmlCommentEnd(text, commentAt, lastCommentClose)
+          slashes % 2 === 1 ? -1 : findHtmlCommentEnd(text, nextComment, lastCommentClose)
         if (commentEnd === -1) {
-          commentPos = commentAt + 4
+          nextComment = text.indexOf('<!--', nextComment + 4)
         } else {
           minStart = Math.max(minStart, commentEnd)
-          commentPos = commentEnd
+          nextComment = text.indexOf('<!--', commentEnd)
         }
       }
     }

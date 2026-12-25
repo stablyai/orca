@@ -12,6 +12,7 @@ describe('markdownPlainText HTML comments', () => {
     ['- <!-- a --> Visible', 'Visible'],
     ['- [ ] <!-- a\nb -->\n- Visible', 'Visible'],
     ['> <!-- unfinished\nVisible\n-->', 'Visible -->'],
+    ['<!--\n> hidden\n-->\nVisible', 'Visible'],
     ['<!--\n- hidden\n\nmore\n-->\nAll checks passed.', 'All checks passed.'],
     ['<!--\n```\nnot a fence\n-->\nAll checks passed.', 'All checks passed.'],
     ['<!--> All checks passed.', 'All checks passed.'],
