@@ -13,10 +13,9 @@ import {
 import { isThere } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-check'
 import type { DistroWorktreeMovePlanDeps } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import {
-  settleWslAutomountRoot,
   wslAutomountRootFor,
   wslDrivePathUnderRoots
-} from '../../wsl/filesystem/wsl-automount-root'
+} from '../../wsl/filesystem/wsl-automount-roots'
 import type { WslDriveProjectDeps } from '../../wsl/filesystem/wsl-drive-project-windows-git'
 import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { isWorktreePathReserved } from '../../workspaces/creation/reserved-worktree-path'
@@ -38,13 +37,7 @@ export function distroWorktreeMovePlanDeps(
     // Host Git on purpose: the check is what Git for Windows sees.
     runWindowsGit: async (args, cwd) =>
       (await gitExecFileAsync(args, { cwd, hostGit: true, maxBuffer: MAX_GIT_OUTPUT })).stdout,
-    readDistroState: async (distro) => {
-      const state = await readWslDistroRunningState(distro, { retryUnverifiable: true })
-      if (state === 'running') {
-        await settleWslAutomountRoot(distro, { admit: () => assertWslUncPathRunning('', distro) })
-      }
-      return state
-    },
+    readDistroState: (distro) => readWslDistroRunningState(distro, { retryUnverifiable: true }),
     runDistroGit: async (distro, args, linuxPath) => {
       const cwd = toWindowsWslUncPath(linuxPath, distro)
       await assertWslUncPathRunning(cwd, distro)
@@ -62,6 +55,7 @@ export function distroWorktreeMovePlanDeps(
       await assertWslUncPathRunning(folder, distro)
       return checkWorktreeFolder(folder)
     },
+    // Before the root is read, a drive worktree looks foreign and stays blocked.
     drivePathOf: (distro, linuxPath) =>
       wslDrivePathUnderRoots(linuxPath, [wslAutomountRootFor(distro)]),
     canCreateSymlinks,

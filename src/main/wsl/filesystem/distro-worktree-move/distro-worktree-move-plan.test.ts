@@ -17,6 +17,15 @@ import {
 import { findCheckoutProblem, parseIndexEntries } from './windows-checkout-fit'
 
 const run = promisify(execFile)
+const project: Project = {
+  id: 'p',
+  displayName: 'app',
+  badgeColor: 'blue',
+  sourceRepoIds: ['r'],
+  createdAt: 0,
+  updatedAt: 0
+}
+const folder: Repo = { id: 'r', path: '', displayName: 'app', badgeColor: 'blue', addedAt: 0 }
 const TARGET = 'C:\\orca\\app\\feat'
 
 let root: string
@@ -88,7 +97,8 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     await write('.env', 'SECRET=1')
     await write('node_modules/x/index.js', '')
     const commit = (await git(['rev-parse', 'HEAD'], worktree)).trim()
-    const before = await readFile(join(repo, '.git', 'worktrees', 'feat', 'index'))
+    const readIndex = () => readFile(join(repo, '.git', 'worktrees', 'feat', 'index'), 'hex')
+    const before = await readIndex()
     expect(await check()).toEqual({
       path: worktree,
       canMove: true,
@@ -97,7 +107,7 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
       targetPath: TARGET,
       onlyInOldFolder: { names: ['.env', 'node_modules/'], total: 2 }
     })
-    expect(await readFile(join(repo, '.git', 'worktrees', 'feat', 'index'))).toEqual(before)
+    expect(await readIndex()).toBe(before)
   })
 
   it.each<[string, () => Promise<unknown>]>([
@@ -197,8 +207,8 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
       const drive = 'C:\\app'
       planDeps = {
         ...deps,
-        getProjects: () => [{ id: 'p', sourceRepoIds: ['r'] } as Project],
-        getRepos: () => [{ id: 'r', path: drive } as Repo],
+        getProjects: () => [project],
+        getRepos: () => [{ ...folder, path: drive }],
         resolveRuntime: () => ({
           status: 'resolved',
           runtime: {
