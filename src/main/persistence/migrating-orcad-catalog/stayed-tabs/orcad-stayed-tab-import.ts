@@ -6,6 +6,7 @@ import type {
   OrcadStayedTabsImport,
   OrcadStayedTabsImportResult
 } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
+import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { StoreRuntimeState } from '../../loading-store/store-runtime-state'
@@ -48,12 +49,18 @@ export class OrcadStayedTabImportPersistence {
     if (!holdsMigration || !holdsRepo) {
       throw new Error('orcad_migration_stayed_tabs_scope_invalid')
     }
-    applyPreparedOrcadMigrationWorkspaceSession(
-      { incoming: session, merged: withStayedTabs(state.workspaceSession, session, worktreeId) },
-      state
-    )
+    // The desktop keeps unsaved text itself; taking a file without it would lose it unseen.
+    if (
+      Object.values(session.openFilesByWorktree ?? {})
+        .flat()
+        .some(holdsUnsavedText)
+    ) {
+      throw new Error('orcad_migration_stayed_tabs_unsaved_text')
+    }
+    const { merged, notTaken } = withStayedTabs(state.workspaceSession, session, worktreeId)
+    applyPreparedOrcadMigrationWorkspaceSession({ incoming: session, merged }, state)
     this.scheduling.scheduleSave([WORKSPACE_SESSION_DOMAINS[0]], LOCAL_EXECUTION_HOST_ID)
     this.metadata.setWorktreeMeta(target, { stayedTabsFromMigration: migrationId })
-    return { state: 'imported' }
+    return { state: 'imported', notTaken }
   }
 }

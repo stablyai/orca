@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from 'vitest'
+import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -34,6 +35,20 @@ const terminalTab = {
   sortOrder: 0,
   createdAt: 0
 }
+const browserTab = (id: string): BrowserWorkspace => ({
+  id,
+  worktreeId: ID,
+  activePageId: null,
+  pageIds: [],
+  url: 'about:blank',
+  title: '',
+  loading: false,
+  faviconUrl: null,
+  canGoBack: false,
+  canGoForward: false,
+  loadError: null,
+  createdAt: 0
+})
 const stayed: WorkspaceSessionState = {
   ...getDefaultPersistedState('/home/dev').workspaceSession,
   tabsByWorktree: { [ID]: [terminalTab] },
@@ -41,6 +56,8 @@ const stayed: WorkspaceSessionState = {
     shell: { root: { type: 'leaf', leafId: LEAF }, activeLeafId: LEAF, expandedLeafId: null }
   },
   openFilesByWorktree: { [ID]: [file('a.txt'), file('b.txt')] },
+  browserTabsByWorktree: { [ID]: [browserTab('web')] },
+  browserPagesByWorkspace: { web: [] },
   unifiedTabs: {
     [ID]: [
       { ...row, id: 'shell', entityId: 'shell', contentType: 'terminal', label: 'T', sortOrder: 0 },
@@ -64,6 +81,8 @@ const stayed: WorkspaceSessionState = {
   lastVisitedAtByWorktreeId: { [ID]: 9 }
 }
 const request = { migrationId: 'm1', worktreeId: ID, session: stayed }
+
+const TAKEN = { state: 'imported', notTaken: [] }
 
 let host: Store
 
@@ -101,7 +120,7 @@ beforeEach(() => {
 })
 
 it('takes the tabs once: closed ones never come back, unless the workspace itself was removed', () => {
-  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({ state: 'imported' })
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual(TAKEN)
   const taken = host.getWorkspaceSession()
   expect(tabIds()).toEqual(['shell', file('a.txt').filePath, file('b.txt').filePath])
   expect(taken.terminalLayoutsByTabId.shell?.root).toEqual({ type: 'leaf', leafId: LEAF })
@@ -117,7 +136,7 @@ it('takes the tabs once: closed ones never come back, unless the workspace itsel
   expect(tabIds()).toEqual([])
 
   host.parts.metadata.removeWorktreeMeta(hostWorktreeTarget({ id: ID, hostId: 'local' }))
-  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({ state: 'imported' })
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual(TAKEN)
 })
 
 it('adds only missing files to a workspace with tabs of its own, after them', () => {
@@ -136,7 +155,14 @@ it('adds only missing files to a workspace with tabs of its own, after them', ()
     },
     tabGroupLayouts: { [ID]: { type: 'leaf', groupId: 'own' } }
   })
-  host.parts.orcadStayedTabs.importStayedTabs(request)
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({
+    state: 'imported',
+    notTaken: [
+      { kind: 'terminal', id: 'shell', reason: 'has-own-tabs' },
+      { kind: 'browser', id: 'web', reason: 'has-own-tabs' },
+      { kind: 'file', id: file('b.txt').filePath, reason: 'already-open' }
+    ]
+  })
   const session = host.getWorkspaceSession()
   expect(session.unifiedTabs?.[ID]).toMatchObject([
     { id: file('b.txt').filePath, label: 'mine' },
@@ -155,6 +181,57 @@ it('adds only missing files to a workspace with tabs of its own, after them', ()
     'a.txt'
   ])
   expect(session.tabsByWorktree[ID] ?? []).toEqual([])
+})
+
+it.each<[string, Partial<WorkspaceSessionState>]>([
+  ['terminal', { tabsByWorktree: { [ID]: [{ ...terminalTab, id: 'own', ptyId: 'p' }] } }],
+  ['browser tab', { browserTabsByWorktree: { [ID]: [browserTab('own')] } }],
+  [
+    'tab only the tab bar knows',
+    { unifiedTabs: { [ID]: [{ ...fileTab('own', 0), contentType: 'agent-session' }] } }
+  ]
+])('leaves a workspace alone but for files when it holds just one %s', (_name, own) => {
+  host = open(own)
+  const ids = (session: WorkspaceSessionState): (string[] | undefined)[] =>
+    [session.tabsByWorktree, session.browserTabsByWorktree].map((tabs) =>
+      tabs?.[ID]?.map(({ id }) => id)
+    )
+  const before = ids(host.getWorkspaceSession())
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request).notTaken).toMatchObject([
+    { kind: 'terminal' },
+    { kind: 'browser' }
+  ])
+  expect(ids(host.getWorkspaceSession())).toEqual(before)
+  expect(host.getWorkspaceSession().openFilesByWorktree?.[ID]).toHaveLength(2)
+})
+
+it("keeps the host's records of an emptied workspace that are no tabs", () => {
+  const paneKey = `gone:${LEAF}`
+  const closed = { worktreeId: ID, closedAt: Date.now() }
+  const records = {
+    defaultTerminalTabsAppliedByWorktreeId: { [ID]: true as const },
+    closedTerminalTabTombstonesByTabId: { gone: closed },
+    closedTerminalPanesByPaneKey: {
+      [paneKey]: { ...closed, ptyId: 'p', incarnationId: LEAF }
+    }
+  }
+  host = open({ ...records, activeGroupIdByWorktree: { [ID]: 'emptied' } })
+  const before = structuredClone(host.getWorkspaceSession())
+  expect(before).toMatchObject(records)
+  host.parts.orcadStayedTabs.importStayedTabs(request)
+  expect(host.getWorkspaceSession()).toMatchObject({
+    ...records,
+    activeGroupIdByWorktree: { [ID]: 'g1' }
+  })
+})
+
+it('refuses unsaved text instead of dropping it, and stays open for a new try', () => {
+  const typed = { ...file('a.txt'), dirtyDraftContent: 'typed' }
+  const session = { ...stayed, openFilesByWorktree: { [ID]: [typed] } }
+  expect(() => host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toThrow(
+    'orcad_migration_stayed_tabs_unsaved_text'
+  )
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual(TAKEN)
 })
 
 it('refuses a move or a project this host does not hold', () => {
