@@ -152,7 +152,7 @@ export class DaemonClient {
       pendingListenerCleanups.push(
         ndjson.attachControlResponseReader(
           this.controlSocket,
-          (r) => this.pendingRequests.settle(r),
+          ndjson.handleControlFrame(this.pendingRequests, this.eventListeners),
           controlHello.remainder
         )
       )

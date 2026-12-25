@@ -1,3 +1,4 @@
+// @orca-isolated-worker: Real relay handback uses process-wide quit and agent state.
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'

@@ -11,6 +11,8 @@ import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/
 import { recordAuthenticatedInventory } from '../../observability/daemon-audit-classifier'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
+import { observePtyInventory } from './observe-pty-inventory'
+import type { ConnectedSessionObservation } from './daemon-pty-inventory-observation'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
@@ -152,6 +154,13 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     return (await this.listSessionsAndRelays()).sessions
   }
 
+  /** Observational recovery must not reconnect, reset adapter state or touch terminal sessions. */
+  observeConnectedSessions(signal: AbortSignal): ConnectedSessionObservation {
+    return observePtyInventory(this.client, this.ptyInventory, signal, (rows) =>
+      this.validatedLiveSessions(rows)
+    )
+  }
+
   /** Live sessions plus the chat relays a restart would also end (zero on daemons before them). */
   async listSessionsAndRelays(options?: { deadlineMs: number; signal?: AbortSignal }): Promise<{
     sessions: SessionInfo[]
@@ -177,12 +186,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     ) {
       throw new Error('Daemon changed during session inventory')
     }
-    const sessions = result.sessions
-      .filter((s) => s.isAlive)
-      .map((session) => ({
-        ...session,
-        ...this.validatedAgentSessionOwners(session.agentSessionOwners)
-      }))
+    const sessions = this.validatedLiveSessions(result.sessions)
     const liveRelays = countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
     const outstanding = result.outstandingRelays
     const validCount = (count: number | undefined): count is number =>
@@ -271,5 +275,14 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     }
     const shells = ['/bin/zsh', '/bin/bash', '/bin/sh']
     return shells.filter((s) => existsSync(s)).map((s) => ({ name: basename(s), path: s }))
+  }
+
+  private validatedLiveSessions(sessions: SessionInfo[]): SessionInfo[] {
+    return sessions
+      .filter((session) => session.isAlive)
+      .map((session) => ({
+        ...session,
+        ...this.validatedAgentSessionOwners(session.agentSessionOwners)
+      }))
   }
 }

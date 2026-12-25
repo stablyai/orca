@@ -211,7 +211,7 @@ export class TerminalHost {
     session.dispose()
     this.sessions.delete(sessionId)
     this.foregroundExitWatches.forget(sessionId)
-    this.onSessionReaped?.(sessionId)
+    this.onSessionReaped?.(sessionId, session.incarnationId)
   }
 
   signal(sessionId: string, sig: string): void {

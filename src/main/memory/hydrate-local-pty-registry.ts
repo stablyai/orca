@@ -1,58 +1,63 @@
 import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+  getLocalRepoCatalog,
+  publishPtyInventoryRows,
+  type HydrationStore
+} from './pty-hydration-commit'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
 import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
-import {
-  homeOfPersonWorkspace,
-  isPersonWorkspaceKey
-} from '../../shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
-import {
-  getAllDaemonAdapters,
-  type DaemonProvider
-} from '../daemon/providers/lifecycle/daemon-provider-routing'
-import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
-import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
-import type { Store } from '../persistence/loading-store/store'
-import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
-import { listRegisteredPtys, registerPty } from './pty-registry'
-import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
+import {
+  collectPtyHydrationInventory,
+  sameCurrentPtyHydrationInventory
+} from './pty-hydration-inventory'
+import { listRegisteredPtys } from './pty-registry'
 import { errorMessage } from '../../shared/errors/error-message'
-
-type HydrationStore = Store
-
-type DaemonInventory = {
-  complete: boolean
-  sessions: SessionInfo[]
-}
-
-type LocalRepoCatalog = {
-  byId: Map<string, Repo>
-  ownerCountById: Map<string, number>
-}
 
 // Match local startup budgets while allowing for Defender-heavy repositories.
 export const LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS = 5_000
 export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
+// Recovery does not block startup or diagnostics. It can give a large catalog more time without
+// restarting expensive enumeration on every diagnostic read if the daemon is still unavailable.
+const LOCAL_PTY_REGISTRY_RECOVERY_DEADLINE_MS = 60_000
+const LOCAL_PTY_REGISTRY_RECOVERY_COOLDOWN_MS = 30_000
 
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
+type HydratedPtyListener = (ptyId: string, worktreeId: string) => void
+let bootContext: { store: HydrationStore; onHydratedPty?: HydratedPtyListener } | null = null
+let recoverAfter = 0
 
 export function hydrateLocalPtyRegistryAtBoot(
   store: HydrationStore,
-  onHydratedPty?: (ptyId: string, worktreeId: string) => void
+  onHydratedPty?: HydratedPtyListener
+): Promise<void> {
+  bootContext = { store, onHydratedPty }
+  return startLocalPtyRegistryHydration(bootContext, 'boot')
+}
+
+/** Local diagnostics reports partial coverage even before the startup hook provides a store. */
+export function recoverIncompleteLocalPtyRegistry(): boolean {
+  if (hasHydrated) {
+    return false
+  }
+  if (bootContext && !hydrationInFlight && performance.now() >= recoverAfter) {
+    void startLocalPtyRegistryHydration(bootContext, 'recovery')
+  }
+  return true
+}
+
+function startLocalPtyRegistryHydration(
+  { store, onHydratedPty }: NonNullable<typeof bootContext>,
+  phase: 'boot' | 'recovery'
 ): Promise<void> {
   if (hasHydrated) {
     return Promise.resolve()
@@ -61,13 +66,20 @@ export function hydrateLocalPtyRegistryAtBoot(
     return hydrationInFlight
   }
 
+  const recovery = phase === 'recovery'
+  const timeoutMs = recovery
+    ? LOCAL_PTY_REGISTRY_RECOVERY_DEADLINE_MS
+    : LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS
   const controller = new AbortController()
   const deadline = setTimeout(() => {
-    controller.abort(new Error('Boot-time pty-registry hydration deadline expired'))
-  }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
+    controller.abort(new Error('PTY registry hydration deadline expired'))
+  }, timeoutMs)
+  if (recovery) {
+    deadline.unref()
+  }
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal, onHydratedPty),
+    hydrateLocalPtyRegistry(store, controller.signal, recovery, onHydratedPty),
     controller.signal
   )
     .then((complete) => {
@@ -76,10 +88,13 @@ export function hydrateLocalPtyRegistryAtBoot(
       }
     })
     .catch((error) => {
-      console.warn('[memory] Boot-time pty-registry hydration failed:', errorMessage(error))
+      console.warn('[memory] PTY registry hydration failed:', errorMessage(error))
     })
     .finally(() => {
       clearTimeout(deadline)
+      if (recovery) {
+        recoverAfter = performance.now() + LOCAL_PTY_REGISTRY_RECOVERY_COOLDOWN_MS
+      }
       if (hydrationInFlight === attempt) {
         hydrationInFlight = null
       }
@@ -91,7 +106,8 @@ export function hydrateLocalPtyRegistryAtBoot(
 async function hydrateLocalPtyRegistry(
   store: HydrationStore,
   signal: AbortSignal,
-  onHydratedPty?: (ptyId: string, worktreeId: string) => void
+  connectedOnly: boolean,
+  onHydratedPty?: HydratedPtyListener
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -101,65 +117,131 @@ async function hydrateLocalPtyRegistry(
 
   const repoCatalog = getLocalRepoCatalog(store.getRepos())
   const reposById = repoCatalog.byId
-  const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
-  let inventory = await collectSessionInfos(provider, signal)
-  let complete = inventory.complete
-  let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
+  let inventory = await collectPtyHydrationInventory(provider, signal, connectedOnly)
+  try {
+    let complete = inventory.complete
+    let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
 
-  for (;;) {
-    const referencedRepos = new Map<string, Repo>()
-    for (const info of inventory.sessions) {
-      if (alreadyRegistered.has(info.sessionId)) {
-        continue
+    for (;;) {
+      const referencedRepos = new Map<string, Repo>()
+      const rowsByRepo = new Map<string, typeof inventory.sessions>()
+      for (const row of inventory.sessions) {
+        const { info } = row
+        if (alreadyRegistered.has(info.sessionId)) {
+          continue
+        }
+        const parsed = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')
+        if (!parsed || resolvedRepoIds.has(parsed.repoId)) {
+          continue
+        }
+        const repo = reposById.get(parsed.repoId)
+        if (!repo || isFolderRepo(repo)) {
+          resolvedRepoIds.add(parsed.repoId)
+          continue
+        }
+        referencedRepos.set(repo.id, repo)
+        if (connectedOnly) {
+          const rows = rowsByRepo.get(repo.id) ?? []
+          rows.push(row)
+          rowsByRepo.set(repo.id, rows)
+        }
       }
-      const parsed = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')
-      if (!parsed || resolvedRepoIds.has(parsed.repoId)) {
-        continue
+      if (referencedRepos.size === 0) {
+        break
       }
-      const repo = reposById.get(parsed.repoId)
-      if (!repo || isFolderRepo(repo)) {
-        resolvedRepoIds.add(parsed.repoId)
-        continue
+      for (const repo of referencedRepos.values()) {
+        resolvedRepoIds.add(repo.id)
       }
-      referencedRepos.set(repo.id, repo)
-    }
-    if (referencedRepos.size === 0) {
-      break
-    }
-    for (const repo of referencedRepos.values()) {
-      resolvedRepoIds.add(repo.id)
-    }
 
-    const worktreeResults = await mapSettledWithConcurrency(
-      [...referencedRepos.values()],
-      LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY,
-      async (repo) => {
-        throwIfSignalAborted(signal)
-        const worktrees = await waitForPromiseWithSignal(
-          listLocalRepoWorktreeGraphStrict(repo, {
-            ...getLocalProjectWorktreeGitOptions(store, repo),
+      const worktreeResults = await mapSettledWithConcurrency(
+        [...referencedRepos.values()],
+        LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY,
+        async (repo) => {
+          throwIfSignalAborted(signal)
+          const worktrees = await waitForPromiseWithSignal(
+            listLocalRepoWorktreeGraphStrict(repo, {
+              ...getLocalProjectWorktreeGitOptions(store, repo),
+              signal
+            }),
             signal
-          }),
-          signal
-        )
-        throwIfSignalAborted(signal)
-        return { repo, worktrees }
-      }
-    )
-    throwIfSignalAborted(signal)
+          )
+          throwIfSignalAborted(signal)
+          rememberGraph(repo, worktrees)
+          if (connectedOnly) {
+            // Hold the daemon watch and publish in the same turn as the Git membership proof.
+            publishRows(rowsByRepo.get(repo.id) ?? [], repo)
+          }
+        }
+      )
+      throwIfSignalAborted(signal)
 
-    for (const result of worktreeResults) {
-      if (result.status === 'rejected') {
-        complete = false
-        console.warn(
-          '[memory] Worktree enumeration failed during pty-registry hydration:',
-          errorMessage(result.reason)
-        )
-        continue
+      for (const result of worktreeResults) {
+        if (result.status === 'rejected') {
+          complete = false
+          console.warn(
+            '[memory] Worktree enumeration failed during pty-registry hydration:',
+            errorMessage(result.reason)
+          )
+          continue
+        }
       }
-      const { repo, worktrees } = result.value
+
+      if (connectedOnly) {
+        break
+      }
+      inventory.dispose()
+      inventory = await collectPtyHydrationInventory(provider, signal, connectedOnly)
+      complete = complete && inventory.complete
+      alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
+    }
+
+    if (connectedOnly) {
+      const currentReposById = getLocalRepoCatalog(store.getRepos()).byId
+      const registeredNow = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
+      publishRows(
+        inventory.sessions.filter(({ info }) => {
+          const repoId = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')?.repoId
+          const repo = repoId ? reposById.get(repoId) : undefined
+          const currentRepo = repoId ? currentReposById.get(repoId) : undefined
+          if (
+            repo &&
+            isFolderRepo(repo) &&
+            currentRepo &&
+            !isFolderRepo(currentRepo) &&
+            !registeredNow.has(info.sessionId)
+          ) {
+            // A folder converted during enumeration needs fresh Git membership proof on retry.
+            complete = false
+            return false
+          }
+          return !repo || isFolderRepo(repo)
+        })
+      )
+    } else {
+      publishRows(inventory.sessions)
+    }
+    if (connectedOnly && complete) {
+      // The first observation and Git proofs authorized only the rows already published.
+      // A fresh inventory is a completeness check, never a second publication pass.
+      const refreshed = await collectPtyHydrationInventory(provider, signal, true)
+      try {
+        throwIfSignalAborted(signal)
+        return (
+          provider === getDaemonProvider() &&
+          sameCurrentPtyHydrationInventory(provider, inventory, refreshed)
+        )
+      } finally {
+        refreshed.dispose()
+      }
+    }
+    return complete
+
+    function rememberGraph(
+      repo: Repo,
+      worktrees: Awaited<ReturnType<typeof listLocalRepoWorktreeGraphStrict>>
+    ): void {
       for (const worktree of worktrees) {
         const worktreeId = `${repo.id}::${worktree.path}`
         const key = worktreeIdentityKey(worktreeId)
@@ -171,130 +253,23 @@ async function hydrateLocalPtyRegistry(
       }
     }
 
-    inventory = await collectSessionInfos(provider, signal)
-    complete = complete && inventory.complete
-    alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
-  }
-
-  throwIfSignalAborted(signal)
-  const verifiedLocalFolderKeys = getVerifiedLocalFolderWorkspaceKeys({
-    folderWorkspaces: store.getFolderWorkspaces(),
-    projectGroups: store.getProjectGroups(),
-    repos: store.getRepos()
-  })
-  for (const info of inventory.sessions) {
-    throwIfSignalAborted(signal)
-    if (alreadyRegistered.has(info.sessionId)) {
-      continue
-    }
-    const { worktreeId } = parsePtySessionId(info.sessionId)
-    if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
-      continue
-    }
-    onHydratedPty?.(info.sessionId, worktreeId)
-    registerPty({
-      ptyId: info.sessionId,
-      worktreeId,
-      sessionId: info.sessionId,
-      // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
-      paneKey: null,
-      // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
-      ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
-      pid:
-        typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0 ? info.pid : null
-    })
-  }
-  return complete
-
-  function isVerifiedLocalWorktree(worktreeId: string): boolean {
-    if (isPersonWorkspaceKey(worktreeId)) {
-      const home = homeOfPersonWorkspace(worktreeId)
-      return home !== null && verifiedLocalFolderKeys.has(home)
-    }
-    if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
-      return true
-    }
-    return typeof liveGitWorktreeIdsByKey.get(worktreeIdentityKey(worktreeId)) === 'string'
-  }
-}
-
-function getLocalRepoCatalog(repos: Repo[]): LocalRepoCatalog {
-  const byId = new Map<string, Repo>()
-  const ownerCountById = new Map<string, number>()
-  const ambiguousIds = new Set<string>()
-  for (const repo of repos) {
-    ownerCountById.set(repo.id, (ownerCountById.get(repo.id) ?? 0) + 1)
-    if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
-      continue
-    }
-    if (byId.has(repo.id)) {
-      ambiguousIds.add(repo.id)
-    } else {
-      byId.set(repo.id, repo)
-    }
-  }
-  for (const repoId of ambiguousIds) {
-    byId.delete(repoId)
-  }
-  return { byId, ownerCountById }
-}
-
-function getVerifiedFolderWorktreeIds(
-  store: HydrationStore,
-  repoCatalog: LocalRepoCatalog
-): Set<string> {
-  const verified = new Set<string>()
-  const metadata = readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID)
-  for (const [worktreeId, meta] of Object.entries(metadata)) {
-    const parsed = splitWorktreeId(worktreeId)
-    const repo = parsed ? repoCatalog.byId.get(parsed.repoId) : undefined
-    const hasLocalAuthority =
-      meta.hostId === LOCAL_EXECUTION_HOST_ID ||
-      (meta.hostId === undefined && repoCatalog.ownerCountById.get(parsed?.repoId ?? '') === 1)
-    if (
-      repo &&
-      isFolderRepo(repo) &&
-      hasLocalAuthority &&
-      isFolderWorkspaceIdForRepo(repo, worktreeId)
-    ) {
-      verified.add(worktreeId)
-    }
-  }
-  return verified
-}
-
-async function collectSessionInfos(
-  provider: DaemonProvider,
-  signal: AbortSignal
-): Promise<DaemonInventory> {
-  const results = await Promise.all(
-    getAllDaemonAdapters(provider).map(async (adapter) => {
-      try {
-        throwIfSignalAborted(signal)
-        const sessions = await waitForPromiseWithSignal<SessionInfo[]>(
-          adapter.listSessions(),
-          signal
-        )
-        throwIfSignalAborted(signal)
-        return { complete: true, sessions }
-      } catch (error) {
-        throwIfSignalAborted(signal)
-        console.warn(
-          '[memory] listSessions failed for one adapter during hydration:',
-          errorMessage(error)
-        )
-        return { complete: false, sessions: [] }
+    function publishRows(rows: typeof inventory.sessions, proofRepo?: Repo): void {
+      throwIfSignalAborted(signal)
+      if (connectedOnly && provider !== getDaemonProvider()) {
+        complete = false
+        return
       }
-    })
-  )
-  const sessions: SessionInfo[] = []
-  for (const result of results) {
-    for (const session of result.sessions) {
-      sessions.push(session)
+      complete =
+        publishPtyInventoryRows(
+          store,
+          signal,
+          rows,
+          liveGitWorktreeIdsByKey,
+          onHydratedPty,
+          proofRepo
+        ) && complete
     }
-  }
-  return {
-    complete: results.length > 0 && results.every((result) => result.complete),
-    sessions
+  } finally {
+    inventory.dispose()
   }
 }

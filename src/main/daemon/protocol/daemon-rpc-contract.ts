@@ -162,7 +162,13 @@ export type ListSessionsRequest = {
   id: string
   type: 'listSessions'
   /** Only these sessions are listed. Daemons from earlier builds ignore it and list every session. */
-  payload?: { sessionIds?: readonly string[] }
+  payload?: { sessionIds?: readonly string[]; exitWatchId?: string }
+}
+
+export type StopInventoryExitWatchRequest = {
+  id: string
+  type: 'stopInventoryExitWatch'
+  payload: { watchId: string }
 }
 
 export type ShutdownIfIdleRequest = {
@@ -272,6 +278,7 @@ export type DaemonRequest =
   | KillRequest
   | SignalRequest
   | ListSessionsRequest
+  | StopInventoryExitWatchRequest
   | ShutdownIfIdleRequest
   | DetachRequest
   | GetCwdRequest
@@ -315,8 +322,17 @@ export type GetSnapshotResult<Snapshot = TerminalSnapshot> = {
   snapshot: Snapshot | null
 }
 
+export type InventorySessionExit = {
+  type: 'inventorySessionExit'
+  watchIds: string[]
+  sessionId: string
+  incarnationId?: string
+}
+
 export type ListSessionsResult = {
   sessions: SessionInfo[]
+  /** Echoed only when the daemon will notify this control connection of PTY exits. */
+  exitWatchId?: string
   /** Daemon-owned chat agents still held, running or with output not yet collected (v63+). */
   liveRelays?: number
   /** Of those, the agents still running; only these end if the daemon stops (v63+). */

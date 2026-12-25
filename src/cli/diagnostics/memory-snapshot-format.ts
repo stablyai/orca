@@ -35,6 +35,12 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
     ...(snapshot.teammates
       ? [`teammates: ${formatByteCount(snapshot.teammates.reduce((sum, t) => sum + t.memory, 0))}`]
       : []),
+    ...(snapshot.terminalRegistryIncomplete
+      ? ['terminalRegistry: incomplete (retained terminal usage may be missing)']
+      : []),
+    ...(snapshot.unattributedTerminalCount
+      ? [`unattributedTerminals: ${snapshot.unattributedTerminalCount} (PID unknown)`]
+      : []),
     `worktrees: ${snapshot.worktrees.length}`
   ]
 
