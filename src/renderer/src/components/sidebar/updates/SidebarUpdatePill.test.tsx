@@ -77,6 +77,10 @@ describe('SidebarUpdatePill', () => {
     chk({ label: 'Preparing…' }, { ...READY, installing: true })
     chk({ phase: 'failed', label: 'Orca failed' }, err({ userInitiated: true }))
     chk(
+      { label: 'Install blocked', action: null },
+      err({ userInitiated: true, messageCode: 'teamUpdatePolicy' })
+    )
+    chk(
       { canDismiss: false, dismissAppVer: null },
       { ...READY, requiredByTeam: true },
       { dis: '1.5.0' }
