@@ -9,7 +9,12 @@ import type {
 } from '../../shared/agent-usage/analytics/claude-usage-types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
-import { totalClaudeTokens } from './claude-billable-tokens'
+import {
+  addBillableTokens,
+  NO_TOKENS,
+  totalClaudeTokens,
+  type ClaudeBillableTokens
+} from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
 
 /** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
@@ -119,6 +124,8 @@ export function buildBreakdown(
   kind: ClaudeUsageBreakdownKind
 ): ClaudeUsageBreakdownRow[] {
   const rows = new Map<string, ClaudeUsageBreakdownRow>()
+  // Fast and standard turns share a renderer row but are priced apart.
+  const billableByModel = new Map<string | null, ClaudeBillableTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   const filteredSessions = getFilteredSessions(state, scope, range)
 
@@ -142,11 +149,10 @@ export function buildBreakdown(
     existing.outputTokens += daily.outputTokens
     existing.cacheReadTokens += daily.cacheReadTokens
     existing.cacheWriteTokens += daily.cacheWriteTokens
-    // Fast and standard turns share a row, so price them before they are summed.
-    const cost = kind === 'model' ? estimateCostUsd(daily.model, daily) : null
-    if (cost !== null) {
-      existing.estimatedCostUsd = (existing.estimatedCostUsd ?? 0) + cost
-    }
+    billableByModel.set(
+      daily.model,
+      addBillableTokens(billableByModel.get(daily.model) ?? NO_TOKENS, daily)
+    )
     rows.set(key, existing)
   }
 
@@ -171,6 +177,16 @@ export function buildBreakdown(
       const row = rows.get(location.locationKey)
       if (row) {
         row.sessions++
+      }
+    }
+  }
+
+  if (kind === 'model') {
+    for (const [model, tokens] of billableByModel) {
+      const row = rows.get(withoutFastLabel(model ?? 'unknown'))
+      const cost = estimateCostUsd(model, tokens)
+      if (row && cost !== null) {
+        row.estimatedCostUsd = (row.estimatedCostUsd ?? 0) + cost
       }
     }
   }
