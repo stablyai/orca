@@ -279,25 +279,25 @@ describe('bot outcome telemetry invariants', () => {
     const res2 = evs('slack_question_card').map((e) => e.result)
     eq(res2, ['answered', 'answered'])
     captured.length = 0
-    let acct = 'a1'
-    const fires: (() => void)[] = []
+    let [acct, st] = ['a1', 'open']
     const [fx3, acctSpy] = [makeSlackFx(200), vi.fn(() => acct)]
-    const fSync = vi.fn(async () => ({ ok: true, value: { status: 'failed', error: 'nope' } }))
-    const fNote = vi.fn(async () => void (acct = 'a2'))
-    O(fx3.all, { accountId: acctSpy, knownAccountId: () => acct, sync: fSync, note: fNote })
-    const setTimer = (fn: () => void) => (fires.push(fn), { cancel: () => {} })
+    const intents = vi.fn(async () => [{ ...fx3.intent, state: st }])
+    const fSync = async () => ({ ok: true, value: { status: 'failed', error: 'nope' } })
+    O(fx3.all, { accountId: acctSpy, knownAccountId: () => acct, sync: fSync })
+    O(fx3.all, { note: async () => void (acct = 'a2'), slackIntentsForItem: intents })
+    const setTimer = (fn: () => void) => (queueMicrotask(fn), { cancel: () => {} })
     const t3 = { setTimer, confirmTimers: new Map(), confirmGen: new Map() }
     const rt3 = makeRt(fx3.all, signal, () => 1_000, t3)
-    scheduleConfirm(
-      { rt: rt3, accountId: 'a1', epoch: 0 },
-      asStub(fx3.intent),
-      1,
-      asStub({ state: 'open' }),
-      0
-    )
-    fires[0]?.()
-    await new Promise((r) => setImmediate(r))
-    eq([evs('slack_question_card').length, acctSpy.mock.calls.length], [0, 4])
+    const runC = async () => {
+      scheduleConfirm({ rt: rt3, accountId: 'a1', epoch: 0 }, asStub(fx3.intent), 1, asStub({}), 0)
+      await new Promise((r) => setImmediate(r))
+    }
+    await runC()
+    acct = 'a1'
+    fx3.all.sync = vi.fn(async () => ((st = 'terminal'), { ok: true, value: { status: 'posted' } }))
+    await runC()
+    const c3 = [evs('slack_question_card').length, acctSpy.mock.calls.length]
+    eq([...c3, intents.mock.calls.length], [0, 8, 3])
   })
   it('gates cleanup before row reads, bounds held digest, gates pass_failed on bot scope, and tracks holds/aborts', async () => {
     const tr = bc.createBotWorkspaceCleanupTracker()

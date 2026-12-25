@@ -122,7 +122,6 @@ export function scheduleConfirm(
   attempt: number
 ): void {
   const { rt, accountId, epoch } = ctx
-  const pass = { rt, accountId, epoch }
   const delays = rt.deps.confirmDelaysMs ?? CONFIRM_MS
   const cKey = cycleKey(i.itemUid, i.cycle)
   const rKey = revKey(i.itemUid, i.cycle, i.revision)
@@ -132,10 +131,8 @@ export function scheduleConfirm(
   if (attempt >= delays.length || rt.stale(epoch, rt.signal())) {
     return
   }
-  const telStale = (sig: AbortSignal) =>
-    rt.stale(epoch, sig) ||
-    rt.confirmGen.get(cKey) !== gen ||
-    (rt.deps.knownAccountId ? rt.deps.knownAccountId() !== accountId : false)
+  const telStale = (s: AbortSignal) =>
+    rt.stale(epoch, s) || rt.confirmGen.get(cKey) !== gen || rt.deps.knownAccountId() !== accountId
   const obsolete = (sig: AbortSignal) =>
     rt.stale(epoch, sig) || rt.confirmGen.get(cKey) !== gen || rt.deps.accountId() !== accountId
   const run = async () => {
@@ -147,9 +144,18 @@ export function scheduleConfirm(
     if (!store || obsolete(sig)) {
       return
     }
-    const cur = (await store.slackIntentsForItem(i.itemUid)).find((r) => r.cycle === i.cycle)
-    if (!cur || cur.state !== 'open' || cur.revision !== i.revision || obsolete(sig)) {
+    const isOpen = async () =>
+      (await store.slackIntentsForItem(i.itemUid)).some(
+        (r) => r.cycle === i.cycle && r.state === 'open' && r.revision === i.revision
+      )
+    if (!(await isOpen()) || obsolete(sig)) {
       return
+    }
+    const emit = async (...a: Parameters<typeof bo.reportSlackQuestionCardConfirm>) => {
+      const ok = !telStale(sig) && bo.canEmit('slack_question_card')
+      if (ok && (await isOpen().catch(() => false)) && !telStale(sig)) {
+        bo.reportSlackQuestionCardConfirm(...a)
+      }
     }
     const res = await rt.deps.sync(req, sig)
     if (obsolete(sig)) {
@@ -157,32 +163,29 @@ export function scheduleConfirm(
     }
     if (!res.ok) {
       if (res.status !== 401 && attempt + 1 < delays.length) {
-        return scheduleConfirm(pass, i, num, req, attempt + 1)
+        return scheduleConfirm({ rt, accountId, epoch }, i, num, req, attempt + 1)
       }
       const r = res.status === 401 ? 'confirmation_unauthorized' : 'confirmation_timeout'
-      return void bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', r)
+      return emit(rKey, 'queued_unconfirmed', r)
     }
     const { status, receiptId, error } = res.value
     if (receiptId) {
       setBounded(rt.receipts, cKey, receiptId)
     }
     if (status === 'posted') {
-      bo.reportSlackQuestionCardConfirm(rKey, 'posted')
+      await emit(rKey, 'posted')
     } else if (status === 'retired') {
       rt.receipts.delete(cKey)
     } else if (status === 'failed' || status === 'active_cycle_conflict') {
       if (status === 'failed') {
         await noteOnce(rt, i, num, error ?? 'Slack delivery failed')
       }
-      if (!telStale(sig)) {
-        const r = status === 'failed' ? 'delivery_failed' : 'active_cycle_conflict'
-        bo.reportSlackQuestionCardConfirm(rKey, 'failed', r)
-      }
+      await emit(rKey, 'failed', status === 'failed' ? 'delivery_failed' : 'active_cycle_conflict')
     } else if (status === 'queued') {
       if (attempt + 1 < delays.length) {
-        return scheduleConfirm(pass, i, num, req, attempt + 1)
+        return scheduleConfirm({ rt, accountId, epoch }, i, num, req, attempt + 1)
       }
-      bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', 'confirmation_timeout')
+      await emit(rKey, 'queued_unconfirmed', 'confirmation_timeout')
     }
   }
   const timer = rt.setTimer(() => {
