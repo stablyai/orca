@@ -1,5 +1,5 @@
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
-import { readJournalStoredItem } from './journal-stored-output-rows'
+import { readJournalStoredItem, readJournalStoredRow } from './journal-stored-output-rows'
 import type Database from '../../sqlite/sync-database'
 import {
   readJournalHistoryItemsPage,
@@ -234,10 +234,11 @@ export function journalVisibleItem(
   itemId: string
 ): AgentJournalRenderItem | null {
   const row = db
-    .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')} FROM journal_items
+    .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')},item_owner_json FROM journal_items
     WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
     .get(...prefix, itemId)
-  return row ? readJournalStoredItem(db, prefix, boundedStoredJson(row, 'payload_json')) : null
+  const bounded = { ...row, payload_json: row && boundedStoredJson(row, 'payload_json') }
+  return row ? readJournalStoredRow(db, prefix, bounded) : null
 }
 
 /** The input order's newest turn: latest position, then the greatest item ID among ties. */
