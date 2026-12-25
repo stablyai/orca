@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -50,8 +50,17 @@ export function ReviewerPickerList({
   emptyNoteClassName?: string
   renderRow: (reviewer: GitHubAssignableUser, state: ReviewerPickerRowState) => React.JSX.Element
 }): React.JSX.Element {
-  const { suggestedReviewerRows, everyoneElseReviewerRows } = rows
+  const { suggestedReviewerRows, everyoneElseReviewerRows, keyboardActiveReviewerIndex } = rows
+  const listRef = useRef<HTMLDivElement>(null)
   const activeLogin = rows.actionableReviewerRows[rows.activeReviewerIndex]?.login
+  useLayoutEffect(() => {
+    if (keyboardActiveReviewerIndex !== null) {
+      listRef.current
+        ?.querySelector('[data-active-reviewer]')
+        ?.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [keyboardActiveReviewerIndex])
+
   const renderReviewer = (
     reviewer: GitHubAssignableUser,
     index: number,
@@ -67,7 +76,7 @@ export function ReviewerPickerList({
     </React.Fragment>
   )
   return (
-    <div id={id} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+    <div ref={listRef} id={id} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
       {loading ? (
         <div className={NOTE_CLASS}>{copy.loading}</div>
       ) : rows.filteredReviewerCandidates.length > 0 ? (

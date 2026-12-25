@@ -14,7 +14,11 @@ export type ReviewerPickerRows = {
   /** Suggested rows, then everyone else: the order the arrow keys walk. */
   actionableReviewerRows: GitHubAssignableUser[]
   activeReviewerIndex: number
-  setActiveReviewerIndex: (nextIndex: number | ((current: number) => number)) => void
+  keyboardActiveReviewerIndex: number | null
+  setActiveReviewerIndex: (
+    nextIndex: number | ((current: number) => number),
+    source?: 'keyboard'
+  ) => void
 }
 
 export function useReviewerPickerRows({
@@ -32,7 +36,7 @@ export function useReviewerPickerRows({
   reviewerInput: string
   backfillSeedNames: boolean
 }): ReviewerPickerRows {
-  const [activeCursor, setActiveCursor] = useState({ resetKey: '', index: 0 })
+  const [activeCursor, setActiveCursor] = useState({ resetKey: '', index: 0, keyboard: false })
   const authorLogin = author?.toLowerCase() ?? null
   const reviewerCandidates = useMemo(
     () =>
@@ -73,16 +77,17 @@ export function useReviewerPickerRows({
 
   const cursorResetKey = `${queryState.query}\u0000${actionableReviewerRows.length}`
   if (activeCursor.resetKey !== cursorResetKey) {
-    setActiveCursor({ resetKey: cursorResetKey, index: 0 })
+    setActiveCursor({ resetKey: cursorResetKey, index: 0, keyboard: false })
   }
   const activeReviewerIndex = activeCursor.resetKey === cursorResetKey ? activeCursor.index : 0
   const setActiveReviewerIndex = useCallback(
-    (nextIndex: number | ((current: number) => number)): void => {
+    (nextIndex: number | ((current: number) => number), source?: 'keyboard'): void => {
       setActiveCursor((current) => {
         const currentIndex = current.resetKey === cursorResetKey ? current.index : 0
         return {
           resetKey: cursorResetKey,
-          index: typeof nextIndex === 'function' ? nextIndex(currentIndex) : nextIndex
+          index: typeof nextIndex === 'function' ? nextIndex(currentIndex) : nextIndex,
+          keyboard: source === 'keyboard'
         }
       })
     },
@@ -96,6 +101,10 @@ export function useReviewerPickerRows({
     everyoneElseReviewerRows,
     actionableReviewerRows,
     activeReviewerIndex,
+    keyboardActiveReviewerIndex:
+      activeCursor.resetKey === cursorResetKey && activeCursor.keyboard
+        ? activeReviewerIndex
+        : null,
     setActiveReviewerIndex
   }
 }

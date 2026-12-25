@@ -104,6 +104,7 @@ export function ReviewersPanelPicker({
             <button
               id={surface.comboboxSemantics ? rowId(index) : undefined}
               type="button"
+              data-active-reviewer={active || undefined}
               disabled={surface.disableRowsWhileSubmitting && disabled}
               aria-label={
                 selected
