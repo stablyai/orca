@@ -6,6 +6,7 @@ import type {
   AutomationPullRequestChat,
   AutomationRun
 } from '../../shared/automations/history/automation-run'
+import { errorMessage } from '../../shared/errors/error-message'
 import { normalizePrWatchSubject } from '../bots/automations/bot-pr-watch-triggers'
 import type { AutomationBotRunTarget } from './bot-run-target'
 import { AutomationRunLaunchError, type AutomationLaunch } from './launch/automation-launch'
@@ -175,12 +176,8 @@ export function failedPullRequestChat(
 ): unknown {
   const persisted = readPersistedPullRequestChat(pullRequestChat, target, read)
   return persisted
-    ? new AutomationRunLaunchError(
-        error instanceof Error ? error.message : String(error),
-        persisted,
-        {
-          cause: error
-        }
-      )
+    ? new AutomationRunLaunchError(errorMessage(error), persisted, {
+        cause: error
+      })
     : error
 }
