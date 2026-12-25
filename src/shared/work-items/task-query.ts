@@ -31,8 +31,9 @@ const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
 
 const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
-/** `label:"help wanted",bug` matches either label; quoting the whole list would name one that doesn't exist. */
-const isQuotedLabelList = (raw: string): boolean => raw.includes('"') && QUOTED_LABEL_LIST.test(raw)
+/** `label:"help wanted",bug` matches either label; quoting the whole list would name one that doesn't exist.
+ * A list without spaces is never re-quoted, so it stays a normal label filter. */
+const isQuotedLabelList = (raw: string): boolean => /\s/.test(raw) && QUOTED_LABEL_LIST.test(raw)
 
 export function hasExplicitTaskScope(rawQuery: string): boolean {
   return tokenizeTaskSearchQuery(rawQuery).some(isTaskScopeToken)

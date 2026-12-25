@@ -66,6 +66,7 @@ it('round-trips a label list with a quoted name', () => {
   // GitHub matches either label; quoting the whole list would name one label that doesn't exist.
   const query = 'is:issue label:"help wanted",bug -label:bug,"needs triage" zebra'
   expect(serializeTaskQuery(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`)))).toBe(query)
+  expect(parseTaskQuery('label:"p1","p2"').labels).toEqual(['p1,p2'])
 })
 
 it('removes repo filters without turning quoted search text into filters', () => {
