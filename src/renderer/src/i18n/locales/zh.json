@@ -2970,6 +2970,7 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI 中国版",
+          "codem_label": "CodeM",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
         }

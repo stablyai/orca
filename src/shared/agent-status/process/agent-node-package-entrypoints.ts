@@ -9,5 +9,7 @@ export const NODE_PACKAGE_SCRIPT_ENTRYPOINTS: Record<string, readonly string[]> 
   // DSH's PATH launcher re-execs its profile-installed copy by absolute path.
   'dsh-tui': ['node_modules/@deepseek-harness-tui/dsh-tui/'],
   dsb: ['node_modules/@innocarpe/deepseek-build/'],
-  'deepseek-build': ['node_modules/@innocarpe/deepseek-build/']
+  'deepseek-build': ['node_modules/@innocarpe/deepseek-build/'],
+  // CodeM's PATH shim execs `node …/@lark-codem/codem-cli/bin/codem.js`.
+  codem: ['node_modules/@lark-codem/codem-cli/']
 }

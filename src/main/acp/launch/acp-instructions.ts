@@ -193,6 +193,11 @@ export const deliverAppendSystemPromptFileInstructions = givenEachStart(async ({
 
 export const deliverDroidInstructions = deliverAppendSystemPromptFileInstructions
 
+// CodeM takes inline text only; `--append-system-prompt-file` is rejected (0.1.295).
+export const deliverCodemInstructions = givenEachStart(async ({ text }) => ({
+  args: ['--append-system-prompt', text]
+}))
+
 // Cursor reads its folder's rules once per process, at its first open, and keeps none with the
 // session, so every open places them.
 export const deliverCursorInstructions = givenEachStart(async ({ text }) => ({

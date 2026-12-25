@@ -30,7 +30,9 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
-  reasonix: isReasonixHeadlessOneShotCommand
+  reasonix: isReasonixHeadlessOneShotCommand,
+  // `-p` and `--sse` run one prompt and exit; bare `codem` opens the TUI.
+  codem: isPrintModeHeadlessOneShotCommand
 }
 
 export function isHeadlessOneShotAgentCommand(

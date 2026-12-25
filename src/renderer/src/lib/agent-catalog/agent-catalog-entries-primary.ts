@@ -150,6 +150,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'agy',
       searchAliases: ['agy'],
       homepageUrl: 'https://antigravity.google/docs/getting-started?tab=cli'
+    },
+    {
+      id: 'codem',
+      label: translate('auto.lib.agent.catalog.codem_label', 'CodeM'),
+      cmd: 'codem',
+      searchAliases: ['feishu', 'lark'],
+      homepageUrl: 'https://codem.feishu.cn'
     }
   ]
 }
