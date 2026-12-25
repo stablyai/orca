@@ -17,7 +17,12 @@ import {
   SessionSearchTypoRepair,
   SessionSearchVocabularyBudget
 } from './session-search-typo-repair'
-import { SessionSearchPostings, SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
+import { hasCjk, splitCjk } from '../storage/session-search-cjk'
+import {
+  SessionSearchPostings,
+  SESSION_SEARCH_MESSAGE_CANDIDATES,
+  type SessionSearchFtsTable
+} from './session-search-postings'
 
 const RECENT_PAGE_ROWS = 512
 // Leave SQLite parameter capacity for filter values as well as session IDs.
@@ -92,6 +97,23 @@ export class SessionSearchRetrieval {
     })
     const match = (expression: string): MessageRow[] => {
       const rows = this.match(expression, scope, postings)
+      if (
+        rows.length < SESSION_SEARCH_MESSAGE_CANDIDATES &&
+        (rows.length === 0 || hasCjk(expression))
+      ) {
+        const exact = new Map(rows.map((row) => [row.rowid, row]))
+        for (const row of this.match(splitCjk(expression), scope, postings, 'messages_cjk_fts')) {
+          const existing = exact.get(row.rowid)
+          if (existing) {
+            existing.score += row.score
+          } else {
+            rows.push(row)
+            if (rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
+              break
+            }
+          }
+        }
+      }
       incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       return rows
     }
@@ -265,10 +287,11 @@ export class SessionSearchRetrieval {
   private match(
     expression: string,
     scope: RetrievalScope,
-    postings: SessionSearchPostings
+    postings: SessionSearchPostings,
+    table: SessionSearchFtsTable = 'messages_fts'
   ): MessageRow[] {
     const rows: MessageRow[] = []
-    for (const row of postings.matching(expression)) {
+    for (const row of postings.matching(expression, table)) {
       rows.push(row)
       if (rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
         break
@@ -281,8 +304,8 @@ export class SessionSearchRetrieval {
     const ids = [...admitted.keys()]
     // Why: one range cursor retains BM25's corpus statistics across all admitted rows.
     const scores = this.db
-      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope)}) AS score
-        FROM messages_fts WHERE messages_fts MATCH ?
+      .prepare(`SELECT rowid, -bm25(${table}, ${scopedWeights(scope.scope)}) AS score
+        FROM ${table} WHERE ${table} MATCH ?
         AND rowid >= CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER)`)
       .iterate(scopedExpression(scope.scope, expression), Math.min(...ids), Math.max(...ids))
     for (const score of scores) {

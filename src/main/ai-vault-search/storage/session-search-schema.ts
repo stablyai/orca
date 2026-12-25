@@ -1,4 +1,3 @@
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
@@ -16,6 +15,19 @@ export const SESSION_SEARCH_SCHEMA_VERSION = 8
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
+
+const CJK_GLOB =
+  '*[\u1100-\u11FF\u3005-\u30FF\u3130-\u318F\u31F0-\u31FF\u3400-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFF65-\uFFDC\u{16FE3}-\u{16FF6}\u{1AFF0}-\u{1B16F}\u{20000}-\u{3347F}]*'
+
+const CJK_SCHEMA_SQL = `
+-- Only CJK messages need a second tokenization. Read snippets from the original text.
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_cjk_fts USING fts5(
+  user_text, assistant_text, ${TOKENIZER}, content='', contentless_delete=1
+);
+CREATE TRIGGER IF NOT EXISTS messages_cjk_delete AFTER DELETE ON messages BEGIN
+  DELETE FROM messages_cjk_fts WHERE rowid = OLD.id;
+END;
+`
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -105,6 +117,16 @@ const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
 const FILES_REPAIR_SQL =
+  sessionFilesRepairSql(
+    'cjk_search_files_version',
+    `sessions.id IN (
+      SELECT m.session_row_id FROM messages_fts CROSS JOIN messages m ON m.id = messages_fts.rowid
+      WHERE m.role != 'tool' AND (
+        (length(user_text) < octet_length(user_text) AND user_text GLOB '${CJK_GLOB}')
+        OR (length(assistant_text) < octet_length(assistant_text) AND assistant_text GLOB '${CJK_GLOB}')
+      )
+    )`
+  ) +
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
   // Grok transcripts whose prompt was cut by an İ before <user_query>.
@@ -232,6 +254,7 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         PRAGMA optimize = 0x10002;
       `)
       addSessionSearchPrefixHashColumn(db)
+      db.exec(CJK_SCHEMA_SQL)
     }
   })
 }
@@ -255,15 +278,5 @@ export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
       db.exec('ROLLBACK')
     }
     throw error
-  }
-}
-
-/** Async lock retries keep scanner/server deadlines responsive after all workers have retired. */
-export async function removeSessionSearchDatabaseAsync(path: string): Promise<void> {
-  if (path === ':memory:') {
-    return
-  }
-  for (const suffix of ['', '-wal', '-shm', '-journal']) {
-    await removeTree(`${path}${suffix}`)
   }
 }

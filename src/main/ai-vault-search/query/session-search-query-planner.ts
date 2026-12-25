@@ -1,4 +1,5 @@
 import type { SessionSearchScope } from './session-search-engine-types'
+import { hasCjk } from '../storage/session-search-cjk'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
 
 // Match unicode61 token characters; session-search-fts5-contract.test.ts checks against SQLite.
@@ -65,6 +66,10 @@ export function planSessionSearchQuery(
   const terms = [...new Set(body)]
   const extra: string[] = []
   for (const term of terms) {
+    // Splitting API口 into API would admit unrelated English results.
+    if (hasCjk(term)) {
+      continue
+    }
     for (const piece of identifierShadowTerms(term, 12)) {
       if (!terms.includes(piece) && !STOP_WORDS.has(piece) && !extra.includes(piece)) {
         extra.push(piece)

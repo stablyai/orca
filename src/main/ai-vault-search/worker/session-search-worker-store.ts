@@ -10,7 +10,7 @@ import {
   abandonRemoteSessionScanOnCancel
 } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
 import { EMPTY_CONTENT_HASH, foldContentHash } from '../storage/session-search-content-hash'
-import { searchMessageRows } from '../storage/session-search-message-rows'
+import { searchMessageRows } from '../storage/session-search-message-chunks'
 import type { SessionSearchFileWrite } from '../storage/session-search-index-writer'
 import type {
   SearchWorkerCommand,

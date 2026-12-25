@@ -26,7 +26,8 @@ import {
   type SessionSearchDeferredCommitScheduler,
   type SessionSearchFileWrite
 } from './session-search-deferred-commit'
-import { deleteSearchMessages, searchMessageRows } from './session-search-message-rows'
+import { deleteSearchMessages } from './session-search-message-rows'
+import { searchMessageRows } from './session-search-message-chunks'
 import { recordSessionSearchDeletedRows } from './session-search-index-compaction'
 
 export {

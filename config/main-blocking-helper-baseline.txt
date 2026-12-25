@@ -31,7 +31,6 @@
 8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
-2 src/main/ai-vault-search/storage/session-search-schema.ts
 1 src/main/ai-vault-search/worker/session-search-worker-client.ts
 1 src/main/ai-vault/discovery/ai-vault-scan-roots.ts
 1 src/main/ai-vault/discovery/session-scanner-agent-sources.ts

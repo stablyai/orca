@@ -1,6 +1,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScope } from './session-search-engine-types'
 import { orExpression, planSessionSearchQuery, quoteFtsTerm } from './session-search-query-planner'
+import { hasCjk } from '../storage/session-search-cjk'
 import { SessionSearchPostings } from './session-search-postings'
 
 const MIN_TERM_LENGTH = 4
@@ -79,13 +80,17 @@ export class SessionSearchTypoRepair {
     vocabulary = new SessionSearchVocabularyBudget()
   ): string | null {
     const lowered = term.toLowerCase()
-    if (lowered.length < MIN_TERM_LENGTH || lowered.length > MAX_TERM_LENGTH) {
+    if (lowered.length < MIN_TERM_LENGTH || lowered.length > MAX_TERM_LENGTH || hasCjk(lowered)) {
       return null
     }
     const ownExpression = orExpression(
       planSessionSearchQuery(term).terms.filter((spelling) => spelling.toLowerCase() === lowered)
     )
     if (this.countRows(ownExpression, postings) > 0 || postings.exhausted) {
+      return null
+    }
+    // An exact word inside a mixed run (用react写) takes precedence over a spelling guess.
+    for (const _row of postings.matching(ownExpression, 'messages_cjk_fts')) {
       return null
     }
     // Widen cautiously: common prefix, transposed pair, then first letter.

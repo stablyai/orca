@@ -1,3 +1,8 @@
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../../shared/text/surrogate-safe-text-slice'
+import { cjkSnippetPattern, foldCjkSnippetText, hasCjk } from '../storage/session-search-cjk'
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
   SESSION_SEARCH_SNIPPET_MARK_CLOSE,
@@ -46,6 +51,14 @@ export function sessionSearchSnippet(
     ])
     .join(', ')
   try {
+    const terms = route.endsWith('or') ? plan.terms : plan.phrase
+    const cjk = terms.some(hasCjk)
+    if (cjk) {
+      const snippet = cjkSnippet(db, rowid, terms)
+      if (snippet) {
+        return snippet
+      }
+    }
     // FTS5 needs a subselect to honor the bound rowid alongside MATCH.
     // A purge can leave orphaned messages between reads; require a live session.
     const row = db
@@ -57,7 +70,7 @@ export function sessionSearchSnippet(
       )
       .get(scopedExpression(scope, routeExpression(plan, route)), rowid)
     if (!isSnippetRow(row)) {
-      return EMPTY_SNIPPET
+      return cjk ? EMPTY_SNIPPET : (cjkSnippet(db, rowid, terms) ?? EMPTY_SNIPPET)
     }
     const index = columns.findIndex(
       (_column, at) => row[`c${at}`] !== undefined && row[`c${at}`] !== row[`p${at}`]
@@ -139,4 +152,59 @@ function renderSnippet(pieces: SnippetPiece[]): SessionSearchSnippet {
     return { text: openedAt === null ? text : text.slice(0, openedAt), truncated: true }
   }
   return { text, truncated: false }
+}
+
+// The character index keeps no copy of transcript text. Highlight in the original message.
+function cjkSnippet(
+  db: SyncDatabase,
+  rowid: number,
+  terms: readonly string[]
+): SessionSearchSnippet | null {
+  const row = db
+    .prepare(
+      `SELECT f.user_text, f.assistant_text FROM messages_fts f
+     JOIN messages m ON m.id = f.rowid AND m.role != 'tool'
+     JOIN sessions s ON s.id = m.session_row_id WHERE f.rowid = ?`
+    )
+    .get(rowid)
+  if (!isSnippetRow(row)) {
+    return null
+  }
+  const text = (row.user_text || row.assistant_text || '').normalize('NFC')
+  if (!hasCjk(text)) {
+    return null
+  }
+  const pattern = cjkSnippetPattern(terms)
+  const folded = foldCjkSnippetText(text)
+  const cjk = terms.some(hasCjk)
+  const anchor = folded.matchAll(pattern).find((m) => !cjk || hasCjk(m[0])) ?? pattern.exec(folded)
+  if (!anchor) {
+    return null
+  }
+  const budget = Math.max(0, SNIPPET_MAX_CHARS - anchor[0].length - 1)
+  const before = sliceTailAtCodeUnitLimit(text.slice(0, anchor.index), Math.min(32, budget))
+  const start = anchor.index - before.length
+  const size = Math.max(140, before.length + anchor[0].length + 32)
+  const end = start + sliceAtCodeUnitLimit(text.slice(start), size).length
+  const pieces: SnippetPiece[] = []
+  if (start && budget) {
+    pieces.push({ kind: 'text', value: '…' })
+  }
+  let cursor = start
+  pattern.lastIndex = start
+  for (const match of folded.matchAll(pattern)) {
+    const next = match.index + match[0].length
+    if (next > end) {
+      break
+    }
+    pieces.push(
+      { kind: 'text', value: text.slice(cursor, match.index) },
+      { kind: 'mark', value: MARK_OPEN },
+      { kind: 'text', value: text.slice(match.index, next) },
+      { kind: 'mark', value: MARK_CLOSE }
+    )
+    cursor = next
+  }
+  pieces.push({ kind: 'text', value: text.slice(cursor, end) + (end < text.length ? '…' : '') })
+  return renderSnippet(pieces)
 }
