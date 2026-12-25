@@ -19,6 +19,7 @@ import { readCodexTopLevelString } from '../../configuration/toml/config-toml-to
 import { findProjectTrustLevelEntries } from '../../trust/toml/config-toml-project-trust-level'
 import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { codexModelProfileFiles } from './codex-configured-provider-models'
 
 const configDigestCache = new BoundedMap<string, string>({ maxEntries: 8 })
 
@@ -99,9 +100,12 @@ export async function createCodexCatalogInputStamper(input: {
     isSharedMirror || isManagedAccount ? systemHome : accountHomePath,
     'config.toml'
   )
-  const configFiles = isManagedAccount
-    ? [...new Set([systemConfigPath, join(accountHomePath, 'config.toml')])]
-    : [systemConfigPath]
+  const sourceHome = isSharedMirror ? systemHome : accountHomePath
+  // Orca mirrors config.toml into a managed account but not named profiles, so it offers its own.
+  const modelProfileFiles = await codexModelProfileFiles(sourceHome)
+  const configFiles = [
+    ...new Set([systemConfigPath, join(sourceHome, 'config.toml'), ...modelProfileFiles])
+  ]
   const stampEnv = input.launchDirectory
     ? envWithPathRelativeTo(input.env, input.launchDirectory)
     : input.env
@@ -139,6 +143,7 @@ export async function createCodexCatalogInputStamper(input: {
   const initial = await compute()
   return {
     isManagedAccount,
+    modelProfileFiles,
     initialStamp: initial.stamp,
     stampAfterPrepare: async (): Promise<string | null> => {
       const next = await compute()

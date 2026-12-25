@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { isCodexProviderModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 
 export type LaunchOptionsStageTarget = {
   expectedHomeKey?: string
@@ -118,13 +119,40 @@ export type AgentSessionOptionPick = {
   key: string
   value: string
   models: AgentSessionAdmissionModels
+  startupPending?: boolean
   now: number
 }
 
 export function pickAgentSessionOption(
   record: AgentSessionRecord,
-  { key, value, models: _models, ...at }: AgentSessionOptionPick
+  { key, value, models: _models, startupPending, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const savedModel = record.options?.model ?? ''
+  if (
+    record.provider === 'codex' &&
+    key === 'model' &&
+    value !== savedModel &&
+    (isCodexProviderModelId(value) || isCodexProviderModelId(savedModel))
+  ) {
+    if (record.providerHandleChain.length > 0) {
+      throw agentSessionRefusalError(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'Start a new Codex chat to use a different model provider'
+      )
+    }
+    if (
+      startupPending ||
+      record.lease.claimStatus === 'reserved' ||
+      record.lease.claimStatus === 'live'
+    ) {
+      throw agentSessionRefusalError(
+        'agent_session_operation_invalid',
+        { reason: 'providerStarting' },
+        'Codex is starting with the model provider already selected for this chat'
+      )
+    }
+  }
   const { ultracode, ...options } = record.options ?? {}
   // An older client turns Ultracode on by picking it as the level, over whatever was set before.
   const replaced = ultracode === undefined || (key === 'effort' && value === ULTRACODE_EFFORT)
