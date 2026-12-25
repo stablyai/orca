@@ -24461,6 +24461,7 @@
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
         "forkedFromUnknown": "Ramificado de outro chat",
+        "forkedFromSchedules": "As tarefas agendadas ficaram no chat original.",
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "de {{before}} tokens",
         "compactionTokensAfter": "agora {{after}} tokens",
@@ -25482,7 +25483,8 @@
         "unverifiable": "Não foi possível verificar {{value0}}: {{value1}}",
         "unresolved": "Não foi possível localizar {{value0}} neste espaço de trabalho",
         "folderUnavailable": "Este computador não consegue abrir a pasta {{value0}}",
-        "orcaBrowserFailed": "Não foi possível abrir {{value0}} no navegador do Orca"
+        "orcaBrowserFailed": "Não foi possível abrir {{value0}} no navegador do Orca",
+        "movedProjectUnavailable": "{{project}} foi movido para {{distro}}, mas o Orca não o encontra lá."
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}}% usado",
@@ -30818,6 +30820,7 @@
       "unknownTerminalService": "Nada foi movido porque o Orca não consegue determinar se outra versão do seu serviço de terminais ainda está em execução. Tente novamente em um minuto. Se isso continuar acontecendo, reinicie o computador.",
       "scopeChanged": "Um projeto mudou enquanto a movimentação era preparada, então nada foi movido. Confira os projetos e tente novamente.",
       "cancelled": "Movimentação cancelada. Nada foi movido.",
+      "earlierMoveWaitsForText": "Esta movimentação não foi iniciada. O Orca ainda está concluindo uma movimentação anterior para {{distro}}, que aguarda as alterações não salvas dos arquivos abaixo. Salve ou desfaça essas alterações e tente novamente. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações. Reiniciar o Orca também conclui a movimentação anterior, mas pode descartar essas alterações.",
       "cancelledAfterPause": "Movimentação cancelada. Nada foi movido. Os terminais pausados reiniciam quando você os abre.",
       "finishedEarlierMove": "O Orca concluiu primeiro uma movimentação anterior para {{distro}}. Recarregue a janela e inicie esta movimentação novamente.",
       "hostLaunchUnproven": "O servidor do Orca em {{distro}} executa esta versão do Orca, mas não pode receber estes projetos, então atualizar não vai ajudar. Ele pode ter sido iniciado fora dos hosts WSL, por exemplo por um host SSH. Remova o host {{distro}} nas Configurações e adicione-o novamente.",
@@ -30825,7 +30828,7 @@
       "hostDistroIdUnproven": "O servidor do Orca em {{distro}} foi iniciado sem o ID que o Windows atribui a esta distro, então ele não pode receber estes projetos. Escolha Reiniciar como host WSL no host {{distro}} nas Configurações e tente novamente.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar a letra de unidade em que alguns projetos estão salvos. Confirme que a unidade está conectada e tente novamente.",
       "nothingMovable": "Nenhum destes projetos pode ser movido para o host {{distro}} ainda. Cada um informa o motivo.",
-      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas destes arquivos. Salve-os ou feche-os e tente novamente:",
+      "unsavedTextNotKept": "Nada foi movido, porque a movimentação não conseguiria manter as alterações não salvas dos arquivos abaixo. Salve ou desfaça essas alterações e tente novamente. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações. Reiniciar o Orca também permite iniciar a movimentação, mas pode descartar essas alterações.",
       "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente.",
       "windowNotPaused": "Nada foi movido, porque o Orca não conseguiu pausar a janela “{{window}}”. Tente novamente. Se isso continuar acontecendo, feche essa janela primeiro."
     },
@@ -31002,6 +31005,20 @@
       "title": "Concluindo a movimentação do projeto…",
       "giveBackTitle": "Preparando seus projetos para serem movidos novamente…",
       "description": "Seu texto não salvo é mantido. Você poderá digitar novamente em instantes. Os terminais e os chats continuam em execução."
+    },
+    "keptEdits": {
+      "answerNotSaved": "O Orca não conseguiu salvar sua escolha, então este aviso continua aqui. Tente novamente.",
+      "openFailed": "Não foi possível abrir algumas edições. Abra um espaço de trabalho e tente novamente.",
+      "label": "Edições não salvas de antes de uma mudança para o WSL",
+      "title_one": "{{count}} edição não salva encontrada",
+      "title_many": "{{count}} de edições não salvas encontradas",
+      "title_other": "{{count}} edições não salvas encontradas",
+      "fromProjects": "De antes da mudança para o WSL: {{projects}}. Abrir adiciona cada uma como um novo arquivo no próprio espaço de trabalho, ou no atual se ele não estiver disponível, com o nome do original. Seus arquivos salvos não mudam.",
+      "fromMove": "De antes da mudança para o WSL. Abrir adiciona cada uma como um novo arquivo no próprio espaço de trabalho, ou no atual se ele não estiver disponível, com o nome do original. Seus arquivos salvos não mudam.",
+      "openSome": "Abrir {{n}}",
+      "open": "Abrir",
+      "later": "Mais tarde",
+      "hide": "Não mostrar novamente"
     }
   },
   "automations": {

@@ -45,7 +45,7 @@ const mailNotifier = (
 it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and retries a failed wake on availability', async () => {
   const db = new OrchestrationDb(':memory:')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Coordinate',
       coordinatorHandle: 'term_old',
       coordinatorPaneKey: paneKey
@@ -72,7 +72,12 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
     await settled()
     expect(wake).not.toHaveBeenCalled()
 
-    const first = db.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'done' })
+    const first = db.messages.insertMessage({
+      runId: run.id,
+      from: 'worker',
+      to: mailbox,
+      subject: 'done'
+    })
     delivery.request('term_old')
     delivery.request(mailbox)
     delivery.request(mailbox)
@@ -81,18 +86,18 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
     releaseSleep()
     await settled()
     expect(wake).toHaveBeenCalledTimes(1)
-    expect(db.getMessageById(first.id)?.read).toBe(0)
+    expect(db.inbox.getMessageById(first.id)?.read).toBe(0)
     delivery.request(mailbox)
     await settled()
     expect(wake).toHaveBeenCalledTimes(1)
 
     const burst = Array.from({ length: 50 }, () =>
-      db.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'burst' })
+      db.messages.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'burst' })
     )
     delivery.request(mailbox)
     await settled()
     expect(wake).toHaveBeenCalledTimes(2)
-    const beyondBatch = db.insertMessage({
+    const beyondBatch = db.messages.insertMessage({
       runId: run.id,
       from: 'worker',
       to: mailbox,
@@ -101,10 +106,15 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
     delivery.request(mailbox)
     await settled()
     expect(wake).toHaveBeenCalledTimes(3)
-    db.markAsRead([first.id, beyondBatch.id, ...burst.map((message) => message.id)], {
+    db.inbox.markAsRead([first.id, beyondBatch.id, ...burst.map((message) => message.id)], {
       kind: 'orca'
     })
-    const second = db.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'more' })
+    const second = db.messages.insertMessage({
+      runId: run.id,
+      from: 'worker',
+      to: mailbox,
+      subject: 'more'
+    })
     sleeping = { ...record, restoreOnTabOpenOnly: true }
     delivery.request(mailbox)
     sleeping = { ...record, state: 'working' }
@@ -122,7 +132,7 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
     delivery.request(mailbox)
     await settled()
     expect(wake).toHaveBeenCalledTimes(4)
-    expect(db.getMessageById(second.id)?.read).toBe(0)
+    expect(db.inbox.getMessageById(second.id)?.read).toBe(0)
     wakeSucceeded = true
     delivery.request(mailbox)
     await settled()
@@ -133,8 +143,8 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
     await settled()
     expect(wake).toHaveBeenCalledTimes(5)
 
-    db.markAsRead([second.id], { kind: 'orca' })
-    const third = db.insertMessage({
+    db.inbox.markAsRead([second.id], { kind: 'orca' })
+    const third = db.messages.insertMessage({
       runId: run.id,
       from: 'worker',
       to: mailbox,
@@ -144,7 +154,7 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
       releaseSleep = resolve
     })
     delivery.request(mailbox)
-    db.markAsRead([third.id], { kind: 'orca' })
+    db.inbox.markAsRead([third.id], { kind: 'orca' })
     releaseSleep()
     await settled()
     expect(wake).toHaveBeenCalledTimes(5)
@@ -165,13 +175,13 @@ it('suppresses a definitively confirmed late wake only for its obligation and re
     wake
   })
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'late confirmation',
       coordinatorHandle: 'term_old',
       coordinatorPaneKey: paneKey
     })
     const mailbox = `run:${run.id}`
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       runId: run.id,
       from: 'worker',
       to: mailbox,
@@ -193,7 +203,7 @@ it('suppresses a definitively confirmed late wake only for its obligation and re
     delivery.request(mailbox)
     await settled()
     expect(wake).toHaveBeenCalledTimes(1)
-    db.markAsRead([message.id], { kind: 'orca' })
+    db.inbox.markAsRead([message.id], { kind: 'orca' })
     delivery.refresh(mailbox)
     expect(delivery.failedToWake(retained)).toBe(false)
     expect(delivery.heldWorktrees()).toEqual([])
@@ -201,13 +211,13 @@ it('suppresses a definitively confirmed late wake only for its obligation and re
     for (let i = 0; i < 20; i++) {
       sleeping = record
       wake.mockResolvedValueOnce(i % 2 === 0)
-      const nextRun = db.createRun({
+      const nextRun = db.runs.createRun({
         objective: 'retention',
         coordinatorHandle: 'term_old',
         coordinatorPaneKey: paneKey
       })
       const handle = `run:${nextRun.id}`
-      const row = db.insertMessage({
+      const row = db.messages.insertMessage({
         runId: nextRun.id,
         from: 'worker',
         to: handle,
@@ -215,7 +225,7 @@ it('suppresses a definitively confirmed late wake only for its obligation and re
       })
       delivery.request(handle)
       await settled()
-      db.markAsRead([row.id], { kind: 'orca' })
+      db.inbox.markAsRead([row.id], { kind: 'orca' })
       delivery.refresh(handle)
     }
     expect(wake).toHaveBeenCalledTimes(21)
@@ -232,9 +242,9 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     const db = new OrchestrationDb(':memory:')
     const slept = { ...record, worktreeId: 'repo::/workspace' }
-    db.claimMailWake(slept, 'claim', 100)
+    db.mailWakeAttempts.claimMailWake(slept, 'claim', 100)
     if (launched) {
-      db.recordMailWakeLaunch(paneKey, 'claim', {
+      db.mailWakeAttempts.recordMailWakeLaunch(paneKey, 'claim', {
         ptyId: 'pty-old',
         incarnationId: 'incarnation',
         launchToken: 'token'
@@ -255,12 +265,17 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
       async (_workspace: string, _pane?: string, prepare?: boolean) => prepare === true
     )
     try {
-      const run = db.createRun({
+      const run = db.runs.createRun({
         objective: 'restart',
         coordinatorHandle: 'term_old',
         coordinatorPaneKey: paneKey
       })
-      db.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: 'done' })
+      db.messages.insertMessage({
+        runId: run.id,
+        from: 'worker',
+        to: `run:${run.id}`,
+        subject: 'done'
+      })
       runtime.setOrchestrationDb(db)
       runtime.setNotifier(mailNotifier(resume))
       runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
@@ -273,7 +288,7 @@ it('releases a restart-orphaned launch or an unlaunched claim and wakes the pane
         resume.mock.calls.filter((call) => call[2] !== true).map((call) => call.slice(0, 2))
       ).toEqual([['repo::/workspace', paneKey]])
       // The refused relaunch leaves no claim behind, so a later edge can try again.
-      expect(db.listMailWakeAttempts()).toEqual([])
+      expect(db.mailWakeAttempts.listMailWakeAttempts()).toEqual([])
     } finally {
       vi.useRealTimers()
       runtime.setNotifier(null)

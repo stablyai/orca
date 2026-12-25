@@ -20,6 +20,7 @@ import type {
 } from '../../../../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
 
+import type { ActiveWorkspaceSelection } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type {
@@ -131,6 +132,8 @@ export type WorktreeCreationRequest = {
   selectedGitMemberIds?: string[]
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
+  /** Captured at submit so a workspace activated since, or before Retry, cannot change the folder parent. */
+  submittedActiveWorkspace?: ActiveWorkspaceSelection
   workspaceStatus?: WorkspaceStatus
   linkedGitLabMR?: number
   linkedGitLabIssue?: number

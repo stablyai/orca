@@ -10,6 +10,8 @@ import {
 } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
+import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import {
@@ -145,7 +147,14 @@ export function createCodexModelCatalogProbe(
           }
           checkActive()
         }
-        const run = deps.runSession ?? runCodexAppServerSession
+        const spawn = modelCatalogWorkerSpawner()
+        const codexSpawn = spawn
+          ? (program: string, spawnArgs: string[], options: Record<string, unknown>) =>
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches spawnCodexAppServerProcess.
+              spawn({ program, args: spawnArgs, ...options } as ProcessSpec)
+          : undefined
+        const run: typeof runCodexAppServerSession =
+          deps.runSession ?? ((inv, body) => runCodexAppServerSession(inv, body, codexSpawn))
         const successFromListing = (
           listing: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>>,
           unavailable: AgentModelCatalogSuccess['unavailable']

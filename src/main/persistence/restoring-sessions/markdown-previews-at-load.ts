@@ -12,14 +12,15 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import type { StoreRuntimeState } from '../loading-store/store-runtime-state'
-
-type HeldLayouts = Parameters<StoreRuntimeState['heldLayouts']['set']>[1]
+import type {
+  HeldLayouts,
+  PartitionHeldLayout
+} from '../loading-store/workspace-sessions/held-layouts'
 
 /** Main holds editor views in memory only; a preview's saved tab rebuilds the one it had. */
 export function restoreMarkdownPreviewsAtLoad(
   state: PersistedState,
-  heldLayouts: StoreRuntimeState['heldLayouts']
+  heldLayouts: HeldLayouts
 ): PersistedState {
   try {
     return restoredState(state, heldLayouts)
@@ -59,11 +60,8 @@ function savedWorktrees(
   }
 }
 
-function restoredState(
-  state: PersistedState,
-  heldLayouts: StoreRuntimeState['heldLayouts']
-): PersistedState {
-  const held: [WorkspaceSessionPartitionId, HeldLayouts][] = []
+function restoredState(state: PersistedState, heldLayouts: HeldLayouts): PersistedState {
+  const held: [WorkspaceSessionPartitionId, PartitionHeldLayout][] = []
   const restore = (
     saved: WorkspaceSessionState,
     hostId: WorkspaceSessionPartitionId
@@ -90,6 +88,6 @@ function restoredState(
       workspaceSessionsByHostId[hostId] = session
     }
   }
-  held.forEach(([hostId, layouts]) => heldLayouts.set(hostId, layouts))
+  held.forEach(([hostId, layouts]) => heldLayouts.hold(hostId, layouts))
   return changed ? { ...state, workspaceSession, workspaceSessionsByHostId } : state
 }

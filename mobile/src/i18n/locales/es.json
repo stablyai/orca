@@ -419,6 +419,14 @@
       "bothUpdated": "Alma y memoria actualizadas",
       "memoryUpdated": "Memoria actualizada"
     },
+    "sessionDivider": {
+      "newAgentSession": "Nueva sesión de {{agent}}",
+      "newSession": "Nueva sesión de agente",
+      "historyNotCarried": "Los mensajes anteriores no se transfirieron",
+      "earlierMessages": "Mensajes anteriores",
+      "notCarriedOver": "No transferidos",
+      "carriedOver": "Transferidos"
+    },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
       "changes_one": "{{count}} cambio",
@@ -619,6 +627,7 @@
       "signIn": "Iniciar sesión",
       "signInHint": "Abre una terminal en el ordenador que ejecuta este chat",
       "forkedFrom": "Rama creada desde",
+      "forkedFromSchedules": "Las tareas programadas se quedaron en el chat original.",
       "autoReviewDenied": "La revisión automática de {{agent}} denegó: {{action}}",
       "notSignedIn": "{{agent}} no ha iniciado sesión.",
       "signInAccountHint": "Vuelve a iniciar sesión en esta cuenta en el ordenador que ejecuta este chat",
@@ -1090,6 +1099,22 @@
       "checks_one": "{{count}} comprobación",
       "checks_other": "{{count}} comprobaciones",
       "last-check": "Última comprobación del objetivo"
+    },
+    "piGoal": {
+      "label": "Objetivo",
+      "statusLabel": "Estado",
+      "objectiveLabel": "Objetivo",
+      "usageLabel": "Uso",
+      "tokenUsage": "{{used}} / {{budget}} tokens",
+      "status": {
+        "active": "activo",
+        "continuation": "continúa",
+        "paused": "en pausa",
+        "resumed": "reanudado",
+        "cleared": "borrado",
+        "budgetLimited": "presupuesto alcanzado",
+        "complete": "logrado"
+      }
     },
     "rewind": {
       "title": "¿Rebobinar hasta aquí?",
@@ -1577,11 +1602,19 @@
     "tidyUpOff": {
       "turnedOff_one": "Limpieza desactivada: falló {{count}} limpieza. {{error}}",
       "turnedOff_many": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
-      "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}"
+      "turnedOff_other": "Limpieza desactivada: fallaron las últimas {{count}} limpiezas. {{error}}",
+      "title": "La limpieza está desactivada",
+      "meta_one": "Falló la última limpieza",
+      "meta_other": "Fallaron las últimas {{count}} limpiezas",
+      "meta_many": "Fallaron las últimas {{count}} limpiezas"
     },
     "lookAroundOff": {
       "turnedOff_one": "Vistazo automático desactivado: falló el último {{count}} intento. Vuelve a activarlo en Ajustes.",
       "turnedOff_other": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes.",
+      "title": "La revisión está desactivada",
+      "meta_one": "Falló el último intento",
+      "meta_other": "Fallaron los últimos {{count}} intentos",
+      "meta_many": "Fallaron los últimos {{count}} intentos",
       "turnedOff_many": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes."
     },
     "sharedHeld": {
@@ -1754,6 +1787,9 @@
       "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
       "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
+    },
+    "botNotice": {
+      "settings": "Ajustes"
     },
     "question": {
       "fromChat": "Del chat «{{chat}}»",
@@ -2340,7 +2376,6 @@
         "ranTimes": "{{count}} ejecuciones",
         "didNotFinish": "Sin completar: {{count}}",
         "messages": "{{count}} mensajes",
-        "since": "desde {{time}}",
         "count": "{{count}} actualizaciones",
         "memoryUpdated": "Memoria actualizada",
         "toolAdded": "Herramienta agregada",
@@ -7387,6 +7422,11 @@
           "copilotNoWslSignIn": "No se encontró ninguna sesión de GitHub Copilot CLI en WSL ({{distro}}) — ejecuta `copilot login` allí.",
           "copilotUnexpectedUsageResponse": "Respuesta inesperada de la API de uso de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Se encontró el inicio de sesión de Copilot CLI, pero aún no se pudieron leer los créditos de IA. Ejecuta un comando de Copilot CLI o inicia sesión en la misma cuenta con `gh auth login`.",
+          "copilotCachedGhSignedOut": "Se muestra el uso en caché de Copilot CLI. Inicia sesión con `gh auth login` para actualizarlo.",
+          "copilotCachedGhMissing": "Se muestra el uso en caché de Copilot CLI. Instala GitHub CLI e inicia sesión para actualizarlo.",
+          "copilotCachedGhMismatch": "Se muestra el uso en caché de Copilot CLI para @{{copilotLogin}}. GitHub CLI tiene la sesión iniciada como @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI no pudo actualizar el uso en caché de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Se muestra el uso en caché de Copilot CLI desde WSL ({{distro}}). Inicia sesión en GitHub CLI de Windows como @{{login}} para actualizarlo.",
           "grokRefreshCancelled": "Se canceló la actualización del uso de Grok.",
           "grokCapabilityCheckFailed": "Error en la comprobación de capacidades de Grok CLI",
           "grokUsageTimedOut": "Se agotó el tiempo de espera de la solicitud de uso de Grok",
@@ -7632,7 +7672,8 @@
       "useChatDefaults": "Usar los valores predeterminados del chat",
       "requests_many": "{{count}} solicitudes",
       "tidyEveryDayLine": "Todos los días después de las {{time}}",
-      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}"
+      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}",
+      "backToChat": "Volver al chat"
     },
     "newHomeChat": {
       "action": "Nuevo chat principal",
@@ -7679,7 +7720,19 @@
     },
     "connectorOffer": {
       "paused": "En pausa hasta que {{host}} inicie sesión en Orca.",
-      "connect": "Conectar {{service}}"
+      "connect": "Conectar {{service}}",
+      "slackWhy": "Escríbele a {{bot}} desde Slack.",
+      "googleWhy": "Para que {{bot}} pueda usar tu correo, tu calendario y tus archivos.",
+      "linearWhy": "Dale a {{bot}} issues de Linear.",
+      "githubWhy": "Menciona a {{bot}} en issues y pull requests.",
+      "ghSignedOut": "GitHub no tiene la sesión iniciada en {{host}}",
+      "ghRunLogin": "Ejecuta gh auth login allí.",
+      "copyCommand": "Copiar comando",
+      "addAccess": "Añadir acceso",
+      "addMore": "Dar a {{bot}} más acceso a {{service}}",
+      "moreGitHub": "Más repositorios u organizaciones",
+      "moreWorkspaces": "Otro espacio de trabajo",
+      "connectedCapsule": "{{service}} conectado"
     },
     "groups": {
       "manageMembers": "Gestionar miembros",
@@ -10646,5 +10699,17 @@
       "app": "Provocar un fallo grave en la aplicación"
     },
     "dontSend": "No enviar"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comentario de {{author}} marcado como abuso",
+      "duplicate": "Comentario de {{author}} marcado como duplicado",
+      "lowQuality": "Comentario de {{author}} marcado como de baja calidad",
+      "offTopic": "Comentario de {{author}} marcado como fuera de tema",
+      "outdated": "Comentario de {{author}} marcado como obsoleto",
+      "resolved": "Comentario de {{author}} marcado como resuelto",
+      "spam": "Comentario de {{author}} marcado como spam",
+      "hidden": "Comentario oculto de {{author}}"
+    }
   }
 }
