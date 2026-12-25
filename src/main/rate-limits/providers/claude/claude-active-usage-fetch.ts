@@ -63,20 +63,20 @@ async function readActiveClaudeRateLimits(
   }
   const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
   // CLAUDE_CODE_OAUTH_TOKEN outranks stored logins in Claude Code and may be inference-only.
-  if (
+  const usesOAuthTokenEnv =
     prov === 'system' &&
     auth?.runtime !== 'wsl' &&
-    (await claudeUsesOAuthTokenEnv(auth?.configDir))
-  ) {
+    (await claudeUsesOAuthTokenEnv(auth?.configDir, options?.launchEnv))
+  if (options?.signal?.aborted) {
+    return abortedClaudeRateLimitResult()
+  }
+  if (usesOAuthTokenEnv) {
     return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
       credentialSource: 'none',
       authProvenance: prov,
       failureKind: 'missing-scope',
       attemptedSources: []
     })
-  }
-  if (options?.signal?.aborted) {
-    return abortedClaudeRateLimitResult()
   }
   const [home, credOpts] = [
     H.resolveClaudeUsageHomeKey(auth),
@@ -114,7 +114,7 @@ async function readActiveClaudeRateLimits(
   ) {
     if (
       options?.authPreparation?.runtime !== 'wsl' &&
-      (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir))
+      (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir, options?.launchEnv))
     ) {
       return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
         ...metadata,

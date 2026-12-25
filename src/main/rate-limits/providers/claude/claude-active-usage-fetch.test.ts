@@ -13,8 +13,14 @@ vi.mock('./claude-oauth-credentials', () => ({
 }))
 
 const managed = vi.hoisted(() => ({ file: '' }))
+const shell = vi.hoisted(() => ({
+  read: async (): Promise<Record<string, string>> => ({})
+}))
 vi.mock('../../../claude/configuration/claude-managed-settings-file', () => ({
   claudeManagedSettingsFile: () => managed.file
+}))
+vi.mock('../../../runtime/agent-session/environment/structured-agent-shell-environment', () => ({
+  hostShellEnvironment: () => shell.read()
 }))
 
 let configDir: string
@@ -35,6 +41,7 @@ beforeEach(() => {
   vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '')
   configDir = mkdtempSync(join(tmpdir(), 'orca-claude-usage-proxy-'))
   managed.file = join(configDir, 'managed-settings.json')
+  shell.read = async () => ({})
   writeSettings(join(configDir, 'settings.json'), {
     HTTPS_PROXY: 'http://127.0.0.1:7890',
     NO_PROXY: 'localhost,.internal'
@@ -166,4 +173,59 @@ it('classifies HTTP 403 insufficient_scope responses as missing-scope', async ()
   })
   expect(replayed.status).toBe('error')
   expect(replayed.usageMetadata?.failureKind).toBe('missing-scope')
+})
+
+it('returns aborted instead of missing-scope when cancelled during OAuth token env detection', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const httpFetch = vi.fn(async () => Response.json({ five_hour: { utilization: 12 } }))
+  setMainHttpClient({ fetch: httpFetch, proxySession: () => null })
+  const controller = new AbortController()
+  shell.read = async () => {
+    controller.abort()
+    return { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-shell' }
+  }
+
+  const result = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' },
+    signal: controller.signal
+  })
+  expect(result.status).toBe('error')
+  expect(result.error).toBe('Rate-limit fetch aborted')
+  expect(result.usageMetadata?.failureKind).toBeUndefined()
+  expect(httpFetch).not.toHaveBeenCalled()
+})
+
+it('checks CLAUDE_CODE_OAUTH_TOKEN against launchEnv instead of unfiltered shell env', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const httpFetch = vi.fn(async () => Response.json({ five_hour: { utilization: 12 } }))
+  setMainHttpClient({ fetch: httpFetch, proxySession: () => null })
+  shell.read = async () => ({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-shell-only' })
+
+  const unfiltered = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+  })
+  expect(unfiltered.status).toBe('error')
+  expect(unfiltered.usageMetadata?.failureKind).toBe('missing-scope')
+  expect(httpFetch).not.toHaveBeenCalled()
+
+  // Matches nativeChatInheritShellEnvironment=false where the child env omits the shell-only token.
+  const filtered = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' },
+    launchEnv: {}
+  })
+  expect(filtered.status).toBe('ok')
+  expect(httpFetch).toHaveBeenCalledTimes(1)
+
+  httpFetch.mockClear()
+  const childToken = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' },
+    launchEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-child' }
+  })
+  expect(childToken.status).toBe('error')
+  expect(childToken.usageMetadata?.failureKind).toBe('missing-scope')
+  expect(httpFetch).not.toHaveBeenCalled()
 })
