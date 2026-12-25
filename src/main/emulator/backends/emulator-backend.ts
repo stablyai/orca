@@ -1,5 +1,7 @@
 import type { AxOrientation } from '../serve-sim-ax-normalization'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type {
   EmulatorBackendKind,
   EmulatorSessionInfo,
@@ -79,6 +81,7 @@ export type EmulatorBackend = {
   gesture(deviceId: string, points: EmulatorGesturePoint[], wsUrl: string | null): Promise<void>
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.
   type(deviceId: string, text: string, paste?: boolean): Promise<void>
+  key(deviceId: string, key: EmulatorKeyName): Promise<void>
   /** Points the device's hardware keyboard at the host's layout; true when physical keys now match it. */
   syncHardwareKeyboardLayout?(deviceId: string): Promise<boolean>
   restoreHardwareKeyboardLayout?(deviceId: string): Promise<void>
@@ -86,6 +89,8 @@ export type EmulatorBackend = {
   rotate(deviceId: string, orientation: string): Promise<void>
   exec(deviceId: string, command: string): Promise<unknown>
 
+  /** Installs an app, or saves the file to the device's photo library or downloads. */
+  addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile>
   installApp?(deviceId: string, appPath: string, options?: { reinstall?: boolean }): Promise<void>
   /** `appId` is an Android package or an iOS bundle id. */
   launchApp?(deviceId: string, appId: string, activity?: string): Promise<void>

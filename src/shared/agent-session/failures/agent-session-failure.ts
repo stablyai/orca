@@ -106,6 +106,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'backgroundTaskNotStopped',
   'answerUnconfirmed',
   'hostFault',
+  /** Orca stopped the agent because its output could not be saved on a full disk. */
+  'hostDiskFull',
   /** Orca stopped an agent whose start never finished. */
   'hostStopped',
   /** The provider is retrying a request its API refused; not a failure yet. */

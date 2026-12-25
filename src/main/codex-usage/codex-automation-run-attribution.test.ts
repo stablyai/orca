@@ -90,3 +90,28 @@ it('estimates cost from session.modelBreakdown for mixed-model folder workspace 
   })
   expect(result.estimatedCostUsd).toBeCloseTo(4.0825, 10)
 })
+
+it('marks a mixed-model estimate that leaves out a model without a price', async () => {
+  const state = botRunCodexUsageState()
+  const session = state.sessions[0]
+  const priced = {
+    ...session.modelBreakdown[0],
+    modelKey: 'gpt-5.4-mini',
+    modelLabel: 'gpt-5.4-mini',
+    inputTokens: 1_000,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 1_000
+  }
+  const unpriced = { ...priced, modelKey: 'unlisted-model', modelLabel: 'unlisted-model' }
+  session.hasMixedModels = true
+
+  session.modelBreakdown = [priced, unpriced]
+  const partial = await resolveBotChatRunUsage(state)
+  expect(partial).toMatchObject({ estimatedCostUsd: 0.00075, hasUnpricedModels: true })
+
+  session.modelBreakdown = [priced, { ...unpriced, inputTokens: 0, totalTokens: 0 }]
+  const complete = await resolveBotChatRunUsage(state)
+  expect(complete.estimatedCostUsd).toBe(0.00075)
+  expect(complete).not.toHaveProperty('hasUnpricedModels')
+})

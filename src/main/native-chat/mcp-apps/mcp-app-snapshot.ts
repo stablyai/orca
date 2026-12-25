@@ -15,6 +15,7 @@ import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachmen
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { attachmentContentUploadId } from '../agent-session-attachments/agent-session-attachment-content-id'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type McpAppCaptureTarget = {
@@ -140,19 +141,45 @@ export async function captureMcpAppSnapshot(
   }
 }
 
-/** Only this app's files inside this host's store; null for any other path or a gone file. */
-export async function readMcpAppSnapshot(
-  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
-): Promise<McpAppSnapshot | null> {
+type AppFiles = Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
+
+async function storedAppFiles(app: AppFiles): Promise<boolean> {
   const store = getAgentSessionAttachmentStore()
   const inStore = (path: string, extension: string): boolean =>
     store !== null &&
     parseAgentSessionAttachmentStorePath(store.rootDir, path)?.name ===
       `${SNAPSHOT_FILE}${extension}`
   if (!store || !inStore(app.snapshotPath, '.json') || !inStore(app.documentPath, '.html')) {
-    return null
+    return false
   }
   await Promise.all([store.whenWritten(app.snapshotPath), store.whenWritten(app.documentPath)])
+  return true
+}
+
+/** Check for a missing attachment without reading a multi-megabyte app on each replay. */
+export async function hasMcpAppFiles(app: AppFiles): Promise<boolean> {
+  if (!getAgentSessionAttachmentStore()) {
+    throw new Error('Attachment store is unavailable')
+  }
+  if (!(await storedAppFiles(app))) {
+    return false
+  }
+  try {
+    await Promise.all([access(app.snapshotPath), access(app.documentPath)])
+    return true
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Only this app's files inside this host's store; null for any other path or a gone file. */
+export async function readMcpAppSnapshot(app: AppFiles): Promise<McpAppSnapshot | null> {
+  if (!(await storedAppFiles(app))) {
+    return null
+  }
   try {
     const [call, html] = await Promise.all([
       readFile(app.snapshotPath, 'utf8').then((text): unknown => JSON.parse(text)),

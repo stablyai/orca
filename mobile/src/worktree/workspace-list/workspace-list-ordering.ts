@@ -135,7 +135,7 @@ function isHostVerdictDotStatus(value: string | undefined): value is WorktreeSta
   return value !== undefined && HOST_VERDICT_DOT_STATUSES.has(value)
 }
 
-/** A row from the phone's store has its agent state stripped (K1); only a live read fills its dot. */
+/** A row from the phone's store has its agent state stripped; only a live read fills its dot. */
 export function hasWorktreeAgentState(w: WorktreeStatusInputs): boolean {
   return (
     w.status !== undefined ||

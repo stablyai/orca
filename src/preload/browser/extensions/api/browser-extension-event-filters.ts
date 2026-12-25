@@ -4,6 +4,7 @@
  */
 
 import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 
 type Fields = Record<string, unknown>
 
@@ -23,7 +24,11 @@ const withTrailingDot = (value: string): string => {
 // not filtered on rather than dropping events Chromium delivers.
 const re2OnlySyntax = /(?<!\\)(?:\\\\)*(?:\\[ACPQpz]|\\x\{|\(\?P<)|\[:[a-z]+:\]/
 type CompiledPattern = RegExp | 'unsupported' | 'invalid'
-const compiledPatterns = new Map<string, CompiledPattern>()
+const compiledPatterns = new BoundedMap<string, CompiledPattern>({
+  maxEntries: 256,
+  maxBytes: 1024 * 1024,
+  sizeOf: (_compiled, pattern) => pattern.length * 2
+})
 const compilePattern = (pattern: string): CompiledPattern => {
   if (re2OnlySyntax.test(pattern)) {
     return 'unsupported'

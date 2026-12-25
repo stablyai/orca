@@ -1,0 +1,104 @@
+import { expect, it } from 'vitest'
+import { buildEditorSessionData } from '@/lib/workspace/persistence/workspace-session'
+import { withoutRecoveredStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
+import { loadWorkspaceLayout } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
+import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { buildHydratedEditorSessionState } from './hydrated-editor-session-state'
+
+const WORKTREE = 'repo::/repo'
+
+const record = (fields: Partial<PersistedOpenFile>): PersistedOpenFile => ({
+  filePath: '/repo/index.ts',
+  relativePath: 'index.ts',
+  worktreeId: WORKTREE,
+  language: 'typescript',
+  ...fields
+})
+
+const session = (files: PersistedOpenFile[]) => ({
+  ...getDefaultWorkspaceSession(),
+  openFilesByWorktree: { [WORKTREE]: files }
+})
+
+const hydrate = (files: PersistedOpenFile[]) =>
+  buildHydratedEditorSessionState(session(files), new Set([WORKTREE]), WORKTREE).state
+
+type Hydrated = ReturnType<typeof hydrate>
+
+/** The window's save through main's loader, serializer and the disk schema. */
+function restart(state: Hydrated): Hydrated {
+  const saved = buildEditorSessionData(
+    state.openFiles,
+    state.editorDrafts,
+    {},
+    {},
+    {},
+    state.strandedEditorDrafts
+  )
+  const stored = saveWorkspaceLayout(
+    loadWorkspaceLayout(
+      'local',
+      session(saved.openFilesByWorktree?.[WORKTREE] ?? []),
+      nameBasedLoadContext()
+    )
+  )
+  const parsed = parseWorkspaceSessionSalvaging(JSON.parse(JSON.stringify(stored)))
+  if (!parsed.ok) {
+    throw new Error(parsed.error)
+  }
+  return hydrate(parsed.value.openFilesByWorktree?.[WORKTREE] ?? [])
+}
+
+const texts = (state: Hydrated) => ({
+  tabs: state.openFiles.map((file) => state.editorDrafts[file.id]),
+  stranded: (state.strandedEditorDrafts[WORKTREE] ?? []).map((file) => file.dirtyDraftContent)
+})
+
+it('keeps every divergent draft of one file until it is recovered (#28302)', () => {
+  const first = hydrate([
+    record({ dirtyDraftContent: 'one', lastKnownDiskSignature: 'base' }),
+    record({ dirtyDraftContent: 'two' }),
+    record({ dirtyDraftContent: 'one' }),
+    record({ dirtyDraftContent: 'three' })
+  ])
+  expect(texts(first)).toEqual({ tabs: ['one'], stranded: ['two', 'three'] })
+
+  const second = restart(restart(first))
+  expect(texts(second)).toEqual({ tabs: ['one'], stranded: ['two', 'three'] })
+  expect(second.openFiles[0]?.lastKnownDiskSignature).toBe('base')
+
+  const [two] = second.strandedEditorDrafts[WORKTREE]!
+  const recovered = {
+    ...second,
+    strandedEditorDrafts: withoutRecoveredStrandedDrafts(
+      second.strandedEditorDrafts,
+      new Set([two!])
+    )
+  }
+  expect(texts(restart(recovered))).toEqual({ tabs: ['one'], stranded: ['three'] })
+})
+
+it('gives a clean or read-only record no text that belongs to another host', () => {
+  const clean = hydrate([record({}), record({ dirtyDraftContent: 'mine' })])
+  expect(texts(clean)).toEqual({ tabs: ['mine'], stranded: [] })
+
+  const otherHost = hydrate([
+    record({}),
+    record({ dirtyDraftContent: 'on ssh', externalSshTargetId: 'box' })
+  ])
+  expect(texts(restart(otherHost))).toEqual({ tabs: [undefined], stranded: ['on ssh'] })
+  expect(restart(otherHost).strandedEditorDrafts[WORKTREE]?.[0]?.externalSshTargetId).toBe('box')
+
+  const log = hydrate([record({ readOnly: true }), record({ dirtyDraftContent: 'edit' })])
+  expect(texts(restart(log))).toEqual({ tabs: [undefined], stranded: ['edit'] })
+
+  const twoOwners = hydrate([
+    record({ dirtyDraftContent: 'local' }),
+    record({ dirtyDraftContent: 'remote', runtimeEnvironmentId: 'server' })
+  ])
+  expect(texts(restart(twoOwners))).toEqual({ tabs: ['local', 'remote'], stranded: [] })
+})
