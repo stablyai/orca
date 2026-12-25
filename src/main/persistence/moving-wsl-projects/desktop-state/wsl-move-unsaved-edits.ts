@@ -68,7 +68,7 @@ export function wslMoveUnsavedEdits(
   return edits
 }
 
-const isHostSessionSeeded = ({ rewrittenStores }: Pick<WslMoveCutover, 'rewrittenStores'>) =>
+export const isHostSessionSeeded = ({ rewrittenStores }: Pick<WslMoveCutover, 'rewrittenStores'>) =>
   rewrittenStores.includes(WSL_MOVE_HOST_SESSION_SEED_STORE_ID)
 
 function currentUnsavedEdits(
