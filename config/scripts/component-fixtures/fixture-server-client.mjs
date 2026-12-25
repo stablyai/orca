@@ -107,6 +107,7 @@ export async function ensureFixtureServer({ onStart } = {}) {
   let child
   let childCancelPath
   let retiringPid
+  let retired
   // The last server this call saw answer as itself; it must exit before a replacement starts.
   let seen
   let readyPid
@@ -116,7 +117,11 @@ export async function ensureFixtureServer({ onStart } = {}) {
       const state = readServerState()
       let health
       try {
-        health = await readServerHealth(state, Math.max(1, deadline - Date.now()))
+        // The retired server's record stays on disk until its successor publishes.
+        if (!retired || state?.pid !== retired.pid || state?.url !== retired.url) {
+          retired = undefined
+          health = await readServerHealth(state, Math.max(1, deadline - Date.now()))
+        }
       } catch (error) {
         if (!child) {
           throw error
@@ -168,6 +173,7 @@ export async function ensureFixtureServer({ onStart } = {}) {
         const previous = identified ? state : seen && isProcessAlive(seen.pid) ? seen : null
         if (previous) {
           await stopPreviousServer(previous, deadline)
+          retired = previous
         }
         onStart?.()
         // A path unique to this start, so a cancel request can never be mistaken for a stale one.
