@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   repoCreateFailure,
@@ -12,9 +12,12 @@ export async function initializeCreatedGitRepo(
   createdDir: boolean
 ): Promise<RepoCreateFailure | null> {
   let step: 'init' | 'commit' = 'init'
+  let madeRepo = false
   try {
     // Host Git on purpose: the new repo has no project yet, even inside one.
-    await gitExecFileAsync(['init'], { cwd: targetPath, hostGit: true })
+    const { stdout } = await gitExecFileAsync(['init'], { cwd: targetPath, hostGit: true })
+    // Git prints "Reinitialized existing" for a repository that Windows' view of a WSL folder missed.
+    madeRepo = /^Initialized /m.test(stdout)
     step = 'commit'
     await gitExecFileAsync(['commit', '--allow-empty', '-m', 'Initial commit'], {
       cwd: targetPath,
@@ -23,13 +26,12 @@ export async function initializeCreatedGitRepo(
     })
     return null
   } catch (error) {
+    if (madeRepo) {
+      await rm(join(targetPath, '.git'), { recursive: true, force: true }).catch(() => {})
+    }
     if (createdDir) {
-      await rm(targetPath, { recursive: true, force: true }).catch(() => {})
-    } else if (step === 'commit') {
-      await rm(join(targetPath, '.git'), {
-        recursive: true,
-        force: true
-      }).catch(() => {})
+      // Never recursive: mkdir's success doesn't prove what the folder holds now.
+      await rmdir(targetPath).catch(() => {})
     }
     const message = errorMessage(error)
     if (step === 'commit' && /Please tell me who you are|user\.name|user\.email/i.test(message)) {
