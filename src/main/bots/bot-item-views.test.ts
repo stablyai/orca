@@ -50,9 +50,10 @@ function record(description: string | null): BotItemRecord {
 
 describe('botItemViewsFromRows', () => {
   const deps: BotItemViewDeps = {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readLinkedWorkers and linkView are unused when links are empty.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these methods are reachable when links are empty.
     join: {
       readLinkedWorkers: async () => new Map(),
+      automationsById: () => undefined,
       linkView: () => {
         throw new Error('no links')
       }
