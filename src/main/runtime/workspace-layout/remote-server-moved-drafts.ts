@@ -121,6 +121,30 @@ export function releaseStagedDrafts(
   return changed
 }
 
+/** Hands over the edits of a move that already committed, once. Returns how to take that back. */
+export function addCommittedMoveDrafts(
+  entry: PersistedServerOverlay,
+  { migrationId, drafts }: Pick<MovedDrafts, 'migrationId' | 'drafts'>
+): (() => void) | null {
+  const handled = entry.movesWithEditsHandled
+  if (handled?.includes(migrationId)) {
+    return null
+  }
+  const key = `${MOVED_KEY_PREFIX}${migrationId}`
+  entry.movesWithEditsHandled = [...(handled ?? []), migrationId]
+  // Before a window settled on the server, its saved session still hands the edits over.
+  const added = entry.draftsInitialized
+    ? withNewerDrafts(emptyOverlayBucket(), drafts)
+    : emptyOverlayBucket()
+  if (!isOverlayBucketEmpty(added)) {
+    entry.byWindow[key] = added
+  }
+  return () => {
+    entry.movesWithEditsHandled = handled
+    delete entry.byWindow[key]
+  }
+}
+
 /** The unsaved texts a saved session holds for a draft's file, as one record of it. */
 function savedDraftOf(
   saved: WorkspaceSessionState | null | undefined,

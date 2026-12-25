@@ -1,0 +1,149 @@
+// Windows that settled on a server never read its saved session again, where a move renames its drafts.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
+import { Store } from '../../loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence-test-harness'
+import { writeOrcadMigrationSourceCutover } from '../cutover-journals/orcad-migration-cutover-journal'
+import { createOrcadMigrationManifest } from '../source/catalog/orcad-migration-manifest-export'
+import {
+  installOrcadMigrationSettledServerDrafts,
+  retainOrcadMigrationSource
+} from './orcad-migration-source-retention'
+
+const TARGET = {
+  id: 'ssh-prod',
+  label: 'Production',
+  host: 'prod.example.com',
+  port: 22,
+  username: 'deploy',
+  generation: 2
+}
+const ENV = 'env-1'
+const HOST = toRuntimeExecutionHostId(ENV)
+const WORKTREE = 'repo-1::/srv/app'
+const FILE = '/srv/app/a.ts'
+const TAB_KEY = pureClientDraftTabKey(WORKTREE, FILE)
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty workspace; the edits need no tab.
+const movedWorkspace = {
+  worktreeId: WORKTREE,
+  groups: [],
+  tabs: [],
+  editorFiles: [],
+  browserTabs: []
+} as unknown as PublishedWorkspaceLayout
+
+const file = (dirtyDraftContent: string): PersistedOpenFile => ({
+  filePath: FILE,
+  relativePath: 'a.ts',
+  worktreeId: WORKTREE,
+  language: 'typescript',
+  dirtyDraftContent
+})
+
+let directory: string
+let store: Store
+let partitions: RemoteServerPureClientPartitions
+
+async function launch(): Promise<void> {
+  partitions = new RemoteServerPureClientPartitions()
+  partitions.initialize(directory, {
+    getLiveWindowKeys: () => ['main'],
+    readStoredSession: (hostId) => store.getWorkspaceSession(hostId)
+  })
+  installOrcadMigrationSettledServerDrafts(partitions.overlay)
+  await partitions.ready()
+  partitions.onPureClientActivated(ENV)
+}
+
+/** Commits a move of the project, whose file holds unsaved text, to the server. */
+function commitMove(): string {
+  const manifest = createOrcadMigrationManifest(store, TARGET, { destinationEnvironmentId: ENV })
+  writeOrcadMigrationSourceCutover(directory, {
+    version: 1,
+    migrationId: manifest.migrationId,
+    phase: 'destination-committed',
+    startedAt: manifest.createdAt,
+    updatedAt: manifest.createdAt,
+    destinationEnvironmentId: ENV,
+    destinationName: 'Managed',
+    sshTargetId: TARGET.id,
+    sshTargetGeneration: TARGET.generation,
+    manifestSha256: manifest.manifestSha256,
+    provenPtyIds: [],
+    manifest
+  })
+  return manifest.migrationId
+}
+
+const readTexts = (): (string | undefined)[] =>
+  (partitions.readLastSeenSession(HOST)?.openFilesByWorktree?.[WORKTREE] ?? []).flatMap((row) => [
+    row.dirtyDraftContent,
+    ...(row.strandedDrafts ?? []).map((text) => text.dirtyDraftContent)
+  ])
+
+beforeEach(async () => {
+  directory = mkdtempSync(join(tmpdir(), 'orcad-settled-drafts-'))
+  store = createSqliteTestStore(Store, { dataFile: join(directory, 'orca-data.json') })
+  store.addSshTarget(TARGET)
+  store.addRepo({
+    id: 'repo-1',
+    path: '/srv/app',
+    displayName: 'App',
+    badgeColor: '#737373',
+    addedAt: 1,
+    kind: 'git',
+    connectionId: TARGET.id
+  })
+  store.setWorkspaceSession(
+    {
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: { [WORKTREE]: [file('typed over SSH')] }
+    },
+    `ssh:${TARGET.id}`
+  )
+  await launch()
+  partitions.setHandoverSettled(ENV, true, {}, store.getWorkspaceSession(HOST), 'main')
+})
+
+afterEach(async () => {
+  installOrcadMigrationSettledServerDrafts(null)
+  partitions.dispose()
+  await closeTestStores()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+it('keeps the edit beside what an open window types in the file before it reads the edit', async () => {
+  await retainOrcadMigrationSource(directory, commitMove(), store)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsSet: { [TAB_KEY]: file('typed on the server') }
+  })
+  partitions.dispose()
+
+  await launch()
+  expect(readTexts()).toEqual(['typed on the server', 'typed over SSH'])
+})
+
+it('does not bring a discarded edit back when a move is finished again', async () => {
+  const migrationId = commitMove()
+  const retained = await retainOrcadMigrationSource(directory, migrationId, store)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  expect(readTexts()).toEqual(['typed over SSH'])
+  partitions.overlay.noteWindowReadDrafts(ENV, 'main')
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(readTexts()).toEqual([])
+
+  // A crash before the journal recorded the finished move.
+  writeOrcadMigrationSourceCutover(directory, { ...retained, sourceRetainedAt: undefined })
+  await retainOrcadMigrationSource(directory, migrationId, store)
+  expect(readTexts()).toEqual([])
+})
