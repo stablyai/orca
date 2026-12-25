@@ -52,6 +52,17 @@ export function considerAdvertisedUrl(args: {
   const key = cacheKey(args.worktreeId, port)
   const existing = args.cache.get(key)
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
+  // A URL mentioned by another terminal cannot steal the row while the server's validated listener is intact.
+  if (
+    existing &&
+    existing.ptyId !== candidate.ptyId &&
+    !existing.pendingReprint &&
+    args.currentScanState?.kind === 'present' &&
+    existing.validatedListenerPid !== undefined &&
+    args.currentScanState.pid === existing.validatedListenerPid
+  ) {
+    return []
+  }
   if (
     existing &&
     (reprint
