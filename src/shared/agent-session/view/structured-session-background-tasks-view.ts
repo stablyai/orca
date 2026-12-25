@@ -17,8 +17,10 @@ export type StructuredSessionBackgroundTasksView = {
   settledTasks: AgentSessionBackgroundTask[]
   /** The host's child records, when it publishes them; the rows then read these. */
   children?: AgentChildWorkView[]
-  /** Ended workflow runs to read, never work: they move no indicator and offer no Stop. */
+  /** Finished agents and ended runs to read, never work: they move no indicator and offer no Stop. */
   finishedRuns?: AgentChildWorkView[]
+  /** Host time of the latest accepted send. */
+  lastSendAt?: number
   supportsStop: boolean
   /** Offer untargeted Stop if no targeted stop exists and host supports it, or if idle unlisted work can be reached by ending the agent. */
   offersStopAll: boolean
@@ -81,6 +83,9 @@ export function structuredSessionBackgroundTasksView(
     settledTasks: NO_TASKS,
     ...(children ? { children } : {}),
     ...(finishedRuns ? { finishedRuns } : {}),
+    ...(finishedRuns && backgroundTasks?.lastSendAt !== undefined
+      ? { lastSendAt: backgroundTasks.lastSendAt }
+      : {}),
     supportsStop,
     // Missing supportsStopAll is legacy support; only explicit false means no untargeted Stop.
     offersStopAll:

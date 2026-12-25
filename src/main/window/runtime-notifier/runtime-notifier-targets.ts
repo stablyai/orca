@@ -5,6 +5,7 @@ import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceSleepNotice } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, fullAppWindows } from '../app-window-registry'
@@ -58,16 +59,16 @@ export function createRuntimeNotifierTargets(
   const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
     sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, payload)
 
-  /** Its owner and its tab windows. */
-  const sendToWindowsDrawingWorktree = (
-    worktreeId: string,
-    channel: string,
-    payload?: unknown
-  ): void => {
-    const ws = runtime.resolveWorkspaceIdentity(worktreeId)
-    for (const windowKey of runtime.windowOwnership.groups.windowsDrawing(ws)) {
-      sendToWindow(resolveLiveWindow(windowKey), channel, payload)
+  /** The workspace's window, and for its sleep the tab windows whose terminals stop with it. */
+  const sendWorkspaceSleep = (notice: WorkspaceSleepNotice): boolean => {
+    const ws = runtime.resolveWorkspaceIdentity(notice.worktreeId)
+    if (notice.phase !== 'failed') {
+      const [, ...tabWindows] = runtime.windowOwnership.groups.windowsDrawing(ws)
+      for (const windowKey of tabWindows) {
+        sendToWindow(resolveLiveWindow(windowKey), 'ui:workspaceSleep', notice)
+      }
     }
+    return sendToWorkspaceOwner(ws, 'ui:workspaceSleep', notice)
   }
 
   const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
@@ -180,7 +181,7 @@ export function createRuntimeNotifierTargets(
     resolveOwnerWindow,
     sendToWorkspaceOwner,
     sendToWorktreeOwner,
-    sendToWindowsDrawingWorktree,
+    sendWorkspaceSleep,
     resolveWindowForWorktree,
     resolveWindowForTab,
     resolveWindowForWorktreeTab,

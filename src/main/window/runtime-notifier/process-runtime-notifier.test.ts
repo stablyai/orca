@@ -93,5 +93,5 @@ it("sends a move's sleep notices to the owner and to a window with only a pulled
     projectMovePauseId: 'move-1'
   })
 
-  expect(sentTo).toEqual(['win-app', 'win-tab'])
+  expect(sentTo.toSorted()).toEqual(['win-app', 'win-tab'])
 })
