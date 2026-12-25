@@ -21,6 +21,7 @@ import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from './hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
+export type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
 const launchSyncQueues = new Map<string, Promise<void>>()
 
 function excludedNonHomeRoots(
@@ -53,7 +54,7 @@ function excludedNonHomeRoots(
   }
   const own = new Set(ownIds)
   const recorded = own.size
-    ? runtime.getOrchestrationDb().listBotConversationActsFor(nonHomeRoots)
+    ? runtime.getOrchestrationDb().botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
     : []
   for (const [root, { automationId }] of recorded) {
     if (automationId && own.has(automationId)) {
@@ -100,13 +101,16 @@ export function syncBotLaunchOptions(
   committed: Pick<Bot, 'agent' | 'launch'>,
   previousSetup?: Pick<Bot, 'agent' | 'launch'>,
   changedBy?: AgentSessionChangeOrigin
-): Promise<void> {
+): Promise<BotLaunchSyncStatus> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
-      const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
-      if (!host || !bot || bot.agent !== committed.agent) {
-        return
+      if (!host) {
+        return 'host_unavailable'
+      }
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      if (!bot || bot.agent !== committed.agent) {
+        return 'superseded'
       }
       const settings = runtime.requireStore().getSettings()
       const options = botEffectiveLaunchOptions(settings, committed)
@@ -175,8 +179,10 @@ export function syncBotLaunchOptions(
         ...(stageTargets.length > 0 ? { stageTargets } : {})
       })
       await syncGroupSeats(runtime, host, bot.id, committed, previousSetup, changedBy)
+      return 'synced'
     } catch (error: unknown) {
       console.warn("[bots] could not propagate updated launch options to bot's chats", botId, error)
+      return 'failed'
     }
   })
 }

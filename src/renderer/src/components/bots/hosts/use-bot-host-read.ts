@@ -1,7 +1,11 @@
 import { usePairedActivityRefresh } from '../work/use-paired-activity-refresh'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  subscribeAppStoreKeys,
+  useAppStoreEntry,
+  useAppStoreKeyWhen
+} from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -67,6 +71,11 @@ function onAutomationsChangedForEnvironment(
   }
 }
 
+// A host read follows live thread links even when its view retains a tab snapshot.
+function subscribeToFolders(listener: () => void): () => void {
+  return subscribeAppStoreKeys(['folderWorkspaces'], listener)
+}
+
 const externalConversationsKeys = new WeakMap<
   NonNullable<FolderWorkspace['externalConversations']>,
   string
@@ -108,24 +117,31 @@ export function useBotHostRead<T, S = T>(
   )
   // A new chat, thread or turn of the Home chat re-reads at once, for a read that shows them.
   const followsChats = read.kinds.some((kind) => CHAT_KINDS.includes(kind))
-  const chatsKey = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
-    followsChats && workspaceId
-      ? (unifiedTabsByWorktree[workspaceId] ?? [])
-          .flatMap((tab) => (tab.contentType === 'agent-session' ? [tab.entityId] : []))
-          .join('|')
-      : ''
+  const chatsKey = useAppStoreEntry(
+    'unifiedTabsByWorktree',
+    followsChats ? workspaceId : null,
+    (tabs) =>
+      tabs
+        ?.flatMap((tab) => (tab.contentType === 'agent-session' ? [tab.entityId] : []))
+        .join('|') ?? ''
   )
-  const folderWorkspaceId = bot?.folderWorkspaceId ?? null
-  const threadsKey = useAppStore((s) =>
-    followsChats && folderWorkspaceId
+  const folderWorkspaceId = followsChats ? bot?.folderWorkspaceId : undefined
+  const readThreads = (folders: readonly FolderWorkspace[]): string =>
+    folderWorkspaceId
       ? externalConversationsKey(
-          findFolderWorkspaceRecord(selectFolderWorkspaces(s), folderWorkspaceId)
-            ?.externalConversations
+          findFolderWorkspaceRecord(folders, folderWorkspaceId)?.externalConversations
         )
       : ''
+  const threadsKey = useSyncExternalStore(
+    folderWorkspaceId ? subscribeToFolders : NO_SUBSCRIPTION,
+    () => readThreads(selectFolderWorkspaces(useAppStore.getState())),
+    () => readThreads(selectFolderWorkspaces(useAppStore.getInitialState()))
   )
-  const chatState = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
-    followsChats && statusPaneKey ? agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
+  const chatState = useAppStoreKeyWhen(
+    followsChats && statusPaneKey !== null,
+    'agentStatusByPaneKey',
+    (statuses) => (statusPaneKey ? statuses.get(statusPaneKey)?.state : undefined),
+    undefined
   )
   const subscribe = useCallback(
     (listener: () => void) =>
