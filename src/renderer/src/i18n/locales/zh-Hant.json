@@ -36007,7 +36007,7 @@
     "accessRequest": "{{name}} 要求存取權限",
     "accessContext": "存取要求 · {{source}}",
     "caughtUp": "都已處理完畢",
-    "caughtUpDetail": "等待你的代理程式、有待辦任務的 bots 以及已完成的工作會顯示在這裡。執行中的代理程式會留在工作區卡片上。",
+    "caughtUpDetail": "代理程式通知會顯示在這裡。",
     "itemNeedsYou": "需要你",
     "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
