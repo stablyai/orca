@@ -306,7 +306,7 @@ export function createCloseFileAction(
         closeFileTabsThroughLayoutOwner(
           get,
           unifiedTabIdsToClose,
-          { worktreeId: preClose?.worktreeId ?? '', fileId },
+          { worktreeId: placementId ?? preClose?.worktreeId ?? '', fileId },
           cleanUp,
           opts?.captureRecentlyClosed === false ? 'cleanup' : undefined
         )

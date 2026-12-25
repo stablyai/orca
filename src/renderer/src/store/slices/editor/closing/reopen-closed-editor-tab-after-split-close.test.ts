@@ -2,6 +2,7 @@
 
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, expect, it, vi } from 'vitest'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
 import {
   drawTabsFromMain,
@@ -71,4 +72,24 @@ it('reopens into the surviving tab after the closed tab’s split group collapse
   const tabs = store.getState().unifiedTabsByWorktree['wt-1'] ?? []
   expect(tabs.map((tab) => [tab.groupId, tab.entityId])).toEqual([[leftGroupId, guide.filePath]])
   expect(store.getState().groupsByWorktree['wt-1']?.[0]?.activeTabId).toBe(tabs[0]?.id)
+})
+
+it('keeps a draft typed after the last view requested a close', async () => {
+  const store = createEditorTabsStore()
+  drawn = await drawTabsFromMain(store)
+  store.getState().openFile(guide)
+  await drawn.settle()
+  const tabId = requireId(store.getState().unifiedTabsByWorktree['wt-1']?.[0]?.id, 'editor tab')
+
+  layoutApplyTestTransport.answerWith('pending')
+  store.getState().closeUnifiedTab(tabId)
+  store.getState().setEditorDraft(guide.filePath, 'not yet saved')
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await drawn.settle()
+
+  expect(store.getState().editorDrafts[guide.filePath]).toBe('not yet saved')
+  expect(store.getState().unifiedTabsByWorktree['wt-1']?.map((tab) => tab.entityId)).toEqual([
+    '/repo/docs/guide.md'
+  ])
 })

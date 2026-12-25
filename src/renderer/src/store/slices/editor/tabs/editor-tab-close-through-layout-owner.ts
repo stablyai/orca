@@ -10,7 +10,50 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
-import { isEditorTabContentType } from './editor-tab-content-type'
+import { editorContentIsReferenced, openFileIndex } from './workspace-editor-files'
+import { isSameEditorOwner } from '../file-ids/editor-file-ids'
+import { openWorkspaceEditorItem } from './workspace-editor-item'
+import { editorTabContentTypeForMode, isEditorTabContentType } from './editor-tab-content-type'
+
+/** The editor remains writable until the layout owner acknowledges a close. */
+export function keepNewEditorEdits(
+  before: AppState,
+  current: AppState,
+  id: string,
+  workspaceId: string
+): boolean {
+  const live = openFileIndex(current.openFiles).get(id)
+  const draft = current.editorDrafts[id]
+  if (!live || (!live.isDirty && draft === undefined)) {
+    return false
+  }
+  const file = openFileIndex(before.openFiles).get(id)
+  if (
+    !file ||
+    file.filePath !== live.filePath ||
+    !isSameEditorOwner(live, file.worktreeId, file.runtimeEnvironmentId) ||
+    live.externalSshTargetId !== file.externalSshTargetId
+  ) {
+    return false
+  }
+  const newDraft = draft !== undefined && draft !== before.editorDrafts[id]
+  const becameDirty = live.isDirty && !file.isDirty && before.editorDrafts[id] === undefined
+  if ((!newDraft && !becameDirty) || editorContentIsReferenced(current, id)) {
+    return false
+  }
+  // Reattach the live buffer. A refused fresh open would discard it as orphaned.
+  openWorkspaceEditorItem(
+    current,
+    id,
+    workspaceId,
+    live.relativePath,
+    editorTabContentTypeForMode(live.mode),
+    false,
+    undefined,
+    'none'
+  )
+  return true
+}
 
 /** Drop file content once all tab closes succeed, unless reopened/refused. Repeated closeFile joins pending closes and their existing cleanup; bulk closes may carry none. */
 export function closeFileTabsThroughLayoutOwner(
@@ -25,6 +68,7 @@ export function closeFileTabsThroughLayoutOwner(
   if (tabIds.every(isTabClosePending) && tabIds.some(pendingCloseCleansFile)) {
     return
   }
+  const before = get()
   for (const tabId of tabIds) {
     if (!isTabClosePending(tabId)) {
       get().closeUnifiedTab(tabId, {
@@ -40,7 +84,11 @@ export function closeFileTabsThroughLayoutOwner(
       Object.values(get().unifiedTabsByWorktree)
         .flat()
         .some((tab) => tab.entityId === file.fileId)
-    if (outcomes.every((outcome) => outcome !== null) && !reopened) {
+    if (
+      outcomes.every((outcome) => outcome !== null) &&
+      !reopened &&
+      !keepNewEditorEdits(before, get(), file.fileId, file.worktreeId)
+    ) {
       cleanUp()
     }
   })
