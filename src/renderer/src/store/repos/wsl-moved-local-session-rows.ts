@@ -64,11 +64,29 @@ export function withoutWslMovedLocalRows(
       isMoved(owner) && tabs.length > 0 ? [normalizeWorkspaceSessionKeyToWorkspaceId(owner)] : []
     )
   )
-  const chatRows = filterWorkspaceRows(chats, (workspaceId) => withChats.has(workspaceId))
+  // The tab bar is keyed by workspace, so it needs no second index of every terminal and file.
+  const kept = <T>(rows: Record<string, T>): [string, T][] =>
+    withChats.size === 0
+      ? []
+      : Object.entries(rows).filter(([owner]) =>
+          withChats.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner))
+        )
+  const chatRows = {
+    unifiedTabs: Object.fromEntries(
+      kept(chats.unifiedTabs ?? {}).map(([owner, tabs]) => [owner, tabs.map(withLocalChatHost)])
+    ),
+    tabGroups: chats.tabGroups && Object.fromEntries(kept(chats.tabGroups)),
+    tabGroupLayouts: chats.tabGroupLayouts && Object.fromEntries(kept(chats.tabGroupLayouts))
+  }
   for (const field of CHAT_TAB_FIELDS) {
     mergeWorkspaceSessionRecordField(rest, field, chatRows)
   }
   return rest
+}
+
+/** Chats saved before tabs named their computer: beside a host's tabs, only that name tells them apart. */
+function withLocalChatHost(tab: Tab): Tab {
+  return { ...tab, executionHostId: tab.executionHostId ?? LOCAL_EXECUTION_HOST_ID }
 }
 
 /** A host's partition without its dead copies of chats this computer keeps. */
@@ -152,7 +170,6 @@ function withChatsInTabBars(
     const group = groups.find(({ id }) => id === host.activeGroupIdByWorktree?.[key]) ?? groups[0]
     const chats = (local.unifiedTabs?.[key] ?? []).map((tab): Tab => ({
       ...tab,
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
       groupId: group?.id ?? tab.groupId
     }))
     unifiedTabs[key] = [...(unifiedTabs[key] ?? []), ...chats]

@@ -8,7 +8,7 @@ import {
   mobileNativeChatAgentRestartFailureText,
   mobileNativeChatAgentRestartProgressText
 } from '../../../session/native-chat/status/mobile-native-chat-agent-restart-copy'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 
 type BannerAction = { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }
 
@@ -16,12 +16,12 @@ type BannerAction = { label: string; onPress: () => void; primary?: boolean; dis
 export function MobileTerminalAgentExitBanner({
   controller
 }: {
-  controller: Pick<MobileSessionController, 'terminalAgentWatched' | 'nativeChatController'>
+  controller: Pick<MobileSessionGroups, 'nativeChat'>
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
-  const { terminalAgentWatched: agent, nativeChatController } = controller
+  const { terminalAgentWatched: agent, nativeChatController } = controller.nativeChat
   const tracked = agent ? nativeChatController.nativeChatAgentPresence : undefined
   const exit = tracked?.presence.exit
   const restart = tracked?.restart

@@ -56,6 +56,11 @@ export function isOverlayBucketEmpty(bucket: WindowOverlayBucket): boolean {
   )
 }
 
+export const newOverlayEntry = (): PersistedServerOverlay => ({
+  draftsInitialized: false,
+  byWindow: {}
+})
+
 export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
   return (
     !entry.draftsInitialized &&

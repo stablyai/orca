@@ -52,8 +52,14 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
       window.api.ui.set({ agentsShowSearch: v }).catch(console.error)
     },
     agentsReadFilter: DEFAULT_AGENTS_READ_FILTER,
+    agentsReadFilterStartupState: 'pending',
     setAgentsReadFilter: (v) => {
-      set({ agentsReadFilter: v })
+      set((s) => ({
+        agentsReadFilter: v,
+        ...(s.agentsReadFilterStartupState === 'pending'
+          ? { agentsReadFilterStartupState: 'overridden' as const }
+          : {})
+      }))
       window.api.ui.set({ agentsReadFilter: v }).catch(console.error)
     },
     agentsGroupBy: DEFAULT_AGENTS_GROUP_BY,

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type {
   PaneAgentRestartMode,
   PaneAgentRestartResult
@@ -30,7 +30,7 @@ function PaneProcessExitPortalItem({
   onRestartAgent,
   onClose
 }: {
-  pane: TerminalPaneController['managedPanes'][number]
+  pane: TerminalPaneGroups['activeView']['managedPanes'][number]
   tabId: string
   localProcessExit: PaneProcessExit | undefined
   onRestart: (processExit: PaneProcessExit) => void
@@ -88,19 +88,19 @@ function PaneProcessExitPortalItem({
 }
 
 export function TerminalPaneProcessExitPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element | null {
-  const {
-    handleCloseExitedPane,
-    handleRestartExitedPane,
-    handleRestartExitedPaneAgent,
-    isActive,
-    managedPanes,
-    paneProcessExitsByPaneId,
-    tabId
-  } = controller
+  tabSurface,
+  paneProcess,
+  processExitActions,
+  activeView
+}: Pick<
+  TerminalPaneGroups,
+  'tabSurface' | 'paneProcess' | 'processExitActions' | 'activeView'
+>): React.JSX.Element | null {
+  const { isActive, tabId } = tabSurface
+  const { paneProcessExitsByPaneId } = paneProcess
+  const { handleCloseExitedPane, handleRestartExitedPane, handleRestartExitedPaneAgent } =
+    processExitActions
+  const { managedPanes } = activeView
   if (!isActive) {
     return null
   }
