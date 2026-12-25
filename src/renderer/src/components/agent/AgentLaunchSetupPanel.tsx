@@ -145,12 +145,13 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     searching: Boolean(modelQuery.trim()),
     list: modelList
   })
+  const flatModelList = isSwitcher && Boolean(props.browseOnTab)
   const modelRows = agentLaunchSetupModelRows(
     entry.agent,
     searching ? [] : models,
     currentModel,
     modelQuery,
-    pins.legacyExpanded,
+    flatModelList || pins.legacyExpanded,
     modelInArguments,
     pins.pinned
   )
@@ -355,14 +356,16 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       ) : null}
                       {[
                         ...modelRows.rows.map(renderModelRow),
-                        <AgentPickerLegacyModelsToggle
-                          key="legacy-toggle"
-                          total={modelRows.legacyCount}
-                          expanded={pins.legacyExpanded}
-                          disabled={disabled}
-                          selection="palette"
-                          onToggle={pins.toggleLegacy}
-                        />,
+                        flatModelList ? null : (
+                          <AgentPickerLegacyModelsToggle
+                            key="legacy-toggle"
+                            total={modelRows.legacyCount}
+                            expanded={pins.legacyExpanded}
+                            disabled={disabled}
+                            selection="palette"
+                            onToggle={pins.toggleLegacy}
+                          />
+                        ),
                         ...modelRows.legacyRows.map(renderModelRow)
                       ]}
                     </>

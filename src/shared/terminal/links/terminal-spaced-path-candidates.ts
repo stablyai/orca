@@ -1,9 +1,12 @@
 import {
   ROOTED_PATH_START_PATTERN,
   hasPathSeparator,
+  terminalFileLinkRangesOverlap,
+  toParsedTerminalFileLink,
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
+import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Spaced readings are guesses the host's existence check settles, so no rule predicts where a path ends.
 const MAX_SPACED_PATH_WORDS = 10
@@ -156,23 +159,80 @@ export function growSpacedPathStartRanges(
 const QUOTED_TEXT_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
 
-/** Quoted text with a space (`'my dir/a.txt'` from ls, Node, Python): the quotes mark where a spaced path starts, which growth alone cannot see. */
+// Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
+const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
+
+function isQuotedPathGuess(text: string): boolean {
+  return !(
+    text.includes('://') ||
+    QUOTED_WORD_WITHOUT_GUESS_REGEX.test(text) ||
+    (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+  )
+}
+
+// GNU ls joins an apostrophe as `'it'\''s & co.md'`; a trailing `$'` continues the name past what this reads.
+const SHELL_ESCAPED_QUOTED_REGEX =
+  /(?<![\p{L}\p{N}\p{M}_/\\])'([^'\r\n]*'(?:\\''[^'\r\n]*')+)(\$')?/gu
+
+function detectShellEscapedQuotedRanges(lineText: string): DetectedTerminalFileLinkRange[] {
+  if (!lineText.includes("\\'")) {
+    return []
+  }
+  return [...lineText.matchAll(SHELL_ESCAPED_QUOTED_REGEX)].flatMap((match) => {
+    const quoted = match[1].slice(0, -1)
+    const text = quoted.split("'\\''").join("'")
+    // The name itself may end in an apostrophe, which the filename pattern does not expect.
+    if (match[2] || !isQuotedPathGuess(text.replace(/(?<!')'+$/, ''))) {
+      return []
+    }
+    const startIndex = match.index + 1
+    return [{ text, startIndex, endIndex: startIndex + quoted.length }]
+  })
+}
+
+/** Quoted path text (`'my dir/a.txt'`, `"it's.md"`): the quotes mark where the path starts, which growth alone cannot see. */
 export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
   const ranges: DetectedTerminalFileLinkRange[] = []
   if (!lineText.includes('"') && !lineText.includes("'")) {
     return ranges
   }
+  ranges.push(...detectShellEscapedQuotedRanges(lineText))
   for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
     const text = match[1] ?? match[2]
-    if (
-      !/\s/.test(text) ||
-      text.includes('://') ||
-      (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
-    ) {
+    if (!isQuotedPathGuess(text)) {
       continue
     }
     const endIndex = (match.index ?? 0) + match[0].length - 1
     ranges.push({ text, startIndex: endIndex - text.length, endIndex })
   }
   return ranges
+}
+
+type QuotedPathReading = Pick<DetectedTerminalFileLinkRange, 'startIndex' | 'endIndex'>
+
+/** Local quoted path guesses whose span no existing reading already covers. */
+export function quotedPathLinks(
+  lineText: string,
+  remoteRanges: readonly [number, number][],
+  readings: {
+    claimingLinks: readonly QuotedPathReading[]
+    spacedPaths: readonly QuotedPathReading[]
+    links: readonly QuotedPathReading[]
+    guesses: readonly QuotedPathReading[]
+  }
+): ParsedTerminalFileLink[] {
+  const read = new Set(
+    [
+      ...readings.claimingLinks,
+      ...readings.spacedPaths,
+      ...readings.links,
+      ...readings.guesses
+    ].map((link) => `${link.startIndex}:${link.endIndex}`)
+  )
+  return detectQuotedSpacedPathRanges(lineText).flatMap((range) =>
+    read.has(`${range.startIndex}:${range.endIndex}`) ||
+    terminalFileLinkRangesOverlap(range, remoteRanges)
+      ? []
+      : (toParsedTerminalFileLink(range) ?? [])
+  )
 }

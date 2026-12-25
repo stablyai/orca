@@ -1,0 +1,203 @@
+import { expect, it } from 'vitest'
+import Database from '../../../sqlite/sync-database'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
+import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
+import { runJournalTransaction } from '../database/journal-database'
+import { readJournalDomainContinuation } from './journal-sql-continuation-context'
+import type { JournalContinuationBoundary } from '../journal-reads'
+
+const target = { sessionId: 'chat', epoch: 'epoch' }
+const fence = { beforeFence: 2, excludeSubmission: 'current' }
+
+function item(
+  itemId: string,
+  sequence: number,
+  body: AgentJournalRenderItem['body']
+): AgentJournalRenderItem {
+  return { itemId, sequence, revision: 1, observedAt: sequence, body }
+}
+
+function message(
+  itemId: string,
+  sequence: number,
+  role: 'user' | 'assistant',
+  blocks: AgentJournalMessageItem['blocks'],
+  itemOwner?: AgentJournalMessageItem['itemOwner']
+): AgentJournalRenderItem {
+  return item(itemId, sequence, { kind: 'message', role, blocks, itemOwner })
+}
+
+function toolTail(start: number, count: number, bytes = 2): AgentJournalRenderItem[] {
+  return Array.from({ length: count }, (_, index) =>
+    item(`tool-${index}`, start + index, {
+      kind: 'tool-call',
+      name: 'shell',
+      callId: `call-${index}`,
+      input: { command: 'run check' },
+      state: 'completed',
+      output: { head: 'o'.repeat(bytes), byteLength: bytes, digest: 'tool', truncated: false }
+    })
+  )
+}
+
+function withJournal(items: AgentJournalRenderItem[], run: (db: Database.Database) => void): void {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES(?,?,?,?,2)`).run(
+      target.sessionId,
+      'workspace',
+      target.epoch,
+      items.at(-1)?.sequence ?? 0
+    )
+    runJournalTransaction(db, () => {
+      for (const entry of items) {
+        writeJournalDomainCurrentItem(db, target, { item: entry, hidden: false, ownerFence: 1 })
+      }
+    })
+    run(db)
+  } finally {
+    db.close()
+  }
+}
+
+function read(db: Database.Database, boundary?: JournalContinuationBoundary) {
+  const result = readJournalDomainContinuation(db, target, {
+    kind: 'continuation-context',
+    boundary
+  })
+  if (result.kind !== 'continuation-context') {
+    throw new Error('expected continuation context')
+  }
+  return result.context
+}
+
+function handoff(db: Database.Database, maxReplyBytes = 128 * 1024, maxScanRows = 256) {
+  const context = read(db, { ...fence, maxReplyBytes, maxScanRows, excludeStatus: true })
+  expect(Buffer.byteLength(JSON.stringify(context.items))).toBeLessThanOrEqual(maxReplyBytes)
+  return context
+}
+
+it('finds imported prompts behind a tool tail and respects clear, hidden and owner fences', () => {
+  const prompt = message('imported-prompt', 1, 'user', [{ type: 'text', text: 'Keep this plan.' }])
+  withJournal([prompt, ...toolTail(2, 300)], (db) => {
+    const history = () => read(db, { ...fence, checkHistoryOnly: true }).hasConversationHistory
+    expect(history()).toBe(true)
+    const setFence = db.prepare(
+      "UPDATE journal_items SET owner_fence=? WHERE item_id='imported-prompt'"
+    )
+    setFence.run(2)
+    expect(history()).toBe(false)
+    expect(handoff(db).items.some(({ itemId }) => itemId === prompt.itemId)).toBe(false)
+    setFence.run(1)
+    const setHidden = db.prepare(
+      "UPDATE journal_items SET hidden=? WHERE item_id='imported-prompt'"
+    )
+    setHidden.run(1)
+    expect(history()).toBe(false)
+    expect(handoff(db).items.some(({ itemId }) => itemId === prompt.itemId)).toBe(false)
+    setHidden.run(0)
+    runJournalTransaction(db, () =>
+      writeJournalDomainCurrentItem(db, target, {
+        item: item('clear', 302, {
+          kind: 'status',
+          text: 'Cleared context',
+          contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 302 }
+        }),
+        hidden: false,
+        ownerFence: 1
+      })
+    )
+    expect(history()).toBe(false)
+    expect(handoff(db).items).toEqual([])
+  })
+})
+
+it('preserves middle prose and compact image references in a message too large to hydrate intact', () => {
+  const compact: AgentJournalMessageItem['blocks'] = [
+    { type: 'image-ref', url: 'https://example.test/chart.png', alt: 'chart' },
+    { type: 'image-ref', path: 'diagram.png' },
+    { type: 'image-ref', url: 'https://example.test/output.png' }
+  ]
+  const text = { type: 'text', text: 'Keep this instruction.' } as const
+  const largeImage = `data:image/png;base64,${'x'.repeat(256 * 1024)}`
+  const messageBlocks: AgentJournalMessageItem['blocks'] = [
+    compact[0]!,
+    text,
+    { type: 'image-ref', url: largeImage },
+    ...compact.slice(1)
+  ]
+  const reply = message('reply', 1, 'assistant', messageBlocks)
+  withJournal([reply], (db) => {
+    expect(handoff(db).items[0]?.body).toMatchObject({
+      blocks: [compact[0], text, ...compact.slice(1)]
+    })
+    for (const boundary of [undefined, { ...fence, maxReplyBytes: 16 * 1024 * 1024 }]) {
+      expect(read(db, boundary).items).toEqual([reply])
+    }
+  })
+})
+
+it('recovers an accepted prompt behind command receipts and declined prompts', () => {
+  const prior = message('delivered', 1, 'user', [{ type: 'text', text: 'Keep this instruction.' }])
+  const commands = Array.from({ length: 64 }, (_, i) =>
+    item(`command-${i}`, i + 2, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: '/compact' }],
+      command: { name: 'compact' }
+    })
+  )
+  const declines = Array.from({ length: 64 }, (_, i) =>
+    message(`declined-${i}`, i + 66, 'user', [{ type: 'text', text: 'Never delivered.' }])
+  )
+  const inputs = [prior, ...commands, ...declines]
+  withJournal([...inputs, ...toolTail(130, 300)], (db) => {
+    const insert = db.prepare(`INSERT INTO journal_submission_attempts(
+      session_id,epoch,message_id,item_id,attempt_sequence,attempt_index,current,ordinal,submitted_at,
+      submitted_sequence,accepted_sequence,dispatch_state,fingerprint,payload_json,dispatch_fence
+    ) VALUES(?,?,?,?,?,0,1,?,?,?,?,?,?,'{}',1)`)
+    runJournalTransaction(db, () => {
+      for (const { itemId, sequence } of inputs) {
+        const accepted = sequence < 66
+        insert.run(
+          target.sessionId,
+          target.epoch,
+          itemId,
+          itemId,
+          sequence,
+          sequence,
+          sequence,
+          sequence,
+          accepted ? sequence : null,
+          accepted ? 'accepted' : 'rejected',
+          itemId
+        )
+      }
+    })
+    expect(handoff(db, 128 * 1024, 256).items[0]?.itemId).toBe('delivered')
+  })
+})
+
+it('pins the earliest delivered prompt when more than 256 rows follow it', () => {
+  const first = message('first-prompt', 1, 'user', [
+    { type: 'text', text: 'Original request and constraints.' }
+  ])
+  const later = message('later-prompt', 280, 'user', [{ type: 'text', text: 'Continue step 4.' }])
+  const reply = message('later-reply', 281, 'assistant', [
+    { type: 'text', text: 'Working on step 4.' }
+  ])
+  withJournal([first, ...toolTail(2, 270), later, reply], (db) => {
+    const context = handoff(db)
+    expect(context.truncated).toBe(true)
+    expect(context.items.at(0)?.itemId).toBe('first-prompt')
+    expect(context.items.map(({ itemId }) => itemId)).toEqual(
+      expect.arrayContaining(['first-prompt', 'later-prompt', 'later-reply'])
+    )
+  })
+})

@@ -15,8 +15,8 @@ import {
 import { googleSetupBlocker } from '../../../../shared/google/google-setup-blocker'
 import { googleBotAsk } from '../../../../shared/google/google-bot-connect-state'
 import { botTurns } from '../../../bots/bot-automation-sessions'
-import { hostGoogleBotState } from '../../../bots/bot-google-access'
-import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
+import { hostGoogleBotState } from '../../../bots/connectors/bot-google-access'
+import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {

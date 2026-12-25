@@ -17,7 +17,7 @@ import {
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupReplyMode } from '../../../../shared/bots/bot-group'
 import { toast } from 'sonner'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 
 function replyModeValue(mode: BotGroupReplyMode): string {
   return mode.kind === 'bot' ? `bot:${mode.botId}` : mode.kind

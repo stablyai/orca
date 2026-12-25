@@ -4,6 +4,7 @@ import {
   AgentJournalKnownSchemas,
   AgentJournalRenderItemSchema
 } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { EditPatch } from '../../../../shared/agent-session/journal/agent-session-journal-tool-metadata-schema'
 import { AgentJournalSubmissionSchema } from '../../../../shared/agent-session/journal/agent-session-journal-submission-schema'
 import { AgentSessionFailureFactSchema } from '../../../../shared/agent-session/failures/agent-session-failure-fact-schema'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -22,7 +23,7 @@ import {
   AgentSessionChangeOriginSchema
 } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
-import * as botSchema from '../journal-storage-bot-schema'
+import * as botSchema from './journal-storage-bot-schema'
 
 // What saved outcomes declare beyond the wire's open schemas, which read only the keys their
 // readers use: the shared definitions are reused and completed here. A persisted type gaining a key
@@ -122,20 +123,7 @@ const block = lazyZodSchema(() =>
     toolCallBlock.extend({ state: text, endedAs: text }),
     toolResultBlock.extend({
       callId: text,
-      editPatch: z
-        .object({
-          filePath: text,
-          hunks: z.array(
-            z.object({
-              oldStart: z.number(),
-              oldLines: z.number(),
-              newStart: z.number(),
-              newLines: z.number(),
-              lines: z.array(z.string())
-            })
-          )
-        })
-        .optional(),
+      editPatch: EditPatch.optional(),
       fullOutputItemId: text
     }),
     imageRefBlock,

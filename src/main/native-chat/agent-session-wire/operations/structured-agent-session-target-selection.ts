@@ -13,7 +13,7 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type * as hostTypes from '../host/structured-agent-session-host-types'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
@@ -44,7 +44,8 @@ export function resolveAdmittedTargetSelection(
     usageLimitContinuationOfTurnItemId?: string
     failedTurnContinuationOfTurnItemId?: string
   },
-  record: { stagedTargetSelection?: StagedTarget } | null | undefined
+  record: { provider?: string; stagedTargetSelection?: StagedTarget } | null | undefined,
+  openTaskCanNeedMessage?: () => boolean
 ): { targetSelection: StagedTarget | undefined; inheritedFromStaged: boolean } {
   const incoming = params.targetSelection
     ? origin.stripTargetMeta(params.targetSelection)
@@ -59,7 +60,9 @@ export function resolveAdmittedTargetSelection(
     params.failedTurnContinuationOfTurnItemId === undefined &&
     params.body?.command === undefined &&
     params.body?.connectorClaim === undefined &&
-    staged !== undefined
+    staged !== undefined &&
+    // Waiting for the open task to end before switching would keep its own message from it.
+    !(staged.agent !== record?.provider && openTaskCanNeedMessage?.())
   const base =
     incoming ?? (inheritedFromStaged && staged ? origin.stripTargetMeta(staged) : undefined)
   const targetSelection = base ? (extStaged ? { ...extStaged } : base) : undefined
