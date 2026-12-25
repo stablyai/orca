@@ -5,6 +5,7 @@ import {
   type SafeFitContinuationHandle
 } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
+import { preserveSnapshotSelection } from '../../input/selection/terminal-snapshot-selection'
 import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import {
   POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
@@ -113,6 +114,12 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
       started: false
     }
     session.hiddenOutputSnapshotScrollRestore = scrollRestore
+    const isCurrentRestore = (): boolean =>
+      scrollRestore.valid &&
+      !session.disposed &&
+      session.transport.getPtyId() === scrollRestore.ptyId &&
+      session.hiddenOutputRestoreGeneration === scrollRestore.generation
+    let stopTrackingSelection: (() => void) | undefined
     const colsBeforeReplay = session.pane.terminal.cols
     const rowsBeforeReplay = session.pane.terminal.rows
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
@@ -120,12 +127,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
-          if (
-            !scrollRestore.valid ||
-            session.disposed ||
-            session.transport.getPtyId() !== scrollRestore.ptyId ||
-            session.hiddenOutputRestoreGeneration !== scrollRestore.generation
-          ) {
+          if (!isCurrentRestore()) {
             return
           }
           scrollRestore.started = true
@@ -179,11 +181,23 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
-            for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
+            const writes = buildMainModelSnapshotReplayWrites(snapshot, {
               skipAltFrame: skippedAltFrame,
               paneOnAlternateScreen: session.isPaneOnAlternateScreen()
-            })) {
-              session.writeReplayData(replayChunk)
+            })
+            if (snapshot.alternateScreen) {
+              for (const chunk of writes) {
+                session.writeReplayData(chunk)
+              }
+            } else {
+              // A press between the clear and repaint anchors the drag in empty scrollback.
+              if (snapshot.cols === colsBeforeReplay && snapshot.rows === rowsBeforeReplay) {
+                stopTrackingSelection = preserveSnapshotSelection(
+                  session.pane.terminal,
+                  isCurrentRestore
+                )
+              }
+              session.writeReplayData(...writes)
             }
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
@@ -227,17 +241,8 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
         },
         {
-          shouldRestore: () =>
-            scrollRestore.valid &&
-            !session.disposed &&
-            session.transport.getPtyId() === scrollRestore.ptyId &&
-            session.hiddenOutputRestoreGeneration === scrollRestore.generation,
+          shouldRestore: isCurrentRestore,
           afterRestore: async () => {
-            const isCurrentRestore = (): boolean =>
-              scrollRestore.valid &&
-              !session.disposed &&
-              session.transport.getPtyId() === scrollRestore.ptyId &&
-              session.hiddenOutputRestoreGeneration === scrollRestore.generation
             if (!isCurrentRestore()) {
               return
             }
@@ -303,6 +308,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
         }
       )
     } finally {
+      stopTrackingSelection?.()
       if (session.hiddenOutputSnapshotScrollRestore === scrollRestore) {
         session.hiddenOutputSnapshotScrollRestore = null
       }

@@ -49,8 +49,8 @@ it.each([
     bindSnapshotKittyKeyboardModes(session)
     bindHiddenOutputRestoreSnapshot(session)
     const replay: string[] = []
-    session.writeReplayData = (data: string) => {
-      replay.push(data)
+    session.writeReplayData = (...chunks: string[]) => {
+      replay.push(...chunks)
     }
     try {
       kittyKeyboardModes.scan(beforeHide)
