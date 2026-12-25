@@ -31,7 +31,10 @@ export type PreviousHookStatus = Pick<
 > & { launchToken?: string }
 
 /** A hook status with the token of the launch that reported its conversation. */
-export type HookResumeStatus = ResumeRecordStatus & { launchToken?: string }
+export type HookResumeStatus = ResumeRecordStatus & {
+  launchToken?: string
+  paneSleep?: AgentStatusIpcPayload['paneSleep']
+}
 
 export type TrackedHookStatus = HookResumeStatus & { stateStartedAt?: number }
 
@@ -58,7 +61,7 @@ export function matchesHookStatusClear(
 
 /** Main's word on the launch behind a report: its note, null for none, undefined when main can't tell. */
 export type PaneLaunchConfigOf = (
-  report: Pick<HookResumeStatus, 'paneKey' | 'agentType' | 'launchToken'>
+  report: Pick<HookResumeStatus, 'paneKey' | 'agentType' | 'launchToken' | 'paneSleep'>
 ) => SleepingAgentLaunchConfig | null | undefined
 
 /** Main's word on the launch, else the pane's earlier record of this session when main can't tell. */
@@ -109,6 +112,7 @@ export function resumeStatusFromHookRow(
     updatedAt: row.receivedAt,
     ...(providerSession ? { providerSession } : {}),
     ...(launchToken ? { launchToken } : {}),
+    ...(row.paneSleep ? { paneSleep: row.paneSleep } : {}),
     // Why: the SSH host boundary keeps the id; a WSL relay tag is local transport.
     connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
     lastAssistantMessage: row.lastAssistantMessage,

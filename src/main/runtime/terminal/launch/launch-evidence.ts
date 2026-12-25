@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import { sameOpenCodeStatusAgent } from '../../../../shared/agent-status/identity/agent-status-identity'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -74,18 +75,26 @@ export function launchStatement(
 }
 
 /** Main's word on the launch behind a reported conversation. The report's own token names that launch,
- *  so a report from another launch, or a launch (held or ended) it does not name, leaves main unable to tell. */
+ *  so a report from another launch, or a held launch it does not name, leaves main unable to tell;
+ *  a sleep-settled row is Orca's own annotation rather than an agent report, so main can't tell. */
 export function conversationLaunchStatement(
   pty: PtyLaunchFacts | null | undefined,
-  report: { agentType?: string | null; launchToken?: string }
+  report: {
+    agentType?: string | null
+    launchToken?: string
+    paneSleep?: AgentStatusIpcPayload['paneSleep']
+  }
 ): SleepingAgentLaunchConfig | null | undefined {
+  if (report.paneSleep) {
+    return undefined
+  }
   const evidence = pty?.launchEvidence
   if (!evidence || evidence.kind === 'unknown') {
     return undefined
   }
-  const named = report.launchToken?.trim() || undefined
+  const named = report.launchToken?.trim()
   if (evidence.kind === 'gone') {
-    return named === evidence.token ? null : undefined
+    return !named || named === evidence.token ? null : undefined
   }
   if (!named || named !== evidence.token) {
     return undefined

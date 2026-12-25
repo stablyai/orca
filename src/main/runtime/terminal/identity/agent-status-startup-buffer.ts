@@ -32,6 +32,7 @@ export function canCoalesceStatus(
 ): boolean {
   if (
     previous.launchToken !== next.launchToken ||
+    Boolean(previous.paneSleep) !== Boolean(next.paneSleep) ||
     previous.providerSessionOnly !== next.providerSessionOnly ||
     previous.structuredHost !== next.structuredHost ||
     previous.payload.agentType !== next.payload.agentType ||
@@ -155,6 +156,7 @@ function recordEvictedDurableEvent(
           (existing.length === 1 &&
             producesLiveRecord(existing[0]) &&
             sameSessionIdentity(existing[0], effective) &&
+            (!effective.paneSleep || Boolean(existing[0].paneSleep)) &&
             (existing[0].payload.state === 'done' || effective.payload.state !== 'done')))) ||
       (existing.length === 1 &&
         isPlainDone(existing[0]) &&

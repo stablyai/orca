@@ -61,7 +61,8 @@ export function buildAgentStatusWindowPush(
   const launchConfig = runtime?.getConversationLaunchStatement?.({
     paneKey,
     agentType: payload.agentType,
-    launchToken: row.launchToken
+    launchToken: row.launchToken,
+    paneSleep: row.paneSleep
   })
   const base = toAgentStatusIpcPayload(row)
   if (row.providerSessionOnly) {
