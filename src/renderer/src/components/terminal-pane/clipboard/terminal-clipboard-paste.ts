@@ -14,6 +14,8 @@ import {
   type TerminalPasteTurn
 } from '../input/paste/terminal-typing-behind-paste'
 
+const LOCAL_FILE_TYPING_HOLD_MS = 1_000
+
 type SaveClipboardImageAsTempFile = (args?: {
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
@@ -115,6 +117,14 @@ async function pasteClipboardInTurn(
   if (!(await turn.ready())) {
     return { status: 'skipped', reason: 'cancelled' }
   }
+  // A path is typed once its file is ready: at once locally, but an upload must not hold the keyboard.
+  const releaseTypingBeforeLongDelivery = (): void => {
+    if (connectionId || runtimeEnvironmentId) {
+      turn.end()
+    } else {
+      setTimeout(turn.end, LOCAL_FILE_TYPING_HOLD_MS)
+    }
+  }
   const { text } = content
   const copiedFilePaths = content.filePaths.length > 0 ? content.filePaths : eventCopiedFilePaths
   // Unlabelled files beside a picture (screenshot tools, Windows image files) keep the image path.
@@ -125,7 +135,7 @@ async function pasteClipboardInTurn(
       ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
       : !(content.hasImage ?? (await copiedFiles.hasImage().catch(() => false))))
   ) {
-    turn.end()
+    releaseTypingBeforeLongDelivery()
     await copiedFiles.paste(copiedFilePaths)
     return { status: 'pasted', kind: 'file-paths' }
   }
@@ -146,7 +156,7 @@ async function pasteClipboardInTurn(
     }
   }
 
-  turn.end()
+  releaseTypingBeforeLongDelivery()
   try {
     const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
     if (!filePath) {
