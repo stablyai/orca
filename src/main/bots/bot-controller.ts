@@ -20,6 +20,7 @@ import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
+import { readBotMemoryFacts } from './bot-controller-home-reads'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
@@ -120,9 +121,7 @@ export class BotController {
     assertHostBotsEnabled(this.deps.getStore()?.getSettings())
   }
 
-  list(): Bot[] {
-    return this.deps.getStore()?.getBots?.() ?? []
-  }
+  readonly list = (): Bot[] => this.deps.getStore()?.getBots?.() ?? []
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
   async generationRevision(
@@ -161,11 +160,11 @@ export class BotController {
     }
   }
 
+  readonly memoryFacts = (botId: string) => readBotMemoryFacts(this.deps, botId)
   private readonly specialties = new Map<string, BotSpecialty>()
 
-  async roster() {
-    return readBotRoster(this.list(), this.deps.filesystem, this.deps.botsRoot(), this.specialties)
-  }
+  readonly roster = () =>
+    readBotRoster(this.list(), this.deps.filesystem, this.deps.botsRoot(), this.specialties)
 
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
    *  first-run rules like any new bot's. */
