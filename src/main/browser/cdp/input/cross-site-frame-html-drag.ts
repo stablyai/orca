@@ -1,0 +1,164 @@
+import type { WebContents } from 'electron'
+import {
+  onForgetGuestFrameSessions,
+  readRecord,
+  type GuestSessionCdpSender
+} from './guest-frame-input-sessions'
+import { assertFrameSessionLive } from './cross-site-frame-session-end'
+import { unlessDialogOpens } from './page-dialog-wait'
+
+// Chromium keeps a CDP drag out of the OS only when its press came through the page's own session, so
+// Orca intercepts a drag that its press started in a cross-site frame and delivers it itself.
+
+/** The frame under the pointer and the point in it; no frame or session for the page itself. */
+type FrameDragTarget = {
+  frameId: string | undefined
+  sessionId: string | undefined
+  x: number
+  y: number
+}
+type FrameDrag = { frameId: string; data: unknown; over: FrameDragTarget | null }
+
+const dragByGuest = new WeakMap<WebContents, FrameDrag>()
+const orcaInterceptions = new WeakMap<WebContents, number>()
+const clientInterceptions = new WeakSet<WebContents>()
+
+onForgetGuestFrameSessions((webContents) => {
+  clientInterceptions.delete(webContents)
+})
+
+/** A client that intercepts drags itself also delivers them, so Orca leaves its setting alone. */
+export function noteClientDragInterception(
+  webContents: WebContents,
+  method: string,
+  params: Record<string, unknown>,
+  sessionId: string | undefined
+): void {
+  if (method !== 'Input.setInterceptDrags' || sessionId) {
+    return
+  }
+  if (params.enabled === true) {
+    clientInterceptions.add(webContents)
+  } else {
+    clientInterceptions.delete(webContents)
+  }
+}
+
+export function isOrcaInterceptedDrag(webContents: WebContents, method: string): boolean {
+  return (
+    method === 'Input.dragIntercepted' &&
+    orcaInterceptions.has(webContents) &&
+    !clientInterceptions.has(webContents)
+  )
+}
+
+export function forgetFrameDrag(webContents: WebContents): void {
+  dragByGuest.delete(webContents)
+}
+
+/** Runs a held move with drags intercepted, and returns the data of the one it started. */
+async function interceptDrag(
+  webContents: WebContents,
+  send: GuestSessionCdpSender,
+  sessionId: string,
+  move: () => Promise<unknown>
+): Promise<unknown> {
+  const guestDebugger = webContents.debugger
+  let data: unknown = null
+  const onMessage = (_event: unknown, method: string, params: Record<string, unknown>): void => {
+    if (method === 'Input.dragIntercepted') {
+      data = readRecord(params, 'data')
+    }
+  }
+  guestDebugger.on('message', onMessage)
+  orcaInterceptions.set(webContents, (orcaInterceptions.get(webContents) ?? 0) + 1)
+  try {
+    await send('Input.setInterceptDrags', { enabled: true })
+    await move()
+    // The drag can follow the move's reply, but never the frame's next one.
+    await unlessDialogOpens(webContents, () => send('Page.getLayoutMetrics', {}, sessionId)).catch(
+      () => {}
+    )
+    return data
+  } finally {
+    guestDebugger.removeListener('message', onMessage)
+    const others = (orcaInterceptions.get(webContents) ?? 1) - 1
+    if (others > 0) {
+      orcaInterceptions.set(webContents, others)
+    } else {
+      orcaInterceptions.delete(webContents)
+      if (!clientInterceptions.has(webContents)) {
+        await send('Input.setInterceptDrags', { enabled: false }).catch(() => {})
+      }
+    }
+  }
+}
+
+/**
+ * Input of a press captured by a cross-site frame; false leaves the event for the caller to send.
+ * `findTarget` locates what the pointer is over, or null when the page can't tell.
+ */
+export async function sendFrameDragInput(
+  webContents: WebContents,
+  { send, sendInput }: { send: GuestSessionCdpSender; sendInput: GuestSessionCdpSender },
+  source: FrameDragTarget & { frameId: string; sessionId: string },
+  params: Record<string, unknown>,
+  findTarget: () => Promise<FrameDragTarget | null>
+): Promise<boolean> {
+  const { type, modifiers } = params
+  const sendDrag = (
+    dragType: string,
+    data: unknown,
+    { sessionId, x, y }: FrameDragTarget
+  ): Promise<unknown> =>
+    sendInput(
+      'Input.dispatchDragEvent',
+      { type: dragType, x, y, data, ...(typeof modifiers === 'number' ? { modifiers } : {}) },
+      sessionId
+    )
+  const started = dragByGuest.get(webContents)
+  const drag = started?.frameId === source.frameId ? started : null
+  if (drag) {
+    // The drag ends with its source frame, so the caller must route again without it.
+    await assertFrameSessionLive(send, source.sessionId)
+  }
+  if (type === 'mouseReleased') {
+    if (drag) {
+      const target = params.button === 'none' ? null : await findTarget()
+      if (target) {
+        await sendDrag('drop', drag.data, target)
+      }
+      // Only a drop on the source's own frame ends the drag there too.
+      if (target?.frameId !== source.frameId) {
+        await sendDrag('dragCancel', drag.data, source)
+      }
+      dragByGuest.delete(webContents)
+    }
+    // The frame still waits for its button to come up.
+    return false
+  }
+  if (type !== 'mouseMoved') {
+    return false
+  }
+  let moving = drag
+  if (!moving) {
+    if (clientInterceptions.has(webContents)) {
+      return false
+    }
+    const data = await interceptDrag(webContents, send, source.sessionId, () =>
+      sendInput('Input.dispatchMouseEvent', params, source.sessionId)
+    )
+    if (!data) {
+      return true
+    }
+    moving = { frameId: source.frameId, data, over: null }
+    dragByGuest.set(webContents, moving)
+  }
+  const target = await findTarget()
+  if (target) {
+    const entered = moving.over !== null && moving.over.frameId === target.frameId
+    await sendDrag(entered ? 'dragOver' : 'dragEnter', moving.data, target)
+    moving.over = target
+  }
+  return true
+}

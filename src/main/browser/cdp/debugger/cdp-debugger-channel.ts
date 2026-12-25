@@ -5,6 +5,10 @@ import type { CdpClientResponseWriter } from '../transport/cdp-client-response-w
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
 import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
+import {
+  isOrcaInterceptedDrag,
+  noteClientDragInterception
+} from '../input/cross-site-frame-html-drag'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
@@ -62,8 +66,11 @@ export class CdpDebuggerChannel {
         Record<string, unknown>,
         string | undefined
       ]
-      // Hide Orca-owned frame sessions that the client did not request.
-      if (isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined)) {
+      // Hide Orca-owned frame sessions and drags that the client did not request.
+      if (
+        isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined) ||
+        isOrcaInterceptedDrag(this.webContents, method)
+      ) {
         return
       }
       const client = this.getClient()
@@ -157,6 +164,7 @@ export class CdpDebuggerChannel {
       captured.touch = true
       return Promise.resolve({})
     }
+    noteClientDragInterception(this.webContents, method, params, sessionId)
     const options = { fromDebugger: true }
     const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {

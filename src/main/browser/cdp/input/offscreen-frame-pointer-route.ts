@@ -28,7 +28,14 @@ import {
 } from './cross-site-frame-geometry'
 import { coverFrameSessionWithFileChooserInterception } from './file-chooser-frame-coverage'
 import { assertFrameAnswered, assertFrameResponsive } from './cross-site-frame-hit-test'
-import { PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
+import {
+  cutCrashedFrames,
+  cutRoute,
+  PAGE_ROUTE,
+  resolvePointerRoute
+} from './cross-site-frame-pointer-route'
+import { forgetFrameDrag, sendFrameDragInput } from './cross-site-frame-html-drag'
+import { unlessDialogOpens } from './page-dialog-wait'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Why: Chromium can't hit-test out-of-process frames on offscreen pages, or in a webview whose pane
@@ -68,12 +75,7 @@ async function reattachRoute(
     }
     sessions.push(sessionId)
   }
-  return {
-    ...route,
-    frameIds: route.frameIds.slice(0, sessions.length),
-    sessions,
-    frames: route.frames.slice(0, sessions.length)
-  }
+  return cutRoute({ ...route, sessions }, sessions.length)
 }
 
 /** A captured drag stays in its frames, which may have scrolled or moved since the press. */
@@ -182,8 +184,14 @@ async function sendToRoute(
   }
   // Input activates the frame and its ancestors, and any of them can open a file picker that only
   // its own session can catch, so cover them before the first event reaches any of them.
-  for (const frameSessionId of route.sessions) {
-    await coverFrameSessionWithFileChooserInterception(webContents, frameSessionId, wait)
+  const covered = await unlessDialogOpens(webContents, async () => {
+    for (const frameSessionId of route.sessions) {
+      await coverFrameSessionWithFileChooserInterception(webContents, frameSessionId, wait)
+    }
+    return true
+  })
+  if (!covered) {
+    return await sendInput('Input.dispatchMouseEvent', params)
   }
   if (captured) {
     // The pointer is the pressed frame's until release: a hover move would end the drag there, or
@@ -202,6 +210,22 @@ async function sendToRoute(
     ...params,
     // Off the page (a leave, or cleanup's cancelling release) stays off the frame too.
     ...at
+  }
+  if (captured && wait === 'unbounded') {
+    const source = { frameId: route.frameIds[route.sessions.length - 1], sessionId, ...at }
+    const findDragTarget = () =>
+      unlessDialogOpens(webContents, async () => {
+        const over = await resolvePointerRoute(webContents, send, point, { pressing: false, wait })
+        return {
+          frameId: over.frameIds.at(-1),
+          sessionId: over.sessions.at(-1),
+          ...toFrameInput(over, point)
+        }
+      })
+    const senders = { send, sendInput }
+    if (await sendFrameDragInput(webContents, senders, source, frameParams, findDragTarget)) {
+      return {}
+    }
   }
   // Handlers run on the release too; a hover or wheel must not make the frame report the user's focus.
   const result =
@@ -254,17 +278,30 @@ export async function sendOffscreenPagePointerInput(
   const currentSend = guardWheelViewport(webContents, send, type === 'mouseWheel')
   const delivery = { captured: captured !== null, wait }
   const routing = { pressing: type === 'mousePressed', wait }
-  const held =
-    captured && captured.sessions.length < captured.frameIds.length
-      ? await reattachRoute(webContents, send, captured)
-      : captured
-  let route = held
-    ? await remapCapturedRoute(webContents, send, held, wait)
-    : type === 'mouseWheel'
-      ? await resolveCachedWheelRoute(webContents, point, readEpoch, () =>
-          resolvePointerRoute(webContents, send, point, routing)
-        )
-      : await resolvePointerRoute(webContents, send, point, routing)
+  const findRoute = (reattach: boolean): Promise<PointerRoute | null> =>
+    unlessDialogOpens(webContents, async () => {
+      if (captured) {
+        const held =
+          reattach || captured.sessions.length < captured.frameIds.length
+            ? await reattachRoute(webContents, send, captured)
+            : captured
+        return await remapCapturedRoute(webContents, send, await cutCrashedFrames(send, held), wait)
+      }
+      const resolve = (): Promise<PointerRoute> =>
+        resolvePointerRoute(webContents, send, point, routing)
+      return type === 'mouseWheel'
+        ? await cutCrashedFrames(
+            send,
+            await resolveCachedWheelRoute(webContents, point, readEpoch, resolve)
+          )
+        : await resolve()
+    })
+  // While a dialog is open the page gets the event, and a captured drag keeps its frames for later.
+  const routeInDialog = captured ?? PAGE_ROUTE
+  if (type === 'mousePressed' && !captured) {
+    forgetFrameDrag(webContents)
+  }
+  let route = (await findRoute(false)) ?? routeInDialog
   let result: unknown
   try {
     result = await sendToRoute(webContents, currentSend, route, params, point, delivery)
@@ -280,14 +317,7 @@ export async function sendOffscreenPagePointerInput(
     hoveredRouteByGuest.delete(webContents)
     invalidateWheelRouteCache(webContents)
     // A captured drag reattaches to its own frames rather than whatever is under the pointer now.
-    route = captured
-      ? await remapCapturedRoute(
-          webContents,
-          send,
-          await reattachRoute(webContents, send, captured),
-          wait
-        )
-      : await resolvePointerRoute(webContents, send, point, routing)
+    route = (await findRoute(true)) ?? routeInDialog
     result = await sendToRoute(webContents, currentSend, route, params, point, delivery)
   }
   // Only delivered input moves the capture: a refused release keeps it for cleanup's release.

@@ -160,8 +160,8 @@ describe('offscreen pointer routing', () => {
         processId: 10,
         origin: 'https://example.com',
         framesInSubtree: [
-          { processId: 10, origin: 'https://example.com' },
-          { processId: 20, origin: 'https://embed.other.example' }
+          { processId: 10, origin: 'https://example.com', isDestroyed: () => false },
+          { processId: 20, origin: 'https://embed.other.example', isDestroyed: () => false }
         ]
       },
       debugger: Object.assign(new EventEmitter(), {
