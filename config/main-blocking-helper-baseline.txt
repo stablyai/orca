@@ -1420,7 +1420,6 @@
 7 src/main/runtime/orchestration/worker-accounts/worker-account-limit-switch.ts
 1 src/main/runtime/orchestration/worker-accounts/worker-account-report-facts.ts
 2 src/main/runtime/orchestration/worker-accounts/worker-account-switch.ts
-8 src/main/runtime/orchestration/worker-accounts/worker-review-policy-change.ts
 20 src/main/runtime/orchestration/worker-join/coordinator-join-admission.ts
 2 src/main/runtime/orchestration/worker-join/join-link-store.ts
 6 src/main/runtime/orchestration/worker-join/join-pool-seats.ts

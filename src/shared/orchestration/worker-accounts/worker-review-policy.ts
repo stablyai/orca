@@ -18,12 +18,6 @@ export const WorkerReviewPolicy = lazyZodSchema(() =>
 )
 export type WorkerReviewPolicyValue = z.infer<typeof WorkerReviewPolicy>
 
-/** The review bot's choice for a start: its reviewers, each with the agent it runs as (null for one
- *  that runs its own CLI on the host and needs no grant from the coordinator). */
-export type WorkerReviewChoice = {
-  reviewers: readonly { id: string; agent: 'claude' | 'codex' | null }[]
-}
-
 /** `orchestration.workerReviewPolicySet`: the coordinating peer changes a running worker's review
  *  policy here (new reviewers and grants), or ends it with null (opt-out). */
 export const WorkerReviewPolicySetParams = lazyZodSchema(() =>

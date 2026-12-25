@@ -10,8 +10,6 @@ import {
 import type { WorkerResumeSession } from '../../db/dispatch-context/worker-follow-up-lineage'
 import { captureWorktree } from './session-archive-git'
 import { bundleCapture, type BundleBasis } from './session-archive-bundle'
-import { emitTurnSnapshot } from './turn-snapshot-hooks'
-import { turnSnapshotOf } from './turn-snapshot-capture'
 import { isImportedArchive } from './session-archive-owner'
 import {
   SESSION_ARCHIVE_MANIFEST_FILE,
@@ -150,13 +148,6 @@ async function packTurn(input: WorkerTurnArchiveInput): Promise<WorkerTurnArchiv
       await abandonTurn(staging)
       return skipped('moved_on')
     }
-    emitTurnSnapshot(
-      turnSnapshotOf(repo, {
-        dispatchId: input.dispatchId,
-        taskId: record.task_id,
-        worktreePath: input.worktreePath
-      })
-    )
     const previous = await readLatestTurn(dispatchDir)
     // A move packs anew: the last turn's bundle was cut against this host's remote branches.
     const basis: BundleBasis = input.moveBasis ?? null

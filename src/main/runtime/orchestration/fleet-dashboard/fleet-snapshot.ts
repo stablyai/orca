@@ -19,7 +19,6 @@ import type {
   FleetSnapshot
 } from '../../../../shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { FederationServerLease } from '../../../../shared/orchestration/federation/federation-lease-contract'
-import { coordinatorReplicaStatus } from './coordinator-replica-status'
 import { noteFleetChanged } from './fleet-event-bus'
 import { listFleetHostWorkers } from './fleet-host-workers'
 import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host-registry-contract'
@@ -145,7 +144,7 @@ export async function readFleetSnapshot(runtime: OrcaRuntimeService): Promise<Fl
   ])
   return {
     at: new Date().toISOString(),
-    coordinator: coordinatorReplicaStatus(),
+    coordinator: { mode: 'basic' },
     hosts,
     pools,
     projects,

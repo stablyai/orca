@@ -43,7 +43,6 @@ import { withRemoteWorktreeDefault } from './remote-owned-start-defaults'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { serverSupports } from './remote-owned-server-capability'
 import { grantRemoteOwnedWorkerAccount } from '../../worker-accounts/worker-account-grant-send'
-import { reviewHandoutFor } from '../../worker-accounts/worker-review-grants'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
@@ -212,8 +211,7 @@ export async function startRemoteOwnedWorker(
       link,
       launch.params,
       forward.key,
-      ctx.orchestrationCaller,
-      reviewHandoutFor(runtime, server, forward.key, launch.params)
+      ctx.orchestrationCaller
     )
     accountNote = note
     const called = await callRemoteStartWithRetryLaunchFallback({

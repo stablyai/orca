@@ -2,7 +2,6 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
  * Structured create refusals fail start through the worker error contract instead of silently downgrading. */
-import { applyWorkerAutoReview } from '../../../../../../orchestration/worker-accounts/worker-review-policy-host'
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -101,10 +100,7 @@ export const EXISTING_WORKTREE_SETUP: WorkerSetupReceipt = {
 export async function placeWorkerAgent(
   args: WorkerAgentPlacementArgs
 ): Promise<WorkerAgentPlacement> {
-  const placed = await placeWorkerAgentInWorktree(args)
-  // A coordinator's review policy turns on this worktree's automatic reviews once it exists.
-  applyWorkerAutoReview(placed.worktree.id, args.params.review)
-  return placed
+  return placeWorkerAgentInWorktree(args)
 }
 
 async function placeWorkerAgentInWorktree(

@@ -4,7 +4,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
 import { createGunzip } from 'node:zlib'
 import { refuse } from './credential-gateway-refusal'
-import { emitGatewayPush } from './credential-gateway-push-events'
 import { basicAuthorization, type ForgeCredential } from './credential-gateway-git-credentials'
 import { credentialGatewayEnv } from './credential-gateway-env'
 import { isolatedGitEnv } from './credential-gateway-git-env'
@@ -309,14 +308,6 @@ export async function pushThroughMirror(
     if (!branchOnForge) {
       await git(['-C', mirror, 'config', ownerKey(push.branch), push.owner])
     }
-    const head = await git(['-C', mirror, 'rev-parse', '--verify', own])
-    emitGatewayPush({
-      forge: push.forge,
-      repo: push.repo,
-      branch: push.branch,
-      head: head.stdout.toString('utf8').trim(),
-      dispatchId: push.dispatchId
-    })
   }
   res.writeHead(200, {
     'content-type': 'application/x-git-receive-pack-result',

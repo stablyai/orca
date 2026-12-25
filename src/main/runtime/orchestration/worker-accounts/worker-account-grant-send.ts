@@ -20,7 +20,6 @@ import {
 import { gatewayGitCheckoutFor } from '../../../credential-gateway/credential-gateway-host-git'
 import { gitScopeFromCheckout } from '../../../credential-gateway/credential-gateway-git-scope'
 import type { CredentialGatewayGitScope } from '../../../credential-gateway/credential-gateway-launch-tokens'
-import type { WorkerReviewPolicyValue } from '../../../../shared/orchestration/worker-accounts/worker-review-policy'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
 import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 import { ORCHESTRATION_WORKER_ACCOUNT_GRANT_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -160,12 +159,10 @@ export async function grantRemoteOwnedWorkerAccount(
   link: RemoteRunLinkRow,
   params: GatewayStartParams,
   requestKey: string,
-  caller?: OrchestrationEntryCaller,
-  review?: ReviewHandout
+  caller?: OrchestrationEntryCaller
 ): Promise<{
   account: undefined
   accountGrant?: WorkerAccountGrantRefValue
-  review?: WorkerReviewPolicyValue
   /** For the receipt: the account the worker runs on, or why it runs on its host's own login. */
   accountNote?: string
 }> {
@@ -219,7 +216,6 @@ export async function grantRemoteOwnedWorkerAccount(
       dispatch_id: null
     })
   }
-  const policy = review ? await review({ gitScope, serverTakesGrants, send }) : null
   const agent = workerAccountAgentOf(params.agent)
   const accountNote = accountGrant
     ? receiptAccountNote(accountGrant, params.account)
@@ -229,7 +225,6 @@ export async function grantRemoteOwnedWorkerAccount(
   return {
     account: undefined,
     ...(accountGrant ? { accountGrant } : {}),
-    ...(policy ? { review: policy } : {}),
     ...(accountNote ? { accountNote } : {})
   }
 }
@@ -246,14 +241,6 @@ function receiptAccountNote(
     ? `Runs on ${account} through the credential gateway, and follows your selected account when you switch.`
     : `Runs on ${account} through the credential gateway, and stays on it when you switch.`
 }
-
-/** The review policy and grants for a start (worker-review-grants), handed in by the start so this
- *  module never depends on it. Null: the workspace is not opted in. */
-export type ReviewHandout = (args: {
-  gitScope: CredentialGatewayGitScope | null
-  serverTakesGrants: boolean
-  send: SendGrant
-}) => Promise<WorkerReviewPolicyValue | null>
 
 /** Issues gateway tokens for launches on `environmentId` while the credential gateway runs; undefined otherwise. */
 export function gatewayIssuer(

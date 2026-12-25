@@ -20,7 +20,7 @@
 1 src/main/browser/cookies/chromium/prepare-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 10 src/main/credential-gateway/credential-gateway-launch-store.ts
-6 src/main/credential-gateway/credential-gateway-usage-daily.ts
+3 src/main/credential-gateway/credential-gateway-usage-daily.ts
 6 src/main/credential-gateway/credential-gateway-usage-store.ts
 44 src/main/github/pr-watch/pr-check-event-tables.ts
 14 src/main/github/pr-watch/pr-pending-actions.ts
@@ -356,12 +356,12 @@
 10 src/main/runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody.ts
 2 src/main/runtime/orchestration/transfer/worker-transfer-endpoints.ts
 2 src/main/runtime/orchestration/worker-accounts/worker-account-continue.ts
-4 src/main/runtime/orchestration/worker-accounts/worker-account-dispatch-env.ts
+2 src/main/runtime/orchestration/worker-accounts/worker-account-dispatch-env.ts
 2 src/main/runtime/orchestration/worker-accounts/worker-account-grant-sweep.ts
 5 src/main/runtime/orchestration/worker-accounts/worker-account-handouts.ts
 2 src/main/runtime/orchestration/worker-accounts/worker-account-report-facts.ts
 4 src/main/runtime/orchestration/worker-accounts/worker-account-switch.ts
-6 src/main/runtime/orchestration/worker-accounts/worker-review-policy-host.ts
+4 src/main/runtime/orchestration/worker-accounts/worker-review-policy-host.ts
 14 src/main/runtime/orchestration/worker-join/join-link-store.ts
 20 src/main/runtime/orchestration/worker-join/joined-worker-store.ts
 2 src/main/runtime/orchestration/worker-join/pool-manager/pool-pod-members.ts
