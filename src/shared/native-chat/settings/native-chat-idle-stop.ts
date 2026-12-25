@@ -1,5 +1,3 @@
-import { botHomes } from '../../bots/bot-home-of'
-
 export type NativeChatIdleStopSettings = {
   /** Minutes a chat sits idle before Orca stops its agent process; 0 never stops it. */
   nativeChatIdleStopMinutes?: number
@@ -51,14 +49,13 @@ export function nativeChatIdleStopMs(
   return minutes === NATIVE_CHAT_IDLE_STOP_NEVER ? null : minutes * 60_000
 }
 
-/** The window for a chat with no tab; a bot's Home Chats (the owner's and each teammate's) keep
- *  the general one. */
+/** The window for a chat with no tab; a bot's Home Chat keeps the general one. */
 export function nativeChatBackgroundIdleStopMs(
   settings: SavedIdleStopSettings,
-  bots: readonly Parameters<typeof botHomes>[0][],
+  homeChats: readonly { readonly chatSessionId?: string | null }[],
   sessionId: string
 ): number | null {
-  return bots.some((bot) => botHomes(bot).some((home) => home.sessionId === sessionId))
+  return homeChats.some((bot) => bot.chatSessionId === sessionId)
     ? null
     : nativeChatIdleStopMs(settings, 'nativeChatBackgroundIdleStopMinutes')
 }

@@ -6,6 +6,10 @@ import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attac
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type {
+  MobileDiffReviewMutation,
+  MobileDiffReviewState
+} from '../../../../shared/file-review/diff-comment-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { normalizeGitHubPRSuppressionUpdate } from '../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
@@ -14,6 +18,17 @@ import {
   applyDiffCommentWrite,
   type DiffCommentBaseMutation
 } from '../../../../shared/file-review/diff-comment-mutation'
+
+/** Create-time write only; never persisted. A create at a reused path replaces the old row. */
+export type WorktreeMetaCreateMutation = {
+  replaceExisting?: true
+}
+
+export type WorktreeMetaUpdateInput = Partial<WorktreeMeta> &
+  WorkspaceAttachmentMutation &
+  DiffCommentBaseMutation &
+  MobileDiffReviewMutation &
+  WorktreeMetaCreateMutation
 
 type WorktreeMetaIdentity = {
   instanceId: string
@@ -36,21 +51,31 @@ function createDefaultWorktreeMeta(): WorktreeMeta {
 
 export function mergeWorktreeMetaForWrite(
   existing: WorktreeMeta | undefined,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation,
+  updates: WorktreeMetaUpdateInput,
   identity?: WorktreeMetaIdentity
 ): WorktreeMeta {
   const {
     diffCommentsBase: _diffCommentsBase,
     deliveredDiffCommentSnapshots,
+    mobileDiffReviewFileKey,
+    replaceExisting,
     ...metaUpdates
   } = updates
+  const base = replaceExisting ? undefined : existing
   if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
-    metaUpdates.diffComments = applyDiffCommentWrite(existing?.diffComments, updates)
+    metaUpdates.diffComments = applyDiffCommentWrite(base?.diffComments, updates)
   }
-  const normalizedUpdates = normalizeWorkspaceAttachmentUpdate(existing, metaUpdates)
+  if (mobileDiffReviewFileKey !== undefined && metaUpdates.mobileDiffReview) {
+    metaUpdates.mobileDiffReview = mergeMobileDiffReviewFile(
+      base?.mobileDiffReview,
+      metaUpdates.mobileDiffReview,
+      mobileDiffReviewFileKey
+    )
+  }
+  const normalizedUpdates = normalizeWorkspaceAttachmentUpdate(base, metaUpdates)
   const updated = {
-    ...(existing ?? createDefaultWorktreeMeta()),
-    ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, existing?.linkedPR),
+    ...(base ?? createDefaultWorktreeMeta()),
+    ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, base?.linkedPR),
     ...identity
   }
   const nextInstanceId = identity?.instanceId ?? metaUpdates.instanceId
@@ -58,7 +83,12 @@ export function mergeWorktreeMetaForWrite(
     Boolean(existing?.instanceId) &&
     Boolean(nextInstanceId) &&
     existing!.instanceId !== nextInstanceId
-  for (const key of ['botOwner', 'automationProvenance', 'cliProvenance'] as const) {
+  for (const key of [
+    'botOwner',
+    'automationProvenance',
+    'cliProvenance',
+    'orchestrationProvenance'
+  ] as const) {
     if (
       (rotatingInstance && metaUpdates[key] === undefined) ||
       (Object.hasOwn(metaUpdates, key) && metaUpdates[key] === undefined)
@@ -76,6 +106,20 @@ export function mergeWorktreeMetaForWrite(
     : null
   updated.instanceId ||= randomUUID()
   return updated
+}
+
+function mergeMobileDiffReviewFile(
+  current: MobileDiffReviewState | undefined,
+  requested: MobileDiffReviewState,
+  key: string
+): MobileDiffReviewState {
+  const file = requested.files[key]
+  return {
+    version: 1,
+    updatedAt: requested.updatedAt,
+    completedAt: file.reviewedAt === undefined ? undefined : requested.completedAt,
+    files: { ...current?.files, [key]: file }
+  }
 }
 
 let identityStampDefaults: WorktreeMeta | undefined
