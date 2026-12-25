@@ -18,7 +18,6 @@ import {
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
-import { mailboxesHoldingMail } from '../../../../orchestration/db/messages/mailboxes-holding-mail'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
@@ -61,20 +60,23 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         limit -= page.messages.length
       } while (page.more)
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
-      const otherMailboxes =
-        party && messages.length === 0 && !params.pendingQuestions
-          ? mailboxesHoldingMail(
-              db,
-              roleMailboxesOf(db, {
-                ...party,
-                paneKey:
-                  (party.terminalHandle
-                    ? runtime.getTerminalPaneKey(party.terminalHandle)
-                    : null) ?? party.paneKey
-              }),
-              params.run
-            )
-          : []
+      const otherMailboxes: string[] = []
+      if (party && messages.length === 0 && !params.pendingQuestions) {
+        const paneKey =
+          (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
+          party.paneKey
+        for (const roleMailbox of roleMailboxesOf(db, { ...party, paneKey })) {
+          const newest = await orchestrationReader().read(
+            db,
+            'inboxReply',
+            { mailbox: roleMailbox, runId: params.run, limit: 1 },
+            signal
+          )
+          if (newest.messages.length > 0) {
+            otherMailboxes.push(roleMailbox)
+          }
+        }
+      }
       return {
         messages,
         count: messages.length,
