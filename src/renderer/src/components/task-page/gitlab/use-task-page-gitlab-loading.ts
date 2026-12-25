@@ -112,7 +112,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     // A stopped distro refuses this passive reload, so its repo keeps the rows it had.
     const keptItems = itemsChanged && gitlabListQueryKey === currentListQueryKey ? gitlabItems : []
     if (taskSource !== 'gitlab') {
-      // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
+      // Coming back to GitLab opens the list again, but only the user's entry may wake.
       // An entry made while GitLab already showed is spent here, so a flap back is no user act.
       // One into a GitLab the page never showed is left for the source it falls back to.
       if (shownRef.current) {
@@ -169,7 +169,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     let stale = false
-    // A Refresh, or opening, searching or picking one repo's list, may start a stopped WSL distro (E9).
+    // A Refresh, or opening, searching or picking one repo's list, may start a stopped WSL distro.
     // Keyed on the user's picks: a repo added, removed or rewritten elsewhere is no act here.
     const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
     // A list restored at launch or flipped in by a stale preflight shows as it stands.

@@ -53,7 +53,6 @@ import { translate } from '@/i18n/i18n'
 import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { CODEX_TERMINAL_SERVER_ISOLATION_SETTINGS_TARGET_ID } from '../navigation/settings-navigation-types'
 
 function buildAgentSettingsKeywords(): string[] {
   const keywords = searchKeywords([
@@ -226,12 +225,12 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   },
   { ...getDeleteOrcaChatsSearchEntry(), id: DELETE_ORCA_CHATS_SEARCH_ENTRY_ID },
   { ...getDeleteAgentHistorySearchEntry(), id: DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID },
-  thisComputerRow(CODEX_TERMINAL_SERVER_ISOLATION_SETTINGS_TARGET_ID, {
+  {
     title: getCodexTerminalServerIsolationTitle(),
     id: CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID,
     description: getCodexTerminalServerIsolationDescription(),
     keywords: getCodexTerminalServerIsolationSearchKeywords()
-  }),
+  },
   thisComputerRow(AGENT_TAB_NAMES_ROW_ID, {
     title: getAgentGeneratedTabTitlesTitle(),
     description: getAgentGeneratedTabTitlesDescription(),

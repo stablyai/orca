@@ -126,6 +126,13 @@ export function AgentsPane({
           updateSettings={updateSettings}
           hostScope={hostScope}
         />
+        {!isPairedWebClientWindow() ? (
+          <CodexTerminalServerIsolationSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+          />
+        ) : null}
         {showDeleteAgentHistory && !isPairedWebClientWindow() ? (
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
@@ -157,13 +164,7 @@ export function AgentsPane({
           hostScope={hookScope}
         />
         {showThisComputerDesktopRows ? (
-          <>
-            <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
-            <CodexTerminalServerIsolationSetting
-              settings={settings}
-              updateSettings={updateSettings}
-            />
-          </>
+          <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
         {otherComputerPicked ? null : (
           <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
