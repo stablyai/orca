@@ -27,6 +27,7 @@ const qaCfg = process.env.CLAUDE_CONFIG_DIR || qaP.join(require('node:os').homed
 const qaDir = qaP.join(qaCfg, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'))
 let qaFile = qaP.join(qaDir, `${sessionId}.jsonl`), qaParent = null
 const qaSeen = []
+if (argValue('--session-id')) setImmediate(() => turnLog(`FRESH ${sessionId.slice(0, 8)} remembers=[]`))
 const qaResume = argValue('--resume')
 if (qaResume) {
   let found = null
@@ -40,7 +41,9 @@ function qaUser(frame) {
   const t = qaText(frame.message); qaRow('user', frame.uuid || randomUUID(), frame.message); qaSeen.push(t)
   const m = t.match(/edit-(\w+)/); if (m) { fs.appendFileSync('a.txt', `edited ${m[1]}\n`); fs.writeFileSync(`new-${m[1]}.txt`, `${m[1]}\n`); turnLog(`EDIT ${m[1]} in ${process.cwd()}`) }
 }
-const write = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
+// QA: while the file no-init exists nothing that names the conversation is sent, so Orca can save no handle
+const qaSilent = () => fs.existsSync(require('node:path').join(require('node:path').dirname(launchLog), 'no-init'))
+const write = (frame) => { if (frame.type !== 'control_response' && qaSilent()) return; process.stdout.write(`${JSON.stringify(frame)}\n`) }
 const initializeResponse = {
   commands: [{ name: 'qa-from-agent', description: 'listed by the stand-in agent', argumentHint: '' }],
   models: [{ value: 'default', displayName: 'Default', description: '' }],
