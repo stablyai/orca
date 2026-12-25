@@ -179,5 +179,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
         : { ...rawRowModel, sectionRows: liveSectionRows },
     [liveSectionRows, projectWindowScope, rawRowModel]
   )
-  return { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel }
+  return {
+    visibleWorktrees,
+    visibleScope: { ...visibleScope, botListedWorktreeIdentities },
+    externalWorktreeCards,
+    rowModel
+  }
 }

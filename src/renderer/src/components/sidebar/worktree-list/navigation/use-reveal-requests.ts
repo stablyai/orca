@@ -18,6 +18,10 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
 import { getKnownSidebarWorktreeById } from './folder-reveal'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
+import {
+  useFilterHiddenProjectReveal,
+  type FilterHiddenProjectSidebar
+} from './filter-hidden-project-reveal'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -41,19 +45,17 @@ function workspacePassesFilters(
 }
 
 // Adjust grouping and filters before scheduling the requested workspace’s viewport reveal.
-export function useSidebarRevealRequests(args: {
-  groupBy: WorktreeGroupBy
-  sectionRows: readonly HostSectionRow[]
-  visibleWorktrees: readonly Worktree[]
-  visibleFolderWorkspaces: readonly FolderWorkspace[]
-  currentSidebarWorktreeId: string | null
-  currentSidebarExecutionHostId: ExecutionHostId | null
-  worktreeMap: Map<string, Worktree>
-  worktrees: readonly Worktree[]
-  folderWorkspaces: readonly FolderWorkspace[]
-  hasFilters: boolean
-  revealWorkspaceFilters: (worktree: Worktree) => void
-}): void {
+export function useSidebarRevealRequests(
+  args: FilterHiddenProjectSidebar & {
+    groupBy: WorktreeGroupBy
+    sectionRows: readonly HostSectionRow[]
+    visibleFolderWorkspaces: readonly FolderWorkspace[]
+    currentSidebarWorktreeId: string | null
+    currentSidebarExecutionHostId: ExecutionHostId | null
+    worktreeMap: Map<string, Worktree>
+    folderWorkspaces: readonly FolderWorkspace[]
+  }
+): void {
   const {
     groupBy,
     sectionRows,
@@ -70,11 +72,27 @@ export function useSidebarRevealRequests(args: {
   const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar } = appStoreActions
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const confirm = useConfirmationDialog()
+  const confirmFilteredReveal = useCallback(
+    (title: string, description: string) =>
+      confirm({
+        initialFocus: 'confirm',
+        title,
+        description,
+        confirmLabel: translate('sidebar.revealFiltered.confirm', 'Adjust & reveal'),
+        cancelLabel: translate('sidebar.revealFiltered.cancel', 'Keep filters')
+      }),
+    [confirm]
+  )
   const confirmationPending = useRef(false)
   const latestArgs = useRef(args)
   useLayoutEffect(() => {
     latestArgs.current = args
   })
+  const offerHiddenProjectReveal = useFilterHiddenProjectReveal(
+    latestArgs,
+    confirmationPending,
+    confirmFilteredReveal
+  )
 
   useEffect(() => {
     if (
@@ -93,6 +111,10 @@ export function useSidebarRevealRequests(args: {
       return
     }
     if (!hasRenderedSidebarRowKey(sectionRows, rowKey)) {
+      if (isProjectHeaderTarget) {
+        offerHiddenProjectReveal(pendingRevealSidebarRow)
+        return
+      }
       const target = getKnownSidebarWorktreeById(
         rowKey,
         worktreeMap,
@@ -109,6 +131,7 @@ export function useSidebarRevealRequests(args: {
     hasFilters,
     currentSidebarExecutionHostId,
     folderWorkspaces,
+    offerHiddenProjectReveal,
     pendingRevealSidebarRow,
     sectionRows,
     setGroupBy,
@@ -163,16 +186,13 @@ export function useSidebarRevealRequests(args: {
         confirmationPending.current = true
         const confirmed = await runWithFinally(
           () =>
-            confirm({
-              initialFocus: 'confirm',
-              title: translate('sidebar.revealFiltered.title', 'Reveal hidden workspace?'),
-              description: translate(
+            confirmFilteredReveal(
+              translate('sidebar.revealFiltered.title', 'Reveal hidden workspace?'),
+              translate(
                 'sidebar.revealFiltered.description',
                 'The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.'
-              ),
-              confirmLabel: translate('sidebar.revealFiltered.confirm', 'Adjust & reveal'),
-              cancelLabel: translate('sidebar.revealFiltered.cancel', 'Keep filters')
-            }),
+              )
+            ),
           () => {
             confirmationPending.current = false
           }
@@ -205,7 +225,7 @@ export function useSidebarRevealRequests(args: {
       })
     },
     [
-      confirm,
+      confirmFilteredReveal,
       hasFilters,
       currentSidebarWorktreeId,
       currentSidebarExecutionHostId,

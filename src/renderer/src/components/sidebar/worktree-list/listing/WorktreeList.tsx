@@ -224,12 +224,16 @@ const WorktreeList = React.memo(function WorktreeList({
     sectionRows: markedSectionRows,
     visibleWorktrees,
     visibleFolderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
+    botListedWorktreeIdentities: visibleScope.botListedWorktreeIdentities,
     currentSidebarWorktreeId,
     currentSidebarExecutionHostId: activeWorkspaceExecutionHostId,
     worktreeMap,
+    repoMap,
+    projectGrouping,
     worktrees: allWorktrees,
     folderWorkspaces,
     hasFilters,
+    projectWindowScope,
     revealWorkspaceFilters
   })
 
