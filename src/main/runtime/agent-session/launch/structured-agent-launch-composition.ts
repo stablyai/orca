@@ -99,9 +99,8 @@ export type StructuredAgentLaunchBasis = Pick<
   ownSkills(): Promise<readonly string[]>
   /** After launch, when the agent turned the linked skill roots down. */
   linkedSkillsRefused(linkedSkills: string | null): void
+  /** DSH rechecks the gateway at dispatch. Other agents share one settings snapshot. */
   commandSettings(): StructuredAgentCommandSettings
-  /** Re-read before handing a prepared launch to a child process. */
-  currentCommandSettings?: StructuredAgentLaunchSources['resolveCommandSettings']
   /** A retry refreshes the base and agent environments, plus the overlay for DSH's live settings. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** The permission mode the host decided this start runs with; absent asks. */
@@ -184,6 +183,7 @@ async function composedPart<L>(
     agent: once(() => sources.resolveAgentEnvironment(definition.agent))
   })
   let environments = readEnvironments()
+  const readSettings = () => sources.resolveCommandSettings?.() ?? {}
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
   const toolFree = toolFreeSession(readOnly)
@@ -236,16 +236,13 @@ async function composedPart<L>(
     ),
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
-    commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
-    currentCommandSettings: sources.resolveCommandSettings,
-    ...(refresh
-      ? {
-          refreshAfterMissingProgram: async (askedAt) => {
-            await refresh(askedAt)
-            environments = readEnvironments()
-          }
-        }
-      : {}),
+    commandSettings: definition.agent === 'dsh' ? readSettings : once(readSettings),
+    refreshAfterMissingProgram:
+      refresh &&
+      (async (askedAt) => {
+        await refresh(askedAt)
+        environments = readEnvironments()
+      }),
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,

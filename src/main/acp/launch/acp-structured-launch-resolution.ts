@@ -140,12 +140,11 @@ export function acpStructuredLaunchPart(
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
     const accountHome = movedHome ?? record.accountHome
-    const liveSettings = agentSpec.agent === 'dsh' ? basis.currentCommandSettings : undefined
     const invocation = await resolveAcpLaunchInvocation(agentSpec, accountHome, {
       chat: identity.sessionId,
       resolveEnvironment: basis.baseEnvironment,
       resolveLaunchEnv: () => basis.launchEnv(),
-      resolveCommandSettings: liveSettings ?? basis.commandSettings,
+      resolveCommandSettings: basis.commandSettings,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
