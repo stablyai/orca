@@ -14,6 +14,7 @@ import {
 } from './browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
 import { registerBrowserGuestDiscardHandlers } from './browser-guest-discard-ipc'
+import { registerBrowserGuestReadFaviconHandler } from './browser-guest-read-favicon-ipc'
 import {
   syncBrowserMemorySaverPolicy,
   type BrowserMemorySaverSettingsSource
@@ -281,6 +282,7 @@ export function registerBrowserHandlers(
 
   registerBrowserGuestViewHandlers(registrar)
   registerBrowserGuestDiscardHandlers(registrar)
+  registerBrowserGuestReadFaviconHandler()
   syncBrowserMemorySaverPolicy(store)
   registerLazyBrowserDictationHandlers(registrar)
 

@@ -78,6 +78,32 @@ export const healthy = defineFixture({
     })
 })
 
+export const partlyPriced = defineFixture({
+  width: 1000,
+  render: () =>
+    renderDetail({
+      automation: { ...automation, lastRunAt: NOW - 6 * HOUR },
+      runs: [
+        makeRun({
+          id: 'run-2',
+          createdAt: NOW - 6 * HOUR,
+          dispatchedAt: NOW - 6 * HOUR,
+          usage: makeRunUsage({
+            totalTokens: 182_400,
+            estimatedCostUsd: 1.42,
+            hasUnpricedModels: true
+          })
+        }),
+        makeRun({
+          id: 'run-1',
+          createdAt: NOW - 30 * HOUR,
+          dispatchedAt: NOW - 30 * HOUR,
+          usage: makeRunUsage({ totalTokens: 96_100, estimatedCostUsd: 0.71 })
+        })
+      ]
+    })
+})
+
 export const failed = defineFixture({
   width: 1000,
   render: () =>

@@ -3,7 +3,7 @@ import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   type AgentSessionTurnActivity
 } from '../../../../../shared/agent-session/agent-session-wire'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import {

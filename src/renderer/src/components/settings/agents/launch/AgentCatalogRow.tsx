@@ -24,8 +24,8 @@ import {
   AgentRowPermissionControl,
   type AgentRowPermission
 } from '../permissions/AgentRowPermissions'
+import { AgentCommandOverrideInput } from '../../../agent/launch-settings/AgentCommandOverrideInput'
 import {
-  AgentCommandOverrideInput,
   AgentDefaultArgsInput,
   AgentDefaultEnvInput
 } from '../../../agent/launch-settings/AgentLaunchDefaultsEditor'
@@ -129,6 +129,17 @@ export function AgentCatalogRow({
         { agent: label, command: chatCommand }
       )
     : undefined
+  const commandInput = (
+    <AgentCommandOverrideInput
+      key={cmdOverride ?? defaultCmd}
+      defaultCmd={defaultCmd}
+      cmdOverride={cmdOverride}
+      onSaveOverride={onSaveOverride}
+      undoField={`${agentId}:command`}
+      disabled={isDetected && chatCommand !== undefined}
+      note={chatCommandNote}
+    />
+  )
   return (
     <div
       ref={rowRef}
@@ -315,13 +326,7 @@ export function AgentCatalogRow({
           {!isDetected && launchChoiceEditor?.(permissionRef)}
           {!isDetected && (
             <div>
-              <AgentCommandOverrideInput
-                key={cmdOverride ?? defaultCmd}
-                defaultCmd={defaultCmd}
-                cmdOverride={cmdOverride}
-                onSaveOverride={onSaveOverride}
-                note={chatCommandNote}
-              />
+              {commandInput}
               <p className="mt-2 text-2xs text-muted-foreground">
                 {t(
                   'settings.agents.undetectedCommandHint',
@@ -333,14 +338,7 @@ export function AgentCatalogRow({
           )}
           {isDetected && (
             <div>
-              <AgentCommandOverrideInput
-                key={cmdOverride ?? defaultCmd}
-                defaultCmd={defaultCmd}
-                cmdOverride={cmdOverride}
-                onSaveOverride={onSaveOverride}
-                disabled={chatCommand !== undefined}
-                note={chatCommandNote}
-              />
+              {commandInput}
               <div className="mt-2">
                 {launchChoiceEditor?.(permissionRef) ?? (
                   <AgentDefaultArgsInput
@@ -348,6 +346,7 @@ export function AgentCatalogRow({
                     defaultArgs={defaultArgs}
                     argsOverride={argsOverride}
                     onSaveArgs={onSaveArgs}
+                    undoField={`${agentId}:arguments`}
                     choiceChips={
                       permissionChoice?.flag && !permissionChoice.argsSetPermission
                         ? [
@@ -383,6 +382,7 @@ export function AgentCatalogRow({
                     defaultEnv={defaultEnv}
                     envOverride={envOverride}
                     onSaveEnv={onSaveEnv}
+                    undoField={`${agentId}:environment`}
                   />
                 </div>
               )}

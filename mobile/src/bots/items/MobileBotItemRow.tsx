@@ -27,7 +27,7 @@ import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { MobileBotItemWorkLinks } from './MobileBotItemWorkLinks'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
 export function MobileBotItemRow({

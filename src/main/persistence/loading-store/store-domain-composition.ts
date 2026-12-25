@@ -32,7 +32,7 @@ import { RetiredWorktreeNamePersistence } from './project-catalog/retired-worktr
 import { SshLeaseRecoveryOperations } from './ssh-state/ssh-lease-recovery-operations'
 import { OrcadSourceExportPersistence } from '../migrating-orcad-catalog/source/catalog/orcad-source-export'
 import { OrcadCatalogImportPersistence } from '../migrating-orcad-catalog/orcad-catalog-import'
-import { areHostBotsEnabled } from '../../bots/bot-team-policy'
+import { areHostBotsEnabled } from '../../bots/access/bot-team-policy'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
 import { botHome } from '../../../shared/bots/bot-home-of'
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'

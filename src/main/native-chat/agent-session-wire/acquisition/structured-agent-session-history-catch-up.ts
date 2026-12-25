@@ -150,6 +150,8 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
             expectedCursor,
             expectedItems: plan.expectedItems ?? [],
             serializedMutations: plan.serializedMutations,
+            toolTurns: plan.toolTurns,
+            ...(plan.compacted ? { compacted: plan.compacted } : {}),
             permit,
             deadline
           }

@@ -1,9 +1,11 @@
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
   returnMobileNativeChatDraftAttachments,
+  removeMobileNativeChatDraftImages,
   closeMobileNativeChatEditInputs,
   mobileNativeChatDraftDestination,
   pruneMobileNativeChatTabInputs,
@@ -156,6 +158,23 @@ export function setMobileNativeChatDraftText(
     }
     notifyDrafts()
   }
+}
+
+/** Drops an attached image and, with `renumber`, its `[Image #N]`; the later ones count down. */
+export function takeMobileNativeChatDraftImage(
+  draftKey: string,
+  id: string,
+  renumber: boolean
+): void {
+  const from = readMobileNativeChatDraftInputs(draftKey).images.map((image) => image.id)
+  const to = from.filter((kept) => kept !== id)
+  if (to.length === from.length) {
+    return
+  }
+  if (renumber) {
+    setMobileNativeChatDraftText(draftKey, (text) => queuedEditTextForKeptImages(text, from, to))
+  }
+  removeMobileNativeChatDraftImages(draftKey, [id])
 }
 
 export function editMobileNativeChatDraft(

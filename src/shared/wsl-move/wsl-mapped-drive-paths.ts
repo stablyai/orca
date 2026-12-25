@@ -8,27 +8,29 @@ import { normalizeRuntimePathForComparison } from '../file-access/cross-platform
 import { parseWslUncPath, wslUncPathToLinux } from '../file-access/wsl-paths'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
-  WSL_MAPPED_DRIVE_ABSOLUTE as DRIVE_ABSOLUTE,
+  isOnWslMappedDrive,
   type WslMappedDrive,
   wslMappedDrivePathToShare
 } from './wsl-mapped-drive-share-path'
 
-export type { WslMappedDrive } from './wsl-mapped-drive-share-path'
+export type { WslMappedDrive, WslMoveDriveFolder } from './wsl-mapped-drive-share-path'
 export { wslMappedDrivePathToShare } from './wsl-mapped-drive-share-path'
 
-export const WslMappedDrivesSchema = lazyZodSchema(() =>
-  z
-    .array(
-      z.object({
-        letter: z.string().regex(/^[A-Z]$/),
-        share: z
-          .string()
-          .min(1)
-          .max(4_096)
-          .refine((share) => parseWslUncPath(share) !== null)
-      })
-    )
-    .max(26)
+const MappedDriveSchema = lazyZodSchema(() =>
+  z.object({
+    letter: z.string().regex(/^[A-Z]$/),
+    share: z
+      .string()
+      .min(1)
+      .max(4_096)
+      .refine((share) => parseWslUncPath(share) !== null)
+  })
+)
+
+export const WslMappedDrivesSchema = lazyZodSchema(() => z.array(MappedDriveSchema).max(26))
+
+export const WslMoveDriveFoldersSchema = lazyZodSchema(() =>
+  z.array(MappedDriveSchema.extend({ folder: z.string().min(1).max(4_096) })).max(10_000)
 )
 
 const DRIVE_FILE_URL = /^file:\/\/\/([A-Za-z]):(\/[^?#]*)?([?#][\s\S]*)?$/i
@@ -38,8 +40,7 @@ export function wslMappedDriveOf(
   path: string,
   mappedDrives: readonly WslMappedDrive[]
 ): WslMappedDrive | null {
-  const letter = DRIVE_ABSOLUTE.exec(path)?.[1].toUpperCase()
-  return (letter && mappedDrives.find((drive) => drive.letter.toUpperCase() === letter)) || null
+  return mappedDrives.find((drive) => isOnWslMappedDrive(path, drive)) ?? null
 }
 
 /** The share spelling of a path on one of `mappedDrives`; any other path unchanged. */
@@ -64,21 +65,21 @@ export function wslMappedDriveFileUrlToLinux(
   mappedDrives: readonly WslMappedDrive[]
 ): string | null {
   const match = mappedDrives.length > 0 ? DRIVE_FILE_URL.exec(url) : null
-  const drive = match ? wslMappedDriveOf(`${match[1]}:\\`, mappedDrives) : null
+  const path = match ? decodedDrivePath(match[1], match[2] ?? '/') : null
+  const drive = path === null ? null : wslMappedDriveOf(path, mappedDrives)
   const root = drive ? wslUncPathToLinux(drive.share, distro) : null
-  if (!match || !drive || root === null || !staysOnShare(match[2] ?? '/', drive)) {
+  if (!match || !drive || !path || root === null || !wslMappedDrivePathToShare(path, drive)) {
     return null
   }
   const encodedRoot = root === '/' ? '' : root.split('/').map(encodeURIComponent).join('/')
   return `file://${encodedRoot}${match[2] ?? '/'}${match[3] ?? ''}`
 }
 
-/** A URL tail that, decoded, stays inside the share, as the path form requires. */
-function staysOnShare(tail: string, drive: WslMappedDrive): boolean {
+function decodedDrivePath(letter: string, tail: string): string | null {
   try {
-    return wslMappedDrivePathToShare(`${drive.letter}:${decodeURIComponent(tail)}`, drive) !== null
+    return `${letter}:${decodeURIComponent(tail)}`
   } catch {
-    return false
+    return null
   }
 }
 

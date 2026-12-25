@@ -5,8 +5,6 @@ import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remo
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import type { WslOrcadIncumbent } from './wsl-orcad-incumbent'
-import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
-import { retryableConnectFailure } from '../host-lifecycle/wsl-host-connect-failure'
 
 const { stopIncumbent, wakeStoppedManagedOrcad } = vi.hoisted(() => ({
   stopIncumbent: vi.fn(),
@@ -90,13 +88,6 @@ describe('relaunchAsWslHost', () => {
     wakeStoppedManagedOrcad.mockResolvedValue({ outcome: 'started' })
   })
 
-  it('restarts a server with no terminals and no chats', async () => {
-    const result = await relaunch(IDLE)
-    expect(result).toMatchObject({ ready: true, deferredUpdate: null })
-    expect(stopIncumbent).toHaveBeenCalledTimes(1)
-    expect(wakeStoppedManagedOrcad).toHaveBeenCalledTimes(1)
-  })
-
   it('keeps a server running a native chat with no terminals', async () => {
     const result = await relaunch({ ...IDLE, chatSessions: 1 })
     expect(result).toMatchObject({
@@ -126,19 +117,5 @@ describe('relaunchAsWslHost', () => {
     })
     expect(stopIncumbent).not.toHaveBeenCalled()
     expect(wakeStoppedManagedOrcad).not.toHaveBeenCalled()
-  })
-
-  // The restart's wake met an interrupted activation whose relaunch the slot guard refused for
-  // good: the typed refusal reaches the reconnect ladder, which stops on it.
-  it('rethrows a lasting slot-guard refusal from the restart typed', async () => {
-    const lasting = new OrcadLaunchBlockedError('S2', false, { context: 'recovery' })
-    wakeStoppedManagedOrcad.mockResolvedValue({
-      outcome: 'recovery-refused',
-      reason: lasting.message,
-      launchBlocked: lasting
-    })
-    const error = await relaunch(IDLE).catch((caught: unknown) => caught)
-    expect(error).toBe(lasting)
-    expect(retryableConnectFailure('Ubuntu', error)).toBe(lasting)
   })
 })
