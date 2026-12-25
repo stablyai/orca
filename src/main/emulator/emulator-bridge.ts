@@ -8,6 +8,7 @@ import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-type
 import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
+import { assertExactRunningDevice } from './sensitive-text-input'
 import { EmulatorSessionRegistry } from './emulator-session-registry'
 import { EmulatorStartLeaseRegistry } from './emulator-start-lease-registry'
 import { listAvailableEmulatorDevices } from './emulator-device-inventory'
@@ -174,9 +175,17 @@ export class EmulatorBridge {
     await backend.gesture(udid, points, this.sessionRegistry.getSession(udid)?.wsUrl ?? null)
   }
 
-  async type(text: string, opts?: EmulatorTargetOpts, paste = false): Promise<void> {
+  async type(
+    text: string,
+    opts?: EmulatorTargetOpts,
+    paste = false,
+    sensitive = false
+  ): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
-    await backend.type(device, text, paste)
+    if (sensitive) {
+      await assertExactRunningDevice(backend, opts?.device ?? opts?.emulator)
+    }
+    await backend.type(device, text, paste, sensitive)
   }
 
   async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
@@ -248,6 +257,21 @@ export class EmulatorBridge {
       includeOrphaned: true
     })
     return { deviceUdid: udid, worktreeIds: this.sessionRegistry.clearSessionAndWorktrees(udid) }
+  }
+
+  /** Ends this session only while its own helper serves the device; a newer attach keeps its helper. */
+  async endSession({ deviceUdid, helperPid }: EmulatorSessionInfo): Promise<EmulatorEndedSession> {
+    const session = this.sessionRegistry.getSession(deviceUdid)
+    const isCurrent = (): boolean => {
+      const current = this.sessionRegistry.getSession(deviceUdid)
+      return current !== undefined && current.pid === helperPid
+    }
+    if (!session || !isCurrent()) {
+      return { deviceUdid, worktreeIds: [] }
+    }
+    await this.backendForKind(session.backend)?.stopHelperForDevice(deviceUdid, { helperPid })
+    const worktreeIds = isCurrent() ? this.sessionRegistry.clearSessionAndWorktrees(deviceUdid) : []
+    return { deviceUdid, worktreeIds }
   }
 
   async shutdown(device?: string, worktreeId?: string): Promise<EmulatorEndedSession> {
