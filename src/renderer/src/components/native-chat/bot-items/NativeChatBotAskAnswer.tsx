@@ -9,11 +9,11 @@ import { useBotItemPendingComments } from '@/components/bots/items/use-bot-item-
 import {
   botItemQuickReplyText,
   type BotItemQuickReply
-} from '../../../../../shared/bots/bot-item-ask'
+} from '#shared/bots/items/bot-item-ask'
 import {
   canRetryBotItemPendingComment,
   type BotItemPendingComment
-} from '../../../../../shared/bots/bot-item-pending-comments'
+} from '#shared/bots/items/bot-item-pending-comments'
 import type { BotItemInlineAsk } from './bot-item-inline-ask'
 import { useBotAskTakenAnswer, useIsBotItemLiveReadFresh } from './bot-item-live-read'
 

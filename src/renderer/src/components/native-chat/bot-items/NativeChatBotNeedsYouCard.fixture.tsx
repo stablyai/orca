@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import { botItemAskText, type BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
-import { botItemQuestionView } from '../../../../../shared/bots/bot-item-question-view'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { botItemAskText, type BotItemAsk } from '#shared/bots/items/bot-item-ask'
+import { botItemQuestionView } from '#shared/bots/items/bot-item-question-view'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,

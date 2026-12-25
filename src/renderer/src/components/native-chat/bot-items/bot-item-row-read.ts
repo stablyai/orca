@@ -2,11 +2,11 @@
 import type { BotRef } from '@/lib/bot-hosts'
 import { isBotItemViewOpen } from '@/components/bots/items/use-bot-item-view'
 import { showBotItem } from '@/components/bots/items/use-bot-items'
-import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemEventId, type BotItem } from '#shared/bots/items/bot-items'
 import {
   oldestUnmatchedBotItemPendingAfter,
   reconcileBotItemPendingComments
-} from '../../../../../shared/bots/bot-item-pending-comments'
+} from '#shared/bots/items/bot-item-pending-comments'
 
 /** `key`: the item's pending comments. `after`: the newest event already read; a row needs the item,
  *  not its Activity, so later pages are read only to find a sent answer on. */

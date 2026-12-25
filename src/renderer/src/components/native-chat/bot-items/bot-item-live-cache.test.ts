@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   getLiveItem,
   getTakenAnswer,

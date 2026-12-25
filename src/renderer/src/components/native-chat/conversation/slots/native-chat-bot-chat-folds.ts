@@ -6,7 +6,7 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import { mailNoticeMessageIds } from '../../../../../../shared/bots/bot-request-card-view'
+import { mailNoticeMessageIds } from '../../../../../../shared/bots/requests/bot-request-card-view'
 import {
   anchorNativeChatTimedRows,
   type TimedRowMessages

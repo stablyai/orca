@@ -2,9 +2,9 @@
 // every mounted row and chip, plus notice tracking for folded legacy asks that still depend on status.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { BotItem } from '#shared/bots/bot-items'
-import { hasBotItemAskEnded } from '#shared/bots/bot-item-question-answers'
-import { botItemsNoticeParts } from '#shared/bots/bot-items-notice-parts'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { hasBotItemAskEnded } from '#shared/bots/items/bot-item-question-answers'
+import { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
 import { createListenerSet } from '#shared/collections/listener-set'
 import { readItemForRows } from './bot-item-row-read'
 

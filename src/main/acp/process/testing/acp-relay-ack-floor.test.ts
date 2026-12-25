@@ -88,17 +88,20 @@ describe('ACP relay ack floor', () => {
     await vi.waitFor(async () => expect(await send(update('plan', { entries: [] }))).toEqual([7]))
   })
 
-  it("lets acks past an agent-started turn's messages once that turn ends, and drops a late chunk", async () => {
-    const { acks, send, turns } = rig()
+  it("lets acks past an agent-started turn's messages once that turn ends, and names it cut if it goes on", async () => {
+    const { acks, cutKeys, send, prompt, turns } = rig()
     // A finished background task's report turn, with no prompt: held while it streams.
     await send(chunk('report', 'rep'), chunk(' done', 'rep'))
     expect(acks).toEqual([])
     // Its end asks for an ack itself, with no line after it.
     turns.agentTurnEnded()
     await vi.waitFor(() => expect(acks.at(-1)).toBe(2), { timeout: 3_000 })
-    // The app drops a late chunk of the ended turn's message, so the floor holds nothing for it.
+    // The app shows a late chunk on a row of its own, so a replay must not start the message anew:
+    // nothing holds, and every ack names it, also past a prompt the busy agent refused.
+    prompt().reject(new Error('busy'))
     await send(chunk(' late', 'rep'))
     expect(acks.at(-1)).toBe(3)
+    expect(cutKeys.at(-1)).toEqual(['["s","rep"]'])
   })
 
   it('acks every line handed on at a hand-off, saving streamed text first', async () => {

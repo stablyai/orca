@@ -230,9 +230,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.pendingTerminalBellNotification = false
       session.clearTerminalBellNotificationTimer()
       session.clearReattachIdleAgentCursorResetTimer()
-      session.cleanupHiddenOutputRestoreDeferredRetry()
-      session.cleanupHiddenOutputRestoreForegroundDeadline()
-      session.cleanupHiddenOutputRestoreFloodRepaint()
+      session.hiddenRestore.cancelTimers()
+      session.restoreFlood.cancelRepaint()
       session.flushRemoteProgramRedraw()
       session.unregisterBacklogRecovery?.()
       session.unregisterBacklogRecovery = null

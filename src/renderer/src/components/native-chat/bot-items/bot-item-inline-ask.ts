@@ -2,17 +2,17 @@
 // read says that very ask waits. Every other ask is answered on its item.
 import { useCallback } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
-import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
-import { botHostTakes } from '@/components/bots/bot-host-capability'
+import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/workspaces/bot-workspace'
+import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape,
   type BotItemQuickReply
-} from '../../../../../shared/bots/bot-item-ask'
-import { botItemAskContext } from '../../../../../shared/bots/bot-item-ask-context'
-import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+} from '#shared/bots/items/bot-item-ask'
+import { botItemAskContext } from '#shared/bots/items/bot-item-ask-context'
+import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { NativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { getLiveItem, getTakenAnswer, liveItemKey } from './bot-item-live-cache'
