@@ -1,16 +1,16 @@
 import { afterEach, expect, it } from 'vitest'
-import { botItemQuestionView } from '../../shared/bots/bot-item-question-view'
+import { botItemQuestionView } from '../../shared/bots/items/bot-item-question-view'
 import {
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
-} from '../../shared/bots/bot-item-pending-comments'
-import { botItemRefusedReplyText } from '../../shared/bots/bot-item-refused-reply'
+} from '../../shared/bots/items/bot-item-pending-comments'
+import { botItemRefusedReplyText } from '../../shared/bots/items/bot-item-refused-reply'
 import {
   BOT_ITEM_EVENT_KINDS,
   botItemEventId,
   parseBotItemEventId,
   type BotItemEvent
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
