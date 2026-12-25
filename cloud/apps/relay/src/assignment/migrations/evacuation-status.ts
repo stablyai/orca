@@ -1,11 +1,8 @@
 import { reconcileReservationAccounting } from '../activity/reservation-accounting.js'
 import { integer, optionalInteger, optionalText, text } from '../assignment-rows.js'
 import type { AssignmentStoreContext } from '../assignment-store-context.js'
-import {
-  activeCellMigrations,
-  completeEvacuation,
-  completeEvacuationFromDeadSource
-} from './evacuation-completion.js'
+import { completeEvacuationFromDeadSource } from './dead-source-completion.js'
+import { activeCellMigrations, completeEvacuation } from './evacuation-completion.js'
 import { isIncompleteMigration } from './migration-checks.js'
 import { cellHasActiveFence } from '../../cell/fences/cell-fences.js'
 import type { SqlRow } from '../../database/database.js'

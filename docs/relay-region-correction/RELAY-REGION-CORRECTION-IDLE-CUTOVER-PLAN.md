@@ -133,7 +133,7 @@ a cutover already committed follows its outcome, never reopens the emergency sou
 After commit, target registration failure uses ordinary bounded migration recovery.
 The old empty control must be released even if outcome delivery failed; otherwise
 current rollback refuses while source activity remains (`rollBackStalledRegionalRehomes` in
-`regional-rehome-sweeps.ts`).
+`regional-rehome-rollback.ts`).
 Source process death is handled by normal activity expiry and cell incarnation
 fencing. No live clients were discarded, but a returning client may wait for recovery.
 Once clients attach at target, preserve them under ordinary assignment rules:

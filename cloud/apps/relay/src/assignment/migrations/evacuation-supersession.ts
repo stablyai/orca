@@ -1,15 +1,6 @@
-import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
-import {
-  activityUnitsForCell,
-  migrationActivityId,
-  pendingControlActivityId
-} from '../activity/activity-lease-rows.js'
+import { activityUnitsForCell } from '../activity/activity-lease-rows.js'
 import { removeActivityLease } from '../activity/activity-lease-writes.js'
 import { adjustCellReservation } from '../activity/cell-reservation-units.js'
-import {
-  insertControlConnectionReservation,
-  releaseSupersededControlConnectionReservations
-} from '../activity/control-connection-reservations.js'
 import {
   assignmentRow,
   lockAssignmentActivities,
@@ -28,6 +19,7 @@ import {
   assignmentMigration,
   type RelayAssignmentMigration
 } from './migration-checks.js'
+import { writeSupersedingMigration } from './superseding-migration-writes.js'
 import { assertCellConnectionHeadroom } from '../placement/cell-connection-headroom.js'
 import { requireCellFence } from '../../cell/fences/cell-fences.js'
 
@@ -219,134 +211,14 @@ async function supersedeRegisteredEvacuationOnce(
       input.replacementTargetCellId,
       targetReservedUnits
     )
-    const assignmentEpoch = input.assignmentEpoch + 1
-    const expiresAt = now + ASSIGNMENT_LIMITS.migrationLeaseMs
-    await transaction.query(
-      `UPDATE relay_assignments SET cell_id = ?, assignment_epoch = ?,
-           reserved_controls = reserved_controls + 1,
-           migration_leases = migration_leases + 1,
-           lease_expires_at = ?, last_activity_at = ?
-         WHERE user_id = ? AND relay_host_id = ?`,
-      [
-        input.replacementTargetCellId,
-        assignmentEpoch,
-        expiresAt,
-        now,
-        identity.userId,
-        identity.relayHostId
-      ]
-    )
-    await transaction.query(
-      `INSERT INTO relay_assignment_activity_leases
-         (user_id, relay_host_id, activity_id, activity_kind, cell_id,
-          request_units, expires_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        identity.userId,
-        identity.relayHostId,
-        pendingControlActivityId(assignmentEpoch),
-        'control',
-        input.replacementTargetCellId,
-        1,
-        expiresAt,
-        now,
-        identity.userId,
-        identity.relayHostId,
-        migrationActivityId(assignmentEpoch),
-        'migration',
-        input.replacementTargetCellId,
-        sourceRequestUnits,
-        expiresAt,
-        now
-      ]
-    )
-    await insertControlConnectionReservation(
-      transaction,
-      identity,
-      input.replacementTargetCellId,
-      assignmentEpoch,
-      expiresAt,
+    return await writeSupersedingMigration(transaction, identity, input, {
+      existingIncarnation,
+      existingPin,
+      replacementRuntime,
+      sourceRequestUnits,
+      targetReservedUnits,
       now
-    )
-    await releaseSupersededControlConnectionReservations(
-      transaction,
-      identity,
-      input.currentTargetCellId,
-      input.assignmentEpoch,
-      now
-    )
-    await transaction.query(
-      `UPDATE relay_assignment_migrations SET aborted_at = ?, updated_at = ?
-         WHERE user_id = ? AND relay_host_id = ? AND assignment_epoch = ?`,
-      [now, now, identity.userId, identity.relayHostId, input.assignmentEpoch]
-    )
-    await transaction.query(
-      `INSERT INTO relay_assignment_migrations
-         (user_id, relay_host_id, source_cell_id, target_cell_id,
-          previous_epoch, assignment_epoch, source_request_units,
-          target_reserved_units, expires_at, target_registered_at,
-          completed_at, aborted_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
-      [
-        identity.userId,
-        identity.relayHostId,
-        input.sourceCellId,
-        input.replacementTargetCellId,
-        input.assignmentEpoch,
-        assignmentEpoch,
-        sourceRequestUnits,
-        targetReservedUnits,
-        expiresAt,
-        now,
-        now
-      ]
-    )
-    if (existingIncarnation) {
-      await transaction.query(
-        `INSERT INTO relay_assignment_migration_incarnations
-           (user_id, relay_host_id, assignment_epoch, source_cell_incarnation,
-            target_cell_incarnation)
-           VALUES (?, ?, ?, ?, ?)`,
-        [
-          identity.userId,
-          identity.relayHostId,
-          assignmentEpoch,
-          text(existingIncarnation, 'source_cell_incarnation'),
-          text(replacementRuntime, 'cell_incarnation')
-        ]
-      )
-    }
-    if (existingPin) {
-      await transaction.query(
-        `INSERT INTO relay_post_drain_migration_pins
-           (user_id, relay_host_id, assignment_epoch, drain_attempt_id,
-            source_cell_id, source_cell_incarnation, target_cell_id,
-            target_cell_incarnation, source_request_units, target_reserved_units,
-            pinned_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          identity.userId,
-          identity.relayHostId,
-          assignmentEpoch,
-          text(existingPin, 'drain_attempt_id'),
-          input.sourceCellId,
-          text(existingPin, 'source_cell_incarnation'),
-          input.replacementTargetCellId,
-          text(replacementRuntime, 'cell_incarnation'),
-          sourceRequestUnits,
-          targetReservedUnits,
-          now
-        ]
-      )
-    }
-    return {
-      ...identity,
-      sourceCellId: input.sourceCellId,
-      targetCellId: input.replacementTargetCellId,
-      previousEpoch: input.assignmentEpoch,
-      assignmentEpoch,
-      expiresAt
-    }
+    })
   })
 }
 

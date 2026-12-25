@@ -5,20 +5,18 @@ import {
   pendingControlActivityId
 } from '../activity/activity-lease-rows.js'
 import { adjustCellReservation } from '../activity/cell-reservation-units.js'
-import {
-  refreshPendingControlReservation,
-  releaseSupersededControlConnectionReservations
-} from '../activity/control-connection-reservations.js'
+import { refreshPendingControlReservation } from '../activity/control-connection-reservations.js'
 import { reconcileReservationAccounting } from '../activity/reservation-accounting.js'
-import { assignmentRow, lockAssignmentActivities, lockCellInventory } from '../assignment-locks.js'
+import { lockCellInventory } from '../assignment-locks.js'
 import { integer, optionalInteger, text } from '../assignment-rows.js'
 import type { AssignmentStoreContext } from '../assignment-store-context.js'
+import { assertDrainCellGeneration } from './cell-drain-attempt-rows.js'
 import { createDrainMigrationRowLookup } from './drain-migration-row-lookup.js'
 import {
   assertAssignmentActivityAccounting,
   assertCurrentMigrationAssignment
 } from './migration-checks.js'
-import type { RelayDatabase, SqlRow } from '../../database/database.js'
+import { retireObsoleteDrainMigrations } from './obsolete-drain-migrations.js'
 
 const MAX_DRAIN_ACCOUNTING_REPAIR_ATTEMPTS = 3
 
@@ -70,77 +68,6 @@ async function reconcileDrainMigrationAccounting(
     .filter((cellId) => cellId !== sourceCellId)) {
     await reconcileReservationAccounting(context, sourceCellId, cellId)
   }
-}
-
-async function retireObsoleteDrainMigrations(
-  context: AssignmentStoreContext,
-  sourceCellId: string
-): Promise<void> {
-  const candidates = await context.database.query(
-    `SELECT migration.user_id, migration.relay_host_id,
-         migration.assignment_epoch
-       FROM relay_assignment_migrations migration
-       JOIN relay_assignments assignment
-         ON assignment.user_id = migration.user_id
-        AND assignment.relay_host_id = migration.relay_host_id
-       WHERE migration.source_cell_id = ?
-         AND migration.completed_at IS NULL AND migration.aborted_at IS NULL
-         AND assignment.assignment_epoch > migration.assignment_epoch
-       ORDER BY migration.user_id, migration.relay_host_id`,
-    [sourceCellId]
-  )
-  for (const candidate of candidates) {
-    await retireObsoleteDrainMigration(context, sourceCellId, candidate)
-  }
-}
-
-async function retireObsoleteDrainMigration(
-  context: AssignmentStoreContext,
-  sourceCellId: string,
-  candidate: SqlRow
-): Promise<void> {
-  const now = context.now()
-  await context.database.transaction(async (transaction) => {
-    const identity = {
-      userId: text(candidate, 'user_id'),
-      relayHostId: text(candidate, 'relay_host_id')
-    }
-    const assignment = await assignmentRow(transaction, identity)
-    const assignmentEpoch = integer(candidate, 'assignment_epoch')
-    const migrationRow = (
-      await transaction.queryLocked(
-        `SELECT * FROM relay_assignment_migrations
-           WHERE user_id = ? AND relay_host_id = ? AND assignment_epoch = ?
-             AND source_cell_id = ?
-             AND completed_at IS NULL AND aborted_at IS NULL`,
-        [identity.userId, identity.relayHostId, assignmentEpoch, sourceCellId]
-      )
-    )[0]
-    if (!migrationRow) return
-    if (!assignment || integer(assignment, 'assignment_epoch') <= assignmentEpoch) {
-      throw new Error('migration_assignment_mismatch')
-    }
-    const leases = await lockAssignmentActivities(transaction, identity)
-    const obsoleteActivityIds = new Set([
-      pendingControlActivityId(assignmentEpoch),
-      migrationActivityId(assignmentEpoch)
-    ])
-    if (leases.some((lease) => obsoleteActivityIds.has(text(lease, 'activity_id')))) {
-      throw new Error('migration_activity_topology_mismatch')
-    }
-    await releaseSupersededControlConnectionReservations(
-      transaction,
-      identity,
-      text(migrationRow, 'target_cell_id'),
-      assignmentEpoch,
-      now
-    )
-    await transaction.query(
-      `UPDATE relay_assignment_migrations SET aborted_at = ?, updated_at = ?
-         WHERE user_id = ? AND relay_host_id = ? AND assignment_epoch = ?`,
-      [now, now, identity.userId, identity.relayHostId, assignmentEpoch]
-    )
-  })
 }
 
 async function refreshDrainMigrationLeasesOnce(
@@ -291,23 +218,4 @@ async function refreshDrainMigrationLeasesOnce(
       )
     }
   })
-}
-
-export async function assertDrainCellGeneration(
-  transaction: RelayDatabase,
-  cellId: string,
-  cellIncarnation: string
-): Promise<void> {
-  const cell = (
-    await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [cellId])
-  )[0]
-  const runtime = (
-    await transaction.queryLocked(`SELECT * FROM relay_cell_runtime WHERE cell_id = ?`, [cellId])
-  )[0]
-  if (!cell || integer(cell, 'enabled') !== 0) {
-    throw new Error('drain_attempt_admission_enabled')
-  }
-  if (!runtime || text(runtime, 'cell_incarnation') !== cellIncarnation) {
-    throw new Error('drain_attempt_generation_mismatch')
-  }
 }

@@ -10,10 +10,17 @@ import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import { releaseExpiredActivity, releaseExpiredActivityLeases } from './activity/activity-expiry.js'
 import type { AssignmentActivityKind } from './activity/activity-lease-rows.js'
 import {
-  AssignmentActivities,
-  type ControlActivationInput
+  acquireActivity,
+  changeActivity,
+  releaseActivity
 } from './activity/assignment-activities.js'
 import { commitCellReservationDelta } from './activity/cell-reservation-units.js'
+import {
+  activateControl,
+  activateControlDeferringCell,
+  type ControlActivationInput
+} from './activity/control-activation.js'
+import { AssignmentIdentityQueue } from './assignment-identity-queue.js'
 import type { CellInventoryLockMode } from './assignment-locks.js'
 import {
   hostWhereabouts,
@@ -29,21 +36,20 @@ import type {
   RelayAssignment,
   ResolvedRelayAssignment
 } from './assignment-types.js'
+import type { CellDrainAttempt } from './migrations/cell-drain-attempt-rows.js'
 import {
-  beginCellDrainSend,
-  type CellDrainAttempt,
   prepareCellDrainAttempt,
   prepareCellDrainRecovery,
   proveCellDrainNotDelivered,
   recordCellDrainApplicationReceipt
 } from './migrations/cell-drain-attempts.js'
+import { beginCellDrainSend } from './migrations/cell-drain-send.js'
 import { supersedeRegisteredCellEvacuations } from './migrations/cell-evacuation-supersession.js'
 import {
-  completeEvacuation,
   completeEvacuationFromDeadSource,
-  completeReadyEvacuations,
   type DeadSourceCompletionResult
-} from './migrations/evacuation-completion.js'
+} from './migrations/dead-source-completion.js'
+import { completeEvacuation, completeReadyEvacuations } from './migrations/evacuation-completion.js'
 import { abortExpiredEvacuations } from './migrations/evacuation-expiry.js'
 import {
   type CellEvacuationCapacity,
@@ -70,24 +76,28 @@ import {
   previewRegionCorrection
 } from './regional-rehome/region-correction-state.js'
 import {
+  completeReadyRegionalRehomes,
+  reapRegionalRehomeAttempts
+} from './regional-rehome/regional-rehome-completion.js'
+import {
   applyRegionalRehomeControl,
   disableRegionalRehomeControl,
   inspectRegionalRehomeControl,
   type RegionalRehomeControl,
   regionRehomeSwitch
 } from './regional-rehome/regional-rehome-control.js'
-import {
-  reconcileIdleRegionalRehome,
-  RegionalRehomeDispatch
-} from './regional-rehome/regional-rehome-dispatch.js'
+import { RegionalRehomeDispatch } from './regional-rehome/regional-rehome-dispatch.js'
 import {
   type RegionalRehomeFleetSafety,
   regionalRehomeFleetSafety
 } from './regional-rehome/regional-rehome-fleet-safety.js'
+import { refreshRegionalRehomeLeases } from './regional-rehome/regional-rehome-lease-refresh.js'
+import { RegionalRehomeQuarantine } from './regional-rehome/regional-rehome-quarantine.js'
+import { reconcileIdleRegionalRehome } from './regional-rehome/regional-rehome-reconcile.js'
 import {
-  reapRegionalRehomeAttempts,
-  RegionalRehomeSweeps
-} from './regional-rehome/regional-rehome-sweeps.js'
+  abortExpiredRegionalRehomes,
+  abortUnarrivedRegionalRehomes
+} from './regional-rehome/regional-rehome-rollback.js'
 import type { PlacementLoadBand } from './reserve-placement/placement-load-band.js'
 import {
   type MigrationCellRegistration,
@@ -119,18 +129,20 @@ import {
   recordCellHeartbeat,
   recordCellRegionalRehomeStatus
 } from '../cell/cell-heartbeats.js'
+import type {
+  CellFenceApplyInvocation,
+  CellFenceAttempt,
+  CellFenceAttemptEvidence
+} from '../cell/fences/cell-fence-attempt-rows.js'
 import {
   abortCellFenceAttempt,
-  attestCellFenceAttempt,
   bindCellFencePlanGeneration,
-  type CellFenceApplyInvocation,
-  type CellFenceAttempt,
-  type CellFenceAttemptEvidence,
   latestCellFenceAttempt,
   prepareCellFenceAttempt,
   recordCellFenceOperation,
   startCellFenceApply
 } from '../cell/fences/cell-fence-attempts.js'
+import { attestCellFenceAttempt } from '../cell/fences/cell-fence-attestation.js'
 import {
   adoptLegacyCellFence,
   attestCellFence,
@@ -177,10 +189,9 @@ const RELEASED_CONTROL_RESERVATION_REAP_BUDGET = {
 export class RelayAssignmentStore {
   private readonly context: AssignmentStoreContext
   private readonly placement: AssignmentPlacement
-  private readonly activities: AssignmentActivities
   private readonly renewals: ControlRenewals
   private readonly rehomeDispatch: RegionalRehomeDispatch
-  private readonly rehomeSweeps: RegionalRehomeSweeps
+  private readonly rehomeQuarantine = new RegionalRehomeQuarantine()
   private readonly admissionSelector: RelayCellAdmissionSelector
   private readonly migrationCellRegistrar: RelayMigrationCellRegistrar
   private readonly releasedReservationReaper = new HeapWindowReaper(
@@ -205,21 +216,18 @@ export class RelayAssignmentStore {
       now,
       requireLiveCells,
       heartbeatTtlMs,
+      placementLoadBand: options.placementLoadBand,
+      deadCellVerdict: options.deadCellVerdict,
+      activityQueue: new AssignmentIdentityQueue(),
       reserveModes: new CellReserveModes(database, now, requireLiveCells, heartbeatTtlMs)
     }
-    this.placement = new AssignmentPlacement(
-      this.context,
-      options.placementLoadBand,
-      options.deadCellVerdict
-    )
-    this.activities = new AssignmentActivities(this.context)
+    this.placement = new AssignmentPlacement(this.context)
     this.renewals = new ControlRenewals(this.context, options.recordControlRenewal)
     this.rehomeDispatch = new RegionalRehomeDispatch(
       this.context,
       cohortPercent,
       options.regionalRehomeDirectorRegion
     )
-    this.rehomeSweeps = new RegionalRehomeSweeps(this.context)
     this.admissionSelector = new RelayCellAdmissionSelector(database, now)
     this.migrationCellRegistrar = new RelayMigrationCellRegistrar(database, now)
   }
@@ -497,7 +505,7 @@ export class RelayAssignmentStore {
     kind: AssignmentActivityKind,
     delta: 1 | -1
   ): Promise<void> {
-    return this.activities.changeActivity(identity, kind, delta)
+    return changeActivity(this.context, identity, kind, delta)
   }
 
   acquireActivity(
@@ -509,7 +517,7 @@ export class RelayAssignmentStore {
       expiresAt?: number
     }
   ): Promise<void> {
-    return this.activities.acquireActivity(identity, input)
+    return acquireActivity(this.context, identity, input)
   }
 
   async exchangeRegionCorrection(
@@ -570,18 +578,18 @@ export class RelayAssignmentStore {
   }
 
   releaseActivity(identity: AssignmentIdentity, activityId: string): Promise<boolean> {
-    return this.activities.releaseActivity(identity, activityId)
+    return releaseActivity(this.context, identity, activityId)
   }
 
   activateControl(identity: AssignmentIdentity, input: ControlActivationInput): Promise<string> {
-    return this.activities.activateControl(identity, input)
+    return activateControl(this.context, identity, input)
   }
 
   activateControlDeferringCell(
     identity: AssignmentIdentity,
     input: ControlActivationInput
   ): Promise<{ activityId: string; reservationDelta: number }> {
-    return this.activities.activateControlDeferringCell(identity, input)
+    return activateControlDeferringCell(this.context, identity, input)
   }
 
   commitCellReservationDelta(cellId: string, delta: number): Promise<void> {
@@ -681,11 +689,11 @@ export class RelayAssignmentStore {
   }
 
   completeReadyRegionalRehomes(limit?: number): Promise<number> {
-    return this.rehomeSweeps.completeReadyRegionalRehomes(limit)
+    return completeReadyRegionalRehomes(this.context, this.rehomeQuarantine, limit)
   }
 
   refreshRegionalRehomeLeases(limit?: number): Promise<number> {
-    return this.rehomeSweeps.refreshRegionalRehomeLeases(limit)
+    return refreshRegionalRehomeLeases(this.context, this.rehomeQuarantine, limit)
   }
 
   reapRegionalRehomeAttempts(): Promise<number> {
@@ -693,11 +701,11 @@ export class RelayAssignmentStore {
   }
 
   abortUnarrivedRegionalRehomes(limit?: number): Promise<number> {
-    return this.rehomeSweeps.abortUnarrivedRegionalRehomes(limit)
+    return abortUnarrivedRegionalRehomes(this.context, this.rehomeQuarantine, limit)
   }
 
   abortExpiredRegionalRehomes(limit?: number): Promise<number> {
-    return this.rehomeSweeps.abortExpiredRegionalRehomes(limit)
+    return abortExpiredRegionalRehomes(this.context, this.rehomeQuarantine, limit)
   }
 
   abortExpiredEvacuations(): Promise<number> {
