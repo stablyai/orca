@@ -2,6 +2,7 @@ import { readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 
 export type ResolvedRoot = { kind: 'path'; path: string } | { kind: 'failed' }
 
@@ -62,10 +63,6 @@ export async function resolveCodexSubdirRoots(args: {
   return { paths, complete }
 }
 
-function isNotDirectoryError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOTDIR'
-}
-
 /**
  * Names-only pre-scan snapshot of existing `archived_sessions/` directories taken before walking
  * `sessions/`. Does not cache symlink resolutions so Phase 2 still follows root symlink changes.
@@ -109,7 +106,7 @@ export async function snapshotArchivedRolloutRoots(args: {
     try {
       names = await readdir(realPath)
     } catch (error) {
-      if (isNotDirectoryError(error)) {
+      if (hasErrorCode(error, 'ENOTDIR')) {
         continue
       }
       args.scannedRoots.set(realPath, false)

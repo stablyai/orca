@@ -33,6 +33,7 @@ import {
   normalizeChildWorkText
 } from './agent-status-child-work-value-guards'
 import { agentChildWorkAllowsOperation } from './agent-status-child-work-legality'
+import { parseAgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '../contracts/agent-status-field-normalization'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../contracts/agent-status-types'
 import type {
@@ -187,11 +188,13 @@ function parseObservationFacts(
       ? request.parentChildWorkId
       : undefined,
     residency: isAgentChildWorkResidency(request.residency) ? request.residency : undefined,
+    startUnsaved: request.startUnsaved === true ? true : undefined,
     operation: parseObservedOperation(request, host.firstObservedAt),
     lastMessage: normalizeChildWorkText(
       request.lastMessage,
       AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH
-    )
+    ),
+    workflow: parseAgentChildWorkWorkflow(request.workflow) ?? undefined
   }
 }
 
@@ -216,7 +219,9 @@ function mergeObservationFacts(
         : (said.totalTokens ?? prior?.totalTokens),
     // Whoever started this run owns it; a restart names its own spawner, or none for the main agent.
     parentChildWorkId: said.parentChildWorkId ?? run?.parentChildWorkId,
+    startUnsaved: said.startUnsaved ?? run?.startUnsaved,
     lastMessage: said.lastMessage ?? run?.lastMessage,
+    workflow: said.workflow ?? run?.workflow,
     // The provider's start and end of this run: a restart has not completed.
     providerTiming: said.providerTiming ?? run?.providerTiming,
     // Its absence means the child stopped doing it.

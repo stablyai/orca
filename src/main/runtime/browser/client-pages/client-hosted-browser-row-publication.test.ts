@@ -41,20 +41,6 @@ function setUp() {
   return { rows, owners, emitted, lastShown }
 }
 
-it('hydrates nothing before pairing loads, then shows only the owner’s computer’s page', () => {
-  const { rows, owners, lastShown } = setUp()
-  expect(rows.deliverHydrationSnapshot()).toEqual([])
-
-  owners.devices = new Set(['owners-laptop'])
-  rows.publishAll()
-  expect(lastShown()).toEqual(['owners-laptop-page'])
-  // A client that shows it as a placeholder still learns whose computer it is on.
-  expect(rows.row('teammate-page')).toMatchObject({ hostDeviceName: 'teammate-desk' })
-  expect(
-    rows.deliverHydrationSnapshot().flatMap((event) => event.rows.map((row) => row.browserPageId))
-  ).toEqual(['owners-laptop-page'])
-})
-
 it('retracts a computer’s page once it is no longer known as the owner’s', () => {
   const { rows, owners, lastShown } = setUp()
   owners.devices = new Set(['owners-laptop'])

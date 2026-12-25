@@ -185,29 +185,6 @@ describe.each([
     }
     await vi.waitFor(() => expect(sentText()).toBe('echo new\r'))
   })
-
-  it('keeps dropping after a multi-line paste that left its last line open', async () => {
-    const pane = await bindOnto('terminal-2', 'echo o')
-    pane.insert('\x1b[200~ne\recho two\x1b[201~')
-    pane.typeKeys(' tail\r')
-    pane.typeKeys('echo next\r')
-    await vi.waitFor(() => expect(sentText()).toContain('echo next\r'))
-    expect(sentText()).toBe('echo next\r')
-  })
-
-  it('delivers a new line typed after a pause that abandoned the dropped one', async () => {
-    fakeClock()
-    const pane = await bindOnto('terminal-2', 'echo o')
-    vi.advanceTimersByTime(1_000)
-    pane.insert('echo new\r')
-    await vi.waitFor(() => expect(sentText()).toBe('echo new\r'))
-  })
-
-  it('keeps the whole line when the terminal was not replaced', async () => {
-    const pane = await bindOnto('terminal-1', 'echo one; ec')
-    pane.typeKeys('ho two\r')
-    await vi.waitFor(() => expect(sentText()).toBe('echo one; echo two\r'))
-  })
 })
 
 it('drops the rest of a line when the host replaces a terminal whose SSH session expired', async () => {

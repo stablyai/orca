@@ -2,7 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
-import { createUIStore } from '../../../store/slices/ui/ui-slice-test-harness'
+import { createTestStore } from '../../../store/testing/app-store-test-fixture'
 import {
   normalizeStatusBarUsageWindowOverrides,
   setStatusBarUsageWindowPreference,
@@ -130,7 +130,7 @@ it('does not publish an earlier merge over newer queued selections', async () =>
   webRuntimeState.activeEnvironment = testEnvironment('host-a')
   const ui = createWebUiApi()
   Reflect.set(window, 'api', { ui })
-  const store = createUIStore()
+  const store = createTestStore()
   const unsubscribe = ui.onStateChanged((next) => {
     store.getState().hydratePersistedUI(next, 'sync')
   })
@@ -369,7 +369,7 @@ it('publishes a committed pin write even if a concurrent ui.get() hydrated stale
   webRuntimeState.activeEnvironment = testEnvironment('host-a')
   const ui = createWebUiApi()
   Reflect.set(window, 'api', { ui })
-  const store = createUIStore()
+  const store = createTestStore()
   const unsubscribe = ui.onStateChanged((next) => {
     store.getState().hydratePersistedUI(next, 'sync')
   })
@@ -417,7 +417,7 @@ it('tracks write generations per host so an edit on host B does not block host A
   webRuntimeState.activeEnvironment = testEnvironment('host-a')
   const ui = createWebUiApi()
   Reflect.set(window, 'api', { ui })
-  const store = createUIStore()
+  const store = createTestStore()
   const unsubscribe = ui.onStateChanged((next) => {
     store.getState().hydratePersistedUI(next, 'sync')
   })
@@ -552,4 +552,133 @@ it('retains a failed pin delta under its original host key even if the active ho
   await ui.set({ statusBarUsageWindowOverrides: {} })
   expect(runtime.pins['host-a']).toEqual({})
   expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
+})
+
+it('does not copy previous host pins onto a new host before the pin map refreshes after host switch', async () => {
+  Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
+  const runtime = createPinHostHarness({
+    'host-a': { claude: 'weekly', codex: 'monthly' },
+    'host-b': { gemini: 'session' }
+  })
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const ui = createWebUiApi()
+  Reflect.set(window, 'api', { ui })
+  const store = createTestStore()
+  const unsubscribe = ui.onStateChanged((next) => {
+    store.getState().hydratePersistedUI(next, 'sync')
+  })
+  try {
+    store.getState().hydratePersistedUI(await ui.get(), 'startup')
+    expect(store.getState().statusBarUsageWindowOverrides).toEqual({
+      claude: 'weekly',
+      codex: 'monthly'
+    })
+
+    // Switch paired host without re-running ui.get; the store still shows host A's pin map.
+    webRuntimeState.activeEnvironment = testEnvironment('host-b')
+    store
+      .getState()
+      .setStatusBarUsageWindowOverrides(
+        setStatusBarUsageWindowPreference(
+          store.getState().statusBarUsageWindowOverrides,
+          'kimi',
+          'fableWeekly'
+        )
+      )
+
+    await vi.waitFor(() => {
+      expect(runtime.pins['host-b']).toEqual({ gemini: 'session', kimi: 'fableWeekly' })
+    })
+    expect(runtime.pins['host-a']).toEqual({ claude: 'weekly', codex: 'monthly' })
+    await vi.waitFor(() => {
+      expect(store.getState().statusBarUsageWindowOverrides).toEqual({
+        gemini: 'session',
+        kimi: 'fableWeekly'
+      })
+    })
+
+    // A follow-up edit on the same host merges per provider and preserves host B's own pins.
+    store
+      .getState()
+      .setStatusBarUsageWindowOverrides(
+        setStatusBarUsageWindowPreference(
+          store.getState().statusBarUsageWindowOverrides,
+          'claude',
+          'auto'
+        )
+      )
+    await vi.waitFor(() => {
+      expect(runtime.pins['host-b']).toEqual({ gemini: 'session', kimi: 'fableWeekly' })
+      expect(store.getState().statusBarUsageWindowOverrides).toEqual({
+        gemini: 'session',
+        kimi: 'fableWeekly'
+      })
+    })
+    const pinWrites = runtime.uiSetPayloads.filter((entry) => entry.hostId === 'host-b')
+    expect(pinWrites.at(-1)?.payload.statusBarUsageWindowOverrides).toEqual({
+      gemini: 'session',
+      kimi: 'fableWeekly'
+    })
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('applies per-key pin resets without dropping the destination host other pins', async () => {
+  const runtime = createPinHostHarness({
+    'host-a': { claude: 'weekly' },
+    'host-b': { claude: 'monthly', codex: 'session' }
+  })
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const ui = createWebUiApi()
+  await ui.get()
+
+  // User resets claude to auto while the stale map shows host A's claude pin.
+  webRuntimeState.activeEnvironment = testEnvironment('host-b')
+  await ui.set({ statusBarUsageWindowOverrides: {} })
+  expect(runtime.pins['host-b']).toEqual({ codex: 'session' })
+  expect(runtime.pins['host-a']).toEqual({ claude: 'weekly' })
+})
+
+it('drops a pending pin write when the active host changes during the pre-write read', async () => {
+  const runtime = createPinHostHarness({
+    'host-a': { claude: 'weekly' },
+    'host-b': { gemini: 'session' },
+    'host-c': { codex: 'monthly' }
+  })
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const ui = createWebUiApi()
+  await ui.get()
+
+  webRuntimeState.activeEnvironment = testEnvironment('host-b')
+  callRuntimeResult.mockClear()
+  const release = runtime.deferGet('host-b')
+  const writePromise = ui.set({
+    statusBarUsageWindowOverrides: { claude: 'weekly', kimi: 'session' }
+  })
+  // Allow queued write to reach its ui.get call before switching to host C.
+  await vi.waitFor(() =>
+    expect(callRuntimeResult).toHaveBeenCalledWith('ui.get', undefined, 15_000)
+  )
+  webRuntimeState.activeEnvironment = testEnvironment('host-c')
+  release()
+  await writePromise
+
+  expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
+  expect(runtime.pins['host-c']).toEqual({ codex: 'monthly' })
+  expect(
+    runtime.uiSetPayloads.some((entry) => entry.payload.statusBarUsageWindowOverrides !== undefined)
+  ).toBe(false)
+})
+
+it('keeps pins browser-local when the paired host predates pin map persistence', async () => {
+  const runtime = createPinHostHarness({ 'legacy-host': undefined })
+  webRuntimeState.activeEnvironment = testEnvironment('legacy-host')
+  const ui = createWebUiApi()
+  await ui.get()
+  await ui.set({ statusBarUsageWindowOverrides: { claude: 'weekly' } })
+
+  const reloadedUi = createWebUiApi()
+  expect((await reloadedUi.get()).statusBarUsageWindowOverrides).toEqual({ claude: 'weekly' })
+  expect(runtime.uiSetPayloads).toHaveLength(0)
 })

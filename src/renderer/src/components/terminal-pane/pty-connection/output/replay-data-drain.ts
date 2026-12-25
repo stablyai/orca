@@ -1,6 +1,10 @@
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import {
+  safeFit,
+  safeFitAndThen,
+  type SafeFitContinuationHandle
+} from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
 import {
@@ -20,8 +24,40 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindReplayDataDrain(session: ConnectPanePtySession): void {
+export type ReplayDataDrain = {
+  pendingReattachFit: SafeFitContinuationHandle | null
+  suppressStructuralReplayPtyResize: boolean
+  sendFocusedReattachFocusInAfterReplay: (
+    expectedPtyId?: string | null,
+    expectedStreamGeneration?: number
+  ) => void
+  scheduleReplayDataDrain: () => void
+}
+
+export type ReplayDataDrainSession = PaneSessionBase &
+  PaneSnapshotReplay &
+  ReplayDataDrain &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportStreamGeneration'
+    | 'reattachReplayPayloadSignalGeneration'
+    | 'reattachReplayImageTitle'
+    | 'hasLiveAgentReattachStatusOrTitleSignal'
+    | 'reattachReplayPayloadHasCursorAgentSignal'
+    | 'pendingReplayData'
+    | 'replayPayloadGeneration'
+    | 'writeReplayDataAsync'
+    | 'rememberReattachPayloadAgentSignal'
+    | 'chooseReattachReplayReset'
+    | 'createReattachGridPush'
+    | 'beginReattachLiveDataDeferral'
+    | 'replayWriteQueue'
+    | 'finishReattachLiveDataDeferral'
+  >
+
+export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
   session.sendFocusedReattachFocusInAfterReplay = (
     expectedPtyId: string | null = session.transport.getPtyId(),
     expectedStreamGeneration = session.transportStreamGeneration

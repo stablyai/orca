@@ -1,7 +1,7 @@
 /** One Add at a time per distro: a second Add of the same distro joins the first. */
 import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
-import { addOrKeepWslHost } from './wsl-host-registration'
+import { addOrKeepWslHost, type WslHostAddRequest } from './wsl-host-registration'
 
 export class WslHostAdds {
   private readonly adding = new Map<string, Promise<WslHostAddResult>>()
@@ -12,7 +12,7 @@ export class WslHostAdds {
     return this.adding.has(wslDistroHolderKey(distro))
   }
 
-  add(args: { distro: string; startIfStopped?: boolean }): Promise<WslHostAddResult> {
+  add(args: WslHostAddRequest): Promise<WslHostAddResult> {
     const key = wslDistroHolderKey(args.distro)
     const pending = this.adding.get(key)
     if (pending) {

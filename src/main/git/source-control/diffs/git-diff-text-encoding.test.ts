@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 
 const NodeTextDecoder = TextDecoder
 
@@ -56,4 +56,16 @@ it('keeps a character that straddles a 256 KB decode window intact', async () =>
   await expect(
     decodeLegacyGitDiffText(bytes, { fileEncoding: 'gbk', guessFileEncoding: false })
   ).resolves.toBe(new NodeTextDecoder('gbk').decode(bytes))
+})
+
+it.each([
+  ['ASCII with a stray NUL', 'hello world\0'],
+  ['single-character columns with a stray NUL', '1\t2\t3\t4\t5\0'],
+  ['NUL-separated paths', 'src/a.ts\0src/b.tsx\0'],
+  ['UTF-32', 'h\0\0\0i\0\0\0']
+])('does not decode %s as UTF-16', async (_name, text) => {
+  const bytes = Buffer.from(text)
+
+  await expect(decodeGitDiffUtf16Text(bytes, 'utf16le', true)).resolves.toBeUndefined()
+  await expect(decodeGitDiffUtf16Text(bytes, 'utf16be', true)).resolves.toBeUndefined()
 })

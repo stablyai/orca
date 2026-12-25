@@ -1,4 +1,6 @@
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { annotationsStart, previousLineStart } from './hover-annotation-lines'
+import type { LanguageFamilyId } from './language-grammar-registry'
 
 const MAX_DOC_COMMENT_LINES = 12
 const MAX_DOC_COMMENT_CHARS = 1200
@@ -7,23 +9,17 @@ const MAX_DOC_COMMENT_CHARS = 1200
 export function extractPrecedingDocComment(
   sourceText: string,
   declarationStart: number,
-  hashComments: boolean
+  hashComments: boolean,
+  family: LanguageFamilyId = 'ecmascript'
 ): string | null {
-  let pos = declarationStart
+  let pos = annotationsStart(sourceText, declarationStart, family)
   function previousLine(): string {
     const end = pos - 1
-    pos = end > 0 ? sourceText.lastIndexOf('\n', end - 1) + 1 : 0
+    pos = previousLineStart(sourceText, pos)
     return sourceText.slice(pos, end).trim()
   }
 
-  let last = ''
-  while (pos > 0) {
-    last = previousLine()
-    if (!/^(?:@[\w.]+|#\[)/.test(last)) {
-      break
-    }
-    last = ''
-  }
+  let last = pos > 0 ? previousLine() : ''
   if (!last) {
     return null
   }

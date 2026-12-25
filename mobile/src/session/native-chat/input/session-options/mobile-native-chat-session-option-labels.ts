@@ -15,7 +15,7 @@ import { translateGrokBuiltinModelDescription } from '../../../../../../src/shar
 import {
   mobilePermissionModeCopy,
   mobilePermissionModeLabel
-} from '../../../../bots/mobile-permission-mode-copy'
+} from '../../../../bots/settings/mobile-permission-mode-copy'
 
 /** The model's own name from a `Provider · model` label, when the selected value confirms where it starts. */
 export function mobileModelPillName(
