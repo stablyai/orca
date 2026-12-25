@@ -142,9 +142,14 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     leftTitlebarChromeLayout,
     isFullScreen,
     showSidebar,
+    savedSidebarOpen,
     showTitlebarAppName,
     activeView
   } = layout
+  // Collapsed hands the wordmark's width to the tab strip while saved state keeps rail pages from shifting the toggle.
+  const showAppName = showTitlebarAppName && savedSidebarOpen
+  // Same rule for the Windows/Linux logo so the menu and toggle hold their x across every page.
+  const showLogo = savedSidebarOpen
 
   return (
     // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
@@ -158,15 +163,15 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         {hasMacTrafficLights && !isFullScreen ? (
           <div className="titlebar-traffic-light-pad" />
         ) : hasCustomTitleBar ? (
-          /* Replace native Windows/Linux chrome with logo and application-menu access. */
+          /* Replace native Windows/Linux chrome with application-menu access and logo. */
           <>
             {/* Clears native buttons the desktop layout puts on the left (e.g. GNOME "close:"). */}
             <div className="window-controls-leading-spacer" aria-hidden />
-            <img src={logo} alt="" aria-hidden className="titlebar-logo" />
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  className="titlebar-icon-button"
+                  // Keep a 10px leading inset so the menu never hugs the window edge or left-side native buttons.
+                  className="titlebar-icon-button ml-2.5"
                   ref={menuButtonRef}
                   aria-label={t('auto.App.8b0b8eb54f', 'Application menu')}
                   onClick={() => window.api.ui.popupMenu()}
@@ -184,26 +189,6 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           // With a docked rail, the top header row sits on the frame (cardBelowHeader), so full-screen / web-client
           // controls stay aligned with rail pages and the open sidebar.
           <div className="pl-2" />
-        )}
-        {showSidebar && !hasCustomTitleBar && showTitlebarAppName && !isSecondaryWindow && (
-          <ContextMenu onOpenChange={setAppNameMenuOpen}>
-            <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
-              </div>
-            </ContextMenuTrigger>
-            {hasOpenedAppNameMenu ? (
-              <ContextMenuContent>
-                <ContextMenuItem
-                  onSelect={() => {
-                    void updateSettings({ showTitlebarAppName: false })
-                  }}
-                >
-                  {t('auto.App.e81217c1b7', 'Hide App Name')}
-                </ContextMenuItem>
-              </ContextMenuContent>
-            ) : null}
-          </ContextMenu>
         )}
         {isSecondaryWindow && (
           <Tooltip>
@@ -247,6 +232,29 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
               })}
             </TooltipContent>
           </Tooltip>
+        )}
+        {hasCustomTitleBar && showLogo && (
+          <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+        )}
+        {showSidebar && !hasCustomTitleBar && showAppName && !isSecondaryWindow && (
+          <ContextMenu onOpenChange={setAppNameMenuOpen}>
+            <ContextMenuTrigger asChild>
+              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
+                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
+              </div>
+            </ContextMenuTrigger>
+            {hasOpenedAppNameMenu ? (
+              <ContextMenuContent>
+                <ContextMenuItem
+                  onSelect={() => {
+                    void updateSettings({ showTitlebarAppName: false })
+                  }}
+                >
+                  {t('auto.App.e81217c1b7', 'Hide App Name')}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            ) : null}
+          </ContextMenu>
         )}
       </div>
       {/* Show shared workspace/page history wherever its shortcut is available. */}
