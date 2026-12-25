@@ -9,16 +9,12 @@ import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitSweepCut,
   readUsageLimitCandidateSessions,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
-import {
-  usageLimitCutDisposition,
-  type UsageLimitContinueAttempt,
-  isUsageLimitChatOpen,
-  usageLimitAsleep
-} from './structured-agent-session-usage-limit-disposition'
+import * as disp from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
@@ -43,9 +39,9 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   updateMailHold?: (
     id: string,
     saved: HostUsageLimitCut,
-    cut: HostUsageLimitCut,
+    cut: HostUsageLimitCut & SwitchReset,
     holds: UsageLimitAccountHolds,
-    attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
+    attempts: ReadonlyMap<string, disp.UsageLimitContinueAttempt>
   ) => UsageLimitMailHoldWake | undefined
   unopenedRoots?: UnopenedRootRecovery
   stopRootCommits?: () => void
@@ -156,6 +152,7 @@ export function start(
       // Settings and cancellation can change after a sweep, even before the next card is claimed.
       const binding = holds.attributionBinding(id)
       const key = attemptIdentity(cut)
+      const manualDeps = { host: context.deps, now: context.now }
       const current = (sweep = false) => {
         if (cut.resetsAt === undefined) {
           return false
@@ -170,16 +167,18 @@ export function start(
         // An unconfirmed final send may already have started the continuation.
         const eligible =
           !attempt?.unconfirmed &&
-          usageLimitCutDisposition({
+          (disp.usageLimitCutDisposition({
             cut,
             turnItemId: cut.turnItemId,
             continuable: auto?.isEnabled() !== false,
             cancel: record?.usageLimitContinueCancel,
             attempt
-          }) === 'ended' &&
+          }) === 'ended' ||
+            (auto?.isAutomaticAccountSwitchingOn?.() !== true &&
+              disp.waitingForManualContinue(manualDeps, holds, id, cut))) &&
           record?.location.executionHostId === store.hostId &&
-          isUsageLimitChatOpen(store, id) &&
-          !usageLimitAsleep(auto, record) &&
+          disp.isUsageLimitChatOpen(store, id) &&
+          !disp.usageLimitAsleep(auto, record) &&
           usageLimitAttributionBindingHolds(id, context.deps, binding)
         if (!eligible) {
           return false
@@ -295,7 +294,7 @@ type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {
 }
 
 export function published(host: PublishedHost, id: string, cut: HostUsageLimitCut | null) {
-  return cut && isUsageLimitChatOpen(host.deps.store, id)
+  return cut && disp.isUsageLimitChatOpen(host.deps.store, id)
     ? host.usageLimitContinue?.readState(id, cut)
     : undefined
 }
