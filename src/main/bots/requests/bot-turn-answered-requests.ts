@@ -1,7 +1,8 @@
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
-import { botRequestIdsOf } from '../bot-turn-window'
+import type { BotActingTurnLookups } from '../access/bot-request-asker'
+import { mailIdsOf } from '../bot-turn-window'
 import { readNewestBotActingTurn } from '../bot-acting-turn-read'
 
 /** The bot requests a turn answered, as its provider recorded them (journalTurnAnsweredMessages):
@@ -12,7 +13,7 @@ import { readNewestBotActingTurn } from '../bot-acting-turn-read'
 export async function botRequestsTurnAnswered(
   reads: Pick<JournalSqlReads, 'turnAttribution' | 'operationWindow'>,
   turnId: string,
-  isBotRequest: (messageId: string) => boolean,
+  requestIdsOf: BotActingTurnLookups['requestIdsOf'],
   {
     reportFallback,
     parentRequestOf
@@ -27,16 +28,21 @@ export async function botRequestsTurnAnswered(
   if (!messages?.length) {
     return []
   }
-  const direct = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
-  const wokenParents =
-    reportFallback && parentRequestOf
-      ? messages.flatMap((item) =>
-          botRequestIdsOf(item.body, (id) => !isBotRequest(id)).flatMap((messageId) => {
-            const parentId = parentRequestOf(messageId)
-            return parentId && isBotRequest(parentId) ? [parentId] : []
-          })
-        )
-      : []
+  const direct: string[] = []
+  const wokenParents: string[] = []
+  for (const item of messages) {
+    for (const messageId of mailIdsOf(item.body)) {
+      const ids = requestIdsOf(messageId)
+      if (ids.length > 0) {
+        ids.forEach((id) => direct.push(id))
+      } else if (reportFallback && parentRequestOf) {
+        const parentId = parentRequestOf(messageId)
+        if (parentId) {
+          requestIdsOf(parentId).forEach((id) => wokenParents.push(id))
+        }
+      }
+    }
+  }
   // Only a direct incoming request preempts the acting-turn fallback; a mail-only child wake must
   // still carry any deferred acting handoff from the prior turn alongside the woken parent.
   if (
@@ -50,7 +56,7 @@ export async function botRequestsTurnAnswered(
   const acting = await readNewestBotActingTurn(
     reads,
     {
-      isBotRequest,
+      requestIdsOf,
       botRequestActsFor: () => null,
       conversationActsFor: [],
       conversationWorkspaceId: null

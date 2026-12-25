@@ -3,22 +3,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { applyJournalDomainDispatch } from '../../native-chat/agent-session-journal/journal-domain-dispatch'
-import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/journal-domain-item'
-import { readJournalDomainTurnAttribution } from '../../native-chat/agent-session-journal/journal-domain-turn-attribution'
-import { readJournalDomainOperationWindow } from '../../native-chat/agent-session-journal/journal-domain-operation-window'
-import { readJournalSqlInput } from '../../native-chat/agent-session-journal/journal-sql-input-reads'
-import type { JournalInputRead } from '../../native-chat/agent-session-journal/journal-input-reads'
-import { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
+import { applyJournalDomainDispatch } from '../../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import { applyJournalDomainItem } from '../../native-chat/agent-session-journal/items/journal-domain-item'
+import { readJournalDomainTurnAttribution } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-turn-attribution'
+import { readJournalDomainOperationWindow } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { readJournalSqlInput } from '../../native-chat/agent-session-journal/input-order/journal-sql-input-reads'
+import type { JournalInputRead } from '../../native-chat/agent-session-journal/input-order/journal-input-reads'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import type { ResolveDispatchInput } from '../../native-chat/agent-session-journal/journal-store-contracts'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   settleBotRequestFailure,
   settleBotRequestTurn
 } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import { answersRequest } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-record'
+import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-turn-read'
 import { hasDeliverableFollowUpMail } from '../../runtime/orchestration/mailbox/questions/question-reconcile'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -32,6 +34,8 @@ import type * as ChatSession from '../bot-chat-session'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { BotRequestRecord } from './bot-request-view'
+import { turnActsForOwner } from '../access/bot-request-asker'
+import { handOverReplacedBotChatRuns } from '../bot-chat-replacement'
 
 // When an answered handoff's work ends (bot_request_outcomes.ended_at), on the chat's real journal
 // and orchestration database. Stubbed: which bot owns the chat and where its journal reads come from.
@@ -104,6 +108,7 @@ const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settlement reads only these runtime members on this path
   ({
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     bots: { list: () => [] },
     readMachineName: () => 'Receiving computer',
     orchestrationSenderNames: {
@@ -111,13 +116,22 @@ const runtime = () =>
     },
     getLiveTerminalPaneKey: () => null,
     ensureStructuredAgentSessionHost: async () => {},
+    getExternalConversationSeam: () => null,
     notifyMessageArrived: () => {}
   }) as never
 
 /** Another bot's handoff to this chat, admitted as the orchestration database admits it. */
-function request(subject: string): string {
+function request(
+  subject: string,
+  to = MAILBOX,
+  {
+    fromBotId = 'asker',
+    from = `run:${runId}`,
+    ...rest
+  }: Partial<BotRequestRecord> & { fromBotId?: string; from?: string } = {}
+): string {
   const record: BotRequestRecord = {
-    fromBotId: 'asker',
+    fromBotId,
     fromBotName: 'Asker',
     toBotId: 'helper',
     toBotName: 'Helper',
@@ -125,16 +139,17 @@ function request(subject: string): string {
     depth: 1,
     askers: [],
     request: null,
-    conversation: null
+    conversation: null,
+    ...rest
   }
   const admitted = db.admitBotRequest({
     rootKey: subject,
-    fromBotId: 'asker',
+    fromBotId,
     toBotId: 'helper',
     purpose: 'handoff',
     depth: 1,
     record: JSON.stringify(record),
-    message: { from: `run:${runId}`, to: MAILBOX, subject, type: 'handoff', runId }
+    message: { from, to, subject, type: 'handoff', runId }
   })
   if (admitted.kind !== 'sent') {
     throw new Error(`not admitted: ${admitted.kind}`)
@@ -230,7 +245,7 @@ function send(id: string, messageIds: string[], turnId: string, accepted = true)
   }
 }
 
-function turn(turnId: string, openerId: string, state: 'running' | 'success'): void {
+function turn(turnId: string, openerId: string, state: 'running' | 'success' | 'failure'): void {
   transaction(() =>
     applyJournalDomainItem(
       journalDb,
@@ -252,10 +267,14 @@ function turn(turnId: string, openerId: string, state: 'running' | 'success'): v
   )
 }
 
-/** Turn `turnId`, opened by `messageIds`' send, ran to success. */
-function ranTurn(turnId: string, messageIds: string[]): void {
+/** Turn `turnId`, opened by `messageIds`' send, ran to its end. */
+function ranTurn(
+  turnId: string,
+  messageIds: string[],
+  outcome: 'success' | 'failure' = 'success'
+): void {
   send(`send-${turnId}`, messageIds, turnId)
-  turn(turnId, `send-${turnId}`, 'success')
+  turn(turnId, `send-${turnId}`, outcome)
 }
 
 /** A card holding `messageId`, reserved for the chat (stamped delivered) and not yet retired. */
@@ -517,4 +536,128 @@ it("finds the chat's reserved cards through its session index", () => {
   expect(plan).toEqual([
     'SEARCH structured_mail_sends USING INDEX idx_structured_mail_sends_session (session_id=?)'
   ])
+})
+
+// A Home Chat read a handoff and was then replaced. The new Home (its turns read from the journal
+// above) hears of it only from the handover notice, so its turns on that notice settle the handoff.
+const OLD_HOME = testOrcaSessionId('00000000-0000-4000-8000-0000000001d0')
+const NEW_HOME = testOrcaSessionId('00000000-0000-4000-8000-00000000e3e0')
+const THIRD_HOME = testOrcaSessionId('00000000-0000-4000-8000-00000000d3e0')
+
+function readInOldHome(record?: Parameters<typeof request>[2]): string {
+  const id = request('fix login', `orca_session_id:${OLD_HOME}`, record)
+  db.markAsReadAndDelivered([id], { kind: 'session', sessionId: OLD_HOME })
+  return id
+}
+
+/** The new Home's handover notice. */
+async function replaceHome(from = OLD_HOME, to = NEW_HOME): Promise<string> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handover reads only the bot's id.
+  await handOverReplacedBotChatRuns(runtime(), { id: 'helper' } as never, from, to)
+  const mail = db.getAllMessagesForHandle(`orca_session_id:${to}`)
+  return mail.find((message) => !message.read)!.id
+}
+
+const askerTold = () => db.getAllMessagesForHandle(`run:${runId}`).map(({ body }) => body)
+
+it("a new Home's turn on its handover notice ends the handoff the old one had read", async () => {
+  const handoff = readInOldHome()
+  ranTurn('turn-a', [await replaceHome()])
+
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(handoff)).toBe('unanswered')
+  expect(askerTold()).toEqual([])
+})
+
+it("a new Home's failed turn on its handover notice tells the handoff's sender why", async () => {
+  const handoff = readInOldHome()
+  ranTurn('turn-a', [await replaceHome()], 'failure')
+
+  await settleBotRequestFailure(runtime(), {
+    sessionId: NEW_HOME,
+    agent: 'codex',
+    kind: 'turn',
+    id: agentJournalItemKey(turnOf('turn-a')),
+    outcome: 'failure',
+    read: async () => null
+  })
+  expect(db.getBotRequestOutcome(handoff)).toBe('unanswered')
+  expect(askerTold()).toEqual([expect.stringContaining('It ended without answering')])
+})
+
+it('a worker the old Home started holds its handoffs open until the new Home hears its report', async () => {
+  const [open, answered] = [readInOldHome(), readInOldHome()]
+  const run = db.createRun({
+    objective: 'fix login',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: OLD_HOME
+  })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: OLD_HOME },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskId: db.createTask({ runId: run.id, spec: 'fix login' }).id,
+    startOptions: {}
+  })
+  ranTurn('turn-a', [await replaceHome()])
+  db.recordBotAnswer(answered)
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(open)).toBeNull()
+  expect(endedAt(answered)).toBeNull()
+
+  finish(dispatch.id)
+  ranTurn('turn-r', [report('done')])
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-r', SUCCESS)
+  expect(db.getBotRequestOutcome(open)).toBe('unanswered')
+  expect(endedAt(answered)).toEqual(expect.any(String))
+})
+
+const STRANGER = {
+  kind: 'person',
+  source: 'slack',
+  userId: 'U_STRANGER',
+  workspaceId: null,
+  role: null
+} as const
+
+/** Whom the new Home's newest turn acts for. */
+async function newHomeTurn() {
+  db.recordBotConversationActsFor(NEW_HOME, { actsFor: [{ kind: 'owner' }] })
+  const { turn } = await readBotTurn(runtime(), db, NEW_HOME)
+  return turn
+}
+
+it("a turn on the handover notice acts for the listed requests' askers, never the owner alone", async () => {
+  const handoff = readInOldHome({ askers: [STRANGER] })
+  const unreadable = readInOldHome()
+  db.db.prepare("UPDATE bot_requests SET record = '{' WHERE message_id = ?").run(unreadable)
+  ranTurn('turn-a', [await replaceHome()])
+
+  const acting = {
+    askers: [{ kind: 'owner' }, STRANGER, { kind: 'unknown' }],
+    requestIds: [handoff, unreadable]
+  }
+  const turn = await newHomeTurn()
+  expect(turn).toMatchObject(acting)
+  expect(turnActsForOwner(turn)).toBe(false)
+
+  // Replaced again while that turn runs: the requests move on, whom the turn acts for doesn't.
+  await replaceHome(NEW_HOME, THIRD_HOME)
+  expect(await newHomeTurn()).toMatchObject(acting)
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(handoff)).toBeNull()
+})
+
+it('a carried handoff the new Home passes to another bot stays open while that bot works', async () => {
+  const handoff = readInOldHome()
+  ranTurn('turn-a', [await replaceHome()])
+  const link = answersRequest(db, { turn: await newHomeTurn() })
+  expect(link).toEqual({ answersRequest: handoff })
+  request('fix login further', 'orca_session_id:third-bot', {
+    from: `orca_session_id:${NEW_HOME}`,
+    fromBotId: 'helper',
+    ...link
+  })
+  await settleBotRequestTurn(runtime(), NEW_HOME, 'turn-a', SUCCESS)
+  expect(db.getBotRequestOutcome(handoff)).toBeNull()
 })
