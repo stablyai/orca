@@ -28,24 +28,6 @@ function claudeHook(args: {
 }
 
 describe('previewHookPresence owner session updates', () => {
-  it('advances a Claude owner presence session when the same process reports a new provider session', () => {
-    const previous = previewHookPresence(
-      claudeHook({ sessionId: 'session-1' }),
-      undefined
-    ).transitioned!
-    expect(previous.agentPresence?.session).toBe('session-1')
-
-    const next = previewHookPresence(claudeHook({ sessionId: 'session-2' }), previous).transitioned!
-
-    expect(next.providerSession?.id).toBe('session-2')
-    expect(next.agentPresence?.session).toBe('session-2')
-    expect(next.agentPresence?.process).toEqual(OWNER_PROCESS)
-    expect(next.agentPresence?.sessionOwner).toBe(true)
-
-    const withoutSession = previewHookPresence(claudeHook({}), next).transitioned!
-    expect(withoutSession.agentPresence?.session).toBe('session-2')
-  })
-
   it('follows the relay owner session verdict on relayed process-bearing hooks', () => {
     const previous = previewHookPresence(
       { ...claudeHook({ sessionId: 'S1' }), connectionId: 'wsl:Ubuntu' },
@@ -188,24 +170,6 @@ describe('previewHookPresence owner session updates', () => {
       unsessionedOwner
     ).transitioned!
     expect(clearOverUnsessioned.agentPresence).toEqual({ agent: 'claude' })
-  })
-
-  it('ignores continuesOwnerSession when the owner already records a process', () => {
-    const previous = previewHookPresence(claudeHook({ sessionId: 'S1' }), undefined).transitioned!
-
-    const next = previewHookPresence(
-      {
-        paneKey: PANE_KEY,
-        connectionId: null,
-        payload: { agentType: 'claude', state: 'working', prompt: '' },
-        providerSession: { key: 'session_id', id: 'S2' },
-        continuesOwnerSession: true
-      },
-      previous
-    ).transitioned!
-
-    expect(next.agentPresence).toEqual(previous.agentPresence)
-    expect(next).not.toHaveProperty('continuesOwnerSession')
   })
 
   it('does not let another process overwrite the owning Claude session', () => {

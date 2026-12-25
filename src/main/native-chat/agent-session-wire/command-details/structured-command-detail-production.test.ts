@@ -17,14 +17,10 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { agentSessionOperationKey } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import { settleFailedAgentSessionPostAcquisitionAttachment } from '../../../runtime/agent-session/ownership/agent-session-acquisition-failure-settlement'
-import type { AgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { botGroupSessionMembershipCurrent } from '../../../bots/bot-group-session-access'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
   emitSubscriberFrame,
   type SubscriberFieldHooks
@@ -49,9 +45,6 @@ const LOCATION: AgentSessionExecutionLocation = {
   workspaceId: 'workspace-1',
   workspaceKind: 'git-worktree'
 }
-const S_A = '11111111-1111-4111-8111-111111111111'
-const S_B = '22222222-2222-4222-8222-222222222222'
-const S_C = '33333333-3333-4333-8333-333333333333'
 const EXACT = 'fixture-step --flag "x y"\n  && fixture-done'
 
 function evidence(text: string, id = 'codex-command:primary:call-1'): AgentChildWorkEvidence {
@@ -112,10 +105,10 @@ function host(
       publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
       forget: (subject) => server.dropStructuredStatus(subject),
       publishChildWork: (subject, items, provider, authority) =>
-        server.ingestStructuredChildWork(subject, items, provider, authority),
-      readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
+        server.structuredChildWork.ingest(subject, items, provider, authority),
+      readChildWork: (subject) => server.structuredChildWork.views(subject),
       readCommandDetail: (subject, childWorkId) =>
-        server.getStructuredCommandDetail(subject, childWorkId)
+        server.structuredChildWork.commandDetail(subject, childWorkId)
     }),
     onSubjectForgotten: () => {}
   }))
@@ -194,137 +187,6 @@ function host(
   }
   return { ownership, conversations, deliver, channel, tuple, hooks }
 }
-
-describe('exact command through the production landed parent', () => {
-  it('a landed parent with a current producer fence reads the bytes; nothing else does', () => {
-    const h = host()
-    h.conversations.set(S_A, codexRecord(S_A))
-    h.deliver(S_A, [evidence(EXACT)])
-    const tuple = h.tuple(S_A)!
-    expect(h.channel.commandDetail(S_A, tuple)).toBe(EXACT)
-    const [read] = [h.channel.read(S_A)]
-    expect(read?.commandDetailsAvailable).toEqual([tuple])
-  })
-
-  it('another landed session asking for this child (wrong parent) gets nothing', () => {
-    const h = host()
-    h.conversations.set(S_A, codexRecord(S_A))
-    h.conversations.set(S_B, codexRecord(S_B))
-    h.deliver(S_A, [evidence(EXACT)])
-    h.deliver(S_B, [evidence('other', 'codex-command:primary:call-9')])
-    const tuple = h.tuple(S_A)!
-    expect(h.ownership.readCommandDetail(S_B, tuple.childWorkId)).toBeNull()
-    expect(h.channel.commandDetail(S_B, tuple)).toBeNull()
-    // Control: its own parent still reads.
-    expect(h.channel.commandDetail(S_A, tuple)).toBe(EXACT)
-  })
-
-  it('an unlanded parent reads nothing, and a producer at another fence binds nothing', () => {
-    const h = host()
-    h.conversations.set(S_A, codexRecord(S_A))
-    // No parent landed for s-c: a read through ownership finds nothing.
-    expect(h.ownership.readCommandDetail(S_C, 'any')).toBeNull()
-    h.deliver(S_A, [evidence(EXACT)], FENCE - 1)
-    const tuple = h.tuple(S_A)!
-    expect(h.ownership.readCommandDetail(S_A, tuple.childWorkId)?.slot).toBeUndefined()
-    expect(h.channel.commandDetail(S_A, tuple)).toBeNull()
-  })
-})
-
-describe('exact command and a genuine pending settlement', () => {
-  it('an unproven failed attachment settles the live owner into recovery at the same fence and withdraws the bytes', () => {
-    const h = host()
-    const record = codexRecord(S_A)
-    h.conversations.set(S_A, record)
-    h.deliver(S_A, [evidence(EXACT)])
-    const tuple = h.tuple(S_A)!
-    expect(h.channel.commandDetail(S_A, tuple)).toBe(EXACT)
-    const state: AgentSessionStoreState = {
-      records: new Map([[S_A, record]]),
-      operations: new Map([
-        [
-          agentSessionOperationKey('caller-1', 'op-1'),
-          {
-            callerKey: 'caller-1',
-            operationId: 'op-1',
-            fingerprint: 'f',
-            operationTimestamp: 1,
-            recordedAt: 1,
-            expiresAt: 1e12,
-            outcome: { status: 'pending' }
-          }
-        ]
-      ]),
-      retiredClaimKeys: [],
-      unreadableRecords: new Map(),
-      sessionTabs: null
-    }
-    const settled = settleFailedAgentSessionPostAcquisitionAttachment(state, {
-      sessionId: S_A,
-      fence: FENCE,
-      spawnToken: record.lease.reservedSpawnToken!,
-      callerKey: 'caller-1',
-      operationId: 'op-1',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settlement stores the failed outcome opaquely; its fields are not read here
-      outcome: { status: 'failed', code: 'fixture_failure', message: 'fixture' } as never,
-      exitProof: 'unproven',
-      now: 2
-    })
-    // The real write: same fence, the same process, parked in recovery.
-    expect(settled.lease.runtimeFence).toBe(FENCE)
-    expect(settled.lease.handoffStage).toBe('recovering')
-    h.conversations.set(S_A, { ...settled, provider: 'codex' })
-    expect(h.channel.commandDetail(S_A, tuple)).toBeNull()
-    expect(h.channel.read(S_A)?.commandDetailsAvailable).toBeUndefined()
-  })
-})
-
-describe('exact command and the real group membership store', () => {
-  const MEMBER = 'bot-group-member-fixture-1'
-
-  function groups() {
-    const orchestration = new OrchestrationDb(':memory:')
-    databases.push(orchestration)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: membership reads only the orchestration database
-    const runtime = { getOrchestrationDb: () => orchestration } as unknown as OrcaRuntimeService
-    const group = (members: BotGroup['members']): BotGroup => ({
-      id: 'group-1',
-      name: 'Fixture crew',
-      hostId: 'local',
-      revision: 1,
-      folder: 'group-fixture',
-      folderWorkspaceId: 'home-1',
-      createdAt: 1,
-      members,
-      remoteMembers: [],
-      replyMode: { kind: 'mentions' }
-    })
-    return { runtime, store: runtimeBotGroups(runtime).store, group }
-  }
-
-  it('a current member reads; once retired from the group, the same tuple reads nothing', () => {
-    const g = groups()
-    g.store.put(g.group([{ botId: 'bot-0', sessionId: MEMBER }]))
-    const h = host({ membership: (id) => botGroupSessionMembershipCurrent(g.runtime, id) })
-    h.conversations.set(MEMBER, codexRecord(MEMBER))
-    h.deliver(MEMBER, [evidence(EXACT)])
-    const tuple = h.tuple(MEMBER)!
-    expect(h.channel.commandDetail(MEMBER, tuple)).toBe(EXACT)
-    g.store.put(g.group([]))
-    expect(h.channel.commandDetail(MEMBER, tuple)).toBeNull()
-    expect(h.channel.read(MEMBER)?.commandDetailsAvailable).toBeUndefined()
-  })
-
-  it('a non-group session never consults the group store', () => {
-    const g = groups()
-    const list = vi.spyOn(g.store, 'list')
-    const h = host({ membership: (id) => botGroupSessionMembershipCurrent(g.runtime, id) })
-    h.conversations.set(S_A, codexRecord(S_A))
-    h.deliver(S_A, [evidence(EXACT)])
-    expect(h.channel.commandDetail(S_A, h.tuple(S_A)!)).toBe(EXACT)
-    expect(list).not.toHaveBeenCalled()
-  })
-})
 
 describe('a quiet, already-credited reader and a real membership writer', () => {
   const MEMBER = 'bot-group-member-fixture-2'

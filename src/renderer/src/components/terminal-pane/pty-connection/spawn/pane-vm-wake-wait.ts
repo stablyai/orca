@@ -25,7 +25,7 @@ function resumeFailed(environmentId: string): boolean {
 /** Calls `done` once: true when the server answers after the refusal, whoever woke its VM; false
  *  when the wake fails, `endsAt` passes or the pane closes. */
 function waitForPaneVm(
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'waitTeardowns' | 'disposed'>,
   environmentId: string,
   endsAt: number,
   done: (up: boolean) => void
@@ -90,7 +90,7 @@ function waitForPaneVm(
 
 /** One pane start's waits for its VM, under one limit: the host's own for a workspace open. */
 export function paneVmWait(
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'waitTeardowns' | 'disposed'>,
   onWait: (waiting: boolean) => void = () => {}
 ): NonNullable<LayoutApplyHandlers['awaitVm']> {
   let endsAt: number | undefined

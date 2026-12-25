@@ -2,6 +2,7 @@
  * What the WSL move driver needs from the rest of the app, as ports, so the whole run is testable
  * with fakes and the production wiring stays in one place (wsl-move-driver-wiring).
  */
+import type { WslMoveCrossProjectRows } from './wsl-move-driver-blocked-projects'
 import type { WslMoveBrowserCookieFreshPartitionReason } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
 import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import type {
@@ -9,6 +10,7 @@ import type {
   OrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectMoveResumeWhen } from '../../../../shared/project/move/project-move-pause'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
@@ -29,6 +31,7 @@ import type {
   WslMoveSessionTabs
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveQuiesceDeps } from '../quiescence/wsl-move-quiesce'
+import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
 import type { WslMoveSleptScrollback } from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -96,6 +99,8 @@ export type WslMoveDriverDeps = {
    */
   isDistroRegistered: (distro: string, distroGuid?: string) => Promise<boolean | null>
   exportManifest: WslMoveManifestExporter
+  /** The saved rows that can name more than one project. */
+  crossProjectRows: () => WslMoveCrossProjectRows
   /** What drive letters map to; absent off Windows, where no drive is mapped. */
   driveShares?: WslMoveDriveShares
   /** Whether the host's Git can take a mapped-drive or share-path repo, read through the share. */
@@ -133,9 +138,16 @@ export type WslMoveDriverDeps = {
   ) => readonly WslMoveRestoreHintPane[]
   /** Live bridge panes' shell folders by pane key, read in their distro; absent off Windows. */
   shellCwds?: (panes: readonly WslMoveRestoreHintPane[]) => Promise<ReadonlyMap<string, string>>
+  /** Whether this desktop's saved session holds the file's unsaved text, which the move carries. */
+  holdsUnsavedText?: (file: WslMoveUnsavedFile) => boolean
   quiesce: Pick<
     WslMoveQuiesceDeps,
-    'sleepWorkspaces' | 'livePtyIds' | 'captureRestoreHints' | 'proveExited' | 'wait'
+    | 'sleepWorkspaces'
+    | 'livePtyIds'
+    | 'terminalName'
+    | 'captureRestoreHints'
+    | 'proveExited'
+    | 'wait'
   >
   snapshots: OrcadMigrationSnapshotSource
   /**
@@ -165,6 +177,8 @@ export type WslMoveDriverDeps = {
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
+  /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
+  resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string
   now: () => Date
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */

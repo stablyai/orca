@@ -100,7 +100,10 @@ async function commitWithDatabaseLock(commit: () => boolean): Promise<boolean> {
 
 export async function saveFolders(
   edit: (layout: FolderLayout) => FolderLayout,
-  recoverOnCreate = false
+  {
+    recoverOnCreate = false,
+    offerRetry = false
+  }: { recoverOnCreate?: boolean; offerRetry?: boolean } = {}
 ): Promise<boolean> {
   const commit = (): boolean => {
     const raw = localStorage.getItem(key)
@@ -123,16 +126,37 @@ export async function saveFolders(
     } else {
       localStorage.removeItem(key)
     }
-    notifyBotFolders()
+    notifyBotFolders(raw)
     return true
   }
-  try {
-    return navigator.locks
-      ? await navigator.locks.request(key, commit)
-      : await commitWithDatabaseLock(commit)
-  } catch {
-    toast.error(translate('bots.folders.saveFailed', 'Could not save bot folders on this device.'))
-    return false
+  for (;;) {
+    try {
+      return navigator.locks
+        ? await navigator.locks.request(key, commit)
+        : await commitWithDatabaseLock(commit)
+    } catch {
+      const message = translate(
+        'bots.folders.saveFailed',
+        'Could not save bot folders on this device.'
+      )
+      if (!offerRetry) {
+        toast.error(message)
+        return false
+      }
+      const retry = await new Promise<boolean>((resolve) => {
+        toast.error(message, {
+          action: {
+            label: translate('settings.bots.retry', 'Retry'),
+            onClick: () => resolve(true)
+          },
+          onDismiss: () => resolve(false),
+          onAutoClose: () => resolve(false)
+        })
+      })
+      if (!retry) {
+        return false
+      }
+    }
   }
 }
 
