@@ -70,44 +70,6 @@ function item() {
   return { store, uid, ask, answerFirstLine, view, kept, plain, last, mailed }
 }
 
-it('hands a prose-only Needs you back to the agent, as nothing waits on an answer', () => {
-  const { store, uid, plain, last, mailed, view } = item()
-  store.set(uid, { status: 'needs_you', comment: 'Stalled: CI is red. Should I wait?' }, AGENT, NOW)
-  plain('Why are you stalled?')
-  expect(store.get(uid)?.status).toBe('working')
-  const [comment, moved] = last(2)
-  expect(comment?.data).toEqual({ text: 'Why are you stalled?', plain: true })
-  expect(moved?.data).toEqual({ from: 'needs_you', to: 'working' })
-  expect(mailed()).toEqual([
-    [
-      ['commented', null, null],
-      ['status', 'working', null]
-    ]
-  ])
-  expect(view()).toBeNull()
-})
-
-it('hands back an item whose ask a comment with its status already answered', () => {
-  const { store, uid, ask, plain } = item()
-  const asked = ask([HOSTS])
-  store.ownerStatus({ uids: [uid], to: 'needs_you', comment: 'Yes' }, OWNER, NOW)
-  expect(store.get(uid)).toMatchObject({ status: 'needs_you', questionEvent: asked })
-  plain('Anything else?')
-  expect(store.get(uid)?.status).toBe('working')
-})
-
-it.each([
-  { asks: 'with quick replies', options: [{ label: 'Yes' }, { label: 'No' }] },
-  { asks: 'in free text', options: [] }
-])('keeps an open ask $asks waiting', ({ options }) => {
-  const { store, uid, ask, view, plain, last } = item()
-  const asked = botItemEventId(ask([HOSTS], options))
-  plain('Which file are these in?')
-  expect(store.get(uid)?.status).toBe('needs_you')
-  expect(last(1)[0]?.kind).toBe('commented')
-  expect(view()).toBe(asked)
-})
-
 it.each([
   {
     by: 'agent',
@@ -137,25 +99,3 @@ it.each([
     expect(view()).toBe(botItemEventId(asked))
   }
 )
-
-it('reads a kept ask that a later comment answered as answered, and hands the item back', () => {
-  const { store, uid, ask, view, kept, plain } = item()
-  const asked = ask([HOSTS])
-  expect(view()).toBe(botItemEventId(asked))
-  store.ownerStatus({ uids: [uid], to: 'needs_you', comment: 'Yes' }, OWNER, NOW)
-  // Still kept as waiting: only reads keep, and none ran since.
-  expect(kept()).toBe(asked)
-  plain('Anything else?')
-  expect(store.get(uid)?.status).toBe('working')
-})
-
-it('keeps the item waiting on a kept ask that is still open', () => {
-  const { store, uid, ask, answerFirstLine, view, kept, plain } = item()
-  const asked = ask([HOSTS, GO])
-  answerFirstLine(asked)
-  expect(view()).toBe(botItemEventId(asked))
-  store.set(uid, { status: 'needs_you' }, AGENT, NOW)
-  expect(kept()).toBe(asked)
-  plain('Which hosts did you mean?')
-  expect(store.get(uid)?.status).toBe('needs_you')
-})

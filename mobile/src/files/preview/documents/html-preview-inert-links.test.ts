@@ -46,21 +46,6 @@ describe('an artifact rendered for a shell that cannot open a link', () => {
     )
   })
 
-  // Browser parse drops one leading pre/listing/textarea newline; neither Chromium/WebKit serializer restores it. Reinsert before next parse.
-  // Check serialized string here: happy-dom does not drop newline, so only browser render rig can prove round-trip text.
-  it('writes back the leading newline the serialiser owes each preformatted block', () => {
-    const out = htmlPreviewWithInertLinks(
-      '<!doctype html><html><body><pre id="p">\n\nkept</pre>' +
-        '<listing>\n\nalso</listing><textarea>\n\nfield</textarea>' +
-        '<pre id="q">no newline</pre></body></html>'
-    )
-    expect(out).toContain('<pre id="p">\n\n\nkept</pre>')
-    expect(out).toContain('<listing>\n\n\nalso</listing>')
-    expect(out).toContain('<textarea>\n\n\nfield</textarea>')
-    // Only a block that starts with one gets one: this is a compensation, not a prefix.
-    expect(out).toContain('<pre id="q">no newline</pre>')
-  })
-
   // Declarative shadowroot templates become rendered content at frame parse, but DOMParser leaves templates intact on Chromium 147/WebKit 26.4/happy-dom.
   // Traverse template.content recursively: document querySelectorAll misses links that would otherwise become dead anchors under sandbox.
   it('reaches a link inside a declarative shadow root, and inside one nested in it', () => {

@@ -3,6 +3,7 @@
 // itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 
@@ -44,6 +45,7 @@ export function useActivityInboxKeyboard({
   onMarkAllRead: () => void
 }): {
   focusedKey: string | null
+  restoreAfterDismiss: (key: string) => void
   onOpened: (entry: ActivityInboxEntry) => void
   onClickCapture: (event: React.MouseEvent<HTMLElement>) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
@@ -69,6 +71,25 @@ export function useActivityInboxKeyboard({
       setFocusedKey(key)
     }
   }, [])
+
+  const restoreAt = useLatestHandler((key: string, index: number) => {
+    if (document.activeElement !== document.body || orderedKeys.includes(key)) {
+      return
+    }
+    const next = orderedKeys[index] ?? orderedKeys.at(-1)
+    if (next === undefined) {
+      fallbackFocusRef.current?.focus({ preventScroll: true })
+    } else {
+      moveTo(next)
+    }
+  })
+  const restoreAfterDismiss = (key: string): void => {
+    // Capture the position before filtering removes the anchor.
+    const index = orderedKeys.indexOf(key)
+    if (index !== -1) {
+      requestAnimationFrame(() => restoreAt(key, index))
+    }
+  }
 
   const onFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
     const target = event.target
@@ -180,8 +201,11 @@ export function useActivityInboxKeyboard({
     [openEntry]
   )
 
-  // A second click can land on the next row as the read result disappears.
+  // A repeated press can focus the next row before its click as the read result disappears.
   const onClickCapture = (event: React.MouseEvent<HTMLElement>): void => {
+    if (event.button !== 0) {
+      return
+    }
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
       return
     }
@@ -193,5 +217,5 @@ export function useActivityInboxKeyboard({
     }
   }
 
-  return { focusedKey, onKeyDown, onFocus, onOpened, onClickCapture }
+  return { focusedKey, restoreAfterDismiss, onKeyDown, onFocus, onOpened, onClickCapture }
 }
