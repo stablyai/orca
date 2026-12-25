@@ -5,6 +5,7 @@ import {
   type StructuredAgentSessionLogger
 } from '../host/structured-agent-session-logger'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
+import type { StructuredClosedChatStore } from './structured-agent-session-closed-chats'
 
 import type {
   StatusFeedSession,
@@ -30,10 +31,8 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   now: () => number
   currentWork: StructuredAgentSessionSubagentRowsDeps['currentWork']
   deps: () => {
-    store: Pick<
-      AgentSessionRecordStore,
-      'getConversation' | 'replacedRuntime' | 'listConversations' | 'isSessionTabRetired'
-    >
+    store: Pick<AgentSessionRecordStore, 'replacedRuntime' | 'isSessionTabRetired'> &
+      StructuredClosedChatStore
     logger: StructuredAgentSessionLogger
     adapter?: Pick<StructuredAgentSessionAdapter, 'runningPermissionMode'>
     onSessionStatusChanged?: StructuredAgentSessionStatusFeedDeps['onStatusChanged']
@@ -90,6 +89,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     onPublished: args.onPublished,
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),
     listConversations: () => args.deps().store.listConversations(),
+    closedChatStore: () => args.deps().store,
     replacedRuntime: (sessionId) => args.deps().store.replacedRuntime(sessionId),
     quietTurnEnd: (sessionId, outcome, usageLimited) =>
       args.deps().quietTurnEnd?.(sessionId, outcome, usageLimited) === true,

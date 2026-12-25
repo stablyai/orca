@@ -211,6 +211,7 @@ export function projectStatus(
     current.worktreeId === tab.worktreeId &&
     current.terminalResumeEligible === false &&
     current.structuredHostOwned === summary.hostExecutionOwned &&
+    current.createdAt === summary.createdAt &&
     agentProviderSessionsEqual(effectiveAgent, current.providerSession, summary.providerSession)
   ) {
     return
@@ -234,7 +235,8 @@ export function projectStatus(
     metadata: {
       ...(summary.providerSession ? { providerSession: summary.providerSession } : {}),
       terminalResumeEligible: false,
-      ...(summary.hostExecutionOwned ? { structuredHostOwned: true as const } : {})
+      ...(summary.hostExecutionOwned ? { structuredHostOwned: true as const } : {}),
+      ...(summary.createdAt !== undefined ? { createdAt: summary.createdAt } : {})
     }
   })
 }

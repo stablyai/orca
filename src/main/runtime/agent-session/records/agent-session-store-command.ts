@@ -40,6 +40,10 @@ import {
   setAgentSessionTabVisibility,
   showAgentSessionTabs
 } from './agent-session-tab-table'
+import {
+  clearAgentSessionUserClosedStamps,
+  stampAgentSessionTabChange
+} from './agent-session-tab-change-stamps'
 import { commitAgentSessionFounding } from './agent-session-founding-admission'
 import {
   forgetAgentSessionChat,
@@ -90,8 +94,11 @@ export type AgentSessionStoreCommand =
       legacyTabIds: readonly string[]
       /** Hide the tab but keep the chat open. */
       background?: true
+      /** The user closed the tab: the chat stays listed as closed. */
+      userClose?: true
       now?: number
     }
+  | { kind: 'clear-user-closed'; sessionIds: readonly string[] }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
   | ({
@@ -157,6 +164,7 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
     case 'replace-options-batch':
       return { recordIds: command.replacements.map((entry) => entry.sessionId) }
     case 'rekey-workspace-locations':
+    case 'clear-user-closed':
       return { recordIds: [...command.sessionIds] }
     case 'restart':
       return { recordIds: [...command.probes.keys()], pruneAt: command.now }
@@ -279,18 +287,13 @@ export function applyAgentSessionStoreCommand(
         command.legacyTabIds,
         command.background === true
       )
-      // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
-      // chat reopened after its newest item closed, and quiet-chat close restarts from it.
-      if (command.visible && retired === null && command.now !== undefined) {
-        const record = state.records.get(command.sessionId)
-        if (record) {
-          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
-        }
-      }
+      stampAgentSessionTabChange(state.records, command, retired)
       return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
     }
     case 'tabs-background-backfill':
       return backfillAgentSessionBackground(state, command.sessionIds)
+    case 'clear-user-closed':
+      return clearAgentSessionUserClosedStamps(state.records, command.sessionIds)
     case 'forget-idle':
       return forgetIdleAgentSessionRecord(state, command, command.legacyTabIds)
     case 'forget-chat':

@@ -25900,6 +25900,17 @@
         "filesStayLine": "파일은 {{host}}에 남습니다.",
         "removing": "제거 중…",
         "wslOfflineLine": "{{name}}에는 {{distro}} 안에 있는 파일이 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. Orca는 터미널을 중지하고 이 워크스페이스를 잊으며, 모든 파일은 그대로 남습니다."
+      },
+      "closedChats": {
+        "count": "닫힘 {{count}}개",
+        "showFewer": "간략히 표시",
+        "showMore": "닫힌 채팅 {{count}}개 더 보기",
+        "delete": "채팅 삭제",
+        "open": "열기",
+        "remove": "목록에서 제거",
+        "removeFailed": "목록에서 채팅을 제거할 수 없습니다",
+        "rowLabel": "닫힌 채팅: {{title}}, {{agent}}, {{time}}",
+        "closed": "닫힘"
       }
     },
     "terminal": {

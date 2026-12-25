@@ -21,6 +21,7 @@ import { useSidebarListFilters } from './use-sidebar-list-filters'
 import { setVisibleWorktreeShortcutTargets } from './visible-worktrees'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { WorktreeListChunk as Full, preloadWorktreeList } from './worktree-list-chunks'
+import { StructuredChatHostFollows } from './StructuredChatHostFollows'
 
 export type WorktreeListProps = {
   visible: boolean
@@ -262,6 +263,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       {showLoading ? (
         <SidebarLoadingStatus section="workspaces" delayMs={showStartupLoading ? undefined : 350} />
       ) : null}
+      {hasList ? <StructuredChatHostFollows /> : null}
       <WorktreeListShortcutKeyboard
         onPendingFocus={waitingForFocus ? focusPendingProjects : undefined}
       >

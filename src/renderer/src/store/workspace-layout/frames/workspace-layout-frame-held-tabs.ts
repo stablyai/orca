@@ -4,6 +4,7 @@ import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isAgentSessionSlotTabId } from '../../../../../shared/agent-session/view/agent-session-slot-tab-id'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isSplitLandingGroup } from '../../slices/tabs/split-landing-groups'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import { heldTabsInMainGroups } from './workspace-layout-frame-held-tab-groups'
 import { frameTreeWithHeldEmptyGroups } from './held-empty-group-tree'
@@ -190,6 +191,22 @@ export function withHeldTabsAsDrawn(
         .map((group) => group.id)
         .filter((id) => held.isTabHeld(key, id))
     )
+    // The sole empty chooser belongs to this window, so a frame with no groups keeps it drawn.
+    if (!next.groupsByWorktree[key]?.length && state.splitLandingGroupIds) {
+      const landing = drawnGroups.find((group) =>
+        isSplitLandingGroup(
+          {
+            groupsByWorktree: state.groupsByWorktree,
+            splitLandingGroupIds: state.splitLandingGroupIds ?? {}
+          },
+          key,
+          group
+        )
+      )
+      if (landing) {
+        heldGroupIds.add(landing.id)
+      }
+    }
     if (heldTabs.length === 0 && slots.length === 0 && !layoutHeld && heldGroupIds.size === 0) {
       continue
     }

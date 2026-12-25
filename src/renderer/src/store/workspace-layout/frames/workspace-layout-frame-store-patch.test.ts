@@ -94,6 +94,21 @@ describe('buildLayoutFrameStorePatch', () => {
     expect(patch.localOnlyScrollbackByTabId).toEqual({})
   })
 
+  // Main holds no sole empty group, so a later frame for the workspace must not remove the landing.
+  it('keeps a waiting landing when a frame lists no group for its workspace', () => {
+    const landing: TabGroup = { id: 'G', worktreeId: 'a', activeTabId: null, tabOrder: [] }
+    const state = {
+      ...storeState({}),
+      groupsByWorktree: { a: [landing] },
+      layoutByWorktree: { a: { type: 'leaf' as const, groupId: 'G' } },
+      activeGroupIdByWorktree: { a: 'G' },
+      splitLandingGroupIds: { G: 'a' }
+    }
+    const patch = buildLayoutFrameStorePatch(state, frame({}), ['a'])
+
+    expect({ ...state, ...patch }.groupsByWorktree.a).toEqual([landing])
+  })
+
   // Order matters: a flush builds the destination ([to], new) before the source ([from], shown).
   it.each([
     [

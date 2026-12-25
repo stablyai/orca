@@ -30,6 +30,10 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', asy
     activate: () => () => {},
     subscribe: () => () => {},
     subscribeSession: () => () => {},
+    subscribeClosedChats: () => () => {},
+    getClosedChats: () => NO_CLOSED_CHATS,
+    followPassively: () => () => {},
+    whenAnswered: () => Promise.resolve(),
     getSnapshot: () =>
       mocks.feeds.get(target.kind === 'local' ? 'local' : target.environmentId) ?? NO_CHATS,
     getNamingSnapshot: () => new Map(),
@@ -42,6 +46,7 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', asy
 }))
 
 const NO_CHATS = new Map()
+const NO_CLOSED_CHATS: [] = []
 const WORKSPACE = `${TEST_REPO.id}::/sample`
 const NOW = Date.UTC(2026, 0, 5)
 const LEAF = '00000000-0000-4000-8000-000000000001'

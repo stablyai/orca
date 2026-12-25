@@ -53,6 +53,16 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     })
   }
 
+  /** Takes chats off the closed list and changes nothing else; unmarked ids write nothing. */
+  async clearUserClosedMarks(sessionIds: readonly string[]): Promise<void> {
+    await this.transactions.commandIfNeeded(() => {
+      const marked = sessionIds.filter(
+        (id) => this.transactions.state.records.get(id)?.userClosedAt !== undefined
+      )
+      return marked.length ? { kind: 'clear-user-closed', sessionIds: marked } : null
+    })
+  }
+
   hasLoadedLocalFolderWorkspaces = (): boolean => this.loadedLocalFolderWorkspaceIds.size > 0
 
   hasLoadedLocalFolderWorkspace = (workspaceId: string): boolean =>

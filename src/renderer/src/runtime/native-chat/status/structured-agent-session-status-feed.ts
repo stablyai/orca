@@ -1,20 +1,17 @@
 // Share one read-only host status stream per target. Retain latest summaries across disconnect and merge fresh snapshots; tab maps own visibility, so this feed retracts only deleted chats' summaries.
 
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import { readAgentSessionErrorRefusal } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import type {
   AgentSessionConversationName,
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../../shared/agent-session/agent-session-wire'
-import {
-  applyAgentSessionConversationNames,
-  type AgentSessionConversationNames
-} from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-names'
+import { applyAgentSessionConversationNames } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-names'
 import {
   AgentSessionAssociationObservation,
   applyAgentSessionStatusEvent,
-  revokeAgentSessionStatusLiveInPlace,
-  type AgentSessionStatusSnapshot
+  revokeAgentSessionStatusLiveInPlace
 } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
@@ -24,26 +21,12 @@ import { subscribeStructuredAgentSessionStatus } from '../requests/structured-ag
 import { holdUntilRelayedHostFollowable } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-follow-hold'
 import {
   createStructuredAgentSessionStatusDispatch,
-  membershipChanges,
-  type StructuredAgentSessionStatusChange
+  membershipChanges
 } from './structured-agent-session-status-dispatch'
+import { createStructuredAgentSessionClosedChatIndex } from './structured-agent-session-closed-chat-index'
 
-export type StructuredAgentSessionStatusFeedOwner = {
-  activate: () => () => void
-  /** The live map, updated in place: read entries, never use its identity as a change signal. */
-  getSnapshot: () => AgentSessionStatusSnapshot
-  /** Updated in place alongside `getNamingRevision`; read entries, compare `getNamingRevision` for changes. */
-  getNamingSnapshot: () => AgentSessionConversationNames
-  getNamingRevision: () => number
-  getAssociationRevision: () => number
-  getSessionSleepState: (sessionId: string) => number | null | undefined
-  getNamingActive: (sessionId: string) => boolean | null
-  getSessionObservation: (sessionId: string) => 'live' | 'unverifiable'
-  /** Host-wide readers; each update says which sessions it touched. */
-  subscribe: (listener: (change: StructuredAgentSessionStatusChange) => void) => () => void
-  /** Per-chat readers wake only for updates touching their session. */
-  subscribeSession: (sessionId: string, listener: () => void) => () => void
-}
+import type { StructuredAgentSessionStatusFeedOwner } from './structured-agent-session-status-feed-owner'
+export type { StructuredAgentSessionStatusFeedOwner } from './structured-agent-session-status-feed-owner'
 
 const RECONNECT_MAX_DELAY_MS = 5_000
 
@@ -69,6 +52,15 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   const dispatch = createStructuredAgentSessionStatusDispatch()
   const emit = dispatch.emit
   const activations = new Set<symbol>()
+  const passiveFollowers = new Set<symbol>()
+  const followed = (): boolean => activations.size + passiveFollowers.size > 0
+  // Refused as having no chat host while only passive followers asked, so nothing is retrying.
+  let dormant = false
+  const closedChats = createStructuredAgentSessionClosedChatIndex()
+  let markAnswered = (): void => {}
+  const answered = new Promise<void>((resolve) => {
+    markAnswered = resolve
+  })
   let sleepResolved = false
   let generation = 0
   let handle: { unsubscribe: () => void } | null = null
@@ -77,9 +69,13 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let held: (() => void) | null = null
 
   const applyEvent = (event: AgentSessionStatusEvent): void => {
+    closedChats.apply(event)
     const touched = new Set<string>()
     let wholeHost = false
     if (event.type === 'snapshot') {
+      if (event.namingActiveSessionIds === undefined) {
+        markAnswered()
+      }
       // Naming metadata precedes the full status snapshot and says nothing about Sleep.
       const resolvesSleep = !sleepResolved && event.namingActiveSessionIds === undefined
       sleepResolved ||= resolvesSleep
@@ -124,7 +120,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }
     emit(wholeHost ? null : touched)
   }
-  const active = (candidate: number): boolean => activations.size > 0 && candidate === generation
+  const active = (candidate: number): boolean => followed() && candidate === generation
   const clearReconnect = (): void => {
     held?.()
     held = null
@@ -152,7 +148,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }, delay)
   }
   // Lost contact revokes verified execution, never proves exit or settles sessions.
-  const loseConnection = (candidate: number): void => {
+  const loseConnection = (candidate: number, error?: unknown): void => {
     if (candidate !== generation) {
       return
     }
@@ -162,7 +158,17 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     revokeAgentSessionStatusLiveInPlace(snapshot)
     emit(null)
     dropHandle()
-    scheduleReconnect(generation)
+    const refusal = readAgentSessionErrorRefusal(error)
+    if (refusal) {
+      markAnswered()
+    }
+    dormant =
+      activations.size === 0 &&
+      refusal?.code === 'structured_agent_session_unsupported' &&
+      refusal.details?.reason === 'hostDisabled'
+    if (!dormant) {
+      scheduleReconnect(generation)
+    }
   }
   const subscribeToHost = (candidate: number): void => {
     void subscribeStructuredAgentSessionStatus(
@@ -177,9 +183,9 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
         }
         applyEvent(event)
       },
-      () => {
+      (error) => {
         if (active(candidate)) {
-          loseConnection(candidate)
+          loseConnection(candidate, error)
         }
       },
       () => {
@@ -195,10 +201,11 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
           opened.unsubscribe()
         }
       })
-      .catch(() => loseConnection(candidate))
+      .catch((error: unknown) => loseConnection(candidate, error))
   }
   open = (): void => {
     const candidate = ++generation
+    dormant = false
     associations.renew()
     dropHandle()
     if (target.kind !== 'environment') {
@@ -249,6 +256,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     generation += 1
     clearReconnect()
     dropHandle()
+    dormant = false
     reconnectAttempt = 0
     // Teardown has no active readers; next subscription owns re-confirmation.
     const observed = confirmedSessions.size > 0 || namingActiveSessionIds !== null
@@ -260,20 +268,28 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }
   }
 
+  const follow = (followers: Set<symbol>): (() => void) => {
+    const token = Symbol('status-feed')
+    const wasFollowed = followed()
+    followers.add(token)
+    // An activation reopens a stream the passive followers gave up on; a live one is shared.
+    if (!wasFollowed || (dormant && followers === activations)) {
+      open()
+    }
+    return () => {
+      followers.delete(token)
+      if (!followed()) {
+        stop()
+      }
+    }
+  }
+
   return {
-    activate: () => {
-      const token = Symbol('status-feed')
-      activations.add(token)
-      if (activations.size === 1) {
-        open()
-      }
-      return () => {
-        activations.delete(token)
-        if (activations.size === 0) {
-          stop()
-        }
-      }
-    },
+    activate: () => follow(activations),
+    followPassively: () => follow(passiveFollowers),
+    whenAnswered: () => answered,
+    getClosedChats: closedChats.read,
+    subscribeClosedChats: closedChats.subscribe,
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
     getNamingRevision: () => namingRevision,

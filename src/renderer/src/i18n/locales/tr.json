@@ -26953,6 +26953,17 @@
         "filesStayLine": "Dosyalar {{host}} üzerinde kalır.",
         "removing": "Kaldırılıyor…",
         "wslOfflineLine": "{{name}}, Orca'nın artık Windows'tan açmadığı {{distro}} içinde dosyalar içeriyor. Orca terminallerini durdurur ve onu unutur; tüm dosyalar olduğu yerde kalır."
+      },
+      "closedChats": {
+        "count": "{{count}} kapalı",
+        "showFewer": "Daha az göster",
+        "showMore": "{{count}} kapalı sohbet daha göster",
+        "delete": "Sohbeti sil",
+        "open": "Aç",
+        "remove": "Listeden kaldır",
+        "removeFailed": "Sohbet listeden kaldırılamadı",
+        "rowLabel": "Kapalı sohbet: {{title}}, {{agent}}, {{time}}",
+        "closed": "Kapalı"
       }
     },
     "terminal": {

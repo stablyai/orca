@@ -13,6 +13,7 @@ import type { StructuredAgentSessionStatusSubscriber } from '../../../../../nati
 import { captureStructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { closeCapturedStructuredSession } from '../../../../agent-session/lifecycle/structured-session-captured-close'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
 import { STRUCTURED_AGENT_SESSION_CLOSE_METHOD } from '../conversation/structured-agent-session-close-method'
 import {
   dispatcher,
@@ -50,7 +51,10 @@ function parseEmittedStatusEvent(raw: string): AgentSessionStatusEvent | null {
     return null
   }
   const result = parsed.result
-  if ('type' in result && (result.type === 'snapshot' || result.type === 'status')) {
+  if (
+    'type' in result &&
+    (result.type === 'snapshot' || result.type === 'status' || result.type === 'closed-chats')
+  ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rpc streaming frames from agentSession.subscribeStatus carry AgentSessionStatusEvent in `result`.
     return result as AgentSessionStatusEvent
   }
@@ -224,5 +228,88 @@ describe('agentSession.subscribeStatus keepRunningOnClose agrees with close path
     )
     expect(JSON.parse(normalReplies[0]!)).toMatchObject({ ok: true })
     expect(hostCalls.close).toHaveBeenCalledWith(NORMAL_SESSION, 'user-close')
+  })
+})
+
+describe('agentSession.subscribeStatus closed chats', () => {
+  it('reach the owner’s desktops only, never a teammate, shared-bot or phone stream', async () => {
+    const bot = makeTestBot({ id: 'bot-1', folderWorkspaceId: BOT_HOME_ID, chatSessionId: 'bot' })
+    const bots = { list: () => [bot] }
+    const host = hostStub()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stream scoping only reads `location.workspaceId` and `provider` from the conversation view.
+    host.deps.store.getConversation = vi.fn(() => ({
+      location: { workspaceId: BOT_WORKSPACE },
+      provider: 'claude'
+    })) as unknown as typeof host.deps.store.getConversation
+    // A chat every scoped reader here can otherwise reach, so only the closed-list rule hides it.
+    const closed = {
+      sessionId: 'bot',
+      workspaceId: BOT_WORKSPACE,
+      agent: 'claude',
+      createdAt: 1,
+      closedAt: 2,
+      prompt: 'Draft release notes'
+    } as const
+    hostCalls.subscribeStatus = vi.fn((subscriber: StructuredAgentSessionStatusSubscriber) => {
+      subscriber.emit({
+        type: 'snapshot',
+        sessions: [makeSummary('bot', BOT_WORKSPACE)],
+        closedChats: [closed]
+      })
+      subscriber.emit({ type: 'closed-chats', upsert: [closed], gone: ['other'] })
+      return () => undefined
+    })
+    setStructuredAgentSessionHost(host)
+    const rpc = dispatcher(
+      {
+        bots,
+        readAgentWorkspaceSet: async () => ({
+          keys: new Set([BOT_WORKSPACE]),
+          repoIds: new Set<string>()
+        }),
+        onClientEvent: () => () => undefined
+      },
+      STRUCTURED_AGENT_SESSION_STATUS_METHODS
+    )
+    const received = async (
+      connectionId: string,
+      clientKind: 'mobile' | 'runtime',
+      callerScope?: RpcCallerScope
+    ) => {
+      const events: AgentSessionStatusEvent[] = []
+      await rpc.dispatchStreaming(
+        request('agentSession.subscribeStatus', null),
+        (raw) => {
+          const event = parseEmittedStatusEvent(raw)
+          if (event) {
+            events.push(event)
+          }
+        },
+        {
+          clientKind,
+          callerScope,
+          connectionId,
+          clientCapabilities: [
+            STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+            CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+          ]
+        }
+      )
+      return events
+    }
+    const teammate = { kind: 'bot-share', botId: 'bot-1', accountId: 'mate' } as const
+
+    for (const events of [
+      await received('phone', 'mobile'),
+      await received('shared-bot', 'runtime', teammate),
+      await received('teammate', 'runtime', { ...teammate, workspaceTier: true })
+    ]) {
+      expect(events).toMatchObject([{ type: 'snapshot', sessions: [{ sessionId: 'bot' }] }])
+      expect(events[0]).not.toHaveProperty('closedChats')
+    }
+    expect(await received('desktop', 'runtime')).toMatchObject([
+      { type: 'snapshot', closedChats: [closed] },
+      { type: 'closed-chats', upsert: [closed], gone: ['other'] }
+    ])
   })
 })

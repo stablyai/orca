@@ -313,6 +313,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** When the chat was created, which orders its row among open and closed ones. Older hosts omit it. */
+  createdAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields
 
@@ -324,19 +326,10 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom'>
 
-/** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
-export type AgentSessionStatusEvent =
-  | {
-      type: 'snapshot'
-      sessions: AgentSessionStatusSummary[]
-      namingActiveSessionIds?: string[]
-      conversationNames?: AgentSessionConversationName[]
-    }
-  | { type: 'status'; session: AgentSessionStatusSummary }
-  /** Deleted chats' sessions: readers drop their rows. Older hosts never send it; older readers
-   *  ignore the unknown type and keep the rows until they reload. */
-  | { type: 'removed'; sessionIds: string[] }
-  | { type: 'end' }
+export type {
+  AgentSessionClosedChat,
+  AgentSessionStatusEvent
+} from './agent-session-status-event-wire'
 
 // ─── Mutation envelope ──────────────────────────────────────────────────────
 

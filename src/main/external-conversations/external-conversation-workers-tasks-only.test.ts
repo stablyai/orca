@@ -9,6 +9,7 @@ import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-d
 import { restateKeptClaudeBackgroundTasks } from '../claude/relay/claude-kept-background-tasks'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
+import { EMPTY_STATUS_FEED_STORE } from '../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-store.test-fixture'
 import { chatPaneKey } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
 import type { ConversationEvent } from './external-conversation-events'
@@ -471,12 +472,7 @@ describe('tasks-only worker polling and idle status checks', () => {
       now: () => clock,
       currentWork: async () => null,
       deps: () => ({
-        store: {
-          getConversation: () => null,
-          replacedRuntime: () => undefined,
-          listConversations: () => [],
-          isSessionTabRetired: () => false
-        },
+        store: EMPTY_STATUS_FEED_STORE,
         logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
         statusSink: {
           publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
