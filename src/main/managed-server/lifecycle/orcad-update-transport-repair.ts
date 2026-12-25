@@ -49,11 +49,13 @@ export async function repairOrcadUpdateTransport(
   deployment: SshBinding,
   repair: Repair,
   invalidateTransport: (id: string) => Promise<void> | void,
-  checkConnection?: () => void
+  checkConnection?: () => void,
+  signal?: AbortSignal
 ): Promise<string | undefined> {
   const stillPending = () =>
     currentOrcadUpdateTransportRepair(path, id, deployment, repair.version) === repair
   const assertPending = () => {
+    signal?.throwIfAborted()
     checkConnection?.()
     if (!stillPending()) {
       throw new Error('The server changed. Check for updates again.')
@@ -66,7 +68,7 @@ export async function repairOrcadUpdateTransport(
     assertPending()
     forwardingFailure = errorMessage(error)
   } finally {
-    if (stillPending()) {
+    if (!signal?.aborted && stillPending()) {
       try {
         await invalidateTransport(id)
       } catch (error) {
@@ -76,7 +78,7 @@ export async function repairOrcadUpdateTransport(
   }
   assertPending()
   if (forwardingFailure !== undefined) {
-    return `Orca ${repair.version} is active on the server. Desktop forwarding still needs repair: ${forwardingFailure}`
+    return `The server was running Orca ${repair.version}. Desktop forwarding still needs repair: ${forwardingFailure}`
   }
   return undefined
 }
@@ -116,21 +118,44 @@ export async function resumeOrcadUpdateTransportRepair(
     deployment,
     repair,
     invalidateTransport,
-    checkConnection
+    checkConnection,
+    signal
   )
   const updated = await resolveEnvironment(path, environment.id)
-  const { active } = await readOrcadActivationRecord(slot)
-  checkConnection?.()
-  if (active !== repair.version) {
-    throw new Error('The server changed. Check for updates again.')
-  }
+  await confirmOrcadRepairActiveBuild(
+    slot,
+    repair.version,
+    checkConnection,
+    forwardingRepairPending
+  )
   if (forwardingRepairPending === undefined) {
     finishOrcadUpdateTransportRepair(path, environment.id, repair)
   }
   return {
     outcome: 'already-current',
     environment: redactRuntimeEnvironment(updated),
-    activeVersion: active,
+    activeVersion: repair.version,
     forwardingRepairPending
+  }
+}
+
+export async function confirmOrcadRepairActiveBuild(
+  slot: Parameters<typeof readOrcadActivationRecord>[0],
+  version: string,
+  checkConnection?: () => void,
+  forwardingRepairPending?: string
+): Promise<void> {
+  const { active } = await readOrcadActivationRecord(slot).catch((error: unknown) => {
+    if (forwardingRepairPending === undefined || slot.signal?.aborted) {
+      throw error
+    }
+    throw new Error(
+      `${forwardingRepairPending} Could not confirm the current build: ${errorMessage(error)}`,
+      { cause: error }
+    )
+  })
+  checkConnection?.()
+  if (active !== version) {
+    throw new Error('The server changed. Check for updates again.')
   }
 }

@@ -97,16 +97,17 @@ export async function rebuildOrcadManagedTunnel(
     buildWithPairingRepair(
       pairingRecovery(userDataPath, checkRepair, Boolean(repair)),
       id,
-      (environment) =>
-        managedTunnels.rebuild(
-          environment,
-          async () => {
-            const current = await resolveEnvironmentOrNull(userDataPath, id)
-            checkRepair?.()
-            return current
-          },
-          checkRepair
-        ),
+      (environment) => {
+        const resolveCurrent = async () => {
+          const current = await resolveEnvironmentOrNull(userDataPath, id)
+          checkRepair?.()
+          return current
+        }
+        checkRepair?.()
+        return repair
+          ? managedTunnels.ensure(environment, resolveCurrent, { repairOnly: true })
+          : managedTunnels.rebuild(environment, resolveCurrent)
+      },
       checkRepair
     )
   )

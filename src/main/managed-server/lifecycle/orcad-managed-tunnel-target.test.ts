@@ -1,10 +1,11 @@
 import { expect, it, vi } from 'vitest'
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { SshConnection } from '../../ssh/connection/ssh-connection'
 import {
   environmentForwardChecks,
   forwardToVerifiedOrcad,
+  verifyExistingOrcadForward,
   type OrcadManagedTunnelTargeting
 } from './orcad-managed-tunnel-target'
 
@@ -72,16 +73,40 @@ it('refuses a non-serving forwarding repair without waking the host or retaining
     { environment, target, connection },
     true
   )
-  await expect(
-    forwardToVerifiedOrcad({
-      ...checks,
-      targetId: 'ssh',
-      connection,
-      forwards,
-      localPort: 3000,
-      label: 'Orca',
-      stillCurrent: () => true
-    })
-  ).rejects.toThrow('Server is not answering')
+  const args = {
+    ...checks,
+    targetId: 'ssh',
+    connection,
+    forwards,
+    localPort: 3000,
+    label: 'Orca',
+    stillCurrent: () => true
+  }
+  await expect(forwardToVerifiedOrcad(args)).rejects.toThrow('Server is not answering')
   expect(opened.size).toBe(0)
+
+  const verify = async () => ({ verdict: 'verified' as const })
+  for (const disconnectAt of [1, 2]) {
+    let checked = 0
+    await expect(
+      forwardToVerifiedOrcad({
+        ...args,
+        verify,
+        stillCurrent: () => {
+          checked += 1
+          if (checked === disconnectAt) {
+            throw new Error('Disconnected')
+          }
+          return true
+        }
+      })
+    ).rejects.toThrow('Disconnected')
+    expect(opened.size).toBe(0)
+  }
+
+  const active = await forwards.addForward('ssh', connection, 3000, 'localhost', 3100)
+  await expect(verifyExistingOrcadForward(active, { ...checks, verify }, () => true)).resolves.toBe(
+    true
+  )
+  expect(opened).toEqual(new Set(['3100']))
 })

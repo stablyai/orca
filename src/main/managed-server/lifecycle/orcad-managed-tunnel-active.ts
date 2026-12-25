@@ -99,12 +99,37 @@ export async function dropActiveOrcadTunnel(
   active: Map<string, ActiveOrcadTunnel>,
   forwards: SshPortForwardManager,
   environmentId: string,
-  entry: ActiveOrcadTunnel
+  entry: ActiveOrcadTunnel | undefined
 ): Promise<void> {
+  if (!entry) {
+    return
+  }
   await forwards.removeForwardAndWait(entry.forwardId)
   if (active.get(environmentId) === entry) {
     active.delete(environmentId)
   }
+}
+
+export function forgetClosedOrcadForward(
+  tunnels: Map<string, ActiveOrcadTunnel>,
+  forwardId: string
+): void {
+  for (const [id, tunnel] of tunnels) {
+    if (tunnel.forwardId === forwardId) {
+      tunnels.delete(id)
+    }
+  }
+}
+
+export function orcadEnvironmentsOnTarget(
+  targetId: string,
+  buildTargets: ReadonlyMap<string, string>,
+  active: ReadonlyMap<string, ActiveOrcadTunnel>
+): string[] {
+  const ids = new Set([...buildTargets.keys(), ...active.keys()])
+  return [...ids].filter(
+    (id) => buildTargets.get(id) === targetId || active.get(id)?.targetId === targetId
+  )
 }
 
 export function activeTunnelMatches(
