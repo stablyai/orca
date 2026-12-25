@@ -2710,7 +2710,7 @@
           "5366d13eec": "ワークスペースを削除しました、ブランチは保持されました",
           "2e17f825d4": "ワークツリーを削除しました、ブランチは保持されました",
           "runtimeScopeForbiddenTitle": "この接続は制限付き（モバイル）アクセスです",
-          "runtimeScopeForbiddenDescription": "モバイル向けペアリングではワークスペースを使用できません。[設定] → [リモート Orca サーバー] → [この Orca サーバーを共有する] から、ブラウザ用リンクで再接続してください。",
+          "runtimeScopeForbiddenDescription": "モバイルアクセスではワークスペースを使用できません。Orca が動作しているコンピュータで [設定] → [リモートホスト] → [このコンピュータ] に移動し、リンクを作成してください。そのリンクを使ってここで再接続してください。",
           "createdWithoutParentNesting": "「{{value0}}」の配下にネストせずに作成しました",
           "createdWithoutParentNestingUnnamed": "選択した親ワークスペースの配下にネストせずに作成しました",
           "createdWithoutParentNestingDetail": "親ワークスペースは利用できなくなりました。ワークスペースメニューから設定できます。",

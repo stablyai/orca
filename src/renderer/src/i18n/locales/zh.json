@@ -2764,7 +2764,7 @@
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
           "runtimeScopeForbiddenTitle": "此连接具有受限(移动端)访问权限",
-          "runtimeScopeForbiddenDescription": "移动端范围的配对无法使用工作区，请通过设置 → 远程 Orca 服务器 → 分享此 Orca 服务器中的浏览器访问链接重新连接",
+          "runtimeScopeForbiddenDescription": "使用移动端访问权限时无法使用工作区。请在运行 Orca 的电脑上前往“设置 → 远程主机 → 此电脑”并创建链接，再用该链接在这里重新连接。",
           "createdWithoutParentNesting": "已创建，但未嵌套在“{{value0}}”下",
           "createdWithoutParentNestingUnnamed": "已创建，但未嵌套在所选父工作树下",
           "createdWithoutParentNestingDetail": "父工作树已不可用，你可以从工作区菜单中重新设置",
