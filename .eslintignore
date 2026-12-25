@@ -1,0 +1,4 @@
+# Upstream xterm code keeps its own style.
+src/packages/xterm/src/
+src/packages/xterm/addons/
+src/packages/xterm/typings/
