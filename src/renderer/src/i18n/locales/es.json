@@ -206,7 +206,17 @@
         "increase": "Aumentar el tamaño de fuente"
       },
       "manageSessions": {
-        "degraded": "Las nuevas sesiones de shell locales se cerrarán cuando salgas de Orca. Reinicia el servicio para volver a tener terminales persistentes."
+        "currentHost": "En el host de terminal actual",
+        "degraded": "Las nuevas sesiones de shell locales se cerrarán cuando salgas de Orca. Reinicia el servicio para volver a tener terminales persistentes.",
+        "hostStarted": "Host iniciado: {{when}}",
+        "olderHosts": "En hosts de terminal anteriores, que siguen activos desde antes de una actualización",
+        "olderHostsRemaining": "Es posible que algunas sesiones en hosts anteriores sigan en ejecución.",
+        "olderHostsStopFailed": "No se pudieron detener las sesiones en hosts anteriores.",
+        "olderHostsStopped": "Se detuvieron todas las sesiones en hosts anteriores.",
+        "stopAll": "Detener todas",
+        "stopAllOlderHosts": "Detener todas en hosts anteriores",
+        "stopOlderHostsDescription": "Fuerza el cierre de todas las sesiones de la lista en un host de terminal anterior y de sus agentes, incluidas las que tienen una pestaña abierta. Se perderá cualquier trabajo no guardado. Esto no se puede deshacer.",
+        "stopOlderHostsTitle": "¿Detener todas las sesiones en hosts anteriores?"
       }
     },
     "appearance": {
@@ -30790,7 +30800,17 @@
     "pasteImageFile": "Pega la imagen como archivo para adjuntarla en GitHub.",
     "imageUploadFailed": "No se pudo adjuntar la imagen: {{message}}",
     "imageUploadError": "GitHub no pudo subir esta imagen.",
-    "waitForImageUploads": "Espera a que terminen de subirse las imágenes y vuelve a intentar Crear PR."
+    "waitForImageUploads": "Espera a que terminen de subirse las imágenes y vuelve a intentar Crear PR.",
+    "hiddenComment": {
+      "abuse": "Comentario de {{author}} marcado como abuso",
+      "duplicate": "Comentario de {{author}} marcado como duplicado",
+      "lowQuality": "Comentario de {{author}} marcado como de baja calidad",
+      "offTopic": "Comentario de {{author}} marcado como fuera de tema",
+      "outdated": "Comentario de {{author}} marcado como obsoleto",
+      "resolved": "Comentario de {{author}} marcado como resuelto",
+      "spam": "Comentario de {{author}} marcado como spam",
+      "hidden": "Comentario oculto de {{author}}"
+    }
   },
   "agentPicker": {
     "refreshModels": "Actualizar modelos",
