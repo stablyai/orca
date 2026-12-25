@@ -29,6 +29,9 @@ export type LayoutFrameSource = {
   heldTabs?: HeldDrawnTabs
   /** Frames under this window's ids; the local stream's already are. */
   translate?: (frame: WorkspaceLayoutChangeFrame) => WorkspaceLayoutChangeFrame
+  onFlushed?: (keys: readonly string[]) => void
+  /** The files of tabs a workspace's frames brought since its last flush; null before its first. */
+  arrivingFiles?: (key: string) => readonly string[] | null
   onStatus?: (status: RuntimeLayoutStreamStatus) => void
 }
 
@@ -46,9 +49,9 @@ export function openLayoutFrameStream(
   const key = source.positionKey ?? layoutFramePositionKey(source.target)
   const local = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   let open = true
-  let resyncStream: (() => void) | undefined
-  const onStall = (): void => {
-    resyncStream?.()
+  let resyncStream: ((reason?: string) => void) | undefined
+  const onStall = (reason?: string): void => {
+    resyncStream?.(reason)
   }
   beginLayoutFramePositions(key, onStall)
   const stream = subscribeRuntimeLayout(
@@ -84,7 +87,7 @@ export function openLayoutFrameStream(
       )
   )
   resyncStream = stream.resync
-    ? () => stream.resync?.(new Error('layout stream stalled'))
+    ? (reason = 'layout stream stalled') => stream.resync?.(new Error(reason))
     : undefined
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)

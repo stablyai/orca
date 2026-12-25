@@ -1,7 +1,7 @@
 // Which of a bot's items a notification from one of its chats is about, so opening the notification opens that
 // item on the right, not just the bot's Home.
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { BOT_ITEM_OPEN_STATUSES } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { BOT_ITEM_OPEN_STATUSES } from '../../../../../shared/bots/items/bot-items'
 import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import {
   isStructuredAgentSessionHostTabId,
@@ -10,7 +10,7 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 /** The chat session a tab shows: a local chat tab's id, or a paired server's (`agent-session:<id>`). */
-function chatSessionIdOfTab(tabId: string): string | null {
+export function chatSessionIdOfTab(tabId: string): string | null {
   const local = structuredAgentSessionIdOfTab(tabId)
   if (local) {
     return local

@@ -17,7 +17,7 @@ import type {
   ServerRowsMode,
   ServerWorktreeRows
 } from './mobile-relay-host-rows-reads'
-import { ServerReadsInParts } from './server-reads-in-parts'
+import { ServerReadsInParts, type ServerRowReader } from './server-reads-in-parts'
 import {
   describeRelayHost,
   relayHostFence,
@@ -25,6 +25,9 @@ import {
 } from './mobile-relay-host-descriptions'
 
 type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string }
+
+// A phone's retryTooLarge reads a marked server at most once per this window, however often it is sent.
+export const TOO_LARGE_RETRY_COOLDOWN_MS = 30_000
 
 /** A server's pairing, runtime (a restart is a new one), protocol version and capabilities. */
 function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRelayHost): string {
@@ -57,6 +60,8 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   // Why: such a server pays a full scan per read and still answers nothing, so a notice must not read it again.
   // Only a new epoch or a phone's retryTooLarge (its user opened the server's screen) reads it once more.
   private readonly tooLargeEpochs = new Map<string, string>()
+  // When each server's last retry was admitted, oldest first; expired ones go at the next admission, not in sync.
+  private readonly tooLargeRetriedAt = new Map<string, number>()
   // The reader fails every call on a link for one frame past its JSON structure limit, so that refusal marks a
   // server only when its next read in the same epoch gets it too.
   private readonly structureRefusals = new Map<string, string>()
@@ -100,7 +105,21 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     if (inFlight) {
       return inFlight
     }
-    if (!retryTooLarge && this.tooLargeEpochs.has(host.environmentId)) {
+    const marked = this.tooLargeEpochs.has(host.environmentId)
+    const retryAt = retryTooLarge && marked ? performance.now() : null
+    if (
+      retryAt !== null &&
+      retryAt - (this.tooLargeRetriedAt.get(host.environmentId) ?? -Infinity) >=
+        TOO_LARGE_RETRY_COOLDOWN_MS
+    ) {
+      for (const [retriedId, retriedAt] of this.tooLargeRetriedAt) {
+        if (retryAt - retriedAt < TOO_LARGE_RETRY_COOLDOWN_MS) {
+          break
+        }
+        this.tooLargeRetriedAt.delete(retriedId)
+      }
+      this.tooLargeRetriedAt.set(host.environmentId, retryAt)
+    } else if (marked) {
       const listing = await this.hosts.list()
       const joined = this.refreshing.get(key)
       if (joined) {
@@ -165,29 +184,26 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             expected: host.identity,
             ...options,
             // A phone's row poll or a row notice, never a person's call: it must not wake an
-            // idle-stopped WSL host, reset its status wake allowance, or count as its use (E9).
+            // idle-stopped WSL host, reset its status wake allowance, or count as its use.
             background: true
           }),
         SERVER_FETCH_TIMEOUT_MS
       )
-      const call = Object.assign(
-        (method: 'worktree.ps', params: unknown) =>
-          read(method, params).then(
-            // The server built its whole list and could not send it: over its reply size, or over
-            // this reader's JSON limit.
-            (response) => {
-              if (!response.ok && response.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
-                refusal = 'size'
-              }
-              return response
-            },
-            (error: unknown) => {
-              refusal ??= isJsonStructureLimitError(error) ? 'structure' : undefined
-              throw error
+      const call: ServerRowReader = (method, params, beforeSend) =>
+        read(method, params, beforeSend).then(
+          // The server built its whole list and could not send it: over its reply size, or over
+          // this reader's JSON limit.
+          (response) => {
+            if (!response.ok && response.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
+              refusal = 'size'
             }
-          ),
-        { floor: read.floor }
-      )
+            return response
+          },
+          (error: unknown) => {
+            refusal ??= isJsonStructureLimitError(error) ? 'structure' : undefined
+            throw error
+          }
+        )
       const fetched =
         mode === 'coarse'
           ? await fetchServerWorktreeSnapshot(

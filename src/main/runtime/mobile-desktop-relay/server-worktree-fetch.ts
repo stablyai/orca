@@ -34,13 +34,18 @@ export async function fetchServerWorktreeRows(
   environmentId: string,
   call: ServerRowReader
 ): Promise<FetchedServerWorktreeRows | null> {
-  await call.floor()
-  // performance.now() before sending, so any change heard after it outdates these rows.
-  const sentAt = performance.now()
-  const response = await call('worktree.ps', {
-    limit: SERVER_WORKTREE_LIMIT,
-    supportsWorktreeVisibilitySourceDefaults: true
-  }).catch(() => null)
+  // performance.now() right before dispatch, so any change heard after it outdates these rows.
+  let sentAt = performance.now()
+  const response = await call(
+    'worktree.ps',
+    {
+      limit: SERVER_WORKTREE_LIMIT,
+      supportsWorktreeVisibilitySourceDefaults: true
+    },
+    () => {
+      sentAt = performance.now()
+    }
+  ).catch(() => null)
   const reply = response?.ok ? WorktreePsReplySchema.safeParse(response.result) : null
   return reply?.success
     ? {
@@ -79,15 +84,20 @@ export async function fetchServerWorktreeSnapshot(
   call: ServerRowReader,
   base: Pick<FetchedServerWorktreeSnapshot, 'rows' | 'snapshotId'> | null
 ): Promise<FetchedServerWorktreeSnapshot | null> {
-  await call.floor()
-  const sentAt = performance.now()
+  let sentAt = performance.now()
   const afterSnapshotId = base?.snapshotId ?? null
-  const response = await call('worktree.ps', {
-    limit: SERVER_WORKTREE_LIMIT,
-    supportsWorktreeVisibilitySourceDefaults: true,
-    afterSnapshotId,
-    acceptRowDelta: true
-  }).catch(() => null)
+  const response = await call(
+    'worktree.ps',
+    {
+      limit: SERVER_WORKTREE_LIMIT,
+      supportsWorktreeVisibilitySourceDefaults: true,
+      afterSnapshotId,
+      acceptRowDelta: true
+    },
+    () => {
+      sentAt = performance.now()
+    }
+  ).catch(() => null)
   const reply = response?.ok ? WorktreePsSnapshotReplySchema.safeParse(response.result) : null
   if (!reply?.success) {
     // A reply that does not parse costs one full read, like a delta that does not rebuild.

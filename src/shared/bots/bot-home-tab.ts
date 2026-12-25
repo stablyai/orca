@@ -6,7 +6,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../execution-host/execution-host'
-import { workspaceHomeSessionId, workspaceMatchesHostedChatTab } from './workspace-agent-resolution'
+import {
+  workspaceHomeSessionId,
+  workspaceMatchesHostedChatTab
+} from './work/workspace-agent-resolution'
 import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 
@@ -71,7 +74,7 @@ export function isBotSideChatTab(
   )
 }
 
-/** A side chat held on another host, which refuses clients' side-chat pins; one this window holds pins like any chat. */
+/** A side chat held on another host, whose pin only that host can keep; one this window holds pins like any chat. */
 export function isPinRefusedSideChatTab(
   tab: HostedChatTab,
   bot: HostedBotHome | null,

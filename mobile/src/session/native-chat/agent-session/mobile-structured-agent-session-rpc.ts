@@ -1,5 +1,5 @@
 import type { AgentSessionMutationResult } from '../../../../../src/shared/agent-session/agent-session-wire'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../../src/shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
 import type {
   AgentSessionWireRefusalCode,
@@ -74,22 +74,6 @@ export function agentSessionReadRefusalText(
     translate,
     hostUpdate
   )
-}
-
-// Read refusal words from error data: thrown messages contain bare codes, and stream failures nest them under error.
-export function agentSessionReadFailureText(failure: unknown): string {
-  const refusal = agentSessionReadFailureRefusal(failure)
-  if (refusal) {
-    return agentSessionReadRefusalText(refusal)
-  }
-  if (failure instanceof Error) {
-    return failure.message
-  }
-  return typeof failure === 'object' && failure !== null
-    ? 'message' in failure
-      ? String(failure.message ?? '')
-      : ''
-    : String(failure)
 }
 
 const TRACKED_AGENT_SESSION_READS = new Set([
@@ -204,7 +188,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
       status: 'refused',
       code: result.refusal.code,
       message:
-        (method === QUEUE_BATCH_METHOD && result.refusal.code === 'agent_session_operation_invalid'
+        ((method === QUEUE_BATCH_METHOD || method === 'agentSession.queuedMessageSend') &&
+        result.refusal.code === 'agent_session_operation_invalid'
           ? queueBatchBlockText(result.refusal.message, translate)
           : undefined) ??
         mobileAgentSessionWriteNoticeText(

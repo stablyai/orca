@@ -7,7 +7,6 @@ import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-s
 
 // Register this fixture repo so load pruning preserves its workspace.
 export const FIXTURE_GIT_WORKTREE_ID = 'repo-local::/fixture/local'
-export const FIXTURE_FOLDER_WORKTREE_ID = 'repo-local::/fixture/local::workspace:folder-1'
 
 export function emptyTerminalSessionProfile(): string {
   const state = buildProfileStateCutoverFixture()
@@ -35,7 +34,7 @@ export async function openTopologyStore(directory: string, seed?: string): Promi
 }
 
 /** Expose authority so tests can inject write failures. */
-export async function openTopologyStoreWithAuthority(
+async function openTopologyStoreWithAuthority(
   directory: string,
   seed?: string
 ): Promise<{ store: Store; authority: DelayedAuthority }> {

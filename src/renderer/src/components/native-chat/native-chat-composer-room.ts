@@ -190,13 +190,25 @@ export function useNativeChatComposerMentions(
   )
 
   const chosen = useBotChatPillChecks(draft, chatPicker)
+  // Keep the toolbar stable while the audience label stays the same.
+  const replies = room?.replies
+  const label = useMemo(() => replies?.label(draft), [replies, draft])
+  const replyControl = useMemo(
+    () => (label === undefined ? null : replies?.render(label)),
+    [replies, label]
+  )
+  const chats = useMemo(
+    () => (drillPicker ? { picker: drillPicker, drill } : undefined),
+    [drillPicker, drill]
+  )
   const roomContext = useMemo<ContextType<typeof NativeChatRoomContext>>(
     () =>
       room
         ? {
-            replies: room.replies?.(draft) ?? null,
+            replies: replyControl,
             mentions: room.mentions,
             withFiles: room.withFiles === true,
+            holdsContextUsage: room.holdsContextUsage,
             unavailable:
               ranked?.matches.filter((match) => match.unavailable).map((match) => match.value) ??
               [],
@@ -204,12 +216,12 @@ export function useNativeChatComposerMentions(
             recentCount: ranked?.recentCount ?? 0,
             query: query ?? '',
             host,
-            ...(drillPicker ? { chats: { picker: drillPicker, drill } } : {})
+            ...(chats ? { chats } : {})
           }
         : host.values.length > 0
           ? { replies: null, mentions: [], withFiles: true, unavailable: NO_VALUES, host }
           : null,
-    [room, draft, ranked, query, drillPicker, drill, host]
+    [room, replyControl, ranked, query, chats, host]
   )
 
   const handleKey = useCallback(

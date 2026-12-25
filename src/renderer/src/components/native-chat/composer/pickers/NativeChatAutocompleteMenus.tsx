@@ -27,7 +27,10 @@ import {
 } from './NativeChatPickerParts'
 import { NativeChatMentionChatList } from './NativeChatMentionChatList'
 import { cn } from '@/lib/class-names'
-import { localizeSlashCommandDescription } from './native-chat-slash-command-descriptions'
+import {
+  localizeBuiltinSkillDescription,
+  localizeSlashCommandDescription
+} from './native-chat-slash-command-descriptions'
 import { nativeChatPickerEmptyText } from './native-chat-picker-empty-text'
 
 export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
@@ -172,12 +175,13 @@ function PickerOption({
 }): React.JSX.Element {
   const t = useTranslate()
   const annotation = getPickerAnnotation(item, t)
+  // Pass `t` into description lookups so React Compiler invalidates this memo block on UI language switch.
   const description =
     item.kind === 'command'
-      ? localizeSlashCommandDescription(item.name, item.description)
+      ? localizeSlashCommandDescription(item.name, item.description, t)
       : item.unavailableReason
         ? localizeSkillUnavailableReason(item.unavailableReason, t)
-        : item.description
+        : localizeBuiltinSkillDescription(item.name, item.description, t)
   const unavailable = item.kind === 'skill' && Boolean(item.unavailableReason)
   return (
     <PickerOptionButton
@@ -193,9 +197,16 @@ function PickerOption({
       ) : null}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="min-w-0 truncate font-mono text-chat-code font-medium">
-            {item.token}
+          <span
+            className={`min-w-0 truncate text-chat-code font-medium${item.kind === 'skill' && item.displayName ? '' : ' font-mono'}`}
+          >
+            {item.kind === 'skill' && item.displayName ? item.displayName : item.token}
           </span>
+          {item.kind === 'skill' && item.displayName ? (
+            <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
+              {item.token}
+            </span>
+          ) : null}
           {item.argumentHint ? (
             <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
               {item.argumentHint}

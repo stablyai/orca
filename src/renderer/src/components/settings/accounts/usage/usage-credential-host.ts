@@ -126,10 +126,17 @@ export function usageCredentialSealedElsewhere(
 
 export function usageCredentialStoredLabel(
   host: UsageCredentialHost,
-  t: Translate = translate
+  t: Translate = translate,
+  hostNamed = true
 ): string {
-  return host.label === null
-    ? t('auto.components.settings.AccountsPane.0b8c1c7e02', 'Stored locally')
+  if (host.label === null) {
+    return t('auto.components.settings.AccountsPane.0b8c1c7e02', 'Stored locally')
+  }
+  return !hostNamed
+    ? t(
+        'auto.components.settings.usageCredentialHost.storedOnHostNoName',
+        'Stored on the remote server'
+      )
     : t('auto.components.settings.usageCredentialHost.storedOnHost', 'Stored on {{host}}', {
         host: host.label
       })
@@ -137,12 +144,19 @@ export function usageCredentialStoredLabel(
 
 export function zcodePlanKeyDescription(
   host: UsageCredentialHost,
-  t: Translate = translate
+  t: Translate = translate,
+  hostNamed = true
 ): string {
-  return host.label === null
+  if (host.label === null) {
+    return t(
+      'auto.components.settings.ZcodePlanAccountsSection.keyDescription',
+      'Paste the API key from the selected console’s API Keys page. Stored locally, encrypted when the OS supports it, and sent only to that site for usage refreshes.'
+    )
+  }
+  return !hostNamed
     ? t(
-        'auto.components.settings.ZcodePlanAccountsSection.keyDescription',
-        'Paste the API key from the selected console’s API Keys page. Stored locally, encrypted when the OS supports it, and sent only to that site for usage refreshes.'
+        'auto.components.settings.ZcodePlanAccountsSection.keyOnHostDescriptionNoName',
+        'Paste the API key from the selected console’s API Keys page. Stored on the remote server and sent from there only to that site for usage refreshes.'
       )
     : t(
         'auto.components.settings.ZcodePlanAccountsSection.keyOnHostDescription',

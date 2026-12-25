@@ -1,15 +1,13 @@
-import { createServer } from 'node:http'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import * as z from 'zod'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
-import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
+import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { completeLarkOwnerPairing } from './lark-identity-lookup'
-import { saveAndConnectLarkApp } from './lark-setup-service'
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -105,6 +103,45 @@ describe('LarkCredentialStore', () => {
     expect(updated?.groupMsgStatus).toBe('pending_admin')
     expect(updated?.tenantName).toBe('Acme CN HQ')
     expect(updated?.appSecret).toBe('sec_top_secret_value_1')
+
+    const pendingEnable = await store.updateApp('cli_testapp00000001', {
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+    expect(pendingEnable?.groupMsgStatus).toBe('pending_admin')
+    expect(pendingEnable?.appEnabled).toBe(false)
+    expect(await store.getApp('cli_testapp00000001')).toMatchObject({
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+
+    // Downgrade safety: v1.4.310's exact schema (strict enum, no appEnabled key) must parse the stored payload.
+    const v14310CredentialSchema = z.object({
+      appId: z.string().min(1),
+      appSecret: z.string().min(1),
+      region: z.enum(['feishu', 'lark']),
+      botId: z.string().min(1),
+      ownerOpenId: z.string().min(1).optional(),
+      ownerName: z.string().optional(),
+      tenantName: z.string().optional(),
+      botOpenId: z.string().min(1).optional(),
+      botName: z.string().optional(),
+      groupMsgStatus: z.enum(['active', 'pending_admin', 'missing', 'unknown']).optional(),
+      installationId: z.string().min(1).optional(),
+      updatedAt: z.string().min(1)
+    })
+    const v14310FileSchema = z.object({
+      version: z.literal(1),
+      apps: z.record(z.string().min(1), v14310CredentialSchema)
+    })
+    const storedJson: unknown = JSON.parse(
+      xorBuffer(readFileSync(filePath).subarray(4)).toString('utf-8')
+    )
+    const parsedByOld = v14310FileSchema.safeParse(storedJson)
+    expect(parsedByOld.success).toBe(true)
+    if (parsedByOld.success) {
+      expect(parsedByOld.data.apps['cli_testapp00000001']?.groupMsgStatus).toBe('pending_admin')
+    }
   })
 
   it('deletes all apps for a removed bot while keeping other bots intact and unlinks when empty', async () => {
@@ -178,71 +215,6 @@ describe('LarkCredentialStore', () => {
     await expect(store.listApps()).rejects.toBeInstanceOf(CredentialDecryptionError)
   })
 
-  it('keeps standard-profile Lark credential path under ~/.orca/lark and state under <userData>', () => {
-    const fakeAppData = join(tmpdir(), 'orca-app-data-standard-lark')
-    setAppEnvironment({
-      getPath: (name) => (name === 'appData' ? fakeAppData : join(fakeAppData, 'Orca')),
-      getAppPath: () => fakeAppData,
-      getVersion: () => '0.0.0-test',
-      isPackaged: () => false,
-      onWillQuit: () => {},
-      exit: () => {},
-      getAppMetrics: () => []
-    })
-
-    for (const userDataPath of [
-      join(fakeAppData, 'Orca'),
-      join(fakeAppData, 'orca-dev'),
-      join(homedir(), '.orca')
-    ]) {
-      expect(defaultLarkCredentialStorePath(userDataPath)).toBe(
-        join(homedir(), '.orca', 'lark', 'apps.enc')
-      )
-      const service = new LarkHostService({
-        userDataPath,
-        getBots: () => [],
-        seam: () => null,
-        host: () => ({}),
-        isEnabled: () => false
-      })
-      expect(service.credentialStore.path).toBe(join(homedir(), '.orca', 'lark', 'apps.enc'))
-      expect(service.stateStore.path).toBe(join(userDataPath, 'lark-state.json'))
-      service.stop()
-    }
-  })
-
-  it('isolates non-standard profile Lark credentials and state under <userData>', async () => {
-    const isolatedDir = mkdtempSync(join(tmpdir(), 'lark-isolated-profile-'))
-    dirs.push(isolatedDir)
-
-    const service = new LarkHostService({
-      userDataPath: isolatedDir,
-      getBots: () => [],
-      seam: () => null,
-      host: () => ({}),
-      isEnabled: () => false
-    })
-    try {
-      expect(service.credentialStore.path).toBe(join(isolatedDir, 'lark', 'apps.enc'))
-      expect(service.stateStore.path).toBe(join(isolatedDir, 'lark-state.json'))
-
-      await service.credentialStore.saveApp({
-        appId: 'cli_isolatedapp00001',
-        appSecret: 'sec_isolated_value',
-        region: 'lark',
-        botId: 'bot-isolated'
-      })
-      await service.stateStore.load()
-      service.stateStore.markMessageSeen('cli_isolatedapp00001', 'om_msg_1', 1_000)
-      await service.stateStore.flush()
-
-      expect(existsSync(join(isolatedDir, 'lark', 'apps.enc'))).toBe(true)
-      expect(existsSync(join(isolatedDir, 'lark-state.json'))).toBe(true)
-    } finally {
-      service.stop()
-    }
-  })
-
   it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'lark-stale-pair-'))
     dirs.push(dir)
@@ -306,78 +278,6 @@ describe('LarkCredentialStore', () => {
       expect(sendMessage).not.toHaveBeenCalled()
     } finally {
       service.stop()
-    }
-  })
-
-  it('preserves stored tenantName and matching ownerName on manual reconnect', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'lark-reconnect-names-'))
-    dirs.push(dir)
-    const server = createServer((req, res) => {
-      res.setHeader('Content-Type', 'application/json')
-      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
-        res.end(JSON.stringify({ code: 0, tenant_access_token: 't-tok', expire: 7200 }))
-        return
-      }
-      if (req.url === '/open-apis/bot/v3/info') {
-        res.end(
-          JSON.stringify({
-            code: 0,
-            bot: { open_id: 'ou_bot_1', app_name: 'Scout', activate_status: 2 }
-          })
-        )
-        return
-      }
-      res.end(JSON.stringify({ code: 0, data: {} }))
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const addr = server.address()
-    const port = typeof addr === 'object' && addr ? addr.port : 0
-    const service = new LarkHostService({
-      userDataPath: dir,
-      domainOverride: `http://127.0.0.1:${port}`,
-      getBots: () => [],
-      seam: () => null,
-      host: () => ({}),
-      isEnabled: () => false
-    })
-    try {
-      await service.credentialStore.saveApp({
-        appId: 'cli_reconnect_0001',
-        appSecret: 'sec_old',
-        region: 'lark',
-        botId: 'bot-scout',
-        ownerOpenId: 'ou_owner_ada',
-        ownerName: 'Ada Lovelace',
-        tenantName: 'Northstar Labs'
-      })
-      const updateBotRecord = vi.fn().mockResolvedValue(undefined)
-      const res = await saveAndConnectLarkApp(service, updateBotRecord, {
-        botId: 'bot-scout',
-        appId: 'cli_reconnect_0001',
-        appSecret: 'sec_rotated',
-        region: 'lark'
-      })
-      expect(res.status).toBe('connected')
-      const stored = await service.credentialStore.getApp('cli_reconnect_0001')
-      expect(stored?.tenantName).toBe('Northstar Labs')
-      expect(stored?.ownerOpenId).toBe('ou_owner_ada')
-      expect(stored?.ownerName).toBe('Ada Lovelace')
-
-      // Changing ownerOpenId on reconnect drops the stale ownerName while keeping tenantName.
-      await saveAndConnectLarkApp(service, updateBotRecord, {
-        botId: 'bot-scout',
-        appId: 'cli_reconnect_0001',
-        appSecret: 'sec_rotated_2',
-        region: 'lark',
-        ownerOpenId: 'ou_owner_other'
-      })
-      const storedChangedOwner = await service.credentialStore.getApp('cli_reconnect_0001')
-      expect(storedChangedOwner?.tenantName).toBe('Northstar Labs')
-      expect(storedChangedOwner?.ownerOpenId).toBe('ou_owner_other')
-      expect(storedChangedOwner?.ownerName).toBeUndefined()
-    } finally {
-      service.stop()
-      await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   })
 })

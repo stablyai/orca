@@ -86,8 +86,14 @@ export function mayBeOnEdge(config: EdgeRelayConfig, relayHostId: string, userId
 
 // Another director holds the host's row, or the host is on the edge and cannot leave yet (its
 // desktop is still connected there): retry shortly.
+export type EdgeMoveBusyDetail =
+  | 'lock_held'
+  | 'insert_race'
+  | 'export_unavailable'
+  | 'export_busy'
+
 export class EdgeMoveBusyError extends Error {
-  constructor() {
+  constructor(readonly detail: EdgeMoveBusyDetail = 'lock_held') {
     super('relay_edge_move_busy')
   }
 }

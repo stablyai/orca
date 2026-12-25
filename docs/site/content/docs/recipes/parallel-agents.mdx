@@ -3,18 +3,23 @@ title: Race three agents on the same task
 description: Run Claude Code, Codex, and Cursor CLI in parallel across isolated Orca worktrees on the same prompt, compare diffs, and ship the winner.
 ---
 
-Running the same task across multiple agents in parallel is Orca's killer move. Same prompt, three branches, pick the winner.
+Run the same task across three agents on isolated git branches, compare their diffs side by side, and ship the strongest implementation.
 
 ## Steps
 
-1. Create three worktrees from the same start-from ref. Name them `fix-bug`, `fix-bug-2`, `fix-bug-3`.
-1. Launch a different agent in each — Claude Code, Codex, Cursor CLI.
-1. Paste the same prompt into all three.
-1. Watch the sidebar [status indicators](/docs/model/agents-sessions#state-indicators) and jump between worktrees with `Cmd-J` (macOS) / `Ctrl-Shift-J` (Windows / Linux) — each worktree keeps its own pane layout.
-1. When they finish, review each diff. Use [Annotate AI Diff](/docs/review/annotate-ai-diff) on the winner.
-1. Commit, push, open PR from the winning worktree.
-1. Delete the two losers — one click removes the worktree and branch.
+1. Create three worktrees from the same **Branch from** ref (for example `fix-bug`, `fix-bug-2`, and `fix-bug-3`).
+1. Launch a different agent in each — for example Claude Code, Codex, and Cursor CLI.
+1. Send the same prompt to all three.
+1. Watch the sidebar [status indicators](/docs/model/agents-sessions#state-indicators) (spinner while working, amber question mark if waiting on you, emerald dot when done) and jump between worktrees with the [Jump Palette](/docs/model/quick-open) (`Cmd-K` on macOS, `Ctrl-K` on Windows / Linux by default). Each worktree keeps its own pane layout.
+1. When they finish, inspect each diff. On the strongest approach, use [Annotate AI Diff](/docs/review/annotate-ai-diff) for any final revisions.
+1. [Commit, push, and open a PR](/docs/review/commit-push) from the winning worktree.
+1. Before deleting the other two worktrees, inspect any uncommitted changes you want to keep. Deleting a worktree removes its folder and drops its branch if merged (unmerged branches are kept for review — see [Preserved branches](/docs/model/worktrees#preserved-branches)).
 
 ## Why it works
 
-Different agents make different mistakes. Running the same task in parallel is cheaper than sequential retries and surfaces disagreement as a signal. Where three agents agree, the answer is probably right. Where they split, you've found the hard part.
+Different agents make different mistakes. Running the same prompt in parallel is faster than sequential retries and surfaces disagreement as a review signal: where all three agree, the change is usually straightforward; where they diverge, you have found the edge cases worth checking closely.
+
+## Next steps
+
+- [Review an AI diff line-by-line](/docs/recipes/review-ai-diff) — tighten the winning diff before committing.
+- [Orchestration](/docs/cli/orchestration) — coordinate supervised multi-agent runs when tasks depend on each other.

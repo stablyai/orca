@@ -1,10 +1,10 @@
-import type { JournalInputObservationFacts } from '../journal-input-facts-storage'
+import type { JournalInputObservationFacts } from './journal-input-facts-storage'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { JournalReducerState } from '../projection/journal-reducer'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
-import type { JournalInputPlaceStorage, JournalInputIndexStorage } from '../journal-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
+import type { JournalInputPlaceStorage, JournalInputIndexStorage } from './journal-index-storage'
 
 export type JournalInputKeys = {
   has: (key: string) => boolean
