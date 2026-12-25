@@ -5,12 +5,17 @@ import {
 } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
 import { HookServerRuntimeEnv } from './server-runtime-env'
+import { findAttachedClaudeSession } from './server-claude-continuation'
 import { AgentHookServerIngestRemote } from './server-ingest-remote'
 import { PaneClaudeAgentViews } from './pane-claude-agent-views'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { EnrichedAgentHookEventPayload, HookServerStartOptions } from './server-types'
+import {
+  isServerRow,
+  type EnrichedAgentHookEventPayload,
+  type HookServerStartOptions
+} from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
 import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
@@ -103,7 +108,79 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       clearAgentToolCallInputs(before.paneKey)
     }
     this.paneClaudeViews.followRow(before, after)
+    // An attached Claude reports by OSC 7501 alone, over the row that kept the pane's session.
+    if (
+      before?.providerSessionOnly &&
+      before.connectionId === null &&
+      before.payload.agentType === 'claude' &&
+      after?.payload.agentType === 'claude' &&
+      after.observation?.origin === 'osc'
+    ) {
+      void this.followClaudeAttach(before)
+    }
     return committed
+  }
+
+  private async followClaudeAttach(previous: EnrichedAgentHookEventPayload): Promise<void> {
+    const { paneKey } = previous
+    const rows = this.state.lastStatusByPaneKey
+    const generation = this.statusHookGeneration
+    const providerSession = await findAttachedClaudeSession(
+      this.claudeContinuations,
+      rows,
+      previous,
+      () => this.statusHooksEnabled && this.statusHookGeneration === generation,
+      async (key) =>
+        (await this.terminalPaneLifecycle?.readForegroundCommandLine?.(key, 'claude')) ?? null
+    )
+    const row = rows.get(paneKey)
+    // A row naming another session heard from its own Claude meanwhile.
+    const sessionId = row?.providerSession?.id ?? previous.providerSession?.id
+    if (
+      !providerSession ||
+      !row ||
+      !isServerRow(row) ||
+      row.payload.agentType !== 'claude' ||
+      row.connectionId !== null ||
+      sessionId !== previous.providerSession?.id
+    ) {
+      return
+    }
+    if (row.providerSessionOnly) {
+      const { worktreeId } = row
+      this.recordLaunchResumeIdentity({
+        paneKey,
+        worktreeId,
+        agentType: 'claude',
+        providerSession,
+        launchedAt: Date.now()
+      })
+      return
+    }
+    // A `done` report leaves the row marked ended by the previous client; this one runs.
+    const { agentPresence, ...unowned } = row
+    const ended = agentPresence?.ended === true
+    if (ended) {
+      this.forgetAgentExit(paneKey)
+    } else if (row.providerSession?.id === providerSession.id) {
+      return
+    }
+    this.applyNormalizedStatus(
+      {
+        ...(ended ? unowned : row),
+        providerSession,
+        isReplay: true,
+        hookEventName: undefined,
+        hasExplicitPrompt: undefined
+      },
+      undefined,
+      'osc',
+      undefined,
+      row,
+      false,
+      false,
+      ended
+    )
   }
 
   setStatusHooksEnabled(

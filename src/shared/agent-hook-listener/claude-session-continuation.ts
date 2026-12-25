@@ -1,5 +1,6 @@
-import { open, readFile, stat } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { ClaudeContinuationReads } from './claude-continuation-reads'
+import { isClaudeSessionId, parseRecord, readJobState } from './claude-job-state'
 import path from 'node:path'
 import {
   normalizeAgentProviderSession,
@@ -16,9 +17,7 @@ const RESCAN_OVERLAP_BYTES = 64 * 1024
 const FORK_HEAD_SCAN_BYTES = 256 * 1024
 const MAX_CONTINUATION_HOPS = 8
 const MAX_REMEMBERED_ENTRIES = 256
-// Claude Code accepts only this shape for continuedInSessionId; it also keeps ids out of path joins.
 // Claude Code skips tagged text (commands, reminders) and interrupt markers when finding prompts.
-const CLAUDE_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Follows the `continued-in` record Claude Code writes when it forks a pane's session into a
@@ -39,6 +38,22 @@ export class ClaudeSessionContinuationTracker {
     paneKey = session.transcriptPath ?? session.id
   ): Promise<AgentProviderSessionMetadata | null> {
     return this.requests.run(paneKey, current, (valid) => this.resolveSession(session, valid))
+  }
+
+  /** The daemon job a backgrounded session continues in, with the ids `claude attach` takes for it. */
+  resolveJob(
+    session: AgentProviderSessionMetadata,
+    paneKey: string,
+    current: () => boolean
+  ): Promise<{ session: AgentProviderSessionMetadata; attachIds: string[] } | null> {
+    // Own key: the attached agent's own status reports cancel the pane's other reads.
+    return this.requests.run(`attach:${paneKey}`, current, async (valid) => {
+      const latest = (await this.resolveSession(session, valid)) ?? session
+      const jobSessionId = this.jobSessionBySession.get(latest.id) ?? latest.id
+      return latest.transcriptPath && (await readJobState(latest.transcriptPath, jobSessionId))
+        ? { session: latest, attachIds: [jobSessionId, jobSessionId.slice(0, 8)] }
+        : null
+    })
   }
 
   private async resolveSession(
@@ -152,23 +167,17 @@ export async function resolvePaneClaudeContinuation(
   if (!next) {
     return null
   }
-  for (const [otherPaneKey, other] of rows) {
-    if (otherPaneKey !== paneKey && other.providerSession?.id === next.id) {
-      return null
-    }
-  }
-  return next
+  return heldByAnotherPane(rows, paneKey, next.id) ? null : next
 }
 
-function parseRecord(line: string): Record<string, unknown> | undefined {
-  try {
-    const parsed: unknown = JSON.parse(line)
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? Object.fromEntries(Object.entries(parsed))
-      : undefined
-  } catch {
-    return undefined
-  }
+export function heldByAnotherPane(
+  rows: ReadonlyMap<string, AgentHookEventPayload>,
+  paneKey: string,
+  sessionId: string
+): boolean {
+  return [...rows].some(
+    ([otherPaneKey, other]) => otherPaneKey !== paneKey && other.providerSession?.id === sessionId
+  )
 }
 
 /** The newest pointer out of `sessionId`, or null when a later turn continued this session
@@ -211,10 +220,6 @@ async function readContinuationPointer(
       valid
     )
   )?.pointer
-}
-
-function isClaudeSessionId(value: unknown): value is string {
-  return typeof value === 'string' && CLAUDE_SESSION_ID.test(value)
 }
 
 async function resolveForkedSession(
@@ -275,29 +280,6 @@ async function resolveClearedJobSession(
     transcriptPath: state.linkScanPath,
     cwd: session.cwd
   })
-}
-
-type JobState = { linkScanPath: unknown; resumeSessionId: unknown }
-
-/** <config>/projects/<cwd slug>/<id>.jsonl → <config>/jobs/<first 8 of id>/state.json, when it is this session's job. */
-async function readJobState(
-  transcriptPath: string,
-  sessionId: string
-): Promise<JobState | undefined> {
-  if (!isClaudeSessionId(sessionId)) {
-    return undefined
-  }
-  const configDir = path.dirname(path.dirname(path.dirname(transcriptPath)))
-  const statePath = path.join(configDir, 'jobs', sessionId.slice(0, 8), 'state.json')
-  let state: Record<string, unknown> | undefined
-  try {
-    state = parseRecord(await readFile(statePath, 'utf8'))
-  } catch {
-    return undefined
-  }
-  return state?.sessionId === sessionId
-    ? { linkScanPath: state.linkScanPath, resumeSessionId: state.resumeSessionId }
-    : undefined
 }
 
 function isSiblingTranscript(transcriptPath: string, candidate: unknown): candidate is string {

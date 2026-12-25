@@ -56,6 +56,8 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     /** The host's word that the pane's shell holds its PTY alone, whatever launch it ran; null
      *  where the host gives none (remote, Windows), so a command mark stands as on main. */
     confirmShellAlone?(paneKey: string, agent?: string): Promise<boolean | null>
+    /** The command line of the agent in the pane's foreground; null where the host can't read it. */
+    readForegroundCommandLine?(paneKey: string, agent: string): Promise<string | null>
     /** The pane's agent ended, proven: its process gone, its shell alone, or its own end hook. */
     agentExited?(paneKey: string): void
     /** Claude waited on its model this long with no hook; true keeps the stopwatch running. */
