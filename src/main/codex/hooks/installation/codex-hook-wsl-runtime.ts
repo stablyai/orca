@@ -117,9 +117,8 @@ async function installManagedHooksIntoWslRuntimeExclusively(
     })
   }
 
-  config.hooks = nextHooks
   writeManagedScript(plan.scriptPath, getManagedScript('posix'))
-  writeCodexHooksJson(plan.configPath, nextHooks)
+  writeCodexHooksJson(plan.configPath, nextHooks, { otherFields: config })
   try {
     const runtimeHomePath = pathWin32.dirname(plan.tomlPath)
     // Save the old ledger before re-grant replaces proof of stale canonical-path key ownership.
@@ -203,7 +202,7 @@ export function refreshWslRuntimeUserHooks(
       nextHooks[eventName] = cleaned
     }
   }
-  writeCodexHooksJson(plan.configPath, nextHooks)
+  writeCodexHooksJson(plan.configPath, nextHooks, { otherFields: config })
   try {
     // Mount roots may have changed; clean earlier source paths while the ledger is still present.
     removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])

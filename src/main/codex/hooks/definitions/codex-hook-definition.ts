@@ -4,7 +4,8 @@ import {
   buildManagedCommandHook,
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HookCommandConfig,
-  type HookDefinition
+  type HookDefinition,
+  type HooksConfig
 } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { getSharedManagedScriptPath } from '../../../agent-hooks/installation/scripts/managed-hook-script-path'
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
@@ -46,10 +47,12 @@ export function getConfigPath(runtimeHomePath: string = getOrcaManagedCodexHomeP
 
 export function writeCodexHooksJson(
   configPath: string,
-  hooks: Record<string, HookDefinition[]>
+  hooks: Record<string, HookDefinition[]>,
+  /** `otherFields` keeps the file's own fields, for a home that can be the user's ~/.codex. */
+  options?: { otherFields?: HooksConfig }
 ): void {
   // Codex rejects unknown top-level fields such as plugin bookkeeping's _managed.
-  writeHooksJson(configPath, { hooks })
+  writeHooksJson(configPath, { ...options?.otherFields, hooks })
 }
 
 export function getCodexConfigTomlPath(
