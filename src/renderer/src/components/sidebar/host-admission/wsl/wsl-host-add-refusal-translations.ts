@@ -9,7 +9,7 @@ import {
   getWslHostsPausedLabel,
   getWslHostServerFilesMissingLabel,
   getWslHostsTurnedOffLabel
-} from './wsl-host-row-status'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
 
 export type WslHostCopyValues = {
   text: (name: string) => string | null

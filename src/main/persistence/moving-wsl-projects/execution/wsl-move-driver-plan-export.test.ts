@@ -68,6 +68,7 @@ function setup(
     exportWslMoveManifest(
       {
         getRepos: () => state.repos,
+        getSettings: () => state.settings,
         getFolderWorkspaces: () => state.folderWorkspaces,
         getProjectGroups: () => state.projectGroups,
         inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
