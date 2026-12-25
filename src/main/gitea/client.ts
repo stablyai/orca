@@ -53,7 +53,8 @@ function giteaPullRequestScanKey(repo: GiteaRepoRef, baseUrl: string): string {
 
 /** Invalidate after creation so card refreshes cannot reuse a cached miss. */
 export async function invalidateGiteaPullRequestScanForRepo(repo: GiteaRepoRef): Promise<void> {
-  const repoKey = giteaPullRequestScanKey(repo, await giteaApiBaseUrlForRepo(repo))
+  const { apiBaseUrl } = await resolveGiteaAuth(repo)
+  const repoKey = giteaPullRequestScanKey(repo, apiBaseUrl)
   invalidateGiteaPullRequestScan(repoKey)
   invalidateGiteaPullRequestScan(`${repoKey}::strict`)
 }
