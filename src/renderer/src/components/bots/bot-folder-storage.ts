@@ -165,17 +165,19 @@ export function unfoldBotFolder(entryId: string, current: () => boolean): boolea
     }
     return folder !== undefined
   }
-  const parent = read().layout.folders.find(({ keys }) => keys.includes(entryId))
   const direct = isBotPin(entryId)
-  // Pinned opens for its own rows only: a pin, or a member of a pinned folder.
-  const listed = direct || isBotPin(`folder:${parent?.id}`)
-  const opensPins = readBotPins().folded && listed && current()
+  const pinsFolded = readBotPins().folded
+  // Pinned opens for its own rows only: a pin, or a member of a pinned folder, open or not.
+  const opens = (f: BotFolder) => f.folded || (pinsFolded && isBotPin(`folder:${f.id}`))
+  const folders = direct ? [] : read().layout.folders
+  const original = folders.find((f) => opens(f) && f.keys.includes(entryId))
+  const listed = direct || isBotPin(`folder:${original?.id}`)
+  const opensPins = pinsFolded && listed && current()
   if (opensPins) {
     saveBotPins(() => ({ folded: false }))
   }
   const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  const original = direct ? undefined : read().layout.folders.find(containsEntry)
-  if (!original) {
+  if (!original?.folded) {
     return opensPins
   }
   void saveFolders((layout) => {

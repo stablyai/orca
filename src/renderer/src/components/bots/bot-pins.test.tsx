@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { useMemo, useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   readSidebarRevealTarget,
   useSidebarRevealUnavailableReason
@@ -12,19 +15,24 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useFolderAttention } from './bot-folder-attention'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { unfoldBotFolder } from './bot-folder-storage'
-import { moveBotPin, saveBotPins, toggleBotPin } from './bot-pins'
-import { readFolderLayout, type BotFolder } from './bot-sidebar-folders'
+import { hydrateBotPins, moveBotPin, saveBotPins, toggleBotPin } from './bot-pins'
+import { readFolderLayout, rootOrder, type BotFolder } from './bot-sidebar-folders'
 import { canRevealBotSidebarEntry } from './reveal-bot-sidebar-row'
+import { BotFolderProvider } from './BotFolderProvider'
+import { BotFolderRow } from './BotFolderRow'
+import { BotGroupRow } from './BotGroupRow'
+import { BotSidebarDragFrame } from './BotSidebarDragFrame'
+import { BotSidebarRow } from './BotSidebarRow'
+import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
-import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import { useBotSidebarSelection, type BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const KEY = 'orca.botSidebarPins.v1'
 const mocks = vi.hoisted(() => ({
@@ -68,12 +76,35 @@ const folder = (id: string, members: string, folded = false): BotFolder => {
   const keys = [...members].map((name) => `local/${name}`)
   return { id, name: id, icon: 'Box', color: undefined, folded, keys }
 }
+const CREW = {
+  kind: 'group' as const,
+  id: 'local/crew',
+  group: {
+    id: 'crew',
+    name: 'crew',
+    hostId: 'local' as const,
+    folderWorkspaceId: 'home-crew',
+    folder: 'crew',
+    members: [{ botId: 'ada', sessionId: 'main' }],
+    revision: 1,
+    replyMode: { kind: 'all' as const },
+    createdAt: 1
+  },
+  home: makeFolderWorkspace({ id: 'home-crew', name: 'crew' })
+}
+/** What a host says needs the owner, by bot. */
+const answer = (needsYou: Record<string, number>) => ({
+  threadReplies: true,
+  webhooks: undefined,
+  needsYou
+})
 const ENTRIES = [...'PkmUVW'].map((id, index) => bot(id, index))
 const FOLDERS = [folder('G', 'k'), folder('F', 'Pm')]
 
 const readPins = (): unknown => JSON.parse(localStorage.getItem(KEY) ?? 'null')
 /** Another window's change. */
 function putPins(keys: readonly string[], folded = false): void {
+  hydrateBotPins()
   localStorage.setItem(KEY, JSON.stringify({ keys, folded }))
   window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
 }
@@ -255,34 +286,13 @@ describe('placing', () => {
 })
 
 it('counts each waiting decision once in a folded Pinned, and again when its host returns', async () => {
-  const room = (id: string): BotGroup['members'] => [{ botId: 'ada', sessionId: id }]
-  const group: BotGroup = {
-    id: 'crew',
-    name: 'crew',
-    hostId: 'local',
-    folderWorkspaceId: 'home-crew',
-    folder: 'crew',
-    members: room('main'),
-    revision: 1,
-    replyMode: { kind: 'all' },
-    createdAt: 1
-  }
-  const crew: Entry = { kind: 'group', id: 'local/crew', group, home: ENTRIES[0]!.home }
   const away = bot('far', 1, {}, 'runtime:away')
   const asker = bot('ada', 2, { chatSessionId: 'ada' })
-  const entries = [crew, away, asker]
+  const entries = [CREW, away, asker]
   const hosts = (state: 'live' | 'offline'): void => {
-    const listed = [{ hostId: 'local' as const, state: 'live' as const }]
-    setBotHostListing({
-      hosts: [...listed, { hostId: 'runtime:away', state }],
-      updateNeeded: []
-    })
+    const listed = { hostId: 'local' as const, state: 'live' as const }
+    setBotHostListing({ hosts: [listed, { hostId: 'runtime:away', state }], updateNeeded: [] })
   }
-  const answer = (needsYou: Record<string, number>) => ({
-    threadReplies: true,
-    webhooks: undefined,
-    needsYou
-  })
   hosts('live')
   publishBots([away.bot], answer({ far: 2 }), 'runtime:away')
   putFolders([{ ...folder('F', ''), keys: ['local/crew'] }], [])
@@ -340,8 +350,176 @@ it('opens Pinned for a reveal of its own rows only', async () => {
   expect(canRevealBotSidebarEntry(paused, 'local/P')).toBe(true)
   expect(canRevealBotSidebarEntry(paused, 'local/U')).toBe(false)
 })
+
+it('opens only what hides a revealed row, and nothing once the reveal or the folder is out of date', async () => {
+  const now = (): boolean => true
+  putFolders([folder('G', 'k'), folder('F', 'Pm', true)])
+  putPins(['folder:G'], true)
+  // An ordinary folder opens by itself.
+  expect(unfoldBotFolder('local/m', now)).toBe(true)
+  await act(async () => {})
+  expect(foldedFolders()).toEqual([false, false])
+  expect(readPins()).toMatchObject({ folded: true })
+  // A pinned folder that is open still needs Pinned open.
+  expect(unfoldBotFolder('local/k', () => false)).toBe(false)
+  expect(readPins()).toMatchObject({ folded: true })
+  expect(unfoldBotFolder('local/k', now)).toBe(true)
+  expect(readPins()).toMatchObject({ folded: false })
+  expect(unfoldBotFolder('local/k', now)).toBe(false)
+
+  putFolders([folder('G', 'k', true), folder('F', 'Pm', true)])
+  let current = true
+  atLock = () => (current = false)
+  unfoldBotFolder('local/k', () => current)
+  await act(async () => {})
+  expect(foldedFolders()).toEqual([true, true])
+  // The row was filed elsewhere before the save: neither folder opens.
+  atLock = () => putFolders([folder('G', '', true), folder('F', 'Pmk', true)])
+  unfoldBotFolder('local/k', now)
+  await act(async () => {})
+  expect(foldedFolders()).toEqual([true, true])
+})
 const readFolders = () => readFolderLayout(localStorage.getItem(BOT_FOLDER_KEY))
 const foldedFolders = (): boolean[] => readFolders().folders.map(({ folded }) => folded)
+
+describe('Alt with an arrow', () => {
+  const entries = [CREW, bot('P', 0), bot('Q', 1), bot('k', 2), bot('last', 3)]
+  const KEYS = ['local/crew', 'local/P', 'local/Q', 'folder:G', 'local/last']
+  const nothing = (): void => {}
+
+  /** The real rows. P has a worker under it, and Q's name can't be edited. */
+  function Rows() {
+    const listRef = useRef<HTMLDivElement>(null)
+    const list = useSidebarList(entries)
+    const scope = { entries: list.entries, activeWorkspaceId: null, activeGroupId: null }
+    const { selectionForEntry } = useBotSidebarSelection(scope)
+    const row = (id: string, actionsDisabled = false) => (
+      <BotSidebarRow
+        entryKey={`local/${id}`}
+        avatar={null}
+        name={id}
+        workspaceId={`folder:home-${id}`}
+        hostId="local"
+        status={null}
+        isUnread={false}
+        isActive={false}
+        actionsDisabled={actionsDisabled}
+        onOpen={nothing}
+        onRename={async () => {}}
+        age={null}
+        line={<button>{`${id} waits`}</button>}
+        fold={{ open: true, name: id, onToggle: nothing }}
+        hoverDetails={() => null}
+        menuItems={null}
+        menuFooter={null}
+      />
+    )
+    return (
+      <BotFolderProvider
+        enabled
+        list={list}
+        order={[]}
+        savedEntries={entries}
+        selectionForEntry={selectionForEntry}
+        listRef={listRef}
+        endForReveal={nothing}
+      >
+        <BotSidebarDragFrame id="local/crew" dragIndex={undefined}>
+          <BotGroupRow
+            group={CREW.group}
+            home={CREW.home}
+            members={[]}
+            isActive={false}
+            onOpen={nothing}
+            onManageMembers={nothing}
+            onDelete={nothing}
+          />
+        </BotSidebarDragFrame>
+        <BotSidebarDragFrame id="local/P" dragIndex={undefined}>
+          {row('P')}
+          <div data-worktree-card-surface="true">
+            <WorktreeTitleInlineRename displayName="worker" onRename={async () => {}} />
+          </div>
+        </BotSidebarDragFrame>
+        <BotSidebarDragFrame id="local/Q" dragIndex={undefined}>
+          {row('Q', true)}
+        </BotSidebarDragFrame>
+        {list.rows.map((each) =>
+          each.kind === 'folder' ? (
+            <BotFolderRow
+              key={each.id}
+              row={each}
+              permissions={list.permissions}
+              onReview={nothing}
+              dragging={false}
+              filtered={false}
+            />
+          ) : null
+        )}
+      </BotFolderProvider>
+    )
+  }
+  beforeEach(() => {
+    publishBots([makeTestBot({ id: 'k', name: 'k' })], answer({ k: 1 }))
+    putFolders([folder('G', 'k', true)], [])
+    putPins(KEYS)
+    render(
+      <ConfirmationDialogProvider>
+        <TooltipProvider>
+          <Rows />
+        </TooltipProvider>
+      </ConfirmationDialogProvider>
+    )
+  })
+  const title = (name: string): HTMLElement =>
+    screen.getByText(name, { selector: '[data-worktree-title-inline-rename]' })
+  /** Whether the key was taken, and the pins after it. */
+  const press = (on: Element, keys: object = {}) => {
+    const taken = !fireEvent.keyDown(on, { key: 'ArrowDown', altKey: true, ...keys })
+    return {
+      taken,
+      moved: JSON.stringify(readPins()) !== JSON.stringify({ keys: KEYS, folded: false })
+    }
+  }
+  const IGNORED = { taken: false, moved: false }
+
+  it.each([
+    ['a bot', () => title('P'), 'crew Q P G last'],
+    ['a group chat', () => title('crew'), 'P crew Q G last'],
+    ['a bot that can’t be renamed', () => title('Q').closest('[tabindex="0"]')!, 'crew P G Q last'],
+    ['a folder', () => screen.getByRole('button', { name: 'G' }), 'crew P Q last G']
+  ])('moves %s from its own name', (_kind, stop, order) => {
+    expect(press(stop())).toEqual({ taken: true, moved: true })
+    expect(readPins()).toMatchObject({
+      keys: order.split(' ').map((id) => (id === 'G' ? 'folder:G' : `local/${id}`))
+    })
+  })
+
+  it('leaves every other control and key alone', async () => {
+    const own = title('P')
+    for (const keys of [
+      { altKey: false },
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { key: 'ArrowLeft' }
+    ]) {
+      expect(press(own, keys)).toEqual(IGNORED)
+    }
+    expect(press(title('worker'))).toEqual(IGNORED)
+    for (const name of ['P waits', 'Q waits', '1 needs you']) {
+      expect(press(screen.getByRole('button', { name }))).toEqual(IGNORED)
+    }
+    // Nor does a worker's name stand in for the bot's while that is edited.
+    fireEvent.doubleClick(own)
+    expect(press(await screen.findByRole('textbox')).moved).toBe(false)
+    expect(press(title('worker'))).toEqual(IGNORED)
+    // The options button opens on an arrow by itself.
+    const options = screen.getByRole('button', { name: 'Options for G' })
+    expect(press(options).moved).toBe(false)
+    expect(press(screen.getByRole('menuitem', { name: 'Unpin' })).moved).toBe(false)
+  })
+})
 
 const ROW = 40
 function List({ entries, selected }: { entries: Entry[]; selected: string }) {
@@ -371,81 +549,112 @@ function List({ entries, selected }: { entries: Entry[]; selected: string }) {
     entries,
     list.pinned?.listed
   )
-  const lifted = drag.listDrag?.lifted
   return (
-    <div ref={listRef} data-list="">
-      <div data-bot-rows="">
-        {list.rows.map(({ id }, index) => {
-          if (lifted?.has(id)) {
-            return null
-          }
+    <div ref={listRef} data-list="" data-bot-sidebar-list="">
+      <BotSidebarVirtualRows
+        entries={list.rows}
+        gapBefore={list.topCount}
+        draggingId={drag.state.draggingGroupId}
+        drag={drag.listDrag}
+        revealId={undefined}
+        renderEntry={({ id }, index) => {
           const down = (event: React.PointerEvent<HTMLElement>): void =>
             drag.onHandlePointerDown(event, id)
-          const own = list.pinned?.own.has(id)
+          if (id.startsWith('folder:')) {
+            return (
+              <div data-bot-folder={id.slice(7)} data-place="">
+                <div
+                  data-bot-folder-header=""
+                  data-project-group-header-drag-handle=""
+                  onPointerDown={down}
+                />
+              </div>
+            )
+          }
           return (
-            <div key={id} data-bot-row={id}>
-              {id.startsWith('folder:') ? (
-                <div data-bot-folder={id.slice(7)} data-place="">
-                  <div
-                    data-bot-folder-header=""
-                    data-project-group-header-drag-handle=""
-                    onPointerDown={down}
-                  />
-                </div>
-              ) : (
-                <div data-bot-parent-folder={list.folderOf(id)?.id}>
-                  <div
-                    data-place=""
-                    data-bot-sidebar-entry={id}
-                    data-project-group-header-id={id}
-                    data-project-group-header-index={index - list.topCount}
-                    data-project-group-header-bucket={own ? 'bot-pins' : 'root'}
-                    data-project-group-header-drag-handle=""
-                    onPointerDown={down}
-                  />
-                </div>
-              )}
+            <div data-bot-parent-folder={list.folderOf(id)?.id}>
+              <div
+                data-place=""
+                data-bot-sidebar-entry={id}
+                data-project-group-header-id={id}
+                data-project-group-header-index={index - list.topCount}
+                data-project-group-header-bucket={list.pinned?.own.has(id) ? 'bot-pins' : 'root'}
+                data-project-group-header-drag-handle=""
+                onPointerDown={down}
+              />
             </div>
           )
-        })}
-      </div>
+        }}
+      />
     </div>
   )
 }
-const clearSelection = (): void => {}
+const clearSelection = vi.fn()
 
 describe('dropping', () => {
   const rowEls = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-bot-row]')]
   const frames: FrameRequestCallback[] = []
-  const indexOf = (el: HTMLElement): number => rowEls().indexOf(el.closest('[data-bot-row]')!)
+  // As the browser lays them out: the first row after Pinned has a gap above its content.
+  const gapOf = (row: HTMLElement): number =>
+    row.classList.contains('pt-3') ? 12 : Number.parseFloat(row.style.paddingTop) || 0
+  const topOf = (row: HTMLElement): number => {
+    const above = rowEls().slice(0, rowEls().indexOf(row))
+    return above.reduce((top, each) => top + gapOf(each) + ROW, 0)
+  }
+  const contentOf = (row: HTMLElement): number => topOf(row) + gapOf(row)
+  const LIST = ENTRIES.length * ROW * 2
+  let scrolled = 0
   beforeEach(() => {
+    scrolled = 0
+    clearSelection.mockClear()
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement
     ) {
-      const index = indexOf(this)
-      return index === -1
-        ? new DOMRect(0, 0, 200, rowEls().length * ROW)
-        : new DOMRect(0, index * ROW, 200, ROW)
+      const row = this.closest<HTMLElement>('[data-bot-row]')
+      if (!row) {
+        return new DOMRect(0, 'botRows' in this.dataset ? -scrolled : 0, 200, LIST)
+      }
+      return row === this
+        ? new DOMRect(0, topOf(row) - scrolled, 200, gapOf(row) + ROW)
+        : new DOMRect(0, contentOf(row) - scrolled, 200, ROW)
     })
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
       this: HTMLElement
     ) {
-      return Math.max(0, indexOf(this)) * ROW
+      return topOf(this)
     })
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(ROW)
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(ENTRIES.length * ROW)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const row = this.closest<HTMLElement>('[data-bot-row]')
+      return !row ? LIST : row === this ? gapOf(row) + ROW : ROW
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(LIST)
     // Run once per move: autoscroll re-arms every frame, so act() would never go idle.
     frames.length = 0
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
     vi.stubGlobal('api', { ui: { set: async () => {} } })
-    vi.spyOn(document, 'elementFromPoint').mockImplementation(
-      (_x, y) => rowEls()[Math.floor(y / ROW)]?.querySelector('[data-place]') ?? null
-    )
+    vi.spyOn(document, 'elementFromPoint').mockImplementation((_x, y) => {
+      const at = y + scrolled
+      const row = rowEls().find((each) => at >= topOf(each) && at < contentOf(each) + ROW)
+      return (row && at >= contentOf(row) ? row.querySelector('[data-place]') : row) ?? null
+    })
     putFolders(FOLDERS)
     putPins(['local/P', 'folder:G'])
   })
 
-  /** Shown: P, G, k, F, m, U, V, W. `part` is how far down the row the pointer is. */
+  let cue = ''
+  /** What the list shows for the place under the pointer. */
+  function readCue(): string {
+    const marked = document.querySelector<HTMLElement>('[data-bot-folder-drop]')
+    const row = marked?.closest<HTMLElement>('[data-bot-row]')?.dataset.botRow
+    return marked
+      ? `${marked.dataset.botFolderDrop} ${row}`
+      : document.querySelector('[data-bot-rows] > [role=presentation]')
+        ? 'line'
+        : 'none'
+  }
+  /** Shown: P, G, k, F, m, U, V, W. `part` is how far down the row's content the pointer is. */
   async function drop(grabbed: string, selected: string, over: string, part: number, mid?: string) {
     const view = render(<List entries={ENTRIES} selected={selected} />)
     const idOf = (name: string): string =>
@@ -453,7 +662,7 @@ describe('dropping', () => {
     const rowOf = (name: string): HTMLElement =>
       rowEls().find((row) => row.dataset.botRow === idOf(name))!
     const pointer = { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: 5 }
-    const from = indexOf(rowOf(grabbed)) * ROW + ROW / 2
+    const from = contentOf(rowOf(grabbed)) - scrolled + ROW / 2
     const move = async (clientY: number): Promise<void> => {
       await act(async () => void fireEvent.pointerMove(window, { ...pointer, clientY }))
       await act(async () => frames.splice(0).forEach((frame) => frame(16)))
@@ -465,8 +674,9 @@ describe('dropping', () => {
     // Out and back, so a drop on the grabbed row's own slot is still a drag.
     await move(from + 25)
     // The rows in hand have left the list, so the others stand elsewhere now.
-    const to = (indexOf(rowOf(over)) + part) * ROW
+    const to = contentOf(rowOf(over)) - scrolled + part * ROW
     await move(to)
+    cue = readCue()
     if (mid) {
       const left = ENTRIES.filter(({ id }) => id !== idOf(mid))
       await act(async () => view.rerender(<List entries={left} selected={selected} />))
@@ -519,6 +729,63 @@ describe('dropping', () => {
     }
   )
 
+  /** Folders and loose rows as the list keeps them. */
+  const root = (): string =>
+    rootOrder(readFolders(), [])
+      .map((key) => key.replace(/^(local\/|folder:)/, ''))
+      .join('')
+
+  // F is the first row after Pinned, so a gap sits above it that belongs to no row.
+  it.each([
+    { part: 0.1, order: 'WFGUV', members: 'm Pk', shows: 'line' },
+    { part: 0.6, order: 'FGUV', members: 'mPW k', shows: 'inside folder:F' },
+    { part: 0.9, order: 'FWGUV', members: 'm Pk', shows: 'line' },
+    { part: -0.15, order: 'FGUVW', members: 'm Pk', shows: 'none' }
+  ])('drops by what is seen of the first folder after Pinned, at $part', async (place) => {
+    for (const grab of ['P', 'W']) {
+      for (const [sortBy, folded, scroll] of [
+        ['manual', false, 0],
+        ['recent', false, 30],
+        ['manual', true, 30],
+        ['recent', true, 0]
+      ] as const) {
+        putFolders([folder('F', 'm', folded), folder('G', 'Pk')])
+        setView({ sortBy })
+        clearSelection.mockClear()
+        scrolled = scroll
+        const loose = place.order.replace(/[FG]/g, '')
+        expect(await drop(grab, 'PW', 'F', place.part)).toBe(`${place.members} ${loose}`)
+        expect(root()).toBe(place.order)
+        expect(cue).toBe(place.shows)
+        expect(sort()).toBe(place.shows === 'line' ? 'manual' : sortBy)
+        expect(clearSelection).toHaveBeenCalledTimes(place.shows === 'none' ? 0 : 1)
+        expect(readPins()).toEqual({ keys: ['local/P', 'folder:G'], folded: false })
+      }
+    }
+  })
+
+  it('a pin has no place over the other members of its own pinned folder', async () => {
+    for (const keys of [
+      ['local/P', 'folder:F'],
+      ['folder:F', 'local/P']
+    ]) {
+      putPins(keys)
+      for (const part of [0.1, 0.5, 0.9]) {
+        expect(await drop('P', '', 'm', part)).toBe(SAME)
+        expect(cue).toBe('none')
+        expect(readPins()).toMatchObject({ keys })
+      }
+    }
+    // The folder's own row and another pinned folder's member are still places.
+    await drop('P', '', 'F', 0.1)
+    expect(cue).toBe('before folder:F')
+    expect(readPins()).toMatchObject({ keys: ['local/P', 'folder:F'] })
+    putPins(['local/P', 'folder:F', 'folder:G'])
+    await drop('P', '', 'k', 0.5)
+    expect(readPins()).toMatchObject({ keys: ['folder:F', 'folder:G', 'local/P'] })
+    expect(saved()).toBe(SAME)
+  })
+
   it('pins alone have no place beside a row, but can be filed', async () => {
     putPins(['local/P', 'local/V', 'folder:G'])
     expect(await drop('P', 'PV', 'W', 0.9)).toBe(SAME)
@@ -569,12 +836,16 @@ describe('dropping', () => {
     expect(await drop('U', '', 'G', 0.05)).toBe('kPU m VW')
   })
 
-  it.each([false, true])(
-    'without folders, a loose row moves and the pin keeps its saved place (Pinned folded: %s)',
-    async (folded) => {
+  it.each([
+    { pins: [], folded: false, order: 'PkmVWU' },
+    { pins: ['local/V'], folded: false, order: 'PkmWVU' },
+    { pins: ['local/V'], folded: true, order: 'PkmWVU' }
+  ])(
+    'without folders, a loose row moves and $pins keeps its saved place (folded: $folded)',
+    async ({ pins, folded, order: expected }) => {
       localStorage.removeItem(BOT_FOLDER_KEY)
       window.dispatchEvent(new StorageEvent('storage', { key: BOT_FOLDER_KEY }))
-      putPins(['local/V'], folded)
+      putPins(pins, folded)
       mocks.bots = ENTRIES.map((entry) => entry.bot)
       publishBots(mocks.bots)
       await drop('U', '', 'W', 0.9)
@@ -589,8 +860,8 @@ describe('dropping', () => {
         )
       }
       const order = [...orders].sort((a, b) => a[1] - b[1]).map(([id]) => id)
-      expect(order.join('')).toBe('PkmWVU')
-      expect(readPins()).toEqual({ keys: ['local/V'], folded })
+      expect(order.join('')).toBe(expected)
+      expect(readPins()).toEqual({ keys: pins, folded })
     }
   )
 })

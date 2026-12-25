@@ -9,7 +9,7 @@ import { saveFolders } from './bot-folder-storage'
 import { isBotPin, moveBotPin, stillDrops, type PinRelease } from './bot-pins'
 import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
 import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
-import { planFolderDrop } from './bot-folder-drop-plan'
+import { folderOf, planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
@@ -22,7 +22,9 @@ export type FolderDrag = {
   clearSelection: () => void
 }
 
-function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual: boolean) {
+type Dragged = { dragId: string; manual: boolean; layout: FolderLayout | undefined }
+
+function targetAt(list: HTMLElement, point: PointerEvent, { dragId, manual, layout }: Dragged) {
   const el = document.elementFromPoint(point.clientX, point.clientY)
   const rootTarget = el?.closest<HTMLElement>(
     '[data-sidebar-section-header="bots"],[data-bot-no-folder]'
@@ -56,7 +58,8 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
   const targetFolder = folder ?? parent
   if (targetFolder && (whole || folder)) {
     const relativeTo = `folder:${targetFolder}`
-    if (relativeTo === dragId) {
+    // Nor beside the other members of its own folder.
+    if (relativeTo === dragId || (parent && layout && folderOf(layout, dragId) === parent)) {
       return null
     }
     const beside = isBotPin(relativeTo) === pinned
@@ -102,7 +105,8 @@ export function useBotFolderDrag(
   listRef: RefObject<HTMLDivElement | null>,
   id: string | null,
   sessionRef: RefObject<DragPointerSession | null>,
-  manual: boolean
+  manual: boolean,
+  layout: FolderLayout | undefined
 ) {
   useLayoutEffect(() => {
     const list = listRef.current
@@ -123,7 +127,7 @@ export function useBotFolderDrag(
       if (!list || !id || !pointer) {
         return
       }
-      const target = targetAt(list, pointer, id, manual)
+      const target = targetAt(list, pointer, { dragId: id, manual, layout })
       const position = target?.after === undefined ? 'inside' : target.after ? 'after' : 'before'
       if (marked && marked === target?.element && marked.dataset.botFolderDrop === position) {
         return
@@ -161,7 +165,7 @@ export function useBotFolderDrag(
       window.removeEventListener('pointerup', release, true)
       list.removeEventListener('scroll', scheduleDraw)
     }
-  }, [id, listRef, manual, sessionRef])
+  }, [id, layout, listRef, manual, sessionRef])
 }
 
 function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
@@ -202,7 +206,7 @@ export function dropInBotFolders(
   if (!list) {
     return
   }
-  const target = targetAt(list, event, id, canReorder)
+  const target = targetAt(list, event, { dragId: id, manual: canReorder, layout: drag?.layout })
   if (!target) {
     return
   }

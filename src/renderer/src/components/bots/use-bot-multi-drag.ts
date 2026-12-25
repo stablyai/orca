@@ -44,11 +44,13 @@ function readRowBoxes(list: HTMLElement, lifted: LiftedRows): BotRowBox[] {
   for (const row of rows?.querySelectorAll<HTMLElement>(':scope > [data-bot-row]') ?? []) {
     const id = row.dataset.botRow
     if (id && !lifted.has(id)) {
+      // The gap after Pinned is no part of the row, so nothing drops there.
+      const gap = Number.parseFloat(row.style.paddingTop) || 0
       boxes.push({
         id,
         // Unlike a client rect, this ignores the shift that opens the gap.
-        top: row.offsetTop,
-        height: row.offsetHeight,
+        top: row.offsetTop + gap,
+        height: row.offsetHeight - gap,
         headerHeight: row.querySelector<HTMLElement>('[data-bot-folder-header]')?.offsetHeight
       })
     }

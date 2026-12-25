@@ -213,7 +213,6 @@ export function BotFolderRow({
             data-bot-folder-header=""
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
             onPointerDown={onPointerDown}
-            onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
             onClick={() => toggleBotFolder(folder)}
           >
             <span
@@ -298,6 +297,7 @@ export function BotFolderRow({
                   unread ? 'font-semibold text-foreground' : 'font-normal text-foreground/80'
                 )}
                 aria-expanded={!folder.folded}
+                onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
               >
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}

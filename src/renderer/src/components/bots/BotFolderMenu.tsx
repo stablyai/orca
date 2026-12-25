@@ -237,13 +237,15 @@ export function PinItem({ id, Item }: { id: string; Item: React.ElementType }) {
   ) : null
 }
 
-/** Alt with an up or down arrow on a pinned row's own title moves the pin. */
+/** Alt with an up or down arrow moves the pin, but only from its own name, the first in its row, or the box around one that can't be edited. */
 export function movePinByKey(event: React.KeyboardEvent, pins: PinMenu | null, id: string): void {
   const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-  const other = event.ctrlKey || event.metaKey || event.shiftKey
-  const title = '[data-worktree-title-inline-rename],[data-bot-folder-header]'
-  const own = event.target instanceof Element && event.target.closest(title)
-  if (step && event.altKey && !other && own && pins?.listed.includes(id)) {
+  if (!step || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return
+  }
+  const title = event.currentTarget.querySelector('[data-worktree-title-inline-rename]')
+  const stop = title ? title.closest('[tabindex="0"]') : event.currentTarget
+  if (event.target === stop && pins?.listed.includes(id)) {
     event.preventDefault()
     pins.shift(id, step)
   }

@@ -31,6 +31,7 @@ import type { BotListDrag } from './use-bot-multi-drag'
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
+const PINNED_GAP = 12
 
 function sidebarList(node: HTMLDivElement | null): HTMLDivElement | null {
   return node?.closest<HTMLDivElement>('[data-bot-sidebar-list]') ?? null
@@ -237,6 +238,7 @@ export function BotSidebarVirtualRows<
           ) : null
         }
         const shift = gap?.shiftOf(index) ?? 0
+        const paddingTop = index > 0 && index === gapBefore && !inHand ? PINNED_GAP : undefined
         return [
           spacer > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} /> : null,
           <div
@@ -248,11 +250,11 @@ export function BotSidebarVirtualRows<
               cn(
                 // The grabbed row stays mounted: it holds the pointer capture.
                 inHand && 'h-0 overflow-hidden',
-                index > 0 && index === gapBefore && !inHand && 'pt-3',
                 drag && 'transition-transform duration-150 ease-out'
               ) || undefined
             }
-            style={shift ? { transform: `translateY(${shift}px)` } : undefined}
+            // Inline, so a drag can leave the gap out without asking for layout.
+            style={{ paddingTop, transform: shift ? `translateY(${shift}px)` : undefined }}
             onFocus={(event) => {
               if (event.currentTarget.contains(event.target)) {
                 setFocusedId(entry.id)

@@ -40,8 +40,16 @@ export function useBotSidebarReorder(
 ) {
   // A pin holds no place among the loose rows, whose order is saved on their hosts.
   const botIdsByBucket = useMemo(() => {
+    if (!pins.length) {
+      return new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]])
+    }
     const own = new Set(pins)
-    const loose = entries.flatMap(({ id }) => (own.has(id) ? [] : [id]))
+    const loose: string[] = []
+    for (const { id } of entries) {
+      if (!own.has(id)) {
+        loose.push(id)
+      }
+    }
     return new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, loose]])
   }, [entries, pins])
   const folders = groupedDrag?.layout.folders
@@ -231,7 +239,7 @@ export function useBotSidebarReorder(
   })
   const pinDrag = draggingId !== null && pins.includes(draggingId)
   const marks = folderDrag ? !multiId : pinDrag
-  useBotFolderDrag(listRef, marks ? liveId : null, drag.sessionRef, canReorder)
+  useBotFolderDrag(listRef, marks ? liveId : null, drag.sessionRef, canReorder, folderDrag?.layout)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
     const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection
