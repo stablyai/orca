@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import { hasColumn } from './schema-column-probes'
+import { hasColumn, tableColumns } from './schema-column-probes'
 import { ADDITIVE_LIFECYCLE_DELETE_TRIGGERS_SQL } from './create-graph-tables-sql'
 
 const ONE_OUTSTANDING_INDEX_SQL = `
@@ -51,9 +51,9 @@ export function migrateV35(db: Database.Database, current: number): void {
 }
 
 function rebuildDeliveriesWithMailboxDefault(db: Database.Database): void {
-  const mailboxColumn = (
-    db.pragma('table_info(deliveries)') as { name: string; dflt_value: unknown }[]
-  ).find((column) => column.name === 'mailbox_handle')
+  const mailboxColumn = tableColumns(db, 'deliveries').find(
+    (column) => column.name === 'mailbox_handle'
+  )
   if (!mailboxColumn || mailboxColumn.dflt_value !== null) {
     return
   }
@@ -94,8 +94,8 @@ function recreateIndexMissingPredicate(
 ): void {
   const stored = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
-    .get(index) as { sql: string | null } | undefined
-  if (stored?.sql?.includes(predicate)) {
+    .get(index)
+  if (typeof stored?.sql === 'string' && stored.sql.includes(predicate)) {
     return
   }
   db.exec(`DROP INDEX IF EXISTS ${index};\n${createSql}`)

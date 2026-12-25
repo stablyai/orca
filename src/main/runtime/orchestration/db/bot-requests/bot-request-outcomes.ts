@@ -5,6 +5,7 @@ import type Database from '../../../../sqlite/sync-database'
 import { ORCHESTRATION_UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { noteQuestionEdge } from '../messages/question-edges'
 import { BOT_REQUEST_QUALIFIED_COLUMNS, type BotRequestRow } from './bot-request-store'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
@@ -38,9 +39,13 @@ export class BotRequestOutcomeStore {
 
   /** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
   private settleAwaitedQuestion(messageId: string): void {
-    this.db
+    const { changes } = this.db
       .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
       .run(messageId)
+    // A handoff never awaits: it holds its parent until its chat stops, not until its outcome.
+    if (changes > 0) {
+      noteQuestionEdge({ kind: 'settled', id: messageId })
+    }
   }
 
   /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);

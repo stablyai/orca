@@ -104,12 +104,12 @@ export function classifyLegacyMessageContracts(
   ).run(runId)
   const rows = db
     .prepare(`SELECT id, payload FROM messages WHERE run_id = ?${contractFilter}`)
-    .all(runId) as { id: string; payload: string | null }[]
+    .all(runId)
   const markAuditOnly = db.prepare(
     "UPDATE messages SET delivery_contract = 'audit_only' WHERE id = ? AND run_id = ?"
   )
   for (const row of rows) {
-    if (hasLifecycleRejectionMarker(row.payload)) {
+    if (typeof row.payload === 'string' && hasLifecycleRejectionMarker(row.payload)) {
       markAuditOnly.run(row.id, runId)
     }
   }

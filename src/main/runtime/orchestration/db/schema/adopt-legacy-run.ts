@@ -1,12 +1,11 @@
 import type Database from '../../../../sqlite/sync-database'
-import type { LegacyAdoptionRow } from '../orchestration-records'
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { generateId } from '../generated-id'
 
 export function adoptLegacyRunIfNeeded(db: Database.Database): void {
   const existing = db
     .prepare('SELECT * FROM legacy_adoptions WHERE source_run_id = ?')
-    .get(LEGACY_RUN_ID) as LegacyAdoptionRow | undefined
+    .get(LEGACY_RUN_ID)
   const hasGraph = db
     .prepare(
       `SELECT 1
@@ -22,7 +21,7 @@ export function adoptLegacyRunIfNeeded(db: Database.Database): void {
     return
   }
 
-  const adoptedRunId = existing?.adopted_run_id ?? generateId('run')
+  const adoptedRunId = existing ? String(existing.adopted_run_id) : generateId('run')
   db.prepare(
     `INSERT OR IGNORE INTO runs (
          id, objective, home_database, consumer_generation, legacy

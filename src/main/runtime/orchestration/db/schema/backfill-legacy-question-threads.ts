@@ -12,15 +12,7 @@ export function backfillLegacyQuestionThreads(orchestration: OrchestrationDb): v
          AND delivery_contract IN ('legacy_direct', 'current_delivery')
        ORDER BY sequence`
     )
-    .all() as {
-    id: string
-    run_id: string
-    from_handle: string
-    to_handle: string
-    payload: string | null
-    created_at: string
-    sequence: number
-  }[]
+    .all()
   const getDispatch = db.prepare(
     'SELECT id, run_id, task_id FROM dispatch_contexts WHERE id = ? AND contract_version = ?'
   )
@@ -55,10 +47,7 @@ export function backfillLegacyQuestionThreads(orchestration: OrchestrationDb): v
   for (const message of messages) {
     let payload: { taskId?: unknown; dispatchId?: unknown }
     try {
-      payload = JSON.parse(message.payload ?? '{}') as {
-        taskId?: unknown
-        dispatchId?: unknown
-      }
+      payload = JSON.parse(String(message.payload ?? '{}'))
     } catch {
       continue
     }

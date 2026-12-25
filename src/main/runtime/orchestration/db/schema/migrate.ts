@@ -35,7 +35,7 @@ import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-w
 // CREATE TABLE IF NOT EXISTS won't alter existing tables; migrate atomically before bumping user_version.
 export function migrate(orchestration: OrchestrationDb): void {
   const { db } = orchestration
-  const storedVersion = db.pragma('user_version', { simple: true }) as number
+  const storedVersion = Number(db.pragma('user_version', { simple: true }))
   const current = resolveOrchestrationMigrationStartVersion(db, storedVersion, SCHEMA_VERSION)
   if (current >= SCHEMA_VERSION) {
     return

@@ -1,13 +1,14 @@
 import type Database from '../../../../sqlite/sync-database'
+import { tableColumns } from './schema-column-probes'
 
 export function migrateRoleMailboxDeliveryV34(db: Database.Database, current: number): void {
   if (current >= 34) {
     return
   }
 
-  const mailboxColumn = (
-    db.pragma('table_info(deliveries)') as { name: string; notnull: number }[]
-  ).find((column) => column.name === 'mailbox_handle')
+  const mailboxColumn = tableColumns(db, 'deliveries').find(
+    (column) => column.name === 'mailbox_handle'
+  )
   if (mailboxColumn?.notnull === 1) {
     db.exec(`
       DROP INDEX IF EXISTS idx_deliveries_one_outstanding;

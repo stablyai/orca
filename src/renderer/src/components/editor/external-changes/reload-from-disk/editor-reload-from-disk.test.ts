@@ -68,7 +68,7 @@ vi.mock('../../save/queue/editor-save-rebaseline', () => ({
     state.setExternalMutation(id, value)
 }))
 
-vi.mock('../../save/flush/editor-pending-flush', () => ({
+vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
   flushEditorFrames: async () => mocks.flushResults.shift() ?? mocks.framesFlushed
 }))
 

@@ -6,9 +6,15 @@ import {
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../pane-key-match'
 
+type TableColumn = { name: string; notnull: number; dflt_value: unknown }
+
+export function tableColumns(db: Database.Database, table: string): TableColumn[] {
+  const rows = db.pragma(`table_info(${table})`)
+  return Array.isArray(rows) ? rows : []
+}
+
 export function hasColumn(db: Database.Database, table: string, column: string): boolean {
-  const rows = db.pragma(`table_info(${table})`) as { name: string }[]
-  return rows.some((r) => r.name === column)
+  return tableColumns(db, table).some((r) => r.name === column)
 }
 
 export function createMailboxDeliveryIndexesIfPossible(db: Database.Database): void {
@@ -127,13 +133,13 @@ export function createMailboxDeliveryIndexesIfPossible(db: Database.Database): v
 export function messagesTypeCheckAllowsHeartbeat(db: Database.Database): boolean {
   const row = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
-    .get() as { sql: string } | undefined
-  return !!row && row.sql.includes("'heartbeat'")
+    .get()
+  return typeof row?.sql === 'string' && row.sql.includes("'heartbeat'")
 }
 
 export function messagesTypeCheckAllowsQuestion(db: Database.Database): boolean {
   const row = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
-    .get() as { sql: string } | undefined
-  return !!row && row.sql.includes("'question'")
+    .get()
+  return typeof row?.sql === 'string' && row.sql.includes("'question'")
 }
