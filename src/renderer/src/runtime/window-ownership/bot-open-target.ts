@@ -1,9 +1,9 @@
 import { createOwnedPdfPageClaim } from '@/components/editor/pdf/pdf-owner-page-claim'
 import { beginPdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
-import { isBotHome, type BotHomeOwner } from '../../../../shared/bots/bot-homes'
+import { isBotHome, type BotHomeOwner } from '#shared/bots/bot-homes'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
-import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 import { isCurrentLinkOpenTurn } from '@/lib/links/link-open-request'
 import { readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 

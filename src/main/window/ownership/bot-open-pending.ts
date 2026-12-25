@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 import { createPdfPageOpenAuthority, isOwnerDocumentNavigation } from './pdf-page-open-authority'
 
 const PENDING_BOT_OPEN_TTL_MS = 30_000
