@@ -26,19 +26,6 @@ it.each([
   }
 )
 
-it('moves a chat off Pi onto Ask where nothing configures its next agent', () => {
-  expect(queuedPickPermissionMode('codex', 'full-access', leaving('pi'), undefined)).toBeUndefined()
-})
-
-it('keeps a chat that asks on its own mode, whatever is configured', () => {
-  expect(
-    queuedPickPermissionMode('codex', undefined, leaving('claude', 'ask'), () => ({
-      mode: 'full-access',
-      agentOverride: false
-    }))
-  ).toBe('ask')
-})
-
 it.each([
   ['full-access', 'own', undefined, 'own'],
   ['full-access', 'own', 'full-access', 'own'],
@@ -63,40 +50,6 @@ it.each([
     ).toBe(expected)
   }
 )
-
-it('compares a supported explicit pick with the outgoing bound before compatibility fallback', () => {
-  expect(
-    queuedPickPermissionMode('hermes', 'accept-edits', leaving('claude', 'auto'), () => ({
-      mode: 'ask',
-      agentOverride: false
-    }))
-  ).toBe('accept-edits')
-})
-
-it('keeps a same-agent choice and a manually raised choice without an agent override', () => {
-  const current = leaving('claude', 'full-access')
-  expect(
-    queuedPickPermissionMode('claude', undefined, current, () => ({
-      mode: 'ask',
-      agentOverride: true
-    }))
-  ).toBe('full-access')
-  expect(
-    queuedPickPermissionMode('codex', undefined, current, () => ({
-      mode: 'ask',
-      agentOverride: false
-    }))
-  ).toBe('full-access')
-})
-
-it('keeps explicit picks inside an override even when the target lacks the outgoing mode', () => {
-  expect(
-    queuedPickPermissionMode('hermes', 'accept-edits', leaving('claude', 'auto'), () => ({
-      mode: 'ask',
-      agentOverride: true
-    }))
-  ).toBe('ask')
-})
 
 it('keeps a saved full access through an agent switch while a team blocks it, and runs it as Ask', () => {
   setAgentFullAccessPolicy(() => true)

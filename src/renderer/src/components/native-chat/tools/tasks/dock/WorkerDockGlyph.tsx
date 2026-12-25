@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { Check, SquareTerminal, X } from 'lucide-react'
+import { Check, SquareTerminal, Workflow, X } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { handleDotWaveAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cn } from '@/lib/class-names'
@@ -32,6 +32,8 @@ function WorkerDockDotGrid() {
   )
 }
 
+export type WorkerDockChipMark = 'terminal' | 'workflow'
+
 const ENDED_MARK_CLASS = 'flex size-2.5 items-center justify-center rounded-full text-chat-pane'
 
 /** One 12px status mark, still in every state so a long list stays calm: its clock says it is live.
@@ -40,12 +42,12 @@ const ENDED_MARK_CLASS = 'flex size-2.5 items-center justify-center rounded-full
 export function WorkerDockGlyph({
   glyph,
   chip = false,
-  terminal = false
+  mark
 }: {
   glyph: Glyph
   chip?: boolean
-  /** The chip lists only background commands: running draws a terminal instead of the worker grid. */
-  terminal?: boolean
+  /** The chip lists only commands or only workflows: running draws that instead of the grid. */
+  mark?: WorkerDockChipMark
 }) {
   return (
     <span
@@ -55,8 +57,10 @@ export function WorkerDockGlyph({
     >
       {glyph === 'ask' ? (
         <AgentQuestionIcon className="size-3" />
-      ) : glyph === 'running' && chip && terminal ? (
+      ) : glyph === 'running' && chip && mark === 'terminal' ? (
         <SquareTerminal data-worker-dock-terminal="" className="size-3 text-agent-working-text" />
+      ) : glyph === 'running' && chip && mark === 'workflow' ? (
+        <Workflow data-worker-dock-workflow-mark="" className="size-3 text-agent-working-text" />
       ) : glyph === 'running' && chip ? (
         <WorkerDockDotGrid />
       ) : glyph === 'running' ? (

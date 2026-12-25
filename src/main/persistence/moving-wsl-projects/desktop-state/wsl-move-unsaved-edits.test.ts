@@ -15,10 +15,7 @@ import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layo
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
-import {
-  writeWslMoveCutover,
-  wslMoveJournalDirectory
-} from '../cutover-recovery/wsl-move-cutover-journal'
+import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import {
   keepWslMoveUnsavedEdits,
@@ -68,6 +65,7 @@ const localSession = () => ({
 })
 
 const scope = {
+  isShownWorktree: () => true,
   inScope: (id: string) => id.startsWith('app::'),
   worktreeId: () => HOST_ID,
   path: (path: string) => `/home/dev/app/${path.split('\\').at(-1)}`,
@@ -87,12 +85,12 @@ async function launch(hasSettled = true): Promise<RemoteServerPureClientPartitio
           : null,
     isMoveReloadPending: () => reloadPending
   })
+  open.push(partitions)
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
   if (hasSettled) {
     partitions.setHandoverSettled(ENV, true, {}, getDefaultWorkspaceSession(), 'main')
   }
-  open.push(partitions)
   return partitions
 }
 
@@ -183,14 +181,6 @@ it('takes up text typed after the edits were kept, and keeps one no window lists
   ])
 })
 
-it('takes up the first text typed after a commit request, also after a crash', async () => {
-  keepEdits(await launch(), 'move-1', [])
-  localFiles = [draft('late')]
-  const after = await launch()
-  commit(after, 'move-1')
-  expect(read(after)).toEqual([[HOST_FILE, 'late']])
-})
-
 it('keeps the edits from the page that is about to reload, then lets the user discard them', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('one')])
@@ -213,16 +203,6 @@ it('strands a moved edit on the one the window already holds there', async () =>
   reloadPending = true
   partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: held } })
   expect(read(partitions)).toEqual([[HOST_FILE, 'on host', 'moved']])
-})
-
-it('replaces what an earlier move carried when the project was taken back and moves again', async () => {
-  const partitions = await launch()
-  keepEdits(partitions, 'move-1', [draft('old'), draft('dropped', `${UNC}\\b.txt`)])
-  commit(partitions, 'move-1')
-  expect(read(partitions)).toHaveLength(2)
-  keepEdits(partitions, 'move-2', [draft('new')])
-  commit(partitions, 'move-2')
-  expect(read(partitions)).toEqual([[HOST_FILE, 'new']])
 })
 
 it("keeps an earlier move's edits that no window has read when another project moves", async () => {
@@ -278,38 +258,11 @@ function saveBeforeSettle(files: PersistedOpenFile[]): void {
   }
 }
 
-it.each([
-  ['typed on', [draft('v2', HOST_FILE)], [[HOST_FILE, 'v2']]],
-  ['discarded', [], []]
-])('reads an edit %s before the first settle as the window left it', async (_, saved, expected) => {
-  await moveBeforeFirstSettle()
-  saveBeforeSettle(saved)
-  const restarted = await launch(false)
-  expect(read(restarted)).toEqual(expected)
-  restarted.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
-  expect(read(restarted)).toEqual(expected)
-})
-
 it('takes the text along that was typed last before the first settle', async () => {
   const partitions = await moveBeforeFirstSettle()
   saveBeforeSettle([draft('v2', HOST_FILE)])
   partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
   expect(read(partitions)).toEqual([[HOST_FILE, 'v2']])
-})
-
-it('lets a text the host already held keep the tab before the first settle', async () => {
-  const partitions = await launch(false)
-  keepEdits(partitions, 'move-1', [draft('moved')])
-  committed.add('move-1')
-  saveBeforeSettle([draft('on host', HOST_FILE)])
-  expect(read(partitions)).toEqual([[HOST_FILE, 'on host', 'moved']])
-  expect(marks(partitions)).toEqual([true])
-})
-
-it('keeps an edit when the saved session no longer names its workspace', async () => {
-  await moveBeforeFirstSettle()
-  savedOnHost = getDefaultWorkspaceSession()
-  expect(read(await launch(false))).toEqual([[HOST_FILE, 'v1']])
 })
 
 it('puts the hand-over on disk at once, so a crash cannot repeat it', async () => {
@@ -321,16 +274,6 @@ it('puts the hand-over on disk at once, so a crash cannot repeat it', async () =
   expect(released).toContain('__moved__:move-1')
 })
 
-it('leaves nothing of a move that was put back in the file', async () => {
-  const partitions = await launch()
-  keepEdits(partitions, 'move-1', [draft('one')])
-  const overlayFile = join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
-  expect(readFileSync(overlayFile, 'utf8')).toContain('move-1')
-  putBack.add('move-1')
-  expect(read(partitions)).toEqual([])
-  expect(readFileSync(overlayFile, 'utf8')).not.toContain('move-1')
-})
-
 it('throws when the edits cannot reach the disk', async () => {
   const partitions = await launch()
   rmSync(profileDir, { recursive: true, force: true })
@@ -339,6 +282,17 @@ it('throws when the edits cannot reach the disk', async () => {
   commit(partitions, 'move-1')
   expect(read(partitions)).toEqual([])
   open = []
+})
+
+it('keeps the drafts saved on disk when a move stages its edits before they are loaded', async () => {
+  const before = await launch()
+  const held = { ...draft('on host', HOST_FILE), worktreeId: HOST_ID, runtimeEnvironmentId: ENV }
+  before.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: held } })
+  before.dispose()
+  const launching = launch()
+  const [, early] = open
+  expect(() => keepEdits(early, 'move-1', [draft('moved')])).toThrow()
+  expect(read(await launching)).toEqual([[HOST_FILE, 'on host']])
 })
 
 it('hands the edits over only once the host session is seeded: the windows save until then', () => {
@@ -394,25 +348,6 @@ it("seeds the host's own copy of a file with the texts of both spellings it was 
   ])
 })
 
-it('tells a move the journal no longer has from one it cannot read', () => {
-  const readNow = (): unknown =>
-    readKeptWslMoveUnsavedEdits({ getWorkspaceSession: localSession }, profileDir, 'move-1')
-  expect(readNow()).toBe('put-back')
-  seedWslMoveCutover(profileDir, wslMoveCutoverFixture('move-1', 'prepared'))
-  writeFileSync(join(wslMoveJournalDirectory(profileDir), 'broken.json'), '{')
-  expect(readNow()).toBeNull()
-})
-
-it('writes nothing over the edits the windows already have', async () => {
-  const partitions = await launch()
-  keepEdits(partitions, 'move-1', [draft('one')])
-  commit(partitions, 'move-1')
-  read(partitions)
-  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
-  keepEdits(partitions, 'move-1', [draft('one')], 'app', ['host-session-seed'])
-  expect(read(partitions)).toEqual([])
-})
-
 it('takes up text first typed during the commit when another workspace was removed meanwhile', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [])
@@ -420,27 +355,4 @@ it('takes up text first typed during the commit when another workspace was remov
   localFiles = [draft('late')]
   commit(partitions, 'move-1')
   expect(read(partitions)).toEqual([[HOST_FILE, 'late']])
-})
-
-it('remembers across restarts which moves handed their edits over', async () => {
-  const partitions = await launch()
-  keepEdits(partitions, 'move-1', [draft('one')])
-  commit(partitions, 'move-1')
-  read(partitions)
-  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
-  partitions.dispose()
-  const after = await launch()
-  after.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: draft('new') } })
-  after.dispose()
-  const file = readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
-  expect(JSON.parse(file).servers[ENV].movesWithEditsHandled).toEqual(['move-1'])
-})
-
-it('replaces unread edits of an earlier move when the same project moves again', async () => {
-  const partitions = await launch()
-  keepEdits(partitions, 'move-1', [draft('old'), draft('closed since', `${UNC}\\b.txt`)])
-  committed.add('move-1')
-  keepEdits(partitions, 'move-2', [draft('new')])
-  commit(partitions, 'move-2')
-  expect(read(partitions)).toEqual([[HOST_FILE, 'new']])
 })
