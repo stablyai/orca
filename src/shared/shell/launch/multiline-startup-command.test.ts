@@ -41,7 +41,7 @@ it('records the command in shell history as the same text it runs', () => {
   const { scriptPath } = deliver("echo 'a'\necho b\\", '/bin/zsh')
 
   expect(readFileSync(scriptPath ?? '', 'utf8')).toContain(
-    `\nbuiltin print -rs -- 'echo '"'"'a'"'"'\necho b'"\\\\"\necho 'a'\necho b\\\n`
+    `\ntest -n "$ZSH_VERSION" && eval 'builtin print -rs -- '"'"'echo '"'"'"'"'"'"'"'"'a'"'"'"'"'"'"'"'"'\necho b'"'"'"'"\\\\""\\\\"'"'\necho 'a'\necho b\\\n`
   )
 })
 

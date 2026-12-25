@@ -84,7 +84,8 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
 function recordHistoryLine(shellName: string | null, command: string): string {
   const text = quoteStartupArg(command, 'posix')
   if (shellName === 'zsh') {
-    return `builtin print -rs -- ${text}\n`
+    // An rc file may have exec'd fish, which rejects the whole script over an unknown builtin name.
+    return `test -n "$ZSH_VERSION" && eval ${quoteStartupArg(`builtin print -rs -- ${text}`, 'posix')}\n`
   }
   if (shellName === 'bash' || shellName === 'sh') {
     return `builtin history -s -- ${text} 2>/dev/null || true\n`
