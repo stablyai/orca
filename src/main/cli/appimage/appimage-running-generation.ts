@@ -9,8 +9,9 @@ type RunningAppImageGeneration = { rootPath: string; appVersion: string }
 
 let ownRootPath: string | undefined
 
-export function setRunningAppImageGenerationRoot(rootPath: string): void {
-  ownRootPath = rootPath
+export function setRunningAppImageGenerationRoot(rootPath: string | undefined): void {
+  // Keep the first: a later APPIMAGE lookup can find a replaced file, which is another build.
+  ownRootPath ??= rootPath
 }
 
 /** The extracted copy of the running build, possibly still unpacking. A daemon inherits its window's. */

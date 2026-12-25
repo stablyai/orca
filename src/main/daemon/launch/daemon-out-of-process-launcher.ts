@@ -14,6 +14,7 @@ import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-p
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
+import { setRunningAppImageGenerationRoot } from '../../cli/appimage/appimage-running-generation'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
 import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
@@ -88,6 +89,8 @@ export function createOutOfProcessLauncher(
           resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
         let generation = resolveGeneration()
         const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
+        // Bind before the spawn: serve unpacks the copy only after its daemon starts.
+        setRunningAppImageGenerationRoot(generation?.generationRoot)
         const launchParams = {
           entryPath,
           userDataPath: environment.getPath('userData'),
