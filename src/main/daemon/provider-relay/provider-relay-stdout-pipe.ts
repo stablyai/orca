@@ -1,3 +1,4 @@
+import { omitPluginContext } from '../../native-chat/agent-session-wire/providers/plugin-context-notice'
 import { detachInheritedReadable, type ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderRelayFailure } from '../protocol/daemon-provider-relay-protocol'
 import { waitAtMost } from './provider-relay-bounded-wait'
@@ -54,7 +55,11 @@ export class ProviderRelayStdoutPipe {
       flushMs: options.postExitFlushMs,
       onLargeLine: (bytes) =>
         options.log?.('relay-large-line', { relayId: options.relayId, bytes }),
-      ...callbacks
+      ...callbacks,
+      onLine: (line, bytes) => {
+        const retained = omitPluginContext(line)
+        callbacks.onLine(retained, retained === line ? bytes : Buffer.byteLength(retained))
+      }
     })
   }
   private readonly lines: ProviderRelayLineReader

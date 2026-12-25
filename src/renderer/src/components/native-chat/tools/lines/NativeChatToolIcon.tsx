@@ -1,3 +1,4 @@
+import { PluginActivityIcon, usePluginTool } from '../../PluginChatActivity'
 import {
   Bot,
   Brain,
@@ -65,6 +66,10 @@ export function NativeChatToolIcon({
   input?: unknown
   className?: string
 }): React.JSX.Element {
+  const entry = usePluginTool(rowWord, mcpIdentity)
+  if (entry) {
+    return <PluginActivityIcon entry={entry} />
+  }
   return (
     <NativeChatGlyphSlot
       glyph={NATIVE_CHAT_TOOL_GLYPHS[nativeChatToolIconName(rowWord, mcpIdentity, input)]}
