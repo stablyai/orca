@@ -1,4 +1,6 @@
 import React from 'react'
+import { SidebarSectionContextMenu } from './SidebarSectionMenus'
+import type { SidebarSection } from '../../../../shared/sidebar-section-order'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { cn } from '@/lib/class-names'
@@ -20,6 +22,7 @@ type SidebarSectionHeaderProps = {
   title: string
   /** Names the section for tests and tours, e.g. `projects`. */
   sectionId: string
+  customizeSection?: SidebarSection
   /** The section's controls on the right; null leaves the row to the title and its summary. */
   actions: React.ReactNode
   /** Makes the title area a fold button; Bots and Projects share it. */
@@ -38,6 +41,7 @@ type SidebarSectionHeaderProps = {
 export function SidebarSectionHeader({
   title,
   sectionId,
+  customizeSection,
   actions,
   fold,
   summary,
@@ -57,10 +61,10 @@ export function SidebarSectionHeader({
   const headerRef = useCombinedRefs(setNodeRef, setDropRef)
   const showChevron = fold !== undefined && !fold.disabled
   const projectHeader = sectionId === 'projects' || sectionId === 'workspaces'
-  return (
+  const header = (
     <div
       ref={headerRef}
-      data-sidebar-section-header={fold ? sectionId : undefined}
+      data-sidebar-section-header={fold || sectionId === 'bots' ? sectionId : undefined}
       data-sidebar-title-overlay={projectHeader && !fold?.collapsed ? '' : undefined}
       className={cn(
         'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between px-2',
@@ -132,4 +136,5 @@ export function SidebarSectionHeader({
       {actions == null ? null : <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
   )
+  return <SidebarSectionContextMenu section={customizeSection}>{header}</SidebarSectionContextMenu>
 }

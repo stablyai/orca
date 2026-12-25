@@ -100,7 +100,7 @@ export function grantRunSender(
   granter: OrchestrationCoordinatorKey,
   senderKey: string
 ): void {
-  if (db.getPeerRun(run.id)) {
+  if (db.peerRuns.getPeerRun(run.id)) {
     throw new OrchestrationError(
       'consumer_fenced',
       `Run ${run.id} is coordinated from a paired Orca; grant senders there. No effects were applied.`,

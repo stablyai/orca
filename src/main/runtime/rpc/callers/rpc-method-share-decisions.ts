@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { RpcMethodPermission } from './rpc-method-permission'
 
 /** Both decisions at once for a method a share may not call: its caller permission, and no share. */

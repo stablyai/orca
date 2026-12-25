@@ -29,6 +29,21 @@ function isExistingDirectory(candidate: string): boolean {
   return statSync(candidate, { throwIfNoEntry: false })?.isDirectory() === true
 }
 
+function defaultHermesHomeCandidates(input: Omit<DefaultHermesHomeInput, 'directoryExists'>): {
+  dotfolderHome: string
+  localAppDataHome: string | null
+} {
+  const dotfolderHome = join(input.homeDir ?? homedir(), '.hermes')
+  const platform = input.platform ?? process.platform
+  const localAppData =
+    platform === 'win32'
+      ? usableLocalAppData(
+          readEnvironmentVariable(input.env ?? process.env, 'LOCALAPPDATA', platform)
+        )
+      : null
+  return { dotfolderHome, localAppDataHome: localAppData && join(localAppData, 'hermes') }
+}
+
 /**
  * The Hermes home when `HERMES_HOME` is unset. Windows installs land in
  * `%LOCALAPPDATA%\hermes`, not a dotfolder in the user profile. The dotfolder
@@ -36,20 +51,25 @@ function isExistingDirectory(candidate: string): boolean {
  * which is the pre-LOCALAPPDATA install Hermes Desktop keeps honouring.
  */
 export function resolveDefaultHermesHome(input: DefaultHermesHomeInput = {}): string {
-  const dotfolderHome = join(input.homeDir ?? homedir(), '.hermes')
-  const platform = input.platform ?? process.platform
-  if (platform !== 'win32') {
-    return dotfolderHome
-  }
-  const localAppData = usableLocalAppData(
-    readEnvironmentVariable(input.env ?? process.env, 'LOCALAPPDATA', platform)
-  )
-  if (!localAppData) {
-    return dotfolderHome
-  }
-  const localAppDataHome = join(localAppData, 'hermes')
+  const { dotfolderHome, localAppDataHome } = defaultHermesHomeCandidates(input)
   const directoryExists = input.directoryExists ?? isExistingDirectory
-  return !directoryExists(localAppDataHome) && directoryExists(dotfolderHome)
+  return !localAppDataHome || (!directoryExists(localAppDataHome) && directoryExists(dotfolderHome))
+    ? dotfolderHome
+    : localAppDataHome
+}
+
+export type DefaultHermesHomeAsyncInput = Omit<DefaultHermesHomeInput, 'directoryExists'> & {
+  directoryExists: (candidate: string) => Promise<boolean>
+}
+
+/** {@link resolveDefaultHermesHome} for callers that must not block on the filesystem. */
+export async function resolveDefaultHermesHomeAsync(
+  input: DefaultHermesHomeAsyncInput
+): Promise<string> {
+  const { dotfolderHome, localAppDataHome } = defaultHermesHomeCandidates(input)
+  return !localAppDataHome ||
+    (!(await input.directoryExists(localAppDataHome)) &&
+      (await input.directoryExists(dotfolderHome)))
     ? dotfolderHome
     : localAppDataHome
 }

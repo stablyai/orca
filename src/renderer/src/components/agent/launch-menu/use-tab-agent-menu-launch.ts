@@ -12,7 +12,7 @@ import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telem
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
   newAgentPromptOutcome
@@ -21,6 +21,7 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -103,7 +104,8 @@ export function useTabAgentMenuLaunch({
               },
               pickerEntry
             )
-          : {}),
+          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
+            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
         worktreeId,
         groupId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.

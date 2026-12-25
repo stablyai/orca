@@ -1,13 +1,13 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mentions'
+import { botGroupMentionSegments } from '../../../../shared/bots/groups/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
   botMentionLabel,
   botMentionTokens
-} from '../../../../shared/bots/bot-mention-context'
+} from '../../../../shared/bots/turns/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
 import {
   SLACK_MENTION_HREF,
@@ -67,20 +67,25 @@ type MarkdownNode = {
   children?: MarkdownNode[]
 }
 
-function mentionNode(text: string, chat?: string): MarkdownNode {
+function mentionNode(text: string, chat?: string, bot = false): MarkdownNode {
   return {
     type: 'text',
     value: text,
     data: {
       hName: 'span',
-      hProperties: { [MENTION_PROPERTY]: 'true', ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {}) }
+      hProperties: {
+        [MENTION_PROPERTY]: bot ? 'bot' : 'true',
+        ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {})
+      }
     }
   }
 }
 
 function mentionNodes(value: string, names: readonly string[], everyone: boolean): MarkdownNode[] {
   return botGroupMentionSegments(value, names, everyone).map((segment) =>
-    segment.mention ? mentionNode(segment.text) : { type: 'text', value: segment.text }
+    segment.mention
+      ? mentionNode(segment.text, undefined, segment.match !== 'everyone')
+      : { type: 'text', value: segment.text }
   )
 }
 
@@ -96,8 +101,8 @@ function pickedBot(node: MarkdownNode, source: string): MarkdownNode | null {
     return null
   }
   return token.chatId
-    ? mentionNode(botMentionLabel(token), `${token.id}/${token.chatId}`)
-    : mentionNode(botMentionLabel(token))
+    ? mentionNode(botMentionLabel(token), `${token.id}/${token.chatId}`, true)
+    : mentionNode(botMentionLabel(token), undefined, true)
 }
 
 function plainText(node: MarkdownNode): string {

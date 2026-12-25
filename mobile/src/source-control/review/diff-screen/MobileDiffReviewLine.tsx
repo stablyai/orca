@@ -8,7 +8,6 @@ import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import {
   EXPAND_LINE_BUTTON_WIDTH,
-  MAX_MOBILE_CODE_LINE_COLUMNS,
   MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
   MAX_MOBILE_CODE_LINE_EXPANDED_CHARS,
   TRUNCATED_LINE_SUFFIX,
@@ -282,13 +281,6 @@ export function mobileDiffReviewGutterWidth(
   variant: 'diff' | 'file' = 'diff'
 ): number {
   return numberWidth + (variant === 'diff' ? SIGN_WIDTH : 0) + StyleSheet.hairlineWidth
-}
-
-export function mobileCodeLineColumns(
-  text: string,
-  maxColumns = MAX_MOBILE_CODE_LINE_COLUMNS
-): number {
-  return mobileCodeLinePrefixBudget(text, text.length, maxColumns).columns
 }
 
 /** How wide a row must be to hold the longest line, so every row scrolls sideways together. */

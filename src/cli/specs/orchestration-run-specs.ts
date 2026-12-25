@@ -5,6 +5,7 @@ export const ORCHESTRATION_RUN_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'run-create'],
     summary: 'Create and bind a lightweight orchestration Run',
+    rootHelp: { section: 'Orchestration', order: -2 },
     usage:
       'orca orchestration run-create --objective <text> [--shared] [--from <handle|bot:name>] [--retry-request <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'objective', 'shared', 'from', 'retry-request'],
@@ -19,12 +20,18 @@ export const ORCHESTRATION_RUN_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'run-use'],
     summary: 'Resume coordinating a Run',
+    rootHelp: {
+      section: 'Orchestration',
+      order: -2,
+      summary: 'Resume coordinating a Run (workers never use this)'
+    },
     usage:
       'orca orchestration run-use --id <run_id> [--from <handle|bot:name>] [--takeover-legacy] [--retry-request <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'takeover-legacy', 'retry-request'],
     identityFlagRoles: { from: 'caller' },
     notes: [
       'For a shared Run, joins its coordinators without replacing the others or resetting mailbox delivery. For an ordinary Run, replaces the prior coordinator.',
+      'If another terminal or chat held an ordinary Run, previousCoordinator names it with its liveness: live, exited, or unverifiable (its state is unknown). The Run moves to you in every case.',
       'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'
     ]
   },
@@ -51,6 +58,7 @@ export const ORCHESTRATION_RUN_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'run-current'],
     summary: 'Show the Run bound to this coordinator',
+    rootHelp: { section: 'Orchestration', order: -2, summary: "Show this coordinator's bound Run" },
     usage: 'orca orchestration run-current [--from <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'from'],
     identityFlagRoles: { from: 'caller' }
@@ -58,12 +66,14 @@ export const ORCHESTRATION_RUN_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'run-list'],
     summary: 'List lightweight orchestration Runs',
+    rootHelp: { section: 'Orchestration', order: -2 },
     usage: 'orca orchestration run-list [--limit <n>] [--cursor <cursor>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor']
   },
   {
     path: ['orchestration', 'run-show'],
     summary: 'Show one lightweight orchestration Run',
+    rootHelp: { section: 'Orchestration', order: -2 },
     usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
   }

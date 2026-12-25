@@ -35,6 +35,8 @@ export async function storePeerMailForAgent<R>(
     admits?: (to: string) => boolean
     /** A reply coming home to this Orca's own asker keeps its routing. */
     keepLegacyAttachedRouting?: true
+    /** Drops mail for a Run that no longer exists, so it can't hold its conversation. */
+    dropIfRunMissing?: true
   },
   landedAgain: () => R | null | Promise<R | null>,
   received?: (to: string, takenByWaiter: boolean) => R | Promise<R>
@@ -55,6 +57,12 @@ export async function storePeerMailForAgent<R>(
     ...(params.keepLegacyAttachedRouting ? { keepLegacyAttachedRouting: true } : {})
   })
   if (!recipient.ok) {
+    if (params.dropIfRunMissing && to.startsWith('run:') && !db.getRun(to.slice('run:'.length))) {
+      console.warn(
+        `[orchestration] Dropped ${params.messageId} for ${to}: that Run no longer exists`
+      )
+      return null
+    }
     throw new OrchestrationError(
       recipient.code,
       `${recipient.message} Nothing was delivered.`,
@@ -83,7 +91,7 @@ export async function storePeerMailForAgent<R>(
   const takenByWaiter = params.keepLegacyAttachedRouting
     ? runtime.hasMessageWaiterFor(recipient.to, messageType)
     : admitQueuedTerminalDelivery(runtime, db, recipient.to, messageType, false)
-  const stored = db.insertPeerMailMessage({
+  const stored = db.peerMail.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,
     ...(params.environmentId ? { environmentId: params.environmentId } : {}),

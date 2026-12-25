@@ -30,17 +30,17 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
     return this.getWorktreeTerminalProvisioningHost()
   }
   startStatusOf(paneKey: string) {
-    return this.paneStartStatuses.peek(paneKey)
+    return this.paneStarts.startStatuses.peek(paneKey)
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
-    this.restoreHeadlessGraphAuthority()
+    this.graphLifecycle.headlessFallback.restore()
   }
   writesMainRowsOf(worktreeId: string) {
     return this.mainWritesSessionRows(worktreeId)
   }
   resumeOutcomeOf(paneKey: string) {
-    return this.paneResumeOutcomes.peek(paneKey)
+    return this.paneStarts.resumeOutcomes.peek(paneKey)
   }
   projectionHost() {
     return this.getMobileSessionProjectionHost()
@@ -86,6 +86,9 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         hostIds: readonly string[] = [],
         run: LayoutCommandRunOptions = {}
       ) => {
+        if (run.admit && !run.admit([session])) {
+          return { ok: false, code: 'tab_not_found' }
+        }
         const live = { ...run.live, visibility: run.visibility }
         const change = applyCommandToSession(
           resolveHostId(hostIds[0]),
@@ -99,7 +102,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         }
         // As the store does: a start, wake or restart's effects run after the write.
         if (change.value.ok && change.effects) {
-          run.onEffects?.(change.effects)
+          run.onEffects?.(change.effects, change.value.result)
         }
         return change.value
       },
@@ -151,42 +154,93 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
   return { runtime, store, spawn, renameTerminal, session: () => session }
 }
 
-// A worktree with `count` terminal tabs, as `orca terminal` sees it from that worktree's directory.
-export async function setupTerminals(count: number, deps?: RuntimeConstructionDependencies) {
+export const OTHER_WORKTREE_ID = 'repo-1::/workspace-b'
+
+// Worktrees with `count` terminal tabs each, as `orca terminal` sees them from their directories.
+export async function setupTerminals(
+  count: number,
+  deps?: RuntimeConstructionDependencies,
+  worktreeIds: readonly string[] = [WORKTREE_ID]
+) {
   const { runtime, store } = createLayoutOwnerRuntime(OrcaRuntimeService, deps)
-  const worktree = `id:${WORKTREE_ID}`
-  const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
+  const rows = new Map(
+    worktreeIds.map((id) => [
+      id,
+      { id, repoId: 'repo-1', path: id.slice(id.indexOf('::') + 2), connectionId: null }
+    ])
+  )
+  const rowFor = (selector: string) =>
+    rows.get(selector.replace(/^id:/, '')) ?? rows.get(worktreeIds[0]!)!
   Object.assign(store, {
     getWorkspaceSessionHostIds: () => ['local'],
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined
   })
   Object.assign(runtime, {
-    resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
+    resolveWorkspaceSelector: async (selector: string) => rowFor(selector),
+    getResolvedWorktreeMap: async () => rows,
+    resolveTerminalWorkspaceLaunchScope: vi.fn(async (selector: string) => {
+      const { id, path } = rowFor(selector)
+      return { id, path, connectionId: null, repo: REPO, folderWorkspace: null }
+    })
   })
   const terminals: Awaited<ReturnType<typeof runtime.createTerminal>>[] = []
-  for (let index = 0; index < count; index += 1) {
-    terminals.push(await runtime.createTerminal(worktree, {}))
+  const worktreeOfTab = new Map<string, string>()
+  for (const id of worktreeIds) {
+    for (let index = 0; index < count; index += 1) {
+      const terminal = await runtime.createTerminal(`id:${id}`, {})
+      terminals.push(terminal)
+      worktreeOfTab.set(terminal.tabId!, id)
+    }
   }
-  const group = store.getWorkspaceSession().tabGroups?.[WORKTREE_ID]?.[0]
-  if (!group) {
-    throw new Error('the worktree has no tab group')
+  const groupOf = (id: string) => {
+    const group = store.getWorkspaceSession().tabGroups?.[id]?.[0]
+    if (!group) {
+      throw new Error('the worktree has no tab group')
+    }
+    return group
   }
-  // The desktop window shows `tabId` in this worktree (the user clicked it).
-  const showInWindow = async (tabId: string) => {
+  // The desktop window shows each of `tabIds` in its worktree (the user clicked it).
+  const showInWindow = async (...tabIds: string[]) => {
     runtime.attachWindow(1)
+    const views = tabIds.map((tabId) => {
+      const id = worktreeOfTab.get(tabId)!
+      const group = groupOf(id)
+      const tabs = terminals.filter((terminal) => worktreeOfTab.get(terminal.tabId!) === id)
+      return [
+        id,
+        {
+          activeGroupId: group.id,
+          activeTabByGroup: { [group.id]: tabId },
+          recentTabsByGroup: { [group.id]: tabs.map((terminal) => terminal.tabId!) }
+        }
+      ]
+    })
     await runtime.syncWindowGraph(1, {
       tabs: [],
       leaves: [],
-      viewByWorkspace: {
-        [WORKTREE_ID]: {
-          activeGroupId: group.id,
-          activeTabByGroup: { [group.id]: tabId },
-          recentTabsByGroup: { [group.id]: terminals.map((terminal) => terminal.tabId!) }
-        }
-      }
+      viewByWorkspace: Object.fromEntries(views)
     })
   }
-  return { runtime, terminals, showInWindow }
+  // The active tab of `worktreeId` becomes a file, not a terminal.
+  const openEditor = async (worktreeId: string): Promise<string> => {
+    const tabId = `editor-${worktreeId}`
+    const reply = await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: worktreeId,
+      tabId,
+      fileId: 'notes.md',
+      contentType: 'editor',
+      file: { filePath: '/notes.md', relativePath: 'notes.md', language: 'markdown' }
+    })
+    if (!reply.ok) {
+      throw new Error('the editor tab was refused')
+    }
+    worktreeOfTab.set(tabId, worktreeId)
+    return tabId
+  }
+  // The desktop focuses `worktreeId` in the sidebar.
+  const focus = (worktreeId: string) =>
+    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeWorktreeId: worktreeId })
+  return { runtime, store, terminals, showInWindow, openEditor, focus }
 }

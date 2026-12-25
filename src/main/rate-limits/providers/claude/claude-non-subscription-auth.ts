@@ -15,11 +15,10 @@ const BILLING_ENV = [
   'CLAUDE_CODE_USE_FOUNDRY'
 ]
 
-/** True when Claude is set up to bill an API key or other endpoint, which has no subscription windows. */
-export async function claudeUsesNonSubscriptionAuth(
+export async function readClaudeAuthSources(
   configDir?: string,
   launchEnv?: Record<string, string>
-): Promise<boolean> {
+) {
   // The router resolves CLAUDE_CONFIG_DIR from the login shell, as the Keychain lookup does.
   const userDir = launchEnv
     ? readUserClaudeConfigDir(launchEnv)
@@ -34,10 +33,22 @@ export async function claudeUsesNonSubscriptionAuth(
     readClaudeSettingsFile(claudeManagedSettingsFile(launchEnv)),
     readClaudeGlobalConfig(configEnv)
   ])
-  if (
+  const hasKey =
     [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
     isSet(globalConfig?.primaryApiKey)
-  ) {
+  return { configEnv, shellEnv, user, managed, hasKey }
+}
+
+/** True when Claude is set up to bill an API key or other endpoint, which has no subscription windows. */
+export async function claudeUsesNonSubscriptionAuth(
+  configDir?: string,
+  launchEnv?: Record<string, string>
+): Promise<boolean> {
+  const { configEnv, shellEnv, user, managed, hasKey } = await readClaudeAuthSources(
+    configDir,
+    launchEnv
+  )
+  if (hasKey) {
     return true
   }
   // Claude layers settings env over its launch env, managed settings last.

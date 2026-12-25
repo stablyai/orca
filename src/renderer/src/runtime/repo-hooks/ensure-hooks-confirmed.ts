@@ -9,10 +9,7 @@ import {
   canUseRepoWideTrust,
   type OrcaHookTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import {
-  readHookScriptContentForApproval,
-  reuseSavedSetupHashApproval
-} from './ensure-hooks-inspection'
+import { readHookScriptContentForApproval } from './ensure-hooks-inspection'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import { getIssueCommandTrustContent } from './issue-command-trust-content'
 import {
@@ -252,19 +249,6 @@ export async function ensureHooksApproved(
         )
     if (alreadyTrusted) {
       return RUN_ANY
-    }
-    const savedApproval = reuseSavedSetupHashApproval({
-      scriptKind,
-      context,
-      review,
-      hasGroup: Boolean(group),
-      isPairedHost: Boolean(paired.trust),
-      preinspectedHooks,
-      trustedOrcaHooks: paired.trust ?? state.trustedOrcaHooks,
-      repoId
-    })
-    if (savedApproval) {
-      return savedApproval
     }
 
     const content = await readHookScriptContentForApproval({
