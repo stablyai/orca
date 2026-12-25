@@ -161,7 +161,7 @@ it.runIf(process.platform === 'linux')(
 
       process.kill(helperPid, 'SIGSTOP')
       const lost = outcome(host.spawn({ program: 'echo', args: ['never'] }))
-      vi.advanceTimersByTime(35_000)
+      vi.advanceTimersByTime(40_000)
       expect((await lost).error).toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
     } finally {
       vi.useRealTimers()

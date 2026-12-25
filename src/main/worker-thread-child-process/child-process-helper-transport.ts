@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { WorkerRequestTransport } from '../worker-threads/worker-thread-transport'
 import type {
@@ -13,7 +14,8 @@ import { applyGitEnvRecipe } from '../git/command-runner/git-environment/git-pro
 const BOOT_DEADLINE_MS = 10_000
 const PING_INTERVAL_MS = 5_000
 const MISSED_PINGS_BEFORE_STALLED = 2
-const MISSED_PINGS_BEFORE_KILL = 6
+const MISSED_PINGS_BEFORE_LAUNCH_KILL = 6
+const MISSED_PINGS_BEFORE_KILL = 7
 const DISCONNECT_GRACE_MS = 1_000
 
 /** The helper cannot see later changes to this process's environment, so each launch carries its own. */
@@ -41,6 +43,20 @@ function helperEnv(): NodeJS.ProcessEnv {
 function unrefHandle(handle: object | null | undefined): void {
   if (handle && 'unref' in handle && typeof handle.unref === 'function') {
     handle.unref()
+  }
+}
+
+/** Between fork and exec a child still shows the helper's own command line. */
+async function killLaunchBeforeExec(helperPid: number): Promise<void> {
+  const [children, helperCommand] = await Promise.all([
+    readFile(`/proc/${helperPid}/task/${helperPid}/children`, 'utf8'),
+    readFile(`/proc/${helperPid}/cmdline`, 'utf8')
+  ])
+  for (const pid of children.split(' ').filter(Boolean)) {
+    const command = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => null)
+    if (command === helperCommand) {
+      process.kill(Number(pid), 'SIGKILL')
+    }
   }
 }
 
@@ -149,6 +165,10 @@ export class ChildProcessHelperTransport extends EventEmitter implements WorkerR
         console.warn('[child-process-helper] still blocked by a launch; ending it')
         this.helper.kill('SIGKILL')
         return
+      }
+      if (this.missedPings === MISSED_PINGS_BEFORE_LAUNCH_KILL && this.helper.pid !== undefined) {
+        // Ending only the helper would let the launch run later, after its caller was told it never started.
+        void killLaunchBeforeExec(this.helper.pid).catch(() => {})
       }
       if (this.missedPings >= MISSED_PINGS_BEFORE_STALLED && !this.blocked) {
         this.blocked = true
