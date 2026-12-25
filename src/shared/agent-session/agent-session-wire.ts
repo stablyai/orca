@@ -230,15 +230,10 @@ export type AgentSessionStatusSummary = {
   /** Display only: the held usage-limit turn another saved account may take over. Never saved; older hosts omit it. */
   usageLimitSwitch?: { turnItemId: string }
   latestPrompt: string
-  /** Saved model pick; older clients use changes here to refresh their option state. */
+  /** Saved pick; the running child's display value is separate. */
   model?: string
-  /** Model the running child reports; display this ahead of the saved pick in `model`. */
-  reportedModel?: string
-  /** The chat's saved model pick for clients that distinguish it from display; absent from older hosts. */
-  savedModel?: string
-  /** The current child's provider fallback model; moving it makes clients re-read options. */
+  /** Current-child fallback and steering changes make clients re-read options. */
   fallbackModel?: string
-  /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
   steering?: 'inject' | 'queue'
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
@@ -316,7 +311,7 @@ export type AgentSessionStatusSummary = {
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
 } & AgentSessionHostExecutionFields &
-  AgentSessionStatusPermissionFields
+  AgentSessionStatusPermissionFields & { reportedModel?: string; savedModel?: string }
 
 export type AgentSessionConversationName = {
   sessionId: string
