@@ -67,7 +67,7 @@ function open(filename: string): Database.Database {
   return db
 }
 
-it('rebuilds an outline stamped by the restart-folding projection', () => {
+it('rebuilds an outline stamped by the projection that listed automation runs', () => {
   const db = open(join(directory(), 'outline.db'))
   db.exec(`
     INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence)
@@ -79,7 +79,7 @@ it('rebuilds an outline stamped by the restart-folding projection', () => {
   expect(
     saveJournalDomainOutlineCache(db, {
       ...initial.cache!,
-      json: JSON.stringify({ ...initial.outline, cacheVersion: 2 })
+      json: JSON.stringify({ ...initial.outline, cacheVersion: 3 })
     })
   ).toBe(true)
 

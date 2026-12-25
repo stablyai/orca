@@ -5,8 +5,8 @@ import {
   type LocalPtyInventoryReader
 } from './local-tmux-managed-pty'
 import { createLocalHookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
-import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import { getLocalPtyProvider } from '../../providers/pty/registry'
 import { createWindowsHookRootEvidenceReader } from './windows-hook-root-evidence'
 
 /** Hooks posted on this host name panes its own provider owns; their roots come from that

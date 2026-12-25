@@ -5,7 +5,7 @@ import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-a
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { getActiveExecutionHostIdForWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { ensureWorktreeGroup, findGroupForTab, updateGroup } from './tab-group-state'
 import { recordRecentTabActivation, sanitizeRecentTabIds } from './tab-selection-history'
@@ -24,10 +24,11 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsCreateActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'createUnifiedTab' | 'createUnifiedTabInSplit'> {
   return {
     createUnifiedTab: (worktreeId, contentType, init) => {

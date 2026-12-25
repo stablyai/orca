@@ -112,7 +112,7 @@ export function WslMoveOrchestratorStatusLine({
   distro: string
   /** The host row's environment: Add on host adds moved projects' folders there. */
   environmentId: string
-  /** The host row's own Remove; R38 offers it in place of the retired Restore. */
+  /** The host row's own Remove, offered for a gone or replaced distro in place of the retired Restore. */
   onRemoveHost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()

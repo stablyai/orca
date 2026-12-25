@@ -13,7 +13,7 @@ import {
   ptyPaneKey,
   reattachedPtys,
   rememberPaneKeyForPty
-} from '../../ipc/pty/pane/key-state'
+} from '../../pty/pane/key-state'
 import { AgentHookServer } from '../server/agent-hook-server'
 import {
   buildBody,
@@ -38,7 +38,7 @@ import { skippedStatus } from './managed-agent-hook-status-report'
 class FixtureServer extends AgentHookServer {
   constructor() {
     super()
-    this._setOpenCodeBinderDepsForTests({
+    this.openCodeSessionBinding.setDepsForTests({
       dbPath: () => ':memory:',
       listSessions: async () => [],
       listPanes: () => [],
@@ -112,7 +112,11 @@ it('shows the notice once, to the pane owner, on the first local CLI hook', asyn
     postHookEvent(server, sessionStart(PANE)),
     postHookEvent(server, sessionStart(PANE))
   ])
-  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  await vi.waitFor(() =>
+    expect(notices).toEqual([
+      { ptyId: 'pty-local', notice: { kind: 'on', source: 'first_launch', agent: 'claude' } }
+    ])
+  )
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
   await postHookEvent(server, sessionStart(PANE))
   expect(store.calls.writes).toBe(1)
@@ -129,7 +133,11 @@ it('keeps the first launch notice for the owner when a teammate launches a CLI f
   expect(notices).toEqual([])
 
   await postHookEvent(server, sessionStart(PANE))
-  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  await vi.waitFor(() =>
+    expect(notices).toEqual([
+      { ptyId: 'pty-local', notice: { kind: 'on', source: 'first_launch', agent: 'claude' } }
+    ])
+  )
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
@@ -197,7 +205,7 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
   const results = [installed, missing, disabled]
   expect(await finish(results, send)).toBe(true)
   expect(await finish(results, send)).toBe(false)
-  expect(sent).toEqual([{ kind: 'on' }])
+  expect(sent).toEqual([{ kind: 'on', source: 'switched_to_terminal' }])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
@@ -363,7 +371,11 @@ it('backs off a failing first launch save instead of retrying it on every hook',
   failing = false
   vi.advanceTimersByTime(5 * 60_000)
   hook(PANE)
-  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  await vi.waitFor(() =>
+    expect(notices).toEqual([
+      { ptyId: 'pty-local', notice: { kind: 'on', source: 'first_launch' } }
+    ])
+  )
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -384,7 +396,9 @@ it('keeps a fresh terminal eligible through reattachment but excludes restored t
   try {
     await publish(PANE, false)
     await publish(FRESH_PANE, true)
-    expect(notices).toEqual([{ ptyId: 'local-run', notice: { kind: 'on' } }])
+    expect(notices).toEqual([
+      { ptyId: 'local-run', notice: { kind: 'on', source: 'first_launch' } }
+    ])
     clearProviderPtyState('local-run', { exitProven: true })
     store.settings = awaiting()
     await publish(PANE, true)

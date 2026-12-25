@@ -56,7 +56,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
-} from '../../../bots/bot-background-run-records'
+} from '../../../bots/automations/bot-background-run-records'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
