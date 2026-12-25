@@ -1,8 +1,8 @@
 // Remote-purposes TTL cache, per-host projection, host sync/fetch, pruning, and topology.
 import { LOCAL_EXECUTION_HOST_ID as L } from '../../../../src/shared/execution-host/execution-host'
-import { botHostKey } from '../../../../src/shared/bots/bot-host-key'
-import * as targets from '../../../../src/shared/bots/bot-mention-targets'
-import { botTemplateText } from '../../../../src/shared/bots/bot-template-text'
+import { botHostKey } from '../../../../src/shared/bots/hosts/bot-host-key'
+import * as targets from '../../../../src/shared/bots/chats/bot-mention-targets'
+import { botTemplateText } from '../../../../src/shared/bots/create/bot-template-text'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { MentionBot } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'

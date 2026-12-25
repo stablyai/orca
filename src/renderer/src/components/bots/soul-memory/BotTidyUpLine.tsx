@@ -5,7 +5,7 @@ import { Brain } from 'lucide-react'
 import { BotTidyUpReview } from '@/components/bots/soul-memory/BotTidyUpReview'
 import { useBotTidyUp } from '@/components/bots/soul-memory/use-bot-tidy-up'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotTidyUpNote } from '../../../../../shared/bots/bot-tidy-up'
+import type { BotTidyUpNote } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import { NativeChatEventRow } from '@/components/native-chat/messages/events/NativeChatEventRow'
 
 /** Read only once Review is open, so a transcript of old lines asks the host nothing. */
