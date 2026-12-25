@@ -15,6 +15,7 @@ import {
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import {
   computeVisibleWorktrees,
@@ -57,6 +58,7 @@ export function readFilterHiddenProjectRevealWorkspace(
   }).filter(
     (candidate) =>
       !candidate.isArchived &&
+      !isWorktreeRetiredByRemoval(candidate) &&
       matchesHeader(candidate) &&
       !opts.hiddenProjects.isRowHidden({ repoId: candidate.repoId, hostId: candidate.hostId })
   )
@@ -86,25 +88,32 @@ export function useFilterHiddenProjectReveal(
   confirmationPendingRef: RefObject<boolean>,
   confirmFilteredReveal: (title: string, description: string) => Promise<boolean>
 ): (request: PendingSidebarRowReveal) => void {
+  const latestRequest = useRef<PendingSidebarRowReveal | null>(null)
   const approvedRequest = useRef<PendingSidebarRowReveal | null>(null)
   return useCallback(
     (request) => {
-      const readHiddenWorkspace = (): Worktree | null => {
+      const readHiddenWorkspace = (rowKey: string): Worktree | null => {
         const sidebar = sidebarRef.current
         // A window scoped to one project cannot list the others, whatever its filters are.
         return sidebar.hasFilters && !sidebar.projectWindowScope
-          ? readFilterHiddenProjectRevealWorkspace(request.rowKey, sidebar)
+          ? readFilterHiddenProjectRevealWorkspace(rowKey, sidebar)
           : null
       }
-      if (
-        confirmationPendingRef.current ||
-        approvedRequest.current === request ||
-        !readHiddenWorkspace()
-      ) {
+      if (approvedRequest.current === request) {
+        return
+      }
+      if (confirmationPendingRef.current) {
+        // The open dialog answers for this jump too. Left pending, it would be reported as missing.
+        appStoreActions.clearPendingRevealSidebarRow(request)
+        latestRequest.current = request
+        return
+      }
+      if (!readHiddenWorkspace(request.rowKey)) {
         return
       }
       // Stop the missing-row retries while the user decides whether to widen the filters.
       appStoreActions.clearPendingRevealSidebarRow(request)
+      latestRequest.current = request
       confirmationPendingRef.current = true
       void runWithFinally(
         async () => {
@@ -124,15 +133,13 @@ export function useFilterHiddenProjectReveal(
           ) {
             return
           }
-          // Filters or workspaces may have changed while the dialog was open.
-          const hiddenWorkspace = readHiddenWorkspace()
+          // The target, filters or workspaces may have changed while the dialog was open.
+          const { rowKey, behavior, highlight } = latestRequest.current ?? request
+          const hiddenWorkspace = readHiddenWorkspace(rowKey)
           if (hiddenWorkspace) {
             sidebarRef.current.revealWorkspaceFilters(hiddenWorkspace)
           }
-          appStoreActions.revealSidebarRow(request.rowKey, {
-            behavior: request.behavior,
-            highlight: request.highlight === true
-          })
+          appStoreActions.revealSidebarRow(rowKey, { behavior, highlight: highlight === true })
           approvedRequest.current = useAppStore.getState().pendingRevealSidebarRow
         },
         () => {

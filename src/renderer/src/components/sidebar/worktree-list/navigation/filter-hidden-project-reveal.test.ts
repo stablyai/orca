@@ -13,7 +13,7 @@ describe('readFilterHiddenProjectRevealWorkspace', () => {
   })
 
   // Choosing a row the Projects section never lists changes the filters and still shows no project.
-  it('picks the hidden default checkout over bot-listed and unregistered runtime workspaces', () => {
+  it('picks the hidden default checkout over workspaces the Projects section never lists', () => {
     const repo = {
       id: 'beta',
       path: '/repos/beta',
@@ -26,11 +26,16 @@ describe('readFilterHiddenProjectRevealWorkspace', () => {
       repoId: 'beta',
       hostId: toRuntimeExecutionHostId('unregistered')
     })
+    const beingRemoved = makeWorktree('beta::/tmp/removed', 'removed', {
+      repoId: 'beta',
+      removing: true,
+      removalRecorded: true
+    })
     const defaultCheckout = makeWorktree('beta::/repos/beta', 'main', {
       repoId: 'beta',
       isMainWorktree: true
     })
-    const worktrees = [botListed, unregisteredRuntime, defaultCheckout]
+    const worktrees = [botListed, unregisteredRuntime, beingRemoved, defaultCheckout]
     useAppStore.setState({
       repos: [repo],
       worktreesByRepo: { beta: worktrees },
