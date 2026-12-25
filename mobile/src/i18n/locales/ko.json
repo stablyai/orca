@@ -6306,6 +6306,7 @@
       "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "키는 Orca가 작업에 사용하는 컴퓨터에 저장됩니다.",
       "connect": "연결",
       "createWorkspaceIn": "워크스페이스 생성 저장소",
       "description": "설명",
@@ -6392,6 +6393,11 @@
       "hostBusy": "이 호스트가 혼잡합니다. 잠시 후 다시 시도하세요."
     },
     "jiraConnect": {
+      "savedTitle": "Jira 계정이 저장되었습니다",
+      "refreshFailed": "아직 Jira를 새로 고치지 못했습니다.",
+      "refreshStillFailed": "여전히 Jira를 새로 고치지 못했습니다.",
+      "savedTargetMoved": "Jira는 저장되었지만 이제 작업에 다른 컴퓨터가 사용됩니다.",
+      "tasksComputerStorageHint": "토큰은 Orca가 작업에 사용하는 컴퓨터에 저장됩니다.",
       "title": "Jira 연결",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian 이메일",

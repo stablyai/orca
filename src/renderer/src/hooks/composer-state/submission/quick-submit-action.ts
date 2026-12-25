@@ -18,7 +18,7 @@ import {
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { openWorkspaceListUnlessAutoHidden } from '@/components/app-rail/app-rail-layout'
-import { getComposerMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 import type { ComposerModel } from '../composer-model'
 
