@@ -61,7 +61,7 @@ export async function resolveCleanHead(
         ...(target.signal ? { signal: target.signal } : {}),
         ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
         env: buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' }),
-        admissionTier: 'interactive',
+        admissionTier: target.admissionTier ?? 'interactive',
         onStdout: (chunk) => {
           buffer += chunk
           let nl = buffer.indexOf('\n')
@@ -171,7 +171,7 @@ export async function seedFromUserIndex(input: {
         env: input.env,
         ...(input.target.signal ? { signal: input.target.signal } : {}),
         ...(input.target.timeoutMs !== undefined ? { timeoutMs: input.target.timeoutMs } : {}),
-        admissionTier: 'interactive',
+        admissionTier: input.target.admissionTier ?? 'interactive',
         onStdout: (chunk) => {
           buffer += chunk
           let nul = buffer.indexOf('\0')

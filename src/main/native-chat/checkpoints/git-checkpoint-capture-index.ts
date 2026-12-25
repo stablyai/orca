@@ -203,14 +203,16 @@ export async function claimCaptureIndex(input: {
   }
 }
 
+/** False when the index was not kept; captures work without one. */
 export async function saveCaptureIndex(input: {
   location: CaptureIndexLocation
   indexFile: string
   tree: string
   fingerprint: string
-}): Promise<void> {
+}): Promise<boolean> {
   const { directory } = input.location
   const root = path.dirname(directory)
+  let saved = false
   try {
     const existed = await stat(directory).then(
       () => true,
@@ -233,6 +235,7 @@ export async function saveCaptureIndex(input: {
       'utf8'
     )
     await rename(`${metaFile}.tmp`, metaFile)
+    saved = true
     const dirEntries = await readdir(directory)
     await Promise.all(
       dirEntries
@@ -241,7 +244,7 @@ export async function saveCaptureIndex(input: {
     )
     const now = Date.now()
     if (existed && now - (lastEvictByRoot.get(root) ?? 0) < EVICT_INTERVAL_MS) {
-      return
+      return saved
     }
     noteRootEvicted(root, now)
     const rootEntries = (await readdir(root)).filter(
@@ -270,4 +273,5 @@ export async function saveCaptureIndex(input: {
   } finally {
     await rm(input.indexFile, { force: true }).catch(() => {})
   }
+  return saved
 }

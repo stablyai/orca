@@ -265,7 +265,7 @@ export async function hasFlaggedIndexEntries(target: CheckpointGitTarget): Promi
     ...(wslDistro ? { wslDistro } : {}),
     ...(target.signal ? { signal: target.signal } : {}),
     ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
-    admissionTier: 'interactive',
+    admissionTier: target.admissionTier ?? 'interactive',
     onStdout: (chunk) => {
       let start = 0
       while (start < chunk.length && !flagged) {

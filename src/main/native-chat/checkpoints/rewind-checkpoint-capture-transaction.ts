@@ -1,5 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -227,7 +227,7 @@ export async function executeRewindCheckpointCapture(input: {
     throw error
   }
   timeouts.clear(lockKey)
-  input.indexWarmer.noteCaptured(lockKey)
+  input.indexWarmer.noteCaptured(sessionId, lockKey)
   await saveRow(
     {
       ...baseRow,

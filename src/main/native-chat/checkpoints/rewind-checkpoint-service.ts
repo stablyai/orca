@@ -296,10 +296,8 @@ export class RewindCheckpointService {
   pruneAfterRewind = (sessionId: string, removedItemIds: readonly string[]) =>
     this.cleaner.pruneAfterRewind(sessionId, removedItemIds)
 
-  deleteSessionCheckpoints = (sessionId: string) => {
-    this.indexWarmer.stopSession(sessionId)
-    return this.cleaner.deleteSessionCheckpoints(sessionId)
-  }
+  deleteSessionCheckpoints = (sessionId: string) =>
+    this.indexWarmer.whileStopped(sessionId, () => this.cleaner.deleteSessionCheckpoints(sessionId))
 
   drainDeletingCheckpoints = () => this.cleaner.drainDeletingCheckpoints()
 }

@@ -5,13 +5,27 @@ import { combineCheckpointSignals, type CheckpointTimeoutTracker } from './rewin
 
 /** Stays below the scratch sweep age, so a running warm-up never loses its files. */
 const INDEX_WARMUP_BUDGET_MS = 5 * 60_000
-const MAX_TRIED_WORKSPACES = 128
+const MAX_TRIED = 128
+
+type RunningWarmUp = {
+  sessionId: string
+  abort: AbortController
+  captured: boolean
+  settled: Promise<void>
+}
+
+const triedKey = (sessionId: string, lockKey: string) => `${sessionId}\0${lockKey}`
 
 /** Finishes in the background the hashing a turn had no time for, so later turns fit their budget. */
 export class RewindCheckpointIndexWarmer {
-  private readonly running = new Map<string, { sessionId: string; abort: AbortController }>()
-  /** One try per workspace until a capture succeeds, so a hopeless one is not hashed over and over. */
+  /** One at a time per workspace. */
+  private readonly running = new Map<string, RunningWarmUp>()
+  /**
+   * One try per chat and workspace until a capture succeeds, so a hopeless one is not hashed over
+   * and over. Per chat, because a chat cannot use the index kept for another.
+   */
   private readonly tried = new Set<string>()
+  private readonly stopped = new Set<string>()
 
   constructor(
     private readonly timeouts: CheckpointTimeoutTracker,
@@ -26,15 +40,20 @@ export class RewindCheckpointIndexWarmer {
     lockKey: string
   }): void {
     const { sessionId, cwd, wslDistro, checkpointRef, lockKey } = input
-    // WSL captures keep no index, so there is nothing to warm.
-    if (this.tried.has(lockKey) || checkpointWslDistro(cwd, wslDistro)) {
+    const key = triedKey(sessionId, lockKey)
+    if (
+      this.running.has(lockKey) ||
+      this.tried.has(key) ||
+      this.stopped.has(sessionId) ||
+      // WSL captures keep no index, so there is nothing to warm.
+      checkpointWslDistro(cwd, wslDistro)
+    ) {
       return
     }
-    this.noteTried(lockKey)
+    this.noteTried(key)
     const abort = new AbortController()
     const budget = combineCheckpointSignals(abort.signal, INDEX_WARMUP_BUDGET_MS)
-    this.running.set(lockKey, { sessionId, abort })
-    void warmGitCheckpointIndex(
+    const settled = warmGitCheckpointIndex(
       {
         cwd,
         wslDistro,
@@ -48,7 +67,7 @@ export class RewindCheckpointIndexWarmer {
         () => this.timeouts.clear(lockKey),
         (error: unknown) => {
           if (abort.signal.aborted) {
-            this.tried.delete(lockKey)
+            this.tried.delete(key)
             return
           }
           this.logger.warn('warming the rewind checkpoint index failed', {
@@ -63,30 +82,45 @@ export class RewindCheckpointIndexWarmer {
       .finally(() => {
         budget.cleanup()
         this.running.delete(lockKey)
+        if (entry.captured) {
+          this.tried.delete(key)
+        }
       })
+    const entry: RunningWarmUp = { sessionId, abort, captured: false, settled }
+    this.running.set(lockKey, entry)
   }
 
-  noteCaptured(lockKey: string): void {
-    if (!this.running.has(lockKey)) {
-      this.tried.delete(lockKey)
+  noteCaptured(sessionId: string, lockKey: string): void {
+    const entry = this.running.get(lockKey)
+    if (entry?.sessionId === sessionId) {
+      entry.captured = true
+    } else {
+      this.tried.delete(triedKey(sessionId, lockKey))
     }
   }
 
-  stopSession(sessionId: string): void {
-    for (const entry of this.running.values()) {
-      if (entry.sessionId === sessionId) {
+  /** Runs `cleanup` once the chat's warm-ups ended, so none saves an index after it. */
+  async whileStopped<T>(sessionId: string, cleanup: () => Promise<T>): Promise<T> {
+    this.stopped.add(sessionId)
+    try {
+      const own = [...this.running.values()].filter((entry) => entry.sessionId === sessionId)
+      for (const entry of own) {
         entry.abort.abort()
       }
+      await Promise.all(own.map((entry) => entry.settled))
+      return await cleanup()
+    } finally {
+      this.stopped.delete(sessionId)
     }
   }
 
-  private noteTried(lockKey: string): void {
-    if (this.tried.size >= MAX_TRIED_WORKSPACES) {
+  private noteTried(key: string): void {
+    if (this.tried.size >= MAX_TRIED) {
       const oldest = this.tried.values().next().value
       if (oldest !== undefined) {
         this.tried.delete(oldest)
       }
     }
-    this.tried.add(lockKey)
+    this.tried.add(key)
   }
 }

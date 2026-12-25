@@ -224,7 +224,10 @@ async function captureOnce(
         throw new Error('checkpoint index could not be kept')
       }
       await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal)
-      await saveCaptureIndex({ ...captureIndex, indexFile: keptIndexPath, tree: treeOid })
+      const kept = { ...captureIndex, indexFile: keptIndexPath, tree: treeOid }
+      if (!(await saveCaptureIndex(kept))) {
+        throw new Error('checkpoint index could not be saved')
+      }
       await capturePopulatedSubmodules(target, checkpointRef, topLevel, options)
       return null
     }
