@@ -262,6 +262,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       env: envelope.env,
       expectedEnv: this.env
     })
+    const owner = !providerSession && restatedRow?.providerSession ? restatedRow : envelope
     const event: IncomingAgentHookEvent = {
       ...envelopeFields,
       ...hostTurnEnd,
@@ -274,7 +275,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         ? { authorityRestartId: restartedAuthority.authorityRestartId }
         : {}),
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
-      launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
+      launchToken: statusDisposition === 'restart' ? undefined : owner.launchToken,
       tabId,
       worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
