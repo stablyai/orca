@@ -1,9 +1,17 @@
 import React from 'react'
-import { Link2, Loader2, RotateCcw } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { Link2, Loader2, MessagesSquare, RotateCcw, SquareTerminal } from 'lucide-react'
+import { appStoreActions } from '@/store/actions'
+import { Button } from '@/components/ui/button'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { WorktreeSetupSteps } from './WorktreeSetupSteps'
+import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
+  retryBackgroundWorktreeCreation,
+  switchCreationToChat
+} from '@/lib/workspace/creation/worktree-creation-flow'
+import {
+  canSwitchCreationToChat,
   getCreationProgressLabel,
   getVisibleCheckoutProgress
 } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -38,13 +46,17 @@ export default function WorktreeCreationPanel({
     return null
   }
 
-  const dismiss = (): void => useAppStore.getState().removePendingWorktreeCreation(creationId)
+  const dismiss = (): void => appStoreActions.removePendingWorktreeCreation(creationId)
   const isError = entry.status === 'error'
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
   const isVmCreation = entry.phase === 'provisioning-vm'
   const title = entry.request.displayName || entry.request.name
   const elapsedLabel = formatElapsedTime(now - entry.startedAt)
   const checkoutProgress = getVisibleCheckoutProgress(entry)
+  const agentLabel =
+    entry.request.agent && canSwitchCreationToChat(entry)
+      ? structuredAgentLabel(entry.request.agent)
+      : null
 
   return (
     // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
@@ -76,13 +88,12 @@ export default function WorktreeCreationPanel({
             onRetry={() => retryBackgroundWorktreeCreation(creationId)}
             onDismiss={dismiss}
             onEditRecipe={() => {
-              const state = useAppStore.getState()
-              state.openSettingsTarget({
+              appStoreActions.openSettingsTarget({
                 pane: 'experimental',
                 repoId: null,
                 sectionId: 'ephemeral-vms'
               })
-              state.openSettingsPage()
+              appStoreActions.openSettingsPage()
             }}
           />
         ) : isError ? (
@@ -130,6 +141,46 @@ export default function WorktreeCreationPanel({
             >
               {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}
             </button>
+          </div>
+        ) : agentLabel ? (
+          <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
+            <div className="my-auto flex w-full max-w-md flex-col gap-3 py-2 motion-safe:animate-in motion-safe:fade-in">
+              <h2 className="flex items-center gap-2 text-sm font-medium">
+                <SquareTerminal aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                {t(
+                  'auto.components.worktree.creation.WorktreeCreationPanel.openInTerminal',
+                  'Opening {{agent}} in Terminal',
+                  { agent: agentLabel }
+                )}
+              </h2>
+              <WorktreeSetupSteps
+                steps={deriveWorktreeSetupSteps(entry, now)}
+                agentLabel={agentLabel}
+                error={null}
+                onRetry={() => retryBackgroundWorktreeCreation(creationId)}
+                onDismiss={dismiss}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.worktree.creation.WorktreeCreationPanel.queueInChat',
+                    'Queue messages while you wait.'
+                  )}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => switchCreationToChat(creationId)}
+                >
+                  <MessagesSquare aria-hidden />
+                  {t(
+                    'auto.components.worktree.creation.WorktreeCreationPanel.switchToChat',
+                    'Switch to Chat'
+                  )}
+                </Button>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="flex min-h-0 max-w-3xl flex-col gap-2 text-xs text-muted-foreground">

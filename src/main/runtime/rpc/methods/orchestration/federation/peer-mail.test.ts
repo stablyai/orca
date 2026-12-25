@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
+import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/requests/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,7 +17,7 @@ import {
   DANA_OPENER,
   receiveBotHomeMail
 } from './sending-bot-turn.test-fixture'
-import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
+import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -28,6 +28,7 @@ import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
+import { readInboxReply } from '../../../../orchestration/db/messages/inbox-reply-read'
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 import { STATUS_METHODS } from '../../host-management/status'
@@ -629,7 +630,7 @@ describe('agent mail between paired Orca servers', () => {
       ok: false,
       error: { code: 'server_mail_unsupported', data: { effectsApplied: false } }
     })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it('takes mail between servers only from a paired computer, not a phone', async () => {
@@ -646,7 +647,7 @@ describe('agent mail between paired Orca servers', () => {
       ok: false,
       error: { code: 'mail_requires_server_pairing' }
     })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it.each(['dispatch', 'merge_ready'])('carries ordinary %s mail unchanged', async (type) => {
@@ -732,7 +733,7 @@ describe('agent mail between paired Orca servers', () => {
     expect(sent).toMatchObject({
       error: { code: 'server_mail_unsupported', data: { effectsApplied: false } }
     })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
     expect(
       await mutation(a, 'orchestration.send', {
         from: 'term_a',
@@ -760,7 +761,9 @@ describe('agent mail between paired Orca servers', () => {
 
     expect(first).toMatchObject({ ok: true })
     expect(retried).toMatchObject({ ok: true, result: { message: { id: 'msg_aaaaaaaaaaaa' } } })
-    expect(b.db.getInbox(10).filter((message) => message.subject === 'Once')).toHaveLength(1)
+    expect(
+      readInboxReply(b.db, { limit: 10 }).messages.filter((message) => message.subject === 'Once')
+    ).toHaveLength(1)
   })
 
   it('refuses mail to a worker another Orca coordinates', async () => {
@@ -777,7 +780,7 @@ describe('agent mail between paired Orca servers', () => {
     })
 
     expect(sent).toMatchObject({ ok: false, error: { code: 'capability_unsupported' } })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it('keeps conversing with a server after it is re-paired', async () => {

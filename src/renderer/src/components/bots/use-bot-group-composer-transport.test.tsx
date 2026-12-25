@@ -59,6 +59,56 @@ function makeServerMessage(id: string, text: string, images: string[]): BotGroup
   }
 }
 
+it('sends /compact as a post, and refuses it on a host that would read it as words', async () => {
+  const bots = [makeTestBot({ id: 'bot-1', name: 'Scout' })]
+  const dispatch = (text: string) => {
+    const { result } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: remoteGroup,
+        bots,
+        chosen: undefined,
+        onSent: vi.fn(),
+        onError: vi.fn()
+      })
+    )
+    return result.current.transport.dispatchCommand(text)
+  }
+  for (const text of ['/compact', '@Scout /compact', '@everyone /compact keep /tmp/notes.md']) {
+    capabilityStateMock.mockReturnValue('supported')
+    expect(await dispatch(text)).toMatchObject({ handled: false })
+    for (const state of ['unsupported', 'unknown']) {
+      capabilityStateMock.mockReturnValue(state)
+      expect(await dispatch(text)).toMatchObject({ handled: true, accepted: false })
+    }
+  }
+  capabilityStateMock.mockReturnValue('supported')
+  expect(await dispatch('/clear')).toMatchObject({ handled: true, accepted: false })
+})
+
+it('passes leading paths through but refuses commands with path arguments', async () => {
+  const { result } = renderHook(() =>
+    useBotGroupComposerTransport({
+      roomId: remoteGroup.id,
+      threadId: undefined,
+      group: remoteGroup,
+      bots: [],
+      chosen: undefined,
+      onSent: vi.fn(),
+      onError: vi.fn()
+    })
+  )
+  const { dispatchCommand } = result.current.transport
+  expect(await dispatchCommand('/Users/example/notes.md summarize this')).toMatchObject({
+    handled: false
+  })
+  expect(await dispatchCommand('/clear /tmp/notes.md')).toMatchObject({
+    handled: true,
+    accepted: false
+  })
+})
+
 describe('useBotGroupComposerTransport staged remote uploads', () => {
   beforeEach(() => {
     callBotRpcMock.mockReset()

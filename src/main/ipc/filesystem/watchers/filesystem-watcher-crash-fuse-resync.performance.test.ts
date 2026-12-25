@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 
 const win = { visible: true, isDestroyed: () => false, isVisible: () => win.visible }
 vi.mock('electron', () => ({
@@ -7,6 +7,8 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [win] }
 }))
 
+import '../../../window/app-window-routing'
+import { setFullWindowVisibilityChecker } from '../../../host/full-window-broadcast-port'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 import { notifyMainWindowBecameVisible } from '../../../window/visibility/main-window-visibility'
 
@@ -20,6 +22,10 @@ function stubLaunch(background: boolean): void {
 }
 
 describe('crash-fuse cooldown resync while hidden', () => {
+  afterAll(() => {
+    setFullWindowVisibilityChecker(null)
+  })
+
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllEnvs()

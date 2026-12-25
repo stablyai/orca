@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { allowedAgentPermission } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import {
   isOrcaCloudTeamFeatureBlocked,
@@ -27,7 +28,7 @@ it('keeps membership policy on the personal account without carrying it across a
   }
   const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
   const capabilities = {
-    flags: { team_settings: true, 'relay.use': false },
+    flags: { team_settings: true, 'relay.use': false, 'agents.fullAccess': false },
     teamPolicy: { orgIds: ['org_a'] },
     refreshedAt: 1
   }
@@ -45,6 +46,7 @@ it('keeps membership policy on the personal account without carrying it across a
 
   observeActiveTeamProfile('/orca', profile)
   expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
+  expect(allowedAgentPermission('full-access')).toBe('ask')
   expect(
     isOrcaCloudTeamFeatureBlocked(
       {
@@ -61,6 +63,7 @@ it('keeps membership policy on the personal account without carrying it across a
 
   observeActiveTeamProfile('/orca', { ...profile, cloud: { ...cloud, userId: 'user_b' } })
   expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
+  expect(allowedAgentPermission('full-access')).toBe('full-access')
 })
 
 it('discovers new policies on a connected account and cancels discovery at sign-out', async () => {
@@ -113,6 +116,64 @@ it('discovers new policies on a connected account and cancels discovery at sign-
 
     observeActiveTeamSession('/orca', profile.id, undefined)
     await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})
+
+it('refreshes personal account capabilities 15 s after start, then hourly', async () => {
+  vi.useFakeTimers()
+  const cloud = {
+    userId: 'user_personal',
+    cloudProfileId: 'cloud_personal',
+    email: 'personal@example.test',
+    linkedAt: 1
+  }
+  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
+  const connect = initializeActiveTeamProfile('/orca-personal', profile)
+  const session = {
+    accessToken: 'access',
+    refreshToken: 'refresh',
+    expiresAt: 2,
+    identity: cloud,
+    capabilities: { flags: {}, refreshedAt: 1 },
+    organizations: []
+  }
+  const updated = {
+    flags: { 'feature.example': true },
+    refreshedAt: 2
+  }
+  const refreshAuth = vi.fn<OrcaAccountService['refreshAuth']>().mockImplementation(async () => {
+    observeActiveTeamSession('/orca-personal', profile.id, { ...session, capabilities: updated })
+    return {
+      status: 'refreshed',
+      activeProfileId: profile.id,
+      profiles: [profile],
+      auth: {
+        activeProfileId: profile.id,
+        configured: true,
+        state: 'connected',
+        persistence: 'encrypted',
+        cloud,
+        capabilities: updated
+      }
+    }
+  })
+  const stop = scheduleTeamPolicyRefresh({ refreshAuth })
+  try {
+    connect(session)
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(refreshAuth).toHaveBeenCalledTimes(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(refreshAuth).toHaveBeenCalledTimes(1)
+    expect(refreshAuth).toHaveBeenCalledWith({ notifyUnchanged: false })
+    expect(isActiveCloudFlagOn('feature.example')).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(45 * 60_000)
     expect(refreshAuth).toHaveBeenCalledTimes(2)
   } finally {
     stop()

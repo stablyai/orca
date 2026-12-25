@@ -12,6 +12,8 @@ function cell(output: IpynbOutput): IpynbCell {
     language: 'python',
     source: '',
     executionCount: 1,
+    editable: true,
+    deletable: true,
     outputs: [output]
   }
 }

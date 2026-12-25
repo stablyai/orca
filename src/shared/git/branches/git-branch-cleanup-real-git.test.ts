@@ -397,6 +397,58 @@ describe('branch cleanup with real Git', () => {
     ).resolves.toBe(squashed)
   })
 
+  it('preserves an undo even when its net patch already landed and the target rewrote the undone line', async () => {
+    await commitLines(tenLines, 'base lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(edit({ 1: 'work' }), 'work')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commit(remote, 'upstream')
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['merge', '-q', '--no-edit', 'main'])
+    await commitLines(edit({ 1: 'work', 6: 'debug' }), 'debug')
+    await git(remote, ['checkout', '-q', 'main'])
+    await pick('feature~2')
+    await pick('feature')
+    await commitLines(edit({ 1: 'work', 6: 'rewrite' }), 'rewrite')
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['revert', '--no-edit', 'HEAD'])
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
+  })
+
+  it('keeps a partial undo on a path renamed upstream before the squash', async () => {
+    const path = 'renamed[1].txt'
+    await commitLines(tenLines, 'base lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(edit({ 1: 'work', 6: 'debug' }), 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['mv', 'lines.txt', path])
+    await git(remote, ['commit', '-qm', 'rename'])
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['merge', '-q', '--no-edit', 'main'])
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'squashed'])
+    await git(remote, ['checkout', '-q', 'feature'])
+    await commitFile(path, `${edit({ 1: 'work' }).join('\n')}\n`, 'remove debug')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
+  })
+
   it('keeps a branch whose merge commit adds a file when the merge count cannot be read', async () => {
     await git(remote, ['checkout', '-qb', 'feature'])
     await commit(remote, 'feature')

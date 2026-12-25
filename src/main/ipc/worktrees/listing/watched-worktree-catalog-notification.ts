@@ -3,8 +3,8 @@ import {
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { notifyWorktreesChanged } from '../worktree-remote'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
   OrcaRuntimeService,

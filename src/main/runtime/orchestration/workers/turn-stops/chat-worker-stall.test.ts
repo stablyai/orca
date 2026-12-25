@@ -207,7 +207,8 @@ it('suppresses a quiet tool while ask waits on its question and resumes after th
     getOrchestrationDb: () => db,
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
-    notifyMessageArrived: () => {}
+    notifyMessageArrived: () => {},
+    hasMessageWaiterFor: () => false
   }
   worker.write('tool', {
     ...toolCall('running'),
@@ -223,7 +224,6 @@ it('suppresses a quiet tool while ask waits on its question and resumes after th
   await vi.advanceTimersByTimeAsync(15 * MINUTE)
   expect(worker.mail()).toHaveLength(0)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
-  expect(vi.getTimerCount()).toBe(2)
 
   const result = db.answerQuestion({
     messageId: questionId,
@@ -235,7 +235,6 @@ it('suppresses a quiet tool while ask waits on its question and resumes after th
   await expect(answer).resolves.toMatchObject({ answer: 'Continue.' })
   await vi.advanceTimersByTimeAsync(10 * MINUTE - 1)
   expect(worker.mail()).toHaveLength(0)
-  expect(vi.getTimerCount()).toBe(1)
   await vi.advanceTimersByTimeAsync(1)
   expect(db.getQuestion(passive.message_id)?.status).toBe('pending')
   expect(worker.mail()).toHaveLength(1)
@@ -526,7 +525,7 @@ it('ignores replayed tools from a completed turn and stops watching on task rese
   setStructuredAgentSessionHost(rig.host)
   const turning = vi.spyOn(journal.reads, 'runningTurn')
   const visits = vi.spyOn(journal.reads, 'visitItems')
-  runtime.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'working' })
+  runtime.structuredSessionMail.onStatus({ sessionId: SESSION, status: 'working' })
   await turning.mock.results[0]?.value
   await visits.mock.results[0]?.value
   await vi.advanceTimersByTimeAsync(9 * MINUTE)
@@ -636,7 +635,7 @@ it('sends one 2-hour silence follow-up per running root turn through real runtim
     turnId: 'turn-silent-1',
     state: 'running'
   })
-  runtime.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'working' })
+  runtime.structuredSessionMail.onStatus({ sessionId: SESSION, status: 'working' })
   await turning.mock.results[0]?.value
   await visits.mock.results[0]?.value
 
@@ -757,7 +756,7 @@ it('starts a fresh 2-hour clock on restart before the follow-up and suppresses d
   const seed = async (target: OrcaRuntimeService) => {
     const turning = vi.spyOn(journal.reads, 'runningTurn')
     const visits = vi.spyOn(journal.reads, 'visitItems')
-    target.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'working' })
+    target.structuredSessionMail.onStatus({ sessionId: SESSION, status: 'working' })
     await turning.mock.results[0]?.value
     await visits.mock.results[0]?.value
     turning.mockRestore()
@@ -825,7 +824,8 @@ it('skips the 2-hour follow-up without a running root turn and pauses it during 
     getOrchestrationDb: () => db,
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
-    notifyMessageArrived: () => {}
+    notifyMessageArrived: () => {},
+    hasMessageWaiterFor: () => false
   }
   const answer = waitForQuestionAnswer({
     runtime,

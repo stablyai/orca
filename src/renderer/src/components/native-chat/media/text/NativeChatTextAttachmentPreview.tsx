@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
@@ -65,9 +64,6 @@ async function exportTextAttachment({
       }
       source.assertCurrent()
       onCopied()
-      toast.success(
-        t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')
-      )
     } else {
       await saveNativeChatAttachment(
         path.split(/[\\/]/).at(-1) || 'attachment.txt',
@@ -189,6 +185,10 @@ export function NativeChatTextAttachmentPreview({
         }}
         className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
       >
+        <span role="status" className="sr-only">
+          {copied &&
+            t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')}
+        </span>
         <NativeChatAttachmentPreviewHeader
           filePath={text !== undefined ? 'pasted.txt' : path}
           title={name}

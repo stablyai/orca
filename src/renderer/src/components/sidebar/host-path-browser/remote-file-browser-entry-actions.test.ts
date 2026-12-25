@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { filterEntries, parsePathInput } from './remote-file-browser-entry-actions'
+import {
+  filterEntries,
+  parsePathInput,
+  resolveSegmentStep
+} from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
   it.each([
@@ -53,4 +57,19 @@ describe('filterEntries', () => {
     expect(filterEntries(entries, ' 글폴 '.normalize('NFC'))).toEqual([entries[0]])
     expect(filterEntries(entries, 'doc')).toEqual([entries[1]])
   })
+})
+
+describe('resolveSegmentStep', () => {
+  it.each(['한글폴더', '한글'])(
+    'descends into a decomposed folder from the composed segment %s and keeps its spelling',
+    (segment) => {
+      const folder = { name: '한글폴더'.normalize('NFD'), isDirectory: true }
+      expect(
+        resolveSegmentStep(segment.normalize('NFC'), '/srv', [
+          folder,
+          { name: 'docs', isDirectory: true }
+        ])
+      ).toEqual({ type: 'descend', name: folder.name })
+    }
+  )
 })

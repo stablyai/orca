@@ -95,7 +95,8 @@ async function fetchViaRpc(
               networkProxySettings: options?.networkProxySettings,
               envOverride: attemptEnv,
               signal: options?.signal,
-              rpcTimeoutMs: RPC_TIMEOUT_MS
+              rpcTimeoutMs: RPC_TIMEOUT_MS,
+              disableLazyToolInstall: true
             },
             (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options, onContact })
           )

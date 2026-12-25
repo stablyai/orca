@@ -30,7 +30,7 @@ describe('NativeChatBackgroundTaskRun', () => {
       startedAt: 0
     })
 
-    expect(screen.getByText('cd /repo && pnpm start')).toBeInTheDocument()
+    expect(screen.getByText('pnpm start')).toHaveAttribute('title', 'cd /repo && pnpm start')
     expect(screen.getByText('working')).toBeInTheDocument()
     expect(container.querySelector('[data-agent-spinner]')).toBeNull()
     expect(container.querySelector('.agent-working-spinner')).toBeNull()
@@ -55,5 +55,30 @@ describe('NativeChatBackgroundTaskRun', () => {
     expect(container.querySelector('.agent-working-spinner')).toBeNull()
     expect(container.querySelector('.animate-spin')).toBeNull()
     expect(container.querySelector('.bg-agent-working')).not.toBeNull()
+  })
+
+  it('reads a reported failure as one line: the command it ran and its exit code', () => {
+    const command = 'cd /repo/mobile && CI=1 pnpm start --port 8082 > /tmp/metro.log 2>&1'
+    const { container } = renderTaskRow({
+      type: 'background-task',
+      taskId: 'bg-7',
+      parentToolUseId: 'toolu_7',
+      kind: 'command',
+      label: command,
+      state: 'blocked',
+      startedAt: 0,
+      settledAt: 0,
+      summary: `Background command "${command}" failed with exit code 1`,
+      outputFile: '/tmp/tasks/bg-7.output'
+    })
+
+    expect(screen.getByText('pnpm start --port 8082 > /tmp/metro.log 2>&1')).toHaveAttribute(
+      'title',
+      command
+    )
+    expect(screen.getByText('exit 1')).toHaveClass('text-destructive')
+    expect(container).not.toHaveTextContent('failed with exit code')
+    expect(container).not.toHaveTextContent('/tmp/tasks/bg-7.output')
+    expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
   })
 })

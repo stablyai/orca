@@ -2,8 +2,8 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { phoneBotSchema } from '../../../../bots/host-bots-operations'
-import type { RouteBot } from '../../../../bots/use-route-bot'
+import { phoneBotSchema } from '../../../../bots/core/host-bots-operations'
+import type { RouteBot } from '../../../../bots/panel/use-route-bot'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { MobileSessionBotIdentity } from '../../MobileSessionBotIdentity'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
@@ -69,7 +69,8 @@ function Harness() {
     completedByTurn: {},
     expandedTurnKeys: new Set(),
     liveReasoningId: undefined,
-    turnDiffs: new Map()
+    turnDiffs: new Map(),
+    replyActionIndices: new Set()
   })
   result = {
     undrawnRows,

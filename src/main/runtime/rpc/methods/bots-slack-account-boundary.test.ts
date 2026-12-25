@@ -176,7 +176,13 @@ function setupOnHost(cloud: ConnectorCloud) {
   )!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named method accepts these validated fields.
   const params = { botId: 'bot-1', teamId: 'T1', expectedAccountId: 'owner' } as never
-  const context = { runtime: { bots: { assertEnabled: () => {} }, getConnectorCloud: () => cloud } }
+  const context = {
+    runtime: {
+      bots: { assertEnabled: () => {} },
+      notifyConnectorStatusChanged: () => {},
+      getConnectorCloud: () => cloud
+    }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refused setup uses only the connector and bot admission.
   return method.handler(params, context as unknown as RpcContext)
 }

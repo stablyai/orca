@@ -57,7 +57,7 @@ beforeEach(() => {
   const settings = { ...useAppStore.getState().settings!, skipBotAgentSwitchConfirm: false }
   useAppStore.setState({
     settings,
-    updateSettings: async (updates) => {
+    updateSettingsOrThrow: async (updates) => {
       useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
     }
   })

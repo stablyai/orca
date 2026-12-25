@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -82,13 +83,57 @@ type Chat = {
   workReads?: number
   operationRow?: unknown
   turnEnded?: () => void
+  cancel?: () => void
+  reads?: number
+  journal?: unknown
+  queued?: unknown
+  publish?: (hint: unknown) => void
+  afterSnapshot?: () => void
+  afterQueued?: () => void
+  failureDetail?: string | Error
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    automationRun: async () => chat.snapshot,
-    queuedSendAnswer: async () => null,
+    automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
+      chat.reads = (chat.reads ?? 0) + 1
+      const { snapshot } = chat
+      chat.afterSnapshot?.()
+      const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
+        [messageId, ...inputIds].includes(id)
+      )
+      return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+    },
+    queuedSendAnswer: async () => {
+      const { queued } = chat
+      chat.afterQueued?.()
+      return queued ?? null
+    },
+    journalReads: async () => ({
+      requestFailure: async () => {
+        if (chat.failureDetail instanceof Error) {
+          throw chat.failureDetail
+        }
+        return {
+          submissions: [],
+          items: [
+            {
+              itemId: 'err-1',
+              turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+              body: {
+                kind: 'status',
+                tone: 'error',
+                text: "Claude couldn't respond.",
+                failure: agentSessionFailureFact('providerUnavailable', {
+                  detail: { text: chat.failureDetail ?? '', audience: 'log' }
+                })
+              }
+            }
+          ]
+        }
+      }
+    }),
     currentWork: async () => {
       chat.workReads = (chat.workReads ?? 0) + 1
       return { working: () => chat.working, hasActionablePrompt: () => false }
@@ -102,7 +147,9 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       _sessionId: string,
       observer: { next: (hint: unknown) => void }
     ) => {
-      queueMicrotask(() => observer.next({ kind: 'snapshot', journal: null, source: 'local' }))
+      chat.publish = (hint) =>
+        observer.next({ journal: chat.journal ?? null, source: 'local', ...Object(hint) })
+      queueMicrotask(() => chat.publish?.({ kind: 'snapshot' }))
       return () => {}
     }
   } as never)
@@ -114,7 +161,9 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
     })
   } as unknown as OrcaRuntimeService
-  return observeAutomationChatRun(runtime, run, new AbortController().signal, sentByRun)
+  const controller = new AbortController()
+  chat.cancel = () => controller.abort()
+  return observeAutomationChatRun(runtime, run, controller.signal, sentByRun)
 }
 
 const derivedId = automationRunOperationId(run, 'run-message')
@@ -194,4 +243,166 @@ it('keeps a launched Chat run on its receipt: a failed or expired one stays disp
     expect(settled.status).toBe('dispatch_failed')
     expect(settled.error).toMatch(/could not confirm this run's prompt/)
   }
+})
+
+it("keeps a failed turn's provider words behind the run's Details unless its Output already has them", async () => {
+  const observe = (failureDetail: string | Error) =>
+    observeAfterRestart(
+      { snapshot: chatWith(derivedId, 'failure'), working: false, failureDetail },
+      true
+    )
+  const failed = await observe('Selected model is at capacity.\nTry another model.')
+  expect(failed).toMatchObject({
+    status: 'dispatch_failed',
+    error: 'Claude did not complete this run. Open the chat and try again.',
+    errorCode: 'agentDidNotComplete',
+    providerDetail: 'Selected model is at capacity. Try another model.'
+  })
+  expect(await observe('Report\n sent')).not.toHaveProperty('providerDetail')
+  const unread = await observe(new Error('database is locked'))
+  expect(unread.status).toBe('dispatch_failed')
+  expect(unread).not.toHaveProperty('providerDetail')
+})
+
+// Every fake read is a microtask, so one macrotask lets the observer finish all it can do.
+const observerIdle = () => new Promise((resolve) => setImmediate(resolve))
+const RESET = { kind: 'reset', cursor: { epoch: 'e', sequence: 1 } }
+
+function commitOf(items: unknown[], inputChanged = false) {
+  return {
+    kind: 'commit',
+    cursor: { epoch: 'e', sequence: 2 },
+    commit: { inputChanged, publication: { items, cards: [] } }
+  }
+}
+
+function stillRunning(ended: AgentJournalSnapshot): AgentJournalSnapshot {
+  const [turn] = ended.items
+  const body = { ...turn.body, state: 'running', outcome: undefined }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same turn row before its end
+  return { ...ended, items: [{ ...turn, body }] } as unknown as AgentJournalSnapshot
+}
+
+function watch(chat: Chat) {
+  const seen: { settled?: Awaited<ReturnType<typeof observeAfterRestart>> } = {}
+  void observeAfterRestart(chat, true).then(
+    (value) => (seen.settled = value),
+    () => {}
+  )
+  return seen
+}
+
+it('settles a run whose turn ends right after the run was read as still going', async () => {
+  const ended = chatWith(derivedId, 'success')
+  const chat: Chat = { snapshot: stillRunning(ended), working: true }
+  const seen = watch(chat)
+  await observerIdle()
+
+  // The end is saved once this read has its answer, and announced only after the read is over.
+  chat.afterSnapshot = () => {
+    chat.snapshot = ended
+  }
+  chat.publish?.(RESET)
+  await observerIdle()
+  expect(chat.snapshot).toBe(ended)
+  expect(seen.settled).toBeUndefined()
+
+  chat.publish?.(commitOf([ended.items[0]]))
+  await observerIdle()
+  expect(seen.settled?.status).toBe('completed')
+  expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
+it('settles a run whose turn ends inside the read that first finds it', async () => {
+  const { submissions, items, ...rest } = chatWith(derivedId, 'success')
+  // The turn opened under an id of its own, so only the submission's answeredInTurn names it.
+  const accepted = [{ ...submissions[0], providerItemId: 'provider-1' }]
+  const [turn, reply] = items
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the run read uses
+  const ended = {
+    ...rest,
+    submissions: [{ ...accepted[0], answeredInTurn: { via: 'start', turnItemId: 'turn-1' } }],
+    items: [{ ...turn, body: { ...turn.body, userItemId: 'provider-other' } }, reply]
+  } as unknown as AgentJournalSnapshot
+  const chat: Chat = { snapshot: { ...rest, submissions: accepted, items: [] }, working: true }
+  const seen = watch(chat)
+  await observerIdle()
+
+  chat.snapshot = stillRunning(ended)
+  chat.afterSnapshot = () => {
+    chat.afterSnapshot = undefined
+    chat.snapshot = ended
+    chat.publish?.(commitOf([ended.items[0]]))
+  }
+  chat.publish?.(RESET)
+  await observerIdle()
+  expect(seen.settled?.status).toBe('completed')
+})
+
+it('settles a queued run whose handover is refused inside the read that first finds it', async () => {
+  const handedOver = chatWith('handoff-1', 'success')
+  const pending = { ...handedOver.submissions[0], dispatchState: 'pending' }
+  const chat: Chat = { snapshot: { ...handedOver, items: [] }, working: true }
+  const seen = watch(chat)
+  await observerIdle()
+
+  chat.queued = { submission: pending }
+  chat.afterQueued = () => {
+    chat.afterQueued = undefined
+    chat.queued = { queued: { state: 'withdrawn' } }
+    chat.publish?.(commitOf([], true))
+  }
+  chat.publish?.(RESET)
+  await observerIdle()
+  expect(seen.settled?.errorCode).toBe('agentDidNotReceiveQueuedPrompt')
+})
+
+it('settles a queued run whose card is gone, by the message it was handed over as', async () => {
+  const handedOver = chatWith('handoff-1', 'success')
+  const chat: Chat = { snapshot: handedOver, working: false }
+  chat.queued = { submission: handedOver.submissions[0] }
+  const seen = watch(chat)
+  await observerIdle()
+  expect(seen.settled?.status).toBe('completed')
+})
+
+it('starts no read once the run is cancelled', async () => {
+  const chat: Chat = { snapshot: stillRunning(chatWith(derivedId, 'success')), working: true }
+  watch(chat)
+  await observerIdle()
+
+  // Any lookup made ahead of the read is held, so the cancel lands before that read.
+  const held = Promise.withResolvers<null>()
+  chat.journal = {
+    queuedMessages: { get: () => held.promise },
+    reads: {
+      submission: () => held.promise,
+      canonicalItemId: () => held.promise,
+      item: () => held.promise
+    }
+  }
+  chat.publish?.(RESET)
+  await observerIdle()
+  const before = chat.reads
+  chat.cancel?.()
+  held.resolve(null)
+  chat.publish?.(RESET)
+  await observerIdle()
+  expect(chat.reads).toBe(before)
+})
+
+it('reads nothing for streamed text and tool output', async () => {
+  const chat: Chat = { snapshot: stillRunning(chatWith(derivedId, 'success')), working: true }
+  watch(chat)
+  await observerIdle()
+  chat.publish?.(RESET)
+  await observerIdle()
+  const before = chat.reads
+  for (let i = 0; i < 100; i += 1) {
+    chat.publish?.(commitOf([{ itemId: 'reply-1', body: { kind: 'message', role: 'assistant' } }]))
+    chat.publish?.(commitOf([{ itemId: 'tool-1', body: { kind: 'tool-call' } }]))
+    await observerIdle()
+  }
+  expect(before).toBeGreaterThan(0)
+  expect(chat.reads).toBe(before)
 })

@@ -26,8 +26,31 @@ export type BotReadEntry<T> = {
   parts: BotReadAsk
   /** Asks for more (`requestMore`) waiting on the next read, each told the value it lands. */
   more: ((value: T | null) => void)[]
+  /** Asks for more attached to the currently in-flight read, drained immediately on final unsubscribe. */
+  inFlightMore: Set<(value: T | null) => void>
   /** `requestSettled` asks of this entry object; they never move to a later entry for the same bot. */
   settled: Set<BotSettledWaiter<T>>
+}
+
+export function createBotReadEntry<T>(bot: BotRef, value: T | null): BotReadEntry<T> {
+  return {
+    bot,
+    value,
+    failure: null,
+    listeners: new Set(),
+    latest: 0,
+    scheduled: false,
+    timer: null,
+    inFlight: false,
+    landed: false,
+    missed: false,
+    again: false,
+    startedAt: 0,
+    parts: null,
+    more: [],
+    inFlightMore: new Set(),
+    settled: new Set()
+  }
 }
 
 /** Behind or about to change: a read is scheduled or running, or one a hidden window deferred is owed. */
@@ -35,34 +58,91 @@ export function isBotReadPending<T>(entry: BotReadEntry<T> | undefined): boolean
   return Boolean(entry && (entry.inFlight || entry.scheduled || entry.missed))
 }
 
-/** Runs `change`, telling `listeners` (a read's pending watchers, not its value's) when it flipped pending. */
+/** Tell this bot's pending listeners only when the change flips the flag. */
 export function tellBotReadPending<T>(
   entry: BotReadEntry<T>,
-  listeners: ReadonlySet<() => void>,
+  listeners: ReadonlySet<() => void> | undefined,
   change: () => void
 ): void {
   const before = isBotReadPending(entry)
   change()
-  if (isBotReadPending(entry) !== before) {
+  if (listeners && isBotReadPending(entry) !== before) {
     listeners.forEach((listener) => listener())
+  }
+}
+
+/** Bounded closed-surface value cache: active entries never consume its slots, and overflow retains compact summaries. */
+export function createBotHostKeptValues<T>(
+  keepLast: boolean | number,
+  compactForKeep?: (value: T) => T,
+  compactKeepLimit = 64
+) {
+  const full = new Map<string, T>()
+  const compact = new Map<string, T>()
+  const bound = typeof keepLast === 'number' ? keepLast : Infinity
+  return {
+    take: (key: string): T | null => {
+      const kept = full.get(key) ?? compact.get(key) ?? null
+      full.delete(key)
+      compact.delete(key)
+      return kept
+    },
+    *values(): IterableIterator<T> {
+      yield* full.values()
+      yield* compact.values()
+    },
+    peek: (key: string): T | undefined => full.get(key) ?? compact.get(key),
+    has: (key: string): boolean => full.has(key) || compact.has(key),
+    keepClosed: (key: string, value: T | null): void => {
+      if (!keepLast || value === null) {
+        return
+      }
+      compact.delete(key)
+      full.delete(key)
+      full.set(key, value)
+      if (full.size > bound) {
+        const oldestKey = full.keys().next().value
+        if (oldestKey !== undefined) {
+          const oldestValue = full.get(oldestKey)
+          full.delete(oldestKey)
+          if (compactForKeep && oldestValue !== undefined) {
+            compact.delete(oldestKey)
+            compact.set(oldestKey, compactForKeep(oldestValue))
+            if (compact.size > compactKeepLimit) {
+              const oldestCompact = compact.keys().next().value
+              if (oldestCompact !== undefined) {
+                compact.delete(oldestCompact)
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
 
 /** A read store's `pending`, `subscribePending` and `noteMissed` over its entries. */
 export function botReadPendingApi<T>(
   entries: ReadonlyMap<string, BotReadEntry<T>>,
-  pendingListeners: Set<() => void>
+  pendingListeners: Map<string, Set<() => void>>
 ) {
   return {
     pending: (key: string): boolean => isBotReadPending(entries.get(key)),
-    subscribePending: (listener: () => void): (() => void) => {
-      pendingListeners.add(listener)
-      return () => pendingListeners.delete(listener)
+    subscribePending: (key: string, listener: () => void): (() => void) => {
+      const listeners = pendingListeners.get(key) ?? new Set<() => void>()
+      pendingListeners.set(key, listeners)
+      listeners.add(listener)
+      return () => {
+        if (listeners.delete(listener) && listeners.size === 0) {
+          pendingListeners.delete(key)
+        }
+      }
     },
     noteMissed: (bot: BotRef): void => {
-      const entry = entries.get(botRefKey(bot))
+      const key = botRefKey(bot)
+      const entry = entries.get(key)
       if (entry) {
-        tellBotReadPending(entry, pendingListeners, () => (entry.missed = true))
+        tellBotReadPending(entry, pendingListeners.get(key), () => (entry.missed = true))
       }
     }
   }

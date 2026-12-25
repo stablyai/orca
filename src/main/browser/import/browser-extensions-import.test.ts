@@ -6,7 +6,6 @@ import {
   classifyChromiumProfileExtensions,
   isSafeRelativeSubpath
 } from './browser-extensions-discovery'
-import { formatBatchPromptName } from './browser-extensions-import'
 
 const tempDirs: string[] = []
 
@@ -159,11 +158,14 @@ describe('classifyChromiumProfileExtensions', () => {
 
   it('rejects path traversal and absolute candidates in isSafeRelativeSubpath', () => {
     const root = join(tmpdir(), 'profile', 'Extensions')
+    expect(isSafeRelativeSubpath(root, '..')).toBeNull()
     expect(isSafeRelativeSubpath(root, '../Preferences')).toBeNull()
     expect(isSafeRelativeSubpath(root, 'a/../../Preferences')).toBeNull()
     expect(isSafeRelativeSubpath(root, join(tmpdir(), 'outside'))).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext\0/1.0')).toBeNull()
     expect(isSafeRelativeSubpath(root, 'ext/1.0_0')).toBe(join(root, 'ext', '1.0_0'))
+    expect(isSafeRelativeSubpath(root, '..extra')).toBe(join(root, '..extra'))
+    expect(isSafeRelativeSubpath(root, '..local/1.0_0')).toBe(join(root, '..local', '1.0_0'))
   })
 
   it('resolves localized extension names from UTF-8 BOM-prefixed messages.json', async () => {
@@ -197,18 +199,5 @@ describe('classifyChromiumProfileExtensions', () => {
     expect(classified).toEqual([
       { kind: 'installable', id: bomExtId, name: 'BOM Localized Extension' }
     ])
-  })
-})
-
-describe('formatBatchPromptName', () => {
-  it('keeps English output byte-identical, localizes supported locales, and guards invalid tags', () => {
-    expect(formatBatchPromptName([], 'en')).toBe('')
-    expect(formatBatchPromptName(['One'], 'en')).toBe('One')
-    expect(formatBatchPromptName(['One', 'Two'], 'en')).toBe('One and Two')
-    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'en')).toBe('One, Two, and Three')
-    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'zh-Hant')).toBe('One、Two和Three')
-    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'x-pseudo')).toBe('One, Two, and Three')
-    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'plugin_bad')).toBe('One, Two, and Three')
-    expect(formatBatchPromptName(['One', 'Two', 'Three'], '')).toBe('One, Two, and Three')
   })
 })

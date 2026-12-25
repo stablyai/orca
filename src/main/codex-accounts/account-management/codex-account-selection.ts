@@ -1,5 +1,5 @@
+import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState,
@@ -13,8 +13,11 @@ import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
 import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
-import { checkKeyringRemoval, resolveCodexLogin } from '../credentials/codex-home-auth'
-import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
+import { checkKeyringRemoval, checkSelectable } from '../credentials/codex-home-auth'
+import {
+  hasStoredCodexSubscription,
+  matchesNamedCodexIdentity
+} from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
@@ -186,12 +189,8 @@ export class CodexAccountSelection {
         if (!matches) {
           throw new Error('The selected Codex account no longer has a subscription sign-in.')
         }
-      } else if (process.platform === 'linux' && accountTarget.runtime === 'host') {
-        await resolveCodexLogin(account.managedHomePath, account.id).catch((error) => {
-          if (!isDefinitiveAbsence(error)) {
-            throw error
-          }
-        })
+      } else if (accountTarget.runtime === 'host') {
+        await checkSelectable(account)
       }
       effectiveTarget = accountTarget
     }
@@ -238,8 +237,10 @@ export class CodexAccountSelection {
 
   // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).
   private async adoptManagedHomeIdentities(): Promise<void> {
-    const { codexManagedAccounts } = this.dependencies.store.getSettings()
-    let changed = false
+    const { store } = this.dependencies
+    const before = store.getSettings().codexManagedAccounts
+    let learnedUserId = false
+    let labelChanged = false
     const adopt = async (account: CodexManagedAccount) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
@@ -254,26 +255,35 @@ export class CodexAccountSelection {
       } catch {
         return account
       }
+      if (
+        !savedCodexUser(account) &&
+        account.signedOutAt === undefined &&
+        identity.chatgptUserId &&
+        matchesNamedCodexIdentity(identity, account)
+      ) {
+        const chatgptUser = bindCodexUser(account, identity.chatgptUserId)
+        if (chatgptUser) {
+          learnedUserId = true
+          return { ...account, chatgptUser }
+        }
+      }
       if (!identity.email || !codexAuthIdentityContradictsAccount(identity, account)) {
         return account
       }
       console.warn(
         '[codex-accounts] Managed home holds a different Codex login; updating its label'
       )
-      changed = true
+      labelChanged = true
       return {
         ...account,
-        email: identity.email,
-        providerAccountId: identity.providerAccountId,
-        workspaceLabel: identity.workspaceLabel,
-        workspaceAccountId: identity.workspaceAccountId,
+        ...codexLoginFields(identity, account.lastAuthenticatedAt),
         updatedAt: Date.now()
       }
     }
-    const accounts = await Promise.all(codexManagedAccounts.map(adopt))
-    const current = this.dependencies.store.getSettings()
-    if (changed && isDeepStrictEqual(codexManagedAccounts, current.codexManagedAccounts)) {
-      this.saveSettings({ codexManagedAccounts: accounts })
+    const accounts = await Promise.all(before.map(adopt))
+    const current = isDeepStrictEqual(before, store.getSettings().codexManagedAccounts)
+    if (current && (labelChanged || learnedUserId)) {
+      store.updateSettings({ codexManagedAccounts: accounts }, { notifyListeners: labelChanged })
     }
   }
 

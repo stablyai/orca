@@ -124,7 +124,8 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       managedHomePaths: this.managedHomePaths,
       managedHomes: this.managedHomes,
-      login: (home, store) => this.runCodexLogin(home, undefined, store)
+      login: (home, store) => this.runCodexLogin(home, undefined, store),
+      onAccountReauthenticated: lifecycle.onAccountReauthenticated
     })
     // Host homes finish within this tick; a WSL home's check runs in the distro, off the main thread.
     void this.configMirror.safeSyncToManagedHomes()
@@ -141,7 +142,9 @@ export class CodexAccountService {
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.registration.add(target))
+    const login = (home: string, store?: LoginStore) =>
+      this.runCodexLogin(home, undefined, store, target?.copyLink)
+    return this.serializeMutation(() => this.registration.add(target, login))
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
@@ -244,7 +247,7 @@ export class CodexAccountService {
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId))
+    return this.mutations.person(() => this.selection.select(accountId), 'select')
   }
 
   async selectAccountForTarget(
@@ -252,7 +255,7 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId, target))
+    return this.mutations.person(() => this.selection.select(accountId, target), 'select')
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
@@ -288,7 +291,8 @@ export class CodexAccountService {
   private async runCodexLogin(
     managedHomePath: string,
     deviceChannel?: HostAccountSignInChannel,
-    credentialStore?: LoginStore
+    credentialStore?: LoginStore,
+    copyLink = false
   ): Promise<void> {
     // A device flow cancelled while queued must never spawn a login.
     if (deviceChannel?.signal.aborted) {
@@ -319,7 +323,8 @@ export class CodexAccountService {
           cancelThisLogin = cancel
         },
         onAuthUrl: (url) => this.setPendingLoginUrl(url),
-        openWslAuthUrl: this.openWslLoginUrl,
+        copyLink,
+        openWslAuthUrl: copyLink ? null : this.openWslLoginUrl,
         ...(deviceChannel
           ? {
               deviceAuth: {

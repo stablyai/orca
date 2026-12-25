@@ -35,6 +35,7 @@ import { availableParts, picked, sharedAutomationIds } from './bot-share-availab
 import { claimNewest } from './bot-share-skill-reads'
 import { deriveConnectors, type BotShareable } from './bot-share-sources'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { InvalidArgumentError } from '../../runtime/rpc/core'
 
 /** The owner's picks: absent lists share everything but memory, which is off unless named. */
 export type BotShareSelection = {
@@ -144,7 +145,7 @@ export class BotShareCandidates {
     )
     await Promise.all(previous.map(([id]) => this.remove(id)))
     if (!isLandingText(input.bot.name, BOT_DISPLAY_NAME_MAX)) {
-      throw new Error(
+      throw new InvalidArgumentError(
         "The bot's name has characters a link page can't show. Rename it to share it."
       )
     }

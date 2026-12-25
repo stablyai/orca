@@ -101,4 +101,55 @@ describe('flushPairedServerReturns', () => {
       db.listPendingFederationRelay('conv_other_peer', 'to_home').map((r) => r.message_id)
     ).toEqual(['msg_reply_other_1'])
   })
+  it('stops when a full page gets no acknowledgment, and sends the rest once the server takes one', async () => {
+    for (const id of ['conv_a', 'conv_b', 'conv_c']) {
+      seedConversation(id, 'env_a', 'fp_a', `msg_ask_${id}`)
+      for (let n = 1; n <= 40; n += 1) {
+        queuePeerMailReply(db, id, `msg_${id}_${n}`, REPLY_PAYLOAD)
+      }
+    }
+    let stalled = true
+    const pages: { conversationId: string; sequence: number; messageId: string }[][] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double carrying only the runtime methods flushPairedServerReturns calls.
+    const runtime = {
+      getOrchestrationDb: () => db,
+      callOrchestrationWorkerServer: async (
+        _environmentId: string,
+        _method: string,
+        { items }: { items: (typeof pages)[number] }
+      ) => {
+        pages.push(items)
+        if (stalled && pages.length > 3) {
+          throw new Error('still resending')
+        }
+        return {
+          acknowledgments: items.map(({ conversationId, sequence }) => ({
+            conversationId,
+            throughSequence: stalled ? 0 : sequence
+          })),
+          gone: []
+        }
+      }
+    } as unknown as OrcaRuntimeService
+    const asks: PairedServerAsks = {
+      environmentId: 'env_a',
+      serverName: 'Build Box',
+      serverKey: 'fp_a',
+      pairing: 'pairing_a',
+      wire: { session: 's1', installationId: 'install_a', name: "Alice's Mac" }
+    }
+
+    await flushPairedServerReturns(runtime, asks)
+    expect(pages.map((page) => page.length)).toEqual([50])
+
+    stalled = false
+    pages.length = 0
+    await flushPairedServerReturns(runtime, asks)
+    expect(pages.map((page) => page.length)).toEqual([50, 50, 20])
+    expect(pages.flat().map((item) => item.messageId)).toEqual(
+      ['conv_a', 'conv_b', 'conv_c'].flatMap((id) =>
+        Array.from({ length: 40 }, (_, index) => `msg_${id}_${index + 1}`)
+      )
+    )
+  })
 })

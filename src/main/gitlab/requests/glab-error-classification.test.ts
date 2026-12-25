@@ -36,6 +36,13 @@ describe('glab error classification', () => {
     })
   })
 
+  it('reads the 429 body glab prints with exit 0 as a rate limit, but not a bare 429 port', () => {
+    const kind = (message: string) =>
+      classifyListFetchError(new Error(message), 'merge requests').type
+    expect(kind('GitLab returned an error: 429 Too Many Requests')).toBe('rate_limited')
+    expect(kind('dial tcp 10.0.0.1:429: connect: connection refused')).not.toBe('rate_limited')
+  })
+
   it('keeps a network failure whose URL has port 401 as a network error', () => {
     expect(
       classifyListFetchError(

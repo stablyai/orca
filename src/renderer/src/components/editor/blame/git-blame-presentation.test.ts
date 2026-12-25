@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatLineBlameSummary } from './git-blame-presentation'
+import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
 
 const DAY_MS = 86_400_000
 const NOW = Date.UTC(2026, 11, 3)
@@ -31,3 +31,36 @@ describe('formatLineBlameSummary', () => {
     expect(summaryForAge(340)).toBe('Ada, 11 months ago')
   })
 })
+
+describe('blameHoverMarkdown', () => {
+  it('escapes only an "&" that starts a character reference', () => {
+    const { value } = blameHoverMarkdown({
+      ...commitWithSummary('Use &nbsp; &#x26; & see http://localhost:3000/?q=a&lang=en'),
+      author: 'R&amp;D Bot'
+    })
+    expect(value).toContain('**R\\&amp;D Bot**')
+    expect(value).toContain('Use \\&nbsp; \\&\\#x26; & see http://localhost:3000/?q=a&lang=en')
+  })
+
+  it('leaves an autolinked URL unchanged, even where it looks like a character reference', () => {
+    const { value } = blameHoverMarkdown(
+      commitWithSummary('see http://localhost:3000/?q=a&bogus;=b then &nbsp;')
+    )
+    expect(value).toContain('see http://localhost:3000/?q=a&bogus;=b then \\&nbsp;')
+  })
+
+  it('keeps a ")" or "." after an autolinked URL out of the link', () => {
+    const closingParen = blameHoverMarkdown(
+      commitWithSummary('Fix foo (https://example.com/issues/1)')
+    )
+    const fullStop = blameHoverMarkdown(commitWithSummary('See https://example.com/docs.'))
+    const glob = blameHoverMarkdown(commitWithSummary('See https://example.com/files/*.*'))
+    expect(closingParen.value).toContain('Fix foo \\(https://example\\.com/issues/1)')
+    expect(fullStop.value).toContain('See https://example\\.com/docs.')
+    expect(glob.value).toContain('files/\\*\\.\\*')
+  })
+})
+
+function commitWithSummary(summary: string) {
+  return { oid: 'abc1234def', author: 'Ada', authorEmail: '', authorTime: NOW, summary }
+}

@@ -16,6 +16,15 @@ describe('a wall-clock time the zone skips', () => {
     }
   })
 
+  it('keeps seconds and milliseconds unless the window bound falls inside the gap', () => {
+    const zone = 'America/New_York'
+    expect(parseEventTime('2027-03-14T01:59:59.750', zone, '--start')).toEqual({
+      kind: 'time',
+      ms: Date.parse('2027-03-14T06:59:59.750Z')
+    })
+    expect(windowBound('2027-03-14T02:30:45.750', zone, false)).toBe('2027-03-14T07:00:00.000Z')
+  })
+
   it('still reads the times around a clock change', () => {
     const at = (value: string, zone: string) => parseEventTime(value, zone, '--start')
     expect(at('2027-03-14T01:59', 'America/New_York')).toEqual({

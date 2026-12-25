@@ -105,6 +105,21 @@ describe('TelegramBotApiClient', () => {
     expect(await client.setMySettings({ canReadAllGroupMessages: true })).toBe(true)
     expect(lastSettingsBody).toEqual({ can_read_all_group_messages: true })
 
+    expect(
+      await client.setMySettings({
+        canReadAllGroupMessages: true,
+        hasTopicsEnabled: true,
+        allowsUsersToCreateTopics: true,
+        hasTopicSidebar: true
+      })
+    ).toBe(true)
+    expect(lastSettingsBody).toEqual({
+      can_read_all_group_messages: true,
+      has_topics_enabled: true,
+      allows_users_to_create_topics: true,
+      has_topic_sidebar: true
+    })
+
     mode = '429'
     const err429 = await client.getMe().catch((e: unknown) => e)
     expect(err429).toBeInstanceOf(TelegramApiError)

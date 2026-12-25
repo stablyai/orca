@@ -6,7 +6,8 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
-import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
+import { botActiveWorkSection } from './bot-active-work'
+import { botIdleItemsNote } from './bot-idle-items-note'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -153,6 +154,45 @@ describe('an In progress item nothing runs for', () => {
     const sessionForChat = (id: string) => id
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
+  })
+
+  it('remembers an unchanged item across a live wake, another delivery and restart', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const route = () => 'chat'
+    const item = makeTestBotItem(1, { lastEventId: 'e1' })
+    const idle = botActiveWorkSection([item], []).idle ?? []
+    botIdleItemsNote(memo, 'chat', idle, route)?.given()
+
+    const duringWake =
+      botActiveWorkSection(
+        [{ ...item, links: [worker('working')] }, makeTestBotItem(2, { lastEventId: 'e2' })],
+        []
+      ).idle ?? []
+    expect(duringWake.map((entry) => entry.number)).toEqual([2])
+    const note = botIdleItemsNote(memo, 'chat', duringWake, route)
+    expect(memo.get('chat')?.has(2)).toBe(false)
+    note?.given()
+    expect(botIdleItemsNote(memo, 'chat', idle, route)).toBeNull()
+    expect(note?.idleKey).toBe('[[1,"e1"],[2,"e2"]]')
+    expect(botIdleItemsNote(new Map(), 'chat', idle, route, note?.idleKey)).toBeNull()
+  })
+
+  it('keeps the full in-memory memo when 12 stuck items exceed the 128-char persisted key', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const stuck = Array.from({ length: 12 }, (_, i) => ({
+      number: 101 + i,
+      key: `e${4000 + i}`,
+      chatId: 'chat'
+    }))
+    const sessionForChat = (id: string) => id
+    const first = botIdleItemsNote(memo, 'chat', stuck, sessionForChat)
+    expect(first?.text).toContain('Items 101, 102')
+    expect(first?.idleKey?.length).toBeLessThanOrEqual(128)
+    first?.given()
+
+    for (let turn = 2; turn <= 6; turn += 1) {
+      expect(botIdleItemsNote(memo, 'chat', stuck, sessionForChat, first?.idleKey)).toBeNull()
+    }
   })
 
   it('points to worker-start --terminal --item when a terminal agent is already doing the work', () => {

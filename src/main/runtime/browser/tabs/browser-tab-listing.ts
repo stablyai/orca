@@ -1,4 +1,4 @@
-import { browserMemoryGeneration } from '../../../browser/guest-lifecycle/browser-page-memory'
+import { browserMemoryGeneration } from '../../../browser/guest-lifecycle/browser-page-memory-state'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 

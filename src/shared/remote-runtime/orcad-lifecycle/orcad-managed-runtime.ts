@@ -25,10 +25,15 @@ export type OrcadManagedDeferral = {
   reason: string
   /** False when force cannot make the rejected lifecycle transition safe. */
   forceable?: boolean
+  /** Counted live terminals Update anyway carries across; absent when uncounted. */
+  liveTerminals?: number
+  firstBlockingChatTitle?: string
 }
 
-/** The one deferral Update anyway may pass: counted terminals the daemon carries across. */
+/** Counted terminals the daemon carries across. */
 export const ORCAD_UPDATE_TERMINALS_RUNNING_CODE = 'orcad_update_terminals_running'
+/** The incumbent can hand back current chats but cannot pause new messages. */
+export const ORCAD_UPDATE_LEGACY_CHATS_CODE = 'orcad_update_legacy_chats'
 
 /** Deferrals over a census no daemon answered; force passes them only once the candidate proves no daemon is running. */
 const ORCAD_UPDATE_UNCOUNTED_TERMINALS_CODES: ReadonlySet<string> = new Set([
@@ -36,13 +41,17 @@ const ORCAD_UPDATE_UNCOUNTED_TERMINALS_CODES: ReadonlySet<string> = new Set([
   'orcad_update_daemon_protocol_unverifiable'
 ])
 
-/** Chats run inside the server, so a restart ends their turns; only a confirmed full force passes. */
+/** The host reported chats it could not safely carry through this restart. */
 export const ORCAD_UPDATE_CHATS_RUNNING_CODE = 'orcad_update_chats_running'
 /** The server did not count its chats (older builds don't), so passing live terminals may end some. */
 export const ORCAD_UPDATE_CHATS_UNCOUNTED_CODE = 'orcad_update_chats_uncounted'
 
 export function isOrcadUpdateChatsDeferral(code: string): boolean {
-  return code === ORCAD_UPDATE_CHATS_RUNNING_CODE || code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
+  return (
+    code === ORCAD_UPDATE_CHATS_RUNNING_CODE ||
+    code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE ||
+    code === ORCAD_UPDATE_LEGACY_CHATS_CODE
+  )
 }
 
 /** Forcing these may end terminals the server runs itself, so the user confirms that first. */
@@ -53,21 +62,59 @@ export function isOrcadUncountedTerminalsDeferral(code: string): boolean {
 /** The confirmation an Update anyway needs after a deferred update, or null when force cannot pass it. */
 export function orcadUpdateAnywayConfirmation(
   result: { outcome: string } | OrcadManagedDeferral
-): 'counted' | 'uncounted' | null {
+): 'counted' | 'uncounted' | 'legacy-chats' | null {
   if (result.outcome !== 'deferred' || !('code' in result) || result.forceable !== true) {
     return null
   }
   if (result.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE) {
     return 'counted'
   }
+  if (result.code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+    return 'legacy-chats'
+  }
   return isOrcadUncountedTerminalsDeferral(result.code) ? 'uncounted' : null
 }
 
-/** Update anyway passes counted live-terminal deferrals, preserves version admission, and requires the confirmed incumbent build. */
+/** Update anyway is bound to the confirmed incumbent and preserves normal version checks. */
 export type OrcadManagedPastLiveTerminals = {
   incumbentVersion: string | null
   /** The terminal count was unknown; the user accepted that terminals the server runs itself end. */
   uncounted?: true
+  /** Only a dedicated warning covers messages sent during a legacy chat handoff. */
+  legacyChatHandoff?: true
+}
+
+export function orcadUpdateConsent(
+  incumbentVersion: string | null,
+  confirmation: NonNullable<ReturnType<typeof orcadUpdateAnywayConfirmation>>
+): OrcadManagedPastLiveTerminals {
+  switch (confirmation) {
+    case 'legacy-chats':
+      return { incumbentVersion, legacyChatHandoff: true }
+    case 'uncounted':
+      return { incumbentVersion, uncounted: true }
+    case 'counted':
+      return { incumbentVersion }
+  }
+}
+
+export function readOrcadUpdateConsent(value: unknown): OrcadManagedPastLiveTerminals | undefined {
+  if (!value || typeof value !== 'object' || !('incumbentVersion' in value)) {
+    return undefined
+  }
+  const { incumbentVersion } = value
+  const uncounted = 'uncounted' in value && value.uncounted === true
+  const legacy = 'legacyChatHandoff' in value && value.legacyChatHandoff === true
+  if (
+    (typeof incumbentVersion !== 'string' && incumbentVersion !== null) ||
+    (uncounted && legacy)
+  ) {
+    return undefined
+  }
+  return orcadUpdateConsent(
+    incumbentVersion,
+    legacy ? 'legacy-chats' : uncounted ? 'uncounted' : 'counted'
+  )
 }
 
 export type OrcadManagedDeployResult =
@@ -179,7 +226,12 @@ export type OrcadManagedRuntimeStatus = {
   recovery:
     | {
         operation: 'activate'
-        phase: 'prepared' | 'incumbent-stopped' | 'snapshot-captured' | 'candidate-ready'
+        phase:
+          | 'prepared'
+          | 'stop-requested'
+          | 'incumbent-stopped'
+          | 'snapshot-captured'
+          | 'candidate-ready'
         version: string
         startedAt: string
       }
@@ -215,6 +267,15 @@ export type OrcadManagedRuntimeStatus = {
   activeAppVersion?: string | null
   /** This desktop's bundled build when Update would move the host to it; absent from older desktops. */
   availableUpdate?: string | null
+}
+
+/** True when this desktop can update the host now: no recovery or migration, and a build to move to. */
+export function orcadManagedStatusOffersUpdate(status: OrcadManagedRuntimeStatus): boolean {
+  return (
+    status.recovery === null &&
+    status.migration === null &&
+    Boolean(status.availableUpdate || status.deferredUpdate)
+  )
 }
 
 export type OrcadManagedConversionResult =

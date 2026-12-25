@@ -31,10 +31,14 @@ describe.skipIf(process.platform === 'win32')('WSL CLI interop recovery', () => 
     const proc = join(root, 'p')
     const run = join(root, 'r')
     mkdirSync(run)
+    // Stay above signed pid_t so writing Bash's own status cannot overwrite an ancestor.
+    const parentPid = '2147483648'
+    const nearestPid = '2147483649'
+    const fartherPid = '2147483650'
     for (const [pid, parent] of [
-      ['4242', '4243'],
-      ['4243', '4244'],
-      ['4244', '1']
+      [parentPid, nearestPid],
+      [nearestPid, fartherPid],
+      [fartherPid, '1']
     ]) {
       mkdirSync(join(proc, pid), { recursive: true })
       writeFileSync(
@@ -43,16 +47,18 @@ describe.skipIf(process.platform === 'win32')('WSL CLI interop recovery', () => 
       )
     }
     // The grandparent's session, not the farther one, carries this process's identity.
-    await listenAt(join(run, '4243_interop'))
-    await listenAt(join(run, '4244_interop'))
+    await listenAt(join(run, `${nearestPid}_interop`))
+    await listenAt(join(run, `${fartherPid}_interop`))
     const script = [
       'set -euo pipefail',
       shadow,
-      `mkdir -p "${proc}/$$"; printf 'Name:\\tbash\\nPPid:\\t4242\\n' > "${proc}/$$/status"`,
+      `mkdir -p "${proc}/$$"; printf 'Name:\\tbash\\nPPid:\\t${parentPid}\\n' > "${proc}/$$/status"`,
       'unset WSL_INTEROP',
       wslInteropRecoveryScript(proc, run),
       'printf %s "${WSL_INTEROP:-none}"'
     ].join('\n')
-    expect(execFileSync('bash', ['-c', script], { encoding: 'utf8' })).toBe(`${run}/4243_interop`)
+    expect(execFileSync('bash', ['-c', script], { encoding: 'utf8', timeout: 5_000 })).toBe(
+      `${run}/${nearestPid}_interop`
+    )
   })
 })

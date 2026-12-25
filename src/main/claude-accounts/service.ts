@@ -134,9 +134,10 @@ export class ClaudeAccountService {
   }
 
   private mutateAccounts(
-    operation: () => Promise<ClaudeRateLimitAccountsState>
+    operation: () => Promise<ClaudeRateLimitAccountsState>,
+    kind?: 'select'
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.serializeMutation(() => operation().then(this.withSystemDefaultSignInStatus))
+    return this.mutations.person(() => operation().then(this.withSystemDefaultSignInStatus), kind)
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
@@ -184,7 +185,11 @@ export class ClaudeAccountService {
 
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() => this.trackSelection(() => this.selection.remove(accountId)))
+    return this.mutateAccounts(() =>
+      this.trackSelection(() =>
+        this.registration.removeWithStagedCleanup(accountId, () => this.selection.remove(accountId))
+      )
+    )
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
@@ -210,8 +215,7 @@ export class ClaudeAccountService {
   }
 
   selectAccount(accountId: string | null): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.mutateAccounts(() => this.trackSelection(() => this.selection.select(accountId)))
+    return this.selectAccountForTarget(accountId)
   }
 
   selectAccountForTarget(
@@ -219,8 +223,9 @@ export class ClaudeAccountService {
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() =>
-      this.trackSelection(() => this.selection.select(accountId, target))
+    return this.mutateAccounts(
+      () => this.trackSelection(() => this.selection.select(accountId, target)),
+      'select'
     )
   }
 

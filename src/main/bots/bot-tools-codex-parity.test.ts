@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -20,9 +20,10 @@ const server = vi.hoisted(() => {
   const state: {
     loaded: Record<string, unknown>
     sessions: number
+    args: (readonly string[] | undefined)[]
     calls: { method: string; params: Record<string, unknown> }[]
     answer: ((method: string) => unknown) | null
-  } = { loaded: {}, sessions: 0, calls: [], answer: null }
+  } = { loaded: {}, sessions: 0, args: [], calls: [], answer: null }
   return state
 })
 
@@ -42,10 +43,11 @@ function loadedClash(config: unknown): string | undefined {
 vi.mock('../codex/app-server/codex-app-server-session', async (original) => ({
   ...(await original<typeof SessionModule>()),
   runCodexAppServerSession: async (
-    _invocation: unknown,
+    invocation: { args?: readonly string[] },
     body: (rpc: CodexAppServerRpc) => Promise<unknown>
   ) => {
     server.sessions += 1
+    server.args.push(invocation.args)
     return body({
       notify: () => {},
       request: async (method, params = {}) => {
@@ -93,6 +95,7 @@ beforeEach(async () => {
   }
   server.loaded = {}
   server.sessions = 0
+  server.args = []
   server.calls = []
   server.answer = null
   await addBotTool(cli, { name: 'notion', url: 'https://notion.example/mcp' })
@@ -115,6 +118,7 @@ const methods = () => server.calls.map(({ method }) => method)
 
 it('starts no Codex for signed-in-only URL tools', async () => {
   await rm(cli.folder, { recursive: true, force: true })
+  await mkdir(cli.folder, { recursive: true })
   useBotToolCredentialsRoot(join(cli.folder, 'credentials'))
   installFakeSealingStore()
   const id = newBotToolCredentialId()
@@ -137,6 +141,9 @@ it('starts no Codex for signed-in-only URL tools', async () => {
 it('checks with one open and no config read when Codex accepts the thread', async () => {
   expect(await botToolProblems(cli)).toEqual({})
   expect(methods()).toEqual(['thread/start', 'mcpServerStatus/list'])
+  expect(server.args).toEqual([
+    ['-c', 'approval_policy=on-request', '-c', 'features.plugins=false', 'app-server']
+  ])
 })
 
 it('reports a server Codex refuses at open and checks the rest', async () => {

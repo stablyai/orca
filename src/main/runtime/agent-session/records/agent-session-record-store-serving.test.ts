@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { initializeJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import {
   journalDatabasePath,
@@ -17,8 +17,8 @@ import { acquireOrcadInstanceLock } from '../../../orcad/instance-lock/orcad-ins
 import {
   setLegacyJournalRetirementHost,
   type LegacyJournalRetirementEvent
-} from '../../../native-chat/agent-session-journal/journal-legacy-retirement-outcome'
-import * as legacyRetirementFiles from '../../../native-chat/agent-session-journal/journal-legacy-retirement-files'
+} from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-outcome'
+import * as legacyRetirementFiles from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-files'
 import { retireAgentSessionRecordStore } from './agent-session-record-store-slot'
 import * as startupOpen from './local-agent-session-record-store-startup-open'
 import { chatJournalHostServing } from '../../../startup/runtime-startup/chat-journal-startup'
@@ -43,6 +43,34 @@ afterEach(async () => {
   setLegacyJournalRetirementHost(undefined)
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
+})
+
+it('does not migrate a legacy journal after its startup probe has been retired', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-journal-probe-'))
+  profile.directory = root
+  try {
+    openJournalDatabase(journalDatabasePath(root)).db.close()
+    const open = () =>
+      startupOpen.startLocalAgentSessionRecordStoreOpen(
+        {
+          ...startupOpen.localAgentSessionRecordStoreLocation([], () => []),
+          writerPath: journalSqlWorkerPath(),
+          readerPath: journalSqlReaderPath()
+        },
+        Promise.resolve()
+      ).opened
+    const pending = open()
+    await retireAgentSessionRecordStore(async (opened) => opened?.journalDatabase.close())
+    await expect(pending).resolves.toBe(false)
+    expect(existsSync(journalDomainDatabasePath(root))).toBe(false)
+
+    // A subsequent owner can still migrate this empty journal without installing a chat host.
+    await expect(open()).resolves.toBe(false)
+    expect(existsSync(journalDomainDatabasePath(root))).toBe(true)
+  } finally {
+    await retireAgentSessionRecordStore(async (opened) => opened?.journalDatabase.close())
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 it('reaches old-history retirement at serving on empty profiles through both hosts, unless shutting down', async () => {

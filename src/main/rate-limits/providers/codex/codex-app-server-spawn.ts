@@ -17,6 +17,7 @@ import {
   recoverHiddenProbeCwdBounded,
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import { getMainHttpClient } from '../../../network/http-client'
 import {
   buildConfiguredProxyEnv,
@@ -80,9 +81,14 @@ export async function fetchBackendUsage(
   }
 }
 
+const WSL_NO_INSTALL_EXPORT_COMMANDS = Object.entries(BACKGROUND_PROBE_NO_INSTALL_ENV).map(
+  ([key, value]) => `export ${key}=${quotePosixShell(value)}`
+)
+
 export function buildWslCodexCommand(
   codexHomePath: string,
-  args: string[]
+  args: string[],
+  options?: { disableLazyToolInstall?: boolean }
 ): { command: string; args: string[] } | null {
   const wslInfo = parseWslUncPath(codexHomePath)
   if (process.platform !== 'win32' || !wslInfo) {
@@ -90,7 +96,8 @@ export function buildWslCodexCommand(
   }
   const setupCommands = [
     ...getHiddenProbeWslCwdSetupCommands(),
-    `export CODEX_HOME=${quotePosixShell(wslInfo.linuxPath)}`
+    `export CODEX_HOME=${quotePosixShell(wslInfo.linuxPath)}`,
+    ...(options?.disableLazyToolInstall ? WSL_NO_INSTALL_EXPORT_COMMANDS : [])
   ].join(' && ')
   const execSuffix = `${args.map(quotePosixShell).join(' ')} <&3 >&4 3<&- 4>&-`
   const loginShellCommand = buildWslLoginShellCommand(
@@ -127,6 +134,7 @@ export async function runCodexAppServerProbe<T>(
     envOverride?: NodeJS.ProcessEnv
     signal?: AbortSignal
     rpcTimeoutMs: number
+    disableLazyToolInstall?: boolean
   },
   run: (ctx: {
     child: CodexRpcRateLimitChild
@@ -147,9 +155,9 @@ export async function runCodexAppServerProbe<T>(
     options.managedAccountId || isManagedHostCodexHome(codexHomePath)
       ? ['-c', `cli_auth_credentials_store=${store}`, ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
       : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
-  const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
+  const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs, options) : null
   const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
-  const env = withCliRuntimeOnPath(
+  const baseEnv = withCliRuntimeOnPath(
     codexCommand,
     options.envOverride ?? {
       ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
@@ -158,6 +166,9 @@ export async function runCodexAppServerProbe<T>(
       ...(codexHomePath && !wslCodex ? { CODEX_HOME: codexHomePath } : {})
     }
   )
+  const env = options.disableLazyToolInstall
+    ? { ...baseEnv, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
+    : baseEnv
   const runOnce = async (cwd: string | undefined) => {
     let spawnError: Error | null = null
     const child = spawnProcessOnWorkerThread({

@@ -10,7 +10,10 @@ import {
   tidyUpTimeChoices
 } from '../../shared/bots/bot-tidy-up'
 import { BotUpdate, applyBotUpdates } from '../../shared/rpc-contract/bots-params'
+import { BotLookAroundStore } from './bot-look-around-store'
 import {
+  beginTidyUp,
+  endTidyUp,
   tidyNowRefusal,
   tidyUpDue,
   tidyUpOfferedNow,
@@ -156,6 +159,45 @@ describe('custom memory upkeep schedule time', () => {
       expect(tidyUpOwed(bot, afterRun, nextStart)).toBe(true)
     }
   )
+
+  it('keeps the scheduled day of a run across restarts and moves to a later time', async () => {
+    const startedAt = at(20, 3, 15)
+    const moved = {
+      id: 'bot-0',
+      createdAt: at(1, 9),
+      tidyUp: { on: true, at: '22:00', atSince: at(20, 10) }
+    }
+    const scheduled = at(20, 22) + tidyUpStartOffset(moved.id)
+    let saved = ''
+    const store = () =>
+      new BotLookAroundStore(
+        {
+          read: () => saved,
+          write: async (text) => {
+            saved = text
+          }
+        },
+        () => {}
+      )
+    const before = store()
+    for (const [id, time, outcome] of [
+      ['today', '03:00', { through: startedAt }],
+      ['catch-up', '23:30', { through: startedAt }],
+      ['failed', '03:00', { error: 'could not start', alerted: false }]
+    ] as const) {
+      const run = beginTidyUp({ runs: [] }, 's', startedAt, { tidyUp: { on: true, at: time } })
+      const tidyUp = endTidyUp(run, 's', startedAt + 30_000, outcome)
+      before.update(id, (state) => ({ state: { ...state, tidyUp }, result: null }))
+    }
+    await before.flushed()
+    const after = store()
+    const today = after.get('today').tidyUp!
+    const catchUp = after.get('catch-up').tidyUp!
+    expect(tidyUpOwed(moved, today, scheduled)).toBe(false)
+    expect(tidyUpOwed(moved, today, at(21, 23))).toBe(true)
+    expect(tidyUpOwed(moved, catchUp, scheduled)).toBe(true)
+    expect(tidyUpOwed(moved, after.get('failed').tidyUp!, scheduled)).toBe(true)
+  })
 
   it('does not trigger an extra run when changing the time mid-day after today already tidied', () => {
     vi.useFakeTimers()

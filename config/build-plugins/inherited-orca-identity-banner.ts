@@ -17,10 +17,16 @@ export const HOST_ENTRY_FILE_NAMES: ReadonlySet<string> = new Set([
 const MARKER = '/* orca: drop inherited identity */'
 
 /** Same drop as dropInheritedOrcaIdentityEnv, as the first statement of a built host entry. */
-export function createInheritedOrcaIdentityDropBanner(): string {
+export function createInheritedOrcaIdentityDropBanner(fileName = 'index.js'): string {
+  const relayOptOut =
+    fileName === 'daemon-relay-entry.js' ? " || env.ORCA_RELAY_ENTRY_NO_AUTOSTART === '1'" : ''
+  const skipLoadCheck =
+    fileName === 'index.js'
+      ? ''
+      : `\n  if (env.VITEST || env.ORCA_DAEMON_ENTRY_LOAD_CHECK${relayOptOut}) return`
   return `${MARKER}
 ;(() => {
-  const env = process.env
+  const env = process.env${skipLoadCheck}
   if (env[${JSON.stringify(AGENT_TEAMS_TEAM_ID_ENV)}]) {
     for (const key of ${JSON.stringify(INHERITED_ORCA_TEAM_ENV_KEYS)}) delete env[key]
   }

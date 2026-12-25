@@ -34,6 +34,7 @@ function setup() {
     blocker: { start: vi.fn(() => 1), stop: vi.fn(), isStarted: vi.fn(() => true) },
     linuxAssertion: assertion,
     macosAssertion: assertion,
+    windowsAssertion: assertion,
     logger: { debug: vi.fn(), warn: vi.fn() },
     now: () => now,
     platform: 'win32',

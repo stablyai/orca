@@ -244,10 +244,12 @@ export class RelayHostRowsAnnouncer {
       (described) => {
         for (const [key, server] of dropped) {
           const host = described.find((entry) => entry.environmentId === key)
-          if (host?.health === 'available' && this.servers.get(key) === server) {
-            if (!this.watching(server)) {
-              this.open(server, host, true)
-            }
+          if (
+            host?.health === 'available' &&
+            this.servers.get(key) === server &&
+            !this.watching(server)
+          ) {
+            this.open(server, host, true)
           }
         }
       },

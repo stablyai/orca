@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import {
+  AI_VAULT_TITLE_FIT,
+  aiVaultTitleFit,
   aiVaultTitleMatchesTerms,
+  aiVaultTitleQuery,
   aiVaultTitleSearchTerms,
   aiVaultTitleTermStartsWords
 } from './ai-vault-search-title-match'
@@ -42,4 +45,24 @@ it('sends a term to the word index only when the index can narrow it', () => {
     false,
     false
   ])
+})
+
+it('says whether the query is the whole title, its first words, or words anywhere in it', () => {
+  const fit = (title: string, query: string): number =>
+    aiVaultTitleFit(title, aiVaultTitleQuery(query))
+  const { none, words, start, whole } = AI_VAULT_TITLE_FIT
+
+  expect(fit('Agecom', 'agecom')).toBe(whole)
+  expect(fit('AI Elements', 'ai elements')).toBe(whole)
+  expect(fit('Look around', '"look around"')).toBe(whole)
+  expect(fit('Security review?', 'security review')).toBe(whole)
+  expect(fit('somfy (fork)', 'somfy')).toBe(start)
+  expect(fit('Agecom marketing video', 'agecom mark')).toBe(start)
+  expect(fit('AI Elements', 'ai elem')).toBe(start)
+  expect(fit('DPA for agecom', 'agecom')).toBe(words)
+  expect(fit('AI Elements', 'elements ai')).toBe(words)
+  // A repeated word is still typed twice.
+  expect(fit('go go', 'go go')).toBe(whole)
+  expect(fit('go', 'go go')).toBe(words)
+  expect(fit('Email digest', 'ai')).toBe(none)
 })

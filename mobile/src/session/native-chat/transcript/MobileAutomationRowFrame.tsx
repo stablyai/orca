@@ -1,11 +1,19 @@
 import type { ReactNode } from 'react'
+import { CircleAlert } from 'lucide-react-native'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { botWaitTimeFormat } from '../../../../../src/shared/bots/bot-row-line'
+import { useMobileNativeChatMessageTimeLabel } from './messages/MobileNativeChatMessageTime'
 import {
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow
-} from './messages/MobileNativeChatEventRow'
+  MobileNativeChatDetailsSheet,
+  MobileNativeChatSheetButton,
+  useMobileNativeChatDetailsSheet
+} from './kit/MobileNativeChatDetailsSheet'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from './kit/MobileNativeChatNotificationRow'
 import { MobileAutomationMark } from './MobileAutomationMark'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
 /** A time automation wording names ("Runs once at Tue 12:05 AM"): with its day when not today, as
  *  on the desktop, so a short timer across midnight doesn't read as today. */
@@ -13,61 +21,67 @@ export function mobileAutomationWordingTime(at: number, now = Date.now()): strin
   return new Intl.DateTimeFormat(undefined, botWaitTimeFormat(at, now)).format(at)
 }
 
-/** Every automation row in a phone chat, as a status row: its trigger's mark, "<lead> › <name> · <status>", then its details when opened. With a
- *  subtitle the words are the name alone, the subtitle says what happened. */
+/** Every automation row in a phone chat: its trigger's mark, its name, what happened and when, on one
+ *  line. A run that failed has a coloured mark; its details, with the one fix, open on tap. */
 export function MobileAutomationRowFrame({
   mark,
-  lead,
+  state,
   name,
-  status,
-  leadIsVerb = false,
-  failed = false,
+  preview,
   timestamp,
-  disclosureKey,
-  action,
-  subtitle,
+  fix,
   fontScale,
   testID,
-  children
+  details
 }: {
   mark: AutomationRowMark
-  lead: string
+  /** It couldn't start, or couldn't finish. */
+  state?: 'not-started' | 'unfinished'
   name: string
-  status?: string | null
-  leadIsVerb?: boolean
-  /** A red ✕ on the mark: it couldn't start or finish. */
-  failed?: boolean
+  /** What happened, such as "Created · Every day at 8:30 AM". */
+  preview: string
   timestamp: number | null
-  disclosureKey: string
-  action?: ReactNode
-  /** The line under the name, such as "Couldn't start · 2:14 AM"; the row then shows no time. */
-  subtitle?: { node: ReactNode; label: string }
+  /** Under the details, e.g. Send again. */
+  fix?: { label: string; onPress: () => void; pending?: boolean } | null
   fontScale: number
   testID?: string
-  children?: ReactNode
+  /** What the row opens, in a sheet; none leaves it still. */
+  details?: ReactNode
 }): React.JSX.Element {
-  const after = status ? [status] : []
-  const label = subtitle
-    ? `${name}, ${subtitle.label}`
-    : leadIsVerb
-      ? [`${lead} ${name}`, ...after].join(' · ')
-      : [lead, name, ...after].join(' · ')
+  const colors = useMobileColors()
+  const sheet = useMobileNativeChatDetailsSheet()
+  const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
+  const opens = details !== undefined && details !== null && details !== false
   return (
-    <MobileNativeChatEventRow
-      testID={testID}
-      icon={<MobileAutomationMark mark={mark} />}
-      badge={failed ? 'failed' : null}
-      label={label}
-      action={action}
-      timestamp={subtitle ? null : timestamp}
-      disclosureKey={disclosureKey}
-      fontScale={fontScale}
-      details={children}
-      subtitle={subtitle?.node}
-      preview={subtitle ? null : [name, ...after].join(' · ')}
-      wordsLines={subtitle ? 2 : 1}
-    >
-      <MobileNativeChatEventName>{subtitle ? name : lead}</MobileNativeChatEventName>
-    </MobileNativeChatEventRow>
+    <>
+      <MobileNativeChatNotificationRow
+        leading={
+          state ? (
+            <CircleAlert
+              size={NOTIFICATION_MARK}
+              strokeWidth={2}
+              color={state === 'not-started' ? colors.statusRed : colors.statusAmberText}
+            />
+          ) : (
+            <MobileAutomationMark mark={mark} />
+          )
+        }
+        title={name}
+        preview={preview}
+        onPress={opens ? sheet.show : undefined}
+        fontScale={fontScale}
+        testID={testID}
+      />
+      {opens ? (
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={name}
+          subtitle={[preview, time?.short].filter(Boolean).join(' · ')}
+        >
+          {details}
+          {fix ? <MobileNativeChatSheetButton {...fix} /> : null}
+        </MobileNativeChatDetailsSheet>
+      ) : null}
+    </>
   )
 }

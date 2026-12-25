@@ -53,7 +53,7 @@ import { removeRegisteredLocalWorktree } from '../removal/remove-registered-loca
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { RuntimeWorkspaceCatalogEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-catalog-events'
 import { RuntimeWorkspaceChangeEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-change-events'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
@@ -68,7 +68,11 @@ import {
   consumePreparedWorktreeCreate,
   prepareWorktreeCreateForRepo
 } from '../../../workspaces/creation/preparation/worktree-create-preparation'
-import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/worktree-logic'
+import { listPreparations } from '../../../workspaces/creation/preparation/worktree-create-preparation-pool'
+import {
+  computeWorkspaceRootAsync,
+  getWorktreePathSettings
+} from '../../../workspaces/paths/worktree-logic'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -342,9 +346,8 @@ async function preparedDesktopCreate(name: string, harness: ReturnType<typeof re
   // createLocalWorktree rearms once the create finishes; a burst arms a replacement at once.
   const preparations = await listedPreparations()
   attempt.rearm?.()
-  for (let poll = 0; poll < 100 && (await listedPreparations()) === preparations; poll += 1) {
-    await settle(10)
-  }
+  // Listing during the replacement's git worktree add can race a half-written commondir.
+  await Promise.all(listPreparations().map((entry) => entry.ready))
   if ((await listedPreparations()) !== preparations) {
     notice(gitCommon)
     await settle(1_000)

@@ -7,7 +7,7 @@ import {
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { listInstalledWorkspaceAgents } from './installed-agents'
 import { runPreflightCheck } from '../../../../preflight/agent-detection'
-import { detectRemoteWindowsTerminalCapabilities } from '../../../../ipc/preflight/preflight-remote-windows-terminal-capabilities'
+import { detectRemoteWindowsTerminalCapabilities } from '../../../../preflight/preflight-remote-windows-terminal-capabilities'
 
 import {
   assertAgentDetectionHostRunning,
@@ -73,7 +73,7 @@ export const PREFLIGHT_METHODS = [
         return runtime.detectProjectLaunchContext(params.project.repo)
       }
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
-      // A client's inventory read is background work: it must not start a stopped WSL distro (E9).
+      // A client's inventory read is background work: it must not start a stopped WSL distro.
       await assertAgentDetectionHostRunning(host)
       return detectAgentsOnHost(host, hostDetectionOptions(runtime))
     }

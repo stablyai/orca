@@ -518,8 +518,84 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(expected)).toBe(expected)
   })
 
-  it('leaves remote URLs containing wsl$ segments and lookalike UNC hosts alone', () => {
-    const text = String.raw`See https://cdn.orca.dev//wsl$/Ubuntu/home/a/x, \\wsl.localhost.example.com\Ubuntu\a.txt, and wsl.localhost/Ubuntu/a.txt.`
+  it('leaves remote URLs containing wsl$ segments and bare wsl.localhost text alone', () => {
+    const text = 'See https://cdn.orca.dev//wsl$/Ubuntu/home/a/x and wsl.localhost/Ubuntu/a.txt.'
     expect(redactLocalPaths(text)).toBe(text)
+  })
+
+  it.each([
+    ['/c/Users/morgan/repo/a.ts', 'a.ts'],
+    ['in /c/Users/morgan', 'in ~'],
+    ['/cygdrive/c/Users/morgan/a.ts', 'a.ts'],
+    ['in /cygdrive/c/Users/morgan', 'in ~'],
+    [String.raw`c:\users\morgan\a.ts`, 'a.ts'],
+    [String.raw`in c:\users\morgan`, 'in ~'],
+    ['/users/morgan/a.ts', 'a.ts'],
+    ['in /users/morgan', 'in ~'],
+    ['file://localhost/Users/morgan/a.ts', 'a.ts'],
+    ['in file://localhost/Users/morgan', 'in ~'],
+    ['file://localhost/C:/Users/morgan/a.ts', 'a.ts'],
+    ['file:/Users/morgan/a.ts', 'a.ts'],
+    ['in file:/Users/morgan', 'in ~'],
+    ['cmd -I/Users/morgan/include', 'cmd -Iinclude'],
+    ['cc -o/Users/morgan/out a.c', 'cc -oout a.c'],
+    [String.raw`cl -IC:\Users\morgan\include`, 'cl -Iinclude'],
+    ['gcc -I~/include -L/opt/morgan/lib', 'gcc -Iinclude -Llib'],
+    [String.raw`\\fileserver\share\morgan\a.ts`, 'a.ts'],
+    ['//fileserver/share/morgan/a.ts', 'a.ts'],
+    ['file://fileserver/share/morgan/a.ts', 'a.ts'],
+    [String.raw`\\wsl.localhost.example.com\Ubuntu\a.txt`, 'a.txt'],
+    [String.raw`D:\work\morgan\repo\a.ts`, 'a.ts'],
+    ['D:/work/morgan/repo/a.ts', 'a.ts'],
+    ['/mnt/d/work/morgan/a.ts', 'a.ts'],
+    ['/opt/morgan/app/config.yaml', 'config.yaml'],
+    ['/Volumes/Work/morgan/a.ts', 'a.ts'],
+    ['/var/www/morgan/index.html', 'index.html'],
+    ['~morgan/a.ts', 'a.ts'],
+    ['in ~morgan/', 'in ~'],
+    [String.raw`C:\Documents and Settings\morgan\a.ts`, 'a.ts'],
+    [String.raw`in C:\Documents and Settings\morgan`, 'in ~'],
+    [String.raw`[report](\\fileserver\share\morgan\a.ts)`, 'report'],
+    [String.raw`![chart](\\fileserver\share\morgan\chart.png)`, 'chart'],
+    ['[report](file://fileserver/share/morgan/a.ts)', 'report'],
+    ['[report](//wsl$/Ubuntu/home/morgan/a.ts)', 'report']
+  ])(
+    'redacts Git Bash, lowercase, localhost file URL, glued-flag, UNC, and non-home roots %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+      expect(expected).not.toContain('morgan')
+    }
+  )
+
+  it.each([
+    ['[docs](//example.com/guide/start)', '[docs](//example.com/guide/start)'],
+    ['![logo](//example.com/assets/logo.png)', '![logo](//example.com/assets/logo.png)'],
+    ['<//example.com/guide/start|docs>', '<//example.com/guide/start|docs>'],
+    ['[docs](<//example.com/guide/start>)', '[docs](<//example.com/guide/start>)'],
+    ['[/Users/morgan/a.md](//example.com/guide/start)', '[a.md](//example.com/guide/start)'],
+    [
+      '[docs](//example.com/guide/start "at /Users/morgan/a.md")',
+      '[docs](//example.com/guide/start "at a.md")'
+    ],
+    [String.raw`[a\]b](//example.com/guide/start)`, String.raw`[a\]b](//example.com/guide/start)`],
+    [String.raw`![a\]b](//example.com/a/logo.png)`, String.raw`![a\]b](//example.com/a/logo.png)`],
+    [
+      String.raw`[/Users/morgan/a.md \] b](//example.com/guide/start)`,
+      String.raw`[a.md \] b](//example.com/guide/start)`
+    ],
+    [
+      String.raw`[a\]b](//example.com/guide/start "at /Users/morgan/a.md")`,
+      String.raw`[a\]b](//example.com/guide/start "at a.md")`
+    ],
+    [String.raw`[a\\](//example.com/guide/start)`, String.raw`[a\\](//example.com/guide/start)`],
+    [
+      String.raw`[a\]b](//example.com/guide/start) and //fileserver/share/morgan/a.ts`,
+      String.raw`[a\]b](//example.com/guide/start) and a.ts`
+    ],
+    [String.raw`[a\]b](/Users/morgan/a.md)`, String.raw`a\]b`]
+  ])('keeps protocol-relative remote links and images intact %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
   })
 })

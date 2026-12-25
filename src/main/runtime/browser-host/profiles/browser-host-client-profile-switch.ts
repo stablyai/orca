@@ -6,6 +6,7 @@ import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } 
 import type { BrowserHostLeaseRegistry } from '../leases/browser-host-lease-registry'
 import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
+import { requireBrowserHostLeaseStateByGeneration } from '../leases/browser-host-lease-state-resolution'
 import type {
   BrowserClientPageAuthority,
   BrowserHostPagePlacementRegistry
@@ -38,8 +39,8 @@ export async function switchBrowserHostClientProfile(
   metadata: BrowserClientProfileMetadata,
   input: {
     timeoutMs?: number
-    registry: Pick<BrowserHostLeaseRegistry, 'requireClientPage' | 'select'>
-    state: (clientId: string) => BrowserHostLeaseState
+    registry: Pick<BrowserHostLeaseRegistry, 'requireClientPage'>
+    leasesByKey: ReadonlyMap<string, BrowserHostLeaseState>
     placements: BrowserHostPagePlacementRegistry
     grants: Map<string, BrowserClientPageExecutionHostGrant>
     /** The client retired the old guest, so its transfers can never finish under the new generation. */
@@ -51,7 +52,12 @@ export async function switchBrowserHostClientProfile(
   const timeoutMs = clientPageCreationTimeout(input.timeoutMs)
   const profile = BrowserClientProfileMetadata.parse(metadata)
   const expected = input.registry.requireClientPage(authority)
-  const lease = input.registry.select(expected.browserHostClientId, [])
+  const state = requireBrowserHostLeaseStateByGeneration(
+    authority.authorityEpoch,
+    input.leasesByKey,
+    expected
+  )
+  const lease = state.lease
   if (
     !lease.hostCapabilities.includes(BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY) ||
     lease.browserHostGeneration !== expected.browserHostGeneration ||
@@ -59,7 +65,6 @@ export async function switchBrowserHostClientProfile(
   ) {
     throw new Error('browser_host_profile_switch_unsupported')
   }
-  const state = input.state(expected.browserHostClientId)
   const ledger = state.commandLedger
   const grant = input.grants.get(authority.browserPageId)
   if (!ledger || !grant || grant.placement !== expected) {

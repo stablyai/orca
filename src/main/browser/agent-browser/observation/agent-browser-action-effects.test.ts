@@ -41,7 +41,9 @@ function fakeHost(
     guest: () => guest as unknown as WebContents,
     tabUrls: () => new Map(tabs),
     loadError: () => null,
-    withholdsPageText: () => false,
+    httpStatus: () => null,
+    authNoticeProfile: () => ({ profileId: 'default', profileLabel: 'Default' }),
+    withholdsPageText: async () => false,
     hasDeltaBaseline: () => hasDeltaBaseline,
     forgetDeltaBaseline: vi.fn(),
     snapshotDelta: vi.fn(async () => {
@@ -90,7 +92,7 @@ describe('runWithActionEffects', () => {
     const guest = fakeGuest()
     const { host } = fakeHost(guest, [FULL], true)
     let withheld = false
-    host.withholdsPageText = () => withheld
+    host.withholdsPageText = async () => withheld
     host.snapshotDelta = async () => {
       withheld = true
       return FULL
@@ -99,5 +101,20 @@ describe('runWithActionEffects', () => {
     expect(readBrowserActionEffects(result)?.page).toBeUndefined()
     expect(JSON.stringify(result)).not.toContain('client secret')
     expect(host.forgetDeltaBaseline).toHaveBeenCalled()
+  })
+
+  it('does not re-emit the outgoing page status or authNotice when a started navigation aborts without committing', async () => {
+    const guest = fakeGuest('https://app.example.com/private', 'Not Found')
+    const { host } = fakeHost(guest, [UNCHANGED], true)
+    host.httpStatus = () => 404
+    const result = await runWithActionEffects(host, async () => {
+      guest.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+      guest.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://app.example.com/download', true)
+      guest.emit('did-stop-loading')
+      return { clicked: 'download' }
+    })
+    const effects = readBrowserActionEffects(result)
+    expect(effects?.httpStatus).toBeUndefined()
+    expect(effects?.authNotice).toBeUndefined()
   })
 })

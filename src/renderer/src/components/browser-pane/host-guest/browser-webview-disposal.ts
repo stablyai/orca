@@ -1,5 +1,6 @@
+import { failedBrowserPageAttachments } from './lifecycle/browser-page-deferred-attach'
 import { retireBrowserGuestMetadata } from './metadata/browser-guest-metadata-cache'
-import { clearLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
+import { clearLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
   clearBrowserPageViewportPresetSize,
   removeBrowserPageViewport
@@ -68,6 +69,7 @@ function removePersistentWebview(
 }
 
 export function closePersistentBrowserPage(browserTabId: string): Promise<void> {
+  failedBrowserPageAttachments.delete(browserTabId)
   return removePersistentWebview(browserTabId, { preserveViewport: false, replacement: false })
 }
 

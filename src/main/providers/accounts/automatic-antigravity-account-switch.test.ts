@@ -66,7 +66,7 @@ const createAgyHarness = (options?: Parameters<typeof createHarness>[1]) =>
 
 beforeEach(async () => {
   // Match the fixture's file-backed login on hosts with a keyring.
-  vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
   setAppEnvironment({
     getPath: () => root,
@@ -117,7 +117,7 @@ it('switches on any model without usage evidence and scopes cooldowns per Antigr
   expect(first && !('reasons' in first) ? first.movedTo : undefined).toBe('b@example.invalid')
   expect(h.vault().selectedAccountId).toBe('b')
   expect(await h.tokenContents()).toBe(DESTINATION)
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
 
   // A Gemini cut on b cannot bounce back to a while a:gemini is cooling down.
   const geminiCutOnB = await h.makeCut('chat-gemini-b', 'b', 'gemini-pro-orchestrator-argon')
@@ -132,9 +132,9 @@ it('switches on any model without usage evidence and scopes cooldowns per Antigr
   expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('a@example.invalid')
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
-    'a:gemini': RESET,
-    'b:gemini': RESET,
-    'b:3p': RESET
+    'v1:m:a:a.gemini': RESET,
+    'v1:m:b:a.gemini': RESET,
+    'v1:m:b:a.3p': RESET
   })
 
   // An unknown-model cut on a (with no resetsAt) uses conservative fixed expiry and cools a:all,
@@ -170,8 +170,8 @@ it('uses 5-hour fallback cooldown on missing resetsAt, skips expired no-refresh 
   expect(moved && !('reasons' in moved) ? moved.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
-    'a:all': NOW - 1 + DEFAULT_ACCOUNT_COOLDOWN_MS,
-    'a:3p': RESET
+    'v1:m:a:a.all': NOW - 1 + DEFAULT_ACCOUNT_COOLDOWN_MS,
+    'v1:m:a:a.3p': RESET
   })
 })
 
@@ -232,7 +232,7 @@ it('keeps pendingAutomaticSelection and cooldowns when a post-write readback tim
   await expect(h.runSwitch([cut])).rejects.toThrow("The keychain didn't answer.")
   expect(onSwitched).toHaveBeenCalledTimes(1)
   expect(h.vault().pendingAutomaticSelection).toBe('b')
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
 })
 
 it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-publish conflict after beforeWrite without emitting switched', async () => {
@@ -244,7 +244,7 @@ it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-pub
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.vault().pendingAutomaticSelection).toBeUndefined()
   // Source-only cooldown evidence is preserved even when selection rolls back; handled cuts roll back.
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
 
@@ -314,7 +314,7 @@ it('rolls back persisted cooldown and handled cut when credential write fails', 
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.vault().pendingAutomaticSelection).toBeUndefined()
   // Source-only cooldown evidence is preserved even when selection rolls back; handled cuts roll back.
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
 
@@ -506,10 +506,13 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
   expect(h.vault().selectedAccountId).toBe('b')
   expect(await h.tokenContents()).toBe(DESTINATION)
   expect(queuedAtPublish).toBe(true)
-  expect(cooldownsAtSwitch?.antigravity).toEqual({ 'a:gemini': RESET, 'a:3p': RESET + 60_000 })
+  expect(cooldownsAtSwitch?.antigravity).toEqual({
+    'v1:m:a:a.gemini': RESET,
+    'v1:m:a:a.3p': RESET + 60_000
+  })
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
-    'a:gemini': RESET,
-    'a:3p': RESET + 120_000
+    'v1:m:a:a.gemini': RESET,
+    'v1:m:a:a.3p': RESET + 120_000
   })
 
   h.setPaused(['c'])
@@ -525,10 +528,10 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
   expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
-    'a:gemini': RESET,
-    'a:3p': RESET + 120_000,
-    'b:3p': RESET,
-    'b:all': RESET
+    'v1:m:a:a.gemini': RESET,
+    'v1:m:a:a.3p': RESET + 120_000,
+    'v1:m:b:a.3p': RESET,
+    'v1:m:b:a.all': RESET
   })
 })
 
@@ -552,7 +555,7 @@ it('rechecks a waiting terminal cut after an expired chat selection rolls back',
   await expect(h.runSwitch([chatCut])).resolves.toBeUndefined()
   await expect(waiting).resolves.toMatchObject({ id: paneCut.id, movedTo: 'b@example.invalid' })
   expect(h.vault().selectedAccountId).toBe('b')
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:3p': RESET + 60_000 })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.3p': RESET + 60_000 })
 })
 
 it.skipIf(process.platform === 'win32')(
@@ -560,7 +563,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
       homePath: root,
-      env: { SSH_CONNECTION: '192.0.2.10 54000 192.0.2.20 22' },
+      env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
       platform: 'linux',
       run: vi.fn(),
       verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))
@@ -707,7 +710,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   }
   expect(visitedOrder).toEqual(['b', 'c', 'd', 'e', 'f', 'g', 'h'])
   // Only b (quota) got a cooldown; denied GCP/OAuth accounts never got cooldowns or signedOutAt.
-  expect(Object.keys(h.settings().accountCooldowns?.antigravity ?? {})).toEqual(['b:gemini'])
+  expect(Object.keys(h.settings().accountCooldowns?.antigravity ?? {})).toEqual(['v1:m:b:a.gemini'])
   expect(h.vault().accounts.every((x) => x.signedOutAt === undefined)).toBe(true)
 
   // Even after b's cooldown expires, failing on h exhausts the 8-account roster (no wrap back to a..g) and never replays.
@@ -790,7 +793,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   expect(
     onwardMoved && !('reasons' in onwardMoved) ? onwardMoved.handled?.map((x) => x.id) : []
   ).toEqual(['chat-c1', 'chat-c2', 'fresh'])
-  expect(h2.settings().accountCooldowns?.antigravity).toEqual({ 'b:gemini': NOW + 90_000 })
+  expect(h2.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:b:a.gemini': NOW + 90_000 })
   const afterB = readAutomaticAccountSwitchHandledCuts(h2.settings(), 'antigravity')
   expect(
     readHandledSwitchRoot(afterB, automaticSwitchCutIdentity(c2.id, c2.cut)).visited.has('b')
@@ -820,4 +823,27 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   )
   expect(pick('gemini', new Set(['a']))).toMatchObject({ candidate: { accountId: 'b' } })
   expect(pick('gemini', new Set(['a', 'b']))).toMatchObject({ candidate: { accountId: 'c' } })
+})
+
+it('names a locked Keychain on the second hop without issuing another skip', async () => {
+  let locked = false
+  const h = await createAgyHarness({ automaticSelection: async () => !locked })
+  const cut = await h.makeCut('hop', 'a', 'gemini-4-neon-high')
+  expect(await h.runSwitch([cut])).toMatchObject({ movedTo: 'b@example.invalid' })
+  locked = true
+  const onward = { accountId: 'b', signedOutAt: NOW }
+  expect(await h.runSwitch([{ ...cut, onward }])).toBeUndefined()
+  expect(h.stops).toEqual(['could-not-check'])
+})
+
+it('names a different source alongside a named skip', async () => {
+  const h = await createAgyHarness()
+  const other = await h.makeCut('other', 'b', 'gemini-4-neon-high')
+  expect(await h.runSwitch([other])).toBeUndefined()
+  const active = await h.makeCut('active', 'a', 'gemini-4-neon-high')
+  h.setPaused(['b', 'c'])
+  expect(await h.runSwitch([active, other])).toEqual({
+    reasons: [{ cut: active, reason: 'all-paused' }]
+  })
+  expect(h.stops).toEqual(['source_unknown', 'source_unknown'])
 })

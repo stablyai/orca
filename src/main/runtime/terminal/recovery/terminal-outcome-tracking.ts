@@ -1,17 +1,20 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from '../../session-lifecycle/projection/automatic-pane-move'
+import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
 export type TerminalOutcomeEntry = {
+  // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
+  dispatchId?: string | null
+  onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number
   promise: Promise<TerminalLimitSwitchOutcome>
@@ -31,17 +34,30 @@ export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
 ): boolean => {
-  if (!entry || !row || entry.unhydrated) {
+  if (!entry || !row) {
     return false
   }
   const same =
     entry.stateStartedAt === row.stateStartedAt ||
-    (entry.resolvedAccount === true && entry.turnEndedAt === terminalRowTurnEndedAt(row))
+    (Boolean(entry.resolvedAccount || entry.unhydrated || entry.superseded) &&
+      entry.turnEndedAt === terminalRowTurnEndedAt(row))
   if (same && entry.stateStartedAt !== row.stateStartedAt) {
     entry.stateStartedAt = row.stateStartedAt
   }
-  return same
+  return same && !entry.unhydrated
 }
+
+export const canRetryTerminalWarm = (
+  current: TerminalOutcomeEntry | undefined,
+  retry: TerminalOutcomeEntry,
+  row: { stateStartedAt: number } | null,
+  phase: AgentPhase
+): boolean =>
+  current === retry &&
+  retry.unhydrated === true &&
+  !retry.superseded &&
+  row?.stateStartedAt === retry.stateStartedAt &&
+  (phase === 'rest' || phase === 'done')
 
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
   kind: 'seeded' as const,
@@ -51,12 +67,24 @@ export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: nu
   at
 })
 
+/** The switch itself sent the limited work on under another account. */
+export const isLimitSwitchContinued = (outcome: TerminalLimitSwitchOutcome): boolean =>
+  outcome.outcome === 'moved' && outcome.continued
+
 export function awaitTerminalOutcome(
   entry: TerminalOutcomeEntry | undefined,
   stateStartedAt: number
 ): Promise<TerminalLimitSwitchOutcome> | null {
   return entry && (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
-    ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
+    ? entry.promise.then((outcome) => {
+        // The continuation's own turn can show in the title before its status row and look like a new one.
+        if (entry.superseded && !isLimitSwitchContinued(outcome)) {
+          return { outcome: 'superseded' }
+        }
+        return entry.unhydrated && entry.dispatchId && outcome.outcome === 'unmoved'
+          ? { ...outcome, mayContinue: true }
+          : outcome
+      })
     : null
 }
 
@@ -113,18 +141,29 @@ export function trackTerminalOutcome(
   )
 }
 
-export function findTerminalLimitPane(
+export async function findTerminalLimitPane(
   terminal: AutomaticSwitchTerminalAdapter,
   paneKey: string,
-  hasLimit: boolean
-): AutomaticSwitchTerminalPane | null | Promise<AutomaticSwitchTerminalPane | null> {
-  const find = () => {
-    const paneForKey = terminal.paneForKey
-    return paneForKey
-      ? paneForKey.call(terminal, paneKey)
-      : withTimeout(terminal.panes(), TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, []).then(
-          (panes) => panes.find((pane) => pane.paneKey === paneKey) ?? null
-        )
+  isRestored: boolean,
+  deadline: number,
+  now: () => number
+): Promise<
+  | { timedOut: true; warm?: Promise<boolean> }
+  | { timedOut: false; warmReady: boolean; pane: AutomaticSwitchTerminalPane | null }
+> {
+  const warm =
+    terminal.warm?.() ??
+    (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : undefined)
+  const warmed = warm ? await awaitWithinDeadline(warm, deadline, now) : null
+  if (warmed && !warmed.ok) {
+    return { timedOut: true, warm }
   }
-  return hasLimit && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts().then(find) : find()
+  const warmReady = warmed?.value ?? true
+  if (terminal.paneForKey) {
+    return { timedOut: false, warmReady, pane: terminal.paneForKey(paneKey) }
+  }
+  const listed = await awaitWithinDeadline(terminal.panes(), deadline, now)
+  return listed.ok
+    ? { timedOut: false, warmReady, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
+    : { timedOut: true }
 }

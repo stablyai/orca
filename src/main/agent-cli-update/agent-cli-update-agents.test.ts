@@ -3,10 +3,11 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
+import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
+import type { OwnAgentCli } from './agent-cli-own-install'
 
-const SELF_UPDATE = { runnable: true, args: ['update'] }
+const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
 const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
 const platform = process.platform
@@ -27,11 +28,21 @@ describe('claude update plan', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', SELF_UPDATE],
     [
       'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe\\claude.exe',
-      { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
+      { runnable: false, command: 'winget upgrade --id Anthropic.ClaudeCode -e' }
     ]
   ])('%s', (realPath, plan) => {
     expect(claude.plan('2.1.323', realPath)).toEqual(plan)
   })
+})
+
+// `codex update` can't detect a WinGet install and exits 1.
+it("codex on a WinGet install names WinGet's upgrade", () => {
+  expect(
+    agentCliUpdateDefinition('codex').plan(
+      '0.177.4',
+      'C:\\Program Files\\WinGet\\Packages\\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe\\codex-x86_64-pc-windows-msvc.exe'
+    )
+  ).toEqual({ runnable: false, command: 'winget upgrade --id OpenAI.Codex -e' })
 })
 
 describe('claude release source', () => {
@@ -68,6 +79,80 @@ describe('codex release source', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', CODEX_GITHUB]
   ])('%s', (realPath, source) => {
     expect(agentCliUpdateDefinition('codex').latest('0.177.4', realPath)).toEqual(source)
+  })
+})
+
+describe('dsh release source', () => {
+  const DSH_NPM = { kind: 'npm', package: '@deepseek-ai/dsh' }
+  it.each([
+    [
+      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    ['/usr/local/lib/node_modules/@deepseek-ai/dsh/bin/dsh', DSH_NPM]
+  ])('%s', (realPath, source) => {
+    expect(agentCliUpdateDefinition('dsh').latest('0.2.2', realPath)).toEqual(source)
+  })
+})
+
+// An install in the agent's own keg is compared with Homebrew; its own update runs only where it drives brew.
+describe('Homebrew-owned installs', () => {
+  const BREW = '/home/linuxbrew/.linuxbrew'
+  const cask = (name: string) => ({ kind: 'homebrew-cask', cask: name })
+  const formula = (name: string) => ({ kind: 'homebrew-formula', formula: name })
+  const npm = (name: string) => ({ kind: 'npm', package: name })
+  const brew = (keg: string) => ({ runnable: false, command: `brew upgrade ${keg}` })
+  const UPGRADE = { runnable: true, args: ['upgrade'] }
+  const CODEX_CASK = 'Caskroom/codex/0.177.4/bin/codex'
+  const KIMI =
+    'Cellar/kimi-code/2.10.0/libexec/lib/node_modules/@moonshot-ai/kimi-code/dist/main.mjs'
+
+  it.each([
+    ['codex', 'darwin', '0.177.4', `/opt/homebrew/${CODEX_CASK}`, cask('codex'), SELF_UPDATE],
+    [
+      'codex',
+      'darwin',
+      '0.177.4',
+      `/Users/a/brew/${CODEX_CASK}`,
+      cask('codex'),
+      brew('--cask codex')
+    ],
+    ['codex', 'linux', '0.177.4', `${BREW}/${CODEX_CASK}`, cask('codex'), brew('--cask codex')],
+    [
+      'opencode',
+      'linux',
+      '2.5.0',
+      `${BREW}/Cellar/opencode/2.5.0/bin/opencode`,
+      formula('opencode'),
+      UPGRADE
+    ],
+    // The tap's OpenCode 1 shares the keg name and never moves to Homebrew Core's 2.x.
+    [
+      'opencode',
+      'darwin',
+      '1.19.5',
+      '/opt/homebrew/Cellar/opencode/1.19.5/bin/opencode',
+      npm('opencode-ai'),
+      UPGRADE
+    ],
+    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')],
+    [
+      'devin',
+      'darwin',
+      '3000.1.27',
+      '/opt/homebrew/Caskroom/devin-cli/3000.1.27/bin/devin',
+      cask('devin-cli'),
+      brew('--cask devin-cli')
+    ]
+  ] as const)('%s on %s, %s at %s', (agent, os, installed, realPath, source, plan) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: os })
+    const definition = agentCliUpdateDefinition(agent)
+    expect(definition.latest(installed, realPath)).toEqual(source)
+    expect(definition.plan(installed, realPath)).toEqual(plan)
   })
 })
 
@@ -126,57 +211,6 @@ describe('manual updates clients read from host plans', () => {
   })
 })
 
-// Volta runs the package it installed, which neither the CLI's own update nor npm replaces.
-describe('Volta-owned installs', () => {
-  const VOLTA = 'C:\\Users\\a\\AppData\\Local\\Volta'
-  const volta = (pkg: string) => ({ runnable: false, command: `volta install ${pkg}@latest` })
-
-  it.each([
-    ['codex', '0.177.3', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
-    ['codex', '0.120.0', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
-    ['codex', '0.177.3', '/Users/a/.volta/bin/volta-shim', volta('@openai/codex')],
-    ['codex', '0.177.3', '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', volta('@openai/codex')],
-    ['opencode2', '2.4.2', `${VOLTA}\\bin\\opencode2.cmd`, volta('@opencode/cli')],
-    ['opencode', '2.4.2', `${VOLTA}\\bin\\opencode.cmd`, volta('@opencode/cli')],
-    ['opencode', '1.19.6', `${VOLTA}\\bin\\opencode.cmd`, volta('opencode-ai')],
-    // npm globals under a Volta Node are ordinary npm installs.
-    [
-      'codex',
-      '0.177.3',
-      `${VOLTA}\\tools\\image\\node\\22.23.4\\node_modules\\@openai\\codex\\bin\\codex.js`,
-      SELF_UPDATE
-    ],
-    [
-      'codex',
-      '0.177.3',
-      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js',
-      SELF_UPDATE
-    ],
-    [
-      'opencode2',
-      '2.4.2',
-      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@opencode\\cli\\bin\\opencode2.exe',
-      { runnable: true, args: ['upgrade'] }
-    ]
-  ] as const)('%s %s at %s', (agent, installed, realPath, plan) => {
-    expect(agentCliUpdateDefinition(agent).plan(installed, realPath)).toEqual(plan)
-  })
-})
-
-describe('mimo-code update plan', () => {
-  const mimo = agentCliUpdateDefinition('mimo-code')
-
-  it.each([
-    [
-      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
-      { runnable: false, command: 'brew upgrade mimo-code' }
-    ],
-    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
-  ])('%s', (realPath, plan) => {
-    expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
-  })
-})
-
 describe('hermes update plan', () => {
   const hermes = agentCliUpdateDefinition('hermes')
 
@@ -213,33 +247,38 @@ describe('cursor and grok unified CLI release sources', () => {
       '/Users/a/.local/share/cursor-agent/versions/2026.12.04-3564be9/cursor-agent',
       { kind: 'acp-registry', id: 'cursor' }
     ],
+    // Native, npm and unified installs each follow another feed, which only Grok's own check knows.
     [
       'grok',
-      '2.0.15',
-      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
-      { kind: 'grok-unified' }
+      '1.0.110',
+      '/Users/a/.grok/downloads/grok-macos-aarch64',
+      { kind: 'grok-update-check' }
     ],
+    ['grok', '1.0.100', 'C:\\Users\\a\\.grok\\bin\\grok.exe', { kind: 'grok-update-check' }],
+    // Homebrew's cask is the unified build, and can trail the feed Grok's own check reads.
     [
       'grok',
-      '2.0.15',
-      'C:\\Users\\a\\.grok\\bin\\grok.exe',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
-    ],
-    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
-    [
-      'grok',
-      '2.0.0',
-      '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
-      { kind: 'npm', package: '@xai-official/grok' }
-    ],
-    [
-      'grok',
-      '2.0.0',
-      '/opt/homebrew/bin/grok',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+      '2.0.21',
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { kind: 'homebrew-cask', cask: 'grok-build' }
     ]
   ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
     expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
+  })
+
+  // `grok update` changes nothing on these installs.
+  it.each([
+    [
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { runnable: false, command: 'brew upgrade --cask grok-build' }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\xAI.GrokBuild_Microsoft.Winget.Source_8wekyb3d8bbwe\\grok.exe',
+      { runnable: false, command: 'winget upgrade --id xAI.GrokBuild -e' }
+    ],
+    ['/Users/a/.grok/downloads/grok-macos-aarch64', SELF_UPDATE]
+  ])('grok at %s updates through its owner', (realPath, plan) => {
+    expect(agentCliUpdateDefinition('grok').plan('1.0.110', realPath)).toEqual(plan)
   })
 
   it('strips calendar commit hashes while preserving unified semver prereleases', () => {
@@ -250,30 +289,55 @@ describe('cursor and grok unified CLI release sources', () => {
   })
 })
 
-describe('updater limits', () => {
+// An install this account can't write is explained, not offered; another tool's command still applies.
+describe('installs this account cannot write', () => {
+  const found = (realPath: string, command = 'cli'): OwnAgentCli => ({
+    program: '/usr/bin/cli',
+    realPath,
+    env: {},
+    command,
+    version: { prefixArgs: [], env: {} },
+    unwritableDirectory: '/usr/lib/cli'
+  })
+  const EXPLAINED = { runnable: false, message: expect.stringContaining('/usr/lib/cli') }
+
   it.each([
-    ['codex', '/Users/a/.local/bin/codex'],
-    ['antigravity', '/Users/a/.local/bin/agy']
-  ] as const)('lets %s download silently up to the longer limit', (agent, realPath) => {
-    expect(agentCliUpdaterLimits(agent, realPath)).toEqual({
-      idleStop: false,
-      timeoutMs: SILENT_DOWNLOAD_UPDATER_MAX_MS
-    })
+    ['codex', '/usr/bin/codex', EXPLAINED],
+    // npm, and the CLI's own command run by hand, can't write there either.
+    ['aug', '/usr/lib/node_modules/@augmentcode/auggie/augment.mjs', EXPLAINED],
+    ['devin', '/usr/bin/devin', EXPLAINED],
+    // Copilot runs the newest copy its updater writes to the user's cache.
+    ['copilot', '/usr/bin/copilot', SELF_UPDATE],
+    // A launcher that runs a copy kept in the user's home needs no write access to its own folder.
+    ['qwen-code', '/usr/local/bin/qwen', SELF_UPDATE],
+    ['hermes', '/usr/local/bin/hermes', { runnable: false, command: 'hermes update' }]
+  ] as const)('%s at %s', (agent, realPath, plan) => {
+    expect(updatePlan(agent, found(realPath, agent), '1.0.0')).toMatchObject(plan)
   })
 
-  it('lets an npm install go silent within the usual limit', () => {
-    expect(
-      agentCliUpdaterLimits(
-        'claude',
-        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'
-      )
-    ).toEqual({ idleStop: false, timeoutMs: UPDATER_MAX_MS })
-  })
-
-  it('keeps the idle stop for a native claude install', () => {
-    expect(agentCliUpdaterLimits('claude', '/Users/a/.local/bin/claude')).toEqual({
-      idleStop: true,
-      timeoutMs: UPDATER_MAX_MS
+  // A system package is compared with, and updated through, its package manager, when it is the CLI's own.
+  it('follows the package manager for a system package', async () => {
+    const managedPackage = {
+      installedVersion: '2.1.332',
+      candidateVersion: async () => '2.1.345',
+      upgradeCommand: 'sudo dnf upgrade --refresh claude-code'
+    }
+    const cli = { ...found('/usr/bin/claude', 'claude'), managedPackage }
+    expect(updatePlan('claude', cli, '2.1.332')).toEqual({
+      runnable: false,
+      command: 'sudo dnf upgrade --refresh claude-code'
     })
+    expect(await latestReleaseFor('claude', cli, '2.1.332')).toBe('2.1.345')
+    // snapd owns every snap's launcher and has its own version.
+    const snap = { ...cli, managedPackage: { ...managedPackage, installedVersion: '2.68.3' } }
+    expect(updatePlan('claude', snap, '2.1.332')).toMatchObject(EXPLAINED)
+    // An installer would add a second copy beside an old package, but Kimi Code's replaces Kimi CLI.
+    const old = { ...managedPackage, installedVersion: '0.12.0' }
+    for (const agent of ['codex', 'qwen-code'] as const) {
+      const cli = { ...found(`/usr/bin/${agent}`, agent), managedPackage: old }
+      expect(updatePlan(agent, cli, '0.12.0')).toMatchObject({ command: old.upgradeCommand })
+    }
+    const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
+    expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
   })
 })

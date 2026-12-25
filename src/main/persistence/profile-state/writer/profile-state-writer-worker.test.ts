@@ -283,6 +283,128 @@ describe('persistent profile state write worker', () => {
     })
   })
 
+  it.each(['profile-state-writer-exit', 'wal-shm-unsupported'])(
+    'stops admitting edits and reports once on a permanent lazy start failure (%s)',
+    async (code) => {
+      const f = fixture()
+      const failures: Error[] = []
+      const failingWorker =
+        code === 'profile-state-writer-exit'
+          ? script(f.root, 'process.exit(17)')
+          : script(
+              f.root,
+              `require('node:worker_threads').parentPort.postMessage({
+                id: 0, ok: false, error: {
+                  code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
+                  cause: { message: 'disk I/O error', errcode: 5386 }
+                }
+              })`
+            )
+      const authority = new ProfileStateWorkerAuthority(f.initialization, {
+        workerPath: failingWorker,
+        onFailure: (error) => failures.push(error)
+      })
+      try {
+        const write = () => authority.writeSerializedState(Buffer.from('{}'))
+        await expect(write()).rejects.toMatchObject({ code })
+        expect(() => authority.assertWritable()).toThrow(failures[0])
+        await expect(write()).rejects.toBe(failures[0])
+        expect(failures).toHaveLength(1)
+      } finally {
+        await authority.close()
+      }
+    }
+  )
+
+  it('keeps a contended first open retryable and clears the save delay after recovery', async () => {
+    const f = fixture()
+    const busy = script(
+      f.root,
+      `
+      require('node:worker_threads').parentPort.postMessage({
+        id: 0, ok: false, error: {
+          code: 'unreadable', message: 'Open failed', outcome: 'known-failure',
+          cause: { message: 'database is locked', errcode: 5 }
+        }
+      })
+    `
+    )
+    const delays: boolean[] = []
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: busy,
+      onSaveDelayChanged: (delayed) => delays.push(delayed)
+    })
+    try {
+      const write = () => authority.writeSerializedState(Buffer.from('{"settings":{"saved":true}}'))
+      await expect(write()).rejects.toMatchObject({ code: 'unreadable' })
+      expect(delays).toEqual([true])
+      writeFileSync(busy, `require(${JSON.stringify(workerPath)})`)
+      await write()
+      expect(delays).toEqual([true, false])
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { saved: true } })
+    } finally {
+      await authority.close()
+    }
+  })
+
+  it('saves again when an idle writer that could not reopen its shared memory gets disk space back', async () => {
+    const f = fixture()
+    const worker = script(f.root, `require(${JSON.stringify(workerPath)})`)
+    const originalClose = ProfileStateWriteWorkerClient.prototype.close
+    const closeFinished = Promise.withResolvers<void>()
+    const closeSpy = vi
+      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
+      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
+        const closing = originalClose.call(this, options)
+        void closing.finally(() => closeFinished.resolve())
+        return closing
+      })
+    const failures: Error[] = []
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: worker,
+      writerIdleStopMs: 0,
+      onFailure: (error) => failures.push(error)
+    })
+    try {
+      const write = (payload: string) =>
+        authority.writeSerializedDomains([{ domain: 'settings', payload }])
+      await write('{"before":true}')
+      await closeFinished.promise
+      writeFileSync(
+        worker,
+        `require('node:worker_threads').parentPort.postMessage({
+          id: 0, ok: false, error: {
+            code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
+            cause: { message: 'disk I/O error', errcode: 4874 }
+          }
+        })`
+      )
+      await expect(write('{"lost":true}')).rejects.toMatchObject({ code: 'wal-shm-unsupported' })
+      writeFileSync(worker, `require(${JSON.stringify(workerPath)})`)
+      await write('{"after":true}')
+      expect(failures).toEqual([])
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { after: true } })
+    } finally {
+      closeSpy.mockRestore()
+      await authority.close()
+    }
+  })
+
+  it('fences the first lazy write against an intervening revision even during close', async () => {
+    const f = fixture()
+    const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
+    const other = new ProfileStateSqliteAuthority(f.path, f.profileId)
+    other.writeSerializedDomains([{ domain: 'settings', payload: '{"other":true}' }])
+    other.close()
+    const stale = authority.writeSerializedDomains([
+      { domain: 'settings', payload: '{"stale":true}' }
+    ])
+    const closed = authority.close()
+    await expect(stale).rejects.toMatchObject({ code: 'profile-state-revision-conflict' })
+    await closed
+    expect(readState(f.path, f.profileId)).toEqual({ settings: { other: true } })
+  })
+
   it('keeps assertWritable valid and reopens cleanly during an in-flight idle stop', async () => {
     const f = fixture()
     const originalClose = ProfileStateWriteWorkerClient.prototype.close
@@ -299,11 +421,13 @@ describe('persistent profile state write worker', () => {
         workerPath,
         writerIdleStopMs: 0
       })
-      await authority.ready
+      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"before":true}' }])
       await closeStarted.promise
       expect(() => authority.assertWritable()).not.toThrow()
-      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"reopened":true}' }])
-      await authority.close()
+      const write = authority.writeSerializedDomains([
+        { domain: 'settings', payload: '{"reopened":true}' }
+      ])
+      await Promise.all([write, authority.close()])
       expect(readState(f.path, f.profileId)).toEqual({ settings: { reopened: true } })
     } finally {
       closeSpy.mockRestore()
@@ -331,7 +455,7 @@ describe('persistent profile state write worker', () => {
         writerIdleStopMs: 0,
         onFailure: (error) => failures.push(error)
       })
-      await authority.ready
+      await authority.assertCurrentRevision()
       store = new Store({
         dataFile: join(f.root, 'orca-state.json'),
         profileStateAuthority: authority,
@@ -378,7 +502,7 @@ describe('persistent profile state write worker', () => {
         workerPath: ephemeralWorkerPath,
         writerIdleStopMs: 0
       })
-      await authority.ready
+      await authority.assertCurrentRevision()
       store = new Store({
         dataFile: join(f.root, 'orca-state.json'),
         profileStateAuthority: authority,

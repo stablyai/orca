@@ -1,8 +1,8 @@
 import { buildFreshShellAfterHistorySequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
-import './xterm-env-polyfill'
-import { Terminal, type ITerminalOptions } from '@xterm/headless'
-import { SerializeAddon } from '@xterm/addon-serialize'
+import type { ITerminalOptions, Terminal } from '@xterm/headless'
+import type { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { loadXtermHeadless, loadXtermSerialize } from './headless-xterm-lazy'
 import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
 import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
@@ -12,8 +12,7 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import {
   canSuspendHeadlessTerminal,
   flushHeadlessParseBarrier,
-  trackModifyOtherKeys,
-  trackProtectedContent,
+  installParserHooks,
   writeHeadlessParseBarrier
 } from './headless-emulator-modes'
 import {
@@ -36,6 +35,7 @@ import type { TerminalOscLinkRange } from '../../../shared/terminal/links/termin
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import * as emulatorRows from './headless-terminal-rows'
+import { noteParsedOutput } from './quiet-output-memory-release'
 
 /** windowsPty: ConPTY repaints its own grid after a resize, so growing rows must not pull scrollback. */
 export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
@@ -87,7 +87,7 @@ export class HeadlessEmulator {
       wslDistro: opts.wslDistro,
       uncHost: opts.uncHost
     })
-    this.terminal = new Terminal({
+    this.terminal = new (loadXtermHeadless().Terminal)({
       cols: opts.cols,
       rows: opts.rows,
       scrollback: opts.scrollback ?? DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
@@ -98,8 +98,7 @@ export class HeadlessEmulator {
       windowsPty: opts.windowsPty ?? {}
     })
 
-    trackModifyOtherKeys(this.terminal)
-    trackProtectedContent(this.terminal)
+    installParserHooks(this.terminal)
 
     // Match renderer cell widths to prevent shifted snapshot rows.
     this.terminal.loadAddon(new Unicode11Addon())
@@ -114,7 +113,7 @@ export class HeadlessEmulator {
 
   protected get serializer(): SerializeAddon {
     if (!this._serializer) {
-      this._serializer = new SerializeAddon()
+      this._serializer = new (loadXtermSerialize().SerializeAddon)()
       this.terminal.loadAddon(this._serializer)
     }
     return this._serializer
@@ -248,6 +247,7 @@ export class HeadlessEmulator {
       data,
       opts?.preScannedEscapeTail
     )
+    noteParsedOutput(data.length)
     return true
   }
 

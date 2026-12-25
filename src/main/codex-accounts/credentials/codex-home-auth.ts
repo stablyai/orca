@@ -119,6 +119,17 @@ export async function prepareAuthImport(
   }
 }
 
+/** A signed-out account stays selectable; an unreadable one does not. */
+export async function checkSelectable(account: CodexManagedAccount) {
+  try {
+    await resolveCodexLogin(account.managedHomePath, account.id)
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+}
+
 export async function checkKeyringRemoval(account: CodexManagedAccount) {
   if (process.platform === 'linux') {
     const home = await paths.readHostOwnership(account.managedHomePath, account.id)

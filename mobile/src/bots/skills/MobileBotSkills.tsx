@@ -26,7 +26,7 @@ import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botSkillsListedNote } from '../mobile-bot-sheet-copy'
+import { botSkillsListedNote } from '../core/mobile-bot-sheet-copy'
 import {
   botSkillHostRepos,
   botSkillProjectsScan,
@@ -172,7 +172,8 @@ export function MobileBotSkillsPage(
     scan: PhoneSkillScan | null
     banner: ReactNode
     save: (skillProjects: string[]) => Promise<boolean>
-    onBack: () => void
+    /** Where the header's Back goes, and its name. */
+    onBack: { label: string; onPress: () => void }
   }
 ) {
   const colors = useMobileColors()
@@ -230,10 +231,7 @@ export function MobileBotSkillsPage(
   }
   return (
     <>
-      <SheetHeader
-        title={t('bots.skills.title', 'Skills')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.skills.title', 'Skills')} onBack={props.onBack} />
       {props.banner}
       {listsSkills ? (
         <SettingsNote>{botSkillsListedNote(bot.agent, bot.name, t)}</SettingsNote>

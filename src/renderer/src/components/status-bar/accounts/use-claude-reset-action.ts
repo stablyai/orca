@@ -18,7 +18,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { formatResetCreditExpiry } from '../usage/provider-usage-panel'
+import { formatResetCreditExpiry } from '../usage/provider-usage-labels'
 import { appStoreActions } from '@/store/actions'
 const AUTH_BLOCKED: ReadonlySet<string> = new Set([
   'missing-credentials',

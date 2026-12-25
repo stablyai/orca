@@ -169,4 +169,27 @@ describe('openMobileFileTap', () => {
     )
     expect(calls.onOpenFailed).not.toHaveBeenCalled()
   })
+
+  it('marks open-stage failures as resolved so guess-only $ files still report open errors', async () => {
+    const calls = makeChatTapHarness(
+      async (method) =>
+        method === 'files.open'
+          ? ok({ opened: false })
+          : ok({
+              worktree: 'wt-1',
+              relativePath: 'src/routes/$postId.tsx',
+              absolutePath: '/workspaces/wt-1/src/routes/$postId.tsx',
+              exists: true,
+              isDirectory: false
+            }),
+      { pathText: 'src/routes/$postId.tsx' }
+    )
+    await flushMicrotasks()
+
+    expect(calls.onOpenFailed).toHaveBeenCalledWith({
+      kind: 'failed',
+      pathText: 'src/routes/$postId.tsx',
+      resolved: true
+    })
+  })
 })

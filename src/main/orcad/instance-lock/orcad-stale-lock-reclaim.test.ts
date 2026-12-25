@@ -7,15 +7,16 @@ import {
   utimesSync,
   writeFileSync
 } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { createServer, type Server } from 'node:net'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCAD_LOCK_FILE_NAME } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord } from './orcad-instance-lock-record'
 import type { OrcadLockRecord } from './orcad-instance-lock-record'
 import { shortDaemonSocketDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { probeOrcadEndpoint } from './orcad-endpoint-probe'
 import {
-  probeOrcadEndpoint,
   reclaimStaleOrcadInstanceLock,
   type OrcadStaleLockReclaimHooks
 } from './orcad-stale-lock-reclaim'
@@ -23,6 +24,7 @@ import {
 const roots: string[] = []
 const servers: Server[] = []
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const server of servers.splice(0)) {
     server.close()
   }
@@ -301,5 +303,155 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
       status: 'refused',
       message: expect.stringContaining('minutes old')
     })
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('reclaim tool on a restarted WSL distro', () => {
+  const restarted = (view: 'ended' | 'unknown'): OrcadStaleLockReclaimHooks => ({
+    platform: 'linux',
+    hostname: () => 'box',
+    bootId: () => 'boot-1',
+    linuxPidNs: () => '[222]',
+    machineIdentity: () => 'machine-a',
+    dataRootIsOnLocalDisk: () => true,
+    wslGuest: () => true,
+    dataRootOnRootDevice: () => true,
+    pidNamespaceView: () => view
+  })
+  const previousInstance = holderRecord({ linuxPidNs: '[111]', machineIdentity: 'machine-a' })
+
+  it('says the next connect reclaims a lock in ~/.orca whose namespace ended, as a normal start judges it', async () => {
+    const home = makeRoot()
+    vi.stubEnv('HOME', home)
+    const root = join(home, '.orca')
+    mkdirSync(root)
+    const lockPath = writeLock(root, previousInstance)
+    const result = await reclaimStaleOrcadInstanceLock(
+      root,
+      { yes: true, hintRuntime: null },
+      restarted('ended')
+    )
+    expect(result).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining(
+        'Orca reclaims it when the Orca app next connects to this distro as a WSL host. A hand-started `orca serve` or an SSH connection into this distro does not'
+      )
+    })
+    expect(existsSync(lockPath)).toBe(true)
+  })
+
+  it('does not send another data root to the app, whose connection serves only ~/.orca', async () => {
+    const root = makeRoot()
+    writeLock(root, previousInstance)
+    const result = await reclaimStaleOrcadInstanceLock(
+      root,
+      { yes: true, hintRuntime: null },
+      restarted('ended')
+    )
+    expect(result).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining(
+        'connecting from it does not clear this lock. Delete the lock'
+      )
+    })
+    expect(result.message).not.toContain('next connects')
+  })
+
+  it('still calls the lock unverifiable when the namespace cannot be shown to have ended', async () => {
+    const root = makeRoot()
+    writeLock(root, previousInstance)
+    const result = await reclaimStaleOrcadInstanceLock(
+      root,
+      { yes: true, hintRuntime: null },
+      restarted('unknown')
+    )
+    expect(result).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining('cannot be verified from here')
+    })
+  })
+})
+
+// One kernel answers for its sockets across PID namespaces, so a replaced container's lock is judgeable.
+describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced container', () => {
+  const replacement = (hostname = 'box'): OrcadStaleLockReclaimHooks => ({
+    hostname: () => hostname,
+    bootId: () => 'boot-1',
+    linuxPidNs: () => '[222]',
+    machineIdentity: () => null,
+    lockHooks: {
+      identity: () => '1000',
+      machineIdentity: () => null,
+      processIsAlive: () => false,
+      incarnation: () => ({ linuxStartTicks: '9', bootId: 'boot-1', linuxPidNs: '[222]' })
+    }
+  })
+  const socketName = `o-${HOLDER_PID}-rt.sock`
+
+  function containerRoot({ startedAfterLockMs = 1_000 } = {}): string {
+    const root = makeRoot()
+    const holder = holderRecord({ linuxPidNs: '[111]' })
+    writeLock(root, holder)
+    writeFileSync(
+      join(root, 'orca-runtime.json'),
+      JSON.stringify({
+        runtimeId: 'rt',
+        pid: HOLDER_PID,
+        // The holder's own mount path for this volume.
+        transports: [{ kind: 'unix', endpoint: `/data/${socketName}` }],
+        authToken: null,
+        startedAt: Date.parse(holder.acquiredAt) + startedAfterLockMs
+      })
+    )
+    return root
+  }
+
+  function leaveSocketOfKilledProcess(root: string): void {
+    const listenThenDie =
+      "require('node:net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))"
+    spawnSync(process.execPath, ['-e', listenThenDie, join(root, socketName)])
+    expect(existsSync(join(root, socketName))).toBe(true)
+  }
+
+  const reclaim = (root: string, hooks = replacement()) =>
+    reclaimStaleOrcadInstanceLock(root, { yes: true, hintRuntime: null }, hooks)
+
+  it.each(['box', 'another-container-id'])(
+    'clears the lock once the holder socket is dead, from host %s',
+    async (hostname) => {
+      const root = containerRoot()
+      leaveSocketOfKilledProcess(root)
+      expect(await reclaim(root, replacement(hostname))).toMatchObject({ status: 'reclaimed' })
+      expect(existsSync(join(root, ORCAD_LOCK_FILE_NAME))).toBe(false)
+    }
+  )
+
+  it.each([
+    [
+      'the holder still listens',
+      async () => {
+        const root = containerRoot()
+        const server = createServer()
+        servers.push(server)
+        await new Promise<void>((resolve) => server.listen(join(root, socketName), resolve))
+        return root
+      }
+    ],
+    ['the holder left no socket here', async () => containerRoot()],
+    [
+      'the dead socket is from an earlier run with the same PID',
+      async () => {
+        const root = containerRoot({ startedAfterLockMs: -1_000 })
+        leaveSocketOfKilledProcess(root)
+        return root
+      }
+    ]
+  ])('keeps the lock when %s', async (_why, arrange) => {
+    const root = await arrange()
+    expect(await reclaim(root)).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining('cannot be verified from here')
+    })
+    expect(existsSync(join(root, ORCAD_LOCK_FILE_NAME))).toBe(true)
   })
 })

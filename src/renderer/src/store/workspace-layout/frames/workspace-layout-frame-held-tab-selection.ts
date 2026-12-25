@@ -1,8 +1,10 @@
 // Resolve per-workspace active tab selections when optimistic held tabs are preserved or dropped over a frame build.
 
-import type {
-  Tab,
-  WorkspaceVisibleTabType
+import {
+  TAB_CONTENT_TRAITS,
+  toVisibleTabType,
+  type Tab,
+  type WorkspaceVisibleTabType
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { HeldDrawnTabs } from './workspace-layout-frame-held-tabs'
@@ -45,6 +47,7 @@ function heldActiveTabType(
     terminal: boolean
     browser: boolean
     editor: boolean
+    renderableType: WorkspaceVisibleTabType | undefined
     hasClosedBrowser: boolean
     hasBrowsers: boolean
   }
@@ -55,6 +58,9 @@ function heldActiveTabType(
     (drawnType === 'terminal' && heldActive.terminal)
   ) {
     return drawnType
+  }
+  if (heldActive.renderableType) {
+    return heldActive.renderableType
   }
   if (builtType === 'browser' && heldActive.hasClosedBrowser && !heldActive.hasBrowsers) {
     return drawnType !== 'browser' ? drawnType : undefined
@@ -113,6 +119,19 @@ function selectionForWorkspace(
     nextFileIds,
     undefined
   )
+  const builtGroups = built.groupsByWorktree[key] ?? []
+  const activeGroupId = built.activeGroupIdByWorktree[key]
+  const activeGroup =
+    (activeGroupId ? builtGroups.find((group) => group.id === activeGroupId) : undefined) ??
+    builtGroups[0]
+  const activeTabId = activeGroup?.activeTabId
+  const activeHeldTab = activeTabId
+    ? built.unifiedTabsByWorktree[key]?.find((tab) => tab.id === activeTabId && isHeld(tab))
+    : undefined
+  const renderableType =
+    activeHeldTab && TAB_CONTENT_TRAITS[activeHeldTab.contentType].renderableWithoutRecord
+      ? toVisibleTabType(activeHeldTab.contentType)
+      : undefined
   const tabType = heldActiveTabType(
     state.activeTabTypeByWorktree[key],
     built.activeTabTypeByWorktree[key],
@@ -120,6 +139,7 @@ function selectionForWorkspace(
       terminal: !!terminal && terminals.has(terminal) && nextTabIds.has(terminal),
       browser: !!browser && browsers.has(browser) && nextBrowserIds.has(browser),
       editor: !!file && files.has(file) && drawnFiles.has(file),
+      renderableType,
       hasClosedBrowser,
       hasBrowsers: nextBrowserIds.size > 0
     }

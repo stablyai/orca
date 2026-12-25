@@ -1,7 +1,9 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Writable } from 'node:stream'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import {
   isRustPtyHostEnabled,
   probeRustPtyHostBinary,
@@ -88,6 +90,26 @@ describe('RustPtyFrameDecoder', () => {
     } finally {
       concatSpy.mockRestore()
     }
+  })
+
+  it('splits 64 KiB outbound write frames on UTF-8 code-point boundaries', () => {
+    const frames: Buffer[] = []
+    const sink = new Writable({
+      write(chunk, _enc, cb) {
+        frames.push(Buffer.from(chunk))
+        cb()
+      }
+    })
+    const channel = new RustPtyRpcChannel(sink, () => false)
+    const payload = `${'a'.repeat(65535)}中`
+    channel.sendChunkedWrite(1, payload)
+
+    expect(frames).toHaveLength(2)
+    const firstData = frames[0]!.subarray(9)
+    const secondData = frames[1]!.subarray(9)
+    expect(firstData.length).toBe(65535)
+    expect(secondData.toString('utf8')).toBe('中')
+    expect(Buffer.concat([firstData, secondData]).toString('utf8')).toBe(payload)
   })
 
   it('encodes optional bounded meta on spawn payloads and parses it from hello snapshots', () => {

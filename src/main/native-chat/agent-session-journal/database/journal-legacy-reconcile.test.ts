@@ -13,14 +13,14 @@ import {
 } from './journal-domain-database'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
-import { journalSqlRetryRows } from '../journal-sql-retry-rows.test-fixture'
+import { journalSqlRetryRows } from '../legacy-retirement/journal-sql-retry-rows.test-fixture'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
-import { JournalSqlConversions } from '../journal-sql-conversions'
-import { journalSqlReaderPath } from '../journal-sql-worker-bundle.test-fixture'
+import { JournalSqlConversions } from '../conversion/journal-sql-conversions'
+import { journalSqlReaderPath } from '../sql-writer/journal-sql-worker-bundle.test-fixture'
 import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import { AGENT_SESSION_JOURNAL_QUEUE_SCHEMA_VERSION } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readJournalSqlDatabase } from '../journal-sql-database-read'
+import { readJournalSqlDatabase } from '../chat-reads/journal-sql-database-read'
 
 const cleanup: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -492,7 +492,7 @@ it('leaves a copy whose history failed to convert to an open, not to every idle 
     .map((row) => String(row.session_id))
   const idle = () => {
     const page = readJournalSqlDatabase(db, { kind: 'sessions', after: null })
-    return page.kind === 'sessions' ? page.sessionIds : []
+    return page.kind === 'sessions' ? page.sessions.map(({ sessionId }) => sessionId) : []
   }
   expect(idle()).toContain(copy)
 

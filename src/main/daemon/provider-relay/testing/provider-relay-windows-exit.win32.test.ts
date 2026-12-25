@@ -30,7 +30,8 @@ describe.skipIf(process.platform !== 'win32')('native Windows provider relay exi
 
   afterEach(async () => {
     await host.dispose()
-    await rm(dir, { recursive: true, force: true })
+    // The surviving descendant writes its marker just before Windows releases its working directory.
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   })
 
   async function spawnAgent(source: string): Promise<string> {

@@ -9,8 +9,10 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
-  botGroupSingleRecipient
+  botGroupSingleRecipient,
+  formatBotGroupAudience
 } from '../../../../shared/bots/bot-group-mentions'
 import { useNativeChatReplyTarget } from '../native-chat/composer/reply/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../native-chat/composer/native-chat-composer-types'
@@ -19,7 +21,7 @@ import { useNativeChatHostOutage } from '../native-chat/host-access/use-native-c
 import { useNativeChatHostOutageNotice } from '../native-chat/host-access/use-native-chat-host-outage-notice'
 import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../native-chat/drafts/native-chat-draft-views'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupReplyPicker } from './BotGroupReplyPicker'
 
 /** The group composer's room: `@` lists members, and who would answer the current draft. */
@@ -81,14 +83,22 @@ export function useBotGroupComposerRoom(
   const room = useMemo<NativeChatComposerRoom | undefined>(
     () =>
       group && {
-        replies: (draft) => (
-          <BotGroupReplyPicker
-            group={group}
-            bots={localBots}
-            draft={sentDraft(draft)}
-            onChange={changeGroup}
-          />
-        ),
+        replies: {
+          label: (draft) => {
+            const text = sentDraft(draft)
+            const audience =
+              text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots)
+            return formatBotGroupAudience(audience, group, localBots, t)
+          },
+          render: (label) => (
+            <BotGroupReplyPicker
+              group={group}
+              bots={localBots}
+              label={label}
+              onChange={changeGroup}
+            />
+          )
+        },
         mentions: [
           ...memberBots.map((bot) => ({
             name: bot.name,
@@ -100,7 +110,8 @@ export function useBotGroupComposerRoom(
             icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" />
           }
         ],
-        placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
+        placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot'),
+        holdsContextUsage: true
       },
     [changeGroup, group, localBots, memberBots, sentDraft, t]
   )

@@ -1,4 +1,5 @@
 import { PanelLeft } from 'lucide-react'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
 import { Button } from '../../ui/button'
@@ -13,6 +14,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { isNestedSettingsSection } from '../navigation/settings-pages'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import {
@@ -187,6 +189,7 @@ function SettingsNavigation({
       onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
     >
       <SheetContent
+        data-settings-navigation-sheet={isMainWindow() ? '' : undefined}
         side="left"
         aria-describedby={undefined}
         className="top-(--app-header-height) h-auto w-72 max-w-full"
@@ -277,9 +280,12 @@ export function renderSettingsPage(
                 ? getGeneralSubPageTitle(model.generalSubPage, t)
                 : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
                   ? model.mcpServerSubPage.title
-                  : model.activeSectionId.startsWith('repo-') && model.projectSubPage
-                    ? getProjectSubPageTitle(model.projectSubPage, t)
-                    : undefined
+                  : isNestedSettingsSection(model.activeSectionId)
+                    ? navigation.navSections.find((section) => section.id === model.activeSectionId)
+                        ?.title
+                    : model.activeSectionId.startsWith('repo-') && model.projectSubPage
+                      ? getProjectSubPageTitle(model.projectSubPage, t)
+                      : undefined
           }
           onRoot={
             model.activeSectionId !== 'general' || model.generalSubPage !== null

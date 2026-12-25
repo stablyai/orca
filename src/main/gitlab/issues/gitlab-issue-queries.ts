@@ -17,10 +17,12 @@ import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-a
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
 import {
   codeHostFailure,
   classifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Distinguish a confirmed empty list from fetch failure.
 export type IssueListResult = {
@@ -65,16 +67,6 @@ export async function getIssue(
 // GitLab issues have no merged state; all omits the API state parameter.
 export type IssueListState = 'opened' | 'closed' | 'all'
 
-export function issueSearchParam(query?: string): string {
-  const trimmed = query?.trim()
-  if (!trimmed) {
-    return ''
-  }
-  // GitLab text search does not interpret issue-reference syntax; use the IID filter for #N.
-  const iid = /^#(\d+)$/.exec(trimmed)?.[1]
-  return iid ? `&iids[]=${iid}` : `&search=${encodeURIComponent(trimmed)}`
-}
-
 export async function listIssues(
   repoPath: string,
   limit = 20,
@@ -114,7 +106,7 @@ export async function listIssues(
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
-    const searchParam = issueSearchParam(query)
+    const searchParam = gitLabSearchParam(query, '#')
     const { body, headers } = await glabApiWithHeaders(
       [
         ...glabHostnameArgs(projectRef, connectionId),
@@ -195,7 +187,7 @@ export async function createIssue(
       url: String(data.web_url ?? data.url ?? '')
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     return { ok: false, error: message }
   } finally {
     release()
@@ -259,7 +251,7 @@ export async function addIssueComment(
     }
     return { ok: true, comment }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGlabError(stderr))
   } finally {
     release()

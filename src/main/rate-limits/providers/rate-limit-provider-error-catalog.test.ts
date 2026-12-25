@@ -16,6 +16,7 @@ type Case = [file: string, key: string, message: string, source?: string]
 
 const NA = 'Antigravity usage is not available.'
 const AG = 'antigravity/antigravity-usage-error.ts'
+const AG_CMD = 'antigravity/antigravity-usage-command.ts'
 const AG_GATE = 'antigravity/antigravity-usage-credential-gate.ts'
 const COPILOT = 'copilot/copilot-fetcher.ts'
 const GROK = 'grok/grok-cli-usage.ts'
@@ -49,6 +50,33 @@ const CASES: Case[] = [
     'copilotCreditsNotReadYet',
     'Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.'
   ],
+  [
+    COPILOT,
+    'copilotCachedGhSignedOut',
+    "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh."
+  ],
+  [
+    COPILOT,
+    'copilotCachedGhMissing',
+    "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh."
+  ],
+  [
+    COPILOT,
+    'copilotCachedGhMismatch',
+    "Showing Copilot CLI's cached usage for @work-user. GitHub CLI is signed in as @personal-user.",
+    "Showing Copilot CLI's cached usage for @${expectedLogin}. GitHub CLI is signed in as @${ghResult.login}."
+  ],
+  [
+    COPILOT,
+    'copilotCachedRefreshFailed',
+    "GitHub CLI could not refresh Copilot CLI's cached usage."
+  ],
+  [
+    'copilot/copilot-wsl-usage.ts',
+    'copilotCachedWslGhSetup',
+    "Showing Copilot CLI's cached usage from WSL (Ubuntu-24.04). Sign in the Windows GitHub CLI as @work-user to refresh.",
+    "Showing Copilot CLI's cached usage from ${where}. Sign in the Windows GitHub CLI as @${login} to refresh."
+  ],
   [GROK, 'grokRefreshCancelled', 'Grok usage refresh was cancelled.'],
   [GROK, 'grokCapabilityCheckFailed', 'Grok CLI capability check failed'],
   [GROK, 'grokUsageTimedOut', 'Grok usage request timed out'],
@@ -67,6 +95,11 @@ const CASES: Case[] = [
     MUSE,
     'museAllowanceNotReported',
     'Muse usage is unavailable. Muse did not report a subscription allowance.'
+  ],
+  [
+    MUSE,
+    'museUsageNotReported',
+    'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
   ],
   [
     OC_API,
@@ -173,6 +206,29 @@ const CASES: Case[] = [
   [AG_GATE, 'antigravitySignedOut', `${NA} Sign in with \`agy\` to report this account’s quota.`],
   [AG_GATE, 'antigravityRefreshCancelled', 'Antigravity usage refresh was cancelled.'],
   [
+    '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage.ts',
+    'antigravityAccountUnconfirmed',
+    `${NA} Orca could not confirm which account it belongs to. Refresh usage to try again.`
+  ],
+  [
+    AG_CMD,
+    'antigravityCliTooOld',
+    'Antigravity usage needs agy 1.1.11 or newer (found 1.0.9). Update the agy CLI to show quota in the status bar.',
+    'Antigravity usage needs agy ${minVersion} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.'
+  ],
+  [
+    AG_CMD,
+    'antigravityCliVersionUnreadable',
+    'Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to 1.5.30 or newer.',
+    'Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to ${minVersion} or newer.'
+  ],
+  [
+    AG_CMD,
+    'antigravityUnifiedSessionCliTooOld',
+    'Antigravity usage needs agy 1.5.30 or newer for the active unified session (found 1.5.27). Run `agy update` to show accurate quota.',
+    'Antigravity usage needs agy ${minVersion} or newer for the active unified session (found ${detectedVersion}). Run \\`agy update\\` to show accurate quota.'
+  ],
+  [
     '../service/service-full-cycle-application.ts',
     'zcodeAccountChanged',
     'ZCode Coding Plan account changed during refresh'
@@ -180,7 +236,19 @@ const CASES: Case[] = [
 ]
 
 /** Values the host put into a templated sentence; each must survive translation. */
-const PARAMS = ['Ubuntu-24.04', '502', 'TypeError', 'spawn agy ENOENT', 'quota service down']
+const PARAMS = [
+  'Ubuntu-24.04',
+  '@work-user',
+  '@personal-user',
+  '502',
+  'TypeError',
+  'spawn agy ENOENT',
+  'quota service down',
+  '1.1.11',
+  '1.0.9',
+  '1.5.30',
+  '1.5.27'
+]
 
 type Catalog = Record<string, unknown>
 

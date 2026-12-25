@@ -25,7 +25,11 @@ vi.mock('electron', () => ({
     removeAllListeners: (channel: string) => listeners.delete(channel)
   }
 }))
-vi.mock('./legacy-relay-bridge-registry', () => registry)
+vi.mock('./legacy-relay-bridge-loaded', () => ({
+  isLegacyRelayBridgedPty: registry.isLegacyRelayBridgedPty,
+  loadedLegacyRelayBridge: () => registry,
+  loadLegacyRelayBridge: async () => registry
+}))
 
 import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import { registerLegacyRelayBridgeIpc } from './legacy-relay-bridge-ipc'

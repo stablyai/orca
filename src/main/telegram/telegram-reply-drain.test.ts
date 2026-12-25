@@ -38,20 +38,25 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { readJournalDomainItems } from '../native-chat/agent-session-journal/journal-sql-item-reads'
+import { readJournalDomainItems } from '../native-chat/agent-session-journal/history/journal-sql-item-reads'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import Database from '../sqlite/sync-database'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
-import { TelegramTurnSlots, type TurnSlot } from './telegram-bridge-slots'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
+import { createTelegramTurnUi, finishTelegramTurns } from './telegram-bridge-slots'
 import { prepareInboundTelegramText } from './telegram-media'
 import { TelegramRecentContext } from './telegram-recent-context'
-import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
+import {
+  drainTelegramOutboxForBot,
+  TelegramAnswerProgress,
+  type TelegramFinishedSlot
+} from './telegram-reply-drain'
 import { TelegramRouter } from './telegram-router'
 import { TelegramStateStore } from './telegram-state-store'
 
@@ -99,23 +104,14 @@ function row(
   }
 }
 
-function replyTarget(params: unknown): number | undefined {
-  return typeof params === 'object' &&
-    params !== null &&
-    'message_id' in params &&
-    typeof params.message_id === 'number'
-    ? params.message_id
-    : undefined
-}
-
-const groupSlot = (replyToMessageId: number): TurnSlot => ({
-  shortTurnId: `t${replyToMessageId}`,
-  target: { telegramBotId: BOT_ID, chatId: -100500, kind: 'chain', rootMessageId: 40 },
-  replyToMessageId,
-  lastEditedAt: NOW,
+const groupSlot = (id: number): TelegramFinishedSlot => ({
   startedAt: NOW,
-  active: true
+  meta: { replyToMessageId: id }
 })
+const replyTarget = (p: unknown): number | undefined =>
+  typeof p === 'object' && p !== null && 'message_id' in p && typeof p.message_id === 'number'
+    ? p.message_id
+    : undefined
 
 /** Owed rows in delivery id order, paged as the journal pages them. */
 function memoryJournal(rows: JournalConnectorReplyRow[]) {
@@ -138,11 +134,7 @@ function memoryJournal(rows: JournalConnectorReplyRow[]) {
 
 describe('Telegram reply drain', () => {
   const cleanups: (() => Promise<void> | void)[] = []
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0)) {
-      await cleanup()
-    }
-  })
+  afterEach(() => Promise.all(cleanups.splice(0).map((fn) => fn())).then(() => undefined))
 
   async function harness() {
     const fake = new FakeTelegramServer()
@@ -167,16 +159,16 @@ describe('Telegram reply drain', () => {
     return { fake, client, stateStore, posts, calls }
   }
 
-  function drain(
+  const drain = (
     h: Awaited<ReturnType<typeof harness>>,
     journal: ConnectorReplyJournal,
     extra: {
       progress?: TelegramAnswerProgress
-      finishSlot?: (id: string, count: number) => Promise<TurnSlot | undefined>
+      finishSlot?: (id: string, ids: readonly string[]) => Promise<TelegramFinishedSlot | undefined>
       onRetryAfter?: (delayMs: number) => void
     } = {}
-  ) {
-    return drainTelegramOutboxForBot({
+  ) =>
+    drainTelegramOutboxForBot({
       journal,
       telegramBotId: BOT_ID,
       client: h.client,
@@ -187,7 +179,6 @@ describe('Telegram reply drain', () => {
       onRetryAfter: extra.onRetryAfter ?? (() => {}),
       now: () => NOW
     })
-  }
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {
     const h = await harness()
@@ -240,7 +231,7 @@ describe('Telegram reply drain', () => {
     expect(m.sentIds).toEqual([])
     await drain(h, m.journal, { progress, finishSlot })
     expect(h.posts().map((p) => p.replyTo)).toEqual([10, 10])
-    expect(slots.map((s) => s.replyToMessageId)).toEqual([11])
+    expect(slots.map((s) => s.meta.replyToMessageId)).toEqual([11])
     expect(m.sentIds).toEqual(['d-1'])
   })
 
@@ -254,19 +245,24 @@ describe('Telegram reply drain', () => {
       kind: 'chain' as const,
       rootMessageId: 40
     }
-    const slots = new TelegramTurnSlots(h.stateStore, () => NOW)
-    cleanups.push(() => slots.clearBot())
-    const finishSlot = (id: string, count: number) => slots.finishOldest(h.client, id, count)
-
-    // User sends two DM messages before the first answer arrives; neither status nor answers quote.
-    await slots.open(h.client, dmTarget, DM, 10)
-    await slots.open(h.client, dmTarget, DM, 11)
+    const slots = createTelegramTurnUi({ stateStore: h.stateStore, now: () => NOW })
+    cleanups.push(() => slots.clearAccount())
+    const finishSlot = (id: string, ids: readonly string[]) => finishTelegramTurns(slots, id, ids)
+    const open = (t: typeof dmTarget | typeof groupTarget, extId: string, msgId: number) =>
+      slots.open({
+        accountId: BOT_ID,
+        externalId: extId,
+        deliveryId: `d-${msgId}`,
+        meta: { client: h.client, target: t, replyToMessageId: msgId }
+      })
+    await open(dmTarget, DM, 10)
+    await open(dmTarget, DM, 11)
     const para = (tag: string) => `${tag} ${'word '.repeat(700)}`.trim()
     const multiChunk = [para('one'), para('two')].join('\n\n')
     const longDoc = 'Long report line.\n\n'.repeat(700)
     const dmJournal = memoryJournal([
-      row('d-dm-1', 'a-dm-1', multiChunk, DM),
-      row('d-dm-2', 'a-dm-2', longDoc, DM),
+      row('d-10', 'a-dm-1', multiChunk, DM),
+      row('d-11', 'a-dm-2', longDoc, DM),
       // Stored/restarted replies with no active slot (plain DM and private-chat topic).
       row('d-dm-3', 'a-dm-3', 'After restart', DM),
       row('d-dm-4', 'a-dm-4', 'Topic after restart', dmTopicId)
@@ -334,11 +330,11 @@ describe('Telegram reply drain', () => {
 
     // Group: status, first chunk only, reply.md, restarted chain fallback, and notices keep quotes.
     const beforeGroup = h.fake.recordedCalls.length
-    await slots.open(h.client, groupTarget, GROUP, 55)
-    await slots.open(h.client, groupTarget, GROUP, 56)
+    await open(groupTarget, GROUP, 55)
+    await open(groupTarget, GROUP, 56)
     const groupJournal = memoryJournal([
-      row('d-g-1', 'a-g-1', multiChunk, GROUP),
-      row('d-g-2', 'a-g-2', longDoc, GROUP),
+      row('d-55', 'a-g-1', multiChunk, GROUP),
+      row('d-56', 'a-g-2', longDoc, GROUP),
       row('d-g-3', 'a-g-3', 'Restarted group chain reply', GROUP)
     ])
     await drain(h, groupJournal.journal, { finishSlot })

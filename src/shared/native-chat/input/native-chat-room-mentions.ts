@@ -20,7 +20,7 @@ export type NativeChatRoomMemberMatch = {
 }
 
 /** `recentKey` keys recency so a renamed bot keeps its place; the name stands in when absent. */
-type RankableMember = {
+export type RankableMember = {
   name: string
   key?: string
   recentKey?: string
@@ -29,6 +29,18 @@ type RankableMember = {
 }
 
 type Word = LocaleLowercaseIndex & { start: number }
+type PreparedMember = {
+  name: string
+  folded: LocaleLowercaseIndex
+  words: Word[]
+  compact: string
+  sortKey: string
+}
+
+/** Leading path prefixes suppress bot discovery while keeping mid-word `/` like `@UI/UX` mixed. */
+export const EXPLICIT_MENTION_FILE_PATH_PREFIX = /^(?:\.\.?\/|\/|\\)/
+export const isExplicitMentionFilePathQuery = (q: string): boolean =>
+  EXPLICIT_MENTION_FILE_PATH_PREFIX.test(q)
 
 /** Lowercase for matching. Final and medial sigma compare equal, so `@ΟΣ` (folded to `ος`) still
  *  starts `ΟΣΚΑΡ` (`οσκαρ`); both are one UTF-16 unit, so hit offsets are unchanged. */
@@ -63,20 +75,36 @@ function originalHit(
   return { start: offset + originalStart, length: end - originalStart }
 }
 
-function matchUnspaced(text: string, raw: string): NativeChatMentionHit | null {
+const preparedMembers = new WeakMap<RankableMember, PreparedMember>()
+
+function prepareMember(member: RankableMember): PreparedMember {
+  const cached = preparedMembers.get(member)
+  if (cached?.name === member.name) {
+    return cached
+  }
+  const words = wordsOf(member.name)
+  const texts = words.map((word) => word.text)
+  const prepared = {
+    name: member.name,
+    folded: fold(member.name),
+    words,
+    compact: texts.join(''),
+    sortKey: texts.join(' ')
+  }
+  preparedMembers.set(member, prepared)
+  return prepared
+}
+
+function matchUnspaced(
+  text: string | LocaleLowercaseIndex,
+  raw: string
+): NativeChatMentionHit | null {
   if (!UNSPACED_SCRIPT.test(raw)) {
     return null
   }
-  const normalized = fold(text)
+  const normalized = typeof text === 'string' ? fold(text) : text
   const index = normalized.text.indexOf(raw)
   return index === -1 ? null : originalHit(normalized, index, raw.length)
-}
-
-/** A–Z with punctuation folded to single spaces, so `Eng-Bot-Builder` sorts among `Eng - …`. */
-function sortKey(name: string): string {
-  return wordsOf(name)
-    .map((word) => word.text)
-    .join(' ')
 }
 
 /** Each query word starts a name word, in order. */
@@ -146,13 +174,13 @@ function matchJoined(
 }
 
 function matchName(
-  name: string,
+  prepared: PreparedMember,
   query: readonly string[],
   compact: string,
   raw: string
 ): { tier: 1 | 2 | 3; hits: NativeChatMentionHit[] } | null {
-  const words = wordsOf(name)
-  const exact = words.map((word) => word.text).join('') === compact
+  const { name, words, folded } = prepared
+  const exact = prepared.compact === compact
   const at = matchWordStarts(words, query)
   if (at) {
     return {
@@ -167,7 +195,7 @@ function matchName(
   if (joined) {
     return { tier: exact ? 1 : joined.first === 0 ? 2 : 3, hits: joined.hits }
   }
-  const hit = matchUnspaced(name, raw)
+  const hit = matchUnspaced(folded, raw)
   return hit
     ? { tier: hit.start === 0 ? (name.length === hit.length ? 1 : 2) : 3, hits: [hit] }
     : null
@@ -217,13 +245,15 @@ export function nativeChatRoomNameMatches(
   // A finished name plus a space is message text; an unfinished one (`@eng `) still needs the list.
   if (
     /\s$/.test(query) &&
-    members.some((member) => !member.unavailable && fold(member.name).text === raw)
+    members.some((member) => !member.unavailable && prepareMember(member).folded.text === raw)
   ) {
     return false
   }
   return (
     compact.length > 0 &&
-    members.some((member) => !member.unavailable && matchName(member.name, words, compact, raw))
+    members.some(
+      (member) => !member.unavailable && matchName(prepareMember(member), words, compact, raw)
+    )
   )
 }
 
@@ -239,27 +269,27 @@ export function rankNativeChatRoomMembers(
   query: string,
   recent: readonly string[] = []
 ): { matches: NativeChatRoomMemberMatch[]; recentCount: number } {
-  const recencyOf = new Map(
-    members.map((member) => {
-      const index = recent.indexOf(member.recentKey ?? member.name)
-      return [member.key ?? member.name, index === -1 ? recent.length : index]
+  const byValue = new Map<string, { p: PreparedMember; r: number }>()
+  for (const member of members) {
+    const index = recent.indexOf(member.recentKey ?? member.name)
+    byValue.set(member.key ?? member.name, {
+      p: prepareMember(member),
+      r: index === -1 ? recent.length : index
     })
-  )
-  const recency = (name: string): number => recencyOf.get(name) ?? recent.length
-  const keys = new Map(members.map((member) => [member.name, sortKey(member.name)]))
+  }
   const byName = (a: NativeChatRoomMemberMatch, b: NativeChatRoomMemberMatch): number =>
-    (keys.get(a.name) ?? '').localeCompare(keys.get(b.name) ?? '')
+    (byValue.get(a.value)?.p.sortKey ?? '').localeCompare(byValue.get(b.value)?.p.sortKey ?? '')
   const words = wordsOf(query).map((word) => word.text)
   const compact = words.join('')
   const raw = fold(query.trim()).text
   // The name exactly as typed, punctuation included, leads names equal only once it is ignored.
   const literal = (match: NativeChatRoomMemberMatch): boolean =>
-    match.tier === 1 && fold(match.name).text === raw
+    match.tier === 1 && byValue.get(match.value)?.p.folded.text === raw
   const order = (a: NativeChatRoomMemberMatch, b: NativeChatRoomMemberMatch): number =>
     Number(a.unavailable) - Number(b.unavailable) ||
     a.tier - b.tier ||
     Number(literal(b)) - Number(literal(a)) ||
-    recency(a.value) - recency(b.value) ||
+    (byValue.get(a.value)?.r ?? recent.length) - (byValue.get(b.value)?.r ?? recent.length) ||
     byName(a, b)
   // Counted as typed: case folding can lengthen a letter (`İ`), which must not lift `@İn` past
   // the whole-word rule for 1–2 letter purpose queries.
@@ -297,25 +327,25 @@ export function rankNativeChatRoomMembers(
   }
 
   const named: NativeChatRoomMemberMatch[] = []
+  const namedValues = new Set<string>()
   for (const member of members) {
-    const match = matchName(member.name, words, compact, raw)
+    const value = member.key ?? member.name
+    const match = matchName(byValue.get(value)!.p, words, compact, raw)
     if (match) {
       named.push(entry(member, match.tier, match.hits))
+      namedValues.add(value)
     }
   }
   // A paused name match can't be picked, so it doesn't hide what pickable members are for.
   if (named.some((match) => !match.unavailable)) {
     return { matches: named.sort(order), recentCount: 0 }
   }
-  const described: NativeChatRoomMemberMatch[] = []
-  for (const member of members) {
-    if (
-      member.detail &&
-      !named.some((match) => match.value === (member.key ?? member.name)) &&
-      matchDetail(member.detail, words, wholeDetailWords, raw)
-    ) {
-      described.push(entry(member, 4))
-    }
-  }
+  const described = members.flatMap((member) =>
+    member.detail &&
+    !namedValues.has(member.key ?? member.name) &&
+    matchDetail(member.detail, words, wholeDetailWords, raw)
+      ? [entry(member, 4)]
+      : []
+  )
   return { matches: [...named, ...described].sort(order), recentCount: 0 }
 }

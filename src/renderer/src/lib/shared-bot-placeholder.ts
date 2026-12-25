@@ -29,6 +29,7 @@ export function sharedBotPlaceholder(view: SharedBotHostView): Bot | undefined {
     linear: null,
     github: null,
     chatSessionId: null,
+    ...(view.sidebarOrder !== undefined ? { sidebarOrder: view.sidebarOrder } : {}),
     createdAt: view.placedAt,
     updatedAt: view.placedAt
   }

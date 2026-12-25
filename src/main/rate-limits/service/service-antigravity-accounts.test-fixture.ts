@@ -164,7 +164,8 @@ async function directHost(fetchMock: Mock<typeof realFetch>, platform: NodeJS.Pl
   )
   const rate = new UsageService()
   const recorder = createAntigravityAccountUsageRecorder()
+  using sync = vi.spyOn(rate, 'syncAntigravityAccountsSnapshot')
   rate.setAntigravityAccountUsageRecorder(recorder)
-  await rate.syncAntigravityAccountsSnapshot()
+  await sync.mock.results[0].value
   return { rate, recorder, controls, events, selection, write, saved, vaultReads }
 }
