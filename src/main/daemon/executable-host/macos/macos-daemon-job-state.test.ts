@@ -1,15 +1,23 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as TimersPromises from 'node:timers/promises'
 import type * as ProcessHost from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { setStagedBunAotHelperResolver } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonClient } from '../../transport/client/daemon-client'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  getDaemonTokenPath
+} from '../../launch/daemon-spawner'
 import * as macBundle from './macos-daemon-bundle'
+import * as jitCopy from './macos-daemon-jit-copy'
+import * as launchJob from './macos-daemon-launch-job'
 import { pickStagedMacDaemonLabelSuffix, releaseMacDaemonJob } from './macos-daemon-job-state'
-import { launchMacDaemonFromStableBundle } from './macos-daemon-launchd'
+import { launchMacDaemonFromStableBundle } from './macos-stable-daemon-launch'
 
 const NEVER_RUN = '\tstate = not running\n\truns = 0\n\tlast exit code = (never exited)\n'
 const EXITED = '\tstate = not running\n\truns = 2\n\tlast exit code = 78\n'
@@ -68,6 +76,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  setStagedBunAotHelperResolver(null)
 })
 
 describe('releasing a launchd label without a caller wait', () => {
@@ -127,9 +136,11 @@ describe('on macOS', () => {
       installFakeAppEnvironment({ isPackaged: () => true })
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       vi.spyOn(macBundle, 'materializeMacDaemonBundle').mockResolvedValue({
+        runtime: 'node',
         directory,
         execPath: join(directory, 'host'),
-        entryPath: join(directory, 'daemon-entry.js')
+        requiredPath: join(directory, 'daemon-entry.js'),
+        entryArgs: [join(directory, 'daemon-entry.js')]
       })
       vi.spyOn(adoption, 'holdDaemonAdoptionLease').mockImplementation(async (handle) =>
         typeof handle === 'function' ? handle(owner) : handle
@@ -153,9 +164,9 @@ describe('on macOS', () => {
           entryPath: 'daemon-entry.js',
           userDataPath: directory,
           runtimeDir: directory,
-          socketPath: join(directory, 'daemon.sock'),
-          tokenPath: join(directory, 'daemon.token'),
-          pidPath: join(directory, 'daemon.pid'),
+          socketPath: getDaemonSocketPath(directory),
+          tokenPath: getDaemonTokenPath(directory),
+          pidPath: getDaemonPidPath(directory),
           launchNonce: owner.launchNonce,
           macosLoginSessionWatch: true
         },
@@ -181,6 +192,62 @@ describe('on macOS', () => {
       expect(callsTo('kickstart')).toHaveLength(1)
       expect(callsTo('bootout')).toHaveLength(1)
       expect(Date.now() - startedAt).toBe(15_000)
+    })
+
+    it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
+      const runtimes: string[] = []
+      setStagedBunAotHelperResolver(() => join(directory, 'host'))
+      vi.spyOn(jitCopy, 'claimReadyMacDaemonJitCopy').mockResolvedValue({
+        runtime: 'bun-jit',
+        directory,
+        execPath: join(directory, 'host'),
+        requiredPath: directory,
+        entryArgs: ['bun-jit']
+      })
+      vi.spyOn(macBundle, 'materializeMacDaemonBundle').mockResolvedValue({
+        runtime: 'node',
+        directory,
+        execPath: join(directory, 'host'),
+        requiredPath: directory,
+        entryArgs: ['node']
+      })
+      let killed = false
+      const kill = vi.spyOn(process, 'kill').mockImplementation(() => (killed = true))
+      let nodeOwner = { ...owner }
+      vi.spyOn(DaemonClient.prototype, 'getDaemonIdentity').mockImplementation(() => nodeOwner)
+      vi.spyOn(launchJob, 'buildMacDaemonLaunchJob').mockImplementation((options, bundle) => {
+        runtimes.push(bundle.runtime)
+        nodeOwner = { ...owner, launchNonce: options.launchNonce }
+        return {}
+      })
+      const hungJob = `${RUNNING}\targuments = {\n${[
+        '--socket',
+        getDaemonSocketPath(directory),
+        '--token',
+        getDaemonTokenPath(directory),
+        '--pid-record',
+        getDaemonPidPath(directory),
+        '--launch-nonce',
+        owner.launchNonce,
+        '--login-session-watch'
+      ]
+        .map((line) => `\t\t${line}\n`)
+        .join('')}\t}\n`
+      await writeFile(getDaemonPidPath(directory), JSON.stringify(owner))
+      const startedAt = Date.now()
+      const result = await launch(
+        () => (killed ? EXITED : hungJob),
+        () => killed
+      )
+
+      expect(result.kind).toBe('launched')
+      expect(runtimes).toEqual(['bun-jit', 'node'])
+      expect(kill.mock.calls).toEqual([[4242, 'SIGKILL']])
+      await expect(readFile(getDaemonPidPath(directory))).rejects.toThrow('ENOENT')
+      expect(callsTo('bootout')).toHaveLength(1)
+      expect(callsTo('bootstrap')).toHaveLength(2)
+      expect(nodeOwner.launchNonce).not.toBe(owner.launchNonce)
+      expect(60_000 - (Date.now() - startedAt)).toBeGreaterThanOrEqual(25_000)
     })
   })
 })

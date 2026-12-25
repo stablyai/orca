@@ -7,7 +7,7 @@ import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment
 import {
   diffCommentSendKey,
   holdNotesForSend
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { SELF_LOCAL_AUTHORITY } from '../../../../../../shared/execution-host/host-authority'
 import { notesSendTestStore } from '../../review-note-delivery/notes-send-menu-store.test-fixture'

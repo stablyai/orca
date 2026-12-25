@@ -3,7 +3,10 @@ import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
 } from '../../../src/shared/orca-profiles/account-deletion'
-import { standInPhoneAccount } from './stand-in-phone-account'
+import { noAccountDeletion } from './phone-account-deletion'
+import type { PhoneSession } from './phone-account-store'
+import { createServicePhoneAccount } from './service-phone-account'
+import { signInServiceUrl } from './sign-in-service-url'
 
 export type SignInMethod = 'apple' | 'google' | 'github' | 'email' | 'company'
 
@@ -37,6 +40,14 @@ export type PhoneAccountOn = {
  */
 export type PhoneAccountState = 'unknown' | 'off' | PhoneAccountOn
 
+/**
+ * What a request to Orca Cloud needs. `unavailable` says nothing about being signed in: no connection,
+ * the phone's storage can't be read, or sign-in is off. Never log one.
+ */
+export type PhoneToken =
+  | ({ status: 'ok' } & Pick<PhoneSession, 'userId' | 'accessToken' | 'phoneKey' | 'phonePass'>)
+  | { status: 'signed-out' | 'unavailable' }
+
 /** All the screens know of the account; how a method's page opens and returns stays behind `signIn`. */
 export type PhoneAccount = {
   /** The same object until something changes. */
@@ -48,9 +59,38 @@ export type PhoneAccount = {
   previewDeletion: () => Promise<AccountDeletionPreviewResult>
   /** Signs this phone out once deletion has started. */
   startDeletion: (email: string) => Promise<AccountDeletionStartResult>
+  /** The one way to a token. Pass the token that was just refused to get a newer one. */
+  freshToken: (refusedToken?: string) => Promise<PhoneToken>
+  /**
+   * Finishes a sign-in whose page came back through a link; any other link is ignored. Gives the problem
+   * to show, once, when no open sheet is waiting to show it.
+   */
+  takeReturn: (url: string) => Promise<SignInProblem | null>
+  /**
+   * Names this phone's sign-in by its public key, which no later one ever has again. Null when signed
+   * out; undefined while that can't be told, as before `load` or after the phone lost what it stored.
+   */
+  signInKey: () => string | null | undefined
+  /** False while the stored sign-in can't be read. */
+  load: () => Promise<boolean>
+  /** Runs while the app does; returns its stop. */
+  start: () => () => void
 }
 
-export const phoneAccount: PhoneAccount = standInPhoneAccount
+const OFF: PhoneAccount = {
+  getState: () => 'off',
+  subscribe: () => () => {},
+  signIn: async () => 'failed',
+  signOut: async () => {},
+  ...noAccountDeletion,
+  freshToken: async () => ({ status: 'unavailable' }),
+  takeReturn: async () => null,
+  signInKey: () => undefined,
+  load: async () => false,
+  start: () => () => {}
+}
+
+export const phoneAccount = signInServiceUrl ? createServicePhoneAccount(signInServiceUrl) : OFF
 
 export function usePhoneAccountState(): PhoneAccountState {
   return useSyncExternalStore(phoneAccount.subscribe, phoneAccount.getState)

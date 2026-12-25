@@ -16,7 +16,6 @@ import {
 import { resolveExactEnvironment } from '../catalog/runtime-environment-exact-id'
 import { bindExactEnvironmentLookups } from '../../../../shared/remote-runtime/host-store/runtime-environment-exact-lookups'
 import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
 import { enqueueRuntimeCall } from './runtime-environment-call-queue'
 import {

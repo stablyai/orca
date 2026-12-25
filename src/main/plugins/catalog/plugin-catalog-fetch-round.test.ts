@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PluginImageCache, sha256Hex } from '../media/plugin-image-cache'
-import { gitBlobSha1, reuseCachedCatalogBlobs } from './plugin-catalog-cached-blobs'
+import { gitBlobSha1 } from '../../git/objects/git-blob-sha1'
+import { reuseCachedCatalogBlobs } from './plugin-catalog-cached-blobs'
 import { selectCatalogFetchRound } from './plugin-catalog-fetch-round'
 
 const A = 'a'.repeat(40)

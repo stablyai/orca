@@ -1,4 +1,5 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate'
+import type { NativeChatComposerDraftJournalSnapshot } from './native-chat-composer-draft-journal'
 
 // Older renderers rewrite the ordinary journal and drop entries they cannot read.
 export const PANE_JOURNAL_KEY = 'orca:nativeChatPaneDraftJournal:v1'
@@ -67,13 +68,32 @@ function writeRaw(key: string, raw: string): boolean {
   return true
 }
 
-export function writeDraftJournal(key: string, entries: readonly unknown[]): boolean {
+export function writeDraftJournal(
+  key: string,
+  entries: NativeChatComposerDraftJournalSnapshot
+): boolean {
   try {
     if (!entries.length) {
       localStorage.removeItem(key)
       return true
     }
-    return writeRaw(key, JSON.stringify(entries))
+    // Older readers apply the addition without a receipt. Retire its source in that same write.
+    const legacy: (NativeChatComposerDraftJournalSnapshot[number] & {
+      legacyLaunchRemoval: true
+    })[] = []
+    for (const entry of entries) {
+      if ('addition' in entry && entry.addition.launchSource) {
+        const { at, run } = entry
+        legacy.push({
+          scopeKey: entry.addition.launchSource,
+          draft: null,
+          at,
+          run,
+          legacyLaunchRemoval: true
+        })
+      }
+    }
+    return writeRaw(key, JSON.stringify(legacy.length ? [...entries, ...legacy] : entries))
   } catch {
     return false
   }

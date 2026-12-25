@@ -49,10 +49,8 @@ installRealWorkerThreadChildProcesses()
 
 const { counts, hookState } = vi.hoisted(() => {
   const state: {
-    archiveScript: string
     onRun: (() => Promise<void>) | undefined
   } = {
-    archiveScript: '',
     onRun: undefined
   }
   return {
@@ -91,8 +89,6 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof WorkspaceHooks>()
   return {
     ...actual,
-    getEffectiveHooksAsync: async () =>
-      hookState.archiveScript ? { scripts: { archive: hookState.archiveScript } } : null,
     runHook: async (...args: Parameters<typeof WorkspaceHooks.runHook>) => {
       await args[5]?.verifyCheckout?.()
       await hookState.onRun?.()
@@ -175,7 +171,6 @@ function createGitCommonWatch(repo: Repo, mainWindow: BrowserWindow): ActiveWatc
 beforeEach(async () => {
   counts.worktreeList = 0
   counts.sparseProbe = 0
-  hookState.archiveScript = ''
   hookState.onRun = undefined
   clearSparseCheckoutStateCache()
 
@@ -336,7 +331,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
       addedAt: 0
     }
     const context = createContext(repo, createMainWindow())
-    hookState.archiveScript = 'echo archive'
+    await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo archive\n')
     hookState.onRun = async () => {
       await git(['worktree', 'lock', '--reason', 'hook-locked', targetWorktree], repoPath)
     }
@@ -361,7 +356,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     const context = createContext(repo, createMainWindow())
     const nestedChild = join(targetWorktree, 'child')
     const uncommittedFile = join(nestedChild, 'uncommitted.txt')
-    hookState.archiveScript = 'echo archive'
+    await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo archive\n')
     hookState.onRun = async () => {
       await git(['worktree', 'move', siblingWorktree, nestedChild], repoPath)
       await writeFile(uncommittedFile, 'unsaved data\n')

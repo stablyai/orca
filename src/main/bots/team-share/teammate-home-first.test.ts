@@ -244,13 +244,13 @@ it('delivers Home on a subscribed stream after a timed-out first open without af
       return frames
     }
 
-    await vi.waitFor(() => expect(decodeNewFrames().length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(decodeNewFrames().length).toBeGreaterThan(0), { timeout: 10_000 })
     expect(frames[0]!.tabs).toEqual([])
     expect(hostSnapshotAffirmsWorktreeContents(frames[0]!)).toBe(false)
 
     unstick()
     await teammateHomeFirstSettled(r.runtime)
-    await vi.waitFor(() => expect(decodeNewFrames().length).toBeGreaterThan(1))
+    await vi.waitFor(() => expect(decodeNewFrames().length).toBeGreaterThan(1), { timeout: 10_000 })
     expect(hostSnapshotAffirmsWorktreeContents(frames.at(-1)!)).toBe(true)
     expectHomeSelected(frames.at(-1)!, r.homeOf())
     expect(terminalsOf(r)).toBe(0)

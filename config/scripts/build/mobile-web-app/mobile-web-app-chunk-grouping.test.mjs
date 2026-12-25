@@ -2,7 +2,11 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
 
-import { ROUTE_ENTRY_NAMESPACE, sharedModulesToMerge } from './mobile-web-app-chunk-grouping.mjs'
+import {
+  ROUTE_ENTRY_NAMESPACE,
+  chunksToAbsorb,
+  sharedModulesToMerge
+} from './mobile-web-app-chunk-grouping.mjs'
 
 const mobileDir = fileURLToPath(new URL('../../../../mobile', import.meta.url))
 const ROUTES = 22
@@ -55,4 +59,41 @@ test('a chunk few routes load stays split past the size cap, and keeps its impor
 
 test('a small chunk merges however few routes load it', () => {
   expect(pageSplit({ listBytes: 12_000, reach: 1 })).toEqual(listAndSpinnerModules)
+})
+
+// Two big chunks no rule merges, and a small one importing the first and, when `alsoNeedsOther`, the second.
+function absorbedInto({ alsoNeedsOther }) {
+  const load = (path) => ({ kind: 'import-statement', path })
+  const outputs = {
+    'dist/entry.js': { bytes: 1000, inputs: { 'web-entry/index.tsx': {} }, imports: [] },
+    'dist/list.js': { bytes: 300_000, inputs: { 'src/ListRow.tsx': {} }, imports: [] },
+    'dist/other.js': { bytes: 300_000, inputs: { 'src/Other.tsx': {} }, imports: [] },
+    'dist/spinner.js': {
+      bytes: 600,
+      inputs: { 'src/Spinner.tsx': {} },
+      imports: [load('dist/list.js'), ...(alsoNeedsOther ? [load('dist/other.js')] : [])]
+    }
+  }
+  for (const [route, chunk] of ['spinner', 'spinner', 'list'].entries()) {
+    outputs[`dist/route-${String(route)}.js`] = {
+      bytes: 100,
+      entryPoint: `${ROUTE_ENTRY_NAMESPACE}:route-${String(route)}`,
+      inputs: {},
+      imports: [load(`dist/${chunk}.js`)]
+    }
+  }
+  const inputs = Object.fromEntries(
+    Object.values(outputs)
+      .flatMap((output) => Object.keys(output.inputs))
+      .map((input) => [input, { format: 'esm' }])
+  )
+  return chunksToAbsorb({ inputs, outputs }, 'dist/entry.js', [])
+}
+
+test('a small chunk joins the big chunk it imports', () => {
+  expect(absorbedInto({ alsoNeedsOther: false })).toEqual([listAndSpinnerModules])
+})
+
+test('a small chunk needing a second big chunk stays split, or routes would download both', () => {
+  expect(absorbedInto({ alsoNeedsOther: true })).toEqual([])
 })

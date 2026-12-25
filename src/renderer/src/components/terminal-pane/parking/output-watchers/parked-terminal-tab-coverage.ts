@@ -10,13 +10,12 @@ import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-h
 import { terminalProviderAllowsParking } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { terminalProviderSessionIsGone } from '../../../terminal/provider-snapshots/terminal-provider-gone-sessions'
 import { isParkRestorableTerminalPty } from '../retention/terminal-hidden-view-parking'
-import { selectPairedRuntimeParkingEnvironmentIds } from '../retention/paired-runtime-parking-capabilities'
+import { selectPairedRuntimeParkingEnvironmentIds } from '@/store/terminals/parking/paired-runtime-parking-capabilities'
 import {
   capturedPanesByTabId,
   parkedTerminalCaptureRevision
 } from './terminal-parked-watcher-registry'
 import type { ParkableTerminalTabModel } from './terminal-parked-watcher-reconciliation'
-import '../../layout/terminal-layout-leaf-traversal'
 import {
   collectLayoutLeafIdsInOrder,
   resolveRootlessTerminalLayoutLeafId

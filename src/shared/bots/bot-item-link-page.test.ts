@@ -58,6 +58,12 @@ describe('a Links list page', () => {
     expect(all.more).toBe(0)
   })
 
+  it('counts the row a page shows instead of leaving it alone behind Show more', () => {
+    const links = Array.from({ length: 101 }, (_, i) => worker(i))
+    expect(opened(links, 1).more).toBe(51)
+    expect(opened(links, 2)).toMatchObject({ rows: { length: 101 }, more: 0 })
+  })
+
   it('builds rows from every link first: a newer bare PR link shows the older worker’s PR state', () => {
     const links: BotItemLinkView[] = [
       worker(0, 42),

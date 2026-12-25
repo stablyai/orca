@@ -1,8 +1,8 @@
-import { isProviderRecord } from '../../provider-process/provider-json-record'
 import {
   createProviderRecordReader,
   type ProviderRecordMerging
 } from '../../provider-process/provider-record-reader'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const AGENT_MESSAGE_DELTA_METHOD = 'item/agentMessage/delta'
 /** A run ends here, so a resumed backlog is handed on in bounded pieces, not one record. */
@@ -20,11 +20,11 @@ export type HeldCodexDeltas = {
 }
 
 function deltaParams(record: unknown): DeltaParams | null {
-  if (!isProviderRecord(record) || record.method !== AGENT_MESSAGE_DELTA_METHOD || 'id' in record) {
+  if (!isPlainRecord(record) || record.method !== AGENT_MESSAGE_DELTA_METHOD || 'id' in record) {
     return null
   }
   const params = record.params
-  if (!isProviderRecord(params)) {
+  if (!isPlainRecord(params)) {
     return null
   }
   const { threadId, turnId, itemId, delta, ...rest } = params
@@ -45,7 +45,7 @@ function deltaParams(record: unknown): DeltaParams | null {
 export const CODEX_AGENT_MESSAGE_DELTA_MERGING: ProviderRecordMerging<HeldCodexDeltas> = {
   start: (record) => {
     const params = deltaParams(record)
-    if (!params || !isProviderRecord(record)) {
+    if (!params || !isPlainRecord(record)) {
       return null
     }
     const ids = [
@@ -65,7 +65,7 @@ export const CODEX_AGENT_MESSAGE_DELTA_MERGING: ProviderRecordMerging<HeldCodexD
     const params = deltaParams(record)
     if (
       !params ||
-      !isProviderRecord(record) ||
+      !isPlainRecord(record) ||
       params.itemId !== held.params.itemId ||
       params.turnId !== held.params.turnId ||
       params.threadId !== held.params.threadId
