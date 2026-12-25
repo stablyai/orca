@@ -90,6 +90,29 @@ export function addBoundedCutChild(set: Set<string>, child: string, cap: number)
   return true
 }
 
+/** What the app's end of an agent turn leaves of its `open` messages, not a child session's, which
+ *  go on past it: every id, and as cuts those among `latest`, which may still stream. */
+export function endedTurnCuts(
+  open: readonly ReadonlyMap<string, AcpRelayItem>[],
+  latest: ReadonlySet<string>,
+  cap: number
+): { ids: Set<string>; resumable: Map<string, AcpRelayItem> } {
+  const ids = new Set<string>()
+  const resumable = new Map<string, AcpRelayItem>()
+  for (const items of open) {
+    for (const [id, { session, child, last }] of items) {
+      if (child || ids.size >= cap) {
+        continue
+      }
+      ids.add(id)
+      if (latest.has(id)) {
+        resumable.set(id, { session, child, last })
+      }
+    }
+  }
+  return { ids, resumable }
+}
+
 export function applyInheritedCuts(input: {
   cuts: readonly { session: string; id: string; child: boolean; resumes: boolean }[]
   overflow: boolean
@@ -98,6 +121,8 @@ export function applyInheritedCuts(input: {
   cap: number
   isKnown: (id: string) => boolean
   pausedCuts: Map<string, AcpRelayItem>
+  /** Takes those that may resume though their turn is over, all but a child session's. */
+  resumable: Set<string>
   overflowChildren: Set<string>
   retire: (id: string, item: AcpRelayItem) => void
 }): boolean {
@@ -107,6 +132,9 @@ export function applyInheritedCuts(input: {
       continue
     }
     if (resumes) {
+      if (!child) {
+        input.resumable.add(id)
+      }
       if (
         recordBoundedCut(
           input.pausedCuts,

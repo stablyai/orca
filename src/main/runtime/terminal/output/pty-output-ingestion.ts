@@ -5,7 +5,7 @@ import type {
   RuntimePtyTitleTrackerEntry
 } from '../records/runtime-terminal-state-records'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { OrcaRuntimeWithPreparePtyExecutionContext } from '../launch/terminal-execution-context'
+import { OrcaRuntimeWithRegisterPty } from '../lifecycle/pty-registration'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { appendNormalizedToTailBuffer } from './tail/terminal-tail-buffer'
 import { normalizeTerminalChunk } from './terminal-ansi-normalization'
@@ -26,7 +26,7 @@ import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
 import { WaitBlockedChecks } from '../wait/wait-blocked-checks'
 import { createTerminalAgentStatusProcessor } from '#shared/program-status/terminal-agent-status-processor'
 
-export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePtyExecutionContext {
+export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithRegisterPty {
   protected abstract shouldAnswerQueriesForLiveChunk(ptyId: string): boolean
   abstract maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
@@ -91,15 +91,14 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     sequenceChars = data.length,
     transformed = false
   ): number {
-    const outputSequence = (this.ptyOutputSequenceById.get(ptyId) ?? 0) + sequenceChars
-    this.ptyOutputSequenceById.set(ptyId, outputSequence)
+    const outputSequence = this.outputSequences.advance(ptyId, sequenceChars)
     this.scanProviderModeTrackers(ptyId, data)
     const osc7Metadata = this.terminalCwds.recordOutput(ptyId, data)
     const cwd = osc7Metadata.cwd
     const cwdChanged = osc7Metadata.cwdChanged
     const agentStatusChunk = this.processAgentStatusOscForPty(ptyId, data)
     // Compute partial-escape tail and OSC titles once per chunk for headless emulation, Freebuff, title tracking, and renderer delivery.
-    const escapeTail = this.advancePtyEscapeTailForChunk(ptyId, data)
+    const escapeTail = this.escapeTails.advance(ptyId, data)
     const cleanData = agentStatusChunk.cleanData
     const previousTitleScanTail = this.oscTitleScanTailByPtyId.get(ptyId)
     const oscScan = preScanPtyChunkOscTitles(data, cleanData, previousTitleScanTail)

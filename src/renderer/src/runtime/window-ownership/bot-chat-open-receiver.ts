@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { openBotChatTab } from '@/components/bots/bot-session-open'
+import { openBotChatTab } from '@/components/bots/chats/bot-session-open'
 // upward-import-ok: like the listener that calls it, this opens the bot surfaces main routes here.
 import {
   beginBotItemQuestionOpen,

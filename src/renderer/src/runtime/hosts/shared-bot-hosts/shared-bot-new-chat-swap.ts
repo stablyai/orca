@@ -18,7 +18,7 @@ export async function swapSharedBotNewChat(
   workspaceId: string,
   tab: Pick<Tab, 'id' | 'entityId'>
 ): Promise<boolean> {
-  const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
+  const { sessionId } = await callRuntimeRpc(
     { kind: 'environment', environmentId: host.environmentId },
     'bots.session.start',
     { botId: host.botId, newChatId: tab.entityId }

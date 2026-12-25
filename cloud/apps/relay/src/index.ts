@@ -27,7 +27,7 @@ import {
   consumeRelayCellInventoryHold,
   consumeRelayDatabasePoolPressure,
   readRelayDatabasePoolPressure
-} from './database/database.js'
+} from './database/relay-database-pressure.js'
 import { runAssignmentCleanup } from './assignment/assignment-cleanup-steps.js'
 import { runRelayBackgroundOperation } from './process-lifecycle/relay-background-operation.js'
 import { readPostgresLockWaitSample } from './database/postgres-lock-wait-sample.js'

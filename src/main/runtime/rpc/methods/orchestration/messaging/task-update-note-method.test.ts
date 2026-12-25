@@ -32,14 +32,14 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     if (!isOrcaSessionId(CREATOR_SESSION)) {
       throw new Error('Expected valid creator session UUID')
     }
-    const task = state.db.createTask({ spec })
-    const { dispatch } = state.db.createStartingWorkerDispatch({
+    const task = state.db.tasks.createTask({ spec })
+    const { dispatch } = state.db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'session', orcaSessionId: CREATOR_SESSION },
       maxDepth: 10,
       taskId: task.id,
       startOptions: { agent: 'codex' }
     })
-    state.db.prepareStartingWorkerAuthority({
+    state.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle,
       paneKey,
@@ -48,7 +48,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       effects: [],
       setupState: 'not_applicable'
     })
-    state.db.markWorkerDispatchReady(dispatch.id)
+    state.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     return { task, dispatch }
   }
 
@@ -70,7 +70,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
 
     // Self-dispatched coordinator task can still be completed via task-update --id T --status completed.
-    const selfTask = db.createTask({ spec: 'Coordinator self-dispatched work' })
+    const selfTask = db.tasks.createTask({ spec: 'Coordinator self-dispatched work' })
     await harness.call(
       'orchestration.dispatch',
       { task: selfTask.id, to: 'term_coord', from: 'term_coord' },
@@ -145,7 +145,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         ctx
       )
     ).rejects.toMatchObject({ code: 'dispatch_inactive' })
-    expect(db.getDispatchContextById(second.dispatch.id)?.progress_note).toBeNull()
+    expect(db.dispatches.getDispatchContextById(second.dispatch.id)?.progress_note).toBeNull()
   })
 
   describe('caller authority and senderPaneKey hardening', () => {
@@ -172,8 +172,8 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     it('refuses a stale handle with senderPaneKey against a context-only Dispatch (process_incarnation: null)', async () => {
       const state = harness.setup()
       setupPaneRuntime(state)
-      const task = state.db.createTask({ spec: 'Context-only dispatch' })
-      const dispatch = state.db.createDispatchContext({
+      const task = state.db.tasks.createTask({ spec: 'Context-only dispatch' })
+      const dispatch = state.db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: WORKER_HANDLE,
         assigneePaneKey: WORKER_PANE,
@@ -188,7 +188,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
           state.ctx
         )
       ).rejects.toMatchObject({ code: 'dispatch_inactive' })
-      expect(state.db.getDispatchContextById(dispatch.id)?.progress_note).toBeNull()
+      expect(state.db.dispatches.getDispatchContextById(dispatch.id)?.progress_note).toBeNull()
     })
 
     it('rejects a replacement process using the worker stale handle with worker_identity_changed before --id checks', async () => {
@@ -220,7 +220,9 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
           }
         )
       ).rejects.toMatchObject({ code: 'worker_identity_changed' })
-      expect(state.db.getDispatchContextById(replaced.dispatch.id)?.progress_note).toBeNull()
+      expect(
+        state.db.dispatches.getDispatchContextById(replaced.dispatch.id)?.progress_note
+      ).toBeNull()
     })
 
     it('admits surviving-PTY reminted workers without senderPaneKey, admits session workers, and refuses peer callers', async () => {
@@ -254,7 +256,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         dispatchId: reminted.dispatch.id,
         progressNote: 'surviving PTY progress'
       })
-      expect(state.db.getDispatchContextById(reminted.dispatch.id)?.progress_note).toBe(
+      expect(state.db.dispatches.getDispatchContextById(reminted.dispatch.id)?.progress_note).toBe(
         'surviving PTY progress'
       )
 
@@ -262,8 +264,8 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         throw new Error('Expected valid worker session UUID')
       }
       const sessionAddress = formatOrcaSessionAddress(WORKER_SESSION)
-      const sessionTask = state.db.createTask({ spec: 'Session worker task' })
-      const sessionDispatch = state.db.createDispatchContext({
+      const sessionTask = state.db.tasks.createTask({ spec: 'Session worker task' })
+      const sessionDispatch = state.db.dispatches.createDispatchContext({
         taskId: sessionTask.id,
         assigneeHandle: sessionAddress,
         creator: { kind: 'system' },
@@ -287,11 +289,11 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         dispatchId: sessionDispatch.id,
         progressNote: 'session progress'
       })
-      expect(state.db.getDispatchContextById(sessionDispatch.id)?.progress_note).toBe(
+      expect(state.db.dispatches.getDispatchContextById(sessionDispatch.id)?.progress_note).toBe(
         'session progress'
       )
 
-      const peerRun = state.db.admitPeerRun({
+      const peerRun = state.db.peerRuns.admitPeerRun({
         peerFingerprint: 'peer_fp',
         peerRun: {
           conversationId: 'peer_conv_1',

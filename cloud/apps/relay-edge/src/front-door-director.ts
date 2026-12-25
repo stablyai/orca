@@ -2,7 +2,7 @@
 // (mainland China) retry POST /v1/resolve and POST /v1/assign at the front door they were last
 // handed. Only a trusted ingress hop's requests are answered (ingress.ts). The answer comes from
 // the host's own object, read-only, and only for a host the director placed here and is not taking
-// away (no drain or export since its last assignment; host-relay-director.ts): the director still
+// away (no drain or export since its last assignment; host-relay/front-door-hold.ts): the director still
 // places, moves and re-epochs every host, and old clients never send these requests.
 // Residual window: a move away whose export lands but whose push elsewhere is lost leaves the hold
 // set (the front door answers nothing until the director assigns the host again), never a stale yes.
@@ -17,7 +17,7 @@ import { ASSIGNMENT_LIMITS } from '../../../packages/relay-contract/src/assignme
 import { hashCredential } from '../../relay/src/credentials/credential-store'
 import type { VerifyBody } from './admin'
 import { ASSIGN_BODY_MAX, AssignBodySchema, RESOLVE_LIMITED_RETRY_AFTER_S, RETRY_AFTER_S, TOO_LARGE, fail, opaqueLease, readJson } from './director'
-import type { DirectorVerifyAnswer } from './host-relay-director'
+import type { DirectorVerifyAnswer } from './host-relay/director-placement'
 import { readBearer, type RelayJwtResult } from './jwt'
 import { metric } from './metrics'
 import type { Env } from './env'

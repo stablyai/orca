@@ -50,13 +50,14 @@ export async function closeRetriedFailedSetup(
   let attempt: string | null = retryOfDispatchId
   while (attempt && !seen.has(attempt) && seen.size < 100) {
     seen.add(attempt)
-    const origin = db.getWorkerTerminalResourceByOwner(attempt)?.origin_dispatch_id ?? attempt
+    const origin =
+      db.workerTerminals.getWorkerTerminalResourceByOwner(attempt)?.origin_dispatch_id ?? attempt
     for (const bound of listWorkerBoundTerminals(db, origin)) {
       if (setupBindingOutlivesWorker(db, runtime, bound) === 'failed') {
         await closeBound(runtime, db, bound)
       }
     }
-    attempt = db.getDispatchContextById(attempt)?.retry_of_dispatch_id ?? null
+    attempt = db.dispatches.getDispatchContextById(attempt)?.retry_of_dispatch_id ?? null
   }
 }
 
@@ -98,7 +99,7 @@ export async function closeStoppedWorkerTerminals(
 ): Promise<void> {
   let origin: string | undefined
   try {
-    origin = db.getWorkerTerminalResourceByOwner(dispatchId)?.origin_dispatch_id
+    origin = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.origin_dispatch_id
   } catch (error) {
     console.warn('[orchestration] bound terminal cleanup failed', dispatchId, error)
     return

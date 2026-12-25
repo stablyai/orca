@@ -5,7 +5,7 @@ import { BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY } from '../../../../shared/bot-run
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { listPairedServerPromptBotIds } from '../../orchestration/db/federation/paired-server-asks-store'
 import type { RpcContext } from '../core'
-import type { BotNeedsYouCountOptions } from '../../../bots/bot-items-ops'
+import type { BotNeedsYouCountOptions } from '../../../bots/items/bot-items-ops'
 
 export function needsLegacyBotCounts({
   pairedDeviceId,

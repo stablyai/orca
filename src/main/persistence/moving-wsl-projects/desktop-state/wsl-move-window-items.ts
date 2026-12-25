@@ -12,8 +12,8 @@ import {
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { WSL_MOVE_CUTOVER_PHASES } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite'
 import { wslMoveRewriteScope } from './wsl-move-rewrite-scope'
+import { wslMoveDesktopRewriteContext } from './wsl-move-rewrite-step'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 

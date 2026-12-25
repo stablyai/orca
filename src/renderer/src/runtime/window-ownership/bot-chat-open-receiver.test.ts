@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
-import { openBotChatTab } from '@/components/bots/bot-session-open'
+import { openBotChatTab } from '@/components/bots/chats/bot-session-open'
 import { beginBotItemQuestionOpen } from '@/components/bots/items/bot-item-question-chat-target'
 import { readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { takeLinkOpenOrder } from '@/lib/links/link-open-request'
@@ -12,7 +12,9 @@ import type { BotOpenRequest, BotOpenTarget } from '#shared/window-ownership/bot
 import { applyBotOpenRequest } from './bot-open-routing-listener'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
-vi.mock('@/components/bots/bot-session-open', () => ({ openBotChatTab: vi.fn(async () => true) }))
+vi.mock('@/components/bots/chats/bot-session-open', () => ({
+  openBotChatTab: vi.fn(async () => true)
+}))
 vi.mock('@/lib/bot-catalog', async (orig) => ({
   ...(await orig<object>()),
   readHostBots: vi.fn(),
