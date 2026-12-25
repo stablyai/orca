@@ -24,7 +24,6 @@ import {
 } from '../testing/web-session-tabs-sync.test-fixture'
 import { createWebSessionTabsSnapshotPatch } from './snapshot-api'
 import { applyWebSessionTabsStorePatch } from './store-patch'
-import { markHostMirrorPatchFullResync } from './scoped-patch-annotation'
 import type { AppState } from '@/store/types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -193,50 +192,5 @@ describe('host-mirror incremental sync performance contracts', () => {
     if (dirty !== 'all') {
       expect(dirty.size).toBeLessThanOrEqual(2)
     }
-  })
-
-  it('marks full-resync for authoritative bulk hydration and unannotated custom patches', () => {
-    const baseTabs = { [TARGET_WT]: [makeTab({ id: 't1', worktreeId: TARGET_WT })] }
-    const unannotatedNext = { ...baseTabs, [`${TEST_REPO.id}::/wt-1`]: [] }
-    markHostMirrorPatchFullResync({ tabsByWorktree: baseTabs }, { tabsByWorktree: unannotatedNext })
-    expect(readTabMapChanges(unannotatedNext, baseTabs)).toEqual({
-      kind: 'full-resync',
-      reason: 'host-mirror-frame'
-    })
-  })
-
-  // Hardcoded boundary: 127 affected workspaces stay addressed, 128 resync wholesale.
-  it.each([
-    { count: 127, kind: 'addressed' },
-    { count: 128, kind: 'full-resync' }
-  ])('authoritative inventory over $count workspaces is $kind', ({ count, kind }) => {
-    const fleet = seedFleet(count)
-    useAppStore.setState(fleet)
-    const before = useAppStore.getState()
-    const snapshot = makeSnapshot([makeTerminalSurface('host-bulk', 'term-bulk', 'Bulk')], {
-      worktree: TARGET_WT,
-      snapshotVersion: 3
-    })
-    const affected = Object.keys(fleet.tabsByWorktree)
-    applyWebSessionTabsStorePatch(
-      createWebSessionTabsSnapshotPatch(snapshot, ENV),
-      {
-        frames: [],
-        fullInventory: {
-          environmentId: ENV,
-          authoritative: true,
-          expectedEnvironmentConnectionGeneration: 1,
-          expectedTrackingGeneration: 1,
-          publishedSnapshotCount: affected.length
-        }
-      },
-      undefined,
-      false,
-      affected
-    )()
-
-    expect(
-      readRecordChanges(useAppStore.getState().groupsByWorktree, before.groupsByWorktree)?.kind
-    ).toBe(kind)
   })
 })

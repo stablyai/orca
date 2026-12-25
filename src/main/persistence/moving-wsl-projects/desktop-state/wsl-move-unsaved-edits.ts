@@ -1,6 +1,7 @@
 /** Every unsaved text of a moved project, as records of its files on the host. */
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import {
   foldRepeatedEditorFiles,
@@ -19,7 +20,10 @@ import { wslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite'
 import { WSL_MOVE_HOST_SESSION_SEED_STORE_ID } from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 
-type UnsavedEditScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'path'> & {
+type UnsavedEditScope = Pick<
+  WslMoveRewriteScope,
+  'inScope' | 'isShownWorktree' | 'worktreeId' | 'path'
+> & {
   /** The environment the moved files open under on this desktop: their editor ids name it. */
   destinationEnvironmentId: string
 }
@@ -29,15 +33,22 @@ type UnsavedEditScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'pa
  * also the listed files without unsaved text, which tells a saved file from one not listed.
  */
 export function wslMoveUnsavedEdits(
-  local: Pick<WorkspaceSessionState, 'openFilesByWorktree'>,
+  local: Pick<WorkspaceSessionState, 'openFilesByWorktree' | 'activeFileIdByWorktree'>,
   scope: UnsavedEditScope,
   withSavedFiles = false
 ): Record<string, PersistedOpenFile[]> {
   const edits: Record<string, PersistedOpenFile[]> = {}
-  for (const [owner, files] of Object.entries(local.openFilesByWorktree ?? {})) {
+  const isShown = ([owner]: [string, unknown]): number => Number(scope.isShownWorktree(owner))
+  const byOwner = Object.entries(local.openFilesByWorktree ?? {})
+  for (const [owner, saved] of byOwner.sort((a, b) => isShown(b) - isShown(a))) {
     if (!scope.inScope(owner)) {
       continue
     }
+    // The first text of a file keeps its tab, so the one on screen goes first.
+    const activeId = local.activeFileIdByWorktree?.[owner]
+    const isActive = (file: PersistedOpenFile): number =>
+      Number(!!activeId && editorTabShowsFile(activeId, file, owner))
+    const files = [...saved].sort((a, b) => isActive(b) - isActive(a))
     const worktreeId = scope.worktreeId(owner)
     const savedFiles = withSavedFiles
       ? files.filter((file) => file.readOnly !== true && !holdsUnsavedText(file))
