@@ -23,7 +23,20 @@ const ARMS = {
   nodeB: { slot: 'aot', node: true },
   jit: { slot: 'jit' },
   aot: { slot: 'aot' },
-  aotsmol: { slot: 'aot', env: MEM }
+  aotsmol: { slot: 'aot', env: MEM },
+  order: { slot: 'order' },
+  nodisk: { slot: 'nodisk' },
+  nomin: { slot: 'nomin' },
+  record: { slot: 'record', env: { BUN_AOT_ORDER_OUT: join(W, 'flood.order') } },
+  profbun: {
+    slot: 'nomin',
+    env: { BUN_OPTIONS: `--cpu-prof --cpu-prof-md --cpu-prof-dir=${join(W, 'prof-bun')}` }
+  },
+  profnode: {
+    slot: 'aot',
+    node: true,
+    env: { NODE_OPTIONS: `--cpu-prof --cpu-prof-dir=${join(W, 'prof-node')}` }
+  }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   root = join(W, 'runs/perf'),
@@ -378,10 +391,10 @@ try {
           t0 = performance.now()
         x.fr = {}
         let res
-        const pf = r === 1 && op === 'typingFlood'
+        const pf = process.env.DIAG && r === 1 && op === 'typingFlood'
         const rec = pf
           ? [c_(x.c.pid, v)]
-          : r === 2 && op === 'typingFlood'
+          : process.env.DIAG && r === 2 && op === 'typingFlood'
             ? [
                 spawn(
                   'sudo',
@@ -428,7 +441,7 @@ try {
       process.kill(s.c.pid, 'SIGTERM')
     } catch {}
   }
-  await sleep(2000)
+  await sleep(+(process.env.EXIT_MS ?? 2000))
   for (const p of readdirSync('/proc')) {
     if (/^\d+$/.test(p) && +p !== process.pid) {
       try {

@@ -3,7 +3,7 @@ import json, random, sys, statistics as st
 rows = [json.loads(l) for f in sys.argv[1:] for l in open(f)]; random.seed(7); N = 4000
 med = lambda v: (lambda l: st.median(l) if l else float('nan'))(list(v))
 ROWS = [('typingFlood', 'p50', 5, 0), ('typingFlood', 'p95', 10, .10), ('ctrlC', 'p50', 5, 0), ('ctrlC', 'p95', 10, .10), ('bulk', 'p50', 0, .05), ('colour', 'p50', 0, .05), ('typingQuiet', 'p50', None, 0), ('typingQuiet', 'p95', None, 0)]
-arms = [a for a in ('jit', 'aot', 'aotsmol') if any(r['v'] == a for r in rows)]; A = ['nodeA', 'nodeB'] + arms
+arms = sorted({r['v'] for r in rows} - {'nodeA', 'nodeB'}); A = ['nodeA', 'nodeB'] + arms
 D = {}; errs = {}
 for r in rows:
     if 'err' in r: errs.setdefault(r['v'], []).append((r['job'], r['r'], r['op'], r['err'][:90]))
