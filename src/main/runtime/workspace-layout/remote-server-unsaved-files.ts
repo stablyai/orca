@@ -3,6 +3,10 @@
 import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { isRelayedThroughAny } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { runtimeEnvIdOf } from './remote-server-overlay-drafts'
+import type { OverlayHooks } from './remote-server-layout-types'
 import { mergeOverlayEntry } from './remote-server-desktop-overlay-mutate'
 import {
   isStagedDraftsKey,
@@ -19,7 +23,7 @@ import { splitRetiredTexts } from './remote-server-retired-texts'
  * One key per file. `saved` counts until windows first settled on the server; later it is an old copy.
  * `liveWindowKeys`: windows save there again, so what these showed counts only from `saved`.
  */
-export function unsavedServerFileKeys(
+function unsavedFileKeysOf(
   stored: PersistedServerOverlay | undefined,
   saved: WorkspaceSessionState | null | undefined,
   {
@@ -52,4 +56,24 @@ export function unsavedServerFileKeys(
     isStagedDraftsKey(key) ? Object.keys(drafts) : []
   )
   return [...new Set([...keys, ...moving])]
+}
+
+/** With those of the WSL hosts reached through the server: removing it removes them too. */
+export function unsavedServerFileKeys(
+  environmentId: string,
+  entries: ReadonlyMap<string, PersistedServerOverlay>,
+  hooks: OverlayHooks
+): string[] {
+  const machine = new Set([environmentId])
+  const relayed = (hooks.listSavedSessionHostIds?.() ?? []).flatMap((hostId) => {
+    const id = runtimeEnvIdOf(hostId)
+    return id && isRelayedThroughAny(id, machine) ? [id] : []
+  })
+  const keys = [environmentId, ...relayed].flatMap((id) =>
+    unsavedFileKeysOf(entries.get(id), hooks.readStoredSession?.(toRuntimeExecutionHostId(id)), {
+      readMovedDrafts: hooks.readMovedDrafts,
+      ...(hooks.savesToSession?.(id) ? { liveWindowKeys: hooks.getLiveWindowKeys?.() ?? [] } : {})
+    })
+  )
+  return [...new Set(keys)]
 }

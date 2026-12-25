@@ -125,8 +125,19 @@ describe('relayed WSL host calls', () => {
   it('wakes no host for an untagged call sent before its machine listed its hosts', async () => {
     snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
     await callRelayedWslHost('/data', target, { method: 'repo.list' })
+    expect(sent.map((args) => args.at(-1))).toEqual([{ idlePassive: true }])
+  })
+
+  it('wakes the host for a click made before its machine listed its hosts', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    // The machine wakes a host for a status read only rarely, so another read goes first.
+    await callRelayedWslHost('/data', target, { method: 'status.get', wake: true })
     await callRelayedWslHost('/data', target, { method: 'repo.list', wake: true })
-    expect(sent.map((args) => args.at(-1))).toEqual([{ idlePassive: true }, { idlePassive: false }])
+    expect(sent.map((args) => [args[2], args.at(-1)])).toEqual([
+      ['ui.get', { idlePassive: false }],
+      ['status.get', { idlePassive: false }],
+      ['repo.list', { idlePassive: false }]
+    ])
   })
 
   it('lists only a vouched machine’s well-formed WSL rows, under ids naming both', async () => {

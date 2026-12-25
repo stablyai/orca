@@ -259,15 +259,10 @@ export class RemoteServerDesktopOverlayStore {
     return mergeOverlayEntry(entry, this.tabSelection.get(environmentId), saved)
   }
 
-  /** One key per file; reading them here does not count as a window reading them. */
+  /** One key per file, also of the machine's own WSL hosts; reading them here does not count as a window reading them. */
   async listUnsavedFiles(environmentId: string): Promise<string[]> {
     await this.ready()
-    const saved = this.readSaved(environmentId)
-    const { readMovedDrafts, savesToSession } = this.hooks
-    return unsavedServerFileKeys(this.entries.get(environmentId), saved, {
-      readMovedDrafts,
-      ...(savesToSession?.(environmentId) ? { liveWindowKeys: this.liveWindowKeys() } : {})
-    })
+    return unsavedServerFileKeys(environmentId, this.entries, this.hooks)
   }
 
   listEnvironmentIds = (): string[] => [...this.entries.keys()]

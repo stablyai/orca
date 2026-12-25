@@ -249,7 +249,7 @@ function isPersonStatusWakeOfIdleHost(target: RelayedWslHostTarget, call: Relaye
     call.wake === true &&
     call.background !== true &&
     call.wakeBudget !== false &&
-    isRelayedWslHostListedIdle(target)
+    mayRelayedWslHostBeIdle(target)
   )
 }
 
