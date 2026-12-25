@@ -228,6 +228,10 @@ describe.each(['pi', 'opencode'])('a turn %s opens by itself', (agent) => {
       'compact instructions typed in Orca',
       { ...TYPED_IN_ORCA, command: { name: 'compact', instructions: 'Keep the private plan' } }
     ],
+    [
+      'a waiting message edited in Orca',
+      { connectorDelivery: from(TOPIC, 'edited-1').connectorDelivery }
+    ],
     ['a schedule', { origin: 'automation-run' }],
     ['mail from another agent', mail(false)],
     ['another topic', from(topic(8), 'other-1')]

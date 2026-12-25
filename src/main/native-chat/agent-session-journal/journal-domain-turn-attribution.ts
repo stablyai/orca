@@ -129,7 +129,10 @@ export function readJournalDomainOnlyAsker(
     if (body.kind !== 'message') {
       return null
     }
-    const asker = body.connectorConversation ?? body.connectorDelivery?.conversation
+    // A delivery edited in Orca keeps its stamp but is the editor's own request.
+    const asker =
+      body.connectorConversation ??
+      (body.origin === 'connector' ? body.connectorDelivery?.conversation : undefined)
     if (asker) {
       if (only && (only.source !== asker.source || only.externalId !== asker.externalId)) {
         return null
