@@ -145,15 +145,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       if (state.title) {
         this.setPtyManagementTitleFromObservedTitle(pty, state.title, titleObservedAt ?? 0)
       }
-      const model = this.headlessTerminals.get(ptyId)
-      if (model?.prunedRemote) {
-        const owner = model.prunedRemote
-        if (owner.connectionId !== connectionId || owner.incarnationId !== pty.incarnationId) {
-          this.disposeHeadlessTerminal(ptyId)
-        } else {
-          delete model.prunedRemote
-        }
-      }
+      this.prunedRemoteScreens.restore(pty)
       pty = this.terminalIdentity.createPty(pty)
       if (wslDistro) {
         this.wslDistroByPtyId.set(ptyId, wslDistro)
@@ -201,6 +193,9 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.terminalIdentity.setPtyWslDistro(pty, null)
         this.wslDistroByPtyId.delete(ptyId)
       }
+    }
+    if (state.incarnationId !== undefined || state.connectionId !== undefined) {
+      this.prunedRemoteScreens.restore(pty)
     }
     if (pty.worktreeId !== previousWorktreeId || pty.connectionId !== previousConnectionId) {
       this.onPtyWorkspaceAssigned(pty)

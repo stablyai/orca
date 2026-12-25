@@ -15,6 +15,7 @@ import { resolveRemotePaneTerminalHandle } from '../surface/remote-layout-subscr
 import { randomUUID } from 'node:crypto'
 import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
+import { disposeHeadlessEmulator } from './pruned-remote-screens'
 
 export type HeadlessTerminalBuffer = {
   data: string
@@ -148,11 +149,15 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
 
   // An exited PTY's held model answers only while no live PTY has taken its id.
   private readableHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal | undefined {
+    const held = this.headlessExitHolds.get(ptyId)
     return (
       this.headlessTerminals.get(ptyId) ??
       (this.ptysById.get(ptyId)?.connected === true
         ? undefined
-        : (this.headlessExitHolds.get(ptyId)?.exited ?? undefined))
+        : (held?.exited ??
+          (held && !this.ptysById.has(ptyId)
+            ? this.prunedRemoteScreens.heldFrame(ptyId)
+            : undefined)))
     )
   }
 
@@ -179,6 +184,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   }
 
   protected disposeHeadlessTerminalOnExit(ptyId: string): void {
+    this.prunedRemoteScreens.forget(ptyId)
     const hold = this.headlessExitHolds.get(ptyId)
     const state = this.headlessTerminals.get(ptyId)
     if (!hold || !state) {
@@ -195,6 +201,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   }
 
   protected disposeHeadlessTerminal(ptyId: string): void {
+    this.prunedRemoteScreens.forget(ptyId)
     this.headlessHydrationState.delete(ptyId)
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {
@@ -334,12 +341,4 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     }
     return found?.terminal
   }
-}
-
-function disposeHeadlessEmulator(state: RuntimeHeadlessTerminal): void {
-  const dispose = (): void => {
-    state.placeholderImages.dispose()
-    state.emulator.dispose()
-  }
-  state.writeChain.finally(dispose).catch(dispose)
 }
