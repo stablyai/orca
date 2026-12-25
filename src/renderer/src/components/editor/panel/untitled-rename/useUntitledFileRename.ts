@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { dirname, joinPath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
@@ -107,7 +107,7 @@ export function useUntitledFileRename({
         })
         closeRenameDialog()
       } catch (err) {
-        setRenameError(extractIpcErrorMessage(err, 'Failed to rename file'))
+        setRenameError(readIpcErrorDetail(err) ?? 'Failed to rename file')
       }
     },
     [clearUntitled, closeRenameDialog, renameDialogFile]
