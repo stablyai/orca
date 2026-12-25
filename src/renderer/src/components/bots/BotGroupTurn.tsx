@@ -47,7 +47,7 @@ import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markd
 import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
-import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
+import { botCodedText, groupMemberFailureText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
@@ -388,7 +388,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           />
           {rejection ? (
             <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
-              {rejection}
+              {groupMemberFailureText(turn.botName, turn.failure?.code, rejection, t)}
             </p>
           ) : null}
           {noReplyLabel ? (

@@ -1,7 +1,13 @@
 import { useMemo } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../../shared/bots/bot-group'
+import {
+  botGroupOwnerMessageBlocks,
+  type BotGroup,
+  type BotGroupMessage,
+  type BotGroupTurn
+} from '../../../../shared/bots/bot-group'
 import { isBotGroupPersonPost } from '../../../../shared/bots/bot-group-turn-takeovers'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 
 export type BotGroupReader = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
   operationIds: string[]
@@ -53,4 +59,72 @@ export function useBotGroupReaders(
     }
     return [...bySession.values()]
   }, [group, bots, messages])
+}
+
+export function mergeActiveTurns(
+  messages: readonly BotGroupMessage[],
+  active: readonly BotGroupMessage[]
+) {
+  const byId = new Map<string, BotGroupMessage>()
+  for (const m of messages) {
+    byId.set(m.id, m)
+  }
+  for (const m of active) {
+    const older = byId.get(m.id)
+    const fallback =
+      older?.turns.filter(
+        (t) =>
+          !t.sessionId.startsWith('bot-group-member-workspace-') &&
+          !t.sessionId.startsWith('bot-workspace-worker-')
+      ) ?? []
+    byId.set(m.id, { ...m, turns: [...m.turns, ...fallback] })
+  }
+  return [...byId.values()]
+}
+
+export function useBotGroupOwnerRows(messages: readonly BotGroupMessage[]) {
+  const ownerRows = useMemo(
+    () =>
+      new Map(
+        messages.flatMap((message): [string, NativeChatMessage][] =>
+          message.author.kind === 'owner'
+            ? [
+                [
+                  message.id,
+                  {
+                    id: message.id,
+                    role: 'user',
+                    blocks: botGroupOwnerMessageBlocks(message),
+                    timestamp: message.createdAt,
+                    source: 'transcript',
+                    ...(message.automationRun ? { automationRun: message.automationRun } : {})
+                  }
+                ]
+              ]
+            : []
+        )
+      ),
+    [messages]
+  )
+  const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
+  return { ownerRows, ownerRowList }
+}
+
+export function countBotGroupTranscriptItems(messages: readonly BotGroupMessage[]): number {
+  return messages.reduce(
+    (count, message) =>
+      count +
+      1 +
+      message.turns.length +
+      (message.remoteAsks?.filter((ask) => ask.reply).length ?? 0),
+    0
+  )
+}
+
+export function resolveGroupComposerAgent(
+  chosen: { agent?: string } | undefined,
+  readers: readonly BotGroupReader[],
+  chosenId: string | undefined
+): string {
+  return chosen?.agent ?? readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'
 }

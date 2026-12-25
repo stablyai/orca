@@ -9,6 +9,9 @@ import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '../native-chat/drafts/native-chat-draft-views'
+import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
+import { botGroupPendingPostMessage } from './bot-group-pending-post'
+import { nativeChatUploadDeliveryNotice } from '../native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import type { NativeChatComposerRoom } from '../native-chat/composer/native-chat-composer-types'
 
 export function BotGroupStart({
@@ -71,5 +74,40 @@ export function BotGroupStart({
         ) : null}
       </div>
     </div>
+  )
+}
+
+export function BotGroupPendingPostRow({
+  pendingRow,
+  roomContext,
+  scrollMessageToTop,
+  retryPendingPost,
+  discardPendingPost
+}: {
+  pendingRow: Parameters<typeof botGroupPendingPostMessage>[0] & {
+    upload?: Parameters<typeof nativeChatUploadDeliveryNotice>[0]['uploadState']
+    stalled?: boolean
+  }
+  roomContext: { runtimeContext: Parameters<typeof MessageRow>[0]['runtimeContext'] } | null
+  scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
+  retryPendingPost: () => void
+  discardPendingPost: () => void
+}): React.JSX.Element {
+  return (
+    <MessageRow
+      message={botGroupPendingPostMessage(pendingRow)}
+      expandSignal={false}
+      structuredAttachments
+      runtimeContext={roomContext?.runtimeContext ?? null}
+      onScrollMessageToTop={scrollMessageToTop}
+      deliveryNotice={
+        nativeChatUploadDeliveryNotice({
+          uploadState: pendingRow.upload,
+          stalled: pendingRow.stalled,
+          onRetry: retryPendingPost,
+          onDismiss: discardPendingPost
+        }) ?? { sending: true }
+      }
+    />
   )
 }

@@ -12,7 +12,11 @@ import { asyncQuestionCardKeys } from '../native-chat/prompts/NativeChatStructur
 import { useStructuredPromptResponseHold } from '../native-chat/prompts/use-structured-prompt-response-hold'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotGroupHeldAnswers } from './use-bot-group-held-answers'
-import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import {
+  WORKSPACE_SESSION,
+  type BotGroup,
+  type BotGroupMessage
+} from '../../../../shared/bots/bot-group'
 import type { Bot } from '../../../../shared/bot-types'
 import { botGroupAnswerDraft } from '../../../../shared/bots/bot-group-answer-draft'
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
@@ -28,20 +32,23 @@ import {
   SelectValue
 } from '@/components/ui/select'
 
-type DockGroup = Pick<BotGroup, 'members' | 'replyMode' | 'remoteMembers'>
+type DockGroup = Pick<BotGroup, 'id' | 'members' | 'replyMode' | 'remoteMembers'>
 
 const NO_PROMPTS: readonly StructuredPromptItem[] = []
 
 export function BotGroupApprovalDock({
   group,
+  threadId,
   messages,
   sessions,
   bots,
   post,
   isPosting,
-  onError
+  onError,
+  onLocateOriginal
 }: {
   group: DockGroup
+  threadId?: string
   messages: readonly BotGroupMessage[]
   sessions: ReadonlyMap<string, BotGroupSession>
   /** The room's members on its own host. */
@@ -49,20 +56,17 @@ export function BotGroupApprovalDock({
   post: (text: string) => Promise<BotGroupMessage | null>
   isPosting: boolean
   onError: (error: string | null) => void
+  onLocateOriginal?: (messageId: string) => Promise<boolean> | void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { members } = group
   const memberName = (botId: string): string | undefined =>
     bots.find((bot) => bot.id === botId)?.name
-  const waiting = members.filter((member) => {
-    const session = sessions.get(member.sessionId)
-    return Boolean(session?.prompts.length || session?.asyncQuestion)
-  })
+  const waiting = roomPrompts(group, threadId, messages, sessions)
   const answers = useBotGroupHeldAnswers(sessions, messages)
   const [selected, setSelected] = useState<string | null>(null)
   // A Needs you Open of one of this room's members replaces a member picked here.
   const linked = useBotLinkItemTarget((state) =>
-    members.some((member) => member.sessionId === state.prompt?.sessionId) ? state.prompt : null
+    waiting.some((member) => member.sessionId === state.prompt?.sessionId) ? state.prompt : null
   )
   const [seenLink, setSeenLink] = useState(linked)
   if (seenLink !== linked) {
@@ -72,15 +76,20 @@ export function BotGroupApprovalDock({
     }
   }
   const member =
-    waiting.find((member) => member.botId === selected) ??
-    waiting.find((member) => member.sessionId === linked?.sessionId) ??
+    waiting.find((member) => member.key === selected) ??
+    waiting.find(
+      (member) =>
+        member.sessionId === linked?.sessionId &&
+        (!member.prompt || member.prompt.itemId === linked?.itemId)
+    ) ??
     waiting.find((member) => sessions.get(member.sessionId)?.prompts.length) ??
     waiting[0]
   const session = member && sessions.get(member.sessionId)
-  const prompt = useBotLinkPrompt(member?.sessionId ?? '', session?.prompts ?? NO_PROMPTS)
+  const linkedPrompt = useBotLinkPrompt(member?.sessionId ?? '', session?.prompts ?? NO_PROMPTS)
   if (!member || !session) {
     return null
   }
+  const prompt = member.prompt ?? linkedPrompt
   const { asyncQuestion } = session
   const cardKeys = asyncQuestion && asyncQuestionCardKeys(asyncQuestion)
   const answer = (promptKey: string, text: string): void => {
@@ -101,26 +110,37 @@ export function BotGroupApprovalDock({
     >
       {waiting.length > 1 ? (
         <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
-          <Select value={member.botId} onValueChange={setSelected}>
+          <Select value={member.key} onValueChange={setSelected}>
             <SelectTrigger className="h-8 w-fit">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {waiting.map((member) => (
-                <SelectItem key={member.botId} value={member.botId}>
-                  {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
+              {waiting.map((member, index) => (
+                <SelectItem key={member.key} value={member.key}>
+                  {memberName(member.botId)}{' '}
+                  {member.prompt ? `#${member.sequence} · ${index + 1} ` : null}
+                  {t('bots.groups.needsYou', '· Needs you')}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
       ) : (
-        <div className="mx-auto w-full max-w-3xl shrink-0 px-4 text-xs text-chat-foreground-faint">
-          {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
+        <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center gap-2 px-4 text-xs text-chat-foreground-faint">
+          <span>
+            {memberName(member.botId)}{' '}
+            {member.sequence !== undefined ? `#${member.sequence} ` : null}
+            {t('bots.groups.needsYou', '· Needs you')}
+          </span>
+          {member.messageId && onLocateOriginal ? (
+            <button type="button" onClick={() => void onLocateOriginal(member.messageId!)}>
+              {t('bots.groups.workspace.locateOriginal', 'Locate original post')}
+            </button>
+          ) : null}
         </div>
       )}
       {prompt ? (
-        <Request key={member.sessionId} session={session} prompt={prompt} />
+        <Request key={member.key} scope={member.key} session={session} prompt={prompt} />
       ) : asyncQuestion && cardKeys ? (
         <NativeChatQuestionCard
           key={cardKeys.promptKey}
@@ -142,13 +162,15 @@ export function BotGroupApprovalDock({
 }
 
 function Request({
+  scope,
   session,
   prompt
 }: {
+  scope: string
   session: BotGroupSession
   prompt: StructuredPromptItem
 }): React.JSX.Element | null {
-  const hold = useStructuredPromptResponseHold(session.respond)
+  const hold = useStructuredPromptResponseHold(session.respond, scope)
   const cancel = () => {
     void session.cancel(session.turnId ?? undefined, {
       itemId: prompt.itemId,
@@ -179,4 +201,100 @@ function Request({
     )
   }
   return null
+}
+
+type RoomPrompt = {
+  key: string
+  botId: string
+  sessionId: string
+  sequence?: number
+  messageId?: string
+  prompt?: StructuredPromptItem
+}
+function roomPrompts(
+  group: DockGroup,
+  threadId: string | undefined,
+  messages: readonly BotGroupMessage[],
+  sessions: ReadonlyMap<string, BotGroupSession>
+) {
+  const waiting: RoomPrompt[] = []
+  for (const member of group.members) {
+    const session = sessions.get(member.sessionId)
+    if (session?.prompts.length || session?.asyncQuestion) {
+      waiting.push({ ...member, key: member.sessionId })
+    }
+  }
+  const claimed = new Map<string, RoomPrompt | null>()
+  for (const message of messages) {
+    if (message.groupId !== group.id || message.threadId !== threadId) {
+      continue
+    }
+    for (const turn of message.turns) {
+      const { sessionId, botId, operationId, workspaceMemberSessionId } = turn
+      if (
+        (!sessionId.startsWith(WORKSPACE_SESSION) &&
+          !sessionId.startsWith('bot-workspace-worker-')) ||
+        turn.revoked ||
+        turn.error !== undefined ||
+        turn.frozenItems ||
+        !group.members.some(
+          (m) =>
+            m.botId === botId &&
+            m.sessionId === workspaceMemberSessionId &&
+            (m.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
+        )
+      ) {
+        continue
+      }
+      const session = sessions.get(sessionId)
+      if (!session?.prompts.length) {
+        continue
+      }
+      const items = sessionId.startsWith('bot-workspace-worker-')
+        ? session.prompts.filter((p) => p.body.kind === 'approval' || p.body.kind === 'question')
+        : session.groupTurnItems(operationId)
+      for (const prompt of session.prompts) {
+        if (
+          prompt.body.resolution.state !== 'pending' ||
+          !items.some(
+            (item) =>
+              item.itemId === prompt.itemId &&
+              item.revision === prompt.revision &&
+              item.body.kind === prompt.body.kind
+          )
+        ) {
+          continue
+        }
+        const ref = JSON.stringify([sessionId, prompt.itemId, prompt.revision])
+        const key = JSON.stringify([
+          group.id,
+          threadId,
+          botId,
+          workspaceMemberSessionId,
+          operationId,
+          ref
+        ])
+        const prior = claimed.get(ref)
+        claimed.set(
+          ref,
+          prior === undefined || prior?.key === key
+            ? {
+                key,
+                botId,
+                sessionId,
+                prompt,
+                sequence: message.sequence,
+                messageId: message.rootRequestId ?? message.id
+              }
+            : null
+        )
+      }
+    }
+  }
+  for (const item of claimed.values()) {
+    if (item) {
+      waiting.push(item)
+    }
+  }
+  return waiting
 }

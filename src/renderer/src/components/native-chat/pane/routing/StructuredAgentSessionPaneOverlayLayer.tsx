@@ -1,3 +1,4 @@
+import { localGroupWorkspaceSource } from '@/components/bots/bot-group-workspace-source'
 import { Activity, memo, Suspense, useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -137,6 +138,7 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
         <NativeChatViewTabContext value={viewTab}>
           <Suspense fallback={null}>
             <BotGroupChat
+              workspaceSource={localGroupWorkspaceSource}
               roomId={tab.entityId}
               tabId={tab.id}
               isVisible={isActive}

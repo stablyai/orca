@@ -25,10 +25,12 @@ const FOOTER_TEXT =
 
 export function NativeChatComposerWorkspace({
   terminalTabId,
+  groupHome,
   structuredTransport,
   pendingCreationId,
   isWorking = false
 }: {
+  groupHome?: boolean
   terminalTabId: string
   pendingCreationId?: string
   structuredTransport?: NativeChatComposerWorkspaceTarget
@@ -54,11 +56,15 @@ export function NativeChatComposerWorkspace({
     repoId,
     hostId,
     machine,
-    checkout,
+    checkout: displayName,
     path,
     branch,
     head
   } = useAppStore(useShallow(selector))
+  const checkout =
+    groupHome && path && displayName?.includes(path)
+      ? path.split(/[\\/]/).findLast(Boolean)
+      : displayName
   const parsedHost = hostId ? parseExecutionHostId(hostId) : null
   const probedMachineName = useRuntimeHostStatusSelector(
     parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null,
@@ -89,6 +95,10 @@ export function NativeChatComposerWorkspace({
   const identityCopy = useClipboardTextCopyFeedback(identityCopyValue ?? '', { onCopyError })
   const checkoutCopy = useClipboardTextCopyFeedback(checkout ?? '', { onCopyError })
   const copiedLabel = t('components.native-chat.copyMessage.copied', 'Copied')
+  const copyHome =
+    groupHome && checkout
+      ? t('bots.groups.workspace.copyHome', 'Copy group home name {{name}}', { name: checkout })
+      : undefined
   const copyIdentityButton =
     identity && label ? (
       <Tooltip>
@@ -153,11 +163,12 @@ export function NativeChatComposerWorkspace({
                   ? 'hidden h-5.5 min-w-0 max-w-56 shrink justify-start @sm:flex'
                   : 'h-5.5 min-w-0 max-w-56 shrink justify-start'
               }
-              aria-label={t(
-                'components.native-chat.composerWorkspace.copyIdentity',
-                'Copy {{value0}}',
-                { value0: checkout }
-              )}
+              aria-label={
+                copyHome ??
+                t('components.native-chat.composerWorkspace.copyIdentity', 'Copy {{value0}}', {
+                  value0: checkout
+                })
+              }
               onClick={() => void checkoutCopy.copyText()}
             >
               {checkoutCopy.status === 'copied' ? (
@@ -165,11 +176,15 @@ export function NativeChatComposerWorkspace({
               ) : (
                 <Folder className="size-3" aria-hidden />
               )}
-              <span className={FOOTER_TEXT}>{checkout}</span>
+              <span className={FOOTER_TEXT}>
+                {groupHome
+                  ? t('bots.groups.workspace.home', 'Group home · {{name}}', { name: checkout })
+                  : checkout}
+              </span>
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {path}
+            {groupHome ? copyHome : path}
           </TooltipContent>
         </Tooltip>
       )}

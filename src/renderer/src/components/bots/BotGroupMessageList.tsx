@@ -4,7 +4,6 @@ import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-comm
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { measureNativeChatRowElement } from '../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
 import { useNativeChatRowMeasure } from '../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
@@ -13,11 +12,8 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
-import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
-import { BotGroupTurn } from './BotGroupTurn'
-import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
-import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
+import { BotGroupMessageItem } from './BotGroupMessageItem'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
@@ -50,6 +46,9 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
+  onLocateOriginal,
+  locateTargetId,
+  onLocated,
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
@@ -75,6 +74,9 @@ export function BotGroupMessageList({
   sessions: ReadonlyMap<string, BotGroupSession>
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
+  onLocateOriginal?: (targetMessageId: string) => Promise<boolean> | void
+  locateTargetId?: string | null
+  onLocated?: () => void
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
@@ -245,7 +247,34 @@ export function BotGroupMessageList({
     },
     [readingAnchorMemory]
   )
+  useEffect(() => {
+    if (!locateTargetId) {
+      return
+    }
+    const targetIndex = messages.findIndex((m) => m.id === locateTargetId)
+    if (targetIndex !== -1) {
+      leaveEnd()
+      virtualizer.scrollToIndex(targetIndex, { align: 'start' })
+      onLocated?.()
+    }
+  }, [locateTargetId, messages, leaveEnd, virtualizer, onLocated])
+
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+
+  const locateMessage = useCallback(
+    (targetId: string) => {
+      if (onLocateOriginal) {
+        return onLocateOriginal(targetId)
+      }
+      const targetIndex = messages.findIndex((m) => m.id === targetId)
+      if (targetIndex !== -1) {
+        virtualizer.scrollToIndex(targetIndex, { align: 'start' })
+        return true
+      }
+      return false
+    },
+    [onLocateOriginal, messages, virtualizer]
+  )
 
   return (
     <div ref={sizerRef} data-bot-group-window className="relative w-full">
@@ -259,49 +288,26 @@ export function BotGroupMessageList({
           <Fragment key={item.key}>
             <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
             <div data-index={item.index} ref={measureRow} className="w-full">
-              <div
-                className={
-                  item.index < messages.length - 1
-                    ? 'space-y-5 pb-6 empty:hidden'
-                    : 'space-y-5 empty:hidden'
-                }
-              >
-                {message.detached ? null : ownerRows.has(message.id) ? (
-                  <MessageRow
-                    message={ownerRows.get(message.id)!}
-                    expandSignal={false}
-                    structuredAttachments
-                    runtimeContext={roomContext?.runtimeContext ?? null}
-                    onScrollMessageToTop={scrollMessageToTop}
-                  />
-                ) : message.fromItems && message.turns.length === 1 ? null : (
-                  <BotGroupPeerRequestLine message={message} />
-                )}
-                {message.turns.map((turn) => (
-                  <BotGroupTurn
-                    key={turn.operationId}
-                    hostId={hostId}
-                    groupId={groupId}
-                    threadId={threadId}
-                    turn={turn}
-                    line={message.fromItems && message.turns.length === 1 ? message : undefined}
-                    detached={message.detached}
-                    tabId={tabId}
-                    isVisible={isVisible}
-                    files={fileContexts.get(turn.botId) ?? null}
-                    roomLinks={roomLinks}
-                    roomRows={roomRows}
-                    session={sessions.get(turn.sessionId)}
-                    onStop={onStop}
-                    onReply={onReply}
-                    scrollMessageToTop={scrollMessageToTop}
-                  />
-                ))}
-                {message.remoteAsks?.map((ask) => (
-                  <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
-                ))}
-                {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
-              </div>
+              <BotGroupMessageItem
+                message={message}
+                isLast={item.index === messages.length - 1}
+                hostId={hostId}
+                groupId={groupId}
+                threadId={threadId}
+                tabId={tabId}
+                isVisible={isVisible}
+                ownerRow={ownerRows.get(message.id)}
+                roomContext={roomContext}
+                fileContexts={fileContexts}
+                roomLinks={roomLinks}
+                roomRows={roomRows}
+                sessions={sessions}
+                onStop={onStop}
+                onReply={onReply}
+                onLocateOriginal={locateMessage}
+                scrollMessageToTop={scrollMessageToTop}
+                isUnasked={unaskedOwnerIds.has(message.id)}
+              />
             </div>
           </Fragment>
         )

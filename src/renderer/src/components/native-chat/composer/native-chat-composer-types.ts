@@ -40,6 +40,7 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 }
 
 export type NativeChatComposerRoom = {
+  groupHome?: boolean
   replies?: {
     label: (draft: string) => string
     render: (label: string) => React.ReactNode

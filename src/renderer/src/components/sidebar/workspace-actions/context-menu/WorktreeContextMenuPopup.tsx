@@ -32,6 +32,7 @@ import {
   WorktreeProjectGroupSubMenu
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
+import { WorkspaceGroupsMenu } from '@/components/bots/WorkspaceGroupsMenu'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
@@ -230,6 +231,11 @@ export function WorktreeContextMenuPopup({
                   disabled={deletingContext}
                 />
               )}
+              {!isMultiContext &&
+                !isDeleting &&
+                (!worktree.hostId || worktree.hostId === 'local') && (
+                  <WorkspaceGroupsMenu id={worktree.id} />
+                )}
               {!isMultiContext && (
                 <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
               )}
