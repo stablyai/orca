@@ -6,6 +6,11 @@ on:
     paths:
       - cloud/**
       - src/packages/process-host/**
+      # The relay tests run against the shipped desktop and phone clients.
+      - src/main/runtime/mobile-cloud-relay/**
+      - src/main/runtime/rpc/transports/relay-transport.ts
+      - src/shared/remote-runtime/relay/**
+      - mobile/src/pairing/**
       - .github/workflows/cloud-*.yml
       - .github/actions/cloud-sql-rollout-lease/**
       - .github/actions/setup-pnpm/**
@@ -14,6 +19,11 @@ on:
     paths:
       - cloud/**
       - src/packages/process-host/**
+      # The relay tests run against the shipped desktop and phone clients.
+      - src/main/runtime/mobile-cloud-relay/**
+      - src/main/runtime/rpc/transports/relay-transport.ts
+      - src/shared/remote-runtime/relay/**
+      - mobile/src/pairing/**
       - .github/workflows/cloud-*.yml
       - .github/actions/cloud-sql-rollout-lease/**
       - .github/actions/setup-pnpm/**

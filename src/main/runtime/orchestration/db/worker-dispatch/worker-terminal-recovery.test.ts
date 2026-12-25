@@ -11,8 +11,8 @@ afterEach(() => {
 
 /** A ready worker on its third attempt, so one more counted failure breaks the circuit. */
 function readyWorkerOnLastAttempt(): { dispatchId: string; taskId: string } {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Verify journal writes' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Verify journal writes' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -30,21 +30,21 @@ describe('reconcileMissingWorkerTerminal', () => {
     'settles a %s worker as a stop that the Task can retry from',
     (pending) => {
       const { dispatchId, taskId } = readyWorkerOnLastAttempt()
-      db.beginWorkerStop(dispatchId, 'epoch_before_restart')
+      db.workerStops.beginWorkerStop(dispatchId, 'epoch_before_restart')
       if (pending === 'stop_unknown') {
-        db.markWorkerStopUnknown(dispatchId, 'The stop outcome was not observed.')
+        db.workerStops.markWorkerStopUnknown(dispatchId, 'The stop outcome was not observed.')
       }
 
-      db.reconcileMissingWorkerTerminal(dispatchId, 'The worker terminal is gone.')
+      db.terminalRecovery.reconcileMissingWorkerTerminal(dispatchId, 'The worker terminal is gone.')
 
-      expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
-      expect(db.getDispatchContextById(dispatchId)).toMatchObject({
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+      expect(db.dispatches.getDispatchContextById(dispatchId)).toMatchObject({
         status: 'failed',
         failure_count: 2,
         last_failure: 'stopped'
       })
-      expect(db.getTask(taskId)?.status).toBe('blocked')
-      const retry = db.createStartingWorkerDispatch({
+      expect(db.tasks.getTask(taskId)?.status).toBe('blocked')
+      const retry = db.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: 10,
         taskId,

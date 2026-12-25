@@ -37,6 +37,7 @@ on:
       - 'native/computer-use-macos/**'
       - 'native/computer-use-linux/**'
       - 'native/computer-use-windows/**'
+      - 'native/rust-toolchain.toml'
       - 'native/windows-cli-launcher/**'
       - 'skills/orca-computer-use/SKILL.md'
       - 'src/cli/**'
@@ -183,7 +184,8 @@ jobs:
 
   windows:
     if: github.event_name != 'pull_request'
-    runs-on: windows-2022
+    # The 2022 desktop shows only 3% of the test cover over Notepad. Keep native smoke on 2022.
+    runs-on: windows-2025
     timeout-minutes: 180
     env:
       ORCA_COMPUTER_E2E: '1'

@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
 import { CliInstaller } from '../cli/cli-installer'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   forgetWslCliRegistration,
   recordWslCliRegistrationInstalled,
@@ -79,7 +80,7 @@ async function persistWslCliRegistration(
     // Advisory metadata failure must not invalidate the completed WSL write; startup repair reads authoritative disk state.
     console.warn(
       `[wsl-cli] Failed to persist ${action} registration metadata:`,
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
   }
 }
@@ -131,10 +132,7 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
           ? currentInstaller.install()
           : currentStatus
       }).catch((error) => {
-        console.warn(
-          '[cli] Failed to repair stale AppImage registration:',
-          error instanceof Error ? error.message : String(error)
-        )
+        console.warn('[cli] Failed to repair stale AppImage registration:', errorMessage(error))
         return null
       })
       staleAppImageRepairAttempt = { promise, retryAfter: Number.POSITIVE_INFINITY }
@@ -166,7 +164,7 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
       // Keep status reads independent of long repairs; re-polling corrects transient state.
       const distro = resolveWslCliDistro(args)
       const readStatus = async (): Promise<CliInstallStatus> => {
-        // Opening Settings must not start a stopped distro (E9); its refresh button wakes it.
+        // Opening Settings must not start a stopped distro; its refresh button wakes it.
         const blocked = await blockedWslDistroForExec(distro)
         if (blocked) {
           // A distro-wide exec is never a bridge project's path; offline reads as stopped.

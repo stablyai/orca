@@ -129,6 +129,34 @@ export function botHasConnector(
   )
 }
 
+/** Every Bot field that connects an app able to wake the bot from outside Orca. */
+export const BOT_WAKE_CONNECTION_FIELDS = [
+  'slack',
+  'slackApps',
+  'linear',
+  'linearWorkspaces',
+  'github',
+  'discordServers',
+  'telegramBots',
+  'larkApps'
+] as const satisfies readonly (keyof Bot)[]
+
+export type BotWakeConnectionField = (typeof BOT_WAKE_CONNECTION_FIELDS)[number]
+export type BotWakeConnectionOwner = Partial<Pick<Bot, BotWakeConnectionField>>
+
+/** Whether the bot has any app connection (cloud or local) that can wake it from outside Orca. */
+export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
+  return (
+    botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0 ||
+    botLinearWorkspaces({ linear: bot.linear ?? null, linearWorkspaces: bot.linearWorkspaces })
+      .length > 0 ||
+    (bot.github ?? null) !== null ||
+    botDiscordServers({ discordServers: bot.discordServers }).length > 0 ||
+    botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
+    botLarkApps({ larkApps: bot.larkApps }).length > 0
+  )
+}
+
 /**
  * Slack people saved before workspaces, tagged with the bot's first Slack workspace, the only one
  * there was. Untouched without a Slack workspace (they show on a row of their own).
@@ -273,4 +301,4 @@ export function partitionPersistedBots(
   return { bots, shareRecords, unreadable }
 }
 
-export { botFolderName } from './bots/bot-folder-name'
+export { botFolderName } from './bots/folders/bot-folder-name'

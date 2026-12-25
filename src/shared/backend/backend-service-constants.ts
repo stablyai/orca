@@ -97,6 +97,7 @@ export type BackendBootstrap = {
   isPackaged: boolean
   agentHookEndpointNamespace?: string
   desktopLaunchId?: string
+  preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
@@ -141,8 +142,11 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-cleanup': 64,
     'runtime-terminal': 256,
     'runtime-ipc': 256,
+    'runtime-control': 256,
     secrets: 64
-  }
+  },
+  maxWaiting: 4_096,
+  neverWait: ['runtime-subscribe']
 }
 
 export type AutomationUsageInput = {

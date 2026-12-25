@@ -5,7 +5,7 @@ import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { holdClosedStructuredAgentSessionSends } from '../termination/structured-agent-session-host-lifetime'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   openStructuredAgentSessionConversation,
   resettleOpenStructuredAgentSessionConversation,
@@ -107,8 +107,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
-    stopOutgrownAgent: (sessionId, onlyIf) =>
-      input.stopAgent(sessionId, { cause: 'evict', resting: true, ...(onlyIf ? { onlyIf } : {}) })
+    stopOutgrownAgent: (id, onlyIf) =>
+      input.stopAgent(id, { cause: 'evict', evictedBy: 'outgrown-agent', resting: true, onlyIf })
   })
   const openConversation = (id: string) =>
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
@@ -137,10 +137,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
+    stopPermissionTransitionChild: (id, evictedBy) =>
+      input.stopAgent(id, { cause: 'evict', evictedBy }),
     retireOutgrownChild,
-    childOnOtherAccount: (sessionId) =>
-      structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
+    childOnOtherAccount: (id) => structuredAgentSessionChildOnOtherAccount(deps, sessions, id),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),

@@ -3,7 +3,8 @@
 // marks as each bot list read lands; hosts without the field keep the marks on this device only.
 import { useAppStore } from '@/store'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { readBotHostState, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { isBotHostAway } from '@/lib/bot-host-views'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -26,7 +27,7 @@ import {
   botItemMarkKeysByBot,
   sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
-} from '../../../shared/bots/bot-item-activity-marks'
+} from '../../../shared/bots/items/bot-item-activity-marks'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
@@ -81,7 +82,7 @@ function isProtected(key: string): boolean {
 
 function scheduleRetry(bot: BotOnHost, at: number | null): void {
   // An offline host is retried when its bots are next read (adoptHostMarks), not on a timer.
-  if (at !== null && readBotHostState(bot.hostId) !== 'offline') {
+  if (at !== null && !isBotHostAway(bot.hostId)) {
     scheduleFlush(at)
   }
 }
@@ -91,7 +92,7 @@ function flush(): void {
   let nextRetryAt: number | null = null
   for (const [botKey, { bot }] of pending) {
     // An offline host's marks wait in the queue for its next read.
-    if (sendingBots.has(botKey) || readBotHostState(bot.hostId) === 'offline') {
+    if (sendingBots.has(botKey) || isBotHostAway(bot.hostId)) {
       continue
     }
     // A host backing off waits for its own deadline; other hosts' marks still go now.

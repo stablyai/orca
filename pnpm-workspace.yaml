@@ -10,8 +10,6 @@ packages:
 
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
-  # Chromium 156.0.8078.129 and ANGLE/Chromium/Dawn/dxc/leveldb/Skia/V8 backports (electron#56144, #56151).
-  - 'electron@45.6.1'
   - '@xterm/xterm@6.1.0-beta.340'
   - '@xterm/headless@6.1.0-beta.338'
   - '@xterm/addon-fit@0.12.0-beta.336'
@@ -22,29 +20,6 @@ minimumReleaseAgeExclude:
   - '@xterm/addon-unicode11@0.10.0-beta.334'
   - '@xterm/addon-web-links@0.13.0-beta.334'
   - '@xterm/addon-webgl@0.20.0-beta.333'
-  - 'tsrs@7.1.0'
-  - '@tsrs/darwin-arm64@7.1.0'
-  - '@tsrs/darwin-x64@7.1.0'
-  - '@tsrs/linux-arm64-gnu@7.1.0'
-  - '@tsrs/linux-arm64-musl@7.1.0'
-  - '@tsrs/linux-x64-gnu@7.1.0'
-  - '@tsrs/linux-x64-musl@7.1.0'
-  - '@tsrs/win32-arm64@7.1.0'
-  - '@tsrs/win32-x64@7.1.0'
-  # Official Bun 1.5.0 release (AOT compiler + runtime parity with desktop orca-runtime).
-  - 'bun@1.5.0'
-  - '@oven/bun-darwin-aarch64@1.5.0'
-  - '@oven/bun-darwin-x64@1.5.0'
-  - '@oven/bun-freebsd-aarch64@1.5.0'
-  - '@oven/bun-freebsd-x64@1.5.0'
-  - '@oven/bun-linux-aarch64@1.5.0'
-  - '@oven/bun-linux-aarch64-android@1.5.0'
-  - '@oven/bun-linux-aarch64-musl@1.5.0'
-  - '@oven/bun-linux-x64@1.5.0'
-  - '@oven/bun-linux-x64-android@1.5.0'
-  - '@oven/bun-linux-x64-musl@1.5.0'
-  - '@oven/bun-windows-aarch64@1.5.0'
-  - '@oven/bun-windows-x64@1.5.0'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
@@ -149,6 +124,8 @@ overrides:
   # app-builder-lib@26.15.3 and @electron/rebuild's node-gyp@12.4.0 still require tar 7.x; tar@8.0.2 fixes all open 7.x advisories (tar is patched to keep streaming extract() for node-gyp).
   'app-builder-lib@26.15.3>tar': 8.0.2
   'node-gyp@12.4.0>tar': 8.0.2
+  # GHSA-fchq-xxfc-3c5m is fixed in hono 4.13.26.
+  'hono@<4.13.26': ^4.13.26
 
 patchedDependencies:
   '@vscode/tree-sitter-wasm@0.3.1': config/patches/@vscode__tree-sitter-wasm@0.3.1.patch
@@ -183,6 +160,7 @@ patchedDependencies:
   tar@8.0.2: config/patches/tar@8.0.2.patch
   marked@17.0.6: config/patches/marked@17.0.6.patch
   micromark-core-commonmark@2.0.3: config/patches/micromark-core-commonmark@2.0.3.patch
+  micromark-extension-gfm-footnote@2.1.0: config/patches/micromark-extension-gfm-footnote@2.1.0.patch
 permissions:
   agent-browser:
     skills: false

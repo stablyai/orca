@@ -1,7 +1,13 @@
+import { isAgentHookInstallFailure } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
+import { errorStatus } from './managed-agent-hook-status-report'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
@@ -62,7 +68,14 @@ export type ManagedAgentHookStatusReader = readonly [
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
-  ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
+  [
+    'claude',
+    (options) =>
+      claudeHookService.install({
+        claudeVersion: options?.cliVersion,
+        shouldContinue: options?.shouldContinue
+      })
+  ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
@@ -82,7 +95,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['kimi', () => kimiHookService.install()],
   ['muse', () => museHookService.install()],
   ['zcode', () => zcodeHookService.install()],
-  ['dsh', () => dshHookService.install()],
+  ['dsh', (options) => dshHookService.install(options)],
   ['jcode', () => jcodeHookService.install()],
   ['kiro', () => kiroHookService.install()]
 ]
@@ -167,3 +180,40 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['jcode', () => jcodeHookService.getStatus()],
   ['kiro', () => kiroHookService.getStatus()]
 ]
+
+export function selectedInstallers(options: {
+  agents?: readonly AgentHookTarget[]
+}): readonly ManagedAgentHookInstaller[] {
+  if (!options.agents) {
+    return MANAGED_AGENT_HOOK_INSTALLERS
+  }
+  const allowed = new Set(options.agents)
+  return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
+}
+
+export async function runInstaller(
+  entry: ManagedAgentHookInstaller,
+  onInstallError: ((agent: AgentHookTarget, error: unknown) => void) | undefined,
+  options: ManagedAgentHookInstallOptions
+): Promise<AgentHookInstallStatus> {
+  const [agent, install] = entry
+  try {
+    const status = await install(options)
+    if (
+      isAgentHookInstallFailure(status) &&
+      status.failureKind !== 'version' &&
+      options.shouldContinue?.() !== false
+    ) {
+      reportAgentHookFailure('setup', agent, status)
+    }
+    return status
+  } catch (error) {
+    console.error(`[agent-hooks] Failed to install ${agent} managed hooks:`, error)
+    try {
+      onInstallError?.(agent, error)
+    } catch (telemetryError) {
+      console.error('[agent-hooks] Failed to record install-failure telemetry:', telemetryError)
+    }
+    return errorStatus(agent, error)
+  }
+}

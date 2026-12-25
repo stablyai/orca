@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import { Button } from '../../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
 import { LegacyEncryptionNotice } from '../../legacy-encryption-notice'
@@ -18,7 +19,7 @@ export function MobilePairedDevicesSection({
 }: MobilePairedDevicesSectionProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const title = t('auto.components.settings.MobilePane.5f539ff331', 'Paired devices')
+  const title = t('auto.components.settings.MobilePane.5f539ff331', 'Paired phones')
   return (
     <div>
       <h3 className="mb-2 text-sm font-medium">{title}</h3>
@@ -27,9 +28,9 @@ export function MobilePairedDevicesSection({
           {hasQrCode
             ? t(
                 'auto.components.settings.MobilePane.1592afcc7a',
-                'No devices paired yet. Scan the QR code with the Orca mobile app.'
+                'No phones paired yet. Scan the QR code with the Orca mobile app.'
               )
-            : t('auto.components.settings.MobilePane.1b1b70279a', 'No devices paired yet.')}
+            : t('auto.components.settings.MobilePane.1b1b70279a', 'No phones paired yet.')}
         </p>
       ) : (
         <div className="space-y-2">
@@ -69,20 +70,27 @@ export function MobilePairedDevicesSection({
                     </div>
                   ) : null}
                 </div>
-                <Button
-                  variant="ghost-destructive"
-                  size="sm"
-                  onClick={() => onRevokeDevice(device.deviceId)}
-                  aria-label={t(
-                    'auto.components.mobile.MobileHero.34f878d04f',
-                    'Revoke {{value0}}',
-                    {
-                      value0: device.name
-                    }
-                  )}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost-destructive"
+                      size="sm"
+                      onClick={() => onRevokeDevice(device.deviceId)}
+                      aria-label={t(
+                        'auto.components.mobile.MobileHero.34f878d04f',
+                        'Remove {{value0}}',
+                        {
+                          value0: device.name
+                        }
+                      )}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {t('auto.components.mobile.phoneRemoval.remove', 'Remove')}
+                  </TooltipContent>
+                </Tooltip>
               </div>
             ))}
           </SettingsGroupScrollRows>
@@ -92,7 +100,7 @@ export function MobilePairedDevicesSection({
         <p className="text-muted-foreground mt-3 text-xs">
           {t(
             'auto.components.settings.MobilePane.3939fd062c',
-            'Revoking a device disconnects it immediately.'
+            'Removing a phone disconnects it immediately.'
           )}
         </p>
       )}
