@@ -18,10 +18,7 @@ import {
   completeRemovalBranch,
   remoteHostCollisionError
 } from './host-qualified-worktree-removal-completion'
-import {
-  resolveSameIdSurvivingHostId,
-  prepareHostScopedRemovalCompletion
-} from './host-qualified-worktree-row-removal'
+import { hasRemovalTwin, preserveRemovalTwin } from './unstamped-orphan-forget-completion'
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
@@ -87,9 +84,13 @@ export function createCompleteWorktreeRemoval(
     const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId ?? null)
     const paired = target.kind === 'environment' && !policy.forgetLocalOnly
     const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
-    const hasTwin = (skipScan = false) =>
-      sameIdSurvivingHostId != null ||
-      resolveSameIdSurvivingHostId(get(), worktreeId, completionHostId, skipScan) !== null
+    const twin = {
+      worktreeId,
+      completionHostId,
+      sameIdSurvivingHostId,
+      forgetLocalOnly: policy.forgetLocalOnly
+    }
+    const hasTwin = (ignore = false) => hasRemovalTwin(get(), { ...twin, ignoreScan: ignore })
     const original = paired
       ? await capturePairedRemoval(get, target, requiredExecutionHostId, checkout, hasTwin()).catch(
           (err) => {
@@ -215,7 +216,7 @@ export function createCompleteWorktreeRemoval(
     }
     setOut({ phase: 'local_cleanup' })
 
-    if (samePairing()) {
+    if (samePairing() && !(policy.forgetLocalOnly && !completionHostId && hasTwin())) {
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }
@@ -238,15 +239,12 @@ export function createCompleteWorktreeRemoval(
     }
     let keptTwin = false
     const preserveTwin = () =>
-      (keptTwin ||= prepareHostScopedRemovalCompletion(
-        set,
-        get,
-        worktreeId,
-        completionHostId,
-        sameIdSurvivingHostId,
+      (keptTwin ||= preserveRemovalTwin(set, get, {
+        ...twin,
         ignoreScan,
-        { key: deleteStateKey, mark: deleteMark, via: runtimeEnvironmentId }
-      ))
+        originalRow: checkout.worktreeBeforeRemoval,
+        pending: { key: deleteStateKey, mark: deleteMark, via: runtimeEnvironmentId }
+      }))
     // A new pairing can own the same IDs by now. Finish the old deletion without touching its successor.
     if (completionHostId) {
       const detached = !samePairing()
@@ -266,6 +264,8 @@ export function createCompleteWorktreeRemoval(
         })
         return finish()
       }
+    } else if (policy.forgetLocalOnly && preserveTwin()) {
+      return finish()
     }
 
     // Why: invalidate stale probes once deletion is authoritative, so an old toast can't mutate a same-path replacement.

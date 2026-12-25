@@ -276,4 +276,37 @@ describe('orphaned worktree removal (#12875)', () => {
     expect(twin.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(1)
     expect(twin.store.getState().worktreesByRepo[REPO_ID][0].hostId).toBe('local')
   })
+
+  it('omits only the unstamped orphan row when another host publishes a same-ID row while forgetLocal is pending', async () => {
+    let releaseForget!: () => void
+    const orphanRow = makeWorktree({ id: WORKTREE_ID, repoId: REPO_ID, path: WORKTREE_PATH })
+    const remoteTwin = makeWorktree({
+      id: WORKTREE_ID,
+      repoId: REPO_ID,
+      path: WORKTREE_PATH,
+      hostId: 'ssh:host-a',
+      instanceId: 'remote-1'
+    })
+    const race = setupOrphanStore({
+      worktrees: [orphanRow],
+      forgetLocalImpl: () =>
+        new Promise((resolve) => {
+          releaseForget = () => resolve({})
+        })
+    })
+    const pending = race.store
+      .getState()
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: null }, false, { mode: 'forget-local' })
+
+    await vi.waitFor(() => expect(race.forgetLocal).toHaveBeenCalledTimes(1))
+    race.store.setState({ worktreesByRepo: { [REPO_ID]: [orphanRow, remoteTwin] } })
+    releaseForget()
+
+    const result = await pending
+    expect(result).toEqual({ ok: true })
+    expect(race.cleanupVm).not.toHaveBeenCalled()
+    expect(race.store.getState().worktreesByRepo[REPO_ID]).toEqual([remoteTwin])
+    expect(race.store.getState().tabsByWorktree[WORKTREE_ID]).toHaveLength(1)
+    expect(race.store.getState().activeWorktreeId).toBe(WORKTREE_ID)
+  })
 })
