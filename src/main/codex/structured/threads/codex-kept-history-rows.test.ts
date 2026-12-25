@@ -253,3 +253,18 @@ it('keeps a backfilled row to its own turn when Codex reuses a tool item id', as
     ['{"query":"third"}', 'completed']
   ])
 })
+
+it('restores the end of a long Codex page after a journal epoch change', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([turn(0)])
+  await c.replaceEpoch('legacy_import', [])
+  const reasoning = (id: string) => ({ type: 'reasoning', id, summary: ['Thinking'] })
+  const heavy = (index: number) => ({
+    ...turn(index),
+    items: Array.from({ length: 520 }, (_, i) => reasoning(`${index}-${i}`))
+  })
+  await c.open([heavy(1), heavy(2), turn(3)])
+  const texts = await c.texts()
+  expect(texts.filter((text) => text === 'reasoning:Thinking')).toHaveLength(1040)
+  expect(texts.at(-1)).toBe('assistant:answer 3')
+})
