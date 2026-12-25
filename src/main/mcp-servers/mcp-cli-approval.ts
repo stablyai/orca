@@ -196,7 +196,8 @@ function savedWith(server: BotToolServer, folder: string): { keyNames: string[];
   }
   const headers = id ? saved?.credential(id)?.headers : undefined
   const keyNames = headers ? Object.keys(headers).sort() : mcpServerKeyNames(server)
-  const signIn = botToolSignInStatusOf(id ? (saved?.oauth(id) ?? null) : null)
+  const oauth = id ? (saved?.oauth(id) ?? null) : null
+  const signIn = botToolSignInStatusOf(oauth)
   const inside = shownMcpServerTarget(server).hidden.length
     ? `what may be a key in its ${'url' in server ? 'address' : 'command'}`
     : 'no keys'
@@ -204,7 +205,10 @@ function savedWith(server: BotToolServer, folder: string): { keyNames: string[];
     keyNames.length > 0 ? `its keys (${listed(keyNames)})` : inside,
     signIn && signIn.state !== 'signed-out' ? 'its sign-in' : 'no sign-in'
   ])
-  return { keyNames, line: `Goes with it: ${ending}.` }
+  const atProvider = oauth?.record.tokens
+    ? ' Orca also tries to end that access at the provider, but doesn’t say if it fails.'
+    : ''
+  return { keyNames, line: `Goes with it: ${ending}.${atProvider}` }
 }
 
 /** Removes a server for a command line, once `call` carries the fingerprint of it as it stands. */

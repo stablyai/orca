@@ -201,18 +201,20 @@ it('refuses a file whole when it can’t take one of its servers as written', as
   // Two keys that make one name: the first would go without a word.
   const twice = JSON.stringify({ 'my.docs': { command: 'one' }, 'my-docs': { command: 'two' } })
   const same = await call('add', { source: `{"mcpServers":${twice}}` })
-  expect([same.approve, same.text.includes('my-docs')]).toEqual([undefined, true])
+  expect([same.approve, same.text.includes('my.docs')]).toEqual([undefined, true])
   // JSON keeps the last of a key given twice, without a word.
   const [one, two] = ['{"command":"one"}', '{"command":"two"}']
   for (const [text, name] of [
     [`{"mcpServers":{"docs":${one},"docs":${two}}}`, 'docs'],
     [`"docs":${one},"docs":${two}`, 'docs'],
-    [`{"mcpServers":{"docs":${one}},"mcpServers":{"other":${two}}}`, 'mcpServers']
+    [`{"mcpServers":{"docs":${one}},"mcpServers":{"other":${two}}}`, 'mcpServers'],
+    [`{"mcpServers":{"docs":${one}},"servers":{"other":${two}}}`, 'other'],
+    [`claude mcp add-json docs '{"command":"one","disabled":true}'`, 'docs']
   ] as const) {
     const { approve, text: said } = await call('add', { source: text })
     expect([approve, said.includes(`can’t add ${name} as`)]).toEqual([undefined, true])
   }
-  const apart = { source: `{"mcpServers":{"docs":${one},"other":${two}}}` }
+  const apart = { source: `{"mcpServers":{"docs":${one},"other":${two}},"servers":{}}` }
   expect(await outcome('add', apart)).toBe('approval_required')
   // A person's paste adds the rest, as before.
   await addedByPerson({ source: source({ type: 'sse', url: 'https://docs.example/sse' }) })
@@ -458,6 +460,12 @@ it('takes no name from a word that may hold a key, and no value an agent would f
   // A given name is the caller's own, also where the hidden address ends in it.
   const database = { source: 'docs postgres://me:HUSH@db/acme', name: 'acme' }
   expect((await call('add', database)).was).toBe('approval_required')
+  // A refusal names an entry as the file does.
+  const entry = { command: 'npx', args: ['--api-key', 'HUSHVALUE', 'docs'] }
+  for (const file of [{ ...entry, disabled: true }, { mcpServers: { 文档: entry, 地图: entry } }]) {
+    const { approve, text } = await call('add', { source: JSON.stringify(file), name: 'docs' })
+    expect([approve, /hush/i.test(text)]).toEqual([undefined, false])
+  }
   // One name for two servers is given to neither.
   const two = await call('add', { source: 'docs sk-HUSH12345 {env:HOME}\nother', name: 'docs' })
   expect([two.approve, /hush/i.test(two.text)]).toEqual([undefined, false])
@@ -528,7 +536,7 @@ it('says whether keys and a sign-in go with a removed server', async () => {
   const { result } = JSON.parse((await call('list', {}, DESKTOP)).text)
   const { id } = result.servers.find(({ name }: { name: string }) => name === 'signed')
   const { text } = await call('remove', { id })
-  expect(text).toContain(': no keys, its sign-in.')
+  expect(text).toContain(': no keys, its sign-in. Orca also tries to end')
   expect(text).not.toContain('HUSH')
 
   setSecretStore({

@@ -16,6 +16,7 @@ import { createScanner, parse as parseJsonc, type ParseError } from 'jsonc-parse
 import {
   agentMcpConfigEntry,
   agentMcpServerMergeKey,
+  record,
   type AgentMcpConfigEntry
 } from './mcp/agent-mcp-config-entry'
 import {
@@ -24,7 +25,8 @@ import {
   parseMcpAddCommand
 } from './mcp/mcp-add-command-paste'
 
-type PastedServer = { server: BotToolServer; namedByPaste: boolean }
+/** `configName` is its name as the paste writes it, empty for a lone entry; null when Orca made one up. */
+type PastedServer = { server: BotToolServer; configName: string | null; disabled?: boolean }
 
 /** Throws in the reader's words (English for main and the CLI) when the paste is no server. */
 export function parseBotToolPaste(
@@ -56,7 +58,7 @@ function readPastedServer(
         t('bots.tools.paste.badUrl', 'Use an HTTP or HTTPS URL without embedded credentials.')
       )
     }
-    return { server: result.data, namedByPaste: false }
+    return { server: result.data, configName: null }
   }
   const backslashEscapes = platform !== 'win32'
   const lines = joinLineContinuations(text, backslashEscapes)
@@ -67,7 +69,7 @@ function readPastedServer(
       : null
   // A `claude mcp add` / `codex mcp add` line describes a server, not a program to run.
   if (line !== null && parsed?.ok && mcpAddCommandKind(parsed.tokens) !== null) {
-    return { server: mcpAddLineServer(line, parsed, backslashEscapes, t), namedByPaste: true }
+    return mcpAddLineServer(line, parsed, backslashEscapes, t)
   }
   if (
     line === null ||
@@ -99,7 +101,7 @@ function readPastedServer(
   }
   return {
     server: { name: input.name, command: input.command, args, ...(env ? { env } : {}) },
-    namedByPaste: false
+    configName: null
   }
 }
 
@@ -109,38 +111,35 @@ function skipLeadingJsonComments(text: string): string {
   return text.slice(scanner.getTokenOffset())
 }
 
-/** Told of each entry the paste names that isn't added, or that its own config has switched off. */
+/** Told of each entry the paste names that isn't added, or that its own config has switched off, by
+ *  the paste's own name for it: one Orca makes up may hold a key from the entry's arguments. */
 type OnLeftOut = (name: string) => void
 
 function pastedConfigServers(text: string, onLeftOut: OnLeftOut): AgentMcpConfigEntry[] | null {
   const errors: ParseError[] = []
   // Close copied entries on a new line so a trailing // comment cannot swallow the brace.
   const json = text.startsWith('"') ? `{${text}\n}` : text
-  const raw: unknown = parseJsonc(json, errors, { allowTrailingComma: true })
-  if (errors.length > 0 || typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  const root = record(parseJsonc(json, errors, { allowTrailingComma: true }))
+  if (errors.length > 0 || root === null) {
     return null
   }
   repeatedJsonKeys(json).forEach(onLeftOut)
   const readAll = (entries: object) =>
     Object.entries(entries).flatMap(([name, entry]) => {
       const read = agentMcpConfigEntry(name, entry, 'pasted-json')
-      if (!read || read.disabled) {
+      if (!read) {
         onLeftOut(name)
       }
       return read ? [read] : []
     })
-  const root = Object.fromEntries(Object.entries(raw))
   const block = root.mcpServers ?? root.servers
   if (block !== undefined) {
-    if (typeof block !== 'object' || block === null || Array.isArray(block)) {
-      return null
-    }
-    return readAll(block)
+    // Only the first block is read.
+    Object.keys(record(root.mcpServers && root.servers) ?? {}).forEach(onLeftOut)
+    const entries = record(block)
+    return entries && readAll(entries)
   }
   const single = agentMcpConfigEntry('', root, 'pasted-json')
-  if (single?.disabled) {
-    onLeftOut(single.server.name)
-  }
   return single ? [single] : readAll(root)
 }
 
@@ -238,7 +237,7 @@ function mcpAddLineServer(
   parsed: Extract<TokenizeCustomCommandResult, { ok: true }>,
   backslashEscapes: boolean,
   t: CopyTranslate
-): BotToolServer {
+): AgentMcpConfigEntry {
   if (
     parsed.spans.some((span) => span.divergesFromShell) ||
     expandsVariable(line, backslashEscapes)
@@ -251,7 +250,7 @@ function mcpAddLineServer(
     )
   }
   try {
-    return parseMcpAddCommand(parsed.tokens).server
+    return parseMcpAddCommand(parsed.tokens)
   } catch (error) {
     if (error instanceof McpAddCommandError && error.reason === 'unsupported') {
       throw new Error(
@@ -288,24 +287,26 @@ export function parseMcpServersPaste(
     if (read === null) {
       throw new Error(t('mcpServers.paste.badJson', 'Check the pasted JSON: it doesn’t parse.'))
     }
-    servers = read.map((entry) => ({ server: entry.server, namedByPaste: true }))
+    servers = read
   } else {
     servers = joinLineContinuations(text, platform !== 'win32')
       .map((line) => line.trim().replace(/^\$\s+/, ''))
       .filter((line) => line !== '' && !line.startsWith('#'))
       .map((line) => readPastedServer(line, platform, t))
   }
-  const named = servers.filter(({ namedByPaste }) => namedByPaste)
+  const named = servers.filter(({ configName }) => configName !== null)
   const chosen = new Map(named.map(({ server }) => [server.name, server]))
   const taken = new Set(chosen.keys())
   const seen = new Set([...chosen.values()].map((server) => agentMcpServerMergeKey('', server)))
   const kept: BotToolServer[] = []
-  for (const { server, namedByPaste } of servers) {
-    if (namedByPaste) {
-      if (chosen.get(server.name) === server) {
+  for (const { server, configName, disabled } of servers) {
+    if (configName !== null) {
+      const last = chosen.get(server.name) === server
+      if (last) {
         kept.push(server)
-      } else {
-        onLeftOut(server.name)
+      }
+      if (!last || disabled) {
+        onLeftOut(configName)
       }
       continue
     }

@@ -51,7 +51,9 @@ export function addForCommandLine(
   const read =
     'config' in params
       ? [resolveBotToolInput(params.config)]
-      : mcpServersOfPaste(params.source, params.name, (name) => leftOut.push(visibleText(name)))
+      : mcpServersOfPaste(params.source, params.name, (name) =>
+          leftOut.push(visibleText(name) || 'the unnamed entry')
+        )
   const given = read.map(asRead)
   const namedByCaller = 'source' in params && params.name !== undefined && given.length === 1
   if (!namedByCaller && given.some(isNamedAfterKey)) {
@@ -63,7 +65,7 @@ export function addForCommandLine(
   // Settings lists what it found before it adds; here nobody would notice one missing.
   if (leftOut.length > 0) {
     throw new Error(
-      `Nothing was changed: Orca can’t add ${leftOut.join(', ')} as written. It takes no SSE server, own OAuth client, tool filter, working folder, \${VAR}, {env:VAR} or argument or value that starts with !, none marked disabled and no two of one name. Take it out and run the command again. One that starts with ! can be added in Settings → MCP servers.`
+      `Nothing was changed: Orca can’t add ${leftOut.join(', ')} as written. It takes no SSE server, own OAuth client, tool filter, working folder, \${VAR}, {env:VAR} or argument or value that starts with !, none marked disabled, no two of one name and no second block of servers. Take it out and run the command again. One that starts with ! can be added in Settings → MCP servers.`
     )
   }
   if ('source' in params && params.name !== undefined && given.length > 1) {
