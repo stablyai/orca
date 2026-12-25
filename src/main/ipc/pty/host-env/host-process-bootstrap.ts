@@ -10,6 +10,7 @@ import {
   withLiveHostProcessToken
 } from './host-process-token'
 import { stripInheritedOrcaIdentityEnv } from './inherited-orca-identity-env'
+import { removeWin32OpenSshPosixFdStateEnv } from '../../../../shared/shell/launch/win32-openssh-posix-fd-state-env'
 
 export type { HostProcessBootstrap, HostProcessEntryKind }
 
@@ -32,6 +33,15 @@ export function dropInheritedOrcaIdentityEnv(host: HostProcessBootstrap): void {
   }
 }
 
+/** Drop Win32-OpenSSH's inherited fd-transfer env before this host spawns Git or terminals (#82030). */
+export function dropInheritedWin32OpenSshPosixFdStateEnv(
+  host: HostProcessBootstrap,
+  platform: NodeJS.Platform = process.platform
+): void {
+  assertLiveHostProcessBootstrap(host)
+  removeWin32OpenSshPosixFdStateEnv(host.env, platform)
+}
+
 /** Run by each host process entry before it starts any child; gated by `HostProcessBootstrap`. */
 export function claimHostMallocTunables(host: HostProcessBootstrap): void {
   assertLiveHostProcessBootstrap(host)
@@ -44,4 +54,21 @@ export function claimHostMallocTunables(host: HostProcessBootstrap): void {
     delete host.env[GLIBC_TUNABLES_ENV]
     rememberDaemonMallocTunables(value)
   }
+}
+
+/** Standard host-entry bootstrap: claim malloc tunables and strip inherited launch/SSH env. */
+export function bootstrapHostProcess(
+  entry: HostProcessEntryKind,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): void {
+  withHostProcessBootstrap(
+    entry,
+    (host) => {
+      claimHostMallocTunables(host)
+      dropInheritedOrcaIdentityEnv(host)
+      dropInheritedWin32OpenSshPosixFdStateEnv(host, platform)
+    },
+    env
+  )
 }

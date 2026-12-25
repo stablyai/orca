@@ -5,6 +5,8 @@ import type { WorkerThreadGitEnvRecipe } from './worker-thread-child-process-pro
 
 const GIT_CONFIG_WSLENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
 const GIT_CONFIG_INDEXED_KEY_RE = /^GIT_CONFIG_(?:KEY|VALUE)_(\d+)$/
+const WIN32_OPENSSH_POSIX_FD_STATE_UPPER =
+  'c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE'.toUpperCase()
 
 function addWslEnvKeys(env: Record<string, string | undefined>, keys: readonly string[]): void {
   const existing = env.WSLENV ?? process.env.WSLENV ?? ''
@@ -59,6 +61,13 @@ export function applyWorkerGitEnvRecipe(
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   const next: NodeJS.ProcessEnv = { ...baseEnv }
+  if (platform === 'win32') {
+    for (const key of Object.keys(next)) {
+      if (key.toUpperCase() === WIN32_OPENSSH_POSIX_FD_STATE_UPPER) {
+        delete next[key]
+      }
+    }
+  }
   if (recipe.nonInteractive || recipe.untranslatedOutput) {
     next.LANGUAGE = 'en'
     next.LC_ALL = 'en_US.UTF-8'

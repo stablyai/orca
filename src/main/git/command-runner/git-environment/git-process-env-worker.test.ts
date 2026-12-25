@@ -37,6 +37,11 @@ describe('worker-composed Git env recipe', () => {
         GIT_CONFIG_KEY_0: 'safe.directory',
         GIT_CONFIG_VALUE_0: '*'
       },
+      {
+        PATH: 'C:\\Windows\\System32',
+        c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE: 'inherited-sshd-fds',
+        C28FC6F98A2C44ABBBD89D6A3037D0D9_posix_fd_state: 'mixed-case-fds'
+      },
       { PATH: '/usr/bin', GIT_CONFIG_COUNT: undefined },
       Object.assign(Object.create({ GIT_ASKPASS: '/proto/askpass', SSH_ASKPASS: '/proto/ssh' }), {
         PATH: '/usr/bin'
@@ -68,7 +73,7 @@ describe('worker-composed Git env recipe', () => {
           expectedNonInteractive
         )
 
-        const expectedBase = baseGitProcessEnv(baseEnv)
+        const expectedBase = baseGitProcessEnv(baseEnv, platform)
         expect(applyGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
           expectedBase
         )
@@ -77,6 +82,24 @@ describe('worker-composed Git env recipe', () => {
         )
       }
     }
+
+    const withFdState: NodeJS.ProcessEnv = {
+      PATH: 'C:\\Windows\\System32',
+      c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE: 'inherited-sshd-fds'
+    }
+    expect(
+      'c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE' in
+        applyGitEnvRecipe({ nonInteractive: true }, withFdState, 'win32')
+    ).toBe(false)
+    expect(
+      'c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE' in
+        applyWorkerGitEnvRecipe({ nonInteractive: true }, withFdState, 'win32')
+    ).toBe(false)
+    expect(
+      applyGitEnvRecipe({ nonInteractive: true }, withFdState, 'linux')[
+        'c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE'
+      ]
+    ).toBe('inherited-sshd-fds')
 
     // Preserves caller askpass and SSH overrides on the security boundary.
     const withOverrides: NodeJS.ProcessEnv = {

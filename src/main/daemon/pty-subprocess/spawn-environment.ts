@@ -31,6 +31,7 @@ import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-vi
 import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { promoteAgentTeamsShimPath } from '../../pty/environment/agent-teams-shim-path'
+import { removeWin32OpenSshPosixFdStateEnv } from '../../../shared/shell/launch/win32-openssh-posix-fd-state-env'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',
@@ -161,6 +162,7 @@ export function createDaemonPtyEnvironment(
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
+  removeWin32OpenSshPosixFdStateEnv(inheritedEnv)
   if (vsCodeGitAskpassDead) {
     removeInheritedVsCodeGitAskpass(inheritedEnv)
   }
