@@ -1,11 +1,11 @@
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import { revealTerminalPaneUntilShown } from '@/lib/workspace/activation/reveal-terminal-pane'
 
 export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
-    window.api.ui.onRevealTerminalPane(({ requestId, ...target }) => {
+    window.api.ui.onRevealTerminalPane(async ({ requestId, ...target }) => {
       let revealed = false
       try {
-        revealed = revealTerminalPane(target)
+        revealed = await revealTerminalPaneUntilShown(target)
       } catch (error) {
         console.error('Failed to reveal terminal pane:', error)
       } finally {

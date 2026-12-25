@@ -13,26 +13,26 @@ import {
   codexThread,
   codexToolProblems,
   readCodexStdioToolNames
-} from './bot-tools-codex'
-import { inheritedTools, ownerServers, takenAgentToolNames } from './bot-tools-inherited'
+} from './tools/bot-tools-codex'
+import { inheritedTools, ownerServers, takenAgentToolNames } from './tools/bot-tools-inherited'
 import {
   listedBotOwnTools,
   readBotToolServers,
   changeBotToolServers,
   type BotToolNewCredential
-} from './bot-tools-file'
+} from './tools/bot-tools-file'
 import { resolveBotToolInput, withSavedBotToolHeaders } from './bot-tool-details'
-import { claudeBotToolProblems } from './bot-tools-claude-check'
+import { claudeBotToolProblems } from './tools/bot-tools-claude-check'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
-import { redactBotToolProblems } from './bot-tool-redaction'
-import { cliWithLaunchTools, withRelayProblems } from './bot-launch-tools'
+import { redactBotToolProblems } from './tools/bot-tool-redaction'
+import { cliWithLaunchTools, withRelayProblems } from './tools/bot-launch-tools'
 import {
   hasBotToolsCli,
   type BotToolsCli,
   type BotToolsFolder,
   type BotToolsHome
-} from './bot-tools-home'
-import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
+} from './tools/bot-tools-home'
+import { readBotToolCredentialsReader } from './tools/bot-tool-credentials-async'
 import { lostBotToolLoginProblems, lostBotToolLogins } from './tool-oauth/bot-tool-lost-login'
 
 export {

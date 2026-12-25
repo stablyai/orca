@@ -1,4 +1,4 @@
-import { typedOnAnotherDevice } from '../../../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../../../bots/turns/bot-typed-in-orca'
 import {
   personTypistOf,
   typistOtherThanViewer
