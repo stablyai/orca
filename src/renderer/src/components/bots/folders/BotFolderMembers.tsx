@@ -9,18 +9,15 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { useBotComputerLabel, useBotHostLabels } from '../hosts/use-bot-host-label'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotPickFilter, BotPickNoMatches, BotPickRow } from '../groups/BotPickList'
-import { FolderGlyph } from './BotFolderMenu'
 import { folderNameKey, type BotFolder } from './bot-sidebar-folders'
 import { useKnownBotPurposes } from '../create/use-bot-purposes'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
 
 type Candidate = { entry: Entry; parent?: BotFolder }
-const ROW_HEIGHT_PX = 44
-// The list's own padding and border.
-const LIST_CHROME_PX = 10
+const ROW_HEIGHT_PX = 40
 // A capped list ends partway into a row, at any window height, so a cut-off name shows there is more.
-const PEEK_PX = LIST_CHROME_PX / 2 + 28
-const LIST_MAX_HEIGHT = `calc(round(down, min(20rem, 40vh) - ${PEEK_PX}px, ${ROW_HEIGHT_PX}px) + ${PEEK_PX}px)`
+const PEEK_PX = 20
+const LIST_MAX_HEIGHT = `calc(round(down, min(18rem, 40vh) - ${PEEK_PX}px, ${ROW_HEIGHT_PX}px) + ${PEEK_PX}px)`
 const rowKey = ({ entry }: Candidate) => entry.id
 const ownerOf = (entry: Entry) => (entry.kind === 'bot' ? entry.bot : entry.group)
 
@@ -57,16 +54,25 @@ export function BotFolderMembers({
           entry.kind === 'bot'
             ? purposes.get(botRefKey(entry.bot))
             : members.map((bot) => bot.name).join(', ')
-        // One computer for every row says nothing, so name it only when they differ.
-        const detail = [hosts.length > 1 && host, about].filter(Boolean).join(' · ')
+        const hostLabel = hosts.length > 1 ? host : ''
+        const detail = [parent?.name, hostLabel].filter(Boolean).join(' · ')
+        const checkedDetail = [
+          parent ? t('bots.folders.fromFolder', 'From {{name}}', { name: parent.name }) : '',
+          hostLabel
+        ]
+          .filter(Boolean)
+          .join(' · ')
+        const title = [owner.name, hostLabel, parent?.name, about].filter(Boolean).join(' — ')
         return {
           entry,
-          parent,
+          name: owner.name,
           detail,
+          checkedDetail,
+          title,
           search: folderNameKey([owner.name, parent?.name, host, about].filter(Boolean).join(' '))
         }
       }),
-    [eligible, labels, local, hosts.length, bots, purposes]
+    [eligible, labels, local, hosts.length, bots, purposes, t]
   )
   const needle = folderNameKey(query)
   const matches = useMemo(
@@ -79,19 +85,20 @@ export function BotFolderMembers({
   }
   if (!eligible.length) {
     return (
-      <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-md bg-foreground/[0.03] px-4 py-7 text-center text-sm text-muted-foreground">
         {t('bots.folders.noMore', 'No other bots or group chats available.')}
       </p>
     )
   }
   return (
-    <div className="grid min-w-0 gap-2">
+    <div className="grid min-w-0 gap-2.5">
       <BotPickFilter
         compact
         quiet
+        flush
         autoFocus
         inputRef={filterRef}
-        label={t('bots.folders.find', 'Search bots and group chats')}
+        label={t('common.search', 'Search')}
         value={query}
         onChange={search}
       />
@@ -100,9 +107,9 @@ export function BotFolderMembers({
         ref={setScroll}
         role="group"
         aria-label={t('bots.folders.add', 'Add bots or group chats')}
-        className="scrollbar-sleek overflow-y-auto rounded-md border border-border p-1"
+        className="scrollbar-sleek -mx-[9px] overflow-y-auto"
         style={{
-          height: rows.length * ROW_HEIGHT_PX + LIST_CHROME_PX,
+          height: rows.length * ROW_HEIGHT_PX,
           maxHeight: LIST_MAX_HEIGHT
         }}
       >
@@ -112,42 +119,38 @@ export function BotFolderMembers({
             getRowKey={rowKey}
             scrollElement={scroll}
             estimateRowHeightPx={ROW_HEIGHT_PX}
-            renderRow={({ entry, parent, detail }) => (
-              <BotPickRow
-                key={entry.id}
-                role="checkbox"
-                aria-checked={selected.has(entry.id)}
-                indicator="checkbox"
-                // A pointer pick leaves focus in the search field.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setPopped(selected.has(entry.id) ? null : entry.id)
-                  toggle(entry.id)
-                }}
-                picture={
-                  entry.kind === 'bot' ? (
-                    <BotAvatar bot={entry.bot} className="size-7 rounded-md text-xs" />
-                  ) : (
-                    <Users className="size-7 text-muted-foreground" />
-                  )
-                }
-                name={ownerOf(entry).name}
-                detail={detail}
-                on={selected.has(entry.id)}
-                pop={popped === entry.id}
-                trailing={
-                  parent ? (
-                    <span
-                      className="mr-1 flex max-w-32 min-w-0 shrink-0 items-center gap-1 text-xs text-muted-foreground"
-                      title={parent.name}
-                    >
-                      <FolderGlyph folder={parent} className="size-3.5 text-xs" />
-                      <span className="truncate">{parent.name}</span>
-                    </span>
-                  ) : null
-                }
-              />
-            )}
+            renderRow={({ entry, name, detail, checkedDetail, title }) => {
+              const checked = selected.has(entry.id)
+              return (
+                <BotPickRow
+                  key={entry.id}
+                  role="checkbox"
+                  aria-checked={checked}
+                  indicator="checkbox"
+                  flush
+                  title={title}
+                  // A pointer pick leaves focus in the search field.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setPopped(checked ? null : entry.id)
+                    toggle(entry.id)
+                  }}
+                  picture={
+                    entry.kind === 'bot' ? (
+                      <BotAvatar bot={entry.bot} className="size-7 rounded-md text-xs" />
+                    ) : (
+                      <span className="flex size-7 items-center justify-center rounded-md bg-foreground/[0.06] text-muted-foreground">
+                        <Users className="size-4" />
+                      </span>
+                    )
+                  }
+                  name={name}
+                  detail={checked ? checkedDetail : detail}
+                  on={checked}
+                  pop={popped === entry.id}
+                />
+              )
+            }}
           />
         ) : (
           <BotPickNoMatches filterRef={filterRef} onChange={search} />
