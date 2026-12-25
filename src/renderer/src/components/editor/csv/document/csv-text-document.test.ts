@@ -46,6 +46,19 @@ describe('CSV text mutations', () => {
       ['a;b']
     ])
   })
+  it('preserves decimal-comma cells when deleting another column makes the header ambiguous', () => {
+    const document = parseCsvTextDocument(
+      '\ufeff"Item";Price, EUR;Qty\r\nTea;1,50;1\nCoffee;2,75;2',
+      ';'
+    )
+    const result = mutateCsvTextDocument(document, { kind: 'delete-columns', columns: [2] })
+    expect(result).toBe('\ufeff"Item";"Price, EUR"\r\nTea;1,50\nCoffee;2,75')
+    expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows).toEqual([
+      ['Item', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
   it('retains other tokens, BOM, mixed record endings and absent final newline', () => {
     const source = '\ufeff"name",note\r\n"Ada","a""b"\nBob,"two\r\nlines"\rEnd,last'
     const document = parseCsvTextDocument(source, ',')

@@ -15,6 +15,7 @@ export function serializeCsvRecord(
     .map((value, index) => {
       const token = originalTokens[index]
       const quoteSingleField = values.length === 1 && (value === '' || /[,;\t]/.test(value))
+      const forceQuoted = quoteSingleField || (quoteCommas && value.includes(','))
       // An unquoted U+FEFF at the very start of the file would be read as a BOM.
       const validToken =
         token !== undefined &&
@@ -23,15 +24,11 @@ export function serializeCsvRecord(
       if (
         value === originalValues[index] &&
         validToken &&
-        !(quoteSingleField && !token?.startsWith('"'))
+        !(forceQuoted && !token?.startsWith('"'))
       ) {
         return token
       }
-      return serializeCsvCell(
-        value,
-        delimiter,
-        token?.startsWith('"') || quoteSingleField || (quoteCommas && value.includes(','))
-      )
+      return serializeCsvCell(value, delimiter, token?.startsWith('"') || forceQuoted)
     })
     .join(delimiter)
 }
