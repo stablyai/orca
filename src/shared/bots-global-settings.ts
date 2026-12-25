@@ -15,6 +15,10 @@ export type BotsGlobalSettings = {
   skipRemoveAccessConfirm?: boolean
   /** A person's message to a busy bot in Orca: `steer` joins its running turn, `queue` waits for it to end. Absent means steer. */
   botFollowUps?: 'steer' | 'queue'
+  /** Look around for bots whose owner never chose on or off; absent is on. */
+  botLookAroundDefault?: boolean
+  /** When `botLookAroundDefault` was last turned back on; stamped by the settings store. */
+  botLookAroundDefaultSince?: number
   /** The agent the avatar Generate tab used last; it opens on that agent while it can still run. */
   avatarGenerationAgent?: AvatarImageAgent
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */

@@ -12,7 +12,12 @@ import {
 } from '../bot-types'
 import { botMembersFullError, planBotMemberAdds } from '../bots/access/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/work/bot-take-over'
-import { botLookAround, patchLookAround } from '../bots/look-around/bot-look-around'
+import {
+  botLookAround,
+  patchLookAround,
+  resolveLookAround,
+  type LookAroundDefault
+} from '../bots/look-around/bot-look-around'
 import { withBotOfferAnswer } from '../bots/requests/bot-offer-answers'
 import {
   type BotCancelledWait,
@@ -229,7 +234,12 @@ export function applyBotMemberUpdates(
 }
 
 /** A null permission mode clears the override, so the bot's chats follow the native chat default. */
-export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
+export function applyBotUpdates(
+  bot: Bot,
+  updates: BotHostUpdates,
+  /** The host's; a client patches the setting its host already resolved. */
+  lookAroundDefault?: LookAroundDefault
+): Bot {
   const {
     permissionMode,
     launch,
@@ -268,7 +278,10 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.cancelledWaits = withBotCancelledWait(bot.cancelledWaits, cancelledWait)
   }
   if (lookAround) {
-    next.lookAround = patchLookAround(botLookAround(bot), lookAround, Date.now())
+    const setting = lookAroundDefault
+      ? resolveLookAround(bot.lookAround, lookAroundDefault)
+      : botLookAround(bot)
+    next.lookAround = patchLookAround(setting, lookAround, Date.now(), lookAroundDefault)
   }
   if (tidyUp) {
     next.tidyUp = patchTidyUp(botTidyUp(bot), tidyUp, Date.now())

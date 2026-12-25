@@ -23,11 +23,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/folders/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './access/bot-team-policy'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams
-} from '../../shared/rpc-contract/bots-params'
+import type { BotCreateParams, BotDeleteParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './requests/bot-offer-creation'
 import {
@@ -48,6 +44,7 @@ import {
   readBotHomePicture
 } from './avatars/bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
+import { BotLookAroundResolver } from './bot-look-around-default'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { newBotRecord } from './bot-new-record'
@@ -93,6 +90,9 @@ export class BotController {
   /** The drawn Slack icons of colored or dressed mascots, kept in Orca's app data. */
   readonly slackIcons: BotSlackIcons
 
+  /** Each bot's Look around as the host's default leaves it. */
+  readonly lookAround = new BotLookAroundResolver(() => this.deps.getStore()?.getSettings())
+
   /** Fires when a teammate Home's title changes (bot-share-name-changes.ts). */
   readonly shareNames = new BotShareNameChanges()
 
@@ -121,7 +121,7 @@ export class BotController {
   }
 
   list(): Bot[] {
-    return this.deps.getStore()?.getBots?.() ?? []
+    return this.lookAround.all(this.deps.getStore()?.getBots?.() ?? [])
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -176,7 +176,7 @@ export class BotController {
       store.saveBot(bot)
       await persistBotStore(store)
       this.deps.notifyBotsWritten(true)
-      return bot
+      return this.lookAround.one(bot)
     })
   }
 
@@ -228,7 +228,7 @@ export class BotController {
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
-        return home.bot
+        return this.lookAround.one(home.bot)
       }
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
@@ -242,7 +242,7 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const updated: Bot = this.lookAround.updated(bot, updates)
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
@@ -263,7 +263,7 @@ export class BotController {
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
       }
-      return next
+      return this.lookAround.one(next)
     })
   }
 

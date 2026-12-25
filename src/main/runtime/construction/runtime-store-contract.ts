@@ -1,3 +1,4 @@
+import type { BotsGlobalSettings } from '../../../shared/bots-global-settings'
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -240,7 +241,6 @@ export type RuntimeStore = {
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
     skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
-    botsEnabled?: GlobalSettings['botsEnabled']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
     compactWorktreeCards?: GlobalSettings['compactWorktreeCards']
     minimaxGroupId?: GlobalSettings['minimaxGroupId']
@@ -279,7 +279,6 @@ export type RuntimeStore = {
     nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
-    botFollowUps?: GlobalSettings['botFollowUps']
     nativeChatAutoContinueAfterUsageLimit?: GlobalSettings['nativeChatAutoContinueAfterUsageLimit']
     nativeChatIdleStopMinutes?: GlobalSettings['nativeChatIdleStopMinutes']
     nativeChatIdleCompaction?: GlobalSettings['nativeChatIdleCompaction']
@@ -294,7 +293,8 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & NativeChatPromptSuggestionSettingsSlice &
+  } & BotsGlobalSettings &
+    NativeChatPromptSuggestionSettingsSlice &
     Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatLinkBareGitHubReferences'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,

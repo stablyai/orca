@@ -217,7 +217,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
       this.botSessions = bots.botSessionHooks(this)
       this.botChatTreeIndex = bots.runtimeBotChatTreeIndex(this)
       this.automation.botChat = bots.withGroupRoomChats(this, this.automation.botChat)
-      bots.followBotPermissionDefault(this, this.store?.onSettingsChanged?.bind(this.store))
+      bots.followBotSettings(this, this.store?.onSettingsChanged?.bind(this.store))
     })
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     syncPRAutoRefreshCadence(this.store)

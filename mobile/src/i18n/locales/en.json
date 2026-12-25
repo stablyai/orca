@@ -7043,7 +7043,9 @@
       "save": "Save",
       "back": "Back to Settings",
       "backToLookAround": "Back to Look around",
-      "footer": "Read-only. Each look uses your agent plan."
+      "footer": "Read-only. Each look uses your agent plan.",
+      "followsDefault": "Follows the default for bots on this host",
+      "useDefault": "Use default"
     },
     "new": {
       "failed": "Couldn’t create the bot",

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import {
   botLookAround,
   lookAroundSupported,
-  type BotLookAround
+  type BotLookAroundPatch
 } from '../../../../src/shared/bots/look-around/bot-look-around'
 import { BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { botTidyUp, type BotTidyUp } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
@@ -75,7 +75,7 @@ export function useBotScheduleSettings(
   if (!tidyUpSupported(bot.agent)) {
     return { rows: [], page: null }
   }
-  const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
+  const saveLookAround = (change: BotLookAroundPatch) => void save({ lookAround: change })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
   const rows: SettingsFeature['rows'] = [
     ...(lookAround

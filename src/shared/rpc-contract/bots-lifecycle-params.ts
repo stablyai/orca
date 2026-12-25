@@ -220,7 +220,11 @@ export const BotUpdate = lazyZodSchema(() =>
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
-        lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
+        // A null `on` follows the host's default again; older hosts refuse it.
+        lookAround: BotLookAroundSchema.omit({ since: true, followsDefault: true })
+          .partial()
+          .extend({ on: z.boolean().nullable().optional() })
+          .optional(),
         // Only the changed fields, like Look around.
         tidyUp: z
           .object({

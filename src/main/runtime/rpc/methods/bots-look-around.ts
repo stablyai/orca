@@ -40,8 +40,14 @@ function botById(context: RpcContext, botId: string): Bot {
 
 /** What changed, in the words the chat line shows. */
 export function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
+  if (after.followsDefault && !before.followsDefault) {
+    return `Look around follows the default: ${after.on ? 'on' : 'off'}`
+  }
   if (before.on !== after.on) {
     return after.on ? 'Look around turned on' : 'Look around turned off'
+  }
+  if (before.followsDefault && !after.followsDefault) {
+    return `Look around stays ${after.on ? 'on' : 'off'} whatever the default`
   }
   const parts: string[] = []
   if (before.focus !== after.focus) {
@@ -78,7 +84,7 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   // Read as saved, inside the update queue, so an owner's edit in Settings is not undone.
   let before = botLookAround(bot)
   const saved = await runtime.bots.update(bot.id, (current) => {
-    before = botLookAround(current)
+    before = botLookAround(runtime.bots.lookAround.one(current))
     return { lookAround: { on, every, weekdaysOnly, focus } }
   })
   const change = lookAroundChangeText(before, botLookAround(saved))

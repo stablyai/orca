@@ -1,10 +1,11 @@
 // Look around: a bot reads what it can a few times a day and lists next steps under Up next.
-// The setting lives on the bot; absent means on with the defaults, so existing bots get it too.
+// The setting lives on the bot; until its owner turns it on or off it follows the host's default.
 import type { BotFailure } from '../bot-failure-copy'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { containsSecretLike } from '../../crash-reporting/crash-report-redaction'
 import type { BotAgent } from '../../bot-types'
+import type { BotsGlobalSettings } from '../../bots-global-settings'
 import { startOfLocalDay } from '../../automations/scheduling/automation-cron-occurrence'
 
 /** Only these agents have a place where Orca can hold a run to reads. */
@@ -49,11 +50,39 @@ export const BotLookAroundSchema = lazyZodSchema(() =>
     /** What to look for, in the owner's words; empty means anything waiting on them. */
     focus: z.string().max(LOOK_AROUND_FOCUS_MAX_LENGTH),
     /** When it was last turned on; a slot before it is never caught up. Absent: on all along. */
-    since: z.number().optional()
+    since: z.number().optional(),
+    /** `on` follows the host's default rather than an owner's choice. Hosts always send it;
+     *  absent on records saved before the default existed, and from older hosts. */
+    followsDefault: z.boolean().optional().catch(undefined)
   })
 )
 
 export type BotLookAround = z.infer<typeof BotLookAroundSchema>
+
+/** An edit's changed fields; a null `on` goes back to the host's default. */
+export type BotLookAroundPatch = Partial<Omit<BotLookAround, 'on' | 'since' | 'followsDefault'>> & {
+  on?: boolean | null
+}
+
+/** The host's Look around setting for bots whose owner never chose on or off. */
+export type LookAroundDefault = {
+  on: boolean
+  /** When it was last turned on; followers never catch up a slot before it. */
+  since?: number
+}
+
+export function hostLookAroundDefault(
+  settings:
+    | Pick<BotsGlobalSettings, 'botLookAroundDefault' | 'botLookAroundDefaultSince'>
+    | null
+    | undefined
+): LookAroundDefault {
+  const since = settings?.botLookAroundDefaultSince
+  return {
+    on: settings?.botLookAroundDefault !== false,
+    ...(since === undefined ? {} : { since })
+  }
+}
 
 export const LOOK_AROUND_DEFAULTS: BotLookAround = {
   on: true,
@@ -67,6 +96,30 @@ export function botLookAround(bot: { lookAround?: BotLookAround }): BotLookAroun
   return bot.lookAround ?? LOOK_AROUND_DEFAULTS
 }
 
+/** Records from before the default saved `on: true` with any edit; only turning it back on stamped
+ *  `since`, so without one the owner never chose. */
+function followsLookAroundDefault(saved: BotLookAround | undefined): boolean {
+  return !saved || (saved.followsDefault ?? (saved.on && saved.since === undefined))
+}
+
+/** The saved setting as it applies on a host with this default. */
+export function resolveLookAround(
+  saved: BotLookAround | undefined,
+  byDefault: LookAroundDefault
+): BotLookAround {
+  const setting = saved ?? LOOK_AROUND_DEFAULTS
+  if (!followsLookAroundDefault(saved)) {
+    return { ...setting, followsDefault: false }
+  }
+  const since = Math.max(setting.since ?? 0, byDefault.since ?? 0)
+  return {
+    ...setting,
+    on: byDefault.on,
+    ...(since > 0 ? { since } : {}),
+    followsDefault: true
+  }
+}
+
 /** Which day a look was, on the viewer's wall clock, for "Looked yesterday 4:12 PM". */
 export function lookedDay(at: number, now: number): 'today' | 'yesterday' | 'earlier' {
   const day = startOfLocalDay(at)
@@ -78,17 +131,21 @@ export function lookedDay(at: number, now: number): 'today' | 'yesterday' | 'ear
  *  stamps when, so a slot from before is never caught up. */
 export function patchLookAround(
   setting: BotLookAround,
-  patch: Partial<Omit<BotLookAround, 'since'>>,
-  now: number
+  patch: BotLookAroundPatch,
+  now: number,
+  /** Known on the host only; without it a null `on` keeps the state until the host answers. */
+  byDefault?: LookAroundDefault
 ): BotLookAround {
-  const on = patch.on ?? setting.on
+  const on = (patch.on === null ? byDefault?.on : patch.on) ?? setting.on
+  const followsDefault = patch.on === undefined ? setting.followsDefault : patch.on === null
   const since = on && !setting.on ? now : setting.since
   return {
     on,
     every: patch.every ?? setting.every,
     weekdaysOnly: patch.weekdaysOnly ?? setting.weekdaysOnly,
     focus: patch.focus ?? setting.focus,
-    ...(since !== undefined ? { since } : {})
+    ...(since !== undefined ? { since } : {}),
+    ...(followsDefault !== undefined ? { followsDefault } : {})
   }
 }
 

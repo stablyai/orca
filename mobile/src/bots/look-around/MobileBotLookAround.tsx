@@ -3,7 +3,7 @@ import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
-  type BotLookAround,
+  type BotLookAroundPatch,
   type BotUpNext
 } from '../../../../src/shared/bots/look-around/bot-look-around'
 import { lookAroundEveryLabel } from '../../../../src/shared/bots/look-around/bot-look-around-every-label'
@@ -25,7 +25,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 export type LookAroundPage = 'every' | 'focus'
 
 /** Saves only the changed field, so quick edits and the bot's own chat edits never undo each other. */
-type SaveLookAround = (change: Partial<BotLookAround>) => void
+type SaveLookAround = (change: BotLookAroundPatch) => void
 
 /** The desktop's Look around page, for a bot whose host runs looks. */
 export function MobileLookAroundSection(props: {
@@ -48,10 +48,24 @@ export function MobileLookAroundSection(props: {
     >
       <SwitchRow
         label={t('bots.lookAround.on', 'Suggest next steps')}
+        detail={
+          setting.followsDefault
+            ? t('bots.lookAround.followsDefault', 'Follows the default for bots on this host')
+            : undefined
+        }
         value={setting.on}
         disabled={props.disabled}
         onChange={(on) => props.save({ on })}
       />
+      {setting.followsDefault === false ? (
+        <ListRow
+          title={t('bots.lookAround.useDefault', 'Use default')}
+          accent
+          disabled={props.disabled}
+          onPress={() => props.save({ on: null })}
+          accessibilityRole="button"
+        />
+      ) : null}
       {setting.on
         ? [
             <DrillRow

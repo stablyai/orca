@@ -46,6 +46,10 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        {
+          title: translate('settings.bots.lookAroundDefault', 'Look around by default'),
+          keywords: botsSearchKeywords()
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

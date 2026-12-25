@@ -14,5 +14,5 @@ export {
 export { remoteRoomMailArrived } from './bot-group-remote-answers'
 export { botSessionHooks } from './bot-turn-ended'
 export { publishBotViewChanges } from './bot-view-change-publication'
-export { followBotPermissionDefault } from './bot-home-permission-sync'
+export { followBotSettings } from './bot-settings-follow'
 export { runtimeBotChatTreeIndex } from './chat-tree/bot-chat-tree-host'

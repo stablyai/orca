@@ -1,4 +1,5 @@
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
+import { lookAroundRowValue } from './bot-look-around-row-value'
 import { useContext, useState } from 'react'
 import {
   Activity,
@@ -46,13 +47,7 @@ import { BotNameInlineEdit } from './BotNameInlineEdit'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../connectors/bot-connectors'
 import { botAgentLabel } from '../bot-presentation'
-import {
-  countValue,
-  lookAroundValue,
-  memoryValue,
-  tidyUpValue,
-  whoCanAskValue
-} from './bot-settings-row-states'
+import { countValue, memoryValue, tidyUpValue, whoCanAskValue } from './bot-settings-row-states'
 import { useBotTools } from '../tools/bot-tool-checks'
 import { useDeleteBot } from '../use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -108,7 +103,7 @@ function ScheduleGroup({
         <SettingsInsetRow
           icon={<Eye />}
           title={lookAroundTitle}
-          value={lookAroundValue(lookAround)}
+          value={lookAroundRowValue(lookAround, t)}
           page="look-around"
           onOpen={() => open('look-around')}
           end={

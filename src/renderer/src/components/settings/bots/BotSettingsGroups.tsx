@@ -214,7 +214,7 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
   )
 }
 
-function ServerEnableRow({
+function ServerSwitchRows({
   hostId,
   host
 }: {
@@ -222,23 +222,42 @@ function ServerEnableRow({
   host: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { enabled, blocked, set } = useServerBotsEnabled(hostId, host)
+  const { enabled, blocked, set, lookAroundDefault, setLookAroundDefault } = useServerBotsEnabled(
+    hostId,
+    host
+  )
   return (
-    <SettingsSwitchRow
-      label={t('settings.bots.enableOnHost', 'Enable bots on {{host}}', { host })}
-      description={
-        blocked
-          ? t('settings.bots.teamDisabled', 'Bots are turned off by your team.')
-          : t(
-              'settings.bots.enableOnHostDescription',
-              'Allow bot messages and automations on {{host}} across paired devices. Turning this off hides bots everywhere but keeps files, memory and chats on {{host}}.',
-              { host }
-            )
-      }
-      checked={enabled ?? false}
-      disabled={enabled === null || blocked}
-      onChange={() => void set(!enabled)}
-    />
+    <>
+      <SettingsSwitchRow
+        label={t('settings.bots.enableOnHost', 'Enable bots on {{host}}', { host })}
+        description={
+          blocked
+            ? t('settings.bots.teamDisabled', 'Bots are turned off by your team.')
+            : t(
+                'settings.bots.enableOnHostDescription',
+                'Allow bot messages and automations on {{host}} across paired devices. Turning this off hides bots everywhere but keeps files, memory and chats on {{host}}.',
+                { host }
+              )
+        }
+        checked={enabled ?? false}
+        disabled={enabled === null || blocked}
+        onChange={() => void set(!enabled)}
+      />
+      {enabled && lookAroundDefault !== null ? (
+        <SettingsSwitchRow
+          label={t('settings.bots.lookAroundDefaultOnHost', 'Look around by default on {{host}}', {
+            host
+          })}
+          description={t(
+            'settings.bots.lookAroundDefaultOnHostDescription',
+            'Bots on {{host}} check connected apps and projects a few times a day to suggest next steps. Applies to every bot you haven’t turned Look around on or off for.',
+            { host }
+          )}
+          checked={lookAroundDefault}
+          onChange={() => void setLookAroundDefault(!lookAroundDefault)}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -291,7 +310,7 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
           {botHostNeedsBotMessage(host)}
         </p>
       ) : null}
-      <ServerEnableRow hostId={computer.hostId} host={host} />
+      <ServerSwitchRows hostId={computer.hostId} host={host} />
       <ComputerBots computer={computer} />
       <PairedHostServerAccessSwitches hostId={computer.hostId} />
       <ComputerConnectors computer={computer} />

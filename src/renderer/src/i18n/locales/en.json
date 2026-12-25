@@ -2318,7 +2318,11 @@
         "focusDescription": "Optional. Leave empty to look for anything waiting on you.",
         "lastLooked": "Last looked",
         "whileRunning": "Orca must be running on this computer.",
-        "looking": "Looking…"
+        "looking": "Looking…",
+        "defaultBadge": "Default",
+        "followsDefault": "Follows the default in Settings › Bots.",
+        "ownChoice": "Set for this bot, whatever the default.",
+        "useDefault": "Use default"
       },
       "tools": {
         "add": "Add a tool",
@@ -2535,7 +2539,11 @@
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "lookAroundDefaultOnHost": "Look around by default on {{host}}",
+      "lookAroundDefaultOnHostDescription": "Bots on {{host}} check connected apps and projects a few times a day to suggest next steps. Applies to every bot you haven’t turned Look around on or off for.",
+      "lookAroundDefault": "Look around by default",
+      "lookAroundDefaultDescription": "Bots on this computer check connected apps and projects a few times a day to suggest next steps. Applies to every bot you haven’t turned Look around on or off for."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

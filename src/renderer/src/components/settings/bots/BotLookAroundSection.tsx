@@ -22,7 +22,7 @@ import {
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   lookAroundSupported,
-  type BotLookAround,
+  type BotLookAroundPatch,
   type LookAroundEvery,
   type UpNextState
 } from '../../../../../shared/bots/look-around/bot-look-around'
@@ -86,7 +86,7 @@ export function BotLookAroundSection({
     }
   }
   // Only the changed field, so quick edits and the bot's own chat edits never undo each other.
-  const change = (next: Partial<BotLookAround>): void => {
+  const change = (next: BotLookAroundPatch): void => {
     void update({ lookAround: next })
   }
   const typedFocus = focus.trim()
@@ -110,6 +110,23 @@ export function BotLookAroundSection({
           />
         }
       />
+      {setting.followsDefault === undefined ? null : (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span>
+            {setting.followsDefault
+              ? t(
+                  'settings.bots.lookAround.followsDefault',
+                  'Follows the default in Settings › Bots.'
+                )
+              : t('settings.bots.lookAround.ownChoice', 'Set for this bot, whatever the default.')}
+          </span>
+          {setting.followsDefault ? null : (
+            <Button variant="link" size="inlineInherit" onClick={() => change({ on: null })}>
+              {t('settings.bots.lookAround.useDefault', 'Use default')}
+            </Button>
+          )}
+        </div>
+      )}
       {setting.on ? null : (
         <p className="text-xs text-muted-foreground">
           {t(

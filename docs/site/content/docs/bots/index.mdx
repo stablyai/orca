@@ -138,7 +138,7 @@ Before you add anyone, read [Security](/docs/bots/security). Consider switching 
 
 Besides your asks and automations, a bot does two small jobs on its own. Both use your agent's plan:
 
-- **Look around:** a few times a day, a bot on Claude Code or Codex reads what's waiting for you in Slack, Linear, GitHub and your projects, and lists next steps under **Suggestions**. It is read-only: it can't post or change files. By default it is scheduled every 4 hours from 8 AM to 8 PM on weekdays, and runs while Orca is running on the bot's computer. Change how often, or turn it off, under **Look around** in the bot's settings.
+- **Look around:** a few times a day, a bot on Claude Code or Codex reads what's waiting for you in Slack, Linear, GitHub and your projects, and lists next steps under **Suggestions**. It is read-only: it can't post or change files. By default it is scheduled every 4 hours from 8 AM to 8 PM on weekdays, and runs while Orca is running on the bot's computer. Change how often, or turn it off, under **Look around** in the bot's settings. To change it for all of a computer's bots at once, use **Look around by default** in **Settings → Bots**; a bot you turned on or off yourself keeps its own setting until you choose **Use default**.
 - **Memory upkeep:** by default, after a day with new chats, a bot on Claude Code or Codex tidies its memory that night after 3 AM, when it isn't paused or busy. A run missed while the computer was asleep can catch up once it wakes. You can review the changes, and restore `MEMORY.md` with **Undo** when it's available. Switch it to once a week, or turn it off, under **Memory upkeep** in the bot's settings.
 
 ## Bring over a bot you already have
