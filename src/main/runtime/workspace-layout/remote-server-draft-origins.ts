@@ -1,7 +1,10 @@
 // Which windows' unsaved texts of one file replace each other, and which were typed apart.
 
 import type { PureClientDraft } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
+import {
+  foldRepeatedEditorFile,
+  unsavedDraftFiles
+} from '../../../shared/workspace-session/repeated-editor-files'
 import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { PersistedServerOverlay } from './remote-server-desktop-overlay-parse'
 
@@ -39,19 +42,31 @@ export function markTypedApart(
   }
 }
 
+const holdsEveryText = (
+  file: PersistedOpenFile,
+  stored: PersistedOpenFile | undefined
+): boolean => {
+  const texts = new Set(unsavedDraftFiles([file]).map((held) => held.dirtyDraftContent))
+  return (
+    stored !== undefined &&
+    unsavedDraftFiles([stored]).every((held) => texts.has(held.dirtyDraftContent))
+  )
+}
+
 /** `sent` as main stores it, noting when two windows type on apart from one text. */
 export function draftToStore(
   byWindow: ByWindow,
   windowKey: string,
   tabKey: string,
   sent: PureClientDraft,
+  stored: PersistedOpenFile | undefined,
   isWindowLive: ((windowKey: string) => boolean) | undefined
 ): StoredDraft {
   const before = byWindow[windowKey]?.drafts[tabKey]
   if (!before || sent.startedHere) {
     return sent
   }
-  if (before.startedHere) {
+  if (before.startedHere && !holdsEveryText(sent, stored)) {
     return { ...sent, startedHere: true }
   }
   if (before.dirtyDraftContent === sent.dirtyDraftContent) {

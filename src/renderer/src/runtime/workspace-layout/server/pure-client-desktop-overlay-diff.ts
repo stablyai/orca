@@ -10,18 +10,19 @@ import {
   type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
-import {
-  withStrandedEditorDrafts,
-  type StrandedEditorDrafts
-} from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { heldDraftEntries, type DraftState } from './held-draft-entries'
 import { areDesktopPages } from './desktop-own-browser-tab'
 
-export type TrackedDraft = { readonly draft: string; readonly entry: PersistedOpenFile }
+export type TrackedDraft = {
+  readonly draft: string
+  readonly entry: PersistedOpenFile
+  /** An open tab holds the text, not only the stranded ones. */
+  readonly inTab: boolean
+}
 export type TrackedPages = {
   readonly pagesRef: readonly BrowserPage[]
   readonly handlesRef: AppState['remoteBrowserPageHandlesByPageId']
@@ -49,59 +50,6 @@ function sameTabMeta(
     a.sessionProfileId === b.sessionProfileId &&
     a.sessionPartition === b.sessionPartition
   )
-}
-
-type DraftState = Pick<AppState, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>
-
-/** The server's unsaved texts this window holds, one entry per file; stranded ones travel on it. */
-function heldDraftEntries(
-  state: DraftState,
-  environmentId: string
-): { drafts: Map<string, PersistedOpenFile>; cleanKeys: string[] } {
-  const live: Record<string, PersistedOpenFile[]> = {}
-  const cleanKeys: string[] = []
-  for (const file of state.openFiles) {
-    if (
-      file.mode !== 'edit' ||
-      file.runtimeEnvironmentId !== environmentId ||
-      file.readOnly === true
-    ) {
-      continue
-    }
-    const draft =
-      file.isDirty && !isEditDroppedOnClose(file.id) ? state.editorDrafts[file.id] : undefined
-    if (draft === undefined) {
-      cleanKeys.push(pureClientDraftTabKey(file.worktreeId, file.filePath))
-      continue
-    }
-    ;(live[file.worktreeId] ??= []).push({
-      filePath: file.filePath,
-      relativePath: file.relativePath,
-      worktreeId: file.worktreeId,
-      language: file.language,
-      ...(file.isPreview ? { isPreview: true } : {}),
-      ...(file.fromProjectMove ? { fromProjectMove: true } : {}),
-      runtimeEnvironmentId: environmentId,
-      dirtyDraftContent: draft,
-      ...(file.lastKnownDiskSignature
-        ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-        : {})
-    })
-  }
-  const stranded: StrandedEditorDrafts = {}
-  for (const [ownerKey, files] of Object.entries(state.strandedEditorDrafts)) {
-    const own = files.filter((file) => file.runtimeEnvironmentId === environmentId)
-    if (own.length > 0) {
-      stranded[ownerKey] = own
-    }
-  }
-  const drafts = new Map<string, PersistedOpenFile>()
-  for (const [worktreeId, files] of Object.entries(withStrandedEditorDrafts(live, stranded))) {
-    for (const file of files) {
-      drafts.set(pureClientDraftTabKey(worktreeId, file.filePath), { ...file, worktreeId })
-    }
-  }
-  return { drafts, cleanKeys }
 }
 
 /** What main still has to forget of `recovered`, whose texts other tabs hold now. */
@@ -142,15 +90,21 @@ export function diffDraftOverlayEntries(
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
   const draftsSet: Record<string, PureClientDraft> = {}
   const draftsRemove: string[] = []
-  const { drafts, cleanKeys } = heldDraftEntries(state, environmentId)
+  const { drafts, cleanKeys, tabKeys } = heldDraftEntries(state, environmentId)
   for (const [tabKey, entry] of drafts) {
     const draft = entry.dirtyDraftContent ?? ''
     const prev = sentDrafts.get(tabKey)
     if (prev && prev.draft === draft && sameDraftMeta(prev.entry, entry)) {
       continue
     }
-    sentDrafts.set(tabKey, { draft, entry })
-    draftsSet[tabKey] = started.has(tabKey) ? { ...entry, startedHere: true } : entry
+    const inTab = tabKeys.has(tabKey)
+    sentDrafts.set(tabKey, { draft, entry, inTab })
+    // The tab left with its text; those still to be recovered here are no newer copy of it.
+    const tabLeft = prev?.inTab === true && !inTab && !ended.has(tabKey)
+    if (tabLeft) {
+      draftsRemove.push(tabKey)
+    }
+    draftsSet[tabKey] = started.has(tabKey) || tabLeft ? { ...entry, startedHere: true } : entry
   }
   for (const tabKey of sentDrafts.keys()) {
     if (!drafts.has(tabKey)) {

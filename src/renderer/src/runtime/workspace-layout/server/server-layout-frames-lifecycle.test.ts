@@ -156,6 +156,10 @@ describe('paired server layout frames lifecycle', () => {
     const removal = patches.find((patch) => patch.draftsRemove)
     expect(removal?.draftsRemove).toEqual([pureClientDraftTabKey(WT, file.filePath)])
     expect(removal).not.toHaveProperty('draftsEnded')
+    // The one still to be recovered here must not replace the text that left.
+    expect(Object.values(removal?.draftsSet ?? {})).toMatchObject([
+      { dirtyDraftContent: 'stored beside it', startedHere: true }
+    ])
   })
 
   it('shows the text of a tab that comes back to a strip where the file was opened again clean', async () => {

@@ -271,6 +271,31 @@ it('keeps both texts when two windows typed on apart from one, and the tab comes
   }
 })
 
+it('keeps the text of a tab that leaves before the one stored beside it was recovered', () => {
+  const stored = { ...file, dirtyDraftContent: 'stored' }
+  const typed = { ...file, dirtyDraftContent: 'typed', strandedDrafts: [stored] }
+  showFileIn('g-1')
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: typed } })
+  showFileIn('g-2')
+  send(MAIN_WINDOW_KEY, {
+    draftsRemove: [KEY],
+    draftsSet: { [KEY]: { ...stored, startedHere: true } }
+  })
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'stored',
+    strandedDrafts: [{ dirtyDraftContent: 'typed' }]
+  })
+  // The tab comes back with both, and its text then replaces the older one.
+  showFileIn('g-1')
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: typed } })
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: { ...typed, dirtyDraftContent: 'typed on' } } })
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'typed on',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+  expect(keptFile()?.strandedDrafts).toHaveLength(1)
+})
+
 it("does not take a saved session's older text over one a window stored before the first settle", async () => {
   type(POP_OUT, 'newer')
   await restartOrca()
