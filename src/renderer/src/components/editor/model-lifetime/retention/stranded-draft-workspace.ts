@@ -7,6 +7,12 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
+import { diffWindowOwnershipArrivals } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
+import {
+  currentWindowKey,
+  isWorkspaceOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
@@ -14,11 +20,27 @@ import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runt
 /** Where a stranded draft opens; 'wait' while its own workspace exists but cannot take it yet. */
 type StrandedDraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']> | 'active' | 'wait'
 
+/** Drafts whose workspace went to another window, which may recover them: only a new read tells. */
+const leftToAnotherWindow = new WeakSet<object>()
+
+export function noteDraftsLeftToAnotherWindow(
+  drafts: AppState['strandedEditorDrafts'],
+  previous: WindowOwnershipSnapshot,
+  next: WindowOwnershipSnapshot
+): void {
+  for (const key of diffWindowOwnershipArrivals(previous, next, currentWindowKey()).departed) {
+    drafts[key]?.forEach((draft) => leftToAnotherWindow.add(draft))
+  }
+}
+
 export function strandedDraftWorkspace(
   state: AppState,
   worktreeId: string,
   draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>
 ): StrandedDraftWorkspace {
+  if (leftToAnotherWindow.has(draft)) {
+    return 'wait'
+  }
   const isFloating = isFloatingWorkspaceId(worktreeId)
   const environmentId = isFloating ? undefined : draft.runtimeEnvironmentId?.trim()
   const draftHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
@@ -38,7 +60,10 @@ export function strandedDraftWorkspace(
   if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
     return 'wait'
   }
-  return { worktreeId, executionHostId: host.id }
+  // Its window recovers it; main refuses a tab from this one.
+  return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
+    ? { worktreeId, executionHostId: host.id }
+    : 'wait'
 }
 
 function isRuntimeConnected(state: AppState, environmentId: string): boolean {

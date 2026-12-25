@@ -9,7 +9,11 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
-import { strandedDraftWorkspace } from './stranded-draft-workspace'
+import {
+  getWindowOwnershipSnapshot,
+  subscribeWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { noteDraftsLeftToAnotherWindow, strandedDraftWorkspace } from './stranded-draft-workspace'
 
 let moving = false
 let rerunRequested = false
@@ -22,6 +26,16 @@ export function recoverStrandedEditorDrafts(): void {
   void moveStrandedDrafts()
   if (!subscribed) {
     subscribed = true
+    let ownership = getWindowOwnershipSnapshot()
+    subscribeWindowOwnershipSnapshot(() => {
+      const state = useAppStore.getState()
+      const previous = ownership
+      ownership = getWindowOwnershipSnapshot()
+      noteDraftsLeftToAnotherWindow(state.strandedEditorDrafts, previous, ownership)
+      if (draftWorkspaces(state) !== lastWorkspaces) {
+        void moveStrandedDrafts()
+      }
+    })
     useAppStore.subscribe((state, prev) => {
       if (Object.keys(state.strandedEditorDrafts).length === 0) {
         return

@@ -6,11 +6,15 @@ import {
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
+import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
+const files = vi.hoisted(() => new Map<string, number>())
 const main = vi.hoisted((): { refusals: (() => void)[] | null } => ({ refusals: null }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
@@ -32,6 +36,7 @@ vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
   ) => {
     const relativePath = `recovered-${created.length}.ts`
     created.push(path)
+    files.set(`${path}/${relativePath}`, 0)
     return {
       filePath: `${path}/${relativePath}`,
       relativePath,
@@ -68,9 +73,16 @@ const recovered = () => {
 
 beforeEach(() => {
   created.length = 0
+  files.clear()
   main.refusals = null
   vi.stubGlobal('window', {
-    api: { session: {} },
+    api: {
+      session: {},
+      fs: {
+        stat: async ({ filePath }: { filePath: string }) => ({ size: files.get(filePath) }),
+        deletePath: async ({ targetPath }: { targetPath: string }) => void files.delete(targetPath)
+      }
+    },
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true
@@ -92,6 +104,7 @@ beforeEach(() => {
 
 afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
   vi.unstubAllGlobals()
 })
 
@@ -117,16 +130,69 @@ it('opens recovered text in its own workspace, in the active one when that is go
   expect(created).toEqual(['/other', '/main', '/srv'])
 })
 
-it('keeps the text for another try when the layout refuses its tab', async () => {
+const nextRefusal = async (refusals: (() => void)[]): Promise<void> => {
+  await vi.waitFor(() => expect(refusals).toHaveLength(1))
+  await settle()
+  refusals.shift()?.()
+  await settle()
+}
+
+it('keeps a refused text for another try, and no empty file of the tries', async () => {
   const refusals: (() => void)[] = []
   main.refusals = refusals
   const text = draft('kept')
   recoverStrandedEditorDrafts()
   useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [text] } })
-  await vi.waitFor(() => expect(refusals).toHaveLength(1))
-  await settle()
-  main.refusals = null
-  refusals[0]?.()
-  await settle()
+  await nextRefusal(refusals)
+  for (const activeWorktreeId of ['here::/other', 'here::/main']) {
+    useAppStore.setState({ activeWorktreeId })
+    await nextRefusal(refusals)
+  }
+  expect(created).toHaveLength(3)
   expect(useAppStore.getState().strandedEditorDrafts).toEqual({ 'here::/other': [text] })
+  await vi.waitFor(() => expect([...files.keys()]).toEqual([]))
+})
+
+it('leaves a refused try its file once something else wrote to it', async () => {
+  const refusals: (() => void)[] = []
+  main.refusals = refusals
+  recoverStrandedEditorDrafts()
+  useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [draft('kept')] } })
+  await vi.waitFor(() => expect(refusals).toHaveLength(1))
+  files.set('/other/recovered-0.ts', 12)
+  await nextRefusal(refusals)
+  await vi.dynamicImportSettled()
+  await settle()
+  expect([...files.keys()]).toEqual(['/other/recovered-0.ts'])
+})
+
+it('leaves the text to the window that took the workspace, and once it is back opens only what is still saved', async () => {
+  const ws = 'there::/srv'
+  const ownedBy = (ownerByWorkspace: Record<string, string>) =>
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace }, { hydrated: true })
+  const readSaved = (drafts: PersistedOpenFile[]) =>
+    useAppStore.getState().hydrateEditorSession(
+      {
+        ...getDefaultWorkspaceSession(),
+        openFilesByWorktree: {
+          [ws]: [{ ...draft('', 'server'), dirtyDraftContent: undefined, strandedDrafts: drafts }]
+        }
+      },
+      { replaceWorkspaceKeys: [ws], preserveActiveSelection: true }
+    )
+  recoverStrandedEditorDrafts()
+  useAppStore.setState({ strandedEditorDrafts: { [ws]: [draft('old', 'server')] } })
+  ownedBy({ [workspaceIdentityOf(SERVER, ws)]: 'win-2' })
+  useAppStore.setState({
+    runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
+  })
+  await settle()
+  ownedBy({})
+  await settle()
+  expect(created).toEqual([])
+
+  readSaved([draft('still saved', 'server')])
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  expect(recovered()).toMatchObject({ 'still saved': ws })
+  expect(created).toEqual(['/srv'])
 })

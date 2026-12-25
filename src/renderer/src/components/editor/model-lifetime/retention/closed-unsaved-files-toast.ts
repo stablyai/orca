@@ -1,6 +1,8 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { deleteUntouchedUntitledFile } from '@/store/slices/editor/tabs/untitled-file-cleanup'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import {
@@ -34,6 +36,7 @@ export async function reopenClosedUnsavedFiles(
 ): Promise<ClosedUnsavedFile[]> {
   const failed: ClosedUnsavedFile[] = []
   for (const file of closed) {
+    let emptyFile: OpenFile | undefined
     try {
       const state = useAppStore.getState()
       const worktreeId = file.workspace?.worktreeId ?? state.activeWorktreeId
@@ -87,11 +90,19 @@ export async function reopenClosedUnsavedFiles(
             )
         }
       )
+      if (asDirtyDrafts) {
+        emptyFile = {
+          ...fileInfo,
+          id: fileInfo.filePath,
+          isDirty: false,
+          runtimeEnvironmentId:
+            context.target.kind === 'environment' ? context.target.environmentId : undefined
+        }
+      }
       const store = useAppStore.getState()
       const fileId = await store.openFile(fileInfo, { preview: false, focusEditor: !asDirtyDrafts })
       if (!fileId) {
-        failed.push(file)
-        continue
+        throw new Error('The file did not open')
       }
       if (asDirtyDrafts) {
         const runtimeEnvironmentId = useAppStore
@@ -110,6 +121,9 @@ export async function reopenClosedUnsavedFiles(
       }
     } catch (error) {
       failed.push(file)
+      if (emptyFile) {
+        deleteUntouchedUntitledFile(useAppStore.getState, emptyFile)
+      }
       console.warn('[editor] could not reopen closed unsaved file', {
         filePath: file.filePath,
         error

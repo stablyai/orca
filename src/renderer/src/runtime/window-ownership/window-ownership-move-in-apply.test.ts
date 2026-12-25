@@ -107,6 +107,24 @@ describe('a workspace that moved into the window showing it', () => {
     expect(shown()).toEqual({ split: 'bottom', tabs: ['a2', 'b2'] })
   })
 
+  it('takes the unsaved texts without a tab from what is saved now, not from before', () => {
+    const draft = (dirtyDraftContent: string) => ({
+      filePath: '/work/feature/a.ts',
+      relativePath: 'a.ts',
+      worktreeId: WS,
+      language: 'typescript',
+      dirtyDraftContent
+    })
+    drawFirstTabs()
+    useAppStore.setState({ strandedEditorDrafts: { [WS]: [draft('recovered elsewhere')] } })
+    moveIn()
+    expect(useAppStore.getState().strandedEditorDrafts).toEqual({})
+
+    const file = { ...draft('shown'), strandedDrafts: [draft('waiting')] }
+    moveIn({ ...session, openFilesByWorktree: { [WS]: [file] } })
+    expect(useAppStore.getState().strandedEditorDrafts).toEqual({ [WS]: [draft('waiting')] })
+  })
+
   it('puts the caret in the pane it was in, once the saved view arrives', () => {
     const [upper, lower] = [
       '5d6c7f1e-0000-4000-8000-000000000001',
