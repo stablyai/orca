@@ -1187,7 +1187,8 @@
         "task": "Görevi gönderen:",
         "update": "Güncellemeyi gönderen:",
         "message": "Mesajı gönderen:",
-        "notSentYet": "henüz gönderilmedi"
+        "notSentYet": "henüz gönderilmedi",
+        "workerWaiting": "Bekliyor"
       },
       "kind": {
         "started": "Başlatıldı",
@@ -6213,7 +6214,6 @@
       "connect": "Bağlan",
       "createWorkspaceIn": "Çalışma Alanı İçin Repo",
       "description": "Açıklama",
-      "keySecurityHint": "Anahtarınız, sunucunun işletim sistemi anahtar zinciriyle şifrelenir ve yerel olarak saklanır.",
       "linearSettingsLink": "Linear ayarlarını aç",
       "linearTeam": "Linear Takımı",
       "origin": "Origin",
@@ -6396,7 +6396,6 @@
       "siteUrl": "ekibin.atlassian.net",
       "email": "Atlassian e-postası",
       "apiToken": "API belirteci",
-      "storageHint": "Belirtecin bu ana bilgisayarda saklanır, işletim sistemi destekliyorsa şifrelenir.",
       "createToken": "API belirteci oluştur",
       "failed": "Bağlantı başarısız",
       "serverNeedsUpdate": "Bu sunucunun önce Orca güncellemesi alması gerekiyor. Bunun yerine Jira’yı Orca masaüstünden bağla.",

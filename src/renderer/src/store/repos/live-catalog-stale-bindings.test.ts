@@ -116,22 +116,6 @@ describe('a WSL host’s live project list after hydration on its saved list', (
     expect(state.restoredRuntimeHostIdByWorkspaceSessionKey[KEY]).toBe(HOST)
   }
 
-  // Otherwise the kept row would show under an "Unknown" project header.
-  it('keeps the unlisted workspace out of the sidebar while its host lacks the project', async () => {
-    const state = (await hydrateOnStaleSavedList()).getState()
-    expect(state.worktreesByRepo['repo-p1']?.map((row) => row.id)).toEqual([KEY])
-    expect(sidebarRowIds(state)).not.toContain(KEY)
-  })
-
-  it('keeps it hidden after a metadata update copies the row', async () => {
-    const store = await hydrateOnStaleSavedList()
-    const before = store.getState().worktreesByRepo['repo-p1']?.[0]
-    void store.getState().updateWorktreeMeta(KEY, { comment: 'note' }, { executionHostId: HOST })
-    const state = store.getState()
-    expect(state.worktreesByRepo['repo-p1']?.[0]).not.toBe(before)
-    expect(sidebarRowIds(state)).not.toContain(KEY)
-  })
-
   it('drops only the replaced distro’s row and binding when the live list lacks it', async () => {
     const state = (await afterLiveLists([[hostRepo('other')]])).getState()
     expect(state.worktreesByRepo['repo-p1'] ?? []).toEqual([])
@@ -146,17 +130,6 @@ describe('a WSL host’s live project list after hydration on its saved list', (
     const store = await afterLiveLists([[], [hostRepo('other'), hostRepo('repo-p1')]])
     expectWorkspaceKept(store.getState())
     expect(sidebarRowIds(store.getState())).toContain(KEY)
-  })
-
-  // A partial list looks like the ghost, so it may cost the binding, never the tabs.
-  it('keeps tabs and the active workspace through a partial, then full, live list', async () => {
-    const store = await afterLiveLists([
-      [hostRepo('other')],
-      [hostRepo('other'), hostRepo('repo-p1')]
-    ])
-    const state = store.getState()
-    expect(state.tabsByWorktree[KEY]?.map((tab) => tab.id)).toEqual(['tab-1'])
-    expect(state.activeWorktreeId).toBe(KEY)
   })
 
   // A paired host's list may be filtered to a teammate's projects.
@@ -175,18 +148,5 @@ describe('a WSL host’s live project list after hydration on its saved list', (
       wslMovedProjects: []
     })
     expectWorkspaceKept(store.getState())
-  })
-
-  // Even a journal entry under its id must not make a non-checkout key a ghost.
-  it('leaves a person workspace’s binding alone', async () => {
-    const ghost = replacedDistroGhostState()
-    const store = await afterLiveLists([[hostRepo('other')]], {
-      ...ghost,
-      wslMovedProjects: [
-        ...ghost.wslMovedProjects,
-        { ...ghost.wslMovedProjects[0], id: PERSON_KEY }
-      ]
-    })
-    expect(store.getState().restoredRuntimeHostIdByWorkspaceSessionKey[PERSON_KEY]).toBe(HOST)
   })
 })

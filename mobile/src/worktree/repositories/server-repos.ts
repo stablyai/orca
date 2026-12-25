@@ -8,7 +8,9 @@ export type ListedRepo = Pick<SharedRepo, 'id'> & Partial<SharedRepo>
 export async function listHostRepos<Repo extends ListedRepo>(
   client: RpcClient
 ): Promise<Repo[] | null> {
-  const listed = nativeChatRepoListRead.interpret(await nativeChatRepoListRead.request(client))
+  const listed = nativeChatRepoListRead.interpret(
+    await nativeChatRepoListRead.request(client, { deferInlineIcons: true })
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: repo.list rows are the host's Repo records, and Repo is a view of their fields.
   return listed.accepted ? (listed.value as Repo[]) : null
 }
