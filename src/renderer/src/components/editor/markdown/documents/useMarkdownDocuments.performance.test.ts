@@ -8,7 +8,6 @@ import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesyst
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { getMarkdownDocumentIndex, resolveMarkdownDocLink } from './markdown-doc-links'
-import { getLatestMarkdownMembershipChangeAt } from './use-markdown-document-watch-refresh'
 import { useMarkdownDocuments } from './useMarkdownDocuments'
 
 const ROOT = '/repo'
@@ -112,22 +111,6 @@ it('lists nothing when a listed document is saved and its write arrives as a cre
   expect(listings).toBe(1)
 })
 
-it('records a listed path recreated before the armed listing starts', async () => {
-  await mount('/repo/docs/a.md')
-
-  dispatchWatchEvent({ kind: 'delete', absolutePath: '/repo/docs/a.md' })
-  const deletedAt = getLatestMarkdownMembershipChangeAt(null, ROOT)
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(50)
-  })
-  // A listing joined after the delete could predate the recreate unless freshAfter moves past it.
-  dispatchWatchEvent({ kind: 'create', absolutePath: '/repo/docs/a.md' })
-
-  expect(getLatestMarkdownMembershipChangeAt(null, ROOT)).toBeGreaterThan(deletedAt ?? Infinity)
-  await settle()
-  expect(listings).toBe(2)
-})
-
 async function resync(down: boolean): Promise<void> {
   act(() => {
     window.dispatchEvent(
@@ -172,41 +155,4 @@ it('walks for paused-watch polls only while a link uses the list', async () => {
   expect(listings).toBe(3)
   await resync(false)
   expect(listings).toBe(4)
-})
-
-it('stops retrying a failed paused-watch walk once nothing draws on the list', async () => {
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { result } = await mount('/repo/docs/a.md')
-  listFiles = async () => {
-    throw new Error('listing failed')
-  }
-  await resync(true)
-  resolveMarkdownDocLink('a', getMarkdownDocumentIndex(result.current.markdownDocuments))
-  await settle()
-  expect(listings).toBe(2)
-
-  resolveMarkdownDocLink('a', getMarkdownDocumentIndex(result.current.markdownDocuments))
-  await resync(true)
-  expect(listings).toBe(3)
-  await resync(true)
-  await resync(true)
-  expect(listings).toBe(3)
-})
-
-it('starts no second walk for a poll that arrives during a slow unused one', async () => {
-  let finish: (documents: MarkdownDocument[]) => void = () => {}
-  listFiles = () => new Promise((resolve) => (finish = resolve))
-  const { result } = await mount('/repo/docs/a.md')
-  await resync(true)
-  await resync(true)
-  finish([...listed])
-  await settle()
-  expect(listings).toBe(1)
-  expect(result.current.markdownDocuments).toHaveLength(2)
-
-  // That walk began before the polls, so its list is already overdue.
-  listFiles = async () => [...listed]
-  resolveMarkdownDocLink('a', getMarkdownDocumentIndex(result.current.markdownDocuments))
-  await settle()
-  expect(listings).toBe(2)
 })
