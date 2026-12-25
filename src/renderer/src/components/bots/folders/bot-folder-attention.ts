@@ -324,6 +324,7 @@ export function useFolderRunning(members: readonly Entry[]): FolderRunning {
   const view = useAppStateView()
   const ownership = useWindowOwnershipSnapshot()
   const groups = useMemo(() => withSources(runningGroups(members), ownership), [members, ownership])
+
   const subscribe = useCallback(
     (listener: () => void) => {
       const statuses = view.getState().agentStatusByPaneKey
@@ -336,11 +337,9 @@ export function useFolderRunning(members: readonly Entry[]): FolderRunning {
         }
         stops.push(...subscribeHomeFeed(group.source.feed, group.homeKey, listener))
       }
-      stops.push(
-        ...Array.from(new Set(localHomes), (homeKey) =>
-          statuses.projection.subscribe(`keys\0${homeKey}`, listener)
-        )
-      )
+      for (const homeKey of new Set(localHomes)) {
+        stops.push(statuses.projection.subscribe(`keys\0${homeKey}`, listener))
+      }
       stops.push(statuses.subscribeChanges(listener))
       // Acknowledging a finished session clears its marker without touching any status row, so the
       // bell count also listens to the markers themselves.

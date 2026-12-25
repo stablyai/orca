@@ -121,7 +121,7 @@ export function SidebarBotsSectionContent({
   const { arranged, grouped, rows, facts, layout, visibleRows: shown, visibleBots: entries } = list
   const canReorder = !search.showingResults
   const canDragFolders =
-    canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
+    canReorder && ((grouped?.rootIds.length ?? 0) > 1 || !!window.api?.ownership?.dropTarget)
   const review = useReviewFolder(onOpenBot)
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
@@ -162,8 +162,7 @@ export function SidebarBotsSectionContent({
   const folderPointerDown = (id: string) => (event: React.PointerEvent<HTMLElement>) =>
     drag.onHandlePointerDown(event, id)
   const draggingId = drag.state.draggingGroupId
-  const showNoFolder =
-    draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
+  const showNoFolder = draggingId && drag.draggedKeys.some((key) => grouped?.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })

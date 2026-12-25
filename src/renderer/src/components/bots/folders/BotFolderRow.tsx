@@ -115,18 +115,10 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FolderSize({ members }: { members: readonly Entry[] }) {
-  const count = members.length
-  const t = useTranslate()
-  return (
-    <span className="truncate">
-      {members.some((entry) => entry.kind === 'group')
-        ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
-        : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
-    </span>
-  )
-}
+/** A row outside the section (tests, fixtures) has no filter state to toggle. */
+const noop = (): void => {}
 
+/** The Pinned header's folded state: how many decisions wait on the owner. */
 function PinnedNeedsYou({
   members,
   permissions,
