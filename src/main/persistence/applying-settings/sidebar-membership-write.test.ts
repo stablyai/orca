@@ -50,6 +50,7 @@ it('adds WSL placement once while preserving local undo and unrelated registrati
     destinationHostId: 'runtime:wsl',
     repoInScope: (id) => id === 'api',
     inScope: () => false,
+    isShownWorktree: () => false,
     path: (x) => x,
     worktreeId: (x) => x
   }

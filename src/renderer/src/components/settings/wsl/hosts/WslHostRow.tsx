@@ -19,8 +19,8 @@ import {
   getWslHostStatusLabel,
   isUnansweredRuntimeHostEntry,
   wslHostStatusForDisplay
-} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
-import { wslHostStatusDetailMessage } from '../../../sidebar/host-admission/wsl/wsl-host-failure-text'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
+import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'
@@ -32,11 +32,15 @@ import {
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
 import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
 import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/WslMoveNotFoundLine'
-import { wslMoveOrchestratorLine } from '../../../wsl-move/wsl-move-orchestrator-copy'
+import {
+  wslMoveOrchestratorLine,
+  type WslMoveLineHost
+} from '../../../wsl-move/wsl-move-orchestrator-copy'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
 } from '../../../wsl-move/wsl-move-orchestrator-status'
+import { wslFailureWithoutCommand } from '../../../wsl-move/wsl-failure-reason'
 import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
@@ -159,10 +163,24 @@ export function WslHostRow({
   const distro = environment.orcadDeployment.distro
   const leftoverServerFiles = !unavailableLabel && hasLeftoverServerFiles(status)
   const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
+  const rawDetail = shown?.detail ? wslHostStatusDetailMessage(shown) : null
+  // Its set-aside steps need the whole text.
+  const detail = leftoverServerFiles || !rawDetail ? rawDetail : wslFailureWithoutCommand(rawDetail)
+  const moveHost: WslMoveLineHost = {
+    connection: ready
+      ? 'connected'
+      : status?.state === 'connecting' || status?.state === 'reconnecting'
+        ? 'connecting'
+        : 'off',
+    connectOnLaunch,
+    // The set-aside steps stay in the row's own line.
+    failure: leftoverServerFiles ? null : (detail ?? undefined)
+  }
+  const moveStatus = unavailableLabel ? null : wslMoveOrchestratorLine(moveRecord, t, moveHost)
+  const moveSaysWhy = !ready && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
   // A done record still shows the projects a replaced distro's host could not re-take.
   const moveLine =
-    !unavailableLabel &&
-    (wslMoveOrchestratorLine(moveRecord, t) !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
+    !unavailableLabel && (moveStatus !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
   const extraFooter =
     deferred && confirmingUpdate ? (
       <ConfirmStrip
@@ -186,6 +204,7 @@ export function WslHostRow({
       <WslMoveOrchestratorStatusLine
         distro={distro}
         environmentId={environment.id}
+        host={moveHost}
         onRemoveHost={() => onRemove(environment)}
       />
     ) : undefined
@@ -213,9 +232,7 @@ export function WslHostRow({
             : deferred && !leftoverServerFiles && (shown === status || confirmingUpdate)
               ? wslHostDeferredUpdateLine(deferred, t, confirmingUpdate)
               : `${unavailableLabel ?? getWslHostRowDetail(shown, t)}${
-                  !unavailableLabel && shown?.detail
-                    ? ` — ${wslHostStatusDetailMessage(shown)}`
-                    : ''
+                  !unavailableLabel && detail && !moveSaysWhy ? ` — ${detail}` : ''
                 }`}
         </span>
       }

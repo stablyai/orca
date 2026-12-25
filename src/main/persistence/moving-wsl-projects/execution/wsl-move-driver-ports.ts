@@ -2,6 +2,7 @@
  * What the WSL move driver needs from the rest of the app, as ports, so the whole run is testable
  * with fakes and the production wiring stays in one place (wsl-move-driver-wiring).
  */
+import type { WslMoveCrossProjectRows } from './wsl-move-driver-blocked-projects'
 import type { WslMoveBrowserCookieFreshPartitionReason } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
 import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import type {
@@ -97,6 +98,8 @@ export type WslMoveDriverDeps = {
    */
   isDistroRegistered: (distro: string, distroGuid?: string) => Promise<boolean | null>
   exportManifest: WslMoveManifestExporter
+  /** The saved rows that can name more than one project. */
+  crossProjectRows: () => WslMoveCrossProjectRows
   /** What drive letters map to; absent off Windows, where no drive is mapped. */
   driveShares?: WslMoveDriveShares
   /** Whether the host's Git can take a mapped-drive or share-path repo, read through the share. */
