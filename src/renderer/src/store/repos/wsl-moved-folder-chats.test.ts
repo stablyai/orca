@@ -449,6 +449,7 @@ describe('a moved folder workspace', () => {
     expect(mocks.calls).toEqual(
       closing.map((id) => [id === 'kept' ? 'local' : 'environment', `agent-session:${id}`])
     )
+    expect(mocks.closedInSavedLayout).toEqual(closing.includes('kept') ? ['tab-kept'] : [])
   })
 
   const hostTabs = ['tab-host-1', 'tab-host-2']
