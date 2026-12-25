@@ -68,7 +68,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     streamsFromAndroid ||
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
-  const { sendFold, folding, hingeDegrees, onHingeChange } = useDuoFold(worktreeId, wsUrl, deviceId)
+  const { sendFold, foldingTo, hingeDegrees, onHingeChange } = useDuoFold(
+    worktreeId,
+    wsUrl,
+    deviceId
+  )
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
@@ -136,12 +140,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onFrameChange={setFrame}
         platform={platform}
         onFold={sendFold}
+        foldingTo={foldingTo}
         hingeDegrees={isLive ? hingeDegrees : undefined}
         actions={{
           busy,
           onButton: pressButton,
           onRotate: rotate,
-          folding,
+          folding: foldingTo !== undefined,
           onShake: canShake ? shake : undefined,
           onScreenshot: takeScreenshot,
           onOpenUrl: openUrl,

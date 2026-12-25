@@ -17,16 +17,24 @@ export function useDuoFold(worktreeId: string, wsUrl?: string, deviceId?: string
     [wsUrl]
   )
   const hingeDegrees = hinge && hinge.url === wsUrl && deviceId ? hinge.degrees : undefined
-  const pending = useRef(new Set<string>())
-  const [pendingUrls, setPendingUrls] = useState<ReadonlySet<string>>(() => new Set())
-  const folding = !!wsUrl && pendingUrls.has(wsUrl)
+  const pending = useRef(new Map<string, DuoHinge>())
+  const [pendingByUrl, setPendingByUrl] = useState<ReadonlyMap<string, DuoHinge>>(() => new Map())
+  const foldingTo = wsUrl ? pendingByUrl.get(wsUrl) : undefined
+
+  const markPending = (url: string, angle?: DuoHinge) => {
+    if (angle === undefined) {
+      pending.current.delete(url)
+    } else {
+      pending.current.set(url, angle)
+    }
+    setPendingByUrl(new Map(pending.current))
+  }
 
   const sendFold = async (hinge: DuoHinge) => {
     if (!wsUrl || !deviceId || hingeDegrees === undefined || pending.current.has(wsUrl)) {
       return
     }
-    pending.current.add(wsUrl)
-    setPendingUrls(new Set(pending.current))
+    markPending(wsUrl, hinge)
     try {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.exec', {
         device: deviceId,
@@ -37,11 +45,9 @@ export function useDuoFold(worktreeId: string, wsUrl?: string, deviceId?: string
       toast.error(
         emulatorErrorText(error, t('emulator.pane.poseFailed', 'Could not change device position.'))
       )
-    } finally {
-      pending.current.delete(wsUrl)
-      setPendingUrls(new Set(pending.current))
     }
+    markPending(wsUrl)
   }
 
-  return { sendFold, folding, hingeDegrees, onHingeChange }
+  return { sendFold, foldingTo, hingeDegrees, onHingeChange }
 }

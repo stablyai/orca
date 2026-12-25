@@ -1,5 +1,6 @@
 import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   ArrowLeft,
   BookOpen,
@@ -41,6 +42,7 @@ type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   keyboard: EmulatorKeyboardControls
   onFold: (hinge: DuoHinge) => void
   hingeDegrees?: number
+  foldingTo?: DuoHinge
 }
 
 export function EmulatorPaneToolbar({
@@ -61,6 +63,7 @@ export function EmulatorPaneToolbar({
   actions,
   keyboard,
   onFold,
+  foldingTo,
   hingeDegrees
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
@@ -176,6 +179,7 @@ export function EmulatorPaneToolbar({
       {hingeDegrees !== undefined && (
         <DuoFoldControls
           hingeDegrees={hingeDegrees}
+          foldingTo={foldingTo}
           disabled={loading || !!actions.folding}
           onFold={onFold}
         />
@@ -217,14 +221,27 @@ function ToolbarIconButton({ label, icon, className, disabled, onClick }: Toolba
 
 function DuoFoldControls({
   hingeDegrees,
+  foldingTo,
   disabled,
   onFold
 }: {
   hingeDegrees: number
+  foldingTo?: DuoHinge
   disabled: boolean
   onFold: (hinge: DuoHinge) => void
 }) {
   const t = useTranslate()
+  const [waitingFor, setWaitingFor] = useState<DuoHinge>()
+  useEffect(() => {
+    if (foldingTo === undefined) {
+      return
+    }
+    const timer = window.setTimeout(() => setWaitingFor(foldingTo), 200)
+    return () => {
+      window.clearTimeout(timer)
+      setWaitingFor(undefined)
+    }
+  }, [foldingTo])
   const poses = [
     { angle: 0, icon: Smartphone, label: t('emulator.pane.fold', 'Fold') },
     { angle: 130, icon: BookOpen, label: t('emulator.pane.book', 'Book') },
@@ -249,10 +266,21 @@ function DuoFoldControls({
       }}
     >
       {poses.map(({ angle, icon: Icon, label }) => (
-        <ToggleGroupItem key={angle} value={String(angle)}>
-          <Icon className="hidden size-3.5 @sm:inline" />
-          {label}
-          <span className="hidden @md:inline">{angle}°</span>
+        <ToggleGroupItem
+          key={angle}
+          value={String(angle)}
+          aria-label={label}
+          aria-busy={foldingTo === angle}
+        >
+          {waitingFor === angle ? (
+            <LoadingSpinner className="size-3.5" />
+          ) : (
+            <>
+              <Icon className="hidden size-3.5 @sm:inline" />
+              {label}
+              <span className="hidden @md:inline">{angle}°</span>
+            </>
+          )}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
