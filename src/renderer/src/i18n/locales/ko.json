@@ -6761,7 +6761,6 @@
             "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
-            "resetsNow": "지금 초기화",
             "refreshProvider": "{{provider}} 사용량 새로고침",
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
@@ -6929,8 +6928,6 @@
             "accounts": "계정"
           },
           "InlineUsageBars": {
-            "now": "지금",
-            "resetsNow": "지금 초기화",
             "resetsIn": "{{duration}} 후 초기화"
           },
           "UsageDisplayToggle": {
@@ -15677,8 +15674,10 @@
           "searchLanguages": "언어 검색…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex 로그인이 완료되지 않았습니다",
           "codexSignInTimedOut": "Codex 로그인을 완료하는 데 시간이 너무 오래 걸렸습니다. 다시 시도하세요.",
           "codexSignInUnavailable": "Codex 로그인을 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
+          "claudeSignInClosedEarly": "Claude 로그인이 완료되지 않았습니다",
           "claudeSignInFailed": "Claude 로그인에 실패했습니다. 다시 시도하세요.",
           "claudeCliNotFound": "Claude Code CLI를 찾을 수 없습니다. Claude Code를 설치하고 `{{command}}`가 {{pathVariable}}에 있는지 확인한 다음(방금 설치했다면 Orca를 다시 시작) 다시 시도하세요."
         },
@@ -23507,7 +23506,7 @@
         "statusCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다.",
         "titleCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다",
         "turnOnAutoContinue": "초기화 시 자동 계속",
-        "titleLimitHit": "{{agent}} 한도 도달",
+        "titleLimitHit": "계정 한도 도달",
         "titleModelLimitHit": "{{model}} 한도 도달",
         "titleUnnamedModelLimitHit": "모델 한도 도달",
         "titleIsBack": "{{agent}} 다시 사용 가능",
@@ -29757,7 +29756,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}}을(를) {{distro}}에 추가했습니다",
+    "addedNext": "새 항목에서 에이전트와 터미널을 시작하세요. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다.",
+    "back": "뒤로",
     "choice": "{{drive}}에 두고 {{distro}}에서 에이전트 실행",
+    "confirm": "확인",
+    "done": "완료",
     "updateHost": "Windows 드라이브의 폴더에서 에이전트를 실행하려면 {{distro}}의 Orca를 업데이트하세요.",
     "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로고침할 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
   },
@@ -36276,5 +36280,13 @@
     "noticeSettingsLink": "설정 › 에이전트",
     "turnOff": "끄기",
     "gotIt": "확인"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "복제는 저장소가 저장될 컴퓨터에서 비대화형 모드(BatchMode=yes)로 실행되며, 이 컴퓨터가 아닌 해당 컴퓨터의 SSH 키와 에이전트를 사용합니다.",
+      "sshPassphrase": "암호로 보호된 키는 해당 컴퓨터에서 암호 입력을 요청할 수 없으므로, 해당 컴퓨터의 에이전트에 키를 추가한 뒤(ssh-add) 다시 시도하세요.",
+      "untrustedHostKey": "해당 컴퓨터는 아직 이 호스트 키를 신뢰하지 않습니다. 해당 컴퓨터의 셸에서 한 번 연결하여 known_hosts에 기록하세요.",
+      "httpsSignIn": "이 복제 작업은 로그인을 요청할 수 없으므로, Git에는 복제를 실행하는 컴퓨터에 저장된 이 호스트의 자격 증명이 필요합니다(GitHub의 경우 gh auth login으로 로그인한 다음 gh auth setup-git을 실행하세요). 저장된 계정이 여러 개라면 URL에 사용할 계정을 지정하세요: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

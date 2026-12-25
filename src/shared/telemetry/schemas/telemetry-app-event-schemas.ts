@@ -49,10 +49,34 @@ export const appOpenedSchema = lazyZodSchema(() =>
       app_rail_auto_hide: z.boolean().optional(),
       // Accept retired sampling fields from older callers; current builds no longer emit them.
       tab_close_sampled: z.boolean().optional(),
-      tab_close_sample_rate: z.literal(0.1).optional()
+      tab_close_sample_rate: z.literal(0.1).optional(),
+      health_sampled: z.boolean().optional()
     })
     .strict()
 )
+
+export const MAIN_WINDOW_LAUNCH_FAILED_REASONS = [
+  'renderer_gone',
+  'load_failed',
+  'page_never_loaded',
+  'app_not_started',
+  'not_painted'
+] as const
+
+export type MainWindowLaunchFailedReason = (typeof MAIN_WINDOW_LAUNCH_FAILED_REASONS)[number]
+
+export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reason: z.enum(MAIN_WINDOW_LAUNCH_FAILED_REASONS)
+    })
+    .strict()
+)
+
+export const appLaunchEventSchemas = {
+  app_opened: appOpenedSchema,
+  main_window_launch_failed: mainWindowLaunchFailedSchema
+} as const
 
 export const featureInteractionIdSchema = lazyZodSchema(() => z.enum(FEATURE_INTERACTION_IDS))
 export const featureInteractionCategorySchema = lazyZodSchema(() =>

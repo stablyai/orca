@@ -4059,6 +4059,11 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-working-pulse 100s steps(6, end) infinite;
 }
 
+/* Text shows 6 Hz steps; 12 Hz halves each jump and still lands on the spinner rings' frames. */
+.agent-working-pulse.agent-working-pulse-label {
+  animation-timing-function: steps(12, end);
+}
+
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
 [data-animation-offscreen] * {

@@ -79,7 +79,7 @@ export async function createDesktopTerminal(
     throw new Error(response.error)
   }
   const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
-  const handle = await runtime.waitForTerminalHandle(reply.tabId)
+  const handle = await runtime.paneWaits.waitForTabHandle(reply.tabId)
   return {
     handle,
     tabId: reply.tabId,

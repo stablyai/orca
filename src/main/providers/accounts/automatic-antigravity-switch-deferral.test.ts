@@ -113,12 +113,12 @@ it('ends every wait: backoff floor, deferral and mid-run caps, deadline, and cut
   }
   // The fifth deferral ends with a reason, and a later sweep finalizes it with no attempt.
   expect(deferral.defer([cut], NOW + 40_000, false)).toEqual({
-    reasons: [{ cut: cut.trigger, reason: 'could-not-check' }]
+    reasons: [{ cut: cut.trigger, reason: 'could-not-check', timedOut: true }]
   })
   expect(deferral.split([cut], NOW + 50_000)).toEqual({
     due: [],
     held: [],
-    expired: [{ cut: cut.trigger, reason: 'could-not-check' }]
+    expired: [{ cut: cut.trigger, reason: 'could-not-check', timedOut: true }]
   })
 
   const midRun = agySwitchDeferral({}, () => true)
@@ -231,11 +231,43 @@ it('ends a long wait with could-not-check and leaves the cut open for a later tu
     expect(await h.runSwitch([cut])).toEqual({ reasons: [], deferred: [cut] })
   }
   now = NOW + 40_000
-  expect(await h.runSwitch([cut])).toEqual({ reasons: [{ cut, reason: 'could-not-check' }] })
+  expect(await h.runSwitch([cut])).toEqual({
+    reasons: [{ cut, reason: 'could-not-check', timedOut: true }]
+  })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
   expect(work.reads()).toBe(1)
   work.release()
   await busy
+})
+
+it('reports could-not-check when the third busy commit ends a second hop', async () => {
+  let busy = false
+  let read: Promise<unknown> | undefined
+  const h = await createAgyHarness(root, {
+    onFlushState: () => {
+      if (busy) {
+        read ??= h.service.readCurrentAccount()
+      }
+    }
+  })
+  const cut = await h.makeCut('busy-hop', 'a', 'gemini-4-neon-high')
+  expect(await h.runSwitch([cut])).toMatchObject({ movedTo: 'b@example.invalid' })
+  const onward = {
+    accountId: 'b',
+    signedOutAt: NOW,
+    cause: 'quota' as const,
+    resetsAt: NOW + 60_000
+  }
+  const hop = { ...cut, launchedAccountId: 'b', onward }
+  busy = true
+  for (const at of [0, 10_000, 20_000]) {
+    read = undefined
+    const result = await h.runSwitch([hop], NOW + at)
+    expect(read).toBeDefined()
+    await read
+    expect(result).toEqual(at < 20_000 ? { reasons: [], deferred: [hop] } : undefined)
+  }
+  expect(h.stops).toEqual(['could-not-check', 'could-not-check', 'could-not-check'])
 })
 
 it('rolls back and defers when account work starts mid-selection', async () => {
@@ -396,6 +428,7 @@ it('reports a refused keychain read before publishing for every cut it left, the
     antigravity: { 'v1:m:a:a.gemini': NOW + 60_000, 'v1:m:a:a.3p': NOW + 60_000 }
   })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+  expect(h.stops).toEqual(['could-not-check'])
   // The failed brief read now blocks automatic selection before any account is read.
   const readsBefore = reads
   const third = await h.makeCut('chat-keychain-3', 'a', 'gemini-4-neon-high')

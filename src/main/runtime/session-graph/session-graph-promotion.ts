@@ -6,11 +6,10 @@ import type { OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees as Collec
 import type { OrcaRuntimeWithGetPtyRecordForPaneKey as GetPtyRecordForPaneKeyMethods } from '../orchestration/mailbox/routing/terminal-pane-mail-routing'
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiableMethods } from '../terminal/layout/terminal-input-floor'
 import type { OrcaRuntimeWithRecordPtyWorktree as RecordPtyWorktreeMethods } from '../terminal/identity/pty-worktree-record'
-import type { RuntimeSessionTabsInventoryPublication as SessionTabsInventoryPublicationMethods } from '../session-tabs/inventory/session-tabs-inventory-publication'
 import type { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness as RefreshFloatingWorkspacePtyLivenessMethods } from '../terminal/lifecycle/floating-session-liveness'
-import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../session-tabs/restoration/mobile-session-membership'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../session-tabs/publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithSyncMobileSessionTabs as SyncMobileSessionTabsMethods } from '../session-tabs/restoration/mobile-session-reconciliation'
+import { SessionTabsInventoryPublication } from '../session-tabs/inventory/session-tabs-inventory-publication'
 import { OrcaRuntimeWithNotifySshStateChanged } from '../workspaces/workspace-host-notifications'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
@@ -23,6 +22,11 @@ import type {
 import { isDirectSshReconnectTarget } from '../../ssh/host-server/ssh-host-server-status'
 
 export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifySshStateChanged {
+  protected readonly sessionTabsInventoryPublication = new SessionTabsInventoryPublication({
+    getGraphStatus: () => this.graphStatus,
+    getRendererGraphEpoch: () => this.rendererGraphEpoch
+  })
+
   protected abstract captureSessionTitleAuthority(): SessionTitleAuthority
   protected abstract beginScopedSessionTitleAuthority(
     windowId: number,
@@ -188,10 +192,6 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     ...args: Parameters<HasTerminalsForWorktreeMethods['markGraphReady']>
   ): ReturnType<HasTerminalsForWorktreeMethods['markGraphReady']>
 
-  protected abstract markSessionTabsInventoryPublished(
-    ...args: Parameters<SessionTabsInventoryPublicationMethods['markSessionTabsInventoryPublished']>
-  ): ReturnType<SessionTabsInventoryPublicationMethods['markSessionTabsInventoryPublished']>
-
   protected abstract nextTitleObservationSequence(
     ...args: Parameters<GetPtyRecordForPaneKeyMethods['nextTitleObservationSequence']>
   ): ReturnType<GetPtyRecordForPaneKeyMethods['nextTitleObservationSequence']>
@@ -199,12 +199,6 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   protected abstract rebuildLeafPtyIndex(
     ...args: Parameters<RefreshFloatingWorkspacePtyLivenessMethods['rebuildLeafPtyIndex']>
   ): ReturnType<RefreshFloatingWorkspacePtyLivenessMethods['rebuildLeafPtyIndex']>
-
-  protected abstract reconcileMobileSessionRetirementFences(
-    ...args: Parameters<
-      TouchMobileSessionTabsForWorktreeMethods['reconcileMobileSessionRetirementFences']
-    >
-  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['reconcileMobileSessionRetirementFences']>
 
   protected abstract reconcilePtyIncarnationHandles(
     ...args: Parameters<BindPtyIncarnationHandleMethods['reconcilePtyIncarnationHandles']>
