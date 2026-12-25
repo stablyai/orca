@@ -3054,28 +3054,28 @@
     },
     "automationsTab": {
       "connectDesktop": "自動化を表示・実行するには、{{desktop}} に接続してください。",
-      "emptyTitle": "Agent の作業を予定",
+      "emptyTitle": "Agent の作業をスケジュール",
       "newAutomation": "新しい自動化",
       "scheduled": "スケジュール実行",
-      "showFor": "自動化を表示するデスクトップ",
+      "showFor": "自動化を表示するコンピュータ",
       "toggleFailed": "{{name}} を更新できませんでした",
-      "pairComputer": "自動化を表示・実行するには、デスクトップとペアリングしてください。",
+      "pairComputer": "自動化を表示・実行するには、コンピュータとペアリングしてください。",
       "needsNewerOrca": "自動化を使うには、バージョンの更新が必要です。",
       "loading": "自動化を読み込み中…"
     },
     "listFooter": {
-      "openTasksOn": "タスクを開くホスト"
+      "openTasksOn": "タスクを開くコンピュータ"
     },
     "listHeader": {
-      "computersHeading": "デスクトップ"
+      "computersHeading": "コンピュータ"
     },
     "screen": {
       "pairingCheckFailed": "ペアリングを確認できませんでした",
       "tryAgain": "再試行してください。",
-      "removeComputerFailed": "ホストを削除できませんでした",
-      "removeComputerTitle": "ホストを削除",
+      "removeComputerFailed": "コンピュータを削除できませんでした",
+      "removeComputerTitle": "コンピュータを削除",
       "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。",
-      "sameNetworkOnly": "同じ Wi-Fi または Tailscale でのみ接続できます。どこからでも接続するには、デスクトップでサインインしてもう一度ペアリングしてください"
+      "sameNetworkOnly": "同じ Wi-Fi または Tailscale でのみ接続できます。どこからでも接続するには、コンピュータで Orca にサインインしてから、もう一度ペアリングしてください。"
     },
     "bottomBar": {
       "newWorkspace": "新規ワークスペース"
@@ -3108,11 +3108,11 @@
       "connectDesktop": "Agent アカウントの使用状況を表示するには、{{desktop}} に接続してください。",
       "emptyTitle": "使用状況はまだありません",
       "refresh": "使用状況を更新",
-      "showUsageFor": "使用状況を表示するデスクトップ",
+      "showUsageFor": "使用状況を表示するコンピュータ",
       "updatedAgo": "{{time}}前に更新",
       "updatedJustNow": "たった今更新",
-      "pairComputer": "Agent アカウントの使用状況を表示するには、デスクトップとペアリングしてください。",
-      "addAccountsOnComputer": "デスクトップの「設定」→「アカウント」からアカウントを追加してください。",
+      "pairComputer": "Agent アカウントの使用状況を表示するには、コンピュータとペアリングしてください。",
+      "addAccountsOnComputer": "コンピュータの Orca で「設定」→「AI プロバイダーアカウント」を開き、アカウントを追加してください。",
       "openComputerAccountsHint": "このデスクトップのアカウントを開きます"
     },
     "bots": {
@@ -3178,7 +3178,7 @@
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
       "settings": "設定",
       "artifacts": "アーティファクト",
-      "artifactsOn": "アーティファクトを開くホスト",
+      "artifactsOn": "アーティファクトを開くコンピュータ",
       "alwaysFirst": "常に先頭",
       "artifactsNeedsComputer": "アーティファクトに対応したコンピュータに接続すると表示されます",
       "hostsChanged": "接続中のコンピュータが変更されました。もう一度お試しください。",
@@ -3232,12 +3232,12 @@
       "computerNotFound": "このホストはこのスマートフォンに登録されていません。",
       "goBack": "戻る",
       "name": "名前",
-      "editComputer": "ホストを編集",
-      "computerRemoved": "このホストはこのスマートフォンから削除されました。",
+      "editComputer": "コンピュータを編集",
+      "computerRemoved": "このコンピュータはこのスマートフォンから削除されました。",
       "couldNotLoad": "ホストの読み込みに失敗しました。",
       "couldNotSave": "ホストの保存に失敗しました。",
       "save": "保存",
-      "removeComputer": "ホストを削除",
+      "removeComputer": "コンピュータを削除",
       "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。",
       "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
     },
@@ -3307,7 +3307,7 @@
         "restartToInstallFailedMac": "アップデートをインストールするための再起動に失敗しました。Orca を終了して再度開いてから、もう一度お試しください。",
         "installerStartFailed": "アップデートインストーラーを起動できませんでした。Orca は開いたままです。",
         "runningInstancesCheckFailed": "他の実行中の Orca インスタンスを確認できませんでした。Orca は開いたままです。もう一度お試しください。確認が引き続き失敗する場合は、他の Orca インスタンスとバックグラウンドの orca serve サーバーを閉じてから Orca を終了し、終了時にアップデートをインストールさせてください。その後、Orca を再度開いてください。",
-        "serveRestartPrepareFailed": "監視対象サーバーの再起動を準備できませんでした。Orca は引き続き実行中です。",
+        "serveRestartPrepareFailed": "スーパーバイザー管理下のサーバーの再起動を準備できませんでした。Orca は引き続き実行中です。",
         "serveNotSupervised": "この orca serve プロセスはアップデート対応のスーパーバイザーによって起動されていません。このまま実行を続け、サービスマネージャーから Orca を更新してください。",
         "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
       }
@@ -3331,7 +3331,7 @@
       "disconnect": "切断",
       "networkDiagnostics": "ネットワーク診断",
       "reconnect": "再接続",
-      "editComputer": "ホストを編集"
+      "editComputer": "コンピュータを編集"
     },
     "hostPendingCreationRow": {
       "creatingWorkspace": "ワークスペースを作成中…"
