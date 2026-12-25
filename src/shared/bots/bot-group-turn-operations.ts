@@ -1,10 +1,14 @@
 // Which group operation a member's turn answers, read from who opened it.
 import { agentJournalSubmissionKey } from '../agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionCommandTurn } from '../agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import {
   botGroupSendOperation,
+  indexTurnTakeovers,
   rowsOfTurn,
   turnTakeovers,
   type BotGroupTakesOver,
@@ -53,6 +57,19 @@ export function botGroupTurnOperation(
     takesOver
   )
   return takeovers.at(-1)?.operationId ?? botGroupSendOperation(opener)
+}
+
+/** The row of the turn this group operation's message opened, by `botGroupTurnOperation`'s rule, in one pass. */
+export function botGroupTurnOpenedBy(
+  snapshot: GroupJournal,
+  operationId: string
+): AgentJournalRenderItem | undefined {
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const { openers } = indexTurnTakeovers(snapshot, anchors, undefined, true)
+  return snapshot.items.find((item) => {
+    const opener = item.body.kind === 'turn' ? openers.get(item.itemId) : undefined
+    return opener !== undefined && botGroupSendOperation(opener) === operationId
+  })
 }
 
 /** The operation this turn answers: its opener's, or the one whose cut answer Orca carries on in it. */
