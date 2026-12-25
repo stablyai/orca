@@ -57,9 +57,6 @@ export function createClaudeAccountRouting() {
   ) => {
     const installed = new ClaudeProfileRouter({
       getSettings: () => settings,
-      saveAccounts: (claudeManagedAccounts) => {
-        settings.claudeManagedAccounts = claudeManagedAccounts
-      },
       dataRoot: root,
       userHome: join(root, 'personal'),
       env: {},
@@ -118,8 +115,6 @@ export function createClaudeAccountRouting() {
         settings.activeClaudeManagedAccountId = account
       },
       accounts: () => settings.claudeManagedAccounts.map((account) => account.id),
-      savedAccount: (account: 'a' | 'b') =>
-        settings.claudeManagedAccounts.find((saved) => saved.id === account),
       removeAccount: (account: 'a' | 'b') => {
         settings.claudeManagedAccounts = settings.claudeManagedAccounts.filter(
           (saved) => saved.id !== account

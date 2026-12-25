@@ -56,20 +56,3 @@ export async function readClaudeStateObjectAsync(
   }
   return { kind: 'parsed', value: null }
 }
-
-/** Compare account and organization IDs when saved; fall back to email only before an ID exists. */
-export function isSameClaudeLogin(
-  saved: { email: string; accountUuid?: string | null; organizationUuid?: string | null },
-  observed: { email: string; accountUuid?: string | null; organizationUuid?: string | null }
-): boolean {
-  const savedOrg = saved.organizationUuid?.trim() || null
-  const observedOrg = observed.organizationUuid?.trim() || null
-  if (savedOrg && savedOrg !== observedOrg) {
-    return false
-  }
-  const savedAccount = saved.accountUuid?.trim() || null
-  if (savedAccount) {
-    return savedAccount === (observed.accountUuid?.trim() || null)
-  }
-  return saved.email.trim().toLowerCase() === observed.email.trim().toLowerCase()
-}

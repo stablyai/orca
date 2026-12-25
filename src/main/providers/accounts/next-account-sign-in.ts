@@ -93,7 +93,7 @@ export function claudeRecoveryLogin(
     const identity = login ?? (await (systemLogin ??= readIdentity(systemHome)))
     const matches = login
       ? isClaudeFolderLoginForAccount(router.savedAccounts(), account, login)
-      : Boolean(identity && isSameClaudeLogin(account, identity))
+      : Boolean(identity && isSameClaudeLogin(identity, account))
     if (!matches) {
       return { home: profileHome, covered: false }
     }

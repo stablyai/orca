@@ -89,7 +89,6 @@ export type ClaudeManagedAccount = {
   wslDistro?: string | null
   wslLinuxAuthPath?: string | null
   authMethod: 'subscription-oauth' | 'unknown'
-  accountUuid?: string | null
   organizationUuid?: string | null
   organizationName?: string | null
   createdAt: number

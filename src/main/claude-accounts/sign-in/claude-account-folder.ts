@@ -10,13 +10,10 @@ import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
-import { isSameClaudeLogin, readClaudeStateObjectAsync } from './claude-state-login'
-
-export { isSameClaudeLogin }
+import { readClaudeStateObjectAsync } from './claude-state-login'
 
 export type ClaudeFolderLogin = {
   email: string
-  accountUuid?: string | null
   organizationUuid: string | null
   organizationName: string | null
 }
@@ -31,7 +28,6 @@ const text = lazyZodSchema(() =>
 const oauthAccount = lazyZodSchema(() =>
   z.object({
     emailAddress: text,
-    accountUuid: text,
     organizationUuid: text,
     organizationName: text
   })
@@ -102,13 +98,25 @@ function isSignatureReusable(entry: CachedLoginEntry, signature: string, now: nu
   return entry.signature === signature && (entry.retryAfter === undefined || now < entry.retryAfter)
 }
 
+/** Missing organization IDs permit an email-only match. */
+export function isSameClaudeLogin(
+  left: { email: string; organizationUuid?: string | null },
+  right: { email: string; organizationUuid?: string | null }
+): boolean {
+  return (
+    left.email.trim().toLowerCase() === right.email.trim().toLowerCase() &&
+    (!left.organizationUuid ||
+      !right.organizationUuid ||
+      left.organizationUuid === right.organizationUuid)
+  )
+}
+
 export function claudeStateLogin(state: Record<string, unknown>): ClaudeFolderLogin | null {
   const parsed = oauthAccount.safeParse(state.oauthAccount)
   const email = parsed.success ? parsed.data.emailAddress : null
   return parsed.success && email
     ? {
         email,
-        accountUuid: parsed.data.accountUuid ?? null,
         organizationUuid: parsed.data.organizationUuid ?? null,
         organizationName: parsed.data.organizationName ?? null
       }
