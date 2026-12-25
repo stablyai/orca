@@ -29,15 +29,18 @@ function listedUnderNewSpelling(
   )
 }
 
-/** A bare single-model id can return as a grouped selector slug: same label, the family's levels
- *  as its effort menu. One unique effort-bearing selector per label proves the old id is gone
- *  (#81469); an effort-less or ambiguous label is unknown, not absence. A remembered row with
- *  efforts may be another gateway's model of the same name. */
+/** A bare model id can return as a grouped selector: same label, its levels as efforts (#81469).
+ *  One selector replaces at most one row, so a label that several listed or remembered rows share
+ *  proves nothing, nor does one listed without efforts. */
 function listedAsGroupedSelector(
   row: AgentSessionModelOption,
+  seen: readonly AgentSessionModelOption[],
   listed: readonly AgentSessionModelOption[]
 ): boolean {
-  if (row.efforts.length > 0) {
+  if (
+    row.efforts.length > 0 ||
+    seen.some(({ id, label }) => id !== row.id && label === row.label)
+  ) {
     return false
   }
   const [match, rival] = listed.filter(
@@ -73,7 +76,7 @@ export function seenAgentModelRows(
         (row) =>
           !listed.some((model) => model.id === row.id) &&
           !listedUnderNewSpelling(row, listed) &&
-          !listedAsGroupedSelector(row, listed)
+          !listedAsGroupedSelector(row, seen, listed)
       ),
       ...listed
     ],

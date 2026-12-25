@@ -108,57 +108,48 @@ it('a short probe drops a remembered bare row once its label lists as one effort
   expect(ids()).not.toContain('gw/model-x')
 })
 
-it('a short probe keeps a bare row whose label only lists without efforts, or under two selectors', () => {
+const bareModelX = (id: string) => ({ id, label: 'Model X', isDefault: false, efforts: [] })
+const groupedModelX = (id: string) => ({
+  ...bareModelX(id),
+  efforts: [{ value: 'high', label: 'High' }]
+})
+
+it.each<[string, typeof FULL]>([
+  ['without efforts', [{ ...bareModelX('model-x-slug'), effortsKnown: false }]],
+  ['under two selectors', [groupedModelX('a-slug'), groupedModelX('b-slug')]]
+])('a short probe keeps a bare row whose label lists only %s', (_, sameLabel) => {
   const { write, ids } = catalog()
-  const builtIn = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].flatMap((id) =>
-    levels(id, id.toUpperCase())
-  )
-  write(listing([...builtIn, 'gw/model-x\tModel X', 'legacy-9\tLegacy Nine']), 'discovery')
-  expect(ids()).toHaveLength(11)
-
-  // The family is genuinely omitted: an effort-less same-label row is unknown, not absence.
-  write(
-    [
-      ...listing(builtIn),
-      { id: 'model-x-slug', label: 'Model X', isDefault: false, efforts: [], effortsKnown: false }
-    ],
-    'discovery'
-  )
-  expect(ids()).toEqual(expect.arrayContaining(['gw/model-x', 'model-x-slug', 'legacy-9']))
-
-  write(
-    [
-      ...listing(builtIn),
-      {
-        id: 'a-slug',
-        label: 'Model X',
-        isDefault: false,
-        efforts: [{ value: 'high', label: 'High' }]
-      },
-      {
-        id: 'b-slug',
-        label: 'Model X',
-        isDefault: false,
-        efforts: [{ value: 'low', label: 'Low' }]
-      }
-    ],
-    'discovery'
-  )
-  expect(ids()).toEqual(expect.arrayContaining(['gw/model-x', 'a-slug', 'b-slug', 'legacy-9']))
+  write([...FULL, bareModelX('gw/model-x')], 'discovery')
+  write(sameLabel, 'discovery')
+  expect(ids()).toEqual(expect.arrayContaining(['gw/model-x', ...sameLabel.map(({ id }) => id)]))
 })
 
 it("a short probe that omits one gateway's grouped model keeps it beside another gateway's namesake", () => {
   const { write, ids } = catalog()
-  const viaGateway = (id: string) => ({
-    id,
-    label: 'Model X',
-    isDefault: false,
-    efforts: [{ value: 'high', label: 'High' }]
-  })
-  write([viaGateway('g1/m'), viaGateway('g2/m')], 'discovery')
-  write([viaGateway('g2/m')], 'discovery')
+  write([groupedModelX('g1/m'), groupedModelX('g2/m')], 'discovery')
+  write([groupedModelX('g2/m')], 'discovery')
   expect(ids().toSorted()).toEqual(['g1/m', 'g2/m'])
 })
+
+it.each(['discovery', 'live'] as const)(
+  "a short %s listing of one gateway's grouped model keeps another gateway's bare namesake",
+  (source) => {
+    const { write, ids } = catalog()
+    write([bareModelX('g1/m'), groupedModelX('g2/m')], 'discovery')
+    write([groupedModelX('g2/m')], source)
+    expect(ids().toSorted()).toEqual(['g1/m', 'g2/m'])
+  }
+)
+
+it.each(['discovery', 'live'] as const)(
+  'a short %s listing with one grouped selector keeps two bare rows that share its label',
+  (source) => {
+    const { write, ids } = catalog()
+    write([bareModelX('g1/m'), bareModelX('g2/m')], 'discovery')
+    write([groupedModelX('model-x-slug')], source)
+    expect(ids().toSorted()).toEqual(['g1/m', 'g2/m', 'model-x-slug'])
+  }
+)
 
 it('a short probe lists again 5 minutes later by the clock, also after the clock stepped back', () => {
   const { clock, write, store } = catalog()
