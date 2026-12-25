@@ -3,10 +3,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
-import {
-  CreateIntentParams,
-  SendParams
-} from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { CreateIntentParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { HostCreateSupport } from './structured-agent-session-host-admission'
 import { useAppStore } from '../../../store/index'
@@ -16,12 +13,8 @@ import { resetStructuredAgentLaunchPersistenceForTests } from './structured-agen
 import { resetStructuredAgentSessionSendsForTests } from '../../../components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../../../components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 import { resetHostModelCatalogSnapshotsForTests } from '../../../runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
-import { startStructuredAgentLaunch } from './structured-agent-session-launch'
 
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { clearNativeChatComposerDraftsForTests as clearNativeChatDraftCacheForTests } from '../../../components/native-chat/drafts/native-chat-draft-reset'
-import { readNativeChatDraftCache } from '../../../components/native-chat/drafts/native-chat-draft-views'
-import { structuredAgentSessionDraftScopeKey } from '../../../components/native-chat/drafts/native-chat-draft-scope'
 
 type CreateMessageFixtureMocks = {
   rpc: Mock
@@ -115,7 +108,7 @@ vi.mock('../../../runtime/native-chat/host-capabilities/structured-chat-host-per
 export function resetCreateMessageFixture() {
   const restore = registerStructuredSelectionCatalogStore({
     read: useAppStore.getState,
-    subscribe: useAppStore.subscribe
+    subscribe: () => () => {}
   })
   vi.useFakeTimers()
   vi.clearAllMocks()
@@ -190,59 +183,5 @@ function created(params = createParams()) {
   }
 }
 const target = { kind: 'local' } as const
-const start = () =>
-  startStructuredAgentLaunch('workspace-1', 'codex', {
-    requestId: createNonSecureContextUuid(),
-    executionHostId: 'local',
-    prompt: 'opening text'
-  })
-const draft = (sessionId: string) =>
-  readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(sessionId))
 
-// An older host (no create-message) applies an action's explicit options one setOption at a time.
-function startLegacyActionLaunch(
-  launchOptions: Record<string, string>,
-  refusedKey: string,
-  refusal: Record<string, unknown> | Error
-) {
-  mocks.supports.mockResolvedValue(false)
-  mocks.call.mockImplementation(async (_target, method, params) => {
-    if (method === 'agentSession.create') {
-      return created()
-    }
-    if (method === 'agentSession.setOption') {
-      const key = params && typeof params === 'object' && 'key' in params ? params.key : null
-      if (key === refusedKey && refusal instanceof Error) {
-        throw refusal
-      }
-      return key === refusedKey
-        ? { ok: false, refusal }
-        : { ok: true, value: { options: { model: launchOptions.model } } }
-    }
-    const send = SendParams.parse(params)
-    const clientMessageId = send.envelope.clientOperationId
-    return { ok: true, value: { clientMessageId, submission: submission(clientMessageId) } }
-  })
-  const launch = startStructuredAgentLaunch('workspace-1', 'codex', {
-    requestId: createNonSecureContextUuid(),
-    executionHostId: 'local',
-    prompt: 'opening text',
-    launchOptions
-  })
-  mocks.inventory.mockResolvedValue([
-    { worktree: 'workspace-1', tabs: [{ type: 'agent-session', sessionId: launch.sessionId }] }
-  ])
-  return launch
-}
-
-export {
-  mocks,
-  deferred,
-  createParams,
-  submission,
-  created,
-  target,
-  start,
-  draft,
-  startLegacyActionLaunch
-}
+export { mocks, deferred, submission, created, target }

@@ -171,12 +171,11 @@ export function buildLayoutFrameEditorDraftPatch(params: {
       const nextBaseline = frameDraftBaselineOf(builtFile, built.editorDrafts)
       const prevBaseline = baselines?.[file.id]
       const localBaseline = localDraftBaselineOf(file, editorDrafts)
-      if (
-        prevBaseline !== undefined &&
-        !prevBaseline.locallyEdited &&
-        sameDraftBaseline(localBaseline, prevBaseline.draft) &&
-        !sameDraftBaseline(nextBaseline, prevBaseline.draft)
-      ) {
+      // No baseline yet: opened here while another window held the file and its draft.
+      const untouchedHere = prevBaseline
+        ? !prevBaseline.locallyEdited && sameDraftBaseline(localBaseline, prevBaseline.draft)
+        : !file.isDirty && editorDrafts[file.id] === undefined
+      if (untouchedHere && !sameDraftBaseline(nextBaseline, prevBaseline?.draft ?? null)) {
         const bufferPatch = {
           isDirty: nextBaseline !== null,
           lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature

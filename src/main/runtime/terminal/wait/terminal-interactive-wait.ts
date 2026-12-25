@@ -4,7 +4,7 @@ import type {
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
-import type { TerminalInteractiveWaitEvidence } from './terminal-wait-permission'
+import type { TerminalInteractiveWaitEvidence } from './interactive-wait-evidence'
 
 export type TerminalInteractiveWaitsHost = {
   getPtyId(handle: string): string

@@ -122,13 +122,19 @@ export function deriveCliWriterTopology<T extends AgentHookEventPayload>(
     baseline?.providerSession === binding &&
     baseline.executionHost !== undefined
   ) {
-    row = { ...row, executionHost: baseline.executionHost }
+    row = {
+      ...row,
+      executionHost: baseline.executionHost,
+      ...(baseline.attachedFrom ? { attachedFrom: baseline.attachedFrom } : {})
+    }
   }
   if (!binding || row.executionHost === undefined) {
     if (
       binding &&
       baseline &&
       cliWriterTopology(baseline) === 'shared' &&
+      // Only a client was attached there; the conversation's own agent reporting is the pane's.
+      !baseline.attachedFrom &&
       !newRun &&
       row.payload.agentType === baseline.payload.agentType &&
       sameAgentStatusTerminalOwner(baseline, row) &&

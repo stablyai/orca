@@ -1,4 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { WslHostRow, type WslHostRowProps } from './WslHostRow'
 
 const legacyRepo = (id: string) => ({
@@ -78,4 +80,39 @@ export const leftoverServerFiles = defineFixture({
       }}
     />
   )
+})
+
+const waitingMove = (state: WslMoveOrchestratorRecord['state']) => {
+  useWslMoveOrchestratorStatus.setState({
+    records: {
+      ubuntu: {
+        distro: 'Ubuntu',
+        state,
+        attempts: 0,
+        appVersion: '1.0.0',
+        updatedAt: 0,
+        userAsked: true
+      }
+    },
+    choicesLoaded: true
+  })
+  return <WslHostRow {...props} status={undefined} connectOnLaunch={false} />
+}
+
+/** The user's own move waits: Connect on launch is off, so nothing connected its host yet. */
+export const moveWaitingForHost = defineFixture({
+  width: 640,
+  render: () => waitingMove({ kind: 'pending' })
+})
+
+/** The same after Check again could not connect the host: the row says why. */
+export const moveHostDidNotConnect = defineFixture({
+  width: 640,
+  render: () =>
+    waitingMove({
+      kind: 'backoff',
+      nextAttemptAt: 1,
+      reason: 'wsl_move_host_unavailable',
+      error: 'The WSL server did not start within 30 seconds.'
+    })
 })
