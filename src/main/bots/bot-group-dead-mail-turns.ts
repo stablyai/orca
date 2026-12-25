@@ -68,12 +68,9 @@ async function settle(
   turn: BotGroupTurn
 ): Promise<boolean> {
   // The lane reserves its attempt before the turn is recorded and drops it only once the send
-  // answered: while it holds the id (or another attempt for the same mail on this session),
-  // admission may still be under way.
-  // Mail still unread and undelivered is still owed: a refused attempt parks it back to
-  // undelivered for the chat's next edge, and the line follows the next attempt. Retired mail
-  // (`delivered_at !== null` with no active attempt) will never be selected again. Lines saved
-  // before they were keyed by mail name no mail.
+  // answered: while it holds the id, or a retry of the same mail here, admission may be under way.
+  // Unread mail not marked delivered is still owed: a refused attempt parks it for the chat's next
+  // edge, and the line follows the next attempt. Lines saved before they were keyed by mail name none.
   const db = groups.runtime.getOrchestrationDb()
   const mailIds = lineMailIds(messageId, turn.sessionId)
   if (
