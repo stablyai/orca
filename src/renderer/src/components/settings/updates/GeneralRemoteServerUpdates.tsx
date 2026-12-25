@@ -17,10 +17,16 @@ import type { UpdateCheckOptions } from '../../../../../shared/updater/update-st
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { AboutDisclosureRow } from './AboutDisclosureRow'
 import { RemoteServerAboutRow } from './RemoteServerAboutRow'
-import { countServerUpdates, ServerUpdateSummary } from './ServerUpdateSummary'
-import { ServerStatusIcon } from './UpdateStatusIconBadge'
+import { ServerUpdateSummary } from './ServerUpdateSummary'
+import {
+  ResponsiveLabel,
+  ServerListSkeletonRows,
+  ServerLoadingSkeletonRow,
+  ServerStatusIcon
+} from './UpdateStatusIconBadge'
 import { ServerRestartButton } from './ServerRestartButton'
 import {
+  countServerUpdates,
   getServerBulkActionCopy,
   getServerRestartQuestion,
   getServerStatusHeadline
@@ -28,7 +34,10 @@ import {
 import { getRemoteServerUpdatesSearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
-import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
+import {
+  SETTINGS_GROUP_SCROLL_ROW_LIMIT,
+  SettingsGroupScrollRows
+} from '../section-layout/SettingsGroup'
 
 // A row held for terminals is left out of bulk updates and offers its own Update anyway.
 const isRowUpdatable = (entry: RemoteServerUpdateEntry): boolean =>
@@ -38,18 +47,6 @@ type Snapshot =
   | { phase: 'owed' | 'failed' }
   | { phase: 'running'; request: Promise<RemoteServerUpdateCheck | undefined> }
   | { phase: 'ready'; check: RemoteServerUpdateCheck }
-
-/** A bulk label with a short form for the narrow header, where long translations would cover "Servers". */
-function narrowable(full: string, short: string): React.ReactNode {
-  return full === short ? (
-    full
-  ) : (
-    <>
-      <span className="@max-xs/about-row:hidden">{full}</span>
-      <span className="hidden @max-xs/about-row:inline">{short}</span>
-    </>
-  )
-}
 
 function isFocusable(element: HTMLElement): boolean {
   return (
@@ -206,7 +203,11 @@ export function GeneralRemoteServerUpdates({
   }, [rescueActionFocus, hasEntries])
 
   if (entries.length === 0) {
-    return null
+    return checking ? (
+      <ServerLoadingSkeletonRow
+        label={t('settings.about.servers.headlineChecking', 'Checking paired servers…')}
+      />
+    ) : null
   }
 
   const focusServers = (): void => toggleRef.current?.focus()
@@ -309,7 +310,9 @@ export function GeneralRemoteServerUpdates({
       <div ref={bulkActionRef} className={needsRetry ? '@max-xs/about-row:hidden' : undefined}>
         <ServerRestartButton
           restingVariant="theme-accent"
-          label={narrowable(bulkCopy.full, bulkCopy.narrow)}
+          label={
+            <ResponsiveLabel full={bulkCopy.full} narrow={bulkCopy.narrow} scope="about-row" />
+          }
           restingName={bulkCopy.restingName}
           armedLabel={bulkCopy.armedLabel}
           question={getServerRestartQuestion(eligible, t)}
@@ -355,7 +358,9 @@ export function GeneralRemoteServerUpdates({
             checking={headline.leadKey === 'checking'}
           />
         }
-        label={headline.text}
+        label={
+          <ResponsiveLabel full={headline.text} narrow={headline.narrowText} scope="about-row" />
+        }
         labelClassName={cn('font-semibold', headline.tone === 'destructive' && 'text-destructive')}
         toggleRef={toggleRef}
         summary={
@@ -391,24 +396,35 @@ export function GeneralRemoteServerUpdates({
         }
       >
         {open ? (
-          <SettingsGroupScrollRows
-            rowCount={entries.length}
-            label={t('settings.about.servers.title', 'Servers')}
-            inset
-            rowsClassName="divide-y divide-border"
-          >
-            {entries.map((entry) => (
-              <RemoteServerAboutRow
-                key={entry.environmentId}
-                entry={entry}
-                armed={armed?.serverId === entry.environmentId}
-                disabled={updatesBlocked}
-                onArm={() => arm(entry.environmentId)}
-                onDisarm={disarm}
-                onConfirm={() => confirm(entry.environmentId)}
-              />
-            ))}
-          </SettingsGroupScrollRows>
+          checking && counts.checking === entries.length ? (
+            <ServerListSkeletonRows count={entries.length} />
+          ) : (
+            <div
+              className={entries.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT ? '-me-[3px]' : undefined}
+            >
+              <SettingsGroupScrollRows
+                rowCount={entries.length}
+                label={t('settings.about.servers.title', 'Servers')}
+                inset
+                rowsClassName={cn(
+                  'divide-y divide-border',
+                  entries.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT && 'pe-[3px]'
+                )}
+              >
+                {entries.map((entry) => (
+                  <RemoteServerAboutRow
+                    key={entry.environmentId}
+                    entry={entry}
+                    armed={armed?.serverId === entry.environmentId}
+                    disabled={updatesBlocked}
+                    onArm={() => arm(entry.environmentId)}
+                    onDisarm={disarm}
+                    onConfirm={() => confirm(entry.environmentId)}
+                  />
+                ))}
+              </SettingsGroupScrollRows>
+            </div>
+          )
         ) : null}
       </AboutDisclosureRow>
     </SearchableSetting>

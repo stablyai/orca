@@ -10,7 +10,6 @@ import {
 } from '@/app-shell/updates/update-check-click-options'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { formatUpdateDelayDate } from './update-delay-copy'
 import type { UpdateStatusLine, UpdateStatusRowModel } from './update-status-row-model'
@@ -18,8 +17,11 @@ import { UpdateStatusDetails } from './UpdateStatusDetails'
 import {
   AppDownloadProgressBar,
   AppStatusBadge,
+  ResponsiveLabel,
   SecondaryCheckIconButton,
   VersionText,
+  getRowVersionMeta,
+  releaseNotesUrl,
   splitVersion
 } from './UpdateStatusIconBadge'
 import { detailsText } from './update-status-details-text'
@@ -129,24 +131,6 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
   }
 }
 
-function releaseNotesUrl(status: UpdateStatus, version: string): string {
-  const url = 'releaseUrl' in status ? status.releaseUrl : undefined
-  return url ?? getReleaseNotesUrlForVersion(version)
-}
-
-function getRowVersionMeta(
-  line: UpdateStatusLine,
-  semver: string
-): { versionDetail: string | null; downloadPercent: number | null } {
-  const target =
-    'version' in line && line.kind !== 'downloading' && line.kind !== 'installing'
-      ? line.version
-      : null
-  const downloadPercent =
-    line.kind === 'downloading' ? Math.max(0, Math.min(100, Math.round(line.percent))) : null
-  return { versionDetail: target ? `${semver} → ${target}` : null, downloadPercent }
-}
-
 export function UpdateStatusRow({
   model,
   status,
@@ -206,6 +190,8 @@ export function UpdateStatusRow({
                 version: version.semver
               })}
               suffix={version.suffix}
+              loading={appVersion === null}
+              loadingLabel={t('settings.about.status.loadingVersion', 'Loading version')}
             />
           )}
         </div>
@@ -226,7 +212,12 @@ export function UpdateStatusRow({
               versionDetail ? (
                 <span className="min-w-0 truncate">{versionDetail}</span>
               ) : (
-                <VersionText lead={version.semver} suffix={version.suffix} />
+                <VersionText
+                  lead={version.semver}
+                  suffix={version.suffix}
+                  loading={appVersion === null}
+                  placeholderClassName="h-3 w-14"
+                />
               )
             ) : null}
             {copy || details ? (
@@ -261,16 +252,19 @@ export function UpdateStatusRow({
                       aria-expanded={showDetails}
                       onClick={() => setDetailsOpen((open) => !open)}
                     >
-                      <span className="@max-xs/about-status:hidden">
-                        {showDetails
-                          ? t('settings.about.status.hideDetails', 'Hide details')
-                          : t('settings.about.status.showDetails', 'Show details')}
-                      </span>
-                      <span className="hidden @max-xs/about-status:inline">
-                        {showDetails
-                          ? t('settings.about.status.hide', 'Hide')
-                          : t('settings.about.status.details', 'Details')}
-                      </span>
+                      <ResponsiveLabel
+                        full={
+                          showDetails
+                            ? t('settings.about.status.hideDetails', 'Hide details')
+                            : t('settings.about.status.showDetails', 'Show details')
+                        }
+                        narrow={
+                          showDetails
+                            ? t('settings.about.status.hide', 'Hide')
+                            : t('settings.about.status.details', 'Details')
+                        }
+                        scope="about-status"
+                      />
                     </Button>
                   </>
                 ) : null}
@@ -328,18 +322,9 @@ function UpdateStatusAction({
     variant: 'outline' | 'theme-accent',
     label: React.ReactNode,
     onClick: (event: React.MouseEvent<HTMLButtonElement>) => void,
-    extra?: { disabled?: boolean; title?: string; ariaDescription?: string }
+    extra?: React.ComponentProps<typeof Button>
   ) => (
-    <Button
-      type="button"
-      variant={variant}
-      size="sm"
-      className="h-7"
-      disabled={extra?.disabled}
-      title={extra?.title}
-      aria-description={extra?.ariaDescription}
-      onClick={onClick}
-    >
+    <Button type="button" variant={variant} size="sm" className="h-7" {...extra} onClick={onClick}>
       {label}
     </Button>
   )
@@ -353,14 +338,25 @@ function UpdateStatusAction({
         'outline',
         <span className="relative inline-grid place-items-center">
           <span className={busy ? 'opacity-0' : undefined}>
-            {kind === 'check'
-              ? t('settings.about.action.checkNow', 'Check Now')
-              : t('settings.about.action.retry', 'Retry')}
+            {kind === 'check' ? (
+              <ResponsiveLabel
+                full={t('settings.about.action.checkNow', 'Check Now')}
+                narrow={t('settings.about.action.check', 'Check')}
+                scope="about-status"
+              />
+            ) : (
+              t('settings.about.action.retry', 'Retry')
+            )}
           </span>
           {busy ? <Loader2 aria-hidden className="absolute animate-spin" /> : null}
         </span>,
         (event) => runUpdateCheck(getUpdateCheckClickOptions(event)),
-        { disabled, title: disabled ? undefined : getUpdateCheckHint() }
+        {
+          disabled,
+          title: disabled ? undefined : getUpdateCheckHint(),
+          'aria-label':
+            kind === 'check' ? t('settings.about.action.checkNow', 'Check Now') : undefined
+        }
       )
     case 'skip-delay': {
       const skipHint =
@@ -376,19 +372,16 @@ function UpdateStatusAction({
             )
       return actionButton(
         'outline',
-        <>
-          <span className="@max-xs/about-status:hidden">
-            {t('settings.about.action.skipDelay', 'Skip delay')}
-          </span>
-          <span className="hidden @max-xs/about-status:inline">
-            {t('settings.about.action.check', 'Check')}
-          </span>
-        </>,
+        <ResponsiveLabel
+          full={t('settings.about.action.skipDelay', 'Skip delay')}
+          narrow={t('settings.about.action.check', 'Check')}
+          scope="about-status"
+        />,
         () => runUpdateCheck({ ignoreUpdateDelay: true }),
         {
           disabled,
           title: disabled ? undefined : skipHint,
-          ariaDescription: disabled ? undefined : skipHint
+          'aria-description': disabled ? undefined : skipHint
         }
       )
     }

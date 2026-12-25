@@ -3124,7 +3124,9 @@
         "headlineOffline_one": "{{count}} server offline",
         "headlineOffline_other": "{{count}} servers offline",
         "headlineUpToDate_one": "{{count}} server up to date",
-        "headlineUpToDate_other": "{{count}} servers up to date"
+        "headlineUpToDate_other": "{{count}} servers up to date",
+        "deferredNarrow": "{{count}} deferred",
+        "behindNarrow": "{{count}} behind"
       },
       "action": {
         "update": "Update",
@@ -3172,7 +3174,8 @@
         "orcaUpToDate": "Orca is up to date",
         "availableHeadline": "Orca {{version}} is available",
         "downloadingHeadline": "Downloading Orca {{version}} · {{percent}}",
-        "readyHeadline": "Orca {{version}} is ready to install"
+        "readyHeadline": "Orca {{version}} is ready to install",
+        "loadingVersion": "Loading version"
       }
     },
     "linkedAccounts": {

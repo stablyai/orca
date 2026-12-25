@@ -13,7 +13,7 @@ export function UpdateStatusDetails({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="mt-2 ms-10 flex items-start gap-2 rounded-md bg-muted/50 py-1.5 ps-2.5 pe-1">
+    <div className="mt-2 ms-[2.875rem] flex items-start gap-2 rounded-md bg-muted/50 py-1.5 ps-2.5 pe-1 @max-xs/about-status:ms-0">
       <pre
         role="region"
         aria-label={t('settings.about.status.details', 'Details')}

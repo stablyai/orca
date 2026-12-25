@@ -2,15 +2,7 @@ import type React from 'react'
 import { Fragment } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  getRemoteServerNewerThanClientVersion,
-  isRemoteServerCurrentButOlderThanClient
-} from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
-import {
-  isRemoteServerBatchUpdatable,
-  type RemoteServerUpdateEntry
-} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { getSessionsMayDropLabel } from './server-restart-copy'
+import { getSessionsMayDropLabel, type ServerCounts } from './server-restart-copy'
 
 type SummaryPart = { id: string; text: string; count: number; destructive?: boolean }
 
@@ -25,84 +17,6 @@ const PART_DOT: Record<string, string> = {
   newer: 'bg-status-success',
   updating: 'bg-theme-accent',
   total: 'bg-muted-foreground'
-}
-
-export type ServerCounts = {
-  total: number
-  eligible: RemoteServerUpdateEntry[]
-  available: number
-  deferred: number
-  failed: number
-  older: number
-  current: number
-  newer: number
-  manual: number
-  offline: number
-  updating: number
-  checking: number
-}
-
-/** Single-pass tally for paired server update entries. */
-export function countServerUpdates(entries: RemoteServerUpdateEntry[]): ServerCounts {
-  const c: ServerCounts = {
-    total: entries.length,
-    eligible: [],
-    available: 0,
-    deferred: 0,
-    failed: 0,
-    older: 0,
-    current: 0,
-    newer: 0,
-    manual: 0,
-    offline: 0,
-    updating: 0,
-    checking: 0
-  }
-  for (const e of entries) {
-    const batch = isRemoteServerBatchUpdatable(e)
-    if (batch) {
-      c.eligible.push(e)
-    }
-    switch (e.phase) {
-      case 'queued':
-      case 'checking-update':
-      case 'downloading':
-      case 'downloaded':
-      case 'restarting':
-        c.updating += 1
-        break
-      case 'checking':
-        c.checking += 1
-        break
-      case 'failed':
-        c.failed += 1
-        break
-      case 'available':
-        if (batch && !(e.managedOverSsh && e.error)) {
-          c.available += 1
-        } else if (batch || e.updateAnyway?.legacyChatHandoff) {
-          c.deferred += 1
-        }
-        break
-      case 'current':
-      case 'updated':
-        if (getRemoteServerNewerThanClientVersion(e)) {
-          c.newer += 1
-        } else if (isRemoteServerCurrentButOlderThanClient(e)) {
-          c.older += 1
-        } else {
-          c.current += 1
-        }
-        break
-      case 'manual':
-        c.manual += 1
-        break
-      case 'offline':
-        c.offline += 1
-        break
-    }
-  }
-  return c
 }
 
 function serverSummaryParts(
