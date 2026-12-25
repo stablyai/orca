@@ -11,10 +11,9 @@ import {
   botMemoryLineKey,
   dropBotMemoryFact,
   isEmptyBotMemoryChange,
-  mergeBotMemoryChanges,
   tagBotMemoryChanges
 } from '../../shared/bot-memory-lines'
-import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
+import type { BotMemoryAuthor } from '../../shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
 import {
   type BotMemoryHistory,
@@ -69,6 +68,19 @@ function noteRemoved({ removedAt, version }: Recorded, lines: readonly BotMemory
       break
     }
     removedAt.delete(key)
+  }
+}
+
+/** What a change did to the file, and to the record beyond it. A fact keeps each line the file had
+ *  for it, so Undo can put them all back. */
+function changeOfBoth(file: BotMemoryChange, record: BotMemoryChange): BotMemoryChange {
+  const both = (ours: BotMemoryLine[], theirs: BotMemoryLine[]): BotMemoryLine[] => {
+    const known = new Set(ours.map(botMemoryLineKey))
+    return [...ours, ...theirs.filter((line) => !known.has(botMemoryLineKey(line)))]
+  }
+  return {
+    added: both(file.added, record.added),
+    removed: both(file.removed, record.removed)
   }
 }
 
@@ -164,7 +176,7 @@ export function createBotMemoryRecord(
               : next === current || (await fs.replaceText(path, current, next))
           if (wrote) {
             const fromRecord = text === null ? NO_CHANGE : botMemoryChange(text, recorded)
-            made = mergeBotMemoryChanges(fromFile, fromRecord)
+            made = changeOfBoth(fromFile, fromRecord)
             if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
               // Both wordings, where the file's and the record's differ (a source tag dropped).

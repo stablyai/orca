@@ -8,7 +8,7 @@ import {
   BOT_PACKAGE_SOUL_PATH,
   type BotPackageV1,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import type { BotPackageContent, BotPackageRawFile } from './bot-package-content'
 import type { BotTransportManifest } from './bot-package-transport'
 import type { BotShareable } from './bot-share-sources'

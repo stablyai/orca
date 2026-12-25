@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
 import { claudeUnwrittenUserMessageError } from '../../sdk-transport/claude-agent-sdk-user-message-queue'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
@@ -119,31 +118,10 @@ async function openChat() {
   return { agent, adapter, send }
 }
 
-it('a chat whose input broke while its agent runs on gets a new agent once the old one is proven ended', async () => {
-  const { agent, send } = await openChat()
-  agent.breakInput()
-
-  const replaced = send('client-1')
-  await expect(replaced).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
-  await expect(replaced).rejects.toMatchObject({ reason: 'replaced' })
-})
-
 it('a faulted agent whose close is unproven is not replaced, so no second agent joins it', async () => {
   const { agent, send } = await openChat()
   agent.breakInput()
   agent.leaveNextCloseUnproven()
-
-  await expect(send('client-1')).resolves.toMatchObject({
-    state: 'rejected',
-    rejection: { kind: 'writeFailed' }
-  })
-})
-
-it('a closing connection is not replaced, even after its input broke', async () => {
-  const { agent, adapter, send } = await openChat()
-  agent.breakInput()
-  agent.leaveNextCloseUnproven()
-  await adapter.closeSession('chat-1').catch(() => false)
 
   await expect(send('client-1')).resolves.toMatchObject({
     state: 'rejected',

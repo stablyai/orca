@@ -24,6 +24,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { claimBrowserPasswordAgentScript } from '../../../browser-passwords/browser-password-agent-page-guard'
@@ -77,7 +78,7 @@ export class AgentBrowserCaptureCommands {
         const wc = this.executor.requireTargetWebContents(target)
         try {
           return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-            this.executor.browserManager.holdPaintForScreenshot(target.webContentsId)
+            this.executor.browserManager.paintHolds.holdPaintForScreenshot(target.webContentsId)
           )
         } catch (error) {
           throw new BrowserError('browser_error', (error as Error).message)
@@ -155,13 +156,13 @@ export class AgentBrowserCaptureCommands {
           }
           throw new BrowserError(
             'browser_error',
-            `Failed to evaluate in browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+            `Failed to evaluate in browser page ${target.browserPageId}: ${errorMessage(error)}`
           )
         } finally {
           releaseDebugger()
         }
       },
-      { ensureSession: false }
+      { ensureSession: false, pageAction: true, signal }
     )
   }
 
@@ -209,10 +210,7 @@ async function encodeInCssPixels(
     if (error instanceof BrowserError) {
       throw error
     }
-    throw new BrowserError(
-      'browser_error',
-      `Screenshot failed: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new BrowserError('browser_error', `Screenshot failed: ${errorMessage(error)}`)
   } finally {
     release()
   }

@@ -6,6 +6,7 @@ import type {
   LegacyRelayBridgeAttachResult,
   LegacyRelayBridgedPane
 } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { LegacyRelayClient, LegacyRelayOwnerClaim } from './legacy-relay-client'
 import type { LegacyRelayEndpoint } from '../endpoints/legacy-relay-endpoints'
 import { LegacyRelayRetry, LegacyRelayWaiters } from './legacy-relay-bridge-timers'
@@ -103,7 +104,7 @@ export class LegacyRelayTargetBridge {
       return { status: 'attached', replay, acquisitionId }
     } catch (error) {
       this.detach(ptyId, acquisitionId)
-      if (PROVEN_EXITED.test(error instanceof Error ? error.message : String(error))) {
+      if (PROVEN_EXITED.test(errorMessage(error))) {
         this.retire(ptyId, pane, null)
         return { status: 'exited' }
       }

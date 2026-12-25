@@ -180,7 +180,7 @@ export function refuseServerCallFromPeerRun(
   const peerRun =
     caller?.kind === 'peer'
       ? caller.peerRun
-      : db.hasPeerRuns()
+      : db.peerRuns.hasPeerRuns()
         ? peerRunOfCallerWork(ctx, db, callerHandle)
         : undefined
   if (peerRun) {
@@ -196,9 +196,9 @@ function peerRunOfCallerWork(
   ctx: RpcContext,
   db: OrchestrationDb,
   callerHandle: string | undefined
-): ReturnType<OrchestrationDb['getPeerRun']> {
+): ReturnType<OrchestrationDb['peerRuns']['getPeerRun']> {
   const creator = resolveDispatchCreator(ctx.runtime, callerHandle, ctx.orchestrationCaller)
   const dispatchId = db.resolveCreatorDispatchId(creator)
   const runId = dispatchId ? db.getDispatchContextById(dispatchId)?.run_id : undefined
-  return runId ? db.getPeerRun(runId) : undefined
+  return runId ? db.peerRuns.getPeerRun(runId) : undefined
 }

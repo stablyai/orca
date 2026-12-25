@@ -12,6 +12,7 @@ import {
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
 } from '../observation/agent-browser-log-entries'
+import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { assertBrowserPasswordAgentMayRead } from '../../../browser-passwords/browser-password-agent-page-guard'
 
@@ -19,7 +20,7 @@ export class AgentBrowserNetworkCommands {
   constructor(
     private readonly executor: Pick<
       AgentBrowserCommandExecutor,
-      'enqueueTargetedCommand' | 'execAgentBrowser' | 'pendingInterceptRestore' | 'sessions'
+      'enqueueTargetedCommand' | 'execAgentBrowser' | 'enableRoutes' | 'disableRoutes' | 'sessions'
     >
   ) {}
 
@@ -34,18 +35,7 @@ export class AgentBrowserNetworkCommands {
       async (sessionName, target) => {
         // A route sees the sign-in request, password included.
         assertBrowserPasswordAgentMayRead(target.webContentsId, '`intercept enable`')
-        const urlPattern = patterns?.[0] ?? '**/*'
-        const args = ['network', 'route', urlPattern]
-        const result = await this.executor.execAgentBrowser<BrowserInterceptEnableResult>(
-          sessionName,
-          args
-        )
-        const session = this.executor.sessions.get(sessionName)
-        if (session) {
-          this.executor.pendingInterceptRestore.delete(sessionName)
-          session.activeInterceptPatterns = patterns?.length ? patterns : ['*']
-        }
-        return result
+        return { enabled: true, patterns: await this.executor.enableRoutes(sessionName, patterns) }
       }
     )
   }
@@ -55,16 +45,8 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<BrowserInterceptDisableResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = await this.executor.execAgentBrowser<BrowserInterceptDisableResult>(
-        sessionName,
-        ['network', 'unroute']
-      )
-      const session = this.executor.sessions.get(sessionName)
-      if (session) {
-        this.executor.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = []
-      }
-      return result
+      await this.executor.disableRoutes(sessionName)
+      return { disabled: true }
     })
   }
 
@@ -73,9 +55,9 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<{ requests: unknown[] }> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.executor.execAgentBrowser<{
-        requests: unknown[]
-      }>(sessionName, ['network', 'requests'])
+      return toInterceptList(
+        await this.executor.execAgentBrowser(sessionName, ['network', 'requests'])
+      )
     })
   }
 
