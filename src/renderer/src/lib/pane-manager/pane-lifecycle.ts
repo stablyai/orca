@@ -103,6 +103,7 @@ export function openTerminal(
     terminal,
     () =>
       pane.webglAddon != null &&
+      !pane.webglAttachmentDeferred &&
       !isPaneWebglContextLost(pane) &&
       !isTerminalWebglBackingReleased(terminal)
   )

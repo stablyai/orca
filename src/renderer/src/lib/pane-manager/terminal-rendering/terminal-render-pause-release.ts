@@ -290,13 +290,13 @@ export function readWriteBeingParsed(terminal: unknown): { data: string; isLast:
   return typeof data === 'string' ? { data, isLast: writes?.length === (offset ?? 0) + 1 } : null
 }
 
-/** Reports the rows each parsed write changed; `undefined` asks for a full refresh, as DEC 2026 reset does. */
+/** Reports the rows each parsed write changed; `undefined` asks for a full refresh, as DEC 2026 reset does. Null if xterm lacks the event. */
 export function onRowsNeedRefresh(
   terminal: unknown,
   listener: (rows?: unknown) => void
-): { dispose: () => void } {
+): { dispose: () => void } | null {
   const input = (terminal as TerminalWithRenderService | null)?._core?._inputHandler
-  return input?.onRequestRefreshRows?.(listener) ?? { dispose: () => {} }
+  return input?.onRequestRefreshRows?.(listener) ?? null
 }
 
 /** A new or resized WebGL canvas holds no frame to keep, so DEC 2026 must not leave it blank until the frame closes. A paused one paints on its reveal present instead. */

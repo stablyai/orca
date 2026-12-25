@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  flushTerminalOutput,
+  writeTerminalOutput
+} from '../terminal-output/pane-terminal-output-scheduler'
 import { installCompletedFramePresent } from './terminal-completed-frame-present'
 
 const OPEN = '\x1b[?2026h\x1b[H'
@@ -75,8 +79,12 @@ it('leaves output that nobody is scrolling on the normal paint path', async () =
 it.each([
   ['the screen was cleared after the frame closed', ['\x1b[2J', `${OPEN}frame three`]],
   ['it was cleared in the write that opens the next one', [`\x1b[2J${OPEN}frame three`]],
-  ['the write carries further frames', [`${OPEN}frame three${CLOSE}${OPEN}frame four`]],
-  ['the write is the first part of a longer queue', [`${OPEN}frame three${' '.repeat(16_384)}`]]
+  ['it was cleared before a close that ends no frame', [`\x1b[2J${CLOSE}`, `${OPEN}frame three`]],
+  [
+    'a clear shares a write with part of the marker',
+    ['\x1b[2J\x1b[?2026', `h${CLOSE}${OPEN}three`]
+  ],
+  ['the write carries further frames', [`${OPEN}frame three${CLOSE}${OPEN}frame four`]]
 ])('keeps the last painted screen when %s', async (_reason, writes) => {
   const tui = await openFullscreenTui()
   tui.wheel()
@@ -85,6 +93,22 @@ it.each([
   for (const data of writes) {
     await tui.write(data)
   }
+  expect(tui.shown()).toBe(before)
+  tui.terminal.dispose()
+})
+
+it('waits for output the scheduler still holds while xterm parses inside its write', async () => {
+  const tui = await openFullscreenTui()
+  tui.wheel()
+  await losePaintDuringFrame(tui)
+  const before = tui.shown()
+  // The close marker straddles the 16 KB cut, so the scheduler sends a shorter first part.
+  const body = 'x'.repeat(16_380 - OPEN.length)
+  writeTerminalOutput(tui.terminal, `${OPEN}${body}${CLOSE}`, { foreground: false })
+  tui.terminal.input('k')
+  flushTerminalOutput(tui.terminal, { maxChars: 1 })
+
+  expect(tui.terminal.modes.synchronizedOutputMode).toBe(true)
   expect(tui.shown()).toBe(before)
   tui.terminal.dispose()
 })

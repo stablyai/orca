@@ -1,9 +1,7 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
 import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
-import {
-  BACKGROUND_CHUNK_CHARS,
-  queuedByTerminal
-} from '../terminal-output/pane-terminal-output-queue-registry'
+import { hasDetachedQueuedOutput } from '../terminal-output/pane-terminal-output-queue-chunks'
+import { queuedByTerminal } from '../terminal-output/pane-terminal-output-queue-registry'
 import {
   hasQueuedPaint,
   onRowsNeedRefresh,
@@ -40,7 +38,7 @@ export function installCompletedFramePresent(
   let framesInDisplayFrame = 0
   let displayFrameAtOpen: CSSNumberish | null = null
   let presentedDisplayFrame: CSSNumberish | null = null
-  // The write that ended by closing a frame, while nothing has changed the screen since.
+  // The write that ended by closing a frame, until something changes or paints the screen.
   let closingWrite: string | null = null
   const element = terminal.element
   const timeline = element?.ownerDocument.timeline
@@ -55,20 +53,26 @@ export function installCompletedFramePresent(
   // Only a frame that directly follows the finished one, with its own end still to come.
   const nextFrameHasOnlyBegun = (): boolean => {
     const write = readWriteBeingParsed(terminal)
-    // A full-size chunk was cut from a longer queue, even if its entry is detached while it writes.
-    if (!write?.isLast || write.data.length >= BACKGROUND_CHUNK_CHARS) {
-      return false
-    }
-    const { data } = write
-    const openAt = data.indexOf(FRAME_OPEN)
     return (
-      openAt !== -1 &&
-      data.lastIndexOf(FRAME_MARKER) === openAt &&
-      (openAt === 0 ? closingWrite !== null : data.endsWith(FRAME_CLOSE, openAt)) &&
-      !queuedByTerminal.has(terminal)
+      closingWrite !== null &&
+      write !== null &&
+      write.isLast &&
+      write.data.startsWith(FRAME_OPEN) &&
+      write.data.lastIndexOf(FRAME_MARKER) === 0 &&
+      !queuedByTerminal.has(terminal) &&
+      !hasDetachedQueuedOutput(terminal)
     )
   }
 
+  // xterm reports changed rows at the end of each write, including the closing one.
+  const changed = onRowsNeedRefresh(terminal, (rows) => {
+    if (rows && closingWrite !== null && readWriteBeingParsed(terminal)?.data !== closingWrite) {
+      closingWrite = null
+    }
+  })
+  const painted = terminal.onRender(() => {
+    closingWrite = null
+  })
   const opened = terminal.parser.registerCsiHandler(
     { prefix: '?', final: 'h' },
     guardParserHandler('completed-frame-open', (params: (number | number[])[]) => {
@@ -118,23 +122,21 @@ export function installCompletedFramePresent(
         armedUntil = performance.now() + DROPPED_PAINT_MEMORY_MS
       }
       displayFrameAtOpen = null
-      const write = wheelIsActive(performance.now()) ? readWriteBeingParsed(terminal) : null
+      const write =
+        changed && terminal.modes.synchronizedOutputMode && wheelIsActive(performance.now())
+          ? readWriteBeingParsed(terminal)
+          : null
       closingWrite = write?.data.endsWith(FRAME_CLOSE) ? write.data : null
       return false
     })
   )
-  // xterm reports changed rows at the end of each write, including the closing one.
-  const changed = onRowsNeedRefresh(terminal, (rows) => {
-    if (rows && closingWrite !== null && readWriteBeingParsed(terminal)?.data !== closingWrite) {
-      closingWrite = null
-    }
-  })
   return {
     dispose(): void {
       element?.removeEventListener('wheel', noteWheel, { capture: true })
       opened.dispose()
       closed.dispose()
-      changed.dispose()
+      changed?.dispose()
+      painted.dispose()
     }
   }
 }

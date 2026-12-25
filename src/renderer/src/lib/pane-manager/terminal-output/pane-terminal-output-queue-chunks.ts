@@ -11,7 +11,15 @@ import { recordTerminalOutputQueueDebugPressure } from './pane-terminal-output-s
 type ForegroundRefreshSyncResolver = () => boolean
 const ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY = (): boolean => true
 
+const lastTakenEntries = new WeakMap<object, QueueEntry>()
+
+/** Drain and flush detach an entry from the queue map while writing it, and xterm may parse inside that write. */
+export function hasDetachedQueuedOutput(terminal: object): boolean {
+  return (lastTakenEntries.get(terminal)?.queuedChars ?? 0) > 0
+}
+
 export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite | null {
+  lastTakenEntries.set(entry.terminal, entry)
   let remaining = limit
   let data = ''
   // Join source chunks once; repeated `data += chunk` can flatten tiny-chunk floods.
