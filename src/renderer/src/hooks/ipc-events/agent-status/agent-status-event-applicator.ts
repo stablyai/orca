@@ -109,8 +109,10 @@ export function createAgentStatusEventApplicator(
       ) {
         track('agent_hook_unattributed', { reason: 'unknown_tab_id' })
       }
+      const isLiveStatePush = isStatePush && data.isReplay !== true && data.observeOnly !== true
       onUnloadedPane(data, {
-        announce: isStatePush && data.observeOnly !== true,
+        announce: isLiveStatePush,
+        sawWorking: isLiveStatePush && payload.state === 'working',
         authorityRestartId,
         runtimeWorktreeId:
           data.worktreeId && hasRuntimeBackedWorktreeAttribution(data) ? data.worktreeId : undefined
@@ -222,37 +224,52 @@ export function createAgentStatusEventApplicator(
     const replayed =
       options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
-      if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
+      if (!statusWorktreeId) {
+        return
+      }
+      const target = {
+        paneKey,
+        worktreeId: statusWorktreeId,
+        ...(data.observeOnly === true ? { observeOnly: true } : {}),
+        ...(data.ownerWindowClosed === true ? { ownerWindowClosed: true } : {})
+      }
+      if (options?.sawWorking && !replayed && resolvedPayload.state !== 'working') {
+        const { prompt, agentType } = resolvedPayload
         observeAgentHookCompletionForNotification({
-          paneKey,
-          worktreeId: statusWorktreeId,
+          ...target,
+          payload: { state: 'working', prompt, agentType },
+          seedOnly: true
+        })
+      }
+      if (!replayed || resolvedPayload.state === 'working') {
+        observeAgentHookCompletionForNotification({
+          ...target,
           payload: {
             ...resolvedPayload,
             ...(programStatus ? { programStatus } : {}),
             stateStartedAt: data.stateStartedAt,
             ...pickHostTurnEnd(data)
           },
-          ...(replayed ? { seedOnly: true } : {}),
-          ...(data.observeOnly === true ? { observeOnly: true } : {}),
-          ...(data.ownerWindowClosed === true ? { ownerWindowClosed: true } : {})
+          ...(replayed ? { seedOnly: true } : {})
         })
+      }
+    }
+    const markApplied = (): void => {
+      if (options?.replay !== true) {
+        onStatePushApplied(data.paneKey)
       }
     }
     if (options?.batch) {
       if (!options.batch.transaction.apply(update)) {
         // Closed-main baseline seed may already match an earlier observeOnly working row; still seed the coordinator.
         if (data.ownerWindowClosed === true && resolvedPayload.state === 'working') {
-          if (options?.replay !== true) {
-            onStatePushApplied(data.paneKey)
-          }
+          markApplied()
           options.batch.notificationEffects.push(applyPostCommitNotification)
           return 'applied'
         }
         return 'dropped'
       }
-      if (options?.replay !== true) {
-        onStatePushApplied(data.paneKey)
-      }
+      markApplied()
       options.batch.notificationEffects.push(applyPostCommitNotification)
       if (
         terminalTitle &&
@@ -279,9 +296,7 @@ export function createAgentStatusEventApplicator(
       )
       applyResolvedAgentTerminalTitleToTab(useAppStore.getState(), paneKey, tabTitle, terminalTitle)
       applyPostCommitNotification()
-      if (options?.replay !== true) {
-        onStatePushApplied(data.paneKey)
-      }
+      markApplied()
     }
     return 'applied'
   }

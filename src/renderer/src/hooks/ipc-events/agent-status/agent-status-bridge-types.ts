@@ -4,6 +4,7 @@ import type { AgentStatusPaneRoutingIndex } from './agent-status-pane-routing-in
 
 export type UnloadedAgentStatusRecord = {
   announce: boolean
+  sawWorking?: boolean
   authorityRestartId?: string
   runtimeWorktreeId?: string
 }
@@ -27,11 +28,13 @@ export type AgentStatusBatchEvent = {
   data: AgentStatusIpcPayload
   replay?: boolean
   authorityRestartId?: string
+  sawWorking?: boolean
 }
 
 export type AgentStatusApplyOptions = {
   replay?: boolean
   authorityRestartId?: string
+  sawWorking?: boolean
   batch?: AgentStatusBatchContext
 }
 

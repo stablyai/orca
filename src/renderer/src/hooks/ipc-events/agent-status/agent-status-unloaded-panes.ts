@@ -12,7 +12,8 @@ import {
 } from '@/store/record-transitions/keyed-record-change-reads'
 import {
   resolveAgentPaneAuthorityKey,
-  sourceTabIdsForAgentPaneAuthorityOwnerTabs
+  sourceTabIdsForAgentPaneAuthorityOwnerTabs,
+  type AgentPaneAuthorityTransfer
 } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
@@ -32,16 +33,21 @@ const leafIdsByRoot = new WeakMap<TerminalPaneLayoutNode, Set<string>>()
 export const paneKeyTabId = (paneKey: string, fallback?: string): string | null =>
   parsePaneKey(paneKey)?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId ?? (fallback || null)
 
-export function mergeUnloadedRecord(
+export type TakenUnloadedAgentStatusEntry = {
+  tabId: string
+  paneKey: string
+  record: UnloadedAgentStatusRecord
+}
+
+export const mergeUnloadedRecord = (
   prev: UnloadedAgentStatusRecord | undefined,
   next: UnloadedAgentStatusRecord
-): UnloadedAgentStatusRecord {
-  return {
-    announce: Boolean(prev?.announce || next.announce),
-    authorityRestartId: prev?.authorityRestartId ?? next.authorityRestartId,
-    runtimeWorktreeId: next.runtimeWorktreeId ?? prev?.runtimeWorktreeId
-  }
-}
+): UnloadedAgentStatusRecord => ({
+  announce: Boolean(prev?.announce || next.announce),
+  sawWorking: Boolean(prev?.sawWorking || next.sawWorking),
+  authorityRestartId: next.authorityRestartId ?? prev?.authorityRestartId,
+  runtimeWorktreeId: next.runtimeWorktreeId ?? prev?.runtimeWorktreeId
+})
 
 function isPaneTabReady(
   state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
@@ -57,10 +63,25 @@ function isPaneTabReady(
   }
   let leaves = leafIdsByRoot.get(root)
   if (!leaves) {
-    leaves = new Set(collectLayoutLeafIdsInOrder(root))
-    leafIdsByRoot.set(root, leaves)
+    leafIdsByRoot.set(root, (leaves = new Set(collectLayoutLeafIdsInOrder(root))))
   }
   return leaves.has(parsed.leafId) ? parsed.tabId : null
+}
+
+function addReadyDueTabs(
+  unloaded: ReadonlyMap<string, ReadonlyMap<string, UnloadedAgentStatusRecord>>,
+  state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
+  tabIds: Iterable<string>,
+  due: Set<string>
+): void {
+  for (const tabId of tabIds) {
+    for (const paneKey of unloaded.get(tabId)?.keys() ?? []) {
+      const resolvedTab = isPaneTabReady(state, paneKey)
+      if (resolvedTab) {
+        due.add(tabId).add(resolvedTab)
+      }
+    }
+  }
 }
 
 export function collectDueUnloadedTabsForStoreUpdate(
@@ -82,29 +103,18 @@ export function collectDueUnloadedTabsForStoreUpdate(
       ? readRecordChanges(state.terminalLayoutsByTabId, previous.terminalLayoutsByTabId)
       : null
   const fullCheck = tabDiff?.kind === 'full-resync' || layoutDiff?.kind === 'full-resync'
-  const candidateTabs = new Set<string>()
-  if (!fullCheck) {
-    if (tabDiff?.kind === 'addressed') {
-      tabDiff.tabIds.forEach((id) => candidateTabs.add(id))
-    }
-    if (layoutDiff?.kind === 'addressed') {
-      layoutDiff.keys.forEach((id) => candidateTabs.add(id))
-    }
-    if (candidateTabs.size > 0) {
-      sourceTabIdsForAgentPaneAuthorityOwnerTabs(candidateTabs).forEach((id) =>
-        candidateTabs.add(id)
-      )
-    }
+  const candidateTabs = new Set<string>(
+    fullCheck
+      ? []
+      : [
+          ...(tabDiff?.kind === 'addressed' ? tabDiff.tabIds : []),
+          ...(layoutDiff?.kind === 'addressed' ? layoutDiff.keys : [])
+        ]
+  )
+  if (candidateTabs.size > 0) {
+    sourceTabIdsForAgentPaneAuthorityOwnerTabs(candidateTabs).forEach((id) => candidateTabs.add(id))
   }
-  for (const tabId of fullCheck ? unloaded.keys() : candidateTabs) {
-    for (const paneKey of unloaded.get(tabId)?.keys() ?? []) {
-      const resolvedTab = isPaneTabReady(state, paneKey)
-      if (resolvedTab) {
-        due.add(tabId)
-        due.add(resolvedTab)
-      }
-    }
-  }
+  addReadyDueTabs(unloaded, state, fullCheck ? unloaded.keys() : candidateTabs, due)
   const catalogChanged =
     fullCheck ||
     selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
@@ -145,35 +155,47 @@ export function collectDueUnloadedTabsForStoreUpdate(
 
 export function createUnloadedAgentPanes() {
   const unloaded = new Map<string, Map<string, UnloadedAgentStatusRecord>>()
+  const put = (
+    tabId: string,
+    paneKey: string,
+    record: UnloadedAgentStatusRecord,
+    older = false
+  ) => {
+    let panes = unloaded.get(tabId)
+    if (!panes) {
+      unloaded.set(tabId, (panes = new Map()))
+    }
+    const prev = panes.get(paneKey)
+    const next = older
+      ? prev
+        ? mergeUnloadedRecord(record, prev)
+        : record
+      : mergeUnloadedRecord(prev, record)
+    panes.set(paneKey, next)
+  }
   return {
     get size(): number {
       return unloaded.size
     },
     note(data: AgentStatusIpcPayload, record: UnloadedAgentStatusRecord): void {
       const tabId = paneKeyTabId(data.paneKey, data.tabId)
-      if (!tabId) {
-        return
+      if (tabId) {
+        put(tabId, data.paneKey, record)
       }
-      let panes = unloaded.get(tabId)
-      if (!panes) {
-        unloaded.set(tabId, (panes = new Map()))
-      }
-      panes.set(data.paneKey, mergeUnloadedRecord(panes.get(data.paneKey), record))
     },
     forget(paneKey: string): void {
+      if (unloaded.size === 0) {
+        return
+      }
       const resolved = resolveAgentPaneAuthorityKey(paneKey)
-      const tabIds = new Set<string>()
-      const firstTab = paneKeyTabId(paneKey)
       const resolvedTab = paneKeyTabId(resolved)
-      if (firstTab) {
-        tabIds.add(firstTab)
-      }
-      if (resolvedTab) {
-        tabIds.add(resolvedTab)
-        sourceTabIdsForAgentPaneAuthorityOwnerTabs(new Set([resolvedTab])).forEach((id) =>
-          tabIds.add(id)
-        )
-      }
+      const tabIds = new Set(
+        [
+          paneKeyTabId(paneKey),
+          resolvedTab,
+          ...(resolvedTab ? sourceTabIdsForAgentPaneAuthorityOwnerTabs(new Set([resolvedTab])) : [])
+        ].filter((id): id is string => Boolean(id))
+      )
       for (const tabId of tabIds) {
         const panes = unloaded.get(tabId)
         if (!panes) {
@@ -194,8 +216,9 @@ export function createUnloadedAgentPanes() {
       wasChanged: (paneKey: string) => boolean,
       onChangedPane: (paneKey: string) => void,
       keepKeys: ReadonlySet<string> | null
-    ): Map<string, UnloadedAgentStatusRecord> {
+    ) {
       const takenByResolved = new Map<string, UnloadedAgentStatusRecord>()
+      const takenEntries: TakenUnloadedAgentStatusEntry[] = []
       for (const tabId of askedTabs ?? [...unloaded.keys()]) {
         const panes = unloaded.get(tabId)
         if (!panes) {
@@ -205,25 +228,45 @@ export function createUnloadedAgentPanes() {
           const resolved = resolveAgentPaneAuthorityKey(paneKey)
           if (wasChanged(paneKey)) {
             onChangedPane(paneKey)
-            continue
+          } else if (!keepKeys?.has(paneKey) && !keepKeys?.has(resolved)) {
+            panes.delete(paneKey)
+            takenEntries.push({ tabId, paneKey, record })
+            takenByResolved.set(
+              resolved,
+              mergeUnloadedRecord(takenByResolved.get(resolved), record)
+            )
           }
-          if (keepKeys?.has(paneKey) || keepKeys?.has(resolved)) {
-            continue
-          }
-          panes.delete(paneKey)
-          takenByResolved.set(resolved, mergeUnloadedRecord(takenByResolved.get(resolved), record))
         }
         if (panes.size === 0) {
           unloaded.delete(tabId)
         }
       }
-      return takenByResolved
+      return { takenByResolved, takenEntries }
     },
-    collectDueTabs(state: AppState, previous: AppState): Set<string> {
-      return collectDueUnloadedTabsForStoreUpdate(unloaded, state, previous)
+    restore(entries: readonly TakenUnloadedAgentStatusEntry[]): void {
+      entries.forEach(({ tabId, paneKey, record }) => put(tabId, paneKey, record, true))
     },
-    clear(): void {
-      unloaded.clear()
-    }
+    collectDueTabs: (state: AppState, previous: AppState): Set<string> =>
+      collectDueUnloadedTabsForStoreUpdate(unloaded, state, previous),
+    collectDueTabsForTransfer(
+      state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
+      transfer: AgentPaneAuthorityTransfer
+    ): Set<string> {
+      const due = new Set<string>()
+      if (unloaded.size === 0) {
+        return due
+      }
+      const ownerTab = paneKeyTabId(transfer.ownerPaneKey)
+      const keys = [transfer.physicalPaneKey, transfer.previousOwnerPaneKey, transfer.ownerPaneKey]
+      const tabs = new Set(
+        [
+          ...keys.map((key) => paneKeyTabId(key)),
+          ...(ownerTab ? sourceTabIdsForAgentPaneAuthorityOwnerTabs(new Set([ownerTab])) : [])
+        ].filter((id): id is string => Boolean(id))
+      )
+      addReadyDueTabs(unloaded, state, tabs, due)
+      return due
+    },
+    clear: (): void => unloaded.clear()
   }
 }

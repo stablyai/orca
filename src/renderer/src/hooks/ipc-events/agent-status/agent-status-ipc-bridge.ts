@@ -91,8 +91,8 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
         tabTitlesByTabId: new Map(),
         notificationEffects: []
       }
-      const results = events.map(({ data, replay, authorityRestartId }) =>
-        applyAgentStatus(data, { batch, replay, authorityRestartId })
+      const results = events.map(({ data, replay, authorityRestartId, sawWorking }) =>
+        applyAgentStatus(data, { batch, replay, authorityRestartId, sawWorking })
       )
       if (batch.tabTitlesByTabId.size > 0) {
         transaction.afterCommit(() => {
