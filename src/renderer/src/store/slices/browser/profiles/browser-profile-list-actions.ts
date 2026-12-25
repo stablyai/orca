@@ -1,11 +1,6 @@
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type {
-  BrowserProfileCreateResult,
-  BrowserProfileDeleteResult,
-  BrowserProfileListResult
-} from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -130,7 +125,7 @@ export function createBrowserProfileListActions(
       if (runtimeEnvironmentId) {
         try {
           const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
-          const result = await callRuntimeRpc<BrowserProfileListResult>(
+          const result = await callRuntimeRpc(
             { kind: 'environment', environmentId: runtimeEnvironmentId },
             'browser.profileList',
             undefined,
@@ -194,7 +189,7 @@ export function createBrowserProfileListActions(
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
         try {
-          const result = await callRuntimeRpc<BrowserProfileCreateResult>(
+          const result = await callRuntimeRpc(
             { kind: 'environment', environmentId: runtimeEnvironmentId },
             'browser.profileCreate',
             { scope, label },
@@ -240,7 +235,7 @@ export function createBrowserProfileListActions(
       const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
       if (runtimeEnvironmentId) {
         try {
-          const result = await callRuntimeRpc<BrowserProfileDeleteResult>(
+          const result = await callRuntimeRpc(
             { kind: 'environment', environmentId: runtimeEnvironmentId },
             'browser.profileDelete',
             { profileId },
