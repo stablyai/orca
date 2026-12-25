@@ -75,21 +75,21 @@ describe('rich markdown typed links', () => {
     expect(markdown).toBe('see [docs](https://example.com/a_b) first')
   })
 
-  it.each([
-    ['- [_id](docs/id.md): `user_id` field', '- [\\_id](docs/id.md): `user_id` field'],
-    [
-      '- [_id](docs/id.md): see https://e.com/user_id now',
+  it('keeps delimiters in links or code from pairing with a later delimiter', () => {
+    expect(typed('- [_id](docs/id.md): `user_id` field')).toBe(
+      '- [\\_id](docs/id.md): `user_id` field'
+    )
+    expect(typed('- [_id](docs/id.md): see https://e.com/user_id now')).toBe(
       '- [\\_id](docs/id.md): see [https://e.com/user_id](https://e.com/user_id) now'
-    ],
-    [
-      '- [_app.tsx](src/_app.tsx) and [_document.tsx](src/_document.tsx) here',
+    )
+    expect(typed('- [_app.tsx](src/_app.tsx) and [_document.tsx](src/_document.tsx) here')).toBe(
       '- [\\_app.tsx](src/_app.tsx) and [\\_document.tsx](src/_document.tsx) here'
-    ],
-    ['- [*.md](docs/) and `a*b` c', '- [*.md](docs/) and `a*b` c'],
-    ['see [*](u)a* b', 'see [*](u)a* b'],
-    ['see [~~old~~](docs/a.md) and ~~new~~ now', 'see [\\~\\~old\\~\\~](docs/a.md) and ~~new~~ now']
-  ])('keeps %j safe from delimiter pairing across links and code', (line, saved) => {
-    expect(typed(line)).toBe(saved)
+    )
+    expect(typed('- [*.md](docs/) and `a*b` c')).toBe('- [*.md](docs/) and `a*b` c')
+    expect(typed('see [*](u)a* b')).toBe('see [*](u)a* b')
+    expect(typed('see [~~old~~](docs/a.md) and ~~new~~ now')).toBe(
+      'see [\\~\\~old\\~\\~](docs/a.md) and ~~new~~ now'
+    )
   })
 
   it('keeps a typed image rule from swallowing a link between two images', () => {
