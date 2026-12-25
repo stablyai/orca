@@ -23,11 +23,11 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import type {
   IPtyProvider,
   PtyProviderBufferSnapshotOptions,
+  PtySignalDelivery,
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInspectionOptions } from '../../../providers/pty/process-inspection'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { PtySignalDelivery } from '../../../providers/pty/provider-contract'
 import type { SessionListingDaemon } from '../routing/daemon-unlisted-session'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 import { createDaemonPtyAdapterParts } from './daemon-pty-adapter-parts'
