@@ -7,20 +7,12 @@ export type SoftKeyboardState = { readonly height: number; readonly visible: boo
 
 const CLOSED: SoftKeyboardState = { height: 0, visible: false }
 
-// Taller than any navigation bar, shorter than a floating keyboard's gap below it.
-const MAX_NAVIGATION_STRIP = 64
-
 // iOS frames are window-relative, and a resized iPad window can leave some or all of the keyboard outside it.
 function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetrics): number {
-  const window = Dimensions.get('window')
   if (hostOs() !== 'ios') {
-    // Android can report an IME height short of the window bottom it covers (e.g. HyperOS leaves
-    // the navigation-bar strip out); add that strip back, but not a floating keyboard's gap.
-    const stripBelowIme = window.height - (screenY + height)
-    return stripBelowIme > 0 && stripBelowIme <= MAX_NAVIGATION_STRIP
-      ? height + stripBelowIme
-      : height
+    return height
   }
+  const window = Dimensions.get('window')
   if (screenX >= window.width || screenX + width <= 0) {
     return 0
   }
