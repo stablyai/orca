@@ -114,7 +114,8 @@ function letterCaseVariant(byPath: ReadonlyMap<string, unknown>, path: string): 
 export function getPathDecoration<T>(
   byPath: ReadonlyMap<string, T>,
   relativePath: string,
-  ignoresLetterCase: () => boolean
+  /** Asked only when the path has no entry but another letter case of it does. */
+  ignoresLetterCase?: () => boolean
 ): T | null {
   if (byPath.size === 0) {
     return null
@@ -127,6 +128,9 @@ export function getPathDecoration<T>(
   const listed = byPath.get(composed)
   if (listed !== undefined) {
     return listed
+  }
+  if (!ignoresLetterCase) {
+    return null
   }
   const variant = letterCaseVariant(byPath, composed)
   return variant !== undefined && ignoresLetterCase() ? (byPath.get(variant) ?? null) : null
