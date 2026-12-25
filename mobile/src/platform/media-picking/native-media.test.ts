@@ -7,6 +7,7 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
+import { MOBILE_PICKED_FILE_MAX_BYTES } from './media-picker-contract'
 
 vi.mock('expo-file-system', () => ({ FileMode: { ReadOnly: 'r' } }))
 
@@ -163,6 +164,46 @@ describe('createNativeMediaVerbServer', () => {
       expect(thrown.code).toBe('native_media_too_large')
     }
     expect(discarded).toEqual(['file:///too-large.jpg', 'file:///good-1.jpg', 'file:///good-2.jpg'])
+  })
+
+  it('stages long audio picked from Files as is, up to the upload limit', async () => {
+    const mb = 1024 * 1024
+    const sizes: Record<string, number> = {
+      'file:///memo.m4a': 25 * mb,
+      'file:///interview.mp4': 40 * mb,
+      'file:///too-long.m4a': MOBILE_PICKED_FILE_MAX_BYTES + 1
+    }
+    const discarded: string[] = []
+    const server = createNativeMediaVerbServer({
+      registry: new MediaHandleRegistry({ now: () => 1_000, discard: () => {} }),
+      launchLibrary: async () => ({ canceled: true, assets: [] }),
+      launchFiles: async () => ({
+        canceled: false,
+        assets: [
+          { uri: 'file:///memo.m4a', mimeType: 'audio/mp4' },
+          { uri: 'file:///interview.mp4', mimeType: 'audio/mp4' },
+          { uri: 'file:///too-long.m4a', mimeType: 'audio/x-m4a' }
+        ]
+      }),
+      launchVideos: async () => ({ canceled: true, assets: [] }),
+      readClipboardImage: async () => null,
+      stageBase64: () => 'file:///clip.png',
+      openFile: (uri) => fakeFile(sizes[uri] ?? 0),
+      ownsStagedUri: (uri) => uri.startsWith('file:'),
+      copyIntoCache: (uri) => uri,
+      discard: (uri) => discarded.push(uri),
+      reportsSkipped: () => true
+    })
+
+    const result = mediaPickResultSchema.parse(
+      await server('native.media.pick', { source: 'files', multiple: true })
+    )
+
+    expect(result.items.map(({ mime, byteLength }) => ({ mime, byteLength }))).toEqual([
+      { mime: 'audio/mp4', byteLength: 25 * mb },
+      { mime: 'audio/mp4', byteLength: 40 * mb }
+    ])
+    expect(discarded).toEqual(['file:///too-long.m4a'])
   })
 
   it('caps a long picked name without splitting an emoji, keeping its extension', async () => {

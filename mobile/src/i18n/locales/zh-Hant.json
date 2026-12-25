@@ -473,6 +473,7 @@
       "attachedImage": "已附加的圖片",
       "file": "檔案",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}}（上限 {{max}} MB）",
       "removeFile": "移除 {{name}}",
       "uploadingImage": "正在上傳圖片",
       "removeImage": "移除圖片",

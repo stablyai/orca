@@ -463,6 +463,7 @@
       "attachedImage": "添付画像",
       "file": "ファイル",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}}（上限 {{max}} MB）",
       "removeFile": "「{{name}}」を削除",
       "uploadingImage": "画像をアップロード中",
       "removeImage": "画像を削除",

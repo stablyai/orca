@@ -473,6 +473,7 @@
       "attachedImage": "Imagem anexada",
       "file": "Arquivo",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} de no máximo {{max}} MB",
       "removeFile": "Remover {{name}}",
       "uploadingImage": "Enviando imagem",
       "removeImage": "Remover imagem",

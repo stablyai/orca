@@ -484,6 +484,7 @@
       "attachedImage": "Прикреплённое изображение",
       "file": "Файл",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} из макс. {{max}} МБ",
       "removeFile": "Удалить {{name}}",
       "removeImage": "Удалить изображение",
       "uploadingFile": "Загрузка {{name}}",

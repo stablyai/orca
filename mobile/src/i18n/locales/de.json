@@ -464,6 +464,7 @@
       "attachedImage": "Angehängtes Bild",
       "file": "Datei",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} von max. {{max}} MB",
       "removeFile": "{{name}} entfernen",
       "uploadingImage": "Bild wird hochgeladen",
       "removeImage": "Bild entfernen",

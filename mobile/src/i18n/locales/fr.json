@@ -473,6 +473,7 @@
       "attachedImage": "Image jointe",
       "file": "Fichier",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} sur {{max}} Mo max.",
       "removeFile": "Retirer {{name}}",
       "uploadingImage": "Envoi de l'image",
       "removeImage": "Retirer l'image",

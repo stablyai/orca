@@ -466,6 +466,7 @@
       "attachedImage": "已添加的图片",
       "file": "文件",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}}（上限 {{max}} MB）",
       "removeFile": "移除 {{name}}",
       "uploadingImage": "正在上传图片",
       "removeImage": "移除图片",

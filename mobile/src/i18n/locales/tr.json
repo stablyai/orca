@@ -464,6 +464,7 @@
       "attachedImage": "Ekli görsel",
       "file": "Dosya",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} / en fazla {{max}} MB",
       "removeFile": "{{name}} dosyasını kaldır",
       "removeImage": "Görseli kaldır",
       "uploadingFile": "{{name}} yükleniyor",

@@ -746,6 +746,7 @@
       "attachedImage": "첨부된 이미지",
       "file": "파일",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} (최대 {{max}} MB)",
       "removeFile": "{{name}} 제거",
       "removeImage": "이미지 제거",
       "uploadingFile": "{{name}} 업로드 중",
