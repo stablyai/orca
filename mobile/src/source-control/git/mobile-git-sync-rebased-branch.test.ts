@@ -74,8 +74,13 @@ it('stops before pulling old copies of rebased commits, and still syncs with a t
   git(rebased.repo, 'rebase', '-q', 'main')
   const before = git(rebased.repo, 'rev-parse', 'HEAD', 'origin/feat')
 
-  await expect(runMobileGitSyncSteps(hostFor(rebased.repo))).rejects.toThrow('origin/feat')
+  const stops: unknown[] = []
+  const onSyncStopped = (upstream: unknown) => stops.push(upstream)
+  await expect(runMobileGitSyncSteps(hostFor(rebased.repo), onSyncStopped)).rejects.toThrow(
+    'origin/feat'
+  )
   expect(git(rebased.repo, 'rev-parse', 'HEAD', 'origin/feat')).toBe(before)
+  expect(stops).toMatchObject([{ upstreamName: 'origin/feat', ahead: 2, behind: 1 }])
 
   const shared = publishedBranch()
   git(shared.root, 'clone', '-qb', 'feat', 'origin.git', 'teammate')
@@ -83,8 +88,9 @@ it('stops before pulling old copies of rebased commits, and still syncs with a t
   git(join(shared.root, 'teammate'), 'push', '-q')
   commitFile(shared.repo, 'mine')
 
-  await runMobileGitSyncSteps(hostFor(shared.repo))
+  await runMobileGitSyncSteps(hostFor(shared.repo), onSyncStopped)
   expect(
     git(shared.repo, 'log', '--no-merges', '--format=%s', 'origin/feat').split('\n').sort()
   ).toEqual(['base', 'mine', 'one', 'theirs'])
+  expect(stops).toHaveLength(1)
 })

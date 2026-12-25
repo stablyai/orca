@@ -27,6 +27,7 @@ type Params = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
 }
 
 function waitingForHost(): Error {
@@ -45,7 +46,7 @@ function acceptGitReply<T>(response: RpcResponse): T {
   return (response as RpcSuccess).result as T
 }
 
-export function useMobileGitRequests({ client, connState, worktreeId }: Params) {
+export function useMobileGitRequests({ client, connState, worktreeId, onSyncStopped }: Params) {
   const sendGitRequest = useCallback(
     async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
       if (!client || connState !== 'connected') {
@@ -88,8 +89,8 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
   )
 
   const runGitSyncSteps = useCallback(
-    async () => await runMobileGitSyncSteps(sendGitRequest),
-    [sendGitRequest]
+    async () => await runMobileGitSyncSteps(sendGitRequest, onSyncStopped),
+    [onSyncStopped, sendGitRequest]
   )
 
   return { sendGitRequest, sendCommitRequest, runGitSyncSteps }
@@ -130,11 +131,15 @@ async function readUpstreamStatusForSync(
   return upstream.data
 }
 
-export async function runMobileGitSyncSteps(sendGitRequest: SendGitRequest): Promise<void> {
+export async function runMobileGitSyncSteps(
+  sendGitRequest: SendGitRequest,
+  onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
+): Promise<void> {
   await sendGitRequest('git.fetch')
   // After a rebase the remote holds old copies of these commits; a pull would merge them back.
   const upstream = await readUpstreamStatusForSync(sendGitRequest, 'exact')
   if (shouldForcePushWithLeaseForUpstream(upstream)) {
+    onSyncStopped(upstream)
     throw new Error(localizedForcePushWithLease(undefined, upstream.upstreamName))
   }
   await sendGitRequest('git.pull')

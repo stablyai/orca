@@ -9,10 +9,9 @@ import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusHostPayloadSchema,
-  type MobileGitStatusHostPayload,
-  type MobileGitUpstreamStatus
+  type MobileGitStatusHostPayload
 } from '../git/git-status-reply-schema'
-import { gitStatusHostPayloadRead, gitUpstreamStatusRead } from '../git/mobile-git-read-operations'
+import { gitStatusHostPayloadRead } from '../git/mobile-git-read-operations'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import {
   isMobileGitTransientRefreshError,
@@ -31,46 +30,8 @@ export function gitStatusOpenKey(worktreeId: string): string {
 }
 
 export type GitStatusRead =
-  | {
-      kind: 'ready'
-      status: MobileGitStatusHostPayload
-      /** Kept apart from `status`: Create PR prepares from the plain status and must not act on this. */
-      heldUpstreamStatus?: MobileGitUpstreamStatus
-    }
+  | { kind: 'ready'; status: MobileGitStatusHostPayload }
   | { kind: 'unavailable' }
-
-// git.status has only counts; the host may still hold a comparison that found old copies.
-async function readHeldUpstreamStatus(
-  client: RpcClient,
-  worktreeId: string,
-  upstream: MobileGitUpstreamStatus | undefined
-): Promise<MobileGitUpstreamStatus | undefined> {
-  if (
-    !upstream ||
-    upstream.ahead <= 0 ||
-    upstream.behind <= 0 ||
-    upstream.behindCommitsArePatchEquivalent !== undefined
-  ) {
-    return undefined
-  }
-  try {
-    const held = gitUpstreamStatusRead.interpret(
-      await gitUpstreamStatusRead.request(client, {
-        worktree: `id:${worktreeId}`,
-        divergedProbeMode: 'fast'
-      })
-    )
-    // A commit or fetch between the two reads makes them describe different states.
-    return held.accepted &&
-      held.value.upstreamName === upstream.upstreamName &&
-      held.value.ahead === upstream.ahead &&
-      held.value.behind === upstream.behind
-      ? held.value
-      : undefined
-  } catch {
-    return undefined
-  }
-}
 
 async function readGitStatus(
   client: RpcClient,
@@ -92,12 +53,7 @@ async function readGitStatus(
     // Inspect refusal code before acceptance policy loses capability/retry routing information.
     const refusal = readMobileGitRefusal(reply)
     if (!refusal) {
-      const status = gitStatusHostPayloadRead.interpret(reply)
-      // Lists show no next step, so they skip the extra read.
-      const heldUpstreamStatus = lineStats
-        ? await readHeldUpstreamStatus(client, worktreeId, status.upstreamStatus)
-        : undefined
-      return { kind: 'ready', status, ...(heldUpstreamStatus && { heldUpstreamStatus }) }
+      return { kind: 'ready', status: gitStatusHostPayloadRead.interpret(reply) }
     }
     if (isMobileGitUnavailableReply(reply)) {
       return { kind: 'unavailable' }
