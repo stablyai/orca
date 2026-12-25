@@ -133,15 +133,12 @@ export async function modelCatalogHostDeps(input: {
   if (!deps.resolveAgentAccountHome) {
     return {}
   }
-  const [
-    { createAgentModelCatalogService },
-    { agentDrivesSession },
-    { agentSessionPinnedLaunchDirectory }
-  ] = await Promise.all([
-    import('../../../native-chat/agent-model-catalog/agent-model-catalog-service'),
-    import('../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'),
-    import('../records/agent-session-record-launch-directory')
-  ])
+  const [{ createAgentModelCatalogService }, { agentDrivesSession }, { chatPassiveReadFolder }] =
+    await Promise.all([
+      import('../../../native-chat/agent-model-catalog/agent-model-catalog-service'),
+      import('../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'),
+      import('../records/agent-session-passive-read-folder')
+    ])
   const followed = followedModelCatalogDiscovery(input.registrations, {
     deps,
     environment: input.environment
@@ -153,9 +150,8 @@ export async function modelCatalogHostDeps(input: {
     drivesRecord: (record) => agentDrivesSession(input.agents, record),
     resolveAccountHome: deps.resolveAgentAccountHome,
     ...structuredAgentModelCatalogAccountReads(input.host),
-    recordWorkspacePath: async (record) =>
-      agentSessionPinnedLaunchDirectory(record) ??
-      (await deps.resolveWorkspacePath(record.location.workspaceId).catch(() => null)),
+    recordWorkspacePath: (record) =>
+      chatPassiveReadFolder(record, deps.resolveWorkspacePath).catch(() => null),
     agentReadsProjectModelConfig,
     workspaceMayOverrideDefaultModel,
     hasChatRecords: (agent) =>

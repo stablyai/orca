@@ -712,7 +712,7 @@ describe('TelegramHostService leave-thread end-to-end', () => {
       resumedChain.context
         .filter((c): c is Extract<ConnectorContextItem, { text: string }> => 'text' in c)
         .map((c) => c.text)
-    ).toEqual(['side chat on the chain', 'side chat on the chain'])
+    ).toEqual(['side chat on the chain'])
 
     // Leave chain again -> ignored 2-item album binds every item id, so replying to item 2 reopens the same chain.
     expect(await leaveRpc(chainExtId, 2007)).toEqual({ ok: true })

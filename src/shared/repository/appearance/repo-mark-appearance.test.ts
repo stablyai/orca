@@ -71,4 +71,20 @@ describe('resolveRepoMarkAppearances', () => {
     const twoHomes = resolveRepoMarkAppearances([remoteHome, repo('~', 0)])
     expect(twoHomes.get(repoMarkKey(remoteHome))?.color).toBe('#8b5cf6')
   })
+
+  it('keeps a paired computer and an SSH machine behind it apart when they share a project id', () => {
+    const icon = (name: string) => ({ type: 'lucide', name })
+    const own = {
+      ...repo('app', 0, { repoIcon: icon('Rocket') }),
+      executionHostId: 'runtime:env' as const
+    }
+    const behind = {
+      ...repo('app', 0, { repoIcon: icon('Server') }),
+      executionHostId: 'runtime:env' as const,
+      connectionId: 'box'
+    }
+    const marks = resolveRepoMarkAppearances([own, behind])
+    expect(marks.get(repoMarkKey(own))?.icon).toEqual(icon('Rocket'))
+    expect(marks.get(repoMarkKey(behind))?.icon).toEqual(icon('Server'))
+  })
 })

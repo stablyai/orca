@@ -120,6 +120,8 @@ export type RefreshAgentsResult = {
   /** Distinguish shell-hydrated PATH from the packaged seed for missing-agent triage. */
   pathSource: PathSource
   pathFailureReason: ShellHydrationFailureReason
+  /** Present on user-initiated refreshes: true when host-native model catalogs were expired. */
+  modelCatalogsExpired?: boolean
 }
 
 /** Refresh login-shell PATH so newly installed CLIs appear without restarting Orca. */

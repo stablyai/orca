@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
+import { scanAddedLineRules } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import {
   isRegularFile,
   listChangedFiles,
@@ -14,8 +14,10 @@ import {
 import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
+import { scanClassChainGrowth } from './class-chain-growth.mjs'
 import { scanFunctionGrowth } from './function-length-growth.mjs'
 import { ENFORCED_FROM, isGrowthEnforced } from './growth-rule-scope.mjs'
+import { scanUpwardImportGrowth } from './upward-import-growth.mjs'
 import {
   JS_PLUGINS_CONFIG,
   JS_PLUGIN_DISABLE_PATTERN,
@@ -419,9 +421,9 @@ function runOxlintScan(root, scan, files, cwd = root) {
   return parseOxlintOutput(result.stdout, scan.label).diagnostics ?? []
 }
 
-/** ast-grep matches as Oxlint-shaped diagnostics; `info` flaky-test rules are owned by their ratchet. */
+/** ast-grep matches as Oxlint-shaped diagnostics. */
 export function runAstGrepScan(root, files) {
-  return scanAstGrep(root, { minSeverity: 'warning', paths: files }).map((match) => ({
+  return scanAddedLineRules(root, files).map((match) => ({
     filename: match.file,
     code: `ast-grep(${match.ruleId})`,
     message: match.message,
@@ -513,7 +515,9 @@ export function main(
       files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
       baseSources,
       runOxlintScan
-    })
+    }),
+    ...scanUpwardImportGrowth(changes),
+    ...scanClassChainGrowth(root, changes)
   ]
   const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
   for (const finding of grown) {
