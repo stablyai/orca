@@ -283,3 +283,11 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
     }
   }
 }
+
+export function parseCommandArgs(
+  argv: string[],
+  commandPaths: readonly string[][],
+  specs: CommandSpec[]
+): ParsedArgs {
+  return normalizeCommandPositionals(specs, parseArgs(argv, commandPaths, specs))
+}

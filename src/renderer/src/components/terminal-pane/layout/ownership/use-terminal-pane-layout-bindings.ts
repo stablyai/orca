@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../../../store/index'
 import { EMPTY_LAYOUT } from '../empty-terminal-layout'
-import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf'
+import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import { shouldIgnoreStalePanePtyLayoutBinding } from '../../pty-connection/reattach/pane-pty-layout-binding'
 import { useExpandCollapseActions } from '../expand/expanded-pane-layout'
 import { notifyQueuedRestartPaneBound } from '../../account-restart/pane-account-restart-readiness'

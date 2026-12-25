@@ -3,8 +3,7 @@
 import {
   findCommandSpec,
   isCommandGroup,
-  normalizeCommandPositionals,
-  parseArgs,
+  parseCommandArgs,
   resolveHelpPath,
   validateCommandAndFlags
 } from './arguments/args'
@@ -86,8 +85,7 @@ export async function runCliMain(
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
   // `orca secret request ... -- <command>`: the command's own words are never Orca flags.
   const dashesAt = commandArgv.indexOf('--')
-  const parseCommand = (args: readonly string[]) =>
-    normalizeCommandPositionals(COMMAND_SPECS, parseArgs([...args], COMMAND_PATHS, COMMAND_SPECS))
+  const parseCommand = (args: string[]) => parseCommandArgs(args, COMMAND_PATHS, COMMAND_SPECS)
   const head = dashesAt === -1 ? null : parseCommand(commandArgv.slice(0, dashesAt))
   const parsed = head?.commandPath.join(' ') === 'secret request' ? head : parseCommand(commandArgv)
   const helpPath = resolveHelpPath(parsed)
@@ -252,6 +250,7 @@ export async function runCliMain(
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:
         typeof terminal === 'string' ? { value: terminal, serverFlag, environmentId } : undefined,
+      terminalWholeTab: parsed.flags.get('tab') === true,
       remoteServerSelected:
         !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
         (parsed.flags.has('environment') ||

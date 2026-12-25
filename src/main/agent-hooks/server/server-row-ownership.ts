@@ -1,3 +1,5 @@
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { sameAgentStatusTerminalOwner } from '../../../shared/agent-status/identity/agent-status-terminal-owner'
 import { structuralValuesEqualIgnoringUndefined } from '../../../shared/collections/structural-value-equality'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -103,7 +105,27 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
 
   _resetRowOwnershipForTests(): void {
     this.paneKeyByTerminalHandle.clear()
-    this.statusQueryIndex = null
+    this.providerSessionStatusRows.invalidate()
+  }
+
+  getPublicStatusSnapshotForPane(paneKey: string, terminalHandle?: string | null) {
+    const rows = this.getStatusRowsForPaneOrHandle(paneKey, terminalHandle)
+    return rows.length === 0 ? rows : rows.filter((row) => row.providerSessionOnly !== true)
+  }
+
+  getProviderSessionSourceRowsForTab(tabId: string): AgentStatusIpcPayload[] {
+    return this.providerSessionStatusRows.forTab(tabId)
+  }
+
+  getProviderSessionSourceRowsForSessionId(sessionId: string): AgentStatusIpcPayload[] {
+    return this.providerSessionStatusRows.forSessionId(sessionId)
+  }
+
+  getProviderSessionSourceRowsForSession(
+    agent: string,
+    session: AgentProviderSessionMetadata
+  ): AgentStatusIpcPayload[] {
+    return this.providerSessionStatusRows.forSession(agent, session)
   }
 
   subscribeStatusRowMutations(listener: StatusRowMutationListener): () => void {
@@ -154,7 +176,7 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     }
     for (const key of new Set([before?.paneKey, after?.paneKey])) {
       if (key) {
-        this.updateStatusQueryIndex(key)
+        this.providerSessionStatusRows.updatePane(key)
       }
     }
     if (!emit || semanticRowsEqual(before, after)) {

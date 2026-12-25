@@ -19,7 +19,7 @@ import type { MobileNativeChatDrawn } from './use-mobile-native-chat-place-keepe
 import { AT_TAIL_SLOP } from './use-mobile-native-chat-tail-follow'
 
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
-type Committed = {
+export type MobileNativeChatCommittedWindow = {
   rows: readonly NativeChatMessage[]
   keys: readonly string[]
   first: number
@@ -35,7 +35,7 @@ export function useMobileNativeChatSendPin(
   list: {
     rowBox: () => unknown
     scroller: () => Scroller | null
-    latest: RefObject<Committed>
+    latest: RefObject<MobileNativeChatCommittedWindow>
     write: (s: MobileNativeChatScrollNode, to: number) => void
     resting: () => boolean
     notePlace: (s: Scroller) => void
