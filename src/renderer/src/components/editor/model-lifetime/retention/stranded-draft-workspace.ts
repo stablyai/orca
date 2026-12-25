@@ -20,16 +20,17 @@ import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runt
 /** Where a stranded draft opens; 'wait' while its own workspace exists but cannot take it yet. */
 type StrandedDraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']> | 'active' | 'wait'
 
-/** Drafts whose workspace went to another window, which may recover them: only a new read tells. */
-const leftToAnotherWindow = new WeakSet<object>()
+/** Drafts from before their workspace changed windows: the other window may have recovered them, only a new read tells. */
+const fromBeforeWindowChange = new WeakSet<object>()
 
-export function noteDraftsLeftToAnotherWindow(
+export function noteDraftsFromBeforeWindowChange(
   drafts: AppState['strandedEditorDrafts'],
   previous: WindowOwnershipSnapshot,
   next: WindowOwnershipSnapshot
 ): void {
-  for (const key of diffWindowOwnershipArrivals(previous, next, currentWindowKey()).departed) {
-    drafts[key]?.forEach((draft) => leftToAnotherWindow.add(draft))
+  const { departed, arrived } = diffWindowOwnershipArrivals(previous, next, currentWindowKey())
+  for (const key of [...departed, ...arrived]) {
+    drafts[key]?.forEach((draft) => fromBeforeWindowChange.add(draft))
   }
 }
 
@@ -38,7 +39,7 @@ export function strandedDraftWorkspace(
   worktreeId: string,
   draft: Pick<PersistedOpenFile, 'runtimeEnvironmentId'>
 ): StrandedDraftWorkspace {
-  if (leftToAnotherWindow.has(draft)) {
+  if (fromBeforeWindowChange.has(draft)) {
     return 'wait'
   }
   const isFloating = isFloatingWorkspaceId(worktreeId)

@@ -183,13 +183,18 @@ it('leaves the text to the window that took the workspace, and once it is back o
   recoverStrandedEditorDrafts()
   useAppStore.setState({ strandedEditorDrafts: { [ws]: [draft('old', 'server')] } })
   ownedBy({ [workspaceIdentityOf(SERVER, ws)]: 'win-2' })
+  readSaved([draft('read meanwhile', 'server')])
   useAppStore.setState({
     runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
   })
   await settle()
+  expect(created).toEqual([])
   ownedBy({})
   await settle()
   expect(created).toEqual([])
+
+  readSaved([])
+  expect(useAppStore.getState().strandedEditorDrafts).toEqual({})
 
   readSaved([draft('still saved', 'server')])
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))

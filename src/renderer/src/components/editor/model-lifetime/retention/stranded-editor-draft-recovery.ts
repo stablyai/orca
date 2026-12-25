@@ -13,7 +13,10 @@ import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { noteDraftsLeftToAnotherWindow, strandedDraftWorkspace } from './stranded-draft-workspace'
+import {
+  noteDraftsFromBeforeWindowChange,
+  strandedDraftWorkspace
+} from './stranded-draft-workspace'
 
 let moving = false
 let rerunRequested = false
@@ -31,7 +34,7 @@ export function recoverStrandedEditorDrafts(): void {
       const state = useAppStore.getState()
       const previous = ownership
       ownership = getWindowOwnershipSnapshot()
-      noteDraftsLeftToAnotherWindow(state.strandedEditorDrafts, previous, ownership)
+      noteDraftsFromBeforeWindowChange(state.strandedEditorDrafts, previous, ownership)
       if (draftWorkspaces(state) !== lastWorkspaces) {
         void moveStrandedDrafts()
       }
