@@ -446,6 +446,65 @@ describe('a bound server pane whose terminal is replaced while it reconnects', (
   )
 
   it.each([
+    { host: 'a host that confirms input', ledger: 'ledger-1', failsAfterReturn: false },
+    { host: 'an older host', ledger: undefined, failsAfterReturn: false },
+    { host: 'a host that confirms input', ledger: 'ledger-1', failsAfterReturn: true }
+  ])(
+    'forgets failed lines once $host brings the same terminal back (fails after return: $failsAfterReturn)',
+    async ({ ledger, failsAfterReturn }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1, ledger)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      const failSends: (() => void)[] = []
+      const answer = runtimeCall.getMockImplementation()!
+      runtimeCall.mockImplementation((request: { method: string }) =>
+        request.method === 'terminal.send'
+          ? new Promise((resolve) => {
+              failSends.push(() =>
+                resolve({
+                  ok: false,
+                  error: {
+                    code: 'remote_runtime_unavailable',
+                    message: 'The host is not available.'
+                  }
+                })
+              )
+            })
+          : answer(request)
+      )
+      subscriptionCallbacks?.onError?.({ code: 'forbidden', message: 'Not relayed.' })
+      transport.sendInput('echo one\r', 'driving')
+      await vi.waitFor(() => expect(failSends).toHaveLength(1))
+      transport.sendInput('echo two\r', 'driving')
+      await vi.waitFor(() => expect(failSends).toHaveLength(2))
+
+      failSends[0]()
+      if (!failsAfterReturn) {
+        failSends[1]()
+      }
+      await completeSubscribe(2, ledger)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      failSends[1]()
+
+      resolvedPaneHandle = 'terminal-2'
+      subscriptionCallbacks?.onClose?.()
+      await completeSubscribe(3, ledger && 'ledger-2')
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
+      expect(onTypingDiscardedAtReplacement).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
     { when: 'before new keys', typedInReplacement: '' },
     { when: 'as new keys arrive', typedInReplacement: 'echo new\r' }
   ])(

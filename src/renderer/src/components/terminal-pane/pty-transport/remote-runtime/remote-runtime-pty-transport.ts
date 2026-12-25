@@ -2032,7 +2032,9 @@ export function createRemoteRuntimePtyTransport(
       return result
     } catch (error) {
       // Why only if still listed: a replacement meanwhile has already reported it.
-      oneShotInputFailed ||= oneShotInputInFlight.delete(id)
+      if (oneShotInputInFlight.delete(id)) {
+        oneShotInputFailed = true
+      }
       throw error
     }
   }
@@ -2094,12 +2096,12 @@ export function createRemoteRuntimePtyTransport(
   ): void {
     if (stream.acknowledgesInput()) {
       inputJournal.resume(stream, heldInputEndpoint(boundHandle))
-      // The same terminal on the same host is back, so nothing was replaced.
-      oneShotInputFailed = false
     } else {
       // Why: without acks, delivery of earlier bytes is unknown; replaying could run them twice.
       inputJournal.discard()
     }
+    // Any replacement is reported by now; a later one must not count input meant for this terminal.
+    takeUnconfirmedOneShotInput()
   }
 
   function sequencedInputTarget() {
