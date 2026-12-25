@@ -1,5 +1,5 @@
 import {
-  orchestrationMailNotice,
+  orchestrationReleasedMessage,
   type AgentMessageSource
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
@@ -182,7 +182,7 @@ export function protectDraftsOnMailRelease(
   { releasedMailTurn }: { releasedMailTurn?: string },
   source: AgentMessageSource | undefined
 ): void {
-  if (!releasedMailTurn || !orchestrationMailNotice(source)) {
+  if (!releasedMailTurn || !orchestrationReleasedMessage(source)) {
     return
   }
   const { failedAt, turnItemId, commandTurn } = readJournalDomainQueueFailure(db, target)
@@ -237,14 +237,16 @@ export function journalFailureHoldsMail(
   db: Database.Database,
   target: Target,
   facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string },
-  mailNotice = true
+  source?: AgentMessageSource | null
 ): boolean {
   return readJournalDomainQueuePauseContext(
     db,
     target,
     facts.reopenFloor ?? null,
     [],
-    mailNotice ? facts.releasedMailTurn : undefined
+    source === undefined || orchestrationReleasedMessage(source)
+      ? facts.releasedMailTurn
+      : undefined
   ).pauses.some(failureHoldsMail)
 }
 

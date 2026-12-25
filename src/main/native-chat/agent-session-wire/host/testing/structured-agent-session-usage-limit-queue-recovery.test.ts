@@ -1,8 +1,13 @@
 import { afterEach, expect, it } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
@@ -10,6 +15,7 @@ import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
@@ -17,8 +23,15 @@ import {
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  eventually,
+  type RigSendOptions
+} from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  appendFailedTurn,
+  appendUsageLimitedTurn
+} from './structured-agent-session-usage-limited-turn.test-fixture'
+import { structuredAgentSessionCompactBody } from '../../operations/structured-agent-session-command-turn'
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -180,6 +193,177 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
   await completeContinue({ current, journal, fence }, id, NOW + 20_000)
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
 })
+
+const MAIL_SOURCE: AgentMessageSource = {
+  kind: 'agent',
+  senders: [],
+  orchestration: { message: 'mail-notice', mailbox: 'fixture', dispatchId: null, messages: [] }
+}
+
+const TASK_SOURCE: AgentMessageSource = {
+  kind: 'agent',
+  senders: [],
+  orchestration: { message: 'task', runId: 'run-1', taskId: 'task-1', dispatchId: 'dispatch-1' }
+}
+
+const AGENT_TASK: RigSendOptions = { internal: true, from: TASK_SOURCE }
+
+it('runs a coordinator Task brief after a failed usage-limited turn once quota is released', async () => {
+  const { current, journal, pass, rest, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  await journal.queuedMessages.insert({
+    messageId: 'draft',
+    body: hostTestMessage('follow up')
+  })
+  const task = await current.send('new follow-up brief', 'queue-if-active', AGENT_TASK).result
+  if (!task.ok || !('queued' in task.value)) {
+    throw new Error('Expected the Task brief to queue behind the limited turn')
+  }
+  const card = task.value.queued.messageId
+  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+  await rest()
+  expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
+  expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
+  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  expect(await journal.queuedMessages.get('draft')).toMatchObject({
+    state: 'waiting',
+    unattended: false
+  })
+})
+
+it('delivers a coordinator Task brief directly once the quota release is active', async () => {
+  const { current, setEnabled, pass } = await relaunchedChat()
+  setEnabled(false)
+  expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
+  expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
+  const task = current.send('new follow-up brief', 'queue-if-active', AGENT_TASK)
+  expect(await task.result).toMatchObject({ ok: true })
+  await eventually(() =>
+    expect(current.dispatch.mock.calls.map(([call]) => call.clientMessageId)).toEqual([task.id])
+  )
+})
+
+it('keeps a queued Task brief held after an ordinary provider failure', async () => {
+  const { current, journal, fence } = await autoContinueChat()
+  await appendFailedTurn(
+    journal,
+    { fence: fence(), name: 'provider-failed' },
+    agentSessionFailureFact('providerResponseFailed')
+  )
+  expect(await journal.queuedMessages.pauses()).toMatchObject([
+    { reason: 'failed', mailRuns: true }
+  ])
+  await journal.queuedMessages.insert({
+    messageId: 'task',
+    body: { ...hostTestMessage('task work'), from: TASK_SOURCE }
+  })
+  await journal.queuedMessages.insert({
+    messageId: 'mail',
+    body: { ...hostTestMessage('mail work'), from: MAIL_SOURCE }
+  })
+  await eventually(async () => expect((await current.handoff('mail'))?.handedOverAt).toBeDefined())
+  expect(await current.handoff('task')).toBeUndefined()
+  expect(await journal.queuedMessages.get('task')).toMatchObject({ state: 'waiting' })
+})
+
+it('keeps a queued Task brief held after a limited /compact with no cut', async () => {
+  const { current, journal, failedCompact } = await autoContinueChat()
+  await failedCompact()
+  expect(await journal.queuedMessages.pauses()).toMatchObject([
+    { reason: 'failed', mailRuns: true, usageLimit: true }
+  ])
+  await journal.queuedMessages.insert({
+    messageId: 'task',
+    body: { ...hostTestMessage('task work'), from: TASK_SOURCE }
+  })
+  await journal.queuedMessages.insert({
+    messageId: 'mail',
+    body: { ...hostTestMessage('mail work'), from: MAIL_SOURCE }
+  })
+  await eventually(async () => expect((await current.handoff('mail'))?.handedOverAt).toBeDefined())
+  expect(await current.handoff('task')).toBeUndefined()
+  expect(await journal.queuedMessages.get('task')).toMatchObject({ state: 'waiting' })
+})
+
+it('does not release a stored agent card whose orchestration kind this build does not know', async () => {
+  const { current, journal, pass, rest, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a card stored by a newer build can carry an orchestration kind this build's types do not know; the test stores that raw shape.
+  const unknown = {
+    kind: 'agent',
+    senders: [],
+    orchestration: { message: 'future-kind' }
+  } as unknown as AgentMessageSource
+  await journal.queuedMessages.insert({
+    messageId: 'future-kind',
+    body: { ...hostTestMessage('future work'), from: unknown }
+  })
+  await journal.queuedMessages.insert({
+    messageId: 'mail',
+    body: { ...hostTestMessage('mail work'), from: MAIL_SOURCE }
+  })
+  await rest()
+  expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
+  expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
+  await eventually(async () => expect(await current.handoff('mail')).toBeDefined())
+  expect(await current.handoff('future-kind')).toBeUndefined()
+  expect(await journal.queuedMessages.get('future-kind')).toMatchObject({ state: 'waiting' })
+})
+
+/** A ready, visible chat with automatic continue on, whose journal a case writes turns into. */
+async function autoContinueChat(superseded = false) {
+  let clock = NOW
+  const current = await createQueuedMessageTestRig({
+    now: () => clock,
+    restartable: true,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isSupersededRun: () => superseded,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    }
+  })
+  rig = current
+  const { host, store } = current
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
+  return {
+    current,
+    journal,
+    fence,
+    /** Moves the clock, then runs one automatic-continue pass. */
+    tick: async (at: number) => {
+      clock = at
+      await host.usageLimitContinue.tick()
+    },
+    /** A /compact command turn that `failure` ended, the account's usage limit by default. */
+    failedCompact: async ({
+      opener = structuredAgentSessionCompactBody(),
+      failure = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } })
+    }: {
+      opener?: ReturnType<typeof structuredAgentSessionCompactBody>
+      failure?: AgentSessionFailureFact
+    } = {}) => {
+      await journal.appendItem({ provider: 'orca', clientMessageId: 'compact' }, opener, {
+        fence: fence(),
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      })
+      await appendFailedTurn(
+        journal,
+        {
+          fence: fence(),
+          name: 'compact:compact',
+          userItemId: agentJournalSubmissionKey('compact')
+        },
+        failure
+      )
+    }
+  }
+}
 
 it('discards stale quota when the chat relaunches while its account is being resolved', async () => {
   const { host, pass, relaunch } = await relaunchedChat()

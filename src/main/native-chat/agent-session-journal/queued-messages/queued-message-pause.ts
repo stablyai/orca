@@ -1,4 +1,7 @@
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  orchestrationMailNotice,
+  orchestrationReleasedMessage
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
@@ -23,6 +26,9 @@ export type DerivedQueuePause = {
   messageIds?: readonly string[]
   /** Other agents' mail runs as the next turn: no usage-limited request waits on automatic continue. */
   mailRuns?: true
+  /** The failed turn's usage limit was released by the host: a Task brief runs too, but not after an
+   *  ordinary failure or a limited command with no cut, which also set `mailRuns`. */
+  released?: true
   /** A restart lost the conversation: only what a person typed in Orca waits for them. */
   lostConversation?: true
   /** The failed turn itself stopped at a usage limit. */
@@ -95,6 +101,8 @@ export type QueuePauseFacts = {
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
+  /** The failed turn's usage limit was released by the host for the turn that ran. */
+  released?: boolean
   /** Orca will still continue at a known time, or its continue is on its way; one that could not
    *  start ends this. Read only for a group's seat. */
   limitCarriesOn?: boolean
@@ -127,6 +135,7 @@ export function createQueuePauseContext(
       reason: 'failed',
       since: { epoch, sequence: failed },
       ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...(input.released ? { released: true as const } : {}),
       ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
       ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
     })
@@ -220,7 +229,14 @@ function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseF
 const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
 
 export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
-  if ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) {
+  if (pause.reason === 'stopped' && orchestrationMailNotice(card.body?.from)) {
+    return false
+  }
+  if (pause.mailRuns && orchestrationMailNotice(card.body?.from)) {
+    return false
+  }
+  // A Task brief runs only after this failed turn's own usage limit was released, past the failed pause.
+  if (pause.released && orchestrationReleasedMessage(card.body?.from)) {
     return false
   }
   if (pause.lostConversation && !queuedByPersonInOrca(card)) {

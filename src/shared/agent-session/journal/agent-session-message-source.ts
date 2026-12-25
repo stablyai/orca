@@ -105,6 +105,15 @@ export function orchestrationMailNotice(
     : null
 }
 
+/** Another agent's orchestration message that quota release lets run: mail notice or Task brief.
+ *  Stored cards parse their payload without normalization, so match only these two kinds by name. */
+export function orchestrationReleasedMessage(from: AgentMessageSource | null | undefined): boolean {
+  return (
+    from?.kind === 'agent' &&
+    (from.orchestration?.message === 'mail-notice' || from.orchestration?.message === 'task')
+  )
+}
+
 /** Persist only the source kind so restart/close retains human unsent cards; sender identities stay on the message body. */
 export type AgentSessionMessageSource = Readonly<{ kind: 'user' | 'agent' }>
 
