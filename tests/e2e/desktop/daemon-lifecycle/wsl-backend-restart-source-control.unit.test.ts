@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Store } from '../../../../src/main/persistence/loading-store/store'
+import type * as WslDeferredRunningRecheck from '../../../../src/main/wsl/discovery/wsl-deferred-running-recheck'
 import { connectBackendFilesystemPorts } from '../../../../src/main/backend/backend-filesystem-port-test-harness'
 import { createBackendCoreIpcForwarder } from '../../../../src/main/ipc/runtime-client/backend-core-ipc-forwarding'
 import { useSourceControlBaseRefDefault } from '@/components/right-sidebar/source-control/sync/use-base-ref-default'
@@ -13,6 +14,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
 const s = vi.hoisted(() => {
   const sent: [string, ...unknown[]][] = []
+  const listeners = new Set<() => void>()
   return {
     noop: () => {},
     unsub: () => () => {},
@@ -20,7 +22,9 @@ const s = vi.hoisted(() => {
     sent,
     ipc: new Map<string, (e: unknown, ...a: unknown[]) => unknown>(),
     onRun: new Set<(d: string) => void>(),
-    onReady: new Set<(i: string) => void>()
+    onReady: new Set<(i: string) => void>(),
+    listeners,
+    notify: () => listeners.forEach((l) => l())
   }
 })
 
@@ -48,6 +52,18 @@ vi.mock('../../../../src/main/wsl/discovery/wsl-installation', () => ({
 vi.mock('../../../../src/main/wsl/discovery/wsl-distro-registration-check', () => ({
   isWslDistroKnownUnregistered: async () => false
 }))
+vi.mock('../../../../src/main/wsl/discovery/wsl-deferred-running-recheck', async (orig) => {
+  const mod = await orig<typeof WslDeferredRunningRecheck>()
+  return {
+    ...mod,
+    armWslDeferredRunningRecheck: (
+      ...args: Parameters<typeof mod.armWslDeferredRunningRecheck>
+    ) => {
+      mod.armWslDeferredRunningRecheck(...args)
+      s.notify()
+    }
+  }
+})
 vi.mock('../../../../src/main/ipc/worktrees/removal/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (p: string) => p
 }))
@@ -87,12 +103,19 @@ let activeDispose: (() => Promise<void>) | null = null
 const sub =
   <T>(set: Set<T>) =>
   (l: T) => (set.add(l), () => set.delete(l))
-const waitUntil = async (ok: () => boolean, n = 400) => {
-  for (let i = 0; i < n && !ok(); i += 1) {
-    await new Promise<void>((r) => setImmediate(r))
-  }
-}
-const flush = () => waitUntil(() => false, 12)
+const waitFor = (ready: () => boolean): Promise<void> =>
+  ready()
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        const check = () => {
+          if (ready()) {
+            s.listeners.delete(check)
+            resolve()
+          }
+        }
+        s.listeners.add(check)
+      })
+const nextTick = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 async function startBackend() {
   vi.resetModules()
@@ -124,6 +147,7 @@ async function startBackend() {
       if (p.op === 'send' && p.channel === 'preflight:wslDistroRunning') {
         s.sent.push([p.channel, ...p.args])
         s.onRun.forEach((l) => l(String(p.args[0])))
+        s.notify()
       }
       return null
     }
@@ -160,10 +184,18 @@ async function setup() {
     off: s.noop,
     removeListener: s.noop
   }
-  const invoke = (ch: string, ...a: unknown[]) =>
-    Promise.resolve(s.ipc.get(ch)!({ sender, senderFrame: frame }, ...a)).catch((e: unknown) => {
-      throw new Error(`Error invoking remote method '${ch}': ${String(e)}`)
-    })
+  let pendingInvokes = 0
+  const invoke = (ch: string, ...a: unknown[]) => {
+    pendingInvokes += 1
+    return Promise.resolve(s.ipc.get(ch)!({ sender, senderFrame: frame }, ...a))
+      .catch((e: unknown) => {
+        throw new Error(`Error invoking remote method '${ch}': ${String(e)}`)
+      })
+      .finally(() => {
+        pendingInvokes -= 1
+        s.notify()
+      })
+  }
   vi.stubGlobal('api', {
     git: {
       status: (a: unknown) => invoke('git:status', a),
@@ -190,19 +222,31 @@ async function setup() {
       [REPO]: [makeWorktree({ id: WT, repoId: REPO, path: WSL, hostId: 'local' })]
     }
   })
-  activeDispose = async () => (forwarder.dispose(), await backend.close())
+  const unsubStore = useAppStore.subscribe(s.notify)
+  activeDispose = async () => (unsubStore(), forwarder.dispose(), await backend.close())
   const hasWatch = () => backend.deferred.hasWslDistroWorkDeferred(['renderer-reask:'])
+  const waitSettled = async () => {
+    await waitFor(() => pendingInvokes === 0 && hasWatch())
+    await nextTick()
+  }
   return {
     hasWatch,
+    pending: () => pendingInvokes,
+    waitSettled,
     count: (i: string | null, ch: string) =>
       forwarded.filter((c) => c.inc === i && c.ch === ch).length,
     kill: async () => ((inc = null), await backend.close()),
     boot: async (next = 'inc-2') => {
       backend = await startBackend()
       inc = next
-      await act(
-        async () => (s.onReady.forEach((l) => l(next)), await waitUntil(hasWatch), await flush())
-      )
+      await act(async () => {
+        const before = forwarded.length
+        s.onReady.forEach((l) => l(next))
+        await nextTick()
+        if (forwarded.length > before) {
+          await waitSettled()
+        }
+      })
     }
   }
 }
@@ -218,12 +262,14 @@ beforeEach(() => {
   s.ipc.clear()
   s.onRun.clear()
   s.onReady.clear()
+  s.listeners.clear()
 })
 
 afterEach(async () => {
   cleanup()
   await activeDispose?.()
   activeDispose = null
+  s.listeners.clear()
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -234,10 +280,8 @@ it('re-asks git:status immediately on unfocused backend restart to arm WSL watch
   const h = await setup()
   renderHook(() => useWorktreeGitStatusObservation(null))
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(1_000)
-    await waitUntil(h.hasWatch)
-    await vi.advanceTimersByTimeAsync(9_000)
-    await flush()
+    await h.waitSettled()
+    await vi.advanceTimersByTimeAsync(10_000)
   })
   await h.kill()
   await h.boot('inc-2')
@@ -246,9 +290,9 @@ it('re-asks git:status immediately on unfocused backend restart to arm WSL watch
     await vi.advanceTimersByTimeAsync(2_000)
     s.distros = ['Other', 'orca-qa']
     await vi.advanceTimersByTimeAsync(30_000)
-    await waitUntil(() => s.sent.some(([ch]) => ch === 'preflight:wslDistroRunning'))
+    await waitFor(() => s.sent.some(([ch]) => ch === 'preflight:wslDistroRunning'))
     await vi.advanceTimersByTimeAsync(30_000)
-    await waitUntil(() => (useAppStore.getState().gitStatusByWorktree[WT]?.length ?? 0) > 0)
+    await waitFor(() => (useAppStore.getState().gitStatusByWorktree[WT]?.length ?? 0) > 0)
   })
   expect(s.sent).toContainEqual(['preflight:wslDistroRunning', 'orca-qa'])
   expect(useAppStore.getState().gitStatusByWorktree[WT]?.map((e) => e.path)).toEqual(['beta.txt'])
@@ -268,10 +312,13 @@ it('re-asks git:status and repos:getBaseRefDefault after initial backend_unavail
     })
   )
   await act(async () => {
-    await waitUntil(
-      () => h.count(null, 'git:status') > 0 && h.count(null, 'repos:getBaseRefDefault') > 0
+    await waitFor(
+      () =>
+        h.count(null, 'git:status') > 0 &&
+        h.count(null, 'repos:getBaseRefDefault') > 0 &&
+        h.pending() === 0
     )
-    await flush()
+    await nextTick()
   })
   await h.boot('inc-2')
   expect([
@@ -282,8 +329,13 @@ it('re-asks git:status and repos:getBaseRefDefault after initial backend_unavail
   await act(async () => {
     s.distros = ['Other', 'orca-qa']
     await vi.advanceTimersByTimeAsync(30_000)
-    await waitUntil(() => baseRef.result.current === 'main')
-    await flush()
+    await waitFor(
+      () =>
+        s.sent.some(([ch]) => ch === 'preflight:wslDistroRunning') &&
+        h.count('inc-2', 'repos:getBaseRefDefault') >= 2 &&
+        h.pending() === 0
+    )
+    await nextTick()
   })
   expect(s.sent).toContainEqual(['preflight:wslDistroRunning', 'orca-qa'])
   expect(baseRef.result.current).toBe('main')
@@ -303,8 +355,8 @@ it('keeps a refused paired host quiet when a focus re-check fails with backend_u
     onResult: (r) => seen.push(r),
     onError: (e) => seen.push(e)
   })
-  const focus = async () => (window.dispatchEvent(new Event('focus')), await flush())
-  await flush()
+  const focus = async () => (window.dispatchEvent(new Event('focus')), await nextTick())
+  await nextTick()
   await focus()
   expect(seen).toEqual([{ refusedWslDistro: 'orca-qa' }])
   await focus()
