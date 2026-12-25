@@ -6,20 +6,22 @@ import {
   registerPdfReader
 } from '@/components/editor/pdf/pdf-reader-intent'
 import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
-import { prepareRoutedPdfRequest } from './bot-open-target'
+import { useAppStore } from '@/store'
+import { applyBotOpenRequest } from './bot-open-routing-listener'
 
-it('keeps tracking the reader for the newer citation when an older routed one is handled late', () => {
+it('keeps tracking the reader for the newer citation when an older routed one is handled late', async () => {
+  useAppStore.setState({ workspaceSessionReady: true, terminalStartupRestorationReady: true })
   const unregister = registerPdfReader('report', 'view')
   const olderOrder = takeLinkOpenOrder()
   const newer = beginPdfReaderIntent(beginLinkOpenRequest())
-  prepareRoutedPdfRequest(
+  await applyBotOpenRequest(
     {
       hostId: 'local',
       homeWorkspaceKey: 'folder:home',
       botId: 'bot',
       target: { kind: 'file', path: '/bot/report.pdf', pdfPage: 14, confined: true }
     },
-    beginLinkOpenRequest(olderOrder)
+    olderOrder
   )
   recordPdfReaderMovement('report', 'view')
   expect(newer.hasMoved('report', 'view')).toBe(true)

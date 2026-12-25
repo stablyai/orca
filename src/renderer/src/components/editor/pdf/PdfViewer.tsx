@@ -156,6 +156,9 @@ function PdfDocumentViewer({
       pageRequestRef.current = pending
       const { request, complete } = pending
       const session = sessionRef.current
+      if (!session) {
+        setFindOpen(false)
+      }
       if (
         !session ||
         !isPdfPageRequestReadyForLiveSession(request, sessionReloadNonceRef.current, isDirty)
