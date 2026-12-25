@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createWorkerReleaseFixture } from '../worker/release/worker-release.test-fixture'
+import {
+  createWorkerReleaseFixture,
+  workerPaneKey
+} from '../worker/release/worker-release.test-fixture'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -37,58 +40,67 @@ it('refuses an unknown explicit completion without settling the live worker or m
   }
 })
 
-it('validates an explicit dispatch: target even when payload.dispatchId names another Dispatch', async () => {
-  const { db, call, activeRunId, startWorker } = createWorkerReleaseFixture()
+it('sends mail to the Dispatch it is addressed to when the payload names the own Dispatch', async () => {
+  const { db, runtime, call, startWorker } = createWorkerReleaseFixture()
+  vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    runtime.getTerminalPaneKey(handle)
+  )
   try {
-    const { dispatchId } = await startWorker()
-    const payload = JSON.stringify({ dispatchId })
-    const makeDispatch = (runId: string, assigneeHandle: string) =>
-      db.dispatches.createDispatchContext({
-        taskId: db.tasks.createTask({ spec: `${assigneeHandle} task`, runId }).id,
+    const worker = await startWorker()
+    const startPeer = (runId: string, assigneeHandle: string) => {
+      const task = db.tasks.createTask({ spec: `${assigneeHandle} task`, runId })
+      const { id } = db.dispatches.createDispatchContext({
+        taskId: task.id,
         assigneeHandle,
         creator: { kind: 'system' },
         maxDepth: 5
       })
-    const sameRunPeer = makeDispatch(activeRunId, 'term_peer_same')
+      return { taskId: task.id, dispatchId: id }
+    }
+    const send = (from: string, own: typeof worker, to: string, type = 'status') =>
+      call('orchestration.send', {
+        from,
+        to,
+        type,
+        subject: `from ${from}`,
+        body: 'hello',
+        payload: JSON.stringify({ ...own, outcome: 'succeeded' })
+      })
+
+    await expect(send('term_worker', worker, 'dispatch:ctx_missing')).rejects.toMatchObject({
+      code: 'dispatch_not_found',
+      message: 'Dispatch ctx_missing was not found.'
+    })
+    expect(db.inbox.getAllMessagesForHandle('dispatch:ctx_missing')).toEqual([])
+
     const otherRun = db.runs.createRun({
       objective: 'Other Run',
       coordinatorHandle: 'term_other_coord',
       coordinatorPaneKey: 'tab_other:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
     })
-    const otherRunDispatch = makeDispatch(otherRun.id, 'term_peer_other')
-    const send = (to: string, bodyPayload = payload) =>
-      call('orchestration.send', {
-        from: 'term_coord',
-        to,
-        subject: 'ping',
-        body: 'hello',
-        payload: bodyPayload
-      })
+    const otherPeer = startPeer(otherRun.id, 'term_other_peer')
+    await send('term_worker', worker, `dispatch:${otherPeer.dispatchId}`)
+    await expect(
+      call('orchestration.check', { terminal: 'term_other_peer' })
+    ).resolves.toMatchObject({ messages: [{ subject: 'from term_worker' }] })
 
-    await expect(send('dispatch:ctx_missing_target')).rejects.toMatchObject({
-      code: 'dispatch_not_found',
-      message: expect.stringContaining('ctx_missing_target')
+    const helperRun = db.runs.createRun({
+      objective: 'Helper Run',
+      coordinatorHandle: 'term_worker',
+      coordinatorPaneKey: workerPaneKey
     })
-    expect(db.inbox.getAllMessagesForHandle('dispatch:ctx_missing_target')).toEqual([])
-
-    await expect(send(`dispatch:${otherRunDispatch.id}`)).rejects.toMatchObject({
-      code: 'dispatch_run_mismatch',
-      message: expect.stringContaining(otherRunDispatch.id)
+    const helper = startPeer(helperRun.id, 'term_helper')
+    await expect(
+      send('term_helper', helper, `dispatch:${worker.dispatchId}`)
+    ).resolves.toMatchObject({
+      message: { to_handle: `run:${helperRun.id}`, run_id: helperRun.id }
     })
-    expect(db.inbox.getAllMessagesForHandle(`dispatch:${otherRunDispatch.id}`)).toEqual([])
 
     await expect(
-      send(`dispatch:${sameRunPeer.id}`, JSON.stringify({ dispatchId: 'ctx_missing_payload' }))
-    ).rejects.toMatchObject({
-      code: 'dispatch_not_found',
-      message: expect.stringContaining('ctx_missing_payload')
+      send('term_worker', worker, 'dispatch:ctx_missing', 'worker_done')
+    ).resolves.toMatchObject({
+      lifecycle: { action: 'completed', dispatchId: worker.dispatchId }
     })
-    expect(db.inbox.getAllMessagesForHandle(`dispatch:${sameRunPeer.id}`)).toEqual([])
-
-    await expect(send(`dispatch:${sameRunPeer.id}`)).resolves.toMatchObject({
-      message: { to_handle: `dispatch:${sameRunPeer.id}`, run_id: activeRunId }
-    })
-    expect(db.inbox.getAllMessagesForHandle(`dispatch:${sameRunPeer.id}`)).toHaveLength(1)
   } finally {
     db.close()
   }
