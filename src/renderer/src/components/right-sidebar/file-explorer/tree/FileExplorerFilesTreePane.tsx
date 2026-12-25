@@ -108,9 +108,8 @@ export function FileExplorerFilesTreePane({
   const isEmptyState = visibleRowCount === 0 && !inlineInput
   const isRootLoading = !rootCache || (!!displayRootPath && loadingDirPaths.has(displayRootPath))
   const isLoading = isEmptyState && isRootLoading
-  const treeError = useFileExplorerShownReadError(
-    displayRootPath ? (rootCache?.error ?? null) : rootError
-  )
+  const shownReadError = useFileExplorerShownReadError()
+  const treeError = shownReadError(displayRootPath ? (rootCache?.error ?? null) : rootError)
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.

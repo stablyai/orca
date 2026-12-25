@@ -47,7 +47,7 @@ it('names a removed host instead of its raw read error, until it is back', () =>
     ]
   })
   setRelayedWslHosts([host])
-  const { result } = renderHook(() => useFileExplorerShownReadError('raw refusal'))
+  const { result } = renderHook(() => useFileExplorerShownReadError()('raw refusal'))
   expect(result.current).toBe('raw refusal')
 
   act(() => setRelayedWslHosts([], ['win']))
