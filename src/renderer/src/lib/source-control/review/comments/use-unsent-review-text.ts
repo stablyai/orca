@@ -2,7 +2,13 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import type { GitHubPRReviewEvent } from '../../../../../../shared/github/pull-requests/pr-review-submission'
 
-type UnsentReviewText = { body: string; verdict: GitHubPRReviewEvent; sending: boolean }
+type UnsentReviewText = {
+  body: string
+  verdict: GitHubPRReviewEvent
+  sending: boolean
+  /** The saved text an edit started from. */
+  original?: string
+}
 
 const EMPTY: UnsentReviewText = { body: '', verdict: 'COMMENT', sending: false }
 
@@ -75,6 +81,7 @@ export function useUnsentReviewText(key: string) {
   const actions = useMemo(
     () => ({
       setBody: (body: string) => write(key, { body }),
+      setEditedBody: (body: string, original: string) => write(key, { body, original }),
       setVerdict: (verdict: GitHubPRReviewEvent) => write(key, { verdict }),
       send: (post: () => Promise<boolean>) => send(key, post),
       discard: () => unsentTexts.delete(key)
