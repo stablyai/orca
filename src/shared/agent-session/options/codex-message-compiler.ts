@@ -13,13 +13,6 @@ export const CODEX_MESSAGE_CONTROL_KEYS = [
   'interactionMode'
 ] as const
 
-export type CodexMessageControlKey = (typeof CODEX_MESSAGE_CONTROL_KEYS)[number]
-
-/** A picked steer runs on its turn's settings, but a Plan message must never run in a turn that acts. */
-export const CODEX_PICKED_STEER_CONTROL_KEYS: readonly CodexMessageControlKey[] = [
-  'interactionMode'
-]
-
 /** Copied from the bound live owner once; no catalog/session objects cross the writer port. */
 export type CodexMessageCompilerInputs = {
   active: AgentSessionExecutionOptions
@@ -38,6 +31,8 @@ export type StructuredMessageSteeringInputs =
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
       /** A steer now would cut off the answer the model is writing. */
       writingAnswer?: true
+      /** The chat's approval mode is no longer the running turn's, so a steer now would stop that turn. */
+      approvalModeDiffers?: true
     }
 
 export function codexServiceTierForFastMode(
@@ -109,10 +104,25 @@ export function codexMessageInputOptions(
   return next
 }
 
+/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode or
+ *  the approval mode differs: they decide what the agent may do, so they are never set aside. */
+export function codexRunningTurnOptions(
+  input: StructuredMessageSteeringInputs,
+  options: AgentSessionExecutionOptions | undefined
+): AgentSessionExecutionOptions | null {
+  if (input.kind !== 'codex' || input.approvalModeDiffers) {
+    return null
+  }
+  const { activeInput, defaults } = input.compiler
+  return ((options ?? defaults).interactionMode ?? 'default') ===
+    (activeInput.interactionMode ?? 'default')
+    ? { ...options, ...activeInput }
+    : null
+}
+
 export function structuredMessageSteeringOptionsDiffer(
   input: StructuredMessageSteeringInputs,
-  options: AgentSessionExecutionOptions | undefined,
-  controlKeys: readonly CodexMessageControlKey[] = CODEX_MESSAGE_CONTROL_KEYS
+  options: AgentSessionExecutionOptions | undefined
 ): boolean {
   if (input.kind === 'other') {
     return false
@@ -126,7 +136,7 @@ export function structuredMessageSteeringOptionsDiffer(
     active,
     input.compiler.active
   )
-  return controlKeys.some(
+  return CODEX_MESSAGE_CONTROL_KEYS.some(
     (key) => active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
   )
 }

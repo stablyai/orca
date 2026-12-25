@@ -141,6 +141,15 @@ it('steers a card with another model into the running turn, free to open its own
   expect(input).not.toHaveProperty('liveTurnId')
 })
 
+it('never steers a card into a turn running on another approval mode than the chat', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
+  current.adapter.runningPermissionMode = () => 'full-access'
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+})
+
 it('never steers a Plan card into a turn that acts', async () => {
   const { current, finish, messageId, dispatched } = await queueDuringTurn({
     model: 'gpt-6.3-astra',

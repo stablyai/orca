@@ -15,13 +15,12 @@ import { markPickedSteer } from '../providers/structured-agent-session-dispatch-
 import { queuedSendOptions } from './structured-agent-session-queued-send-options'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import {
+  captureCodexSteeringInputs,
   codexChoicesDifferFromOpeningSends,
   codexSteerNeedsNewTurn
 } from '../options/structured-agent-session-message-options'
-import {
-  CODEX_PICKED_STEER_CONTROL_KEYS,
-  type CodexMessageControlKey
-} from '../../../../shared/agent-session/options/codex-message-compiler'
+import { codexRunningTurnOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
+import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { providerDisplayName } from '../operations/structured-agent-session-provider-handoff'
 import {
@@ -56,7 +55,7 @@ async function queuedSendWaits(
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
   row: QueuedMessageRow,
   picksOtherAgent: boolean,
-  steerControlKeys?: readonly CodexMessageControlKey[]
+  joinedOptions?: AgentSessionExecutionOptions
 ): Promise<boolean> {
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
   if (picksOtherAgent) {
@@ -73,7 +72,7 @@ async function queuedSendWaits(
         adapter: context.deps.adapter
       },
       row,
-      steerControlKeys
+      joinedOptions
     )
   )
 }
@@ -193,15 +192,10 @@ export async function prepareQueuedSendDispatch(args: {
   const sentRow = returned
     ? { ...retargeted, ...(options && { options }), ...(targetSelection && { targetSelection }) }
     : row
+  const child = context.sessions.get(sessionId)?.child
   const needsNewTurn =
     !picksOtherAgent &&
-    (await codexSteerNeedsNewTurn(
-      record,
-      options,
-      context.sessions.get(sessionId)?.child,
-      async () => work,
-      context.deps.adapter
-    ))
+    (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
   // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
   const turnOpening =
     !picksOtherAgent &&
@@ -209,19 +203,14 @@ export async function prepareQueuedSendDispatch(args: {
     record?.provider === 'codex' &&
     work.activeTurnId() === null &&
     codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
-  const steersPastSettings =
-    needsNewTurn &&
-    !returned &&
-    !(await queuedSendWaits(
-      context,
-      sessionId,
-      record,
-      work,
-      row,
-      false,
-      CODEX_PICKED_STEER_CONTROL_KEYS
-    ))
-  if (steersPastSettings) {
+  const joinedOptions =
+    needsNewTurn && !returned && record && child
+      ? codexRunningTurnOptions(captureCodexSteeringInputs(context.deps, record, child), options)
+      : null
+  if (
+    joinedOptions &&
+    !(await queuedSendWaits(context, sessionId, record, work, row, false, joinedOptions))
+  ) {
     markPickedSteer(journal, submissionId)
   } else if (
     needsNewTurn ||

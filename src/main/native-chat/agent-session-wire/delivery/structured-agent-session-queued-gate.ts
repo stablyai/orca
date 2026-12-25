@@ -3,7 +3,6 @@ import type { StructuredAgentSessionProviderChild } from '../host/structured-age
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
 import { codexTurnOptionsDiffer } from '../options/structured-agent-session-message-options'
-import type { CodexMessageControlKey } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
@@ -45,9 +44,8 @@ export function canSteerStructuredQueuedMessage(
     adapter: StructuredAgentSessionAdapter
   },
   card: QueuedMessageRow,
-  controlKeys?: readonly CodexMessageControlKey[]
+  effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
 ): boolean {
-  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
     input.record &&
     input.work &&
@@ -55,6 +53,6 @@ export function canSteerStructuredQueuedMessage(
       card.steerIntoTurnItemId === input.work.activeTurn()?.item.itemId) &&
     input.child &&
     structuredAgentSessionChildAcceptsInput({ ...input, current: true }) &&
-    !codexTurnOptionsDiffer(input.record, effectiveOptions, input.child, input.adapter, controlKeys)
+    !codexTurnOptionsDiffer(input.record, effectiveOptions, input.child, input.adapter)
   )
 }
