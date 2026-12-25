@@ -37,12 +37,12 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
   return edits
 }
 
-/** Whether our edit already decides these lines; two additions at one place are both kept, unless ours holds theirs. */
+/** Whether our edit already decides these lines; an addition at or beside the same place is kept too, unless ours holds it. */
 function replaces(ours: LineEdit, theirs: LineEdit): boolean {
   return (
     (ours.start < theirs.end && theirs.start < ours.end) ||
-    (ours.start === theirs.start &&
-      ours.end === theirs.end &&
+    (theirs.start === theirs.end &&
+      (theirs.start === ours.start || theirs.start === ours.end) &&
       `\n${ours.lines.join('\n')}\n`.includes(`\n${theirs.lines.join('\n')}\n`))
   )
 }

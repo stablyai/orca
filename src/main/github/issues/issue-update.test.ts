@@ -90,6 +90,13 @@ describe('saving a description others edited meanwhile', () => {
       saved: 'Steps\nby ana\nmore'
     },
     {
+      name: 'adds their paragraph once when ours holds it and changes the line after it',
+      base: 'A\n\nEnd',
+      theirs: 'A\n\nby ana\n\nEnd',
+      mine: 'A\n\nby ana\n\nEnd2',
+      saved: 'A\n\nby ana\n\nEnd2'
+    },
+    {
       name: 'writes ours on a line both changed, and keeps the rest of theirs',
       base: 'Title\nSteps\nEnd',
       theirs: 'Title\nSteps by ana\nEnd\nCause',
