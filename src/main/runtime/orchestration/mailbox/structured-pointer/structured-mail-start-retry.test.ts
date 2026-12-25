@@ -30,6 +30,8 @@ import {
   type StructuredAgentSessionStartFailureCause
 } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { AgentSessionStartFailure } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { claudeStartFailure } from '../../../../claude/sdk-transport/claude-startup-failure'
+import { ProviderRelayFrontMovedError } from '../../../../provider-relay/provider-relay-front-pins'
 import { codexStartFailure } from '../../../../codex/app-server/codex-startup-outcome'
 import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
 import { CodexAppServerExitError } from '../../../../codex/app-server/codex-app-server-exit-error'
@@ -513,6 +515,25 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.startAttempts()).toBe(2)
     expect(h.dispatches).toHaveLength(1)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('delivers waiting mail after the Claude SDK tags a refused relay launch', async () => {
+    const h = createHostWiredHarness()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const error = Object.assign(new ProviderRelayFrontMovedError(SESSION_A), {
+      errorClass: 'process_error'
+    })
+    h.setStartFailure(() => ({ failure: claudeStartFailure(error).fact }))
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    h.post('after the relay refusal')
+    expect(h.unread()).toBe(2)
+
+    h.setStartFailure(null)
+    h.setWriterBusy(false)
+    await vi.advanceTimersByTimeAsync(DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS[0]!)
+    await h.waitSettled()
+    expect(h.unread()).toBe(0)
   })
 
   type FailureCause = Extract<StructuredAgentSessionStartFailureCause, { failure: unknown }>

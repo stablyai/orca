@@ -1,4 +1,5 @@
 import { findInErrorChain } from '../../provider-process/provider-error-chain'
+import { ProviderRelayFrontMovedError } from '../../provider-relay/provider-relay-front-pins'
 import { ClaudeControlRequestError } from './claude-agent-sdk-control-requests'
 import {
   agentSessionAcquireFailure,
@@ -16,7 +17,7 @@ export function claudeStartupErrorClass(error: Error): string | undefined {
 }
 
 /** The SDK's tag reports whether Claude's process ended unanswered; every other tag is its answer.
- *  A launch the host could not run for want of resources is left to the shared rule. */
+ *  Relay refusals and host resource shortages are left to the shared rule. */
 export const claudeStartupAnswer: AgentSessionStartAnswer = (error) => {
   const tag =
     claudeStartupErrorClass(error) ??
@@ -30,7 +31,11 @@ export const claudeStartupAnswer: AgentSessionStartAnswer = (error) => {
     return 'reported'
   }
   if (tag === 'executable_launch_failed' || tag === 'spawn_failed' || tag === 'process_error') {
-    return providerResourcePressure(error) ? undefined : 'final'
+    // The SDK tags the relay's own refusal before Claude can answer. Leave mail on backoff.
+    const relayRefused = findInErrorChain(error, (cause) =>
+      cause instanceof ProviderRelayFrontMovedError ? true : undefined
+    )
+    return relayRefused || providerResourcePressure(error) ? undefined : 'final'
   }
   return 'final'
 }
