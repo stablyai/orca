@@ -90,7 +90,7 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
     awaitLocalProviderStartup: () => this.ptyController?.awaitLocalPtyProviderStartup?.(),
     refreshInventory: () => this.refreshEveryWorkspaceInventory(),
     isStillBinding: (pty) =>
-      this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
+      this.ptyRegistrationClaims.isPending(pty.ptyId) ||
       this.terminalLeases.hasActiveSpawns(pty.worktreeId),
     applyLayoutCommand: (command) => this.applyLayoutCommand(command),
     setPaneSleeping: (paneKey, sleeping) =>

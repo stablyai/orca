@@ -225,7 +225,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration) &&
             !this.sleptLeafHandles.retain(nextLeaf, existing.ptyId, ptyId, ptyGeneration)
           ) {
-            this.invalidateLeafHandle(leafKey)
+            this.terminalHandleRetirement.retireLeaf(leafKey)
           }
         }
         if (reusedOldLeafCount < this.leaves.size) {
@@ -245,7 +245,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
             carrySleptLeafHandle: (leafKey, leaves) => this.sleptLeafHandles.carry(leafKey, leaves),
             onReloadPreservedLeaf: (leafKey) => this.provisionalRetainedLeafKeys.add(leafKey),
-            invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
+            invalidateLeafHandle: (leafKey) => this.terminalHandleRetirement.retireLeaf(leafKey)
           })
         }
         keepDetachedPreAllocatedLeaves(
@@ -264,7 +264,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           this.rebuildLeafPtyIndex()
         }
         this.followExportedPaneKeys()
-        this.reconcilePtyIncarnationHandles()
+        this.terminalHandles.reconcileIncarnations()
         // Graph-only changes affect mobile handles/titles/liveness too; fan out the union on the same 50ms trailing edge, reading latest state at emission.
         if (this.tabs !== previousTabs || leavesChanged) {
           windowGraphLeaves.bumpGraphOnlyMobileChangedWorktrees(

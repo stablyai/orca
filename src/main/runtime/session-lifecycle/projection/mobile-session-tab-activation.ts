@@ -6,7 +6,6 @@ import {
   type HeadlessTerminalActivation
 } from '../../session-tabs/layout/headless-terminal-activation'
 import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
-import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as PtyExitFloor } from '../../terminal/layout/terminal-input-floor'
 import { AgentSessionResumeClaims } from './agent-session-resume-claims'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
@@ -40,9 +39,7 @@ export abstract class OrcaRuntimeWithMobileSessionTabActivation extends OrcaRunt
   protected abstract resolveMobileSessionResumeCommand(
     ...args: Parameters<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
   ): ReturnType<MobileTerminalStartup['resolveMobileSessionResumeCommand']>
-  abstract subscribeToPtyExit(
-    ...args: Parameters<PtyExitFloor['subscribeToPtyExit']>
-  ): ReturnType<PtyExitFloor['subscribeToPtyExit']>
+  abstract subscribeToPtyExit(ptyId: string, listener: () => void): () => void
   protected abstract readonly headlessTerminalActivation: HeadlessTerminalActivation
   protected abstract override createMobileSessionTabsDelivery(
     ...args: Parameters<MobileSessionPublication['createMobileSessionTabsDelivery']>

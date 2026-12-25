@@ -59,7 +59,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
   })
 
   protected readonly agentPromptWritability = new AgentPromptWritability({
-    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+    getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
     assertHandleTargetsPty: (handle, ptyId) =>
       this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
     getPty: (ptyId) => this.ptysById.get(ptyId),
@@ -85,7 +85,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
       isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
       blocksMail: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
-      getLifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),
+      getLifecycleSignal: (ptyId) => this.ptyGenerations.signal(ptyId),
       assertForegroundBeforeEnter: (ptyId) => this.assertForegroundBeforeEnter(ptyId),
       getController: () => this.ptyController
     },
@@ -123,7 +123,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
 
   protected readonly agentPromptSubmissions = new AgentPromptSubmissions(
     {
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
       assertHandleTargetsPty: (handle, ptyId) =>
         this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
       getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
@@ -267,7 +267,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     if (!ptyId) {
       throw new Error('terminal_not_writable')
     }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const generation = this.ptyGenerations.of(ptyId)
     const incarnationId = live?.pty.incarnationId ?? this.ptysById.get(ptyId)?.incarnationId
     return {
       ptyId,

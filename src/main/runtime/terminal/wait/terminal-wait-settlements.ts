@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithBindPtyIncarnationHandle } from '../identity/terminal-handle-bindings'
+import { OrcaRuntimeWithBuildPtyTerminalSummary } from '../query/pty-terminal-summary'
 import { TerminalDeliveryRecheck } from './terminal-delivery-recheck'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
@@ -33,7 +33,7 @@ import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/deliver
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
-export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
+export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBuildPtyTerminalSummary {
   protected readonly deliveryRecheck = new TerminalDeliveryRecheck({
     readTextOutputAt: (ptyId) => this.ptysById.get(ptyId)?.lastTextOutputAt,
     readOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),

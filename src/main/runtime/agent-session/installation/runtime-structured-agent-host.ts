@@ -205,7 +205,7 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
         claudeAgentTeams: this.claudeAgentTeams,
         accounts: this.accounts,
         store: () => this.store ?? undefined,
-        isReattachedPty: (pty) => this.reattachedProviderSequenceByPtyId.has(pty.ptyId),
+        isReattachedPty: (pty) => this.outputSequences.reattachedAt(pty.ptyId) !== undefined,
         getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey) ?? undefined,
         paneOfPty: (pty) => this.paneOfPty(pty),
         listClaudePanes: () => this.claudePaneMoves.listPanes(),

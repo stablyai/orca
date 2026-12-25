@@ -43,7 +43,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     getGraphStatus: () => this.graphStatus,
     ptyOfPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
     storedPaneBinding: (pane) => this.storedPaneBinding(pane),
-    continueLineCursors: (handle, ptyId) => this.continueHandleLineCursors(handle, ptyId)
+    continueLineCursors: (handle, ptyId) => this.terminalLineCursors.continueHandle(handle, ptyId)
   })
 
   protected readonly sleptAgentWakes = new SleptAgentWakes({

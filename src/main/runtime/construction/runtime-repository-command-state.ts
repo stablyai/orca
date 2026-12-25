@@ -101,7 +101,6 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     })
   })
 
-  protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
   abstract structuredAgentModelCatalog(): Promise<AgentModelCatalogService | undefined>
 
   abstract notifyBranchRenamed(repoId: string): void

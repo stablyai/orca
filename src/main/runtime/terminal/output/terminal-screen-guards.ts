@@ -81,7 +81,7 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
       prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
       isHydrating: (ptyId) => this.headlessHydrationState.get(ptyId) === 'pending',
       getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
       isMailGuardTarget: (ptyId) => this.antigravityMailGuard.isTarget(ptyId)
     },
     this.terminalScreens

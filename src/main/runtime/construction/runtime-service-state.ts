@@ -41,6 +41,7 @@ import { terminalLastOutput } from '../terminal/output/tail/terminal-tail-read'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
+import { readIssuedTerminalHandlesFromIdentity } from '../terminal/identity/terminal-issued-handle-reader'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
 import { RecentPtyOutputs } from '../terminal/output/recent-pty-outputs'
 
@@ -93,7 +94,14 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
   protected readonly agentProjections = createRuntimeAgentProjections(this, {
     ...this.agentOrchestrationDependencies(),
     hasPublishedScope: (id) => this.mobileSessionTabsByWorktree.has(id),
-    ...this.terminalHandleAccess()
+    issueLeafHandle: (leaf) => this.issueHandle(leaf),
+    issuePtyHandle: (pty) => this.issuePtyHandle(pty),
+    // Lazy: agentProjections is built before the subclass that owns terminalIdentity.
+    ...readIssuedTerminalHandlesFromIdentity(
+      () => this.terminalIdentity,
+      () => this.runtimeId,
+      this
+    )
   })
 
   protected readonly agentOrchestrationProjection = this.agentProjections.orchestration

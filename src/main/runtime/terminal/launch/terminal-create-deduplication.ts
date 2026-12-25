@@ -36,7 +36,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     resolveLaunchScope: (selector, options) =>
       this.resolveTerminalWorkspaceLaunchScope(selector, undefined, options),
     getPtyController: () => this.ptyController,
-    adoptTerminalHandle: (ptyId, handle) => this.adoptControllerTerminalHandle(ptyId, handle),
+    adoptTerminalHandle: (ptyId, handle) => this.providerTerminalHandles.adopt(ptyId, handle),
     recordPty: (ptyId, worktreeId, fields) => this.recordPtyWorktree(ptyId, worktreeId, fields),
     issueHandle: (pty) => this.issuePtyHandle(pty),
     reattach: (ptyId) => this.mainDaemonAttachments.reconcile(ptyId)
@@ -277,5 +277,10 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
   // Cellular handoff and CLI timeouts can lose worktree.create responses; join/reuse successes by clientMutationId and drop failures for fresh retries.
   dedupeWorktreeCreate<T>(options: WorktreeCreateDedupeOptions, run: () => Promise<T>): Promise<T> {
     return this.worktreeCreateIdempotency.run(options, run)
+  }
+
+  /** A spawn into a pane takes the handle an Agent-slept pane already answers to, else a new one. */
+  protected handleForPaneSpawn(paneKey: string): string {
+    return this.sleptAgents.handleForSpawn(paneKey) ?? this.terminalHandles.create()
   }
 }

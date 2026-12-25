@@ -46,7 +46,7 @@
 1 src/main/runtime/terminal/lifecycle/pty-controller-inventory-refresh.ts # census: every record against the daemon's inventory
 1 src/main/runtime/terminal/lifecycle/terminal-view-resources.ts # census: every local agent launch, teammates' included, before updating the host's shared CLI
 1 src/main/runtime/terminal/output/terminal-orchestration-authority.ts # lookup by id: the CLI's target terminal
-1 src/main/runtime/terminal/output/terminal-output-generation.ts # census: output generations of every live terminal
+1 src/main/runtime/terminal/output/terminal-output-streams.ts # census: output generations of every live terminal
 1 src/main/runtime/terminal/query/pty-pane-record.ts # lookup by pane: the PTY recorded for a pane key
 2 src/main/runtime/terminal/query/runtime-terminal-list.ts # census: terminal.list over every PTY; a teammate's call is in the method's filtered class
 1 src/main/runtime/terminal/query/terminal-identity-read-context.ts # lookup by pane: the PTYs recorded for a pane key
