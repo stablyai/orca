@@ -21,8 +21,8 @@ const emptyAnonymousThought = lazyZodSchema(() =>
   })
 )
 
-// Kimi posts a background compaction's result as an anonymous message after /compact has replied.
-const compactionCompleted = lazyZodSchema(() =>
+// Kimi posts a background compaction's outcome as an anonymous message after /compact has replied.
+const compactionOutcome = lazyZodSchema(() =>
   z.object({
     sessionId: z.string(),
     update: z.strictObject({
@@ -30,7 +30,7 @@ const compactionCompleted = lazyZodSchema(() =>
       messageId: z.null().optional(),
       content: z.strictObject({
         type: z.literal('text'),
-        text: z.string().startsWith('Compaction completed.\n- Messages compacted: ')
+        text: z.string().startsWith('Compaction ')
       }),
       _meta: z.null().optional()
     })
@@ -44,8 +44,12 @@ function kimiNotification(method: string, params: unknown): AcpDialectNotificati
   if (emptyAnonymousThought.safeParse(params).success) {
     return { disposition: 'ignore' }
   }
-  return compactionCompleted.safeParse(params).success
-    ? { disposition: 'map', compactionReport: true }
+  const outcome = compactionOutcome.safeParse(params).data?.update.content.text
+  if (outcome?.startsWith('Compaction completed.\n- Messages compacted: ')) {
+    return { disposition: 'map', compactionReport: true, opensWakeTurn: false }
+  }
+  return outcome === 'Compaction cancelled.' || outcome?.startsWith('Compaction failed: ')
+    ? { disposition: 'map', opensWakeTurn: false }
     : undefined
 }
 
@@ -72,14 +76,14 @@ function shellResult(
 function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   // A running call's text is its streamed arguments, not output.
   if (update.status === 'pending' || update.status === 'in_progress') {
-    return update.content
-      ? {
-          ...update,
-          content: update.content.filter(
-            (block) => !(block.type === 'content' && block.content.type === 'text')
-          )
-        }
-      : update
+    return {
+      ...update,
+      // Kimi reports in_progress while still streaming arguments; only the real start carries rawInput.
+      status: update.rawInput === undefined ? 'pending' : update.status,
+      content: update.content?.filter(
+        (block) => !(block.type === 'content' && block.content.type === 'text')
+      )
+    }
   }
   const output = update.rawOutput
   const shell = typeof output === 'string' ? shellResult(output, update.status) : null

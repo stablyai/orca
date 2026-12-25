@@ -181,8 +181,10 @@ export type AcpDialectNotification =
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
       threadGoal?: AcpThreadGoalReport
-      /** A background /compact's late report: it joins that settled command, never a wake turn. */
+      /** A background /compact's late report: it joins that settled command. */
       compactionReport?: true
+      /** Reports work that already ended, so it starts no agent turn. */
+      opensWakeTurn?: false
     }
 
 /** Hook denial completes the turn rather than recording a user Stop. */

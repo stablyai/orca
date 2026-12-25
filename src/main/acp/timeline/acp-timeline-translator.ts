@@ -223,11 +223,11 @@ export class AcpTimelineTranslator {
     }
     this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
     const opens =
-      !extension?.compactionReport &&
-      ((update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
-        extension?.end !== undefined ||
-        extension?.started === true)
-    const offeredTurn = extension?.turn ?? open() ?? this.agentTurns.mint(opens, at, update)
+      (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
+      extension?.end !== undefined ||
+      extension?.started === true
+    const wakes = opens && extension?.opensWakeTurn !== false
+    const offeredTurn = extension?.turn ?? open() ?? this.agentTurns.mint(wakes, at, update)
     const operation = this.ownership.operation()
     const owner = update
       ? this.ownership.messages.owner(offeredTurn, update, operation.settled)
