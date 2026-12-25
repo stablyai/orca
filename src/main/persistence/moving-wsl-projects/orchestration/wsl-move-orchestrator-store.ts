@@ -95,7 +95,7 @@ const stateSchema = lazyZodSchema(() =>
         .optional()
         .catch(undefined)
     }),
-    // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
+    // Older builds' Restore offer for a replaced distro: the Restore is retired, so it offers the new host instead.
     z.object({ kind: z.literal('restore-offered') }).transform(() => ({
       kind: 'distro-replaced' as const
     }))

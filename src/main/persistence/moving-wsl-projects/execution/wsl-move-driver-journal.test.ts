@@ -7,6 +7,7 @@ import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cut
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { journalSleptWslMove } from './wsl-move-driver-journal'
+import type { WslMoveSessionTabs } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMovePrepared } from './wsl-move-driver-plan'
 
 let userDataPath: string
@@ -25,7 +26,10 @@ const FOCUS = {
 }
 
 describe('journalSleptWslMove', () => {
-  const journal = (inFlightAutomationRunIds: string[] = []) => {
+  const journal = (
+    inFlightAutomationRunIds: string[] = [],
+    tabsByWorktree: WslMoveSessionTabs['tabsByWorktree'] = {}
+  ) => {
     const { manifest } = wslMoveCutoverFixture('move-1')
     const prepared: Pick<WslMovePrepared, 'plan' | 'host'> = {
       plan: {
@@ -46,10 +50,17 @@ describe('journalSleptWslMove', () => {
       {
         userDataPath,
         initiator: 'auto',
+        readCatalog: () => ({
+          repos: [],
+          folderWorkspaces: [],
+          projectGroups: [],
+          savedTabs: { tabsByWorktree }
+        }),
         exportManifest: () => ({
           manifest,
           blockers: [],
           inFlightAutomationRunIds,
+          chatCount: 0,
           workspaceIds: [],
           workspaceKeys: [],
           worktrees: [],
@@ -84,6 +95,25 @@ describe('journalSleptWslMove', () => {
       outcome: 'refused',
       code: 'wsl_move_terminals_blocked',
       blockers: [{ kind: 'automation-running', ids: ['run-1'], actions: ['wait', 'skip-project'] }]
+    })
+    expect(listWslMoveCutovers(userDataPath)).toEqual([])
+  })
+
+  it('journals nothing when a terminal opened outside the distro since the plan', async () => {
+    const worktreeId = 'repo-1::C:\\trees\\wt'
+    const opened = {
+      id: 'terminal',
+      ptyId: null,
+      worktreeId,
+      title: 'Terminal',
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 0
+    }
+    expect(await journal([], { [worktreeId]: [opened] })).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed'
     })
     expect(listWslMoveCutovers(userDataPath)).toEqual([])
   })

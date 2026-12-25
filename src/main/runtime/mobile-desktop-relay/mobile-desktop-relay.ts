@@ -111,6 +111,7 @@ export class MobileDesktopRelay {
     }
     const redemption = link.replies.noteForwarded(request.id, {
       method: request.method,
+      onBinaryChannel: phone.delegatedScope === 'runtime' && request.binaryChannel !== undefined,
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))

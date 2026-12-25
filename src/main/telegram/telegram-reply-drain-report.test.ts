@@ -278,7 +278,7 @@ describe('drainTelegramOutboxForBot report rows', () => {
           client,
           stateStore,
           getBot: () => bot,
-          finishSlot: (id, count, ids) => finishTelegramTurns(slots, id, count, ids),
+          finishSlot: (id, ids) => finishTelegramTurns(slots, id, ids),
           progress: new TelegramAnswerProgress(),
           now: () => FIXED_NOW_MS
         })

@@ -21,7 +21,7 @@ import { BOT_WORKSPACE_LINE_INDENT } from './BotSidebarEntry'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
-// The PR 2 mock's list: two bots here, two on Work Mac, one on linux 1, in the owner's order.
+// The mock's list: two bots here, two on Work Mac, one on linux 1, in the owner's order.
 const now = Date.now()
 const MIN = 60_000
 const M4: ExecutionHostId = 'runtime:m4'
@@ -147,6 +147,7 @@ function worker({ id, title, repo: owner }: Line): Worktree {
     id,
     displayName: title,
     repoId: owner.id,
+    hostId: owner.executionHostId ?? undefined,
     path: `${owner.path}/${id}`,
     branch: id,
     head: 'abc123',

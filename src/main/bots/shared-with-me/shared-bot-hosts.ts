@@ -125,6 +125,7 @@ export class SharedBotHosts {
     this.links.clear()
     // As an ended share's: its host's connections go even where no link was made here.
     this.store.list().forEach((entry) => endSharedBotHostConnections(entry.environmentId))
+    void this.store.flushed()
   }
 
   /** Every change to the kept shares so far is on disk. */
@@ -152,8 +153,8 @@ export class SharedBotHosts {
   }
 
   /** The kept shares, but for those the cloud's last answer no longer lists. */
-  listed(): SharedBotHostEntry[] {
-    return this.store.list().filter((entry) => this.shares?.has(entry.shareId) ?? true)
+  listed(among = this.store.list()): SharedBotHostEntry[] {
+    return among.filter((entry) => this.shares?.has(entry.shareId) ?? true)
   }
 
   /** Reads the account's shares, follows each one's pairing, and schedules the next read. One read

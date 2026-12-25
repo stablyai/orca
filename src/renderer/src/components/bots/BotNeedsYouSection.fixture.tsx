@@ -12,7 +12,7 @@ import { stubAwaitedQuestion } from '../../component-fixtures/awaited-question-s
 import type { BotActivity, BotWorkerRow } from '../../../../shared/bots/bot-activity-model'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import type { BotConnectorEntry } from './bot-connector-entries'
+import type { BotConnectorEntry } from './connectors/bot-connector-entries'
 import { BotNeedsYouSection } from './BotNeedsYouSection'
 import type { BotNeedView } from './use-bot-now'
 

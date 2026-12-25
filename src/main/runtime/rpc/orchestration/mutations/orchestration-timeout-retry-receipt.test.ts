@@ -22,6 +22,7 @@ import { RpcDispatcher } from '../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../../methods/orchestration/orchestration'
 
 import { createOrchestrationRpcHarness } from '../../methods/orchestration/rpc-test-harness'
+import { isRecord } from '#shared/validation/record'
 
 const WORKER_PANE_KEY = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 
@@ -31,10 +32,6 @@ function receiptCount(db: OrchestrationDb): number {
     throw new Error('mutation receipt ledger row missing')
   }
   return row.receipt_count
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function sentMessageId(response: RpcResponse): string {

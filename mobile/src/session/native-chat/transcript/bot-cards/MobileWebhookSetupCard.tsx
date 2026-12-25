@@ -19,7 +19,7 @@ import {
   BOT_CATALOG_CHANGE_KINDS,
   BOT_CHANGE_KINDS
 } from '../../../../../../src/shared/bots/bot-change-scope'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'

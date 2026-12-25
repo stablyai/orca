@@ -10,7 +10,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import { notifyPromptSuggestionInterest as onSuggestionInterest } from '../../../prompt-suggestions/structured-prompt-suggestion-wiring'
@@ -22,7 +22,6 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../../host/structured-agent-session-host-types'
-import '../../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../../operations/structured-agent-session-mutation-refusals'
 import {
   StructuredAgentSessionSendSettlement,
@@ -90,7 +89,7 @@ export class StructuredAgentSessionClientDelivery {
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       deps,
-      onAgentStarted,
+      onAgentStarted: (id) => (this.turnCompletionFeed.reopened.askAgain(id), onAgentStarted(id)),
       onChildWorkChanged,
       readUsageLimitContinue: usageLimit?.read,
       switchHoldsEnd: usageLimit?.holdsEnd
@@ -185,6 +184,8 @@ export class StructuredAgentSessionClientDelivery {
 
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.statusFeed.readChildWork(sessionId)
+
+  lastSendAt = (id: string): number | undefined => this.statusFeed.lastSendAt(id)
 
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 

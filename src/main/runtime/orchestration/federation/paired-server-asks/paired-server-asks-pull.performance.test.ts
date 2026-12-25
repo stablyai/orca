@@ -6,7 +6,7 @@ import { PAIRED_SERVER_ASKS_METHODS } from '../../../rpc/methods/paired-server-a
 import type { RpcContext } from '../../../rpc/core'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { settlePairedServerAsksOnRemoval } from './paired-server-ask-removal'
-import { announcePairedServers } from './paired-server-asks-loop'
+import { announcePairedServers, refreshPairedServerAsks } from './paired-server-asks-loop'
 import { pairedServerAsksFor, readServerAsksSupport } from './paired-server-asks-pull'
 
 type Deferred = { id: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }
@@ -77,8 +77,16 @@ function makeRig(count: number) {
   }
   const announce = (id: string) => announcePairedServers(ctx.runtime, null, () => undefined, id)
   const remove = (id: string) => settlePairedServerAsksOnRemoval(ctx.runtime, id)
+  // What a pull loop awaits before it sends and fetches the server's mail.
+  const pull = (id: string) =>
+    refreshPairedServerAsks(
+      ctx.runtime,
+      { db: ctx.runtime.getOrchestrationDb(), forceOnce: true },
+      servers.get(id)!,
+      null
+    )
   const asks = (id: string) => pairedServerAsksFor(runtime, ctx.runtime.getOrchestrationDb(), id)
-  return { servers, inFlight, stats, list, drain, resolve, scan, announce, remove, asks }
+  return { servers, inFlight, stats, list, drain, resolve, scan, announce, pull, remove, asks }
 }
 
 describe('paired-server-asks support probe concurrency perf contracts', () => {
@@ -87,7 +95,7 @@ describe('paired-server-asks support probe concurrency perf contracts', () => {
   afterAll(() => publishHostDescriptor('rt-local', null))
 
   it.each([5, 50])(
-    'caps background list and announce bursts at 4, joins duplicates, covers K=%i, and recovers',
+    'caps background list bursts at 4, joins duplicates, covers K=%i, and recovers',
     async (count) => {
       const r = makeRig(count)
       const first = await r.list()
@@ -107,12 +115,31 @@ describe('paired-server-asks support probe concurrency perf contracts', () => {
       r.servers.set('env-0', srv('env-0', 2))
       expect((await r.list()).find((x) => x.environmentId === 'env-0')?.supported).toBeNull()
       await r.drain()
-      r.stats.peak = 0
-      const burst = Promise.all([...r.servers.keys()].map(r.announce))
+    }
+  )
+
+  // Guards STA-32042 (from #76235): four slow servers held back a healthy server's mail.
+  it.each([6, 50])(
+    'starts a pull and an announcement at once while K=%i background reads are saturated',
+    async (count) => {
+      const r = makeRig(count)
+      await r.list()
+      expect([r.stats.active, r.stats.started]).toEqual([4, 4])
+      const settled: string[] = []
+      const [pulled, announced] = [`env-${count - 1}`, `env-${count - 2}`]
+      void r.pull(pulled).then(() => settled.push('pull'))
+      void r.announce(announced).then(() => settled.push('announce'))
       await flush()
-      expect([r.stats.active, r.stats.peak]).toEqual([4, 4])
+      expect([r.stats.active, r.stats.started]).toEqual([6, 6])
+      expect([r.resolve('env-0'), r.stats.active]).toEqual([true, 5])
+      await flush()
+      // The waiting reads hold no background slot, so the next background read takes env-0's.
+      expect(r.stats.started).toBe(Math.min(count, 7))
+      expect([r.resolve(pulled), r.resolve(announced)]).toEqual([true, true])
+      await flush()
+      expect(settled.sort()).toEqual(['announce', 'pull'])
       await r.drain()
-      await burst
+      expect(r.stats.started).toBe(count)
     }
   )
 

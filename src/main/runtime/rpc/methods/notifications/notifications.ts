@@ -19,7 +19,7 @@ type DesktopPresenceReportContext = Pick<RpcContext, 'clientKind' | 'connectionI
   runtime: Pick<OrcaRuntimeService, 'reportDesktopClientPresence' | 'registerSubscriptionCleanup'>
 }
 
-/** Only a paired desktop's own socket speaks for a desktop; the report lives as long as it. */
+/** Only a paired desktop's or browser's own socket speaks for its user; the report lives as long as it. */
 export function reportDesktopPresence(
   params: { away: boolean },
   { runtime, clientKind, connectionId, signal }: DesktopPresenceReportContext

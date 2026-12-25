@@ -13,7 +13,7 @@ import type { WslOrcadLivenessDependencies } from './wsl-orcad-liveness-state'
  * first takes recent proof the distro runs: a live WSL watcher's output within the UNC lease, or,
  * only while a held watch proves orcad, a settled list naming it within that lease. Without a
  * proving watch nothing would have reported a `wsl --terminate` since that list, and the full
- * verify's identity exec would boot the distro again (E9). Never reuses a stale "stopped".
+ * verify's identity exec would boot the distro again. Never reuses a stale "stopped".
  */
 export function readWslOrcadLivenessRunning({
   distro,

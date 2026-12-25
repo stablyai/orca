@@ -210,7 +210,7 @@ function harness(
     }
     return result.windowKey
   }
-  /** J1/J2/J3: shares cover each group once; every bound PTY is held by its tab's window. */
+  /** Shares cover each group once; every bound PTY is held by its tab's window. */
   const assertInvariants = () => {
     const windows = [MAIN_WINDOW_KEY, ...service.claimsSnapshot().claims.map((e) => e.windowKey)]
     const drawn = windows.flatMap((key) => {
@@ -264,7 +264,7 @@ function harness(
   }
 }
 
-describe('tab windows (stage 2 §11 file 3)', () => {
+describe('tab windows', () => {
   it('pops a tab out atomically: claim, layout, holder and frame change in one task', async () => {
     const h = harness({ heldInput: { 'pty-a': 'a', 'pty-b': 'ls\r' } })
     h.service.bindPty('pty-a', WS_ID, h.a)
@@ -302,7 +302,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('pops out a file open in two groups: the other same-kind tab closes into it (S10)', async () => {
+  it('pops out a file open in two groups: the other same-kind tab closes into it', async () => {
     const h = harness({
       more: (model) => {
         const first = model.workspaces[WS]!.groups[0]!.id
@@ -375,7 +375,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('a split beside a claimed group joins its tab window (S7)', async () => {
+  it('a split beside a claimed group joins its tab window', async () => {
     const h = harness()
     const tabWindow = await h.popOut(h.b)
     const created = await h.service.groups.routeLayoutCommand({
@@ -392,7 +392,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('a workspace move leaves the PTYs of claimed groups in their tab window (N5)', async () => {
+  it('a workspace move leaves the PTYs of claimed groups in their tab window', async () => {
     const h = harness()
     h.service.bindPty('pty-a', WS_ID, h.a)
     h.service.bindPty('pty-b', WS_ID, h.b)
@@ -410,7 +410,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.holders.get('pty-b')).toBe(tabWindow)
     h.assertInvariants()
 
-    // Closing the tab window now returns its tab to main, into its origin strip (N4/N5).
+    // Closing the tab window now returns its tab to main, into its origin strip.
     await h.service.handleWindowClosing(tabWindow, null)
     expect(h.layout().groups.map((g) => g.tabOrder)).toEqual([[h.a, h.b, h.c]])
     expect(h.holders.get('pty-b')).toBe(MAIN_WINDOW_KEY)
@@ -455,14 +455,14 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.service.claimsSnapshot().claims.map((entry) => entry.windowKey)).toEqual([
       'tab-window'
     ])
-    // W20: a workspace gone from a loaded layout drops its group claims.
+    // A workspace gone from a loaded layout drops its group claims.
     h.removeWorkspace()
     h.service.groups.noteLayoutCommitted()
     await h.service.waitForOwnershipSettled()
     expect(h.service.claimsSnapshot().claims).toEqual([])
   })
 
-  it('routes tab, pane and browser-page readers to the tab window (census R4)', async () => {
+  it('routes tab, pane and browser-page readers to the tab window', async () => {
     const h = harness()
     h.service.bindPty('pty-b', WS_ID, h.b)
     const tabWindow = await h.popOut(h.b)
@@ -533,7 +533,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('a whole group moved into a tab window keeps its place, and closing the window leaves it there (§6.3)', async () => {
+  it('a whole group moved into a tab window keeps its place, and closing the window leaves it there', async () => {
     const h = harness({
       more: (model) => [
         {
@@ -566,7 +566,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('opening a file another window shows focuses its tab there instead of opening it twice (S10)', async () => {
+  it('opening a file another window shows focuses its tab there instead of opening it twice', async () => {
     const file = { filePath: '/w/a.ts', relativePath: 'a.ts', language: 'typescript' }
     const h = harness({
       more: () => [
@@ -728,7 +728,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.service.groups.listOtherWindowTabs(MAIN_WINDOW_KEY)).toEqual([])
 
     // Keep the workspace window AND add a project window open at the same time as the bot window:
-    // main's overview must still expose ONLY the bot window's tabs (kills M11b widening to all owners).
+    // main's overview must still expose ONLY the bot window's tabs, never every owner's.
     const projectClaimed = await h.service.claim(
       { kind: 'project', hostId: HOST, repoId: projectRepo },
       'new-window',
@@ -791,7 +791,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(withRoom.service.claimsSnapshot().splitByWorkspace?.[WS_ID]?.[0]?.mayHaveRoom).toBe(true)
   })
 
-  it('refuses popping out a bot locked Home tab via claimTab, claimGroup, and moveTabs (B7)', async () => {
+  it('refuses popping out a bot locked Home tab via claimTab, claimGroup, and moveTabs', async () => {
     const h = harness({
       more: () => [
         {
@@ -849,7 +849,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.assertInvariants()
   })
 
-  it('refuses popping out a tab or group from an archived workspace without splitting or opening a window (W16)', async () => {
+  it('refuses popping out a tab or group from an archived workspace without splitting or opening a window', async () => {
     let archived = false
     const h = harness({ isArchived: () => archived })
 
