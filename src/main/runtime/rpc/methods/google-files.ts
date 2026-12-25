@@ -78,7 +78,6 @@ export const GOOGLE_FILES_METHODS = [
     handler: async (params, context) =>
       googleDownloadReply(
         params,
-        context,
         await downloadDrive(
           await googleApiForCaller(params, context),
           params.ref,

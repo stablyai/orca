@@ -10,7 +10,7 @@ export const GoogleCallParams = {
   account: z.string().trim().toLowerCase().email().max(320).optional()
 }
 
-/** Set by a CLI that reads a downloaded file in parts instead of inside the reply. */
+/** Set by a CLI that can read a downloaded file in parts when it is too large for one reply. */
 export const GoogleDownloadInParts = z.literal(true).optional()
 
 /** A Google id, ref or link, as a command takes it. */

@@ -20,7 +20,6 @@ const { googleDownloadLimits, googleDownloadReply, readGoogleDownloadPart } =
 const NOW = 1_800_000_000_000
 const EMAIL = 'reader@example.com'
 const DRIVE_ID = '1AbCdefghijklmnopqrstuvwx'
-const PAIRED = { pairedDeviceId: 'laptop' }
 const IN_PARTS = { inParts: true } as const
 
 function apiHolding(file: Buffer) {
@@ -88,24 +87,23 @@ it('hands a file up to 25 MB to its caller in parts, and 2.9 MB to one that read
     await downloadGmailAttachment(api, 'gmail:att:m1:1', limits),
     await downloadDrive(api, DRIVE_ID, limits)
   ]) {
-    const reply = googleDownloadReply(IN_PARTS, PAIRED, file)
+    const reply = googleDownloadReply(IN_PARTS, file)
     if (!('downloadId' in reply)) {
       throw new Error('the file came back whole')
     }
     const { downloadId } = reply
-    expect(() => readGoogleDownloadPart({ downloadId, part: 0 }, {})).toThrow('is gone')
     const parts = Array.from({ length: reply.partCount }, (_, part) =>
-      readGoogleDownloadPart({ downloadId, part }, PAIRED)
+      readGoogleDownloadPart({ downloadId, part })
     )
     expect(Buffer.from(parts.map(({ data }) => data).join(''), 'base64').equals(deck)).toBe(true)
-    expect(() => readGoogleDownloadPart({ downloadId, part: 0 }, PAIRED)).toThrow('is gone')
+    expect(() => readGoogleDownloadPart({ downloadId, part: 0 })).toThrow('is gone')
   }
 
   const oneReply = googleDownloadLimits({})
   await expect(downloadGmailAttachment(api, 'gmail:att:m1:1', oneReply)).rejects.toThrow('2.9 MB')
   await expect(downloadDrive(api, DRIVE_ID, oneReply)).rejects.toThrow('2.9 MB')
   const note = await downloadDrive(await apiHolding(Buffer.from('note')), DRIVE_ID, oneReply)
-  expect(googleDownloadReply({}, PAIRED, note)).toMatchObject({ data: 'bm90ZQ==' })
+  expect(googleDownloadReply({}, note)).toMatchObject({ data: 'bm90ZQ==' })
 
   const huge = await apiHolding(Buffer.alloc(25_000_001))
   await expect(downloadGmailAttachment(huge, 'gmail:att:m1:1', limits)).rejects.toThrow('25 MB')

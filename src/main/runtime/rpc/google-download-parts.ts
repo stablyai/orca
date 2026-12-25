@@ -9,13 +9,12 @@ import type {
 import {
   FILE_DOWNLOAD_MAX_BYTES,
   FILE_DOWNLOAD_PART_BYTES,
-  FILE_DOWNLOAD_TIMEOUT_MS
+  FILE_DOWNLOAD_TIMEOUT_MS,
+  TOOL_DOWNLOAD_MAX_BYTES
 } from '../../../shared/tool-output-limits'
-import { InvalidArgumentError, type RpcContext } from './core'
+import { InvalidArgumentError } from './core'
 
-type Caller = Pick<RpcContext, 'pairedDeviceId'>
 type HeldDownload = {
-  pairedDeviceId: string | undefined
   bytes: Buffer
   unread: Set<number>
   expiry: NodeJS.Timeout
@@ -37,10 +36,9 @@ export function googleDownloadLimits(params: { inParts?: true }): GoogleDownload
 
 export function googleDownloadReply<T extends { bytes: Buffer }>(
   params: { inParts?: true },
-  { pairedDeviceId }: Caller,
   { bytes, ...file }: T
 ): Omit<T, 'bytes'> & GoogleDownloadReply {
-  if (!params.inParts || bytes.length <= FILE_DOWNLOAD_PART_BYTES) {
+  if (!params.inParts || bytes.length <= TOOL_DOWNLOAD_MAX_BYTES) {
     return { ...file, data: bytes.toString('base64') }
   }
   // Least recently read first, so a file still being read is the last to go.
@@ -53,7 +51,6 @@ export function googleDownloadReply<T extends { bytes: Buffer }>(
   const downloadId = randomUUID()
   const partCount = Math.ceil(bytes.length / FILE_DOWNLOAD_PART_BYTES)
   held.set(downloadId, {
-    pairedDeviceId,
     bytes,
     unread: new Set(Array.from({ length: partCount }, (_, part) => part)),
     expiry: setTimeout(() => release(downloadId), IDLE_MS).unref()
@@ -62,13 +59,17 @@ export function googleDownloadReply<T extends { bytes: Buffer }>(
   return { ...file, downloadId, partCount }
 }
 
-/** One part, for the caller that asked for the file; once every part was read, the file is released. */
-export function readGoogleDownloadPart(
-  { downloadId, part }: { downloadId: string; part: number },
-  { pairedDeviceId }: Caller
-): GoogleDownloadPart {
+/** One part; once every part was read, the file is released. The unguessable id alone grants access,
+ *  as a relayed client gets a new device id for each request. */
+export function readGoogleDownloadPart({
+  downloadId,
+  part
+}: {
+  downloadId: string
+  part: number
+}): GoogleDownloadPart {
   const download = held.get(downloadId)
-  if (!download || download.pairedDeviceId !== pairedDeviceId) {
+  if (!download) {
     throw new InvalidArgumentError('That staged reply is gone. Run the command again.')
   }
   const offset = part * FILE_DOWNLOAD_PART_BYTES

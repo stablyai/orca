@@ -50,7 +50,6 @@ export const GOOGLE_READ_METHODS = [
     handler: async (params, context) =>
       googleDownloadReply(
         params,
-        context,
         await downloadGmailAttachment(
           await googleApiForCaller(params, context),
           params.ref,
@@ -63,7 +62,7 @@ export const GOOGLE_READ_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GoogleDownloadPartParams,
-    handler: async (params, context) => readGoogleDownloadPart(params, context)
+    handler: async (params) => readGoogleDownloadPart(params)
   }),
   defineMethod({
     name: 'google.calendar.list',
