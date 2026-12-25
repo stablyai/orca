@@ -12,7 +12,7 @@ export function ompHasUnknownBackgroundWork(
 ): boolean {
   const kept = session.connection.kept
   return (
-    session.spec?.agent === 'omp' &&
+    session.spec.agent === 'omp' &&
     ((session.lane?.translator.idleWork.size ?? 0) > 0 || kept?.openWorkUntracked === true)
   )
 }
@@ -197,84 +197,43 @@ export function acpChildAuthRetired(session: AcpStructuredChild | undefined): bo
   )
 }
 
-const isKeptReplaySettled = (session: AcpStructuredChild): boolean => {
-  const kept = session.connection.kept
-  return !kept
-    ? true
-    : (kept.replayAcked ?? (kept.launchOutgrown !== 'pending' && kept.launchOutgrown !== false))
-}
-
 export function acpCliUpgradeRestart(
   sessions: ReadonlyMap<string, AcpStructuredChild>,
-  tracker: AcpCliFreshnessTracker
+  tracker: AcpCliFreshnessTracker,
+  now: () => number
 ): NonNullable<StructuredAgentSessionAdapter['requiresCliUpgradeRestart']> {
   return async (sessionId, fence, owesWork) => {
-    const session = sessions.get(sessionId)
-    if (
-      !session ||
-      session.ended ||
-      session.journalClosed !== null ||
-      session.fence !== fence ||
-      !session.launchedCli ||
-      !(await tracker.isOutdated(session.launchedCli))
-    ) {
+    const current = (): AcpStructuredChild | undefined => {
+      const session = sessions.get(sessionId)
+      return session && !session.ended && session.journalClosed === null && session.fence === fence
+        ? session
+        : undefined
+    }
+    const session = current()
+    if (!session?.launchedCli || !(await tracker.isOutdated(session.launchedCli))) {
       return false
     }
-    session.connection.drainSharedServer?.()
-    // OMP background work is invisible once its turn ends; match keptLaunchOutgrown and confirmIdle.
-    if (ompHasUnknownBackgroundWork(session) || (await owesWork())) {
+    const isIdle = async (): Promise<boolean> =>
+      ((await acpChildConfirmIdle(session, now())) ?? 'idle') === 'idle'
+    if (current() !== session || !(await isIdle()) || (await owesWork())) {
       return false
     }
-    const kept = session.connection.kept
-    if (kept) {
-      const settled = kept.settleReplayForOutgrown
-        ? await kept.settleReplayForOutgrown()
-        : (await kept.replaySettled(), isKeptReplaySettled(session))
-      if (!settled) {
-        return 'pending'
-      }
-      if (ompHasUnknownBackgroundWork(session)) {
-        return false
-      }
-    }
-    tracker.noteRelayRetired(sessionId, session.launchedCli.relayId)
-    return true
-  }
-}
-
-export function acpCliBinaryOutdatedForIdleSweep(
-  sessions: ReadonlyMap<string, AcpStructuredChild>,
-  tracker: AcpCliFreshnessTracker
-): NonNullable<StructuredAgentSessionAdapter['isCliBinaryOutdatedForIdleSweep']> {
-  return async (sessionId) => {
-    const session = sessions.get(sessionId)
-    if (
-      !session ||
-      session.ended ||
-      session.journalClosed !== null ||
-      !session.launchedCli ||
-      !isKeptReplaySettled(session)
-    ) {
-      return false
-    }
-    const outdated = await tracker.isOutdated(session.launchedCli)
-    if (outdated) {
-      session.connection.drainSharedServer?.()
-    }
-    return outdated
+    return current() === session && (await isIdle())
   }
 }
 
 export function createAcpCliFreshnessHooks(
-  agent: string,
+  spec: Pick<AcpStructuredChild['spec'], 'agent' | 'restartOnCliUpgrade'>,
   sessions: ReadonlyMap<string, AcpStructuredChild>,
   now: () => number
 ) {
-  const tracker = new AcpCliFreshnessTracker(agent, { now })
+  if (!spec.restartOnCliUpgrade) {
+    return undefined
+  }
+  const tracker = new AcpCliFreshnessTracker(spec.agent, { now })
   return {
     tracker,
-    requiresCliUpgradeRestart: acpCliUpgradeRestart(sessions, tracker),
-    isCliBinaryOutdatedForIdleSweep: acpCliBinaryOutdatedForIdleSweep(sessions, tracker),
+    requiresCliUpgradeRestart: acpCliUpgradeRestart(sessions, tracker, now),
     dispose: () => tracker.dispose()
   }
 }

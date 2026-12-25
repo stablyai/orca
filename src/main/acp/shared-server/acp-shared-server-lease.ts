@@ -32,7 +32,6 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private sessionClosedProven = false
   private drainedWithSiblingsOnClose = false
   private closingPromise: Promise<boolean> | null = null
-  readonly launchedCliStamp: string | null | undefined
   private readonly events: leaseState.AcpLeaseEventDispatcher
   private readonly prompts: AcpPromptRequest
   private readonly sessions: leaseOpen.AcpLeaseSessionTracker
@@ -43,7 +42,6 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS,
     readonly leaseId?: string
   ) {
-    this.launchedCliStamp = host.launchedCliStamp
     this.events = new leaseState.AcpLeaseEventDispatcher(options, this.diagnose)
     this.sessions = new leaseOpen.AcpLeaseSessionTracker(
       (id) => this.host.reserveClosingSession(id, this),
@@ -93,7 +91,6 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   onExit: Conn['onExit'] = (listener) =>
     this.exitState.onExit(listener, this.closeRequested, this.lostBeforeExit)
   retireSharedServer = (): void => this.host.retireIfSolo(this)
-  drainSharedServer = (): void => this.host.drain(false, false)
   initialize: Conn['initialize'] = () =>
     this.leaseClosed
       ? Promise.reject(new AcpConnectionClosedError())

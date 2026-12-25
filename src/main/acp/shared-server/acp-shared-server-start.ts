@@ -72,9 +72,6 @@ export async function startAcpSharedServer(
     }
     return !state.retired
   }
-  const launchedCliStamp = input.readCliStamp
-    ? await input.readCliStamp().catch(() => null)
-    : undefined
   const managedTemp = input.privateTempDirectory && !config.spawnProcess
   const relay =
     managedTemp && config.relayOwnership
@@ -117,7 +114,6 @@ export async function startAcpSharedServer(
       { ...spec, launch: temp?.launch ?? spec.launch },
       buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
         ...serverHooks,
-        ...(launchedCliStamp !== undefined ? { launchedCliStamp } : {}),
         ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
       })
     )

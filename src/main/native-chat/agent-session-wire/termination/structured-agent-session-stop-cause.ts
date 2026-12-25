@@ -21,7 +21,6 @@ export type StructuredAgentSessionStopCause = Extract<
 export type StructuredAgentSessionEvictedBy =
   | 'idle-sweep'
   | 'idle-release'
-  | 'cli-upgrade-sweep'
   | 'outside-history-refresh'
   | 'outgrown-agent'
   | `input-${StructuredAgentSessionAcquireReason}`

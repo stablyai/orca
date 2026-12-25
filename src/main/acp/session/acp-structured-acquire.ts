@@ -35,14 +35,14 @@ import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-a
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
-import type { AcpLaunchFreshnessInput } from '../launch/acp-launched-cli-freshness'
+import type { AcpLaunchFreshnessInput, AcpLaunchedCli } from '../launch/acp-launched-cli-freshness'
 
 export async function acquireAcpStructuredSession(input: {
   acquire: StructuredAgentSessionAcquireInput
   deps: AcpStructuredSessionAdapterDeps
   generation: string
   sharedServers?: AcpSharedServerPool
-  readCliStamp?: (launch: AcpLaunchFreshnessInput) => Promise<string | null>
+  captureCliFreshness?: (launch: AcpLaunchFreshnessInput) => Promise<AcpLaunchedCli | undefined>
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
   track: Parameters<typeof spawnAcpStructuredConnection>[0]['track']
@@ -58,7 +58,6 @@ export async function acquireAcpStructuredSession(input: {
 }): Promise<{
   acquisition: AgentSessionAcquisition
   session: childState.AcpStructuredChild
-  launchedCliStamp: string | null | undefined
 }> {
   const { acquire, deps, generation } = input
   const agentName = acpAgentName(deps.spec.agent)
@@ -96,15 +95,15 @@ export async function acquireAcpStructuredSession(input: {
     launch,
     sessionId,
     now,
+    closedBeforeSpawn,
     slot,
     whenLane,
     options,
     prompts,
-    closedBeforeSpawn,
     getSession: () => session
   })
   const { connection, launch: spawnedLaunch, relayed, sharedTools, launchPermission } = spawned
-  const { releaseSpawnWindow, launchedCliStamp } = spawned
+  const { releaseSpawnWindow, launchedCli } = spawned
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
@@ -244,6 +243,7 @@ export async function acquireAcpStructuredSession(input: {
     journalClosed: null,
     ended: false,
     exitObservedAt: null,
+    ...(launchedCli ? { launchedCli } : {}),
     releaseSpawnWindow,
     open: (signal, openOptions) => {
       const authSnapshot = spawnedLaunch.authSnapshot ?? spec.captureAuthSnapshot?.(spawnedLaunch)
@@ -284,7 +284,11 @@ export async function acquireAcpStructuredSession(input: {
           .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal))
       )
     },
-    dispose: () => (disposeAcpPermissionMode(child), child.historyCatchUp?.abort(), slot.dispose())
+    dispose: () => {
+      disposeAcpPermissionMode(child)
+      child.historyCatchUp?.abort()
+      slot.dispose()
+    }
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
@@ -296,7 +300,6 @@ export async function acquireAcpStructuredSession(input: {
   const acquisition = { process, acquisitionGeneration: generation, launchAccount }
   return {
     acquisition: { ...acquisition, ...restartKeptAccount(acquire, relayed) },
-    session: child,
-    launchedCliStamp
+    session: child
   }
 }

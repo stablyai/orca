@@ -252,7 +252,7 @@ export function buildPooledSharedServerConfig(
   cleanupTemp: (() => Promise<void>) | undefined,
   hooks: Pick<
     AcpSharedServerConfig,
-    'onFreed' | 'onRetired' | 'onStopping' | 'managed' | 'relayPlacement' | 'launchedCliStamp'
+    'onFreed' | 'onRetired' | 'onStopping' | 'managed' | 'relayPlacement'
   >
 ): AcpSharedServerConfig {
   return {

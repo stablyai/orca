@@ -28,6 +28,7 @@ import { acpRefusedStart, acpStartFailure } from '../start/acp-startup-outcome'
 import { acpPoisonedSessionRow } from '../start/acp-session-reopen-failure'
 import * as resumeCursor from '../../options/acp-resume-cursor-sync'
 import { AcpStaleModelRecycles } from './acp-stale-model-recycles'
+import { createAcpCliFreshnessHooks } from '../acp-child-relay-open-work'
 
 export class AcpStructuredChildren {
   readonly sessions = new Map<string, AcpStructuredChild>()
@@ -40,7 +41,10 @@ export class AcpStructuredChildren {
   private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
   readonly pendingBackgroundWrites = new Set<Promise<void>>()
   readonly retiringCompactions = new AcpRetiringCompactions()
-  constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
+  readonly cliFreshness: ReturnType<typeof createAcpCliFreshnessHooks>
+  constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
+    this.cliFreshness = createAcpCliFreshnessHooks(deps.spec, this.sessions, () => this.now())
+  }
   drainPendingWrites = () =>
     resumeCursor.drainAcpPendingWrites(this.pendingBackgroundWrites, this.sessions)
 
@@ -158,6 +162,7 @@ export class AcpStructuredChildren {
   }
 
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
+    this.cliFreshness?.dispose()
     this.poisonedProviderSessions.clear()
     this.staleModels.clear()
     const ids = new Set([

@@ -1,45 +1,33 @@
 import { homedir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
-import { parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { onAgentCliUpdateFinished } from '../../agent-cli-update/agent-cli-update-events'
 import { agentExecutableStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
-import type { InitializeResponse } from '../generated/acp-protocol.generated'
-import { acpCliStampDigest, splitCliStampNote, withCliStampNote } from './acp-cli-stamp-note'
 import { acpSearchPath } from './acp-launch-command'
 import type { AcpStructuredLaunch } from './acp-launch-invocation'
 
-export { acpCliStampDigest, splitCliStampNote, withCliStampNote }
-
 const STAMP_CACHE_TTL_MS = 500
 
-export type AcpCliFreshnessSnapshot = { readonly updateEpoch: number }
-
 export type AcpLaunchedCli = {
-  readonly agent: string
   readonly command: string
   readonly prefixArgs: readonly string[]
   readonly cwd: string
   readonly env: NodeJS.ProcessEnv
   readonly scopeKey: string
   readonly initialStamp: string | null
-  readonly launchVersion: string | null
-  readonly reattached: boolean
-  readonly relayId?: string
-  agentVersion: string | null
   confirmedOutdated: boolean
   updateEpoch: number
 }
 
 export type AcpLaunchFreshnessInput = Pick<
   AcpStructuredLaunch,
-  'spec' | 'command' | 'prefixArgs' | 'cwd' | 'env' | 'envToDelete' | 'version'
+  'spec' | 'command' | 'prefixArgs' | 'cwd' | 'env' | 'envToDelete'
 >
 
-const resolveAcpCommandPath = (command: string, cwd?: string): string =>
-  command && /[\\/]/.test(command) ? resolve(cwd ?? '', command) : command
+const resolveAcpCommandPath = (command: string, cwd: string): string =>
+  command && /[\\/]/.test(command) ? resolve(cwd, command) : command
 
 function acpFreshnessScopeKey(command: string, prefixArgs: readonly string[], cwd: string): string {
   const normalized = resolveAcpCommandPath(command, cwd)
@@ -72,14 +60,13 @@ function acpFreshnessTarget(
   return { command, prefixArgs, cwd: launch.cwd, env, scopeKey }
 }
 
-/** Tracks launched ACP binary stamps without ever spawning CLI version subprocesses. */
+/** Tracks launched ACP binary stamps without spawning CLI version subprocesses. */
 export class AcpCliFreshnessTracker {
   private readonly stampCache = new BoundedMap<
     string,
     { value: string; expiresAt: number; seq: number }
   >({ maxEntries: 128 })
   private readonly inFlight = new Map<string, Promise<string | null>>()
-  private readonly retiredRelays = new BoundedMap<string, string>({ maxEntries: 64 })
   private readonly now: () => number
   private readonly readExecutableStamp: typeof agentExecutableStamp
   private unsubscribeUpdates: (() => void) | null = null
@@ -105,71 +92,27 @@ export class AcpCliFreshnessTracker {
     })
   }
 
-  snapshot = (): AcpCliFreshnessSnapshot => ({ updateEpoch: this.epoch })
-
   noteCliUpdateFinished(): void {
     this.epoch += 1
     this.clearStampCache()
-  }
-
-  noteRelayRetired(sessionId: string, relayId: string | undefined): void {
-    if (relayId) {
-      this.retiredRelays.set(sessionId, relayId)
-    }
   }
 
   dispose(): void {
     this.unsubscribeUpdates?.()
     this.unsubscribeUpdates = null
     this.clearStampCache()
-    this.retiredRelays.clear()
   }
 
-  /** Samples the on-disk executable digest right before spawning without populating the read cache. */
-  async readLaunchStamp(launch: AcpLaunchFreshnessInput): Promise<string | null> {
+  /** Samples the on-disk executable stamp right before spawn without populating the read cache. */
+  async captureLaunched(launch: AcpLaunchFreshnessInput): Promise<AcpLaunchedCli> {
+    const updateEpoch = this.epoch
     const target = acpFreshnessTarget(launch)
-    if (!target.command) {
-      return null
-    }
-    const raw = await this.readExecutableStamp(target).catch(() => null)
-    return raw === null ? null : acpCliStampDigest(raw)
-  }
-
-  async captureLaunched(
-    launch: AcpLaunchFreshnessInput,
-    options: {
-      sessionId?: string
-      reattached?: boolean
-      relayId?: string
-      snapshot?: AcpCliFreshnessSnapshot
-      initialStamp?: string | null
-    } = {}
-  ): Promise<AcpLaunchedCli> {
-    const updateEpoch = options.snapshot?.updateEpoch ?? this.epoch
-    const target = acpFreshnessTarget(launch)
-    const rawReattached = options.reattached === true
-    // Reopen landing back on the exact relay we just tried to retire must not loop.
-    const stuckSameRelay =
-      rawReattached &&
-      !!options.sessionId &&
-      !!options.relayId &&
-      this.retiredRelays.get(options.sessionId) === options.relayId
-    if (options.sessionId && !stuckSameRelay) {
-      this.retiredRelays.delete(options.sessionId)
-    }
-    // Inherit the spawn-time / persisted stamp when supplied; otherwise bypass cache and sample disk.
-    const initialStamp =
-      !stuckSameRelay && options.initialStamp !== undefined
-        ? options.initialStamp
-        : await this.readStamp(target, true)
+    const initialStamp = target.command
+      ? await this.readExecutableStamp(target).catch(() => null)
+      : null
     return {
-      agent: launch.spec.agent,
       ...target,
       initialStamp,
-      launchVersion: parseCliVersion(launch.version) ?? null,
-      reattached: rawReattached && !stuckSameRelay,
-      ...(options.relayId ? { relayId: options.relayId } : {}),
-      agentVersion: null,
       confirmedOutdated: false,
       updateEpoch
     }
@@ -231,7 +174,6 @@ export class AcpCliFreshnessTracker {
     const generation = this.cacheGeneration
     const seq = ++this.seq
     const pending = this.readExecutableStamp(target)
-      .then((raw) => (raw === null ? null : acpCliStampDigest(raw)))
       .catch(() => null)
       .then((value) => {
         if (
@@ -256,49 +198,5 @@ export class AcpCliFreshnessTracker {
       this.inFlight.set(cacheKey, pending)
     }
     return pending
-  }
-}
-
-export function captureAcpChildCliFreshness(
-  tracker: AcpCliFreshnessTracker | undefined,
-  launch: AcpLaunchFreshnessInput,
-  sessionId: string,
-  reattached: boolean,
-  relayId: string | undefined,
-  snapshot: AcpCliFreshnessSnapshot | undefined,
-  initialStamp?: string | null
-): Promise<AcpLaunchedCli | undefined> {
-  if (!tracker) {
-    return Promise.resolve(undefined)
-  }
-  return tracker
-    .captureLaunched(launch, {
-      sessionId,
-      reattached,
-      relayId,
-      snapshot,
-      ...(initialStamp !== undefined ? { initialStamp } : {})
-    })
-    .catch(() => undefined)
-}
-
-export function observeAcpLaunchedCliInitialize(
-  launched: AcpLaunchedCli | undefined,
-  initialized: Pick<InitializeResponse, 'agentInfo'>
-): void {
-  if (!launched) {
-    return
-  }
-  const rawVersion = initialized.agentInfo?.version
-  const parsed = parseCliVersion(rawVersion)
-  launched.agentVersion =
-    parsed ?? (typeof rawVersion === 'string' && rawVersion.trim() ? rawVersion.trim() : null)
-  if (
-    launched.reattached &&
-    parsed !== null &&
-    launched.launchVersion !== null &&
-    parsed !== launched.launchVersion
-  ) {
-    launched.confirmedOutdated = true
   }
 }
