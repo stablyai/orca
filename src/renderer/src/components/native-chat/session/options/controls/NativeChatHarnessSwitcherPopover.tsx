@@ -323,6 +323,7 @@ function HarnessSwitcherBody({
       optionWriteInFlight={writing}
       selectAgentOnTab
       browseOnTab
+      flatModelList
       variant="switcher"
       inPopover
       effortDefault={false}
