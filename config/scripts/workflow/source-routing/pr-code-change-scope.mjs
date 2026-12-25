@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
 import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
   isWindowsBoundaryPath,
@@ -26,7 +25,7 @@ const DOCS_ONLY_PREFIXES = ['docs/', '.github/ISSUE_TEMPLATE/']
 export const PR_CHECK_JOBS = [
   'static_analysis',
   'typecheck',
-  'xterm_patch_sync',
+  'xterm_build',
   'test',
   'orcad_browser',
   'mobile_web_app',
@@ -48,7 +47,6 @@ const GLOBAL_FORCE_PREFIXES = [
   '.github/actions/prepare-native-runtime/',
   'config/scripts/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-code-change-scope',
-  'config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs',
   'config/scripts/workflow/source-routing/pr-added-package-imports',
   'config/scripts/pr-package-test-paths',
   'config/scripts/workflow/source-routing/pr-package-test-paths'
@@ -461,8 +459,8 @@ export function classifyPrJobs(
 
 function jobDetector(job) {
   switch (job) {
-    case 'xterm_patch_sync':
-      return (files) => files.some((file) => matchesPrefix(file, XTERM_PREFIXES))
+    case 'xterm_build':
+      return (files) => files.some((file) => file.startsWith('src/packages/xterm/'))
     case 'orcad_browser':
       return (files) => files.some((file) => matchesPrefix(file, ORCAD_BROWSER_PREFIXES))
     // Handle inside map too: default detector otherwise runs this job on every desktop-relevant PR.
