@@ -1,9 +1,6 @@
 import { restorePersistedStructuredLaunchState } from '@/lib/agent-session/launch/structured-agent-session-launch-reload'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import {
-  getStructuredAgentSessionLaunchSelection,
-  type StructuredLaunchSelection
-} from '../../../lib/agent-session/launch/structured-agent-session-launch-options'
+import { getStructuredAgentSessionLaunchSelection } from '../../../lib/agent-session/launch/structured-agent-session-launch-options'
 import {
   useStructuredAgentSessionLaunchFailure,
   useStructuredAgentSessionLaunchLifecycle
@@ -33,8 +30,6 @@ export type StructuredAgentSessionLaunchView = {
   /** The encoded selection the launch seeded, shown until the host names the model. */
   seedOptions?: Readonly<Record<string, string>>
   explicitOptions?: Readonly<Record<string, string>>
-  /** Keep the picker on the created model without replaying launch options on send. */
-  publishedPick?: Readonly<Record<string, string>>
   /** Where the chat runs; its own config may replace the listed default. */
   worktree?: string
   /** Its paired server has not said what create seeds yet; picks wait for it. */
@@ -47,9 +42,7 @@ function useLaunchView(
   launching: boolean
 ): StructuredAgentSessionLaunchView | undefined {
   const owner = useMemo(() => {
-    type Snapshot = StructuredLaunchSelection &
-      Pick<StructuredAgentSessionLaunchView, 'publishedPick'>
-    let snapshot: Snapshot | null = getStructuredAgentSessionLaunchSelection(sessionId)
+    let snapshot = getStructuredAgentSessionLaunchSelection(sessionId)
     const read = () => {
       const current = getStructuredAgentSessionLaunchSelection(sessionId)
       if (current) {
@@ -58,7 +51,6 @@ function useLaunchView(
         snapshot = {
           ...(snapshot.agent ? { agent: snapshot.agent } : {}),
           seed: snapshot.seed,
-          ...(snapshot.explicit?.model ? { publishedPick: snapshot.explicit } : {}),
           seedPending: true
         }
       }
@@ -102,11 +94,10 @@ function useLaunchView(
             ...(selection?.seed ? { seedOptions: selection.seed } : {}),
             ...(seedPending ? { seedPending: true as const } : {}),
             ...(selection?.explicit ? { explicitOptions: selection.explicit } : {}),
-            ...(selection?.publishedPick ? { publishedPick: selection.publishedPick } : {}),
             ...(worktreeId ? { worktree: toRuntimeWorktreeSelector(worktreeId) } : {})
           }
         : undefined,
-    [intent.kind, selection, seedPending, worktreeId]
+    [intent.kind, selection?.agent, selection?.seed, selection?.explicit, seedPending, worktreeId]
   )
 }
 
