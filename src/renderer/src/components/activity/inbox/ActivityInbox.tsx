@@ -35,7 +35,11 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import { withOpenedEntry } from './activity-inbox-opened'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
-import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
+import {
+  ActivityInboxBotItemsReader,
+  useActivityInboxBotSources,
+  useKeptItemBot
+} from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
@@ -64,6 +68,7 @@ import { appStoreActions } from '@/store/actions'
 type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
 
 const NO_BOTS: readonly Bot[] = []
+const IGNORE_ITEMS = (): void => {}
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
@@ -132,8 +137,7 @@ export default function ActivityInbox({
     [sources.bots]
   )
   // An opened item outlives its bot's count: the bot's reader stays with it, not with a row that can scroll away.
-  const keptItemBot =
-    opened?.kind === 'item' && !countedBotsByKey.has(botRefKey(opened.bot)) ? opened.bot : null
+  const keptItemBot = useKeptItemBot(opened, countedBotsByKey)
   const readerBots = useMemo(
     () => [...countedBotsByKey.values(), ...(keptItemBot ? [keptItemBot] : [])],
     [countedBotsByKey, keptItemBot]
@@ -369,7 +373,8 @@ export default function ActivityInbox({
         <ActivityInboxBotItemsReader
           key={botRefKey(bot)}
           bot={bot}
-          onItems={onItems}
+          // It lists no rows, so its reports must not rebuild the inbox.
+          onItems={bot === keptItemBot ? IGNORE_ITEMS : onItems}
           offerRetry={bot !== keptItemBot}
         />
       ))}
