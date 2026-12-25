@@ -22,12 +22,14 @@ let profileDir: string
 let layouts: RemoteServerLayoutManager
 let saved: WorkspaceSessionState
 let windows: string[]
+let flushSessions: () => Promise<void>
 
 async function launch(whileLoading?: () => void): Promise<void> {
   layouts = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
   layouts.partitions.initialize(profileDir, {
     getLiveWindowKeys: () => windows,
     readStoredSession: () => saved,
+    flushStoredSessions: () => flushSessions(),
     onHandBackToStore: (_hostId, session) => {
       saved = session
     }
@@ -80,6 +82,7 @@ beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'orca-retired-texts-'))
   saved = getDefaultWorkspaceSession()
   windows = ['main']
+  flushSessions = () => Promise.resolve()
   await launch()
   layouts.partitions.onPureClientActivated(ENV)
   settle()
@@ -143,6 +146,13 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
       openFilesByWorktree: { [WS]: drafts.flatMap((files) => Object.values(files)) }
     }
   }
+  const saveFromWindow = (
+    windowKey: string,
+    ...drafts: ReturnType<typeof draft>[]
+  ): Promise<void> => {
+    saveToSession(...drafts)
+    return layouts.partitions.overlay.noteSavedSession(ENV, windowKey)
+  }
   const downgrade = (): void => {
     settle([
       {
@@ -187,6 +197,61 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
 
     await restart()
     expect(storedTexts()).toEqual(['typed since', 'other file'])
+  })
+
+  it.each([
+    ['at once', restart],
+    [
+      'and the server is reached first',
+      async () => {
+        await restart()
+        layouts.partitions.onPureClientDowngraded(ENV)
+        await saveFromWindow('main', draft('typed later'))
+        await restart()
+      }
+    ]
+  ])('reads the text typed since after a restart, %s', async (when, again) => {
+    downgrade()
+    await saveFromWindow('main', draft('typed since'), draft('other file', '/ws/b.txt'))
+    await again()
+    const texts = when === 'at once' ? ['typed since', 'other file'] : ['typed later']
+    expect(storedTexts()).toEqual(texts)
+
+    // The next save goes to the overlay, and to the session once the server is reached.
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed on') })
+    expect(storedTexts()).toContain('typed on')
+    layouts.partitions.onPureClientDowngraded(ENV)
+    await saveFromWindow('main', draft('typed last'))
+    await restart()
+    expect(storedTexts()).toEqual(['typed last'])
+  })
+
+  it('brings back no text discarded since after a restart', async () => {
+    downgrade()
+    await saveFromWindow('main')
+    await restart()
+    expect(storedTexts()).toEqual([])
+  })
+
+  it('keeps the text of a window that has not saved since', async () => {
+    windows = ['main', 'w2']
+    const other = draft('typed in w2', '/ws/b.txt')
+    layouts.partitions.setHandoverSettled(ENV, true, null, saved, 'w2')
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'w2', { draftsSet: other })
+    downgrade()
+    await saveFromWindow('main', draft('typed since'))
+    await restart()
+    expect(storedTexts().toSorted()).toEqual(['typed in w2', 'typed since'])
+  })
+
+  it('keeps the older text while the saved session is not on disk', async () => {
+    downgrade()
+    flushSessions = () => Promise.reject(new Error('disk full'))
+    const onDisk = saved
+    await saveFromWindow('main', draft('typed since'))
+    saved = onDisk
+    await restart()
+    expect(storedTexts()).toEqual(['typed before'])
   })
 
   it('counts no text that was discarded since', async () => {
@@ -268,7 +333,7 @@ it('forgets a kept text that a window saved and then discarded before it settled
   connection(1).dispose()
   for (const files of [[typed], []]) {
     saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
-    layouts.partitions.overlay.noteSavedSession(ENV)
+    await layouts.partitions.overlay.noteSavedSession(ENV, 'main')
   }
   layouts.partitions.onPureClientActivated(ENV)
   settle()

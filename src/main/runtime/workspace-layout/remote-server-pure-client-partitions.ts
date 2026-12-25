@@ -14,9 +14,9 @@ import {
   allLiveWindowsHaveSettled,
   applyCacheCommitToPartitionStores,
   DeferredDowngradeCoordinator,
-  disposePartitionStores,
-  handBackOnDowngrade
+  disposePartitionStores
 } from './remote-server-pure-client-downgrade'
+import { handBackOnDowngrade } from './remote-server-downgrade-hand-back'
 import { readLastSeenSessionOf } from './remote-server-last-seen-read'
 import {
   RemoteServerLastSeenStore,
@@ -259,7 +259,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   private applyPureClientDowngrade(environmentId: string): void {
-    const handedBack = handBackOnDowngrade({
+    const handedBack = handBackOnDowngrade(this.overlay, {
       environmentId,
       handBack: this.readLastSeenSessionResult(toRuntimeExecutionHostId(environmentId)),
       hasSaved: this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null,

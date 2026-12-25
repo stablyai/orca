@@ -39,6 +39,7 @@ import { splitRetiredTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import { keepTextOfClosedWindow } from './remote-server-draft-origins'
 import type { OverlayHooks } from './remote-server-layout-types'
+import { TextsSavedToSession } from './remote-server-texts-saved-to-session'
 import { MergedOverlays } from './remote-server-merged-overlays'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { PerServerJsonFile } from './per-server-json-file'
@@ -53,6 +54,12 @@ export class RemoteServerDesktopOverlayStore {
   private readonly entries: Map<string, PersistedServerOverlay>
   private readonly tabSelection: RemoteServerTabSelectionStore
   private readonly mergedCache = new MergedOverlays()
+  readonly savedToSession = new TextsSavedToSession({
+    entryOf: (id) => this.entries.get(id),
+    readSaved: (id) => this.readSaved(id),
+    hooks: () => this.hooks,
+    onChanged: (id) => this.saveSoon(id)
+  })
 
   constructor(
     debounceMs?: number,
@@ -96,8 +103,7 @@ export class RemoteServerDesktopOverlayStore {
     const entry = existing ?? newOverlayEntry()
     migrateStoredSessionIntoOverlay(environmentId, entry, readStoredSession())
     this.entries.set(environmentId, entry)
-    this.mergedCache.delete(environmentId)
-    this.file.scheduleSave()
+    this.saveSoon(environmentId)
   }
 
   /** Trim drafts and local browser pages belonging to workspaces deleted on the server. */
@@ -273,17 +279,13 @@ export class RemoteServerDesktopOverlayStore {
   listEnvironmentIds = (): string[] => [...this.entries.keys()]
 
   /** Before the settle: a kept text a window saved to its session can be discarded there from then on. */
-  noteSavedSession(environmentId: string): void {
-    const entry = this.entries.get(environmentId)
-    if (
-      entry &&
-      !entry.draftsInitialized &&
-      followSavedSession(entry, this.readSaved(environmentId), false)
-    ) {
-      this.mergedCache.delete(environmentId)
-      this.file.markMutated(environmentId)
-      this.file.scheduleSave()
-    }
+  noteSavedSession = (environmentId: string, windowKey: string): Promise<void> =>
+    this.savedToSession.noteSaved(environmentId, windowKey)
+
+  private saveSoon(environmentId: string): void {
+    this.mergedCache.delete(environmentId)
+    this.file.markMutated(environmentId)
+    this.file.scheduleSave()
   }
 
   private readSaved = (environmentId: string): WorkspaceSessionState | null | undefined =>
@@ -318,8 +320,7 @@ export class RemoteServerDesktopOverlayStore {
     if (!entry?.draftsInitialized) {
       return null
     }
-    this.file.markMutated(environmentId)
-    this.file.scheduleSave()
+    this.saveSoon(environmentId)
     const shown = splitRetiredTexts(entry, this.liveWindowKeys())
     return this.hooks.savesToSession?.(environmentId) ? null : shown
   }

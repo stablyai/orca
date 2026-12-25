@@ -173,6 +173,8 @@ export function initializeMainProcessRuntime(
   runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
+    flushStoredSessions: () =>
+      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true }),
     onHandBackToStore: (hostId, session) => {
       store.parts.sessions.handBackDowngradedRuntimeSession(hostId, session)
     },
