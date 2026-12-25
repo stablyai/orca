@@ -162,22 +162,60 @@ const QUOTED_TEXT_REGEX =
 // Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
 const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
 
+function isQuotedPathGuess(text: string): boolean {
+  return !(
+    text.includes('://') ||
+    QUOTED_WORD_WITHOUT_GUESS_REGEX.test(text) ||
+    (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+  )
+}
+
+// GNU ls shell-escape joins an apostrophe as `'it'\''s & co.md'`; read the whole quoted run, not a `$'…'` continuation.
+const SHELL_ESCAPED_QUOTED_REGEX =
+  /(?<![\p{L}\p{N}\p{M}_/\\])'[^'\r\n]*'(?:\\''[^'\r\n]*')+(?!\$')/gu
+const SHELL_ESCAPED_QUOTED_QUOTES = /\\'|'/g
+
+function readShellEscapedQuotedRuns(lineText: string): DetectedTerminalFileLinkRange[] {
+  if (!lineText.includes("\\'")) {
+    return []
+  }
+  return [...lineText.matchAll(SHELL_ESCAPED_QUOTED_REGEX)].map((match) => {
+    const startIndex = (match.index ?? 0) + 1
+    const text = match[0].replace(SHELL_ESCAPED_QUOTED_QUOTES, (quote) =>
+      quote.length === 2 ? "'" : ''
+    )
+    return { text, startIndex, endIndex: startIndex + match[0].length - 2 }
+  })
+}
+
 /** Quoted path text (`'my dir/a.txt'`, `"it's.md"`): the quotes mark where the path starts, which growth alone cannot see. */
 export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
   const ranges: DetectedTerminalFileLinkRange[] = []
   if (!lineText.includes('"') && !lineText.includes("'")) {
     return ranges
   }
+  const shellRuns = readShellEscapedQuotedRuns(lineText)
+  for (const run of shellRuns) {
+    if (isQuotedPathGuess(run.text)) {
+      ranges.push(run)
+    }
+  }
   for (const match of lineText.matchAll(QUOTED_TEXT_REGEX)) {
-    const text = match[1] ?? match[2]
+    const matchStart = match.index ?? 0
+    const matchEnd = matchStart + match[0].length
+    // A chunk inside a GNU shell-escape word (`'s & co.md'`) names only part of the printed file.
     if (
-      text.includes('://') ||
-      QUOTED_WORD_WITHOUT_GUESS_REGEX.test(text) ||
-      (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+      shellRuns.some(
+        ({ startIndex, endIndex }) => matchStart >= startIndex - 1 && matchEnd <= endIndex + 1
+      )
     ) {
       continue
     }
-    const endIndex = (match.index ?? 0) + match[0].length - 1
+    const text = match[1] ?? match[2]
+    if (!isQuotedPathGuess(text)) {
+      continue
+    }
+    const endIndex = matchEnd - 1
     ranges.push({ text, startIndex: endIndex - text.length, endIndex })
   }
   return ranges
