@@ -53,7 +53,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
       }}
     >
       <DialogContent size="confirm" {...(tabLabel ? {} : { 'aria-describedby': undefined })}>
-        <DialogHeader className="gap-1">
+        <DialogHeader>
           <DialogTitle>
             {unsentNotes
               ? t(
@@ -66,8 +66,10 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
                 )}
           </DialogTitle>
           {tabLabel ? (
-            <DialogDescription className="truncate" title={tabLabel}>
-              {tabLabel}
+            <DialogDescription className="mt-0.5">
+              <span className="block truncate" title={tabLabel}>
+                {tabLabel}
+              </span>
             </DialogDescription>
           ) : null}
         </DialogHeader>
