@@ -10,5 +10,15 @@ export function shouldProcessPendingAutomationNavigation<T>(
 export function automationSidebarFailedHosts<
   T extends Pick<AutomationHostCatalogEntry, 'stableKey' | 'authorityHealth'>
 >(entries: readonly T[]): T[] {
-  return entries.filter((entry) => entry.authorityHealth === 'stale-error')
+  return entries.filter(
+    (entry) => entry.authorityHealth === 'stale-error' || entry.authorityHealth === 'unavailable'
+  )
+}
+
+export function automationSidebarHasLoadingHosts(
+  entries: readonly Pick<AutomationHostCatalogEntry, 'authorityHealth'>[]
+): boolean {
+  return entries.some(
+    (entry) => entry.authorityHealth === 'loading' || entry.authorityHealth === 'refreshing'
+  )
 }

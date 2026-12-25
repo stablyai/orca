@@ -42,12 +42,14 @@ export function useAutomationsPageRefresh({
   store,
   local,
   list,
-  destination
+  destination,
+  processPendingNavigation = true
 }: {
   store: AutomationsPageStoreState
   local: AutomationsPageLocalState
   list: AutomationsPageListState
   destination: AutomationsPageDestinationState
+  processPendingNavigation?: boolean
 }) {
   const {
     fetchAllWorktrees,
@@ -179,7 +181,7 @@ export function useAutomationsPageRefresh({
     })
   }, [setRelativeNow])
   useEffect(() => {
-    if (!pendingAutomationRunNavigation || isLoading) {
+    if (!processPendingNavigation || !pendingAutomationRunNavigation || isLoading) {
       return
     }
     const pendingTargetKey = getAutomationHostTargetKey(
@@ -217,6 +219,7 @@ export function useAutomationsPageRefresh({
     isLoading,
     pendingAutomationRunNavigation,
     pendingListingFailures,
+    processPendingNavigation,
     refresh,
     runtimeEnvironments,
     setPageView
