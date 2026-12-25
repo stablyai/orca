@@ -15,12 +15,14 @@ const loadOpener = () => import('./activate-ai-vault-structured-session')
 export async function openAiVaultSessionLazily(...args: OpenArgs): Promise<boolean> {
   const [session, options] = args
   const intent = watchChatOpenIntent()
+  const current = () => !intent.moved() && options?.current?.() !== false
   try {
+    options?.onIntent?.(current)
     const opener = await loadChunkWithRetry(loadOpener, {
       reloadKey: 'ai-vault-session-open',
       canRecover: () => false
     }).catch((error: unknown) => ({ error }))
-    if (intent.moved() || options?.current?.() === false) {
+    if (!current()) {
       options?.onSuperseded?.()
       return false
     }

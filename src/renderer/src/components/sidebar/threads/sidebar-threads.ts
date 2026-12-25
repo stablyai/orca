@@ -181,11 +181,17 @@ export function sidebarThreads(
     .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
 }
 
+export type PendingThreadOpen = {
+  key: string
+  onOpened?: () => void
+  canJoin?: () => boolean
+}
+
 export async function openSavedThread(
   saved: SavedThread,
   signal: AbortSignal,
   confirm: ConfirmationDialogContextValue,
-  onOpened?: () => void
+  request: PendingThreadOpen
 ) {
   cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
@@ -194,10 +200,12 @@ export async function openSavedThread(
   const tab = selectFrontTab(initial)?.id
   const stale = createThreadOwnerChangeCheck(saved.host)
   const cancelled = () => signal.aborted || stale()
+  request.canJoin = () =>
+    !cancelled() && !intent.moved() && selectFrontTab(useAppStore.getState())?.id === tab
   try {
     const { reopenThread } = await import('./reopen-thread')
-    if (!cancelled() && !intent.moved() && selectFrontTab(useAppStore.getState())?.id === tab) {
-      await reopenThread(saved, cancelled, signal, confirm, onOpened)
+    if (request.canJoin()) {
+      await reopenThread(saved, cancelled, signal, confirm, request)
     }
   } catch (error) {
     if (!cancelled() && isWorkspaceSelected(useAppStore.getState(), selection)) {

@@ -1,4 +1,5 @@
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
@@ -46,7 +47,12 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import { startThread } from './start-thread'
 
-import { openSavedThread, placeUntitledChat, sidebarThreads } from './sidebar-threads'
+import {
+  openSavedThread,
+  placeUntitledChat,
+  sidebarThreads,
+  type PendingThreadOpen
+} from './sidebar-threads'
 
 // An owner move can outlive the sidebar while Settings is open.
 const moves = new Map<string, { forget: () => void }>()
@@ -146,7 +152,7 @@ export default function SidebarThreads({
   const { threads, doneThreads } = history
   const closed = useClosedThreadDisplay(history.closed, storeData, statuses, visible && !folded)
   const reopen = useRef<AbortController | null>(null)
-  const reopening = useRef<{ key: string; onOpened?: () => void } | null>(null)
+  const reopening = useRef<PendingThreadOpen | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
   const focusAfterMove = useRef<HTMLButtonElement | null>(null)
@@ -240,7 +246,7 @@ export default function SidebarThreads({
     () => (thread: AgentPaneThread, onOpened?: () => void) => {
       const saved = thread.saved
       const current = reopening.current
-      if (saved && current?.key === saved.key && !reopen.current?.signal.aborted) {
+      if (saved && current?.key === saved.key && current.canJoin?.()) {
         current.onOpened = onOpened ?? current.onOpened
         return
       }
@@ -258,8 +264,7 @@ export default function SidebarThreads({
         reopen.current = controller
         const request = { key: saved.key, onOpened }
         reopening.current = request
-        const opened = () => request.onOpened?.()
-        void openSavedThread(saved, controller.signal, confirm, opened).finally(() => {
+        void openSavedThread(saved, controller.signal, confirm, request).finally(() => {
           if (reopen.current === controller) {
             reopening.current = null
           }
@@ -324,14 +329,19 @@ export default function SidebarThreads({
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
             const completed = Boolean(record?.done || record?.archived)
-            const reopenTab = closed.isClosed(thread)
-            const done = completed || reopenTab
+            const filtered = closed.isClosed(thread)
+            const reopenTab =
+              filtered && !!(record?.chat || (record?.provider && isAiVaultAgent(record.agent)))
+            const done = completed || filtered
             const action = done
               ? t('threads.reopen', 'Reopen thread')
               : t('threads.moveToDone', 'Move to Done')
             const editable = record && history.canEdit(record.key) && deleting !== record.key
             const canToggle =
-              editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
+              editable &&
+              !record.pendingClose &&
+              thread.paneKey !== `launch-${thread.tab.id}` &&
+              (!filtered || completed || reopenTab)
             const toggleCompletion = () => {
               const save =
                 reopenTab && record

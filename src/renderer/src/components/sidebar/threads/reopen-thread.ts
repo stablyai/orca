@@ -9,6 +9,7 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { translate } from '@/i18n/i18n'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { watchChatOpenPickFence } from '@/lib/agent-session/open/chat-open-still-wanted'
 import {
   isDrawnTabHeld,
   onDrawnTabsRedraw
@@ -26,6 +27,7 @@ import {
 import { resolveAiVaultSessionLaunchTargetOrNotify } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
 import { findThreadSession } from './find-thread-session'
 import type { SavedThread } from './thread-history'
+import type { PendingThreadOpen } from './sidebar-threads'
 
 // Local terminal resumes draw optimistically. A refusal removes the tab before releasing its hold.
 async function terminalAccepted(workspace: string, tabId: string, signal: AbortSignal) {
@@ -64,23 +66,38 @@ export async function reopenThread(
   cancelled: () => boolean,
   signal: AbortSignal,
   confirm: ConfirmationDialogContextValue,
-  onOpened?: () => void
+  request: PendingThreadOpen
 ) {
   const { workspace: worktreeId, host, chat, agent, provider } = row
   const opened = () => {
     if (!cancelled()) {
-      onOpened?.()
+      request.onOpened?.()
     }
   }
   const openChat = async (
     session: Parameters<typeof openAiVaultSessionLazily>[0]
   ): Promise<void> => {
-    const success = await openAiVaultSessionLazily(session, {
-      current: () => !cancelled(),
-      retry: () => openChat(session)
-    })
-    if (success) {
-      opened()
+    if (cancelled() || !session.structuredSession) {
+      return
+    }
+    const { workspaceId, sessionId } = session.structuredSession
+    let picks: ReturnType<typeof watchChatOpenPickFence> | undefined
+    try {
+      const success = await openAiVaultSessionLazily(session, {
+        current: () => !cancelled(),
+        onIntent: (current) => {
+          picks?.stop()
+          const fence = watchChatOpenPickFence({ worktreeId: workspaceId, sessionId })
+          picks = fence
+          request.canJoin = () => current() && fence.stillWanted()
+        },
+        retry: () => openChat(session)
+      })
+      if (success) {
+        opened()
+      }
+    } finally {
+      picks?.stop()
     }
   }
   if (chat) {
@@ -107,6 +124,7 @@ export async function reopenThread(
       selectFrontTab(current)?.id !== selectFrontTab(initial)?.id
     )
   }
+  request.canJoin = () => !superseded()
   try {
     const workspace = initial.getKnownWorktreeById(worktreeId, host)
     const session = workspace
@@ -212,6 +230,8 @@ export async function reopenThread(
         throw new Error(translate('threads.moved', 'Workspace host changed. Try again.'))
       }
     }
+    // Dispatch can change the selection itself. A second click must not launch a second terminal.
+    request.canJoin = () => !cancelled()
     // Both a failed remote launch and a successful remote launch return a null local tab ID.
     let failed = false
     const tabId = await launchAiVaultSessionAndReveal(
