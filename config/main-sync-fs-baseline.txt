@@ -129,8 +129,6 @@
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 1 src/main/command-path/command-path-directory-worker-client.ts
-3 src/main/composio/composio-cleanup.ts
-4 src/main/composio/composio-events-ingress.ts
 2 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts
 1 src/main/copilot/hook-service.ts

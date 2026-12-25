@@ -4,14 +4,13 @@
 // by its key's fingerprint, so a regenerated key looks like another project: every key removes what
 // it can see of a listed bot, and only its own project's key, or one shown to reach it, drops it.
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { composioUserOfBot } from '../../shared/composio/composio-apps'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ComposioApi } from './composio-api'
 import { composioKeyEnvelopeFile } from './composio-key-store'
+import { ComposioSavedFile } from './composio-saved-file'
 
 /** The bot, and its project named by its key's fingerprint; null when no key was known. */
 const Entry = lazyZodSchema(() =>
@@ -19,7 +18,6 @@ const Entry = lazyZodSchema(() =>
 )
 type Entry = z.infer<typeof Entry>
 const PendingFile = lazyZodSchema(() => z.object({ bots: z.array(Entry) }))
-const UNREADABLE = '[composio] the deleted-bot cleanup list could not be read; not rewriting it'
 
 /** Next to the key, on the host that runs the bots. */
 export const composioCleanupFile = (): string =>
@@ -40,42 +38,40 @@ export async function removeComposioUser(api: ComposioApi, userId: string): Prom
 }
 
 export class ComposioCleanup {
-  constructor(private readonly file: string) {}
+  private readonly saved: ComposioSavedFile<{ bots: Entry[] }>
 
-  /** Null when the file exists but could not be read: never the same as empty, since a write would drop it. */
-  private entries(): Entry[] | null {
+  constructor(file: string) {
+    this.saved = new ComposioSavedFile(file, PendingFile, { bots: [] })
+  }
+
+  /** The listed bots; none while the list can't be read. */
+  async pending(): Promise<Entry[]> {
     try {
-      return PendingFile.parse(JSON.parse(readFileSync(this.file, 'utf8'))).bots
+      return (await this.saved.read()).bots
     } catch (error) {
-      return errnoCodeOrUnknown(error) === 'ENOENT' ? [] : null
+      console.warn('[composio] could not read the deleted bots to clean up', error)
+      return []
     }
   }
 
-  pending(): Entry[] {
-    return this.entries() ?? []
-  }
-
-  add(entry: Entry): void {
-    const bots = this.entries()
-    if (!bots) {
-      console.warn(UNREADABLE)
+  /** Lists the bot; a list that can't be read is left alone, and the bot's delete still goes on. */
+  async add(entry: Entry): Promise<void> {
+    try {
+      await this.saved.read()
+    } catch (error) {
+      console.warn('[composio] could not list a deleted bot to clean up', error)
       return
     }
-    if (!bots.some((listed) => listed.botId === entry.botId)) {
-      this.write([...bots, entry])
-    }
+    await this.saved.update(({ bots }) =>
+      bots.some((listed) => listed.botId === entry.botId) ? null : { bots: [...bots, entry] }
+    )
   }
 
   /** Cleans up every listed bot that's gone, as far as this key sees; its own project's are done. */
   async drain(api: ComposioApi, key: string, live: (botId: string) => boolean): Promise<void> {
-    const listed = this.entries()
-    if (!listed) {
-      console.warn(UNREADABLE)
-      return
-    }
     const project = composioProjectOf(key)
     const done = new Set<string>()
-    for (const entry of listed) {
+    for (const entry of await this.pending()) {
       if (live(entry.botId)) {
         continue
       }
@@ -88,29 +84,20 @@ export class ComposioCleanup {
         console.warn('[composio] cleaning up a deleted bot failed; trying again later', error)
       }
     }
-    // Re-read, so a bot listed during the pass stays for the next one.
-    const remaining = this.entries()
-    if (!remaining) {
-      console.warn(UNREADABLE)
-      return
+    // From the list as it is now, so a bot listed during the pass stays for the next one.
+    if (done.size > 0) {
+      await this.saved.update(({ bots }) => ({
+        bots: bots.filter((entry) => !done.has(entry.botId))
+      }))
     }
-    this.write(remaining.filter((entry) => !done.has(entry.botId)))
   }
 
   /** `from`'s key was shown to reach `to`'s project (a regenerated key): its entries are `to`'s. */
-  relabel(from: string, to: string): void {
-    const bots = this.entries()
-    if (!bots) {
-      console.warn(UNREADABLE)
-      return
+  async relabel(from: string, to: string): Promise<void> {
+    if (from !== to && (await this.pending()).some((entry) => entry.project === from)) {
+      await this.saved.update(({ bots }) => ({
+        bots: bots.map((entry) => (entry.project === from ? { ...entry, project: to } : entry))
+      }))
     }
-    if (from !== to && bots.some((entry) => entry.project === from)) {
-      this.write(bots.map((entry) => (entry.project === from ? { ...entry, project: to } : entry)))
-    }
-  }
-
-  private write(bots: Entry[]): void {
-    mkdirSync(dirname(this.file), { recursive: true })
-    writeFileSync(this.file, `${JSON.stringify({ bots })}\n`, { mode: 0o600 })
   }
 }
