@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type {
@@ -9,11 +10,23 @@ import {
   createVirtualEnvironment,
   interruptKernel,
   offerVirtualEnvironment,
+  restartKernel,
   runCells,
   selectEnvironment,
   trustNotebook
 } from './ipynb-kernel-session'
-import { getSession, setEnvironment } from './ipynb-kernel-store'
+import { EMPTY_EDITOR_BUFFER_VIEW_INDEX } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { flushClosingEditorBuffers } from '../../save/flush/editor-pending-flush'
+import { parseIpynbWithRawCells } from '../document/ipynb-parse'
+import {
+  applyNotebookOutput,
+  markRunCommitted,
+  patchStoredDisplays,
+  withPendingDisplays
+} from './ipynb-display-updates'
+import { startRun } from './ipynb-kernel-runs'
+import { getSession, setEnvironment, updateSession } from './ipynb-kernel-store'
+import { useIpynbCellExecution } from './useIpynbCellExecution'
 
 const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
   const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
@@ -167,4 +180,143 @@ it('shows the venv creation reason without Electron’s IPC wrapper', async () =
   await createVirtualEnvironment(filePath, null)
 
   expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
+})
+
+it('writes display updates from later cells into the cell that owns the display', async () => {
+  const filePath = '/project/displays.ipynb'
+  const codeCell = (id: string) => ({
+    id,
+    cell_type: 'code',
+    source: [],
+    outputs: [],
+    execution_count: null
+  })
+  let content = JSON.stringify({
+    // The viewer skips unknown cell types, so visible and raw indices differ.
+    cells: [{ cell_type: 'heading', source: [] }, ...['a', 'b', 'c', 'd'].map(codeCell)]
+  })
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  const send = (frame: KernelFrameEvent['frame']) =>
+    act(() => {
+      for (const handler of frameHandlers) {
+        handler({ filePath, frame })
+      }
+    })
+  const display = (text: string) => ({
+    data: { 'text/plain': text },
+    metadata: {},
+    transient: { display_id: 'job' }
+  })
+  const storedOutputs = () =>
+    JSON.parse(content).cells.map((cell: { outputs?: unknown }) => cell.outputs)
+  const applyContent = vi.fn((next: string) => {
+    content = next
+  })
+  renderHook(() =>
+    useIpynbCellExecution({
+      fileId: filePath,
+      filePath,
+      worktreeId: 'worktree',
+      rootPath: null,
+      flushSourceDrafts: () => content,
+      applyContent
+    })
+  )
+  await act(() =>
+    runCells(
+      filePath,
+      ['a', 'b', 'c'].map((key) => ({ key, code: '' })),
+      null
+    )
+  )
+  send({ type: 'stream', content: { name: 'stdout', text: 'keep\n' } })
+  send({ type: 'display_data', content: display('pending') })
+  send({ type: 'done', status: 'ok', execution_count: 1 })
+  expect(getSession(filePath).runs.a.outputs).toEqual([])
+
+  applyContent.mockClear()
+  send({ type: 'update_display_data', content: display('in progress') })
+  send({ type: 'update_display_data', content: display('complete') })
+  expect(applyContent).not.toHaveBeenCalled()
+  send({ type: 'done', status: 'ok', execution_count: 2 })
+  // Cell c still runs: b finishing writes the waiting update along with its own outputs.
+  const stream = { output_type: 'stream', name: 'stdout', text: ['keep\n'] }
+  const shown = (text: string) => ({
+    output_type: 'display_data',
+    data: { 'text/plain': text },
+    metadata: {}
+  })
+  expect(storedOutputs()).toEqual([undefined, [stream, shown('complete')], [], [], []])
+
+  send({ type: 'update_display_data', content: display('before close') })
+  act(() => flushClosingEditorBuffers(EMPTY_EDITOR_BUFFER_VIEW_INDEX, [filePath]))
+  expect(storedOutputs()[1]).toEqual([stream, shown('before close')])
+  send({ type: 'done', status: 'ok', execution_count: 3 })
+
+  // Restarting before the kernel goes idle keeps the update; its display id ends with the old kernel.
+  await act(() => runCells(filePath, [{ key: 'c', code: '' }], null))
+  send({ type: 'update_display_data', content: display('before restart') })
+  await act(async () => restartKernel(filePath))
+  expect(storedOutputs()[1]).toEqual([stream, shown('before restart')])
+  await act(() => runCells(filePath, [{ key: 'd', code: '' }], null))
+  send({ type: 'update_display_data', content: display('other kernel') })
+  send({ type: 'done', status: 'ok', execution_count: 1 })
+  expect(storedOutputs()[1]).toEqual([stream, shown('before restart')])
+})
+
+it('leaves a display alone once its stored output was edited', async () => {
+  const filePath = '/project/edited.ipynb'
+  const run = {
+    ...startRun(),
+    outputs: [
+      {
+        output_type: 'display_data',
+        data: { 'text/plain': 'shown' },
+        metadata: {},
+        transient: { display_id: 'job' }
+      }
+    ],
+    executionCount: 1,
+    finishedAt: 1
+  }
+  updateSession(filePath, () => ({ runs: { a: run } }))
+  markRunCommitted(filePath, 'a')
+  const updated = applyNotebookOutput(getSession(filePath).runs, 'a', 'update_display_data', {
+    data: { 'text/plain': 'stale' },
+    transient: { display_id: 'job' }
+  })
+  const attempt = (text: string, executionCount = 1) => {
+    const { notebook, rawCells } = parseIpynbWithRawCells(
+      JSON.stringify({
+        cells: [
+          {
+            cell_type: 'code',
+            id: 'a',
+            source: [],
+            execution_count: executionCount,
+            outputs: [{ output_type: 'display_data', data: { 'text/plain': text }, metadata: {} }]
+          }
+        ]
+      })
+    )
+    const [output] = withPendingDisplays(notebook.cells[0], updated.a).outputs
+    return {
+      shown: output.kind === 'display' && output.items[0].value,
+      stored: patchStoredDisplays(rawCells[0], notebook.cells[0], updated.a)?.[0].data
+    }
+  }
+  expect(attempt('shown')).toEqual({ shown: 'stale', stored: { 'text/plain': 'stale' } })
+  expect(attempt('manually edited')).toEqual({ shown: 'manually edited', stored: undefined })
+  expect(attempt('shown', 2)).toEqual({ shown: 'shown', stored: undefined })
+
+  // A refused write leaves the slot matching what Orca last stored, not the refused replacement.
+  updateSession(filePath, () => ({ runs: updated }))
+  markRunCommitted(filePath, 'a')
+  const later = applyNotebookOutput(getSession(filePath).runs, 'a', 'update_display_data', {
+    data: { 'text/plain': 'newer' },
+    transient: { display_id: 'job' }
+  })
+  expect(later.a.displays?.slots[0].fingerprint).toBe(updated.a.displays?.slots[0].fingerprint)
 })

@@ -14,6 +14,8 @@ export const RENDERER_RECOVERY_LOAD_TIMEOUT_MS = 45_000
 export const RENDERER_RECOVERY_DEV_LOAD_TIMEOUT_MS = 180_000
 // Retry once before handing recovery back to the user.
 const RENDERER_RECOVERY_LOAD_ATTEMPTS = 2
+// Windows reported launch failure up to 187 ms after loadFile rejected.
+const WINDOWS_LAUNCH_FAILURE_GRACE_MS = 200
 // Milestones may extend the budget, but cannot postpone the prompt indefinitely.
 const RENDERER_RECOVERY_LOAD_CAP_FACTOR = 2
 
@@ -72,10 +74,15 @@ type RecoveryReloadSeed = Pick<RecoveryReload, 'attempt' | 'details' | 'recentRe
 /** Breaker escalation has no load attempt, only the crash that exhausted recovery. */
 export type RecoveryPromptSubject = Pick<RecoveryReload, 'details' | 'recentRecoveryCount'>
 
+function isWindowsLaunch(reload: RecoveryReload): boolean {
+  return process.platform === 'win32' && reload.details.reason === 'launch-failed'
+}
+
 /** Bounds stalled recovery reloads while still observing success after escalation. */
 export function createRendererRecoveryReloadWatchdog(args: {
   /** True when a renderer death has already queued its own recovery, which then owns the next load. */
   isRecoveryPending: () => boolean
+  canRetryLaunch: () => boolean
   isWindowClosing: () => boolean
   mainWindow: BrowserWindow
   opts?: CreateMainWindowOptions
@@ -84,6 +91,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
 }): RendererRecoveryReloadWatchdog {
   const {
     isRecoveryPending,
+    canRetryLaunch,
     isWindowClosing,
     mainWindow,
     opts,
@@ -104,6 +112,7 @@ export function createRendererRecoveryReloadWatchdog(args: {
     if (timer) {
       clearTimeout(timer)
       timer = null
+      rendererWebContents.off?.('did-start-navigation', onRetryNavigation)
     }
   }
   // Match loadMainWindow's dev/prod branch.
@@ -228,18 +237,29 @@ export function createRendererRecoveryReloadWatchdog(args: {
     })
   }
 
-  const fail = (reload: RecoveryReload, errorCode?: string): void => {
-    // Only the live attempt owns a failure verdict.
-    if (inFlight !== reload) {
+  const isStopping = (): boolean =>
+    isWindowClosing() ||
+    opts?.getIsQuitting?.() ||
+    mainWindow.isDestroyed() ||
+    isSystemSessionEnding()
+
+  // A native reload during the grace period takes over the existing watchdog budget.
+  const onRetryNavigation = (
+    event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+  ): void => {
+    if (!event.isMainFrame || event.isSameDocument || inFlight || !latest) {
       return
     }
-    // Suppress shutdown verdicts; resume may re-arm the retained attempt.
-    if (
-      isWindowClosing() ||
-      opts?.getIsQuitting?.() ||
-      mainWindow.isDestroyed() ||
-      isSystemSessionEnding()
-    ) {
+    latest.superseded = true
+    inFlight = latest
+    armTimer(latest)
+  }
+
+  const retryBlocked = (reload: RecoveryReload): boolean =>
+    prompt !== null || isRecoveryPending() || (isWindowsLaunch(reload) && !canRetryLaunch())
+
+  const fail = (reload: RecoveryReload, errorCode?: string): void => {
+    if (inFlight !== reload || isStopping()) {
       return
     }
     inFlight = null
@@ -252,13 +272,24 @@ export function createRendererRecoveryReloadWatchdog(args: {
       progress: reload.milestone,
       ...(errorCode === undefined ? {} : { errorCode })
     })
-    // A pending prompt or crash recovery owns the next reload.
-    if (prompt || isRecoveryPending()) {
+    if (retryBlocked(reload)) {
       return
     }
     // Restart only loads with no document; preserve progress until the user chooses Reload.
     if (reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS && reload.milestone === 'none') {
-      start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
+      const retry = (): void => start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
+      if (isWindowsLaunch(reload) && errorCode === 'ERR_FAILED') {
+        rendererWebContents.on('did-start-navigation', onRetryNavigation)
+        timer = setTimeout(() => {
+          clearTimer()
+          if (latest === reload && !isStopping() && !retryBlocked(reload)) {
+            retry()
+          }
+        }, WINDOWS_LAUNCH_FAILURE_GRACE_MS)
+        timer.unref?.()
+      } else {
+        retry()
+      }
       return
     }
     escalate(reload, 'reload-stalled')

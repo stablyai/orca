@@ -5702,7 +5702,8 @@
     },
     "commitRunners": {
       "actionFailed": "Не удалось выполнить операцию управления версиями",
-      "commitFailed": "Не удалось создать коммит"
+      "commitFailed": "Не удалось создать коммит",
+      "unconfirmed": "Не подтверждено. Проверьте коммиты перед повторным коммитом."
     },
     "conflictAbort": {
       "abortMerge": "Прервать слияние",
@@ -5890,6 +5891,7 @@
       "discardButton": "Отменить изменения",
       "discardConfirmMessage": "Отменить изменения в «{{path}}»? Это действие необратимо.",
       "discardTitle": "Отменить изменение",
+      "loadBranchesFailed": "Не удалось загрузить ветки",
       "openPrMessage": "Открыть в браузере?",
       "openPrWithWarning": "Открыть в браузере?\n\n{{warning}}",
       "prCreatedTitle": "Пул-реквест создан",

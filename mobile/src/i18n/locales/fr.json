@@ -5441,7 +5441,8 @@
     },
     "commitRunners": {
       "actionFailed": "Échec de l'action de contrôle de code source",
-      "commitFailed": "Échec du commit"
+      "commitFailed": "Échec du commit",
+      "unconfirmed": "Non confirmé. Vérifiez les commits avant d'en refaire un."
     },
     "conflictAbort": {
       "abortMerge": "Abandonner le merge",
@@ -5617,6 +5618,7 @@
       "discardButton": "Abandonner",
       "discardConfirmMessage": "Abandonner les modifications de « {{path}} » ? Cette action est irréversible.",
       "discardTitle": "Abandonner la modification",
+      "loadBranchesFailed": "Impossible de charger les branches",
       "openPrMessage": "L'ouvrir dans votre navigateur ?",
       "openPrWithWarning": "L'ouvrir dans votre navigateur ?\n\n{{warning}}",
       "prCreatedTitle": "Pull request créée",
