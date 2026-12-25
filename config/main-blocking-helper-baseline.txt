@@ -1054,6 +1054,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
+1 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
 18 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
@@ -1062,7 +1063,6 @@
 4 src/main/runtime/orchestration/db/reset/orchestration-reset.ts
 3 src/main/runtime/orchestration/db/reset/removed-orchestration-work-read.ts
 1 src/main/runtime/orchestration/db/runs/retired-coordinator-runs.ts # one savepoint when a deleted chat or an ended coordinator terminal retires its Runs, around orchestration DB writes that were already synchronous
-1 src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
 1 src/main/runtime/orchestration/db/schema/migrate-v13-v30.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v40.ts
 4 src/main/runtime/orchestration/db/schema/migrate.ts

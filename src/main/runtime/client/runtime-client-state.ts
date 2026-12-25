@@ -73,7 +73,7 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
     setRuntimeDesktopSurfaceGate(notifier ? (surface) => guardDesktopSurface(surface, lists) : null)
     setWindowPtyRelayLists(notifier ? lists : null)
     if (notifier) {
-      this.repositoryForkBackfill.start()
+      this.repositories.forkBackfill.start()
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
   }

@@ -215,7 +215,7 @@ export abstract class RuntimeStructuredSessionTabs extends OrcaRuntimeWithGetWor
     namespace?: 'remote',
     signal?: AbortSignal
   ): Promise<RuntimeRepoSearchRefs> {
-    return this.repositoryRefQueries.search(
+    return this.repositories.refQueries.search(
       repoSelector,
       query,
       limit,

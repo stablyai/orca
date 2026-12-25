@@ -20,6 +20,7 @@ import type {
   AgentWorkspaceSet
 } from '../process-listing/agent-workspace-set'
 import { RuntimeWorkspaceSelection } from '../runtime-workspace-selection'
+import { RuntimeWorkspaceFileTargets } from '../workspace-file-session-targets'
 import { WorkspaceSelectorLookup } from '../workspace-selector-lookup'
 import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import {
@@ -35,6 +36,7 @@ import { RepoWorktreeScans } from './repo-worktree-scans'
 export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrchestrationDependencies {
   protected abstract folderWorkspaceToResolvedWorktree(folder: FolderWorkspace): ResolvedWorktree
   protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
+  protected abstract resolveFloatingWorkspacePath(): Promise<string>
 
   protected readonly resolvedWorktrees = new RuntimeResolvedWorktreeCache()
 
@@ -68,6 +70,24 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrches
     floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path)
   })
 
+  protected readonly runtimeFileTargets = new RuntimeWorkspaceFileTargets({
+    getStore: () => this.store,
+    requireStore: () => this.requireStore(),
+    resolveFolderScope: (selector, options) =>
+      this.workspaceSelection.folderLaunchScope(selector, options),
+    folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
+    resolveFloatingPath: () => this.resolveFloatingWorkspacePath(),
+    floatingToWorktree: (path) => this.floatingWorkspaceToResolvedWorktree(path),
+    resolveGitWorktree: (selector, scopedReads) =>
+      this.resolveGitWorktreeSelector(selector, undefined, scopedReads),
+    peekListedWorktrees: (worktreeId) => {
+      const snapshot = this.worktreeCatalog.isFresh() ? this.resolvedWorktrees.peek() : null
+      return snapshot
+        ? (this.resolvedWorktrees.matchById(snapshot.worktrees, worktreeId) ?? undefined)
+        : undefined
+    }
+  })
+
   protected readonly worktreeLineage = BotWorktreeLineageController.forRuntime(this, {
     getStore: () => this.store,
     getDb: () => this.getOrchestrationDbIfAvailable(),
@@ -80,6 +100,26 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithAgentOrches
     ...args: Parameters<RuntimeWorkspaceSelection['resolve']>
   ): Promise<ResolvedWorktree> {
     return this.workspaceSelection.resolve(...args)
+  }
+
+  protected resolveRuntimeGitTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveGitTarget']> {
+    return this.runtimeFileTargets.resolveGitTarget(worktreeSelector)
+  }
+
+  resolveRuntimeFileTarget(
+    worktreeSelector: string
+  ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
+    return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+  }
+
+  resolveRuntimeWorkspacePath(workspaceId: string): Promise<string> {
+    return this.runtimeFileTargets.resolveWorkspacePath(workspaceId)
+  }
+
+  createRuntimeWorkspacePathResolver(): (workspaceId: string) => Promise<string | null> {
+    return this.runtimeFileTargets.createWorkspacePathResolver()
   }
 
   requireStore(): RuntimeStore {

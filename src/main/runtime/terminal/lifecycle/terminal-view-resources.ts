@@ -38,6 +38,7 @@ import { TerminalLineCursors } from '../output/terminal-line-cursors'
 import { TerminalHandleRetirement } from '../identity/terminal-handle-retirement'
 import { TerminalHandles } from '../identity/terminal-handles'
 import { ProviderTerminalHandles } from '../identity/provider-terminal-handles'
+import { PaneStartFacts } from '../surface/pane-start-facts'
 import { PtyOutputSequences } from '../output/pty-output-sequences'
 import { PtyEscapeTails } from '../output/pty-escape-tails'
 
@@ -95,6 +96,11 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     recheckAgentPresence: (ptyId) => this.recheckHookAgentPresenceForPty(ptyId),
     statusChanged: (ptyId) => this.onPtyLivenessChanged(ptyId)
   })
+  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
+  protected abstract markPaneLiveTitlesDirty(ref: string): void
+
+  protected readonly paneStarts = new PaneStartFacts((ref) => this.markPaneLiveTitlesDirty(ref))
+
   protected readonly ptyRegistrationClaims = new PtyRegistrationClaims(this.ptyLiveness)
   protected readonly ptyGenerations = new PtyLifecycleGenerations()
 

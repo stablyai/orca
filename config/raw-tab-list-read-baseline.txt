@@ -14,7 +14,7 @@
 1 src/main/runtime/browser/client-pages/runtime-browser-client-page-recovery.ts # reconnect: the pages the attaching computer's lease placed, matched against its own inventory (by device, not holder)
 1 src/main/runtime/browser/client-pages/runtime-browser-page-registry.ts # pagesOf itself: the per-list filter over every page
 1 src/main/runtime/construction/runtime-host-services.ts # census: a repo's terminals not known exited, before removing it
-1 src/main/runtime/construction/runtime-repository-command-state.ts # census: a repo's live terminals for repo commands
+1 src/main/runtime/construction/runtime-workspace-commands.ts # census: a repo's live terminals for repo commands
 1 src/main/runtime/construction/runtime-service-state.ts # census: terminal.list over every PTY; a teammate's call is in the method's filtered class
 1 src/main/runtime/integrations/git/runtime-branch-switch-host.ts # census: terminals in a workspace whose branch is switching
 2 src/main/runtime/orchestration/crew/orchestration-terminal-candidates.ts # lookup by pane: the PTYs a worker's pane may hold

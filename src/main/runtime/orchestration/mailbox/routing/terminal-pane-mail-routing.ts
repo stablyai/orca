@@ -5,7 +5,7 @@ import {
   mainSurfacesPtysForPane
 } from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
-import { RuntimeSleptMailboxWakes } from './slept-mailbox-runtime'
+import { RuntimeSleepingMail } from './runtime-sleeping-mail'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import {
   isTerminalLeafId,
@@ -33,12 +33,12 @@ import { scanRestoredMailboxes } from './restored-mailbox-scan'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptMailboxWakes {
+export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleepingMail {
   readonly sleptAgents = new SleptAgentPanes({
     identity: this.terminalIdentity,
     leafHandles: this.sleptLeafHandles,
-    recordIndex: this.sleepingRecordIndex,
-    watchRecords: () => this.watchSleepingMail(),
+    recordIndex: this.sleptPaneRecords.index,
+    watchRecords: () => this.sleepingMail.watch(),
     sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
     getGraphStatus: () => this.graphStatus,
     ptyOfPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),

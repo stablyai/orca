@@ -2,12 +2,12 @@ import {
   broadcastToFullWindowsOrFallback,
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { WorkspaceChangeNotices } from '../../../runtime/workspaces/catalog/workspace-change-notices'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<
-  OrcaRuntimeService,
+  WorkspaceChangeNotices,
   | 'notifyWorktreeCatalogChangedForRemoteClients'
   | 'notifyWorktreeHeadsPatchedForRemoteClients'
   | 'notifyGitStatusChangedForRemoteClients'

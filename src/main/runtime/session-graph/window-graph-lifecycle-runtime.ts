@@ -122,7 +122,7 @@ export abstract class OrcaRuntimeWithWindowGraphLifecycle extends OrcaRuntimeWit
     return this.graphAuthority.isWindowLive(windowId)
   }
 
-  protected refreshWritableFlags(): void {
+  private refreshWritableFlags(): void {
     const ready = this.graphStatus === 'ready'
     const groups = this.leavesByPtyId.values()
     for (const group of groups) {
