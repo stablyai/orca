@@ -157,16 +157,16 @@ export function registerSessionReadAndFlushHandlers(
         requestedWorkspaceKeys ? new Set(requestedWorkspaceKeys) : undefined
       )
       noteHydrated(senderWindowKey, projected)
-      const environmentId = runtimeEnvIdOf(hostId)
-      if (environmentId && !requestedWorkspaceKeys) {
-        runtime.remoteServerLayouts?.partitions.overlay.noteWindowReadDrafts(
-          environmentId,
-          senderWindowKey
-        )
-      }
       // Scoped move-in reads and deferred-confirm reads keep unhydrated protection armed until the
       // renderer confirms apply via `session:confirm-rehydration`.
       if (!requestedWorkspaceKeys && options?.deferHydrationConfirm !== true) {
+        const environmentId = runtimeEnvIdOf(hostId)
+        if (environmentId) {
+          runtime.remoteServerLayouts?.partitions.overlay.noteWindowReadDrafts(
+            environmentId,
+            senderWindowKey
+          )
+        }
         runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
       }
       return projected

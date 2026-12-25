@@ -263,6 +263,32 @@ describe('createPureClientDesktopOverlaySync', () => {
       expect(patches[1]?.draftsRemove).toEqual([KEY])
     }
   )
+  it('waits out the delay while files open beside an unsaved one', () => {
+    const open = (id: string, isDirty: boolean) => ({
+      id,
+      filePath: id,
+      relativePath: id,
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      runtimeEnvironmentId: ENV_ID,
+      mode: 'edit' as const,
+      isDirty
+    })
+    const typed: AppState = {
+      ...makeBaseState(),
+      openFiles: [open('/srv/ws-1/a.txt', true)],
+      editorDrafts: { '/srv/ws-1/a.txt': 'typed' }
+    }
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 60_000,
+      sendPatch: (_envId, patch) => patches.push(patch)
+    })
+    overlaySync.sync(typed)
+    overlaySync.sync({ ...typed, openFiles: [...typed.openFiles, open('/srv/ws-1/b.txt', false)] })
+    overlaySync.dispose()
+    expect(patches).toEqual([])
+  })
 })
 
 describe('flushPureClientDesktopOverlays', () => {

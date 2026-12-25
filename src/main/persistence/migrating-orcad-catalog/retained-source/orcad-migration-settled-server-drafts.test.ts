@@ -8,7 +8,14 @@ import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/con
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
+import { REMOTE_SERVER_LAST_SEEN_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-last-seen-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
+import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
+import { setConnectionManager, setCurrentRuntime } from '../../../ipc/ssh/ssh-ipc-context'
+import { getPublicSshState } from '../../../ipc/ssh/ssh-renderer-broadcast'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { SshConnectionManager } from '../../../ssh/connection/ssh-connection-manager'
 import { Store } from '../../loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence-test-harness'
 import { writeOrcadMigrationSourceCutover } from '../cutover-journals/orcad-migration-cutover-journal'
@@ -48,6 +55,51 @@ const file = (dirtyDraftContent: string): PersistedOpenFile => ({
   language: 'typescript',
   dirtyDraftContent
 })
+
+type SessionGet = (
+  event: null,
+  hostId: string,
+  options?: { workspaceKeys?: string[]; deferHydrationConfirm?: boolean }
+) => Promise<unknown>
+
+/** The window's read of the server's saved session, through the app's own handler. */
+async function readInWindow(options?: Parameters<SessionGet>[2]): Promise<void> {
+  const handlers = new Map<string, (...args: never[]) => unknown>()
+  registerSessionReadAndFlushHandlers(store, windowRuntime(), () => {}, {
+    handle: (channel, handler) => void handlers.set(channel, handler)
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler registered for this channel.
+  await (handlers.get('session:get') as SessionGet)(null, HOST, options)
+}
+
+/** Whether the host's status tells the user that unsaved edits show after a restart. */
+function saysEditsShowAfterRestart(): boolean {
+  setCurrentRuntime(windowRuntime())
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status reads only the state.
+  setConnectionManager({
+    getState: () => ({
+      targetId: TARGET.id,
+      status: 'connected',
+      error: null,
+      reconnectAttempt: 0,
+      managedServer: { kind: 'managed', environmentId: ENV }
+    })
+  } as unknown as SshConnectionManager)
+  const status = getPublicSshState(TARGET.id)?.managedServer
+  return status?.kind === 'managed' && status.unsavedEditsAfterRestart === true
+}
+
+const windowRuntime = (): OrcaRuntimeService =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one window, which owns everything it reads.
+  ({
+    remoteServerLayouts: { partitions },
+    windowOwnership: {
+      ownerOf: () => 'main',
+      hasSecondaryClaims: () => false,
+      getWindowView: () => null,
+      shareOf: () => null
+    }
+  }) as unknown as OrcaRuntimeService
 
 let directory: string
 let store: Store
@@ -119,6 +171,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   installOrcadMigrationSettledServerDrafts(null)
+  setConnectionManager(null)
+  setCurrentRuntime(undefined)
   partitions.dispose()
   await closeTestStores()
   rmSync(directory, { recursive: true, force: true })
@@ -176,4 +230,46 @@ it('sets the edit apart once a window that never showed it ends its own edit of 
     draftsRemove: [pureClientDraftTabKey(WORKTREE, apart!.filePath)]
   })
   expect(readRows()).toEqual([])
+})
+
+it.each([
+  ['a read that draws only moved-in workspaces', { deferHydrationConfirm: true }, true],
+  ['a read of named workspaces', { workspaceKeys: [WORKTREE] }, true],
+  ['a read of everything', undefined, false]
+])(
+  'after %s, a clean report ends the moved edit only if the window showed it',
+  async (_, options, keepsEdit) => {
+    expect(saysEditsShowAfterRestart()).toBe(false)
+    await retainOrcadMigrationSource(directory, commitMove(), store)
+    partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+    expect(saysEditsShowAfterRestart()).toBe(true)
+
+    await readInWindow(options)
+    expect(saysEditsShowAfterRestart()).toBe(keepsEdit)
+    partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+    expect(readTexts()).toEqual(keepsEdit ? ['typed over SSH'] : [])
+  }
+)
+
+it('does not bring back an edit discarded before any window settled on the server', async () => {
+  partitions.dispose()
+  rmSync(join(directory, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME))
+  rmSync(join(directory, REMOTE_SERVER_LAST_SEEN_FILE_NAME))
+  await launch()
+  await retainOrcadMigrationSource(directory, commitMove(), store)
+  expect(store.getWorkspaceSession(HOST).openFilesByWorktree?.[WORKTREE]).toMatchObject([
+    { dirtyDraftContent: 'typed over SSH' }
+  ])
+  store.setWorkspaceSession(
+    { ...store.getWorkspaceSession(HOST), openFilesByWorktree: { [WORKTREE]: [] } },
+    HOST
+  )
+  partitions.setHandoverSettled(
+    ENV,
+    true,
+    { [WORKTREE]: movedWorkspace },
+    store.getWorkspaceSession(HOST),
+    'main'
+  )
+  expect(readTexts()).toEqual([])
 })

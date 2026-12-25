@@ -28,12 +28,12 @@ export type PureClientDesktopOverlaySyncOptions = {
 
 /** An edit saved or discarded within the delay: main must hear of it, or a moved text fills that file. */
 function endsUnsentEdit(pending: AppState, state: AppState): boolean {
-  return (
-    pending.openFiles !== state.openFiles ||
-    (pending.editorDrafts !== state.editorDrafts &&
-      Object.keys(pending.editorDrafts).some((fileId) => !(fileId in state.editorDrafts)))
-  )
+  const stillUnsaved = new Set(unsavedFileIds(state))
+  return unsavedFileIds(pending).some((id) => !stillUnsaved.has(id))
 }
+
+const unsavedFileIds = ({ openFiles, editorDrafts }: AppState): string[] =>
+  openFiles.flatMap(({ id, isDirty }) => (isDirty && editorDrafts[id] !== undefined ? [id] : []))
 
 export function createPureClientDesktopOverlaySync(
   environmentId: string,
