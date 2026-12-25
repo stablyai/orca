@@ -2,7 +2,7 @@ import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
-import { parseNativeChatConversationLink } from '../../../../../src/shared/native-chat/links/native-chat-conversation-link'
+import { isNativeChatConversationScheme } from '../../../../../src/shared/native-chat/links/native-chat-conversation-link'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,
@@ -242,10 +242,10 @@ function renderPhrasing(
     }
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
-      // `item:<n>` where nothing opens items, and `conversation://<id>` on mobile, stay plain words.
+      // `item:<n>` where nothing opens items, and `conversation://` links on mobile, stay plain words.
       const inert =
         (!ctx.onOpenItem && botItemReferenceNumber(node.url) !== null) ||
-        parseNativeChatConversationLink(node.url) !== null
+        isNativeChatConversationScheme(node.url)
       if (only?.type === 'inlineCode') {
         return renderInlineCode(
           key,

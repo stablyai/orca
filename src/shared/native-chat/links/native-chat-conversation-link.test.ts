@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isNativeChatConversationScheme,
   parseNativeChatConversationLink,
   resolveNativeChatConversationTarget
 } from './native-chat-conversation-link'
@@ -23,6 +24,13 @@ describe('parseNativeChatConversationLink', () => {
     expect(parseNativeChatConversationLink(`conversation://${SUBAGENT_ID}#step-1`)).toBeNull()
     expect(parseNativeChatConversationLink('conversation://../etc/passwd')).toBeNull()
     expect(parseNativeChatConversationLink('conversation://-leading-dash')).toBeNull()
+  })
+
+  it('detects the conversation:// scheme even when the ID is malformed', () => {
+    expect(isNativeChatConversationScheme(`conversation://${SUBAGENT_ID}`)).toBe(true)
+    expect(isNativeChatConversationScheme('  CONVERSATION://-leading-dash  ')).toBe(true)
+    expect(isNativeChatConversationScheme('https://example.com')).toBe(false)
+    expect(isNativeChatConversationScheme(undefined)).toBe(false)
   })
 })
 

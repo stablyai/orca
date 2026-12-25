@@ -1,7 +1,13 @@
 // Parsing and active-chat resolution for Antigravity `conversation://<id>` Markdown links.
 
+const CONVERSATION_SCHEME = /^conversation:\/\//i
 const CONVERSATION_URI = /^conversation:\/\/([^/?#\s]+)\/?$/i
 const SAFE_CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
+
+/** True for any `conversation://` URL, even when its ID segment is malformed. */
+export function isNativeChatConversationScheme(url: string | undefined): boolean {
+  return Boolean(url && CONVERSATION_SCHEME.test(url.trim()))
+}
 
 /** Extracts a safe conversation ID from `conversation://<id>`, or null for any other URL. */
 export function parseNativeChatConversationLink(url: string | undefined): string | null {

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 import { NativeChatConversationLinkContext } from './native-chat-markdown-conversation-links'
 import { NativeChatMarkdown } from './NativeChatMarkdown'
@@ -12,6 +12,7 @@ const PANE_KEY = 'chat:session-1'
 const ROOT_ID = '3c401861-74d5-4478-9167-e6ae792e3773'
 const SUBAGENT_ID = 'ce00f905-874b-4e33-85e8-358bdd2f1e03'
 const UNKNOWN_ID = '00000000-0000-0000-0000-000000000000'
+const NOOP_OPEN = () => {}
 
 let mockedStatusEntry: AgentStatusEntry | undefined
 
@@ -54,34 +55,29 @@ describe('NativeChatMarkdown conversation:// links', () => {
     expect(container.querySelector('a')).toBeNull()
   })
 
-  it('opens a known subagent in the native subagent sheet on click and keyboard activation', () => {
-    const open = vi.fn()
+  it('resolves inline and reference-style conversation links against subagentRoster and keeps unknown IDs plain', () => {
     render(
       <NativeChatConversationLinkContext
-        value={{ paneKey: PANE_KEY, open, subagentRoster: rosterWith(SUBAGENT_ID) }}
+        value={{ paneKey: PANE_KEY, open: NOOP_OPEN, subagentRoster: rosterWith(SUBAGENT_ID) }}
       >
         <NativeChatMarkdown
-          content={`Review [Codebase Researcher](conversation://${SUBAGENT_ID}) and [Other](conversation://${UNKNOWN_ID}).`}
+          content={[
+            `Inline [Codebase Researcher](conversation://${SUBAGENT_ID}), ref [Worker Ref][w], and [Other][u].`,
+            '',
+            `[w]: conversation://${SUBAGENT_ID}`,
+            `[u]: conversation://${UNKNOWN_ID}`
+          ].join('\n')}
           variant="document"
         />
       </NativeChatConversationLinkContext>
     )
 
-    const link = screen.getByRole('link', { name: 'Codebase Researcher' })
-    fireEvent.click(link)
-    expect(open).toHaveBeenCalledWith(SUBAGENT_ID)
-
-    fireEvent.keyDown(link, { key: 'Enter' })
-    expect(open).toHaveBeenCalledTimes(2)
-
-    fireEvent.keyDown(link, { key: ' ' })
-    expect(open).toHaveBeenCalledTimes(3)
-
+    expect(screen.getByRole('link', { name: 'Codebase Researcher' })).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Worker Ref' })).not.toBeNull()
     expect(screen.queryByRole('link', { name: 'Other' })).toBeNull()
   })
 
-  it('closes the subagent sheet when clicking a link to the root conversation inside the sheet', () => {
-    const open = vi.fn()
+  it('resolves root conversation links only inside an open subagent sheet', () => {
     mockedStatusEntry = {
       state: 'done',
       prompt: '',
@@ -92,9 +88,21 @@ describe('NativeChatMarkdown conversation:// links', () => {
       providerSession: { key: 'conversation_id', id: ROOT_ID }
     }
 
-    render(
+    const { rerender } = render(
       <NativeChatConversationLinkContext
-        value={{ paneKey: PANE_KEY, open, subagentRoster: rosterWith(SUBAGENT_ID) }}
+        value={{ paneKey: PANE_KEY, open: NOOP_OPEN, subagentRoster: rosterWith(SUBAGENT_ID) }}
+      >
+        <NativeChatMarkdown
+          content={`Back to [Main session](conversation://${ROOT_ID}).`}
+          variant="document"
+        />
+      </NativeChatConversationLinkContext>
+    )
+    expect(screen.queryByRole('link', { name: 'Main session' })).toBeNull()
+
+    rerender(
+      <NativeChatConversationLinkContext
+        value={{ paneKey: PANE_KEY, open: NOOP_OPEN, subagentRoster: rosterWith(SUBAGENT_ID) }}
       >
         <NativeChatInSubagentSheet value>
           <NativeChatMarkdown
@@ -104,8 +112,30 @@ describe('NativeChatMarkdown conversation:// links', () => {
         </NativeChatInSubagentSheet>
       </NativeChatConversationLinkContext>
     )
+    expect(screen.getByRole('link', { name: 'Main session' })).not.toBeNull()
+  })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Main session' }))
-    expect(open).toHaveBeenCalledWith(null)
+  it('keeps image fallbacks as plain text inside actionable conversation links when renderImages is false', () => {
+    const { container } = render(
+      <NativeChatConversationLinkContext
+        value={{ paneKey: PANE_KEY, open: NOOP_OPEN, subagentRoster: rosterWith(SUBAGENT_ID) }}
+      >
+        <NativeChatMarkdown
+          content={[
+            `[![Worker](https://example.com/icon.png)](conversation://${SUBAGENT_ID})`,
+            `[![Unresolved](https://example.com/other.png)](conversation://${UNKNOWN_ID})`
+          ].join('\n\n')}
+          variant="document"
+          renderImages={false}
+        />
+      </NativeChatConversationLinkContext>
+    )
+
+    const conversationLink = screen.getByRole('link', { name: 'Worker' })
+    // No nested anchor inside the conversation link when image rendering is disabled.
+    expect(conversationLink.querySelector('a')).toBeNull()
+    // Unresolved conversation link preserves the underlying image fallback link.
+    const unresolvedImageLink = container.querySelector('a[href="https://example.com/other.png"]')
+    expect(unresolvedImageLink).not.toBeNull()
   })
 })

@@ -1,7 +1,7 @@
 // Composes Native Chat Markdown extensions (file destinations, mentions, item links, conversation links).
 
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
+import type { SlackPeople } from '#shared/connectors/slack-message-markup'
 import { createNativeChatMentionExtension } from '../native-chat-markdown-mentions'
 import { createNativeChatConversationLinkExtension } from './native-chat-markdown-conversation-links'
 import {

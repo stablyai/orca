@@ -12,12 +12,13 @@ import {
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
-import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   parseNativeChatConversationLink,
   resolveNativeChatConversationTarget
-} from '../../../../../shared/native-chat/links/native-chat-conversation-link'
+} from '#shared/native-chat/links/native-chat-conversation-link'
+import { NativeChatMarkdownImageLinkContext } from '../media/images/NativeChatMarkdownImage'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 
 // Hast property sanitize must let through to the span renderer.
@@ -26,19 +27,49 @@ const CONVERSATION_PROPERTY = 'dataOrcaConversation'
 type MarkdownNode = {
   type: string
   url?: string
+  identifier?: string
   data?: { hName?: string; hProperties?: Record<string, string> }
   children?: MarkdownNode[]
 }
 
-function markConversationLinks(node: MarkdownNode): void {
+function collectConversationDefinitions(
+  node: MarkdownNode,
+  definitions: Map<string, string>
+): void {
+  if (node.type === 'definition' && node.identifier) {
+    const key = node.identifier.toUpperCase()
+    if (!definitions.has(key)) {
+      const id = parseNativeChatConversationLink(node.url)
+      if (id !== null) {
+        definitions.set(key, id)
+      }
+    }
+  }
   for (const child of node.children ?? []) {
-    const id = child.type === 'link' ? parseNativeChatConversationLink(child.url) : null
+    collectConversationDefinitions(child, definitions)
+  }
+}
+
+function markConversationNodes(node: MarkdownNode, definitions: ReadonlyMap<string, string>): void {
+  for (const child of node.children ?? []) {
+    const id =
+      child.type === 'link'
+        ? parseNativeChatConversationLink(child.url)
+        : child.type === 'linkReference' && child.identifier
+          ? (definitions.get(child.identifier.toUpperCase()) ?? null)
+          : null
     if (id === null) {
-      markConversationLinks(child)
+      markConversationNodes(child, definitions)
       continue
     }
     child.data = { hName: 'span', hProperties: { [CONVERSATION_PROPERTY]: id } }
   }
+}
+
+function markConversationLinks(tree: MarkdownNode): void {
+  const definitions = new Map<string, string>()
+  collectConversationDefinitions(tree, definitions)
+  markConversationNodes(tree, definitions)
 }
 
 export type NativeChatConversationLinkScope = {
@@ -101,7 +132,9 @@ export function createNativeChatConversationLinkExtension(
           }
         }}
       >
-        {children}
+        <NativeChatMarkdownImageLinkContext value={`conversation://${conversationId}`}>
+          {children}
+        </NativeChatMarkdownImageLinkContext>
       </a>
     )
   }
