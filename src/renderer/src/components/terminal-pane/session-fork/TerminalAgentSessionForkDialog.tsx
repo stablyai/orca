@@ -45,6 +45,7 @@ import { useWorkspaceForkSessions } from './use-workspace-fork-sessions'
 type ForkDialogProps = {
   source: WorkspaceForkSource
   fork?: PreparedAgentSessionFork
+  onStart?: () => void
   onClose: () => void
 }
 
@@ -77,7 +78,7 @@ export function TerminalAgentSessionForkDialog({
   ) : null
 }
 
-export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogProps) {
+export function WorkspaceAgentForkDialog({ source, fork, onStart, onClose }: ForkDialogProps) {
   const t = useTranslate()
   const id = useId()
   const { worktreeId, hostId } = source
@@ -152,6 +153,7 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
       return
     }
     phaseLock.current = true
+    onStart?.()
     setError(undefined)
     const conversation =
       sessionValue === NO_AGENT
@@ -202,7 +204,13 @@ export function WorkspaceAgentForkDialog({ source, fork, onClose }: ForkDialogPr
             : t('components.agentSessionFork.create', 'Create fork')
 
   if (carryFailure) {
-    return <WorkspaceForkCarryFailureDialog failure={carryFailure} onDecide={decide} />
+    return (
+      <WorkspaceForkCarryFailureDialog
+        failure={carryFailure}
+        hostStartsSetup={initialSource?.target.kind === 'environment'}
+        onDecide={decide}
+      />
+    )
   }
 
   return (

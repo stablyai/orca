@@ -8,11 +8,12 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
+import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../../shared/orchestration/orchestration-retry-request-id'
 import { GIT_WORKING_TREE_CARRY_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import {
   normalizeWorkingTreeCarryResult,
   type WorkingTreeCarryResult
-} from '../../../../../shared/git/working-tree-carry/working-tree-change-carry'
+} from '../../../../../shared/git/working-tree-carry/working-tree-carry-result'
 import type { resolveWorkspaceForkSource } from './workspace-fork-source'
 
 type ResolvedSource = NonNullable<ReturnType<typeof resolveWorkspaceForkSource>>
@@ -39,7 +40,10 @@ export function workspaceForkHostSupportsCarry(source: ResolvedSource): Promise<
 
 export type WorkspaceForkCarryFailure = {
   ok: false
-  reason: Extract<WorkingTreeCarryResult, { ok: false }>['reason'] | 'outcome_unknown'
+  reason:
+    | Extract<WorkingTreeCarryResult, { ok: false }>['reason']
+    | 'outcome_unknown'
+    | 'result_lost'
   detail?: string
 }
 
@@ -53,7 +57,7 @@ function neverRanOnHost(error: unknown): boolean {
   )
 }
 
-/** `unconfirmed` marks a repeated request whose first copy may still be running. */
+/** `unconfirmed` asks about a copy that may still be running, without starting another. */
 export type WorkspaceForkCarryRequest = { id: string; unconfirmed: boolean }
 
 export async function carryWorkspaceForkChanges(
@@ -65,7 +69,8 @@ export async function carryWorkspaceForkChanges(
   const params = {
     worktree: toRuntimeWorktreeSelector(targetWorktreeId),
     sourceWorktree: toRuntimeWorktreeSelector(source.worktree.id),
-    clientMutationId: request.id
+    clientMutationId: request.id,
+    ...(request.unconfirmed ? { clientMutationReplayOnly: true } : {})
   }
   try {
     const receipt = await callRuntimeRpc<unknown>(
@@ -89,14 +94,13 @@ export async function carryWorkspaceForkChanges(
           : {})
       }
     )
-    const result = normalizeWorkingTreeCarryResult(receipt)
-    if (request.unconfirmed && result?.ok === false && result.reason === 'target_dirty') {
-      // A restarted host forgets the first copy, so these files may be what it left behind.
-      return { ...result, reason: 'partially_applied' }
-    }
-    return result ?? { ok: false, reason: 'outcome_unknown' }
+    return normalizeWorkingTreeCarryResult(receipt) ?? { ok: false, reason: 'outcome_unknown' }
   } catch (error) {
     console.warn('[workspace-fork] copying changes', error)
+    if (error instanceof RuntimeRpcCallError && error.code === RETRY_NOT_REPLAYABLE_CODE) {
+      // The host keeps the record of a running copy, so without one nothing is running.
+      return { ok: false, reason: 'result_lost' }
+    }
     const mayBeRunning = request.unconfirmed || (sent && !neverRanOnHost(error))
     return {
       ok: false,

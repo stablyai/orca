@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
+import { sequenceStartupAfterSetup } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   buildAiVaultCliForkStartupForWorktree,
@@ -88,12 +89,27 @@ function prepareDraft(
   }
 }
 
-async function openInOwnerWindow(
+function holdAgentUntilSetup(
+  conversation: ForkConversationLaunch | null,
+  setup: WorktreeSetupLaunch | undefined
+): { conversation: ForkConversationLaunch | null; setup?: WorktreeSetupLaunch } {
+  if (conversation?.kind !== 'cli-fork' || setup?.waitForAgentStartup !== true) {
+    return { conversation, setup }
+  }
+  const sequenced = sequenceStartupAfterSetup(conversation.startup, setup)
+  return {
+    conversation: { ...conversation, startup: sequenced.startup },
+    setup: sequenced.setup
+  }
+}
+
+async function dispatchToOwnerWindow(
   opening: WorkspaceForkOpening,
   target: CreatedWorkspaceOtherOwner,
-  conversation: ForkConversationLaunch | null
+  prepared: ForkConversationLaunch | null
 ): Promise<void> {
-  const { setup, defaultTabs } = opening
+  const { defaultTabs } = opening
+  const { conversation, setup } = holdAgentUntilSetup(prepared, opening.setup)
   const requestId = createNonSecureContextUuid()
   const repoId = opening.source.repo.id
   const surfaces = { ...(setup ? { setup } : {}), ...(defaultTabs ? { defaultTabs } : {}) }
@@ -123,24 +139,53 @@ async function openInOwnerWindow(
   }
 }
 
+async function openInOwnerWindow(
+  opening: WorkspaceForkOpening,
+  target: CreatedWorkspaceOtherOwner,
+  prepareConversation: () => Promise<ForkConversationLaunch | null>
+): Promise<void> {
+  let prepared: ForkConversationLaunch | null
+  try {
+    prepared = await prepareConversation()
+  } catch (error) {
+    // Setup and tabs still run when only the conversation is unavailable.
+    await dispatchToOwnerWindow(opening, target, null)
+    throw error
+  }
+  await dispatchToOwnerWindow(opening, target, prepared)
+}
+
 async function openHere(
   opening: WorkspaceForkOpening,
   prepareConversation: () => Promise<ForkConversationLaunch | null>
 ): Promise<void> {
-  const { source, child, setup, defaultTabs, session, transcript } = opening
+  const { source, child, defaultTabs, transcript } = opening
   const reveal = { executionHostId: source.hostId, sidebarRevealBehavior: 'auto' } as const
-  activateAndRevealWorktree(child.id, {
-    ...reveal,
-    ...(setup ? { setup } : {}),
-    ...(defaultTabs ? { defaultTabs } : {}),
-    providesInitialSurface: Boolean(session || transcript?.agent)
-  })
+  const open = (setup: WorktreeSetupLaunch | undefined, providesInitialSurface: boolean): void => {
+    activateAndRevealWorktree(child.id, {
+      ...reveal,
+      ...(setup ? { setup } : {}),
+      ...(defaultTabs ? { defaultTabs } : {}),
+      providesInitialSurface
+    })
+  }
+  let prepared: ForkConversationLaunch | null
   try {
-    const conversation = await prepareConversation()
-    if (conversation?.kind === 'cli-fork') {
+    prepared = await prepareConversation()
+  } catch (error) {
+    open(opening.setup, false)
+    throw error
+  }
+  const { conversation, setup } = holdAgentUntilSetup(prepared, opening.setup)
+  open(setup, conversation !== null)
+  if (!conversation) {
+    return
+  }
+  try {
+    if (conversation.kind === 'cli-fork') {
       const { agent, startup } = conversation
       await launchCliForkInWindow({ worktreeId: child.id, agent, startup, activate: true })
-    } else if (conversation) {
+    } else {
       await launchSessionForkInWindow({
         requestId: createNonSecureContextUuid(),
         worktreeId: child.id,
@@ -169,7 +214,7 @@ export async function openWorkspaceFork(opening: WorkspaceForkOpening): Promise<
         : null
   try {
     await (otherOwner
-      ? openInOwnerWindow(opening, otherOwner, await prepareConversation())
+      ? openInOwnerWindow(opening, otherOwner, prepareConversation)
       : openHere(opening, prepareConversation))
     if (transcript?.prompt && !transcript.agent) {
       await copyAgentSessionForkContext(transcript)

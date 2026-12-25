@@ -3,10 +3,7 @@ import { lstat, open, readdir, readlink, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openPinnedSubdirectory } from '../../../filesystem/pinned-subdirectory'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import {
-  CARRY_MAX_UNTRACKED_BYTES,
-  CARRY_SYMLINKED_ANCESTOR_CODE
-} from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+import { CARRY_SYMLINKED_ANCESTOR_CODE } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
 
 // Why: git reports paths with '/', so split before joining with the host separator.
 function resolveEntryPath(root: string, relativePath: string): string {
@@ -77,12 +74,13 @@ export async function sumNodeEntrySizes(
 export async function copyNodeWorkingTreeEntry(
   fromRoot: string,
   toRoot: string,
-  relativePath: string
-): Promise<boolean> {
+  relativePath: string,
+  maxBytes: number
+): Promise<number | null> {
   await assertNoSymlinkedAncestor(fromRoot, relativePath)
   await assertNoSymlinkedAncestor(toRoot, relativePath)
   if (!(await lstatIfPresent(resolveEntryPath(fromRoot, relativePath)))) {
-    return false
+    return null
   }
   const segments = relativePath.split('/')
   const leaf = segments.pop()
@@ -106,8 +104,15 @@ export async function copyNodeWorkingTreeEntry(
       throw new Error('The destination directory moved during the copy.')
     }
     try {
-      await copyPinnedEntry(source, destination, leaf)
-      return true
+      return await copyPinnedEntry(source, destination, leaf, maxBytes)
+    } catch (error) {
+      // The user sees this message, and a pinned path means nothing to them.
+      if (error instanceof Error) {
+        error.message = error.message
+          .replaceAll(source.dirPath, join(fromRoot, ...segments))
+          .replaceAll(destination.dirPath, join(toRoot, ...segments))
+      }
+      throw error
     } finally {
       await destination.close()
     }
@@ -121,8 +126,9 @@ type PinnedDirectory = NonNullable<Awaited<ReturnType<typeof openPinnedSubdirect
 async function copyPinnedEntry(
   sourceDirectory: PinnedDirectory,
   destinationDirectory: PinnedDirectory,
-  leaf: string
-): Promise<void> {
+  leaf: string,
+  maxBytes: number
+): Promise<number> {
   const from = join(sourceDirectory.dirPath, leaf)
   const to = join(destinationDirectory.dirPath, leaf)
   const stats = await lstat(from)
@@ -133,9 +139,9 @@ async function copyPinnedEntry(
     await destinationDirectory.assertStillContained()
     await symlink(linkTarget, to)
     await destinationDirectory.assertStillContained()
-    return
+    return stats.size
   }
-  if (!stats.isFile() || stats.size > CARRY_MAX_UNTRACKED_BYTES) {
+  if (!stats.isFile() || stats.size > maxBytes) {
     throw new Error('The source file is unavailable or exceeds the size limit.')
   }
   const noFollow = fsConstants.O_NOFOLLOW ?? 0
@@ -172,6 +178,7 @@ async function copyPinnedEntry(
         offset += bytesRead
       }
       await destination.chmod(stats.mode)
+      return opened.size
     } finally {
       await destination.close()
     }
@@ -230,7 +237,12 @@ async function holdsKeptFile(
   folder: string,
   removedPaths: ReadonlySet<string>
 ): Promise<boolean> {
-  for (const child of await readdir(resolveEntryPath(root, folder), { withFileTypes: true })) {
+  const children = await readdir(resolveEntryPath(root, folder), { withFileTypes: true })
+  // Git does not track an empty folder, so it leaves one in place.
+  if (children.length === 0) {
+    return true
+  }
+  for (const child of children) {
     const childPath = `${folder}/${child.name}`
     if (
       child.isDirectory()

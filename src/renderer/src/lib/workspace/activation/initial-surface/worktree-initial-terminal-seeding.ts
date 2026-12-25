@@ -36,6 +36,33 @@ function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'wi
   )
 }
 
+/** Makes `startup` wait until `setup` finishes. */
+export function sequenceStartupAfterSetup<
+  TStartup extends { command: string; env?: Record<string, string> }
+>(
+  startup: TStartup,
+  setup: WorktreeSetupLaunch
+): { startup: TStartup; setup: WorktreeSetupLaunch & { command: string } } {
+  const sequenced = createSequencedSetupAgentCommands({
+    runnerScriptPath: setup.runnerScriptPath,
+    startupCommand: startup.command,
+    platform: getSetupRunnerCommandPlatformForLaunch(setup),
+    shell: setup.shell
+  })
+  return {
+    startup: {
+      ...startup,
+      command: sequenced.startupCommand,
+      ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
+    },
+    setup: {
+      ...setup,
+      command: sequenced.setupCommand,
+      envVars: { ...setup.envVars, ...sequenced.setupEnv }
+    }
+  }
+}
+
 export type GatedEmptyWorkspaceReseedIntent = {
   callerProvidesSurface: boolean
   seedUserDefaultSurface: boolean
@@ -92,20 +119,10 @@ export function ensureWorktreeHasInitialTerminal(
   let wrappedSetupCommandStr: string | undefined
 
   if (startup && setup?.waitForAgentStartup === true) {
-    const platform = getSetupRunnerCommandPlatformForLaunch(setup)
-    const sequenced = createSequencedSetupAgentCommands({
-      runnerScriptPath: setup.runnerScriptPath,
-      startupCommand: startup.command,
-      platform,
-      shell: setup.shell
-    })
-    sequencedStartup = {
-      ...startup,
-      command: sequenced.startupCommand,
-      ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
-    }
-    wrappedSetupCommandStr = sequenced.setupCommand
-    setup = { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } }
+    const sequenced = sequenceStartupAfterSetup(startup, setup)
+    sequencedStartup = sequenced.startup
+    wrappedSetupCommandStr = sequenced.setup.command
+    setup = sequenced.setup
   }
 
   const backendStartupTerminalSpawned = opts?.backendStartupTerminalSpawned === true

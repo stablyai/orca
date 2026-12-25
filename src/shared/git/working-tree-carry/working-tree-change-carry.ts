@@ -1,10 +1,13 @@
 import { errorMessage } from '../../errors/error-message'
 import { readGitCommandFailureStderr } from '../commands/git-command-failure-text'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import type { WorkingTreeCarryResult } from './working-tree-carry-result'
 
 export const CARRY_MAX_UNTRACKED_FILES = 2000
 export const CARRY_MAX_UNTRACKED_BYTES = 200 * 1024 * 1024
 const CARRY_DETAIL_MAX_LENGTH = 500
+// Why: old Git needs a committer identity for temporary commits; -c crosses WSL where env doesn't.
+const CARRY_IDENTITY = ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost']
 
 // Why: the io refuses to follow a symlinked parent folder; tagged so the carry knows nothing was written.
 export const CARRY_SYMLINKED_ANCESTOR_CODE = 'CARRY_SYMLINKED_ANCESTOR'
@@ -17,8 +20,13 @@ export type WorkingTreeCarryIo = {
   findSharedLinks: (root: string) => Promise<readonly string[]>
   /** Entries that no longer exist count as zero. */
   sumEntrySizes: (root: string, relativePaths: readonly string[]) => Promise<number>
-  /** Resolves to false, writing nothing, when the source entry no longer exists. */
-  copyEntry: (fromRoot: string, toRoot: string, relativePath: string) => Promise<boolean>
+  /** Resolves to the entry's size, or to null, writing nothing, when it no longer exists. */
+  copyEntry: (
+    fromRoot: string,
+    toRoot: string,
+    relativePath: string,
+    maxBytes: number
+  ) => Promise<number | null>
   /** Whether the path holds anything besides the tracked files the stash removes. */
   isOccupied: (
     root: string,
@@ -29,20 +37,6 @@ export type WorkingTreeCarryIo = {
   isStandaloneRepository: (root: string, relativePath: string) => Promise<boolean>
   findSymlinkedAncestor: (root: string, relativePath: string) => Promise<string | null>
 }
-
-export type WorkingTreeCarryFailureReason =
-  | 'base_mismatch'
-  | 'target_dirty'
-  | 'too_large'
-  | 'source_snapshot_failed'
-  | 'worktree_unavailable'
-  | 'apply_failed'
-  | 'partially_applied'
-
-export type WorkingTreeCarryResult =
-  /** `omitted`: changed paths this copy cannot carry, such as submodules and nested repositories. */
-  | { ok: true; trackedChanges: boolean; untrackedCopied: number; omitted?: string[] }
-  | { ok: false; reason: WorkingTreeCarryFailureReason; detail?: string }
 
 function splitNulSeparated(output: string): string[] {
   return output.split('\0').filter((entry) => entry.length > 0)
@@ -105,9 +99,34 @@ async function runForPaths(
   root: string,
   command: string[],
   paths: readonly string[]
-): Promise<void> {
+): Promise<string> {
+  let output = ''
   for (let offset = 0; offset < paths.length; offset += 64) {
-    await git(['--literal-pathspecs', ...command, '--', ...paths.slice(offset, offset + 64)], root)
+    const batch = paths.slice(offset, offset + 64)
+    output += await git(['--literal-pathspecs', ...command, '--', ...batch], root)
+  }
+  return output
+}
+
+/** Rebuilds the snapshot with `paths` as they are in `base`, so their edits never reach the child. */
+async function keepOutOfSnapshot(
+  io: WorkingTreeCarryIo,
+  targetPath: string,
+  snapshot: string,
+  base: string,
+  paths: readonly string[]
+): Promise<string> {
+  try {
+    // The clean target's index is free to use until the changes are applied; -m keeps sparse entries.
+    await io.git(['read-tree', '-m', '-i', snapshot], targetPath)
+    await runForPaths(io.git, targetPath, ['reset', '-q', base], paths)
+    const tree = (await io.git(['write-tree'], targetPath)).trim()
+    const parents = ['-p', base, '-p', `${snapshot}^2`]
+    return (
+      await io.git([...CARRY_IDENTITY, 'commit-tree', tree, ...parents, '-m', 'Orca'], targetPath)
+    ).trim()
+  } finally {
+    await io.git(['read-tree', '-m', '-i', base], targetPath)
   }
 }
 
@@ -166,13 +185,7 @@ async function carryChanges(
   }
   let stashCommit: string
   try {
-    // Why: old Git needs a committer identity for the temporary stash commit; -c crosses WSL where env doesn't.
-    stashCommit = (
-      await io.git(
-        ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost', 'stash', 'create'],
-        sourcePath
-      )
-    ).trim()
+    stashCommit = (await io.git([...CARRY_IDENTITY, 'stash', 'create'], sourcePath)).trim()
   } catch (error) {
     // Why: e.g. an intent-to-add entry makes stash create refuse; nothing has been written yet.
     return { ok: false, reason: 'source_snapshot_failed', detail: failureDetail(error) }
@@ -247,6 +260,24 @@ async function carryChanges(
     // Removed only from the index, by git rm --cached or a case-only rename: the child still tracks it.
     ...[...removedFromIndex].filter((path) => !untrackedPaths.has(path))
   ]
+  // Stash records these too, but an ignored file must not reach the child, where it is tracked.
+  const ignoredEdits = splitNulSeparated(
+    await runForPaths(
+      io.git,
+      sourcePath,
+      ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'],
+      [...removedFromIndex]
+    )
+  )
+  if (ignoredEdits.length > 0) {
+    stashCommit = await keepOutOfSnapshot(
+      io,
+      targetPath,
+      stashCommit,
+      targetHead.trim(),
+      ignoredEdits
+    )
+  }
   const [stillAtTargetHead, stillClean] = await Promise.all([
     io.git(['rev-parse', 'HEAD'], targetPath),
     readTargetStatus(io, targetPath, targetLinks)
@@ -256,6 +287,8 @@ async function carryChanges(
   }
   let mayHaveWritten = false
   let untrackedCopied = 0
+  // Files can grow after the size check above.
+  let remainingBytes = CARRY_MAX_UNTRACKED_BYTES
   try {
     if (stashCommit) {
       mayHaveWritten = true
@@ -265,9 +298,11 @@ async function carryChanges(
     }
     for (const relativePath of untrackedToCopy) {
       try {
-        if (!(await io.copyEntry(sourcePath, targetPath, relativePath))) {
+        const copied = await io.copyEntry(sourcePath, targetPath, relativePath, remainingBytes)
+        if (copied === null) {
           continue
         }
+        remainingBytes -= copied
       } catch (error) {
         mayHaveWritten ||= !isCopyFailureWithoutWrite(error)
         throw error
@@ -289,50 +324,4 @@ async function carryChanges(
     untrackedCopied,
     ...(omitted.length > 0 ? { omitted } : {})
   }
-}
-
-const CARRY_FAILURE_REASONS: ReadonlySet<string> = new Set<WorkingTreeCarryFailureReason>([
-  'base_mismatch',
-  'target_dirty',
-  'too_large',
-  'source_snapshot_failed',
-  'worktree_unavailable',
-  'apply_failed',
-  'partially_applied'
-])
-
-function isCarryFailureReason(value: unknown): value is WorkingTreeCarryFailureReason {
-  return typeof value === 'string' && CARRY_FAILURE_REASONS.has(value)
-}
-
-// A malformed receipt cannot prove whether the host wrote changes.
-export function normalizeWorkingTreeCarryResult(raw: unknown): WorkingTreeCarryResult | null {
-  if (typeof raw === 'object' && raw !== null) {
-    const record: Record<string, unknown> = { ...raw }
-    if (
-      record.ok === true &&
-      typeof record.trackedChanges === 'boolean' &&
-      typeof record.untrackedCopied === 'number' &&
-      Number.isSafeInteger(record.untrackedCopied) &&
-      record.untrackedCopied >= 0
-    ) {
-      const omitted = Array.isArray(record.omitted)
-        ? record.omitted.filter((path): path is string => typeof path === 'string')
-        : []
-      return {
-        ok: true,
-        trackedChanges: record.trackedChanges,
-        untrackedCopied: record.untrackedCopied,
-        ...(omitted.length > 0 ? { omitted } : {})
-      }
-    }
-    if (record.ok === false && isCarryFailureReason(record.reason)) {
-      return {
-        ok: false,
-        reason: record.reason,
-        ...(typeof record.detail === 'string' ? { detail: record.detail } : {})
-      }
-    }
-  }
-  return null
 }

@@ -20,9 +20,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   CARRY_SYMLINKED_ANCESTOR_CODE,
   carryWorkingTreeChanges,
-  normalizeWorkingTreeCarryResult,
   type WorkingTreeCarryIo
 } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+import { normalizeWorkingTreeCarryResult } from '../../../../shared/git/working-tree-carry/working-tree-carry-result'
 import { openPinnedSubdirectory } from '../../../filesystem/pinned-subdirectory'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import {
@@ -213,6 +213,13 @@ describe('carryWorkingTreeChanges', () => {
     expect(readFileSync(join(target, 'item', 'ignored.log'), 'utf8')).toBe('keep me\n')
 
     rmSync(join(target, 'item', 'ignored.log'))
+    mkdirSync(join(target, 'item', 'empty'))
+    expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({
+      reason: 'target_dirty',
+      detail: 'item'
+    })
+
+    rmSync(join(target, 'item', 'empty'), { recursive: true })
     expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({ ok: true })
     expect(readFileSync(join(target, 'item'), 'utf8')).toBe('now a file\n')
   })
@@ -228,6 +235,23 @@ describe('carryWorkingTreeChanges', () => {
     const result = await carryWorkingTreeChanges(io, source, target)
 
     expect(result).toMatchObject({ ok: true, omitted: ['vendor', 'secret.env'] })
+  })
+
+  it('never copies edits to an ignored file that was removed from the index', async () => {
+    const { source, target } = createRepoWithChild({ 'secret.env': 'old token\n' })
+    git(source, 'rm', '--quiet', '--cached', 'secret.env')
+    writeFileSync(join(source, '.git', 'info', 'exclude'), 'secret.env\n')
+    writeFileSync(join(source, 'secret.env'), 'new token\n')
+    writeFileSync(join(source, 'tracked.txt'), 'edited\n')
+    const sourceStatus = git(source, 'status', '--porcelain')
+
+    expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({
+      ok: true,
+      omitted: ['secret.env']
+    })
+    expect(readFileSync(join(target, 'secret.env'), 'utf8')).toBe('old token\n')
+    expect(git(target, 'status', '--porcelain')).toBe(' M tracked.txt\n')
+    expect(git(source, 'status', '--porcelain')).toBe(sourceStatus)
   })
 
   it('skips an untracked file deleted after it was listed', async () => {
@@ -325,12 +349,12 @@ describe('carryWorkingTreeChanges', () => {
     writeFileSync(join(source, 'copy-b.txt'), 'b\n')
     const interruptedIo: WorkingTreeCarryIo = {
       ...io,
-      copyEntry: async (fromRoot, toRoot, relativePath) => {
+      copyEntry: async (fromRoot, toRoot, relativePath, maxBytes) => {
         if (relativePath === 'copy-b.txt') {
           writeFileSync(join(target, 'tracked.txt'), 'new child edit\n')
           throw new Error('simulated disk failure')
         }
-        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
+        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath, maxBytes)
       }
     }
 
@@ -499,9 +523,11 @@ describe('carryWorkingTreeChanges', () => {
       mkdirSync(join(source, 'link'))
       writeFileSync(join(source, 'link', 'bar'), 'carried\n')
 
-      await expect(copyNodeWorkingTreeEntry(source, target, 'link/bar')).rejects.toMatchObject({
-        code: CARRY_SYMLINKED_ANCESTOR_CODE
-      })
+      await expect(copyNodeWorkingTreeEntry(source, target, 'link/bar', 100)).rejects.toMatchObject(
+        {
+          code: CARRY_SYMLINKED_ANCESTOR_CODE
+        }
+      )
       expect(existsSync(join(outside, 'bar'))).toBe(false)
       expect(readFileSync(join(outside, 'foo'), 'utf8')).toBe('precious\n')
     }
@@ -509,10 +535,14 @@ describe('carryWorkingTreeChanges', () => {
 
   it.skipIf(process.platform === 'win32')(
     'keeps writing to the opened folder after another process swaps it for a link',
-    async () => {
+    async (context) => {
       const root = mkdtempSync(join(tmpdir(), 'orca-carry-swap-'))
       tempPaths.push(root)
       mkdirSync(join(root, 'target', 'd'), { recursive: true })
+      const { dev, ino } = lstatSync(join(root, 'target', 'd'))
+      if (process.platform === 'darwin' && !existsSync(`/.vol/${dev}/${ino}`)) {
+        context.skip('This disk cannot reopen a folder by its identity.')
+      }
       mkdirSync(join(root, 'outside'))
       const pinned = await openPinnedSubdirectory(join(root, 'target'), ['d'], {
         create: false,
@@ -536,11 +566,11 @@ describe('carryWorkingTreeChanges', () => {
     writeFileSync(join(source, 'copy-b.txt'), 'b\n')
     const racingIo: WorkingTreeCarryIo = {
       ...io,
-      copyEntry: async (fromRoot, toRoot, relativePath) => {
+      copyEntry: async (fromRoot, toRoot, relativePath, maxBytes) => {
         if (relativePath === 'copy-b.txt') {
           writeFileSync(join(toRoot, 'copy-b.txt'), 'not ours\n')
         }
-        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
+        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath, maxBytes)
       }
     }
 
@@ -557,12 +587,12 @@ describe('carryWorkingTreeChanges', () => {
     writeFileSync(join(source, 'copy-b.txt'), 'b\n')
     const failingIo: WorkingTreeCarryIo = {
       ...io,
-      copyEntry: async (fromRoot, toRoot, relativePath) => {
+      copyEntry: async (fromRoot, toRoot, relativePath, maxBytes) => {
         if (relativePath === 'copy-b.txt') {
           writeFileSync(join(toRoot, 'copy-b.txt'), 'partial')
           throw Object.assign(new Error('simulated disk failure'), { code: 'EIO' })
         }
-        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath)
+        return copyNodeWorkingTreeEntry(fromRoot, toRoot, relativePath, maxBytes)
       }
     }
 

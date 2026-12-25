@@ -78,10 +78,17 @@ describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real G
     git('worktree', 'add', '-q', '-b', 'child', child)
     writeFileSync(join(repo, 'new.txt'), 'new\n')
     const staging = commands()
-    const copy = () => staging.carryRuntimeWorkingTreeChanges('wt-1', 'wt-child', 'request-1')
+    const carry = (request: { clientMutationId: string; replayOnly?: boolean }) =>
+      staging.carryRuntimeWorkingTreeChanges('wt-1', 'wt-child', request)
+    const check = { clientMutationId: 'request-1', replayOnly: true }
     const copied = { ok: true, trackedChanges: true, untrackedCopied: 1 }
 
-    expect(await Promise.all([copy(), copy()])).toEqual([copied, copied])
-    expect(await copy()).toEqual(copied)
+    await expect(carry(check)).rejects.toMatchObject({ code: 'retry_not_replayable' })
+    expect(git('-C', child, 'status', '--porcelain')).toBe('')
+    expect(await Promise.all([carry({ clientMutationId: 'request-1' }), carry(check)])).toEqual([
+      copied,
+      copied
+    ])
+    expect(await carry(check)).toEqual(copied)
   })
 })

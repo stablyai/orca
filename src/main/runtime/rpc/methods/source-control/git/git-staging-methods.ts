@@ -15,11 +15,10 @@ export const GIT_STAGING_METHODS = [
     share: 'not-shared',
     params: GitWorkingTreeCarry,
     handler: async (params, { runtime }) =>
-      runtime.carryRuntimeWorkingTreeChanges(
-        params.sourceWorktree,
-        params.worktree,
-        params.clientMutationId
-      )
+      runtime.carryRuntimeWorkingTreeChanges(params.sourceWorktree, params.worktree, {
+        clientMutationId: params.clientMutationId,
+        replayOnly: params.clientMutationReplayOnly
+      })
   }),
   defineGitUserActMethod({
     name: 'git.stage',

@@ -1,8 +1,6 @@
 import { resolve } from 'node:path'
-import {
-  carryWorkingTreeChanges,
-  type WorkingTreeCarryResult
-} from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+import { carryWorkingTreeChanges } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+import type { WorkingTreeCarryResult } from '../../../../shared/git/working-tree-carry/working-tree-carry-result'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'

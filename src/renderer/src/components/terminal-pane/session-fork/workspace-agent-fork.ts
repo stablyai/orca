@@ -211,10 +211,15 @@ async function createForkOnSource(
     !(await carryChangesOrAsk(source, child.id, hooks))
   ) {
     toast.warning(
-      translate(
-        'components.agentSessionFork.leftPaused',
-        'The workspace was created. Its setup and agent were not started.'
-      )
+      source.target.kind === 'environment'
+        ? translate(
+            'components.agentSessionFork.carryHostSetup',
+            'The workspace was created. Its agent was not started, but its host may already be running setup.'
+          )
+        : translate(
+            'components.agentSessionFork.leftPaused',
+            'The workspace was created. Its setup and agent were not started.'
+          )
     )
     return child.id
   }
@@ -222,7 +227,8 @@ async function createForkOnSource(
   await openWorkspaceFork({
     source,
     child,
-    ...(created.setup && setup.trustDecision === 'run' ? { setup: created.setup } : {}),
+    // Approval saved for the project carries no decision; the host checks it before returning setup.
+    ...(created.setup && setup.trustDecision !== 'skip' ? { setup: created.setup } : {}),
     ...(created.defaultTabs
       ? {
           defaultTabs:

@@ -10,8 +10,9 @@ export * from './git-core-params'
 export const GitWorkingTreeCarry = lazyZodSchema(() =>
   WorktreeSelector.extend({
     sourceWorktree: z.string().min(1),
-    // Repeating an ID asks for that copy's result instead of starting another.
-    clientMutationId: z.string().min(1).max(128)
+    clientMutationId: z.string().min(1).max(128),
+    // Asks for the result of the copy with this ID, and never starts one.
+    clientMutationReplayOnly: z.boolean().optional()
   })
 )
 

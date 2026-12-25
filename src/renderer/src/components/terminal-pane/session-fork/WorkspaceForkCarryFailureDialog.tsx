@@ -18,6 +18,11 @@ function describeReason(reason: WorkspaceForkCarryFailure['reason'], t: Translat
         'components.agentSessionFork.carryOutcomeUnknown',
         'The host has not confirmed the copy, so it may still be adding files.'
       )
+    case 'result_lost':
+      return t(
+        'components.agentSessionFork.carryResultLost',
+        'The host is not running this copy and has no result for it. Review the workspace before opening it.'
+      )
     case 'partially_applied':
       return t(
         'components.agentSessionFork.carryUncertain',
@@ -58,16 +63,19 @@ function describeReason(reason: WorkspaceForkCarryFailure['reason'], t: Translat
 
 export function WorkspaceForkCarryFailureDialog({
   failure,
+  hostStartsSetup,
   onDecide
 }: {
   failure: WorkspaceForkCarryFailure
+  /** A paired host starts setup when it creates the workspace, before the copy. */
+  hostStartsSetup: boolean
   onDecide: (decision: WorkspaceForkCarryDecision) => void
 }): React.JSX.Element {
   const t = useTranslate()
   // Opening starts setup and the agent, so it waits until the host says the copy ended.
   const unconfirmed = failure.reason === 'outcome_unknown'
-  const partial = failure.reason === 'partially_applied'
-  const canRetry = !partial && failure.reason !== 'base_mismatch'
+  const needsReview = failure.reason === 'partially_applied' || failure.reason === 'result_lost'
+  const canRetry = !needsReview && failure.reason !== 'base_mismatch'
   return (
     <Dialog open onOpenChange={(open) => !open && onDecide('stop')}>
       <DialogContent scrollable>
@@ -75,7 +83,7 @@ export function WorkspaceForkCarryFailureDialog({
           <DialogTitle>
             {unconfirmed
               ? t('components.agentSessionFork.carryUnconfirmedTitle', 'Copy not confirmed')
-              : partial
+              : needsReview
                 ? t('components.agentSessionFork.carryReviewTitle', 'Check the copied changes')
                 : t('components.agentSessionFork.carryFailedTitle', 'Changes were not copied')}
           </DialogTitle>
@@ -87,15 +95,20 @@ export function WorkspaceForkCarryFailureDialog({
           </pre>
         ) : null}
         <p className="text-sm">
-          {unconfirmed
+          {hostStartsSetup
             ? t(
-                'components.agentSessionFork.carryStartupBlocked',
-                'The workspace was created. Its setup and agent cannot start until the host confirms.'
+                'components.agentSessionFork.carryHostSetup',
+                'The workspace was created. Its agent was not started, but its host may already be running setup.'
               )
-            : t(
-                'components.agentSessionFork.carryStartupPaused',
-                'The workspace was created. Its setup and agent start when you open it here.'
-              )}
+            : unconfirmed
+              ? t(
+                  'components.agentSessionFork.carryStartupBlocked',
+                  'The workspace was created. Its setup and agent cannot start until the host confirms.'
+                )
+              : t(
+                  'components.agentSessionFork.carryStartupPaused',
+                  'The workspace was created. Its setup and agent start when you open it here.'
+                )}
         </p>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onDecide('stop')}>
@@ -107,7 +120,7 @@ export function WorkspaceForkCarryFailureDialog({
               variant={canRetry ? 'secondary' : 'default'}
               onClick={() => onDecide('continue')}
             >
-              {partial
+              {needsReview
                 ? t('components.agentSessionFork.carryContinueAnyway', 'Open anyway')
                 : t('components.agentSessionFork.carryContinue', 'Open without changes')}
             </Button>
