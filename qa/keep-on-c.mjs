@@ -11,8 +11,9 @@ const key = async (name, code, vk, text) => { const s = await q.win(); for (cons
 async function setup(tag, dir) {
   log(`##### ${tag}`); q.hold('qarun'); q.ps(`New-Item -ItemType Directory -Force C:\\${dir} | Out-Null; Set-Content C:\\${dir}\\a.txt base; git -C C:\\${dir} init -q -b main; git -C C:\\${dir} remote add origin https://example.invalid/x/${dir}.git; git -C C:\\${dir} add -A; git -C C:\\${dir} -c user.name=qa -c user.email=qa@example.invalid commit -qm base`)
   await step('start app', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics); await step('add host', () => q.addHost('qarun'), 300)
-  await step('project on C: that runs in WSL', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(1500);const u=await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await g().fetchWorktrees(r.id);await zz(1500);g().setActiveView('terminal');g().setActiveWorktree(g().worktreesByRepo[r.id][0].id);await zz(6000);return [r.path,u]`, { p: `C:\\${dir}` }))
-  log('CARD ' + JSON.stringify(await until(/runtime-ask-project/))); await q.shot(tag + '-card')
+  await step('project on C: that runs in WSL', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(1500);const pr=g().projects.find(p=>p.sourceRepoIds?.includes(r.id));const u=await g().updateProject(pr.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await g().fetchWorktrees(r.id);await zz(1500);g().setActiveView('terminal');g().setActiveWorktree(g().worktreesByRepo[r.id][0].id);await zz(6000);return [r.path,pr.id,u]`, { p: `C:\\${dir}` }))
+  const c = await until(/runtime-ask-project/); log('CARD ' + JSON.stringify(c)); if (c.NOT_SEEN) { await q.shot(tag + '-no-card'); throw new Error('card not shown') }
+  await q.shot(tag + '-card')
 }
 const entries = () => js(`return g().repos.map(r=>[r.path,r.executionHostId||'local'])`)
 const toConfirm = async () => { log('Keep on C: ' + await q.click(q.rect(button('^Keep on')))); log('CONFIRM STEP ' + JSON.stringify(await until(/folder-confirm/, 10000))) }
