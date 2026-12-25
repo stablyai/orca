@@ -244,7 +244,7 @@ export function RuntimePairingUrlGenerator({
         clearGeneratedUrls()
       }
       if (mountedRef.current) {
-        announce(
+        toast.success(
           t(
             'auto.components.settings.RuntimePairingUrlGenerator.9f8e037c4a',
             'Shared access revoked.'
