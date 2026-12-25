@@ -178,6 +178,8 @@ export async function drainLegacyWslRuntimeAuth(
     note('deferred')
     return 'pending'
   }
+  // Resolving reads the distro's own sign-ins through `wsl.exe`.
+  await assertStillRunning(options.distro)
   const destination = await options.resolveDestination(inspected.authContents)
   if (!destination) {
     note('deferred')

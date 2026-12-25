@@ -178,7 +178,12 @@ export async function launchWslRelayWithInstall(options: {
   let installTried = false
   let transientRetries = 0
   const stopped = async (): Promise<boolean> => {
-    if (!(await options.isBlocked())) {
+    const blocked = await options.isBlocked()
+    // The running list can take seconds; the relay may be torn down meanwhile.
+    if (options.isDisposed()) {
+      return true
+    }
+    if (!blocked) {
       return false
     }
     options.onFailure('the distro stopped while the relay started')
