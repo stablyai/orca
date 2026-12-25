@@ -1,5 +1,4 @@
 import type Database from '../../../sqlite/sync-database'
-import { isRecord } from '../documents/profile-state-document-validation'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 
 /**
@@ -15,6 +14,7 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_META_TABLE,
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
 
@@ -55,7 +55,7 @@ export function splitProfileStateDomainPathParts(
 ): ProfileStateDocumentSplitPart[] {
   const parts: ProfileStateDocumentSplitPart[] = []
   const visit = (current: unknown, path: string[], remaining: number): void => {
-    if (remaining > 0 && isRecord(current) && typeof current.toJSON !== 'function') {
+    if (remaining > 0 && isPlainRecord(current) && typeof current.toJSON !== 'function') {
       // JSON.stringify drops undefined/function/symbol members; the parts must match it.
       const children = Object.entries(current).filter(
         ([, child]) =>
@@ -96,7 +96,7 @@ export type ProfileStateDocumentPathPart = { path: readonly string[]; payload: s
  * parts reproduce. Readers assemble it; the writer hashes it without building one large string.
  */
 export function emitProfileStateDomainPayload(
-  parts: Iterable<ProfileStateDocumentPathPart>,
+  parts: Iterable<ProfileStateDocumentPathPart | ProfileStateDocumentPart>,
   write: (piece: string) => void
 ): void {
   let open: readonly string[] = []
@@ -104,7 +104,9 @@ export function emitProfileStateDomainPayload(
   let count = 0
   // A lone root part is the whole document; only later parts make it an object member list.
   let pendingRoot: string | undefined
-  for (const { path, payload } of parts) {
+  for (const part of parts) {
+    const path = 'path' in part ? part.path : parsePartKey(part.key)
+    const { payload } = part
     let common = 0
     while (common < opened && common < path.length - 1 && open[common] === path[common]) {
       common++
@@ -176,15 +178,10 @@ export function matchesProfileStateDomainPayload(
 
 /** Inverse of split: rebuild the document text from depth-first ordered parts. */
 export function assembleProfileStateDomainPayload(
-  parts: readonly ProfileStateDocumentPart[]
+  parts: Iterable<ProfileStateDocumentPart>
 ): string {
-  function* pathParts(): Generator<ProfileStateDocumentPathPart> {
-    for (const { key, payload } of parts) {
-      yield { path: parsePartKey(key), payload }
-    }
-  }
   let out = ''
-  emitProfileStateDomainPayload(pathParts(), (piece) => {
+  emitProfileStateDomainPayload(parts, (piece) => {
     out += piece
   })
   return out
@@ -193,7 +190,7 @@ export function assembleProfileStateDomainPayload(
 function parsePartKey(key: string): string[] {
   const path: unknown = JSON.parse(key)
   if (!Array.isArray(path) || !path.every((segment) => typeof segment === 'string')) {
-    throw new Error('Profile state document part key is invalid')
+    throw new SyntaxError('Profile state document part key is invalid')
   }
   return path
 }

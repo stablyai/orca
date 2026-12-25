@@ -19,8 +19,19 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 
 export function useSettingsTerminalModel(
-  model: SettingsStoreModel,
-  navigation: SettingsNavigationModel
+  model: Pick<
+    SettingsStoreModel,
+    | 'settingsHostScope'
+    | 'isWindows'
+    | 'isWebClient'
+    | 'settingsProjectList'
+    | 'settingsProjectHostSelection'
+    | 'settingsProjectSetupSelection'
+    | 'repos'
+    | 'mountedSectionIds'
+    | 'setMountedSectionIds'
+  >,
+  navigation: Pick<SettingsNavigationModel, 'neededSectionIds'>
 ) {
   const scopeEnvironmentId = runtimeTargetEnvironmentId(model.settingsHostScope.target)
   const windowsTerminalCapabilityOwnerKey = useWindowsTerminalCapabilityOwnerKey(scopeEnvironmentId)
@@ -37,6 +48,7 @@ export function useSettingsTerminalModel(
     (model.isWindows || model.isWebClient) &&
     (navigation.neededSectionIds.has('agents') ||
       navigation.neededSectionIds.has('general') ||
+      navigation.neededSectionIds.has('terminal') ||
       needsRepoWindowsRuntimeCapabilities)
   // Removed servers have no capabilities to load; never probe a substitute host.
   const shouldLoadWindowsTerminalCapabilities =
@@ -79,7 +91,10 @@ export function useSettingsTerminalModel(
     target: { kind: 'local' },
     hostPlatform: localWindowsRuntimeCapabilities.hostPlatform
   })
-  const isWindowsTerminalHost = runtimeWslSupportedPlatform
+  // Windows shell controls describe this desktop when it runs Windows, else the scoped Windows host.
+  const terminalWindowsShellCapabilities = localWslSupportedPlatform
+    ? localWindowsRuntimeCapabilities
+    : windowsTerminalCapabilities
 
   if ([...navigation.neededSectionIds].some((id) => !model.mountedSectionIds.has(id))) {
     // Record needed sections during render to avoid a blank pass before an effect.
@@ -127,7 +142,7 @@ export function useSettingsTerminalModel(
     localWindowsRuntimeCapabilities,
     runtimeWslSupportedPlatform,
     localWslSupportedPlatform,
-    isWindowsTerminalHost,
+    terminalWindowsShellCapabilities,
     neededRepos
   }
 }

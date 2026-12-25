@@ -21,6 +21,16 @@ export function quotePosixShellUnlessPlainNoAt(value: string): string {
   return /^[A-Za-z0-9_./:-]+$/.test(value) ? value : quotePosixShell(value)
 }
 
+/** A pasted name (bot, `bot:` address, server, mail handle): bare when plain and not led by `@`
+ *  (PowerShell splats it), else POSIX double-quoted. A backslash is escaped only where sh reads it
+ *  as one, so `a\b` stays `"a\b"` and pastes the same into PowerShell. */
+export function quotePosixDoubleQuotedUnlessPlain(value: string): string {
+  if (isPlainShellWord(value) && !value.startsWith('@')) {
+    return value
+  }
+  return `"${value.replace(/["$`]|\\(?=["$`\\]|$)/g, '\\$&')}"`
+}
+
 /** Keep this POSIX apostrophe spelling: installed CLI wrapper readers in legacy-appimage-cli-wrapper.ts/wsl-cli-scripts.ts require it. */
 export function quotePosixShellDoubleQuotedApostrophe(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`

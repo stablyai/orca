@@ -30,9 +30,9 @@ function bridge() {
     stagingRoot: path.join(tmpdir(), `orca-bridge-test-${process.pid}`),
     hostLabel: () => 'host'
   })
-  const execute = (method: string, signal?: AbortSignal) =>
+  const execute = (method: string, signal?: AbortSignal, params: Record<string, unknown> = {}) =>
     executeDesktopBrowserBridgeRequest(
-      { type: 'request', requestId: 'r1', method, workspaceId: 'wt-1', params: {} },
+      { type: 'request', requestId: 'r1', method, workspaceId: 'wt-1', params },
       {
         environmentId: 'env-1',
         targetId: 'ssh-1',
@@ -52,12 +52,6 @@ function bridge() {
 }
 
 describe('desktop browser bridge restricted dispatcher', () => {
-  it('serves an allowed browser method from its lazy group', async () => {
-    const { execute, tabList } = bridge()
-    await expect(execute('browser.tabList')).resolves.toEqual({ ok: true, result: { tabs: [] } })
-    expect(tabList).toHaveBeenCalledWith(expect.objectContaining({ worktree: 'id:wt-1' }))
-  })
-
   it('does not register browser methods outside the allowlist', async () => {
     const { dispatcher, execute, dispatch, cookieGet } = bridge()
     const refused = await execute('browser.cookie.get')

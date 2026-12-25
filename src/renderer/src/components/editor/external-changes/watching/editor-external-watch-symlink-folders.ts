@@ -21,18 +21,24 @@ const CLOSED_FOLDER_GRACE_MS = 30_000
 /** Holds the watches open tab folders behind a symlink need, keeping the plan in step with which tab folders are open. */
 export class SymlinkedTabFolderWatches {
   private readonly folders = new Map<string, SymlinkTabFolder>()
+  /** The same folders by comparison path, so asking about one path does not walk them all. */
+  private readonly foldersByPath = new Map<string, Set<SymlinkTabFolder>>()
   /** Open tab folders per comparison path, behind a link or not; 0 while a closed one waits out its grace. */
   private readonly openPaths = new Map<string, number>()
   private readonly closing = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly plan: SymlinkWatchPlan
   private handOver: ((payload: FsChangedPayload) => void) | undefined
 
-  constructor(onWatchError: (target: EditorExternalWatchTarget, error: unknown) => void) {
+  constructor(
+    onWatchError: (target: EditorExternalWatchTarget, error: unknown) => void,
+    private readonly onLinked: () => void = () => {}
+  ) {
     this.plan = new SymlinkWatchPlan(
       (key) => this.openPaths.has(key),
       onWatchError,
       (key) => this.stopGrace(key),
-      (payload) => this.handOver?.(payload)
+      (payload) => this.handOver?.(payload),
+      () => this.onLinked()
     )
   }
 
@@ -55,6 +61,11 @@ export class SymlinkedTabFolderWatches {
     }
     for (const [key, folder] of closed) {
       this.folders.delete(key)
+      const samePath = this.foldersByPath.get(folder.key)
+      samePath?.delete(folder)
+      if (samePath?.size === 0) {
+        this.foldersByPath.delete(folder.key)
+      }
       this.plan.unlink(folder, heldWatchRoots)
     }
     for (const [, folder] of closed) {
@@ -82,6 +93,8 @@ export class SymlinkedTabFolderWatches {
         pinnedTo: undefined
       }
       this.folders.set(key, folder)
+      const samePath = this.foldersByPath.get(folder.key) ?? new Set()
+      this.foldersByPath.set(folder.key, samePath.add(folder))
       this.countOpen(folder.key, 1, heldWatchRoots)
       void window.api.fs
         .findSymlinkBelowRoot({
@@ -98,6 +111,17 @@ export class SymlinkedTabFolderWatches {
           }
         })
     }
+  }
+
+  /** Whether this tab folder sits behind a link for this workspace, so a watch here reports changes to its files. */
+  watchesFolder(worktreeId: string, folderPath: string): boolean {
+    for (const folder of this.foldersByPath.get(normalizeRuntimePathForComparison(folderPath)) ??
+      []) {
+      if (folder.covered && folder.target.worktreeId === worktreeId) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Workspaces whose tabs a payload from one of these folder watches belongs to. */
@@ -125,6 +149,7 @@ export class SymlinkedTabFolderWatches {
     }
     this.closing.clear()
     this.folders.clear()
+    this.foldersByPath.clear()
     this.openPaths.clear()
     this.plan.clear()
   }

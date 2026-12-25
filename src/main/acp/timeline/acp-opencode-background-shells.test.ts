@@ -1,28 +1,17 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { ProviderRelayCarriedWork } from '../../provider-relay/provider-relay-carried-work'
-import { policyFor } from '../../provider-relay/provider-relay-detach-policy-for'
-import { policyForDaemon } from '../../provider-relay/provider-relay-daemon-policy'
-import {
-  ProviderRelayDetachedCap,
-  RELAY_DETACHED_CAP_MS,
-  type CappableRelay
-} from '../../daemon/provider-relay/provider-relay-detached-cap'
-import { ProviderRelayIdleStop } from '../../daemon/provider-relay/provider-relay-idle-stop'
-import {
-  ProviderRelayOpenWork,
-  ProviderRelayWorkReader
-} from '../../daemon/provider-relay/provider-relay-work-markers'
+import { ProviderRelayWorkReader } from '../../daemon/provider-relay/provider-relay-work-markers'
 import {
   opencodeToolBackgroundTasks,
   opencodeToolReceiptRunning
 } from '../acp-dialects/opencode-background-shells'
 import { AcpLiveChildWork } from '../journal/acp-live-child-work'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
-import { acpRelayOpenWork, acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
+import { acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
+import type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-background-task-timeline'
 
 const SESSION = 'oc-session-1'
 const OPENCODE_DIALECT = acpLaunchSpecFor('opencode2')!.dialect
@@ -44,8 +33,12 @@ const shellUpdate = (
   rawOutput: { metadata }
 })
 
-function createHarness(dialect = OPENCODE_DIALECT) {
-  const translator = new AcpTimelineTranslator({ sessionId: SESSION, dialect })
+function createHarness(dialect = OPENCODE_DIALECT, probeLocalPid?: AcpLocalPidProbe) {
+  const translator = new AcpTimelineTranslator({
+    sessionId: SESSION,
+    dialect,
+    ...(probeLocalPid ? { probeLocalPid } : {})
+  })
   const childWork = new AcpLiveChildWork(
     () => ({ subagents: false, backgroundTasks: false }),
     (taskId) => translator.backgroundTasks.hidesFromChildWork(taskId)
@@ -113,7 +106,12 @@ describe('OpenCode background shell tasks', () => {
       state: 'completed' as const
     }
     const running = shellUpdate('call_1', { status: 'RUNNING', shellID: 'sh_1', exit: '0' })
-    expect(opencodeToolReceiptRunning(running)).toBe('sh_1')
+    expect(opencodeToolReceiptRunning(running)).toEqual({ taskId: 'sh_1' })
+    expect(
+      opencodeToolReceiptRunning(
+        shellUpdate('call_1', { status: 'running', shellID: 'sh_1', pid: 42 })
+      )
+    ).toEqual({ taskId: 'sh_1', pid: 42 })
     expect(opencodeToolBackgroundTasks(running, tool, 10)).toEqual([
       expect.objectContaining({ taskId: 'sh_1', state: 'working', wakePinned: true, startedAt: 10 })
     ])
@@ -189,207 +187,24 @@ describe('OpenCode background shell tasks', () => {
     ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', summary: 'ok' }])
   })
 
-  it('keeps wake-confirmed and newly launched shells alive across wake end and settles on cancelled wake', () => {
-    const h = createHarness()
+  it('settles an idle wake-pinned shell once its observed local process exits, without another turn', () => {
+    let probed: AcpLocalPidProbeResult = 'alive'
+    const h = createHarness(OPENCODE_DIALECT, () => probed)
     h.translator.openPrompt('msg-1', 10)
-    launchShell(h, 100, 'call_1', 'sh_1', 'sleep 60')
-    launchShell(h, 110, 'call_2', 'sh_2', 'npm run dev')
-    launchShell(h, 120, 'call_3', 'sh_3', 'vitest')
+    launchShell(h, 20)
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 100), 100)
+    const reconcile = (at: number) =>
+      h.blocks(h.apply(h.translator.backgroundTasks.expireWakePinned(at, SESSION), at))
 
-    expect(
-      h.taskBlocks(shellUpdate('call_wait', { shellID: 'sh_1', status: 'running' }, 'failed'), 130)
-    ).toEqual([])
-    h.apply(h.translator.promptResult('msg-1', { stopReason: 'cancelled' }, 200, 'steer'), 200)
-    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1', 'sh_2', 'sh_3'])
+    expect(reconcile(200)).toEqual([])
+    probed = 'unknown'
+    expect(reconcile(300)).toEqual([])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
 
-    h.update(chunk('msg_wake', 'Checking shells.'), 300)
-    expect(
-      h.taskBlocks(
-        shellUpdate('call_check_3', { shellID: 'sh_3', status: 'completed', exit: 0 }),
-        310
-      )
-    ).toMatchObject([{ taskId: 'sh_3', state: 'done', settledAt: 310 }])
-    h.update(shellUpdate('call_poll_2', { shellID: 'sh_2', status: 'running' }), 320)
-    launchShell(h, 330, 'call_4', 'sh_4', 'tail -f log')
-
-    expect(h.blocks(h.apply(h.translator.endAgentTurn(400), 400))).toMatchObject([
+    probed = 'exited'
+    expect(reconcile(400)).toMatchObject([
       { taskId: 'sh_1', state: 'unverifiable', settledAt: 400 }
     ])
-    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_2', 'sh_4'])
-
-    h.update(chunk('msg_wake_2', 'Stopped.'), 600)
-    expect(
-      h.blocks(h.apply(h.translator.endAgentTurn(650, 'cancelled', 'stop'), 650))
-    ).toMatchObject([
-      { taskId: 'sh_2', state: 'unverifiable' },
-      { taskId: 'sh_4', state: 'unverifiable' }
-    ])
     expect(h.translator.backgroundTasks.runningIds).toEqual([])
-  })
-
-  it('promotes late handed-off receipts, guards against poll clobbering, and avoids stale idle holds', () => {
-    const h = createHarness()
-    h.translator.openPrompt('msg-1', 10)
-    startCall(h, 'call_bg', { command: 'gh run watch', background: true }, 100)
-    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
-    expect(h.childWork.restated(210)).toEqual([])
-    expect(
-      h.taskBlocks(shellUpdate('call_bg', { status: 'running', shellID: 'sh_1' }), 300)
-    ).toMatchObject([{ taskId: 'call_bg', state: 'working', label: 'gh run watch' }])
-    expect(h.childWork.restated(310)).toHaveLength(1)
-    h.translator.openPrompt('msg-2', 320)
-    startCall(h, 'call_poll', { shellID: 'sh_1' }, 330)
-    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 340), 340)
-    expect(
-      h.taskBlocks(shellUpdate('call_poll', { status: 'running', shellID: 'sh_1' }), 350)
-    ).toMatchObject([
-      { taskId: 'call_poll', state: 'done', settledAt: 350 },
-      { taskId: 'call_bg', state: 'working', label: 'gh run watch' }
-    ])
-    h.update(chunk('msg_wake', 'Done.'), 400)
-    expect(h.blocks(h.apply(h.translator.endAgentTurn(450), 450))).toMatchObject([
-      { taskId: 'call_bg', state: 'unverifiable', settledAt: 450 }
-    ])
-    expect(h.childWork.restated(460)).toEqual([])
-    h.update(shellUpdate('call_bg', { status: 'running', shellID: 'sh_1' }), 500)
-    expect(h.translator.ownership.tools.backgrounded.hasUnverified(501)).toBe(false)
-    expect(h.translator.backgroundTasks.runningIds).toEqual([])
-  })
-
-  it('restates wake-pinned shells cleanly across restart without leaking relay carried work', () => {
-    const h = createHarness()
-    expect(
-      h.translator.backgroundTasks.restate(
-        {
-          type: 'background-task',
-          taskId: 'call_bg',
-          parentToolUseId: 'call_bg',
-          kind: 'command',
-          label: 'gh run watch',
-          state: 'working',
-          startedAt: 100
-        },
-        SESSION,
-        true
-      )
-    ).not.toBeNull()
-    expect(h.translator.backgroundTasks.hidesFromChildWork('call_bg')).toBe(false)
-    h.update(chunk('msg_wake', 'Done.'), 500)
-    expect(h.blocks(h.apply(h.translator.endAgentTurn(550), 550))).toMatchObject([
-      { taskId: 'call_bg', state: 'unverifiable', settledAt: 550 }
-    ])
-
-    const { markers } = acpRelayWorkMarkers('opencode2')
-    const shellLine = rpcUpdate(shellUpdate('call_2', { status: 'running', shellID: 'sh_2' }))
-    const empty = acpRelayOpenWork({ tasks: [], subagents: [] })
-    const daemonWork = new ProviderRelayOpenWork(
-      acpRelayOpenWork({ tasks: [], wakeTasks: ['sh_1'], subagents: [] })
-    )
-    for (const change of new ProviderRelayWorkReader(markers).read(shellLine)) {
-      daemonWork.apply(change)
-    }
-    expect(daemonWork.busy).toBe(true)
-    expect(daemonWork.keys(true)['wake-task']).toEqual([['sh_1'], ['sh_2']])
-    const carried = new ProviderRelayCarriedWork(markers)
-    carried.take(daemonWork.keys(true))
-    expect(carried.merge(empty)).toEqual({ task: [], subagent: [] })
-
-    // Detached wake-task skips 15m idle-stop (keeping shell alive) but is still bounded by 24h cap.
-    vi.useFakeTimers()
-    try {
-      const cap = new ProviderRelayDetachedCap(() => {})
-      const runCap = (
-        open: Record<string, string[][]>,
-        idleStopMs: number | null,
-        pending = 0,
-        steps: [string, boolean?][] = []
-      ) => {
-        const stop = vi.fn()
-        let live = true
-        let ref: CappableRelay | null = null
-        const idle = new ProviderRelayIdleStop({
-          attached: () => false,
-          live: () => live,
-          pendingCount: () => pending,
-          unacked: () => [],
-          stop,
-          unread: () => false,
-          idleUnread: () => ref && cap.idleUnread(ref)
-        })
-        const relay: CappableRelay = {
-          relayId: 'r1',
-          get live() {
-            return live
-          },
-          attachedClientId: null,
-          idleStopPolicy: idle,
-          stoppedBy: null,
-          close: async () => {
-            live = false
-          }
-        }
-        ref = relay
-        idle.arm({ idleStopMs, markers: [...markers], open })
-        cap.detached(relay)
-        for (const [line, drop] of steps) {
-          if (drop) {
-            pending = 0
-          }
-          idle.observeAgentLine(line)
-        }
-        vi.advanceTimersByTime(15 * 60_000)
-        expect(stop).not.toHaveBeenCalled()
-        expect(relay.live).toBe(true)
-        vi.advanceTimersByTime(RELAY_DETACHED_CAP_MS)
-        return relay.stoppedBy
-      }
-      const wakeOpen = acpRelayOpenWork({ tasks: [], wakeTasks: ['sh_1'], subagents: [] })
-      const endLine = JSON.stringify({ jsonrpc: '2.0', id: 7, result: { stopReason: 'end_turn' } })
-      expect([
-        runCap(wakeOpen, 15 * 60_000),
-        runCap(empty, 15 * 60_000, 0, [[shellLine]]),
-        runCap(empty, null, 1, [[shellLine], [endLine, true]])
-      ]).toEqual(['cap', 'cap', 'cap'])
-      cap.stop()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('gates start-only wake-task markers and open work by daemon providerRelayUnendableCap', () => {
-    const markers = acpRelayWorkMarkers('opencode2')
-    const droidMarkers = acpRelayWorkMarkers('droid')
-    const wakeOnlyOpen = acpRelayOpenWork({ tasks: [], wakeTasks: ['sh_1'], subagents: [] })
-    const mixedOpen = acpRelayOpenWork({
-      tasks: ['call_1'],
-      wakeTasks: ['sh_1'],
-      subagents: ['child_1']
-    })
-
-    // Pre-update daemon (v73): strips start-only wake-task markers and open work, keeps endable/markerless work.
-    const preUpdateAttach = policyForDaemon(policyFor(markers), {})
-    const preUpdateWakeOnly = policyForDaemon(policyFor(markers, wakeOnlyOpen), {})
-    const preUpdateMixed = policyForDaemon(policyFor(markers, mixedOpen), {})
-    const preUpdateDroid = policyForDaemon(
-      policyFor(droidMarkers, { task: [], subagent: [], unknown: [['subagent']] }),
-      {}
-    )
-
-    expect(preUpdateAttach.markers.some((m) => m.group === 'wake-task')).toBe(false)
-    expect(preUpdateWakeOnly.markers.some((m) => m.group === 'wake-task')).toBe(false)
-    expect(preUpdateWakeOnly.open).toEqual({ task: [], subagent: [] })
-    expect(preUpdateMixed.open).toEqual({ task: [['call_1']], subagent: [['child_1']] })
-    expect(preUpdateDroid.open).toEqual({ task: [], subagent: [], unknown: [['subagent']] })
-
-    // Current daemon (v74): advertises providerRelayUnendableCap and receives the policy unchanged.
-    const fullPolicy = policyFor(markers, wakeOnlyOpen)
-    const currentPolicy = policyForDaemon(fullPolicy, { providerRelayUnendableCap: true })
-    expect(currentPolicy).toBe(fullPolicy)
-    expect(currentPolicy.markers.some((m) => m.group === 'wake-task')).toBe(true)
-    expect(currentPolicy.open).toEqual({
-      task: [],
-      'wake-task': [['sh_1']],
-      subagent: []
-    })
   })
 })

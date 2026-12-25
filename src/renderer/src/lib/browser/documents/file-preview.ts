@@ -2,11 +2,11 @@ import { browserPageDocLocationsEqual } from '../../../../../shared/browser/work
 import { openPlannedFileBrowserLink } from './file-preview-link-open'
 import type { FileBrowserLinkTarget } from './file-preview-link-open'
 import { toast } from 'sonner'
-import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-web-client'
 import { useCallback } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { basename } from '@/lib/path'
 import {
   getConnectionIdForFileFromState,
@@ -19,10 +19,10 @@ import {
   remoteFileBrowserUnsupportedMessage,
   twinFileBrowserUnsupportedMessage
 } from '@/lib/browser/documents/workspace-file-browser-open-target'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStore } from '@/store/index'
 import { sideGroupPlacement } from './side-group-placement'
 import { sshHostWithoutServerMessage } from '../../../../../shared/project/host-setup/project-host-setup-target'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import {
   selectFolderWorkspaces,
@@ -37,12 +37,21 @@ import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
+export const filePreviewKeys = [...workspaceOwnerKeys, 'sshTargetLabels'] as const
+type FilePreviewState = Pick<AppState, (typeof filePreviewKeys)[number]>
+
 export type PreviewableLanguage = 'html'
 
+function localFilePreviewUrl(filePath: string, hash?: string): string {
+  const url = absolutePathToFileUri(filePath)
+  return hash ? `${url}${hash}` : url
+}
+
 function getLocalFilePreviewPlan(
-  state: AppState,
+  state: FilePreviewState,
   worktreeId: string,
-  filePath: string
+  filePath: string,
+  hash?: string
 ): WorkspaceFilePreviewPlan {
   const availability = getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser']
   if (availability.state !== 'enabled') {
@@ -50,7 +59,7 @@ function getLocalFilePreviewPlan(
   }
   return {
     status: 'browser-tab',
-    url: absolutePathToFileUri(filePath),
+    url: localFilePreviewUrl(filePath, hash),
     title: basename(filePath) || filePath
   }
 }
@@ -62,15 +71,16 @@ export type WorkspaceFilePreviewPlan =
   | { status: 'unsupported'; message: string; reason: 'no-channel' }
 
 export function getWorkspaceFilePreviewPlan(
-  state: AppState,
+  state: FilePreviewState,
   worktreeId: string,
   filePath: string,
   clientLocal = false,
   /** The host whose copy holds the file, when the caller knows it; it settles an id several hosts share. */
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  hash?: string
 ): WorkspaceFilePreviewPlan {
   if (clientLocal) {
-    return getLocalFilePreviewPlan(state, worktreeId, filePath)
+    return getLocalFilePreviewPlan(state, worktreeId, filePath, hash)
   }
   const named = hostId ? resolveOwner(state, { workspaceId: worktreeId, hostId }) : null
   // A named host picks a copy only when this desktop reads it itself: a paired server's document grant still resolves the bare id.
@@ -107,19 +117,11 @@ export function getWorkspaceFilePreviewPlan(
       reason: 'no-channel'
     }
   }
-  const availability = getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser']
-  if (availability.state !== 'enabled') {
-    return { status: 'unsupported', message: availability.reason, reason: 'no-channel' }
-  }
-  return {
-    status: 'browser-tab',
-    url: absolutePathToFileUri(filePath),
-    title: basename(filePath) || filePath
-  }
+  return getLocalFilePreviewPlan(state, worktreeId, filePath, hash)
 }
 
 export function canShowWorkspaceFileBrowserAction(
-  state: AppState,
+  state: FilePreviewState,
   worktreeId: string,
   filePath: string,
   hostId?: ExecutionHostId
@@ -214,6 +216,7 @@ export function openFileInBrowserTab(
   params: FileBrowserLinkTarget & {
     targetGroupId?: string
     clientLocal?: boolean
+    hash?: string
     linkContext?: BrowserLinkOpenContext
     onLinkOutcome?: (outcome: BrowserOpenOutcome) => void
   }
@@ -225,7 +228,8 @@ export function openFileInBrowserTab(
     params.filePath,
     params.clientLocal,
     // A link open matches the file's host itself and still refuses a twin.
-    params.linkContext ? undefined : params.fileExecutionHostId
+    params.linkContext ? undefined : params.fileExecutionHostId,
+    params.hash
   )
   if (plan.status === 'unsupported') {
     params.onLinkOutcome?.({ status: 'unsupported' })
@@ -237,7 +241,9 @@ export function openFileInBrowserTab(
         current,
         params.worktreeId,
         params.filePath,
-        params.clientLocal
+        params.clientLocal,
+        undefined,
+        params.hash
       )
       return (
         currentPlan.status === plan.status &&

@@ -62,10 +62,7 @@ it('shows the localized replaced-link detail as the success toast description', 
   )
 })
 
-it('shows no description for a plain registered detail', async () => {
+it('shows no toast for a plain registered detail', async () => {
   await installWith('Registered at /usr/local/bin/orca.')
-  expect(toast.success).toHaveBeenCalledWith(
-    '[auto.components.settings.CliSection.9cbcd31338] Registered `orca` in PATH.',
-    undefined
-  )
+  expect(toast.success).not.toHaveBeenCalled()
 })

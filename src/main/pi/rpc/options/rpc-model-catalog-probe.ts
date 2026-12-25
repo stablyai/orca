@@ -1,13 +1,9 @@
-import {
-  agentModelCatalogInputStamp,
-  MAX_HASHED_CONFIG_BYTES
-} from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation,
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
-import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -26,8 +22,10 @@ import type {
 } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
+import type { ProviderProcessSpawner } from '../../../provider-process/provider-process-spawn'
 import {
   buildPiRpcLaunch,
   piRpcSessionlessEnvironment,
@@ -36,6 +34,7 @@ import {
 import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-resolution'
 import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './rpc-model-options'
 import { piRpcModelSchema } from './rpc-model-schema'
+import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 
 export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
 
@@ -58,38 +57,25 @@ export type PiModelCatalogProbeDeps = {
   homePath?: string
 }
 
-// Pi rewrites auth.json on every token refresh, so only the set of signed-in providers counts.
-async function piSignedInProviders(accountDir: string): Promise<string[]> {
-  try {
-    const authPath = join(accountDir, 'auth.json')
-    if ((await stat(authPath)).size > MAX_HASHED_CONFIG_BYTES) {
-      return []
-    }
-    const auth: unknown = JSON.parse((await readFile(authPath, 'utf8')).replace(/^\uFEFF/, ''))
-    return auth && typeof auth === 'object' ? Object.keys(auth).sort() : []
-  } catch {
-    // Missing equals Pi's first-run `{}`, so the probe creating it does not expire its own listing.
-    return []
-  }
-}
-
 export function connectPiSessionlessProbe(
-  launch: ProviderProcessLaunch
+  launch: ProviderProcessLaunch,
+  spawnImpl?: ProviderProcessSpawner
 ): PiSessionlessProbeConnection {
-  const connection: JsonlRpcAgentConnection = new JsonlRpcAgentConnection(launch, {
+  const options = {
     // Cancel dialogs after binding; Pi cannot read replies to session_start dialogs before binding.
-    onRecord: (frame) => {
+    onRecord: (frame: Record<string, unknown>) => {
       if (
         frame.type === 'extension_ui_request' &&
         (typeof frame.id === 'string' || typeof frame.id === 'number')
       ) {
-        void connection
+        void conn
           .send({ type: 'extension_ui_response', id: frame.id, cancelled: true })
           .catch(() => undefined)
       }
     }
-  })
-  return connection
+  }
+  const conn: JsonlRpcAgentConnection = new JsonlRpcAgentConnection(launch, options, spawnImpl)
+  return conn
 }
 
 export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentModelCatalogProbe {
@@ -125,9 +111,12 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
             prefixArgs,
             cwd,
             env,
-            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')]
+            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
+            inspectInstallPackage: true
           }),
-          piSignedInProviders(accountDir)
+          // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
+          // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
+          piStoredCredentialProviders(accountDir)
         ])
       ),
       run: async (
@@ -157,7 +146,7 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         })
         const success = await runAgentModelCatalogSession(
           () =>
-            (deps.connect ?? connectPiSessionlessProbe)({
+            (deps.connect ?? ((l) => connectPiSessionlessProbe(l, modelCatalogWorkerSpawner())))({
               ...launch,
               args: [...launch.args, '--no-session']
             }),

@@ -22,6 +22,10 @@ export type EditorExternalWatchNotification = {
   relativePath: string
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  /** Set when a single-file watch reported this change; `worktreePath` is then the file's folder. */
+  documentPath?: string
+  /** Set when the change matched tabs under several spellings; only those on this one reload. */
+  tabSpelling?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -34,7 +38,8 @@ const pendingExternalReloads = new Map<string, EditorExternalWatchNotification>(
 export function scheduleDebouncedEditorExternalReload(
   notification: EditorExternalWatchNotification
 ): void {
-  const key = `${notification.worktreeId}::${notification.runtimeEnvironmentId ?? 'client'}::${notification.relativePath}`
+  // Why the whole path for a file watch: its relative path is a bare name that same-named files share.
+  const key = `${notification.worktreeId}::${notification.runtimeEnvironmentId ?? 'client'}::${notification.documentPath ?? notification.relativePath}::${notification.tabSpelling ?? ''}`
   const armed = pendingExternalReloads.has(key)
   pendingExternalReloads.set(key, notification)
   if (armed) {
@@ -78,25 +83,32 @@ function beginEchoVerificationRead(
 }
 
 // Share burst echo reads, but queue one fresh read for later-task events that the in-flight disk snapshot may have missed.
-function readFileForEchoVerification(args: {
-  runtimeEnvironmentId: string | null | undefined
-  filePath: string
-  relativePath: string
-  worktreeId: string | null | undefined
-  connectionId: string | undefined
-  expectedExternalSshTargetId?: string
-}): EchoVerificationRead {
+// Cross-worktree tabs read their own absolute paths; a file outside every workspace keeps its tab's access.
+export function readFileForEchoVerification(
+  target: EditorExternalWatchTarget,
+  file: OpenFile,
+  runtimeEnvironmentId: string | null
+): EchoVerificationRead {
+  const args = {
+    runtimeEnvironmentId,
+    filePath: file.filePath,
+    relativePath: file.relativePath,
+    worktreeId: file.worktreeId,
+    connectionId: target.connectionId,
+    expectedExternalSshTargetId: file.externalSshTargetId,
+    access: target.access
+  }
   const key = [
     args.runtimeEnvironmentId ?? '',
     args.connectionId ?? '',
     args.expectedExternalSshTargetId ?? '',
+    args.access?.kind ?? '',
     args.filePath
   ].join('::')
   const read = (): EchoVerificationRead =>
     readRuntimeFileContent({
       ...args,
       target: runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId ?? null),
-      worktreeId: args.worktreeId ?? undefined,
       // Why: echo checks compare an open notebook tab's disk text; they never show it raw.
       notebookLimit: true
     })
@@ -183,15 +195,7 @@ function scheduleDirtyTabDiskVerification(
     operationId
   }
   const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
-  // Cross-worktree tabs must read their own absolute paths, not paths joined under the initiating workspace.
-  void readFileForEchoVerification({
-    runtimeEnvironmentId,
-    filePath: file.filePath,
-    relativePath: file.relativePath,
-    worktreeId: file.worktreeId,
-    connectionId: target.connectionId,
-    expectedExternalSshTargetId: file.externalSshTargetId
-  })
+  void readFileForEchoVerification(target, file, runtimeEnvironmentId)
     .then((result) => {
       const matchesDisk =
         !result.isBinary &&
@@ -296,14 +300,7 @@ export function scheduleSelfWriteAwareEditorExternalReload(
   }
   const runtimeEnvironmentId = file.runtimeEnvironmentId ?? target.runtimeEnvironmentId
   // Self-write TTL proves recency only; compare content so newer agent writes within it still surface.
-  void readFileForEchoVerification({
-    runtimeEnvironmentId,
-    filePath: file.filePath,
-    relativePath: file.relativePath,
-    worktreeId: file.worktreeId,
-    connectionId: target.connectionId,
-    expectedExternalSshTargetId: file.externalSshTargetId
-  })
+  void readFileForEchoVerification(target, file, runtimeEnvironmentId)
     .then((result) => {
       if (
         (result.isBinary || result.content !== recentSelfWrite.content) &&

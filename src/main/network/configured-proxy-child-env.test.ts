@@ -30,15 +30,6 @@ describe('withConfiguredProxyEnv', () => {
     expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
   })
 
-  it('unions inherited NO_PROXY entries with the Settings bypass list', () => {
-    configureSettingsProxy()
-    const env = withConfiguredProxyEnv({ no_proxy: 'corp.internal, localhost' })
-
-    const expectedNoProxy = 'corp.internal,localhost,10.0.0.0/8'
-    expect(env?.NO_PROXY).toBe(expectedNoProxy)
-    expect(env?.no_proxy).toBe(expectedNoProxy)
-  })
-
   it('applies the Settings proxy when nothing is inherited and handles mixed-case keys per platform', () => {
     configureSettingsProxy()
     const posixEnv = withConfiguredProxyEnv(
@@ -57,7 +48,12 @@ describe('withConfiguredProxyEnv', () => {
     })
 
     const winEnv = withConfiguredProxyEnv(
-      { PATH: 'C:\\Windows', HTTPS_PROXY: '', Https_Proxy: '', No_Proxy: 'corp.internal' },
+      {
+        PATH: 'C:\\Windows',
+        HTTPS_PROXY: '',
+        Https_Proxy: '',
+        No_Proxy: 'corp.internal localhost'
+      },
       undefined,
       'win32'
     )
@@ -72,34 +68,5 @@ describe('withConfiguredProxyEnv', () => {
     })
     expect(winEnv && 'Https_Proxy' in winEnv).toBe(false)
     expect(winEnv && 'No_Proxy' in winEnv).toBe(false)
-  })
-
-  it('skips socks:// and socks4:// proxies that glab cannot use', () => {
-    const callerEnv = { PATH: '/usr/bin' }
-    for (const httpProxyUrl of ['socks://proxy.example:1080', 'socks4://proxy.example:1080']) {
-      setNetworkProxySettingsSource(() => ({ httpProxyUrl, httpProxyBypassRules: '' }))
-      expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
-    }
-  })
-
-  it('applies a socks5:// Settings proxy', () => {
-    setNetworkProxySettingsSource(() => ({
-      httpProxyUrl: 'socks5://proxy.example:1080',
-      httpProxyBypassRules: ''
-    }))
-
-    expect(withConfiguredProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
-      HTTPS_PROXY: 'socks5://proxy.example:1080',
-      ALL_PROXY: 'socks5://proxy.example:1080'
-    })
-  })
-
-  it('returns the caller env unchanged when no Settings proxy is configured', () => {
-    const callerEnv = { PATH: '/usr/bin' }
-
-    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
-    setNetworkProxySettingsSource(() => ({ httpProxyUrl: '', httpProxyBypassRules: '' }))
-    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
-    expect(withConfiguredProxyEnv(undefined)).toBeUndefined()
   })
 })

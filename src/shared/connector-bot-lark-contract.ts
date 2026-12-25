@@ -13,6 +13,15 @@ export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MS
 
 export const BOT_LARK_OFF = 'lark_off'
 
+export const LARK_CONNECT_ERRORS = {
+  platformPolicy: 'platform_policy',
+  botFeatureDisabled: 'bot_feature_disabled',
+  network: 'network_error',
+  apiRefused: 'api_refused',
+  /** The host's own endpoint env override is malformed; `detail` names it without its value. */
+  invalidEndpointSetting: 'invalid_endpoint_setting'
+} as const
+
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
 
@@ -52,6 +61,8 @@ export const LARK_BASE_TENANT_SCOPES = [
   'im:message:update',
   'im:message.p2p_msg:readonly',
   'im:message.group_at_msg:readonly',
+  // The same mentions when another bot writes them.
+  'im:message.group_at_msg.include_bot:readonly',
   'im:message:readonly',
   'im:message.reactions:write_only',
   'im:resource',
@@ -84,7 +95,11 @@ export function larkPermissionsImportJson(): string {
   )
 }
 
-export type ConnectorLarkResult<T> = { ok: true; value: T } | { ok: false; error: string }
+export type ConnectorLarkResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string; detail?: string }
+
+export type LarkWsFailureReason = 'auth_error' | 'config_error' | 'other'
 
 export type ConnectorLarkAppStatus = {
   appId: string
@@ -96,7 +111,11 @@ export type ConnectorLarkAppStatus = {
   ownerOpenId?: string
   ownerName?: string
   groupMsgStatus?: LarkGroupMsgStatus
+  appEnabled?: boolean
+  canSendReplies?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
+  wsFailureReason?: LarkWsFailureReason
+  wsFailureDetail?: string
   pairingCode?: string
   lastInboundMessageAt?: number
 }
@@ -117,21 +136,32 @@ export type ConnectorLarkQrStartResult = {
 export type ConnectorLarkQrPollResult =
   | { status: 'pending'; region: LarkRegion; nextIntervalSec: number }
   | { status: 'domain_switched'; region: LarkRegion; nextIntervalSec: number }
-  | { status: 'connected' | 'pending_admin'; app: ConnectorLarkAppStatus }
+  | { status: 'connected' | 'pending_admin' | 'pending_enable'; app: ConnectorLarkAppStatus }
   | { status: 'expired' }
   | { status: 'denied'; message?: string }
   | { status: 'error'; error: string; message?: string }
 
 export type ConnectorLarkManualConnectResult =
-  | { status: 'connected' | 'pending_admin'; app: ConnectorLarkAppStatus }
+  | { status: 'connected' | 'pending_admin' | 'pending_enable'; app: ConnectorLarkAppStatus }
   | { status: 'pairing_needed'; app: ConnectorLarkAppStatus; pairingCode: string }
   | { status: 'auth_error'; error: string }
 
 export type ConnectorLarkCheckApprovalResult = {
-  status: 'connected' | 'pending_admin' | 'auth_error'
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
+  canSendReplies?: boolean
 }
 
-export type ConnectorLarkPerson = { openId: string; name: string }
-export type ConnectorLarkPeopleResult = { people: ConnectorLarkPerson[] }
+/** `app`: another app's bot in one of the chats, not a person. */
+export type ConnectorLarkPerson = { openId: string; name: string; app?: true }
+/** `nameShared`: another of the bot's groups has the same name, so the name alone doesn't say which. */
+export type ConnectorLarkGroup = { chatId: string; name: string; nameShared?: true }
+export type ConnectorLarkPeopleResult = {
+  people: ConnectorLarkPerson[]
+  groups?: ConnectorLarkGroup[]
+  complete?: boolean
+}
+/** Whether the app may hear other apps in groups; absent when Feishu/Lark didn't say. */
+export type ConnectorLarkHearsAppsResult = { hearsApps?: boolean }
 export type ConnectorLarkDiagnosticsResult = { json: string }

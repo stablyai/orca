@@ -2,7 +2,11 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import { filterEnabledTuiAgents, TUI_AGENT_AUTO_PICK_ORDER } from '../catalog/tui-agent-selection'
 import type { AgentPickerEntry } from './agent-launch-picker'
-import { agentMenuRowReady, type NewTabAgentMenuRow } from './agent-launch-picker-rows'
+import {
+  agentMenuRowReady,
+  agentMenuRowTooOld,
+  type NewTabAgentMenuRow
+} from './agent-launch-picker-rows'
 import { filterAgentPickerEntries } from './agent-launch-picker-search'
 
 export const AGENT_INSTALL_OFFER_AGENTS: readonly TuiAgent[] = ['claude', 'codex']
@@ -86,7 +90,7 @@ function agentListed(
     if (row.agent !== agent) {
       continue
     }
-    if (agentMenuRowReady(row)) {
+    if (agentMenuRowReady(row) || agentMenuRowTooOld(row)) {
       return true
     }
     if (row.kind !== 'chat-unavailable') {
@@ -97,8 +101,8 @@ function agentListed(
 }
 
 /**
- * Unsearched, a menu lists only agents the host launches as it is now, plus `kept` when it has
- * a launchable row; a query or a host with none ready keeps all rows.
+ * Unsearched, a menu lists only agents the host launches as it is now or has too old to chat, plus
+ * `kept` when it has a launchable row; a query or a host with none ready keeps all rows.
  */
 export function listAgentMenuRows(
   rows: readonly NewTabAgentMenuRow[],
@@ -112,9 +116,9 @@ export function listAgentMenuRows(
 }
 
 /**
- * Unsearched, a picker lists only agents the host launches as it is now, so the many it lacks
- * never flood it; a query finds any agent by name. `kept` are the agents in use, which stay only
- * when they have a launchable surface, and a host with none ready lists them all.
+ * Unsearched, a picker lists only agents the host launches as it is now or has too old to chat, so
+ * the many it lacks never flood it; a query finds any agent by name. `kept` are the agents in use,
+ * which stay only when they have a launchable surface, and a host with none ready lists them all.
  */
 export function listAgentPickerEntries(
   entries: readonly AgentPickerEntry[],
