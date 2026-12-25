@@ -3,6 +3,7 @@ import type { AgentLaunchPreferences } from '../../../../../../../../shared/agen
 import type { AgentModelOptionChoices } from '../../../../../../../../shared/agent-launch/choices/agent-launch-choices'
 import type { SessionOptionValue } from '../../../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { applyAgentCopyById } from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
 import { tokenizeStartupCommand } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveCopilotUserLaunchArgs } from '../../../../../../../copilot/copilot-acp-user-launch-args'
 import { structuredAgentConfiguredArgs } from '../../../../../../../native-chat/agent-launch/structured-agent-configured-args'
@@ -70,7 +71,10 @@ export function appliedSavedArguments(args: {
     return undefined
   }
   try {
-    const settings = args.runtime.requireStore().getSettings()
+    const settings = applyAgentCopyById(
+      args.runtime.requireStore().getSettings(),
+      args.requested?.agentCopy
+    )
     // What the chat's own launch reads and filters.
     const saved = structuredAgentConfiguredArgs(agent, settings)
     if (args.chat) {

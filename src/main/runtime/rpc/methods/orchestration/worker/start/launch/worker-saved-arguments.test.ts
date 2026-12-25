@@ -5,7 +5,12 @@ import type { AgentLaunchChoices } from '../../../../../../../../shared/agent-la
 import { agentLaunchSettingsMutationUpdates } from '../../../../../../../../shared/agent-launch/choices/agent-launch-settings'
 import { resolveAgentStartupPlanInputs } from '../../../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import { savedArgumentNames, terminalSavedArguments } from './worker-saved-arguments'
+import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import {
+  appliedSavedArguments,
+  savedArgumentNames,
+  terminalSavedArguments
+} from './worker-saved-arguments'
 
 const SAVED = [
   '--context',
@@ -97,4 +102,27 @@ it('leaves the field out when the launch cannot account for a saved flag', () =>
   expect(
     terminalSavedArguments({ saved: [], choices: { model: 'old' }, launchedArgs: '' })
   ).toBeUndefined()
+})
+
+it("names a copy's own saved Arguments, not its base agent's", () => {
+  const settings = {
+    agentDefaultArgs: { copilot: '--context default' },
+    agentCopies: [
+      { id: 'copilot.work', name: 'Work', agent: 'copilot', args: '--secret-env-vars KEY' }
+    ]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the function reads only the settings store.
+  const runtime = {
+    requireStore: () => ({ getSettings: () => settings })
+  } as unknown as OrcaRuntimeService
+  const names = (agentCopy?: string) =>
+    appliedSavedArguments({
+      runtime,
+      agent: 'copilot',
+      chat: true,
+      requested: agentCopy ? { agentCopy } : undefined,
+      terminal: undefined
+    })
+  expect(names()).toEqual(['--context'])
+  expect(names('copilot.work')).toEqual(['--secret-env-vars'])
 })
