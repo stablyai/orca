@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
-import { isRetryableStartFailure } from '../../../shared/automations/scheduling/automation-start-retry'
+import {
+  allowsStartRetry,
+  isRetryableStartFailure
+} from '../../../shared/automations/scheduling/automation-start-retry'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
@@ -107,6 +110,15 @@ export function createAutomationRun(
     sourceRunId: rerunOf.id,
     originalRunId: rerunOf.rerun?.originalRunId ?? rerunOf.id
   }
+  const retriesStart =
+    trigger === 'scheduled' &&
+    (operations.state.automationRuns ?? []).some(
+      (run) =>
+        run.automationId === automation.id &&
+        run.trigger === 'scheduled' &&
+        run.scheduledFor === scheduledFor &&
+        isRetryableStartFailure(run)
+    )
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
@@ -114,9 +126,7 @@ export function createAutomationRun(
       (rerun
         ? run.rerun?.originalRunId === rerun.originalRunId &&
           !isFinalAutomationRunStatus(run.status)
-        : !(automation.once
-            ? onceRunAllowsRetryRow(run)
-            : trigger === 'scheduled' && isRetryableStartFailure(run)) &&
+        : !(automation.once ? onceRunAllowsRetryRow(run) : retriesStart && allowsStartRetry(run)) &&
           (trigger === 'event'
             ? event !== undefined && runHasEvent(run, event.key)
             : run.scheduledFor === scheduledFor))

@@ -19,6 +19,16 @@ export function claimsTheRun(
   return !run.status.startsWith('skipped_') && !isRetryableStartFailure(run)
 }
 
+/** A temporary failure, or a refusal before any agent opened: neither ends a failed occurrence's retries. */
+export function allowsStartRetry(
+  run: Pick<AutomationRun, 'status' | 'retryableStartFailure' | 'launchedAt'>
+): boolean {
+  return (
+    isRetryableStartFailure(run) ||
+    (run.status === 'skipped_unavailable' && run.launchedAt === undefined)
+  )
+}
+
 type StartAttempt = Pick<AutomationRun, 'createdAt' | 'startedAt' | 'dispatchedAt' | 'launchedAt'>
 
 export type StartRetryBackoff<Run> =
@@ -31,7 +41,7 @@ function attemptedAt(run: StartAttempt): number {
   return Math.max(run.createdAt, run.startedAt ?? 0, run.dispatchedAt ?? 0, run.launchedAt ?? 0)
 }
 
-/** Whether another attempt is due after these failed ones. */
+/** Whether another attempt is due after these unstarted ones. */
 export function startRetryBackoff<Run extends StartAttempt>(
   failed: readonly Run[],
   now: number
@@ -51,7 +61,7 @@ export function startRetryBackoff<Run extends StartAttempt>(
   return now < nextAt ? { kind: 'waiting', nextAt } : { kind: 'retry', latest }
 }
 
-/** The newest scheduled occurrence, when every attempt at it failed to start and another is due. */
+/** The newest scheduled occurrence, when an attempt at it failed to start, none started, and another is due. */
 export function scheduledStartRetryDue(
   runs: readonly (StartAttempt &
     Pick<
@@ -63,7 +73,7 @@ export function scheduledStartRetryDue(
   const scheduled = runs.filter((run) => run.trigger === 'scheduled')
   const scheduledFor = scheduled.reduce((max, run) => Math.max(max, run.scheduledFor), -Infinity)
   const attempts = scheduled.filter((run) => run.scheduledFor === scheduledFor)
-  if (!attempts.every(isRetryableStartFailure)) {
+  if (!attempts.some(isRetryableStartFailure) || !attempts.every(allowsStartRetry)) {
     return null
   }
   const firstAttemptAt = Math.min(...attempts.map((run) => run.createdAt))

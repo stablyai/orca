@@ -130,7 +130,7 @@ describe('a recurring run whose agent fails to start', () => {
     expect(launches.map((launch) => launch.scheduledFor)).toEqual([slot, slot, slot, nextSlot])
   })
 
-  it('keeps the next slot when a retry cannot be evaluated', async () => {
+  it('retries later, and keeps the next slot, when a retry cannot be evaluated', async () => {
     const { store, service, slot, launches, runFor } = await scheduledBotAutomation(
       (attempt) => (attempt === 1 ? 'transient failure' : 'starts'),
       { rrule: '*/15 * * * *' }
@@ -141,7 +141,7 @@ describe('a recurring run whose agent fails to start', () => {
     })
     await runFor(20)
     service.stop()
-    expect(launches.map((launch) => launch.scheduledFor)).toEqual([slot, slot + 15 * MINUTE])
+    expect(launches.map((launch) => launch.scheduledFor)).toEqual([slot, slot, slot + 15 * MINUTE])
   })
 
   it('stops retrying outside the missed-run grace', async () => {
@@ -177,6 +177,28 @@ describe('a recurring run whose agent fails to start', () => {
     await runFor(2)
     service.stop()
     expect(launches).toHaveLength(2)
+  })
+
+  it('tries again after the bot was paused between a retry being due and its launch', async () => {
+    const { store, automation, service, slot, launches, runFor } = await scheduledBotAutomation(
+      (attempt) => (attempt === 1 ? 'transient failure' : 'starts')
+    )
+    await runFor(1)
+    const createRun = store.createAutomationRun.bind(store)
+    vi.spyOn(store, 'createAutomationRun').mockImplementationOnce((...args) => {
+      vi.mocked(store.getBots).mockReturnValue([{ ...bot, paused: true }])
+      return createRun(...args)
+    })
+    await runFor(4)
+    vi.mocked(store.getBots).mockReturnValue([bot])
+    await runFor(60)
+    service.stop()
+    expect(launches.map((launch) => launch.scheduledFor)).toEqual([slot, slot])
+    expect(store.listAutomationRuns(automation.id).map((run) => run.status)).toEqual([
+      'completed',
+      'skipped_unavailable',
+      'dispatch_failed'
+    ])
   })
 
   it.each([
