@@ -646,15 +646,16 @@ it("recovers the text of a closed second window beside this one's own at a start
   expect(shownTexts().tabs).toContainEqual([FILE, 'typed'])
 })
 
-it('waits for the tab of a workspace that the host lists only after its first frame', async () => {
+it('waits for the tab of a workspace whose project is listed only after the first frame', async () => {
   discardShownTexts()
   await vi.waitFor(() => expect(allKeptTexts()).toEqual([]))
   await closeSecondWindowOverDisconnect()
-  const { worktreesByRepo } = useAppStore.getState()
+  const { repos, worktreesByRepo } = useAppStore.getState()
   await startAgain(async () => {
-    useAppStore.setState({ worktreesByRepo: { repo: [row(HERE)] } })
+    useAppStore.setState({ repos: [], worktreesByRepo: {} })
     await connectAgain()
-    useAppStore.setState({ worktreesByRepo })
+    expect(shownTexts().tabs).toEqual([])
+    useAppStore.setState({ repos, worktreesByRepo })
   })
   await vi.waitFor(() =>
     expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
