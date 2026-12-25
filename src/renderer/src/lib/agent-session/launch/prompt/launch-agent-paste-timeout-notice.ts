@@ -73,8 +73,13 @@ export function notifyAgentExitedBeforeLaunchPrompt(agent: TuiAgent, prompt: str
   })
 }
 
-function copyDroppedTextAction(text: string): { action: { label: string; onClick: () => void } } {
+function copyDroppedTextAction(text: string): {
+  duration: number
+  action: { label: string; onClick: () => void }
+} {
   return {
+    // Holds the only copy of the text, so it stays until dismissed.
+    duration: Number.POSITIVE_INFINITY,
     action: {
       label: translate('menu.copy', 'Copy'),
       onClick: () => {

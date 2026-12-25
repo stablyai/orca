@@ -17,6 +17,7 @@ import {
   type MarkerAnchorVariant,
   type ReadyMarker
 } from './draft-paste-anchor-prefilter'
+import { createOuroStatusReportScanner } from './ouro-status-report-scanner'
 import {
   ANTIGRAVITY_SHORTCUTS_HINT,
   antigravityComposerReady,
@@ -63,13 +64,18 @@ type DraftPasteReadySignalSpec = {
 }
 
 // Signals that read the screen's structure, not one marker; a Record so none lacks its scanner.
-type StructuralSignal = 'opencode-agent-row' | 'codex-composer-prompt'
+export type StructuralSignal =
+  | 'opencode-agent-row'
+  | 'codex-composer-prompt'
+  | 'ouro-composer-prompt'
 const STRUCTURAL_SCANNERS: Record<
   StructuralSignal,
   () => { observe: (data: string) => { ready: boolean; readyAfterMs?: number | null } }
 > = {
   'opencode-agent-row': createOpenCodeAgentRowScanner,
-  'codex-composer-prompt': createCodexComposerReadyScanner
+  'codex-composer-prompt': createCodexComposerReadyScanner,
+  // No quiet fallback: a quiet window can settle while the agent picker waits, and the paste would answer it.
+  'ouro-composer-prompt': createOuroStatusReportScanner
 }
 
 type SingleSignal = Exclude<DraftPasteReadySignal, StructuralSignal>
@@ -185,6 +191,11 @@ export function createDraftPasteReadyScanner(
   return {
     observe: (data) => ({ ...scanner.observe(data), armQuietTimer: false })
   }
+}
+
+/** Only the agent's own report proves its composer is up; a deadline must not paste in its place. */
+export function isStructuralSignal(signal: DraftPasteReadySignal): signal is StructuralSignal {
+  return signal in STRUCTURAL_SCANNERS
 }
 
 function isSingleSignal(signal: DraftPasteReadySignal): signal is SingleSignal {
