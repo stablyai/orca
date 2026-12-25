@@ -42,6 +42,10 @@ type Start = {
   chatSupported?: boolean
   /** Whether the workspace the start creates takes chats, once it exists. */
   newWorkspaceTakesChats?: boolean
+  /** Whether the worker's workspace runs its agents on this computer. */
+  onNativeHost?: boolean
+  /** The user's own command for Claude in Settings. */
+  claudeCommand?: string
 }
 
 afterEach(() => {
@@ -75,13 +79,19 @@ async function startFromChat(start: Start) {
   ])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read by worker and chat seeding.
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
-    getSettings: () => ({ nativeChatPermissionMode: 'ask' })
+    getSettings: () => ({
+      nativeChatPermissionMode: 'ask',
+      agentCmdOverrides: start.claudeCommand ? { claude: start.claudeCommand } : {}
+    })
   } as never)
   vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockImplementation(async (place) =>
     start.chatSupported === false ||
     (start.newWorkspaceTakesChats === false && place === `id:${NEW_WORKSPACE}`)
       ? { supported: false, reason: 'agent' }
       : { supported: true }
+  )
+  vi.spyOn(runtime, 'startsOrchestrationAgentOnNativeHost').mockResolvedValue(
+    start.onNativeHost ?? true
   )
   vi.spyOn(runtime, 'probeOrchestrationOpenCodeModelLaunchSupport').mockRejectedValue(
     new OrchestrationError('capability_unsupported', 'OpenCode version not verified.')
@@ -244,6 +254,47 @@ it('starts a terminal without a model it cannot take, and says so', async () => 
   })
 })
 
+it("runs the user's own command as it is when it already names a model", async () => {
+  const { receipt, terminal } = await startFromChat({
+    chat: OPUS_HIGH,
+    chatSupported: false,
+    claudeCommand: 'claude --model sonnet'
+  })
+  expect(terminal).toMatchObject({ startupAgent: 'claude' })
+  expect(terminal).not.toHaveProperty('launchPreferences')
+  expect(receipt).toMatchObject({
+    warning: expect.stringContaining('not carrying over model opus / effort high: ')
+  })
+})
+
+it("adds no effort to a named model when the user's own command sets one", async () => {
+  const { terminal } = await startFromChat({
+    chat: OPUS_HIGH,
+    flags: { model: 'opus' },
+    chatSupported: false,
+    claudeCommand: 'claude --effort low'
+  })
+  expect(terminal).toMatchObject({ launchPreferences: { model: 'opus' } })
+  expect(terminal?.launchPreferences?.effort).toBeUndefined()
+})
+
+it('sends a workspace on another host only a model Orca lists', async () => {
+  const unlisted = await startFromChat({
+    chat: { agent: 'claude', model: 'my-gateway-model', effort: 'high' },
+    chatSupported: false,
+    onNativeHost: false
+  })
+  expect(unlisted.terminal).toMatchObject({ startupAgent: 'claude' })
+  expect(unlisted.terminal).not.toHaveProperty('launchPreferences')
+
+  const listed = await startFromChat({
+    chat: OPUS_HIGH,
+    chatSupported: false,
+    onNativeHost: false
+  })
+  expect(listed.terminal).toMatchObject({ launchPreferences: { model: 'opus', effort: 'high' } })
+})
+
 it('leaves a worker started outside a bot home on its own defaults', async () => {
   const { terminal } = await startFromChat({
     chat: OPUS_HIGH,
@@ -287,13 +338,18 @@ it.each([
   {
     chat: { agent: 'claude', model: 'my-gateway-model', effort: 'high' },
     sent: { agent: 'claude' }
+  },
+  {
+    chat: { agent: 'claude', model: 'haiku', effort: 'high' },
+    model: 'haiku',
+    sent: { agent: 'claude', model: 'haiku' }
   }
-] satisfies { chat: Launch; sent: Partial<Launch> }[])(
+] satisfies { chat: Launch; model?: string; sent: Partial<Launch> }[])(
   'sends a paired server $sent for a chat on $chat.model',
-  async ({ chat, sent }) => {
+  async ({ chat, model, sent }) => {
     const { sentToServer } = await startFromChat({
       chat,
-      flags: { on: 'server', worktree: 'id:repo::remote' }
+      flags: { on: 'server', worktree: 'id:repo::remote', model }
     })
     expect(sentToServer).toMatchObject({ model: undefined, effort: undefined, ...sent })
   }

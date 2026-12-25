@@ -71,6 +71,9 @@ export function withAgentTerminalInputArgs(
     : command
 }
 
+export const AGENT_COMMAND_OVERRIDE_CONFLICT =
+  'Agent command override conflicts with the requested launch preferences. Remove model, effort or permission flags from the command override.'
+
 export type ResolvedAgentLaunchCommand =
   | {
       ok: true
@@ -159,11 +162,7 @@ export function resolveAgentLaunchCommand(
         ([key, value]) => commandOverrideOptions.appliedValues[key] !== value
       )
     ) {
-      return {
-        ok: false,
-        error:
-          'Agent command override conflicts with the requested launch preferences. Remove model, effort or permission flags from the command override.'
-      }
+      return { ok: false, error: AGENT_COMMAND_OVERRIDE_CONFLICT }
     }
   }
   const rawTokens = trailingTokens.tokens

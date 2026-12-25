@@ -4,6 +4,12 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { yieldAgentChoicesToArgs } from '../../../../../../../../shared/agent-launch/choices/agent-choice-layers'
+import { AGENT_COMMAND_OVERRIDE_CONFLICT } from '../../../../../../../../shared/agent-launch/startup/tui-agent-launch-command'
+import {
+  resolveStartupShell,
+  tokenizeStartupCommand
+} from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -171,6 +177,24 @@ export function resolveWorkerLaunchPreferences(
       ? { terminalRefusal: structuredOnlyModelLaunchRefusal(args.agent) }
       : {})
   }
+}
+
+/** Why a terminal cannot add these preferences to the user's own command for the agent, which already sets one. */
+export function agentCommandOverrideRefusal(
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  agent: TuiAgent,
+  { model, effort }: { model?: string; effort?: string }
+): string | undefined {
+  const override = runtime.requireStore().getSettings().agentCmdOverrides?.[agent]
+  if (!override) {
+    return undefined
+  }
+  const command = tokenizeStartupCommand(override, resolveStartupShell(process.platform))
+  const requested = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+  const kept = yieldAgentChoicesToArgs(agent, requested, command.ok ? command.tokens : [])
+  return Object.keys(kept).length < Object.keys(requested).length
+    ? AGENT_COMMAND_OVERRIDE_CONFLICT
+    : undefined
 }
 
 export function assertWorkerLaunchPreferencesCreateTerminal(args: {

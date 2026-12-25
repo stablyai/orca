@@ -2,7 +2,10 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
-import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
+import {
+  agentCommandOverrideRefusal,
+  formatDroppedInheritedLaunchWarning
+} from './worker-launch-preferences'
 import { readWorkerListedEfforts } from './worker-listed-efforts'
 import {
   prepareLocalWorkerStart,
@@ -12,6 +15,7 @@ import {
   refuseUnmatchedWorkerSelector,
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
+import { withoutBotModelUnlistedOffHost } from '../worker-bot-launch-defaults'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -40,8 +44,12 @@ export async function resolveLocalWorkerStartLaunch(args: {
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
-  const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget)
+  const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, async () =>
+    withoutBotModelUnlistedOffHost(
+      runtime,
+      await resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget),
+      resolveTarget
+    )
   )
   let openCodeModelLaunchSupported = false
   let resumeDropWarning: string | undefined
@@ -82,6 +90,14 @@ export async function resolveLocalWorkerStartLaunch(args: {
     openCodeModelLaunchSupported,
     listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
   })
+  // A resume runs the worker's recorded command, not the one in Settings.
+  if (launchParams.inheritedLaunchPreferences && !args.reopensTerminal && prepared.agent) {
+    terminalRefusal ??= agentCommandOverrideRefusal(
+      runtime,
+      prepared.agent,
+      prepared.launch.preferences ?? {}
+    )
+  }
   return {
     ...prepared,
     ...(terminalRefusal ? { launch: { ...prepared.launch, terminalRefusal } } : {}),
