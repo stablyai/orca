@@ -234,6 +234,7 @@ export function WorkerDockRoster(props: {
   const named = chip.named
   // The panel lists delegated chats' workers among its rows too.
   const workers = named.workers + elsewhere.lines
+  const listHeight = small ? 'auto' : rowWindow.totalSize
   const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
@@ -355,7 +356,7 @@ export function WorkerDockRoster(props: {
                 />
               </div>
             ) : null}
-            <div className="flex flex-col p-1.5">
+            <div className="@container/dock-list flex flex-col p-1.5">
               {/* Above the scrolling list, so row positions there are the list's own. */}
               {unlisted || unread ? (
                 <p className="flex h-[30px] shrink-0 items-center px-2 text-xs text-muted-foreground">
@@ -373,7 +374,7 @@ export function WorkerDockRoster(props: {
                   itemCounts.commands,
                   itemCounts.workflows
                 )}
-                className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
+                className="scrollbar-sleek -mr-1.5 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain"
                 style={{ maxHeight: budget, maskImage: fade }}
                 onScroll={(event) => {
                   anchor.current =
@@ -390,7 +391,8 @@ export function WorkerDockRoster(props: {
                   moveWorkerDockListFocus(event, navIds, focusRow, pill.current)
                 }
               >
-                <div style={{ height: small ? 'auto' : rowWindow.totalSize, position: 'relative' }}>
+                {/* As wide as the panel, not the scroller, so a scrollbar arriving never shifts the rows. */}
+                <div className="relative overflow-x-clip" style={{ height: listHeight }}>
                   <WorkerDockGroupedRows
                     items={items}
                     drawn={visibleItems}
