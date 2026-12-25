@@ -77,6 +77,10 @@ export class SystemSshSession {
 
   /** The control socket of the login that commands reuse, through Orca's ControlMaster or the user's own. */
   sharedLoginSocketPath(): string | null {
+    // OpenSSH for Windows cannot share a login, whatever the user's config says.
+    if (process.platform === 'win32') {
+      return null
+    }
     const options = this.controlMasterOptions()
     const userSocketPath = hasPersistentUserConfiguredControlMaster(this.host.target, options)
       ? options.resolvedConfig?.controlPath
@@ -90,7 +94,10 @@ export class SystemSshSession {
     if (!resolved?.forwardAgent && !resolved?.forwardAgentSocket) {
       return false
     }
-    return this.sharedLoginSocketPath() !== null
+    return (
+      this.hasOrcaControlMaster() ||
+      hasPersistentUserConfiguredControlMaster(this.host.target, this.controlMasterOptions())
+    )
   }
 
   buildArgsOptions(): SystemSshBuildArgsOptions {

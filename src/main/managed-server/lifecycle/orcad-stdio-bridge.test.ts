@@ -192,6 +192,7 @@ describe.runIf(POSIX)('a bridge whose shared login ended', () => {
   async function reconnect({
     answersPrompt = true,
     opensControlSocket = true,
+    sharesElsewhere = false,
     usedBefore = true,
     waiting = 3
   } = {}) {
@@ -201,7 +202,7 @@ describe.runIf(POSIX)('a bridge whose shared login ended', () => {
     let arrivals = 0
     let expectedArrivals = 0
     const ssh = async (): Promise<void> => {
-      if (existsSync(controlSocket)) {
+      if (sharesElsewhere || existsSync(controlSocket)) {
         return
       }
       prompts += 1
@@ -258,6 +259,10 @@ describe.runIf(POSIX)('a bridge whose shared login ended', () => {
         socket.on('close', () => resolve(reply))
         socket.write('ping')
       })
+    if (sharesElsewhere) {
+      // The user's own terminal logged in at the watched path; Orca's commands use another one.
+      writeFileSync(controlSocket, '')
+    }
     if (usedBefore) {
       expect(await request()).toBe('ping')
     }
@@ -278,6 +283,14 @@ describe.runIf(POSIX)('a bridge whose shared login ended', () => {
     expect(await reconnect({ usedBefore: false })).toEqual({ replies, prompts: 1 })
     // Where ssh cannot share a login, refusing them would cut the host off for good.
     expect(await reconnect({ opensControlSocket: false })).toEqual({ replies, prompts: 3 })
+  })
+
+  // Catches a host that stays cut off although its login works.
+  it('serves them when the login works without the watched socket', async () => {
+    expect(await reconnect({ sharesElsewhere: true })).toEqual({
+      replies: ['ping', 'ping', 'ping'],
+      prompts: 0
+    })
   })
 
   it('refuses them without asking again when that login fails', async () => {

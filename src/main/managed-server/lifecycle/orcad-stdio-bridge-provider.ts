@@ -86,8 +86,8 @@ function restoringSharedLogin(
         restoring ??= deps.checkBridge(host, bridge).finally(() => {
           restoring = null
         })
-        await restoring
-        if (await hasEnded()) {
+        // The user's own ControlMaster may keep its socket at another path, so a missing one proves nothing by itself.
+        if ((await restoring) !== 'running' && (await hasEnded())) {
           throw new OrcadStdioBridgeLoginLostError(
             'The shared SSH login ended and could not be restored.'
           )
