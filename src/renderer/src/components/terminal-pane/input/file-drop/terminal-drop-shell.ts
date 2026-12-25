@@ -6,6 +6,7 @@ import { resolveWindowsShellStartupFamily } from '../../../../../../shared/shell
 import { useAppStore } from '@/store/index'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isWindowsUserAgent } from '../../../../app-shell/platform/user-agent-platform'
+import { isTerminalPaneInputReadByAgent } from '../../host-state/terminal-pane-local-windows-conpty'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 
 type TerminalDropPane = {
@@ -47,8 +48,7 @@ function resolveWindowsPaneShell({
   transport
 }: TerminalDropPane): TerminalTargetShell {
   const state = useAppStore.getState()
-  const foreground = state.paneForegroundAgentByPaneKey[`${tabId}:${leafId}`]
-  if (foreground?.agent && !foreground.shellForeground) {
+  if (isTerminalPaneInputReadByAgent(state, `${tabId}:${leafId}`)) {
     // An agent strips plain double quotes itself but reads a shell's escapes as part of the path.
     return 'windows'
   }
@@ -58,8 +58,11 @@ function resolveWindowsPaneShell({
     ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(activeRuntimeEnvironmentId))
         ?.terminalWindowsShell
     : state.settings?.terminalWindowsShell
-  const family = resolveWindowsShellStartupFamily(
+  const shell =
     transport.getLocalSessionMetadata?.()?.shellOverride ?? tab?.shellOverride ?? defaultShell
-  )
+  if (activeRuntimeEnvironmentId && !shell) {
+    return 'windows'
+  }
+  const family = resolveWindowsShellStartupFamily(shell)
   return family === 'posix' ? 'git-bash' : family
 }
