@@ -79,7 +79,7 @@ export function resolveMobileSourceControlReviewInputs(
 
 export type MobileSourceControlPrimaryActionArgs = {
   status: MobileGitStatusResult | null
-  /** Only the main button passes this, so it can offer Force Push after a stopped Sync. */
+  /** Only the main button and the next-step bar pass this, to offer Force Push after a stopped Sync. */
   heldUpstreamStatus?: MobileGitUpstreamStatus
   hasUnresolvedConflicts: boolean
   stageablePaths: readonly string[]
