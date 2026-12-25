@@ -49,9 +49,6 @@ export function sshHostServerStatusLine(
       detail: status.serving.detail
     }
   }
-  if (status?.kind === 'managed' && status.launchSessionEnded) {
-    return launchSessionEndedLine(t)
-  }
   if (status?.kind === 'managed' && status.update) {
     return managedUpdateLine(status.update, t)
   }
@@ -60,6 +57,10 @@ export function sshHostServerStatusLine(
   }
   if (status?.kind === 'managed' && status.automationsLeftDisabled) {
     return automationsLeftDisabledLine(status.automationsLeftDisabled, t)
+  }
+  // Last: it holds after nearly every reconnect to a Mac, the notes above only once.
+  if (status?.kind === 'managed' && status.launchSessionEnded) {
+    return launchSessionEndedLine(t)
   }
   // A healthy managed server is the default; the card stays quiet unless something needs attention.
   if (status?.kind === 'managed' || (!status && target.orcadFence)) {

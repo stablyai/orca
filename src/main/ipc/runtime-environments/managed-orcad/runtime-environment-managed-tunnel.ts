@@ -323,16 +323,9 @@ export function clearManagedServerNotes(targetId: string, environmentId: string)
   if (current?.kind !== 'managed' || current.environmentId !== environmentId) {
     return
   }
-  if (current.update || current.serving) {
-    // Updates can preserve the daemon; clearing its warning requires a verified restart.
-    publishHostServerStatus(targetId, {
-      kind: 'managed',
-      environmentId,
-      ...(current.launchSessionEnded ? { launchSessionEnded: true as const } : {}),
-      ...(current.automationsLeftDisabled
-        ? { automationsLeftDisabled: current.automationsLeftDisabled }
-        : {})
-    })
+  const { update, serving, ...others } = current
+  if (update || serving) {
+    publishHostServerStatus(targetId, others)
   }
 }
 
