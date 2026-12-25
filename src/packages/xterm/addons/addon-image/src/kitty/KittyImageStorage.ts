@@ -1,0 +1,340 @@
+/**
+ * Copyright (c) 2026 The xterm.js authors. All rights reserved.
+ * @license MIT
+ */
+
+import type { IBufferLine } from 'common/buffer/Types';
+import { IDisposable } from '@xterm/xterm';
+import { CellData } from 'common/buffer/CellData';
+import { FgFlags } from 'common/buffer/Constants';
+import { ImageRenderer } from '../ImageRenderer';
+import { ImageStorage } from '../ImageStorage';
+import { Attributes, ITerminalExt, ImageLayer, IAddImageOpts } from '../Types';
+import { decodePlaceholderLocation, IKittyImageData, IPlaceholderLocation, IVirtualPlacement, PLACEHOLDER_CHAR } from './KittyGraphicsTypes';
+
+interface IPlaceholderCell {
+  imageId: number;
+  placementId: number;
+  location: IPlaceholderLocation;
+}
+
+// Kitty-specific image storage controller.
+//
+// Wraps shared ImageStorage with kitty protocol semantics:
+// - tracks transmitted image payloads by kitty image id
+// - tracks kitty image id -> shared ImageStorage id mapping for displayed images
+// - tracks virtual placements that U+10EEEE cells display
+// - mirrors shared-storage evictions into kitty maps
+// - applies protocol-level undisplayed-image eviction policy
+export class KittyImageStorage implements IDisposable {
+  private static readonly _maxStoredImages = 256;
+
+  private _nextImageId = 1;
+  private readonly _images: Map<number, IKittyImageData> = new Map();
+  // kitty image id -> storage id -> kitty placement id (0 when the client gave none)
+  private readonly _physicalPlacements: Map<number, Map<number, number>> = new Map();
+  private readonly _storageIdToKittyId: Map<number, number> = new Map();
+  private readonly _virtualPlacements: Map<number, Map<number, IVirtualPlacement>> = new Map();
+  private readonly _virtualStorageIds = new Map<number, { kittyId: number, placementId: number }>();
+
+  private readonly _previousOnImageDeleted: ((storageId: number) => void) | undefined;
+  private readonly _wrappedOnImageDeleted: (storageId: number) => void;
+  private readonly _handleStorageImageDeleted = (storageId: number): void => {
+    const virtual = this._virtualStorageIds.get(storageId);
+    if (virtual) {
+      this._virtualStorageIds.delete(storageId);
+      const placements = this._virtualPlacements.get(virtual.kittyId);
+      placements?.delete(virtual.placementId);
+      if (!placements?.size) this._virtualPlacements.delete(virtual.kittyId);
+    }
+    const kittyId = this._storageIdToKittyId.get(storageId);
+    if (kittyId !== undefined) {
+      this._storageIdToKittyId.delete(storageId);
+      const placements = this._physicalPlacements.get(kittyId);
+      placements?.delete(storageId);
+      if (!placements?.size) this._physicalPlacements.delete(kittyId);
+    }
+  };
+
+  constructor(
+    private readonly _storage: ImageStorage,
+    private readonly _renderer: ImageRenderer
+  ) {
+    this._previousOnImageDeleted = this._storage.onImageDeleted;
+    this._wrappedOnImageDeleted = (storageId: number) => {
+      this._previousOnImageDeleted?.(storageId);
+      this._handleStorageImageDeleted(storageId);
+    };
+    this._storage.onImageDeleted = this._wrappedOnImageDeleted;
+    this._storage.onRenderLine = this._renderPlaceholderLine;
+  }
+
+  // Reserved placeholder text stays in the buffer but never draws as a glyph.
+  public hidePlaceholderGlyphs(terminal: ITerminalExt): void {
+    const buffer = terminal._core.buffer;
+    let cell: CellData | undefined;
+    const start = terminal.buffer.active.viewportY;
+    for (let row = start; row < start + terminal.rows; ++row) {
+      const line = buffer.lines.get(row);
+      if (!line) continue;
+      for (let col = 0; col < terminal.cols; ++col) {
+        if (line.getFg(col) & FgFlags.INVISIBLE) continue;
+        if (line.getCodePoint(col) !== PLACEHOLDER_CHAR
+          && (!line.isCombined(col) || line.getString(col).codePointAt(0) !== PLACEHOLDER_CHAR)) continue;
+        cell ??= new CellData();
+        line.loadCell(col, cell);
+        cell.fg |= FgFlags.INVISIBLE;
+        line.setCell(col, cell);
+      }
+    }
+  }
+
+  public reset(): void {
+    this._nextImageId = 1;
+    this._images.clear();
+    this._physicalPlacements.clear();
+    this._storageIdToKittyId.clear();
+    this._virtualPlacements.clear();
+    this._virtualStorageIds.clear();
+  }
+
+  public dispose(): void {
+    this.reset();
+    if (this._storage.onImageDeleted === this._wrappedOnImageDeleted) {
+      this._storage.onImageDeleted = this._previousOnImageDeleted;
+    }
+    if (this._storage.onRenderLine === this._renderPlaceholderLine) {
+      this._storage.onRenderLine = undefined;
+    }
+  }
+
+  public storeImage(id: number | undefined, imageData: Omit<IKittyImageData, 'id'>, retainVirtual = false): number {
+    const imageId = id ?? this._nextImageId++;
+
+    if (!retainVirtual) this._deleteVirtualPlacements(imageId);
+    this._deletePhysicalPlacements(imageId);
+
+    if (!this._images.has(imageId) && this._images.size >= KittyImageStorage._maxStoredImages) {
+      this._evictUndisplayedImages();
+    }
+
+    // Encoded images awaiting placement are outside ImageStorage's pixel budget.
+    // Unplaced payloads are evicted first so a new upload cannot erase a visible
+    // image while abandoned blobs still hold budget; placed ones go only when
+    // that is not enough, because the byte cap is a hard bound. The new image is
+    // always stored, so an oversized one overshoots by at most one payload
+    // (itself bounded by kittySizeLimit) rather than being dropped after an OK ack.
+    const byteLimit = this._storage.getLimit() * 1000000;
+    this._images.delete(imageId);
+    let retainedBytes = 0;
+    for (const image of this._images.values()) retainedBytes += image.data.size;
+    for (const evictPlaced of [false, true]) {
+      for (const [oldestId, image] of this._images) {
+        if (retainedBytes + imageData.data.size <= byteLimit) break;
+        if (this._isPlaced(oldestId) !== evictPlaced) continue;
+        retainedBytes -= image.data.size;
+        this.deleteById(oldestId);
+      }
+    }
+
+    this._images.set(imageId, {
+      ...imageData,
+      id: imageId
+    });
+    return imageId;
+  }
+
+  public addImage(kittyId: number, image: HTMLCanvasElement | ImageBitmap, layer: ImageLayer, zIndex: number, placementId: number): void {
+    // Per spec: a nonzero placement id moves that placement, without one each command adds another.
+    if (placementId) this._deletePhysicalPlacements(kittyId, placementId);
+    const opts: IAddImageOpts = { scrolling: true, layer, zIndex, cursorPos: 'iip', outlivesText: true };
+    const storageId = this._storage.addImage(image, opts);
+    let placements = this._physicalPlacements.get(kittyId);
+    if (!placements) {
+      placements = new Map();
+      this._physicalPlacements.set(kittyId, placements);
+    }
+    placements.set(storageId, placementId);
+    this._storageIdToKittyId.set(storageId, kittyId);
+  }
+
+  // Without a placement id, or with 0, every placement of the image goes.
+  private _deletePhysicalPlacements(kittyId: number, placementId = 0): void {
+    for (const [storageId, id] of [...this._physicalPlacements.get(kittyId) ?? []]) {
+      if (!placementId || id === placementId) this._storage.deleteImage(storageId);
+    }
+  }
+
+  public getImage(kittyId: number): IKittyImageData | undefined {
+    return this._images.get(kittyId);
+  }
+
+  // Fit prototypes at render time so each placement holds only the source pixels.
+  public addVirtualPlacement(kittyId: number, placementId: number, image: HTMLCanvasElement | ImageBitmap, cols: number, rows: number): void {
+    const previous = this._virtualPlacements.get(kittyId)?.get(placementId);
+    if (image.width * image.height * 4 > this._storage.getLimit() * 1000000) throw new Error('virtual image exceeds storage limit');
+    if (!previous && this._virtualStorageIds.size >= KittyImageStorage._maxStoredImages) throw new Error('virtual placement limit exceeded');
+    if (previous) this._storage.deleteImage(previous.storageId);
+    const storageId = this._storage.addUnplacedImage(image, { scrolling: false, layer: 'top', zIndex: 0, cursorPos: 'iip' });
+    let placements = this._virtualPlacements.get(kittyId);
+    if (!placements) {
+      placements = new Map();
+      this._virtualPlacements.set(kittyId, placements);
+    }
+    placements.set(placementId, { placementId, storageId, cols, rows });
+    this._virtualStorageIds.set(storageId, { kittyId, placementId });
+    this._renderer.refreshAll();
+  }
+
+  private _virtualPlacementFor(kittyId: number, placementId: number): IVirtualPlacement | undefined {
+    const placements = this._virtualPlacements.get(kittyId);
+    return placementId === 0 ? placements?.values().next().value : placements?.get(placementId);
+  }
+
+  public discardVirtualPlacements(kittyId: number, keepPlacementId?: number): void {
+    this._deleteVirtualPlacements(kittyId, undefined, keepPlacementId);
+  }
+
+  private _deleteVirtualPlacements(kittyId: number, placementId?: number, keepPlacementId?: number): void {
+    const placements = this._virtualPlacements.get(kittyId);
+    if (!placements) return;
+    for (const placement of [...placements.values()]) {
+      if ((placementId === undefined || placementId === placement.placementId) && placement.placementId !== keepPlacementId) {
+        this._storage.deleteImage(placement.storageId);
+      }
+    }
+  }
+
+  public deletePlacementsById(kittyId: number, placementId?: number): void {
+    this._deleteVirtualPlacements(kittyId, placementId);
+    this._deletePhysicalPlacements(kittyId, placementId);
+  }
+
+  public deleteById(kittyId: number, placementId?: number): void {
+    this.deletePlacementsById(kittyId, placementId);
+    if (!this._isPlaced(kittyId)) {
+      this._images.delete(kittyId);
+    }
+  }
+
+  private _isPlaced(kittyId: number): boolean {
+    return this._virtualPlacements.has(kittyId) || this._physicalPlacements.has(kittyId);
+  }
+
+  /** Placements in scrollback stay. */
+  public deletePlacementsOnScreen(): void {
+    for (const storageId of this._storage.getPlacedImagesOnScreen()) this._storage.deleteImage(storageId);
+  }
+
+  public deleteUnplacedImages(): void {
+    for (const kittyId of [...this._images.keys()]) {
+      if (!this._isPlaced(kittyId)) this._images.delete(kittyId);
+    }
+  }
+
+  public get images(): ReadonlyMap<number, IKittyImageData> {
+    return this._images;
+  }
+
+  public get lastImageId(): number {
+    return this._nextImageId - 1;
+  }
+
+  private _evictUndisplayedImages(): void {
+    for (const [kittyId] of this._images) {
+      if (this._images.size <= KittyImageStorage._maxStoredImages / 2) {
+        break;
+      }
+      if (!this._isPlaced(kittyId)) {
+        this._images.delete(kittyId);
+        this._virtualPlacements.delete(kittyId);
+      }
+    }
+  }
+
+  // Omitted diacritics inherit only from a consecutive matching placeholder.
+  private readonly _renderPlaceholderLine = (line: IBufferLine, row: number, cols: number): void => {
+    if (this._virtualPlacements.size === 0) {
+      return;
+    }
+    let runLength = 0;
+    let previous: IPlaceholderCell | undefined;
+    for (let col = 0; col <= cols; ++col) {
+      const cell = col < cols ? this._placeholderCell(line, col) : undefined;
+      if (runLength > 0 && cell !== undefined && previous !== undefined
+        && cell.imageId === previous.imageId
+        && cell.placementId === previous.placementId
+        && (cell.location.row === 0 || cell.location.row === previous.location.row)
+        && (cell.location.column === 0 || cell.location.column === previous.location.column + 1)
+        && (cell.location.highByte === 0 || cell.location.highByte === previous.location.highByte)) {
+        runLength++;
+        cell.location.row = Math.max(previous.location.row, 1);
+        cell.location.column = previous.location.column + 1;
+        cell.location.highByte = Math.max(previous.location.highByte, 1);
+      } else {
+        if (runLength > 0 && previous !== undefined) {
+          this._drawPlaceholderRun(previous, col - runLength, runLength, row);
+        }
+        runLength = 0;
+        if (cell !== undefined) {
+          runLength = 1;
+          if (!cell.location.row) cell.location.row = 1;
+          if (!cell.location.column) cell.location.column = 1;
+          if (!cell.location.highByte) cell.location.highByte = 1;
+        }
+      }
+      previous = cell ?? previous;
+    }
+  };
+
+  private _placeholderCell(line: IBufferLine, col: number): IPlaceholderCell | undefined {
+    if (!line.isCombined(col) && line.getCodePoint(col) !== PLACEHOLDER_CHAR) {
+      return undefined;
+    }
+    const chars = line.getString(col);
+    if (chars.codePointAt(0) !== PLACEHOLDER_CHAR) {
+      return undefined;
+    }
+
+    const fg = line.getFg(col);
+    const fgMode = fg & Attributes.CM_MASK;
+    const imageId = fgMode === Attributes.CM_RGB
+      ? fg & Attributes.RGB_MASK
+      : fgMode === 0 ? 0 : fg & Attributes.PCOLOR_MASK;
+    if (fgMode === 0) {
+      return undefined;
+    }
+
+    // Placement IDs use underline color without an underline style.
+    let placementId = 0;
+    const underlineColor = line.getExtended(col)?.underlineColor ?? 0;
+    if (underlineColor > 0) {
+      const underlineMode = underlineColor & Attributes.CM_MASK;
+      placementId = underlineMode === Attributes.CM_RGB
+        ? underlineColor & Attributes.RGB_MASK
+        : underlineMode === 0 ? 0 : underlineColor & Attributes.PCOLOR_MASK;
+    }
+
+    const location = decodePlaceholderLocation(chars);
+    if (location.row < 0 || location.column < 0 || location.highByte < 0 || location.highByte > 256) return undefined;
+    return { imageId, placementId, location };
+  }
+
+  private _drawPlaceholderRun(cell: IPlaceholderCell, startCol: number, count: number, row: number): void {
+    const imageId = (cell.imageId | ((cell.location.highByte - 1) << 24)) >>> 0;
+    const placement = this._virtualPlacementFor(imageId, cell.placementId);
+    const spec = placement && this._storage.getImageSpec(placement.storageId);
+    // `column` is 1-based and holds the last cell of the run.
+    const gridRow = cell.location.row - 1;
+    const gridCol = cell.location.column - count;
+    if (!placement || !spec || gridRow < 0 || gridRow >= placement.rows || gridCol < 0) {
+      return;
+    }
+    // Cells past the placement's box show nothing.
+    const tiles = Math.min(count, placement.cols - gridCol);
+    if (tiles <= 0) {
+      return;
+    }
+    this._renderer.drawCellImage(spec, placement.cols, placement.rows, gridRow, gridCol, tiles, startCol, row);
+  }
+}
