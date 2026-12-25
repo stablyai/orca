@@ -215,15 +215,16 @@ export function shadowTreeSelection(selection: Selection): { host: Element; rang
 
 export function readNativeChatQuotableSelection(
   root: HTMLElement
-): { text: string; range: Range } | null {
+): { text: string; range: Range; source: Element } | null {
   const selection = window.getSelection()
   const shadow = selection ? shadowTreeSelection(selection) : null
   if (selection && shadow) {
-    if (!root.contains(shadow.host) || !shadow.host.closest(QUOTE_SOURCE_SELECTOR)) {
+    const source = shadow.host.closest(QUOTE_SOURCE_SELECTOR)
+    if (!root.contains(shadow.host) || !source) {
       return null
     }
     const text = selection.toString().trim()
-    return text ? { text, range: shadow.range } : null
+    return text ? { text, range: shadow.range, source } : null
   }
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return null
@@ -246,7 +247,7 @@ export function readNativeChatQuotableSelection(
       listMarkers: selectedTextEntersListItem(edges),
       codeFences: selectedTextTouchesCodeBlock(edges)
     }).trim()
-    return text === '' ? null : { text, range }
+    return text === '' ? null : { text, range, source }
   }
   const clamped = clampRangeTo(range, source)
   const clampedEdges = selectedTextEdges(clamped)
@@ -254,7 +255,7 @@ export function readNativeChatQuotableSelection(
     listMarkers: selectedTextEntersListItem(clampedEdges),
     codeFences: selectedTextTouchesCodeBlock(clampedEdges)
   }).trim()
-  return text === '' ? null : { text, range: clamped }
+  return text === '' ? null : { text, range: clamped, source }
 }
 
 /** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */

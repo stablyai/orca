@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { readNativeChatQuotableSelection } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 
+export type MobileNativeChatSelectionQuote = { text: string; replyId: string | undefined }
+
 // Read only when the selection changes, not per render: the text depends on layout, and the tab's
 // own mount can squeeze the transcript to zero height, which blanks it and unmounts the tab again.
-let quote: string | null = null
+let quote: MobileNativeChatSelectionQuote | null = null
 let subscriberCount = 0
 
 function subscribe(onChange: () => void): () => void {
@@ -24,9 +26,21 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-const readQuote = (): string | null => readNativeChatQuotableSelection(document.body)?.text ?? null
+function readQuote(): MobileNativeChatSelectionQuote | null {
+  const selected = readNativeChatQuotableSelection(document.body)
+  return (
+    selected && {
+      text: selected.text,
+      replyId: selected.source.getAttribute('data-native-chat-reply-id') ?? undefined
+    }
+  )
+}
 
 /** The agent-reply passage the page's selection holds, as desktop's Add to chat reads it; null otherwise. */
-export function useMobileNativeChatSelectionQuote(): string | null {
+export function useMobileNativeChatSelectionQuote(): MobileNativeChatSelectionQuote | null {
   return useSyncExternalStore(subscribe, () => quote)
+}
+
+export function clearMobileNativeChatSelection(): void {
+  window.getSelection()?.removeAllRanges()
 }

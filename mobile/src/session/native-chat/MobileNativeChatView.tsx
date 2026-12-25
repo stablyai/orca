@@ -210,19 +210,19 @@ export function MobileNativeChatView({
   )
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
+  const composerShown = !promptOwnsInput && !offlineQueue.composerHidden
   const questionAnswer = useMobileBotQuestionAnswering(
     handleSend,
     { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
-    !promptOwnsInput && !offlineQueue.composerHidden
+    composerShown
   )
 
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
   const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset } = e.nativeEvent
       recordScrollMetrics(e.nativeEvent)
-      if (contentOffset.y < 60 && scrollMayLoadEarlier()) {
+      if (e.nativeEvent.contentOffset.y < 60 && scrollMayLoadEarlier()) {
         loadEarlierNearTop?.()
       }
     },
@@ -336,7 +336,7 @@ export function MobileNativeChatView({
         {...{ questionAttachTo, onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
+      <View style={composerShown ? undefined : styles.hidden}>
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
@@ -388,10 +388,10 @@ export function MobileNativeChatView({
                 <MobileNativeChatWaitingOnYouContext value={waitingOnYou}>
                   <MobileNativeChatRowList
                     {...list}
-                    {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
+                    {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey, itemJump }}
                     {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
                     {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                    {...{ itemJump, pinchGesture, promptCardState }}
+                    {...{ pinchGesture, promptCardState, repliesSelect: composerShown && !member }}
                   />
                 </MobileNativeChatWaitingOnYouContext>
               </MobileWorkerApprovalReceiptsContext>

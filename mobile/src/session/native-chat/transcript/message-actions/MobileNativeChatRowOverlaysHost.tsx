@@ -74,6 +74,7 @@ export function MobileNativeChatRowOverlaysHost({
     link?: string
   }>(conversation)
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
+  const replies = useMemo(() => new Map<string, () => void>(), [])
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
   useLayoutEffect(() => {
@@ -98,12 +99,21 @@ export function MobileNativeChatRowOverlaysHost({
         }
         setShown({ actionsFor: { message, ...(options?.rewindable ? { rewindable: true } : {}) } })
       },
+      registerReply: (id: string, open: () => void) => {
+        replies.set(id, open)
+        return () => {
+          if (replies.get(id) === open) {
+            replies.delete(id)
+          }
+        }
+      },
+      openReplyActions: (id: string) => replies.get(id)?.(),
       openRewind,
       imageSource,
       routeLink,
       openLinkInOrca: onOpenUrlInOrca
     }),
-    [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
+    [setShown, openRewind, imageSource, images, replies, routeLink, onOpenUrlInOrca]
   )
   const openLink = useCallback(
     (url: string) => routeLink(url, (link) => setShown({ link })),
