@@ -1,6 +1,10 @@
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
-import { orcaCloudSessionKey, type OrcaCloudSession } from './profile-cloud-session-store'
+import {
+  orcaCloudSessionKey,
+  type OrcaCloudSession,
+  type OrcaCloudSessionReadResult
+} from './profile-cloud-session-store'
 import {
   sessionBelongsToProfile,
   sessionMatchesCloudProfile
@@ -17,7 +21,8 @@ import {
   blocksAmbiguousRefreshReplay,
   forgetAmbiguousRefreshAttempt,
   recordAmbiguousRefreshAttempt,
-  wasRefreshAmbiguouslyAttempted
+  takeForcedRefreshSlot,
+  warnIfPossibleRefreshReplay
 } from './profile-cloud-refresh-replay-guard'
 import { emitOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
@@ -47,25 +52,6 @@ function isAccessTokenRejected(error: unknown): boolean {
   return error instanceof OrcaCloudRequestError && error.statusCode === 401
 }
 
-// An operation that keeps answering 401 must not rotate the token on every call.
-const FORCED_REFRESH_BACKOFF_MS = 5 * 60_000
-const lastForcedRefresh = new Map<string, { generation: number; at: number }>()
-
-function takeForcedRefreshSlot(key: string, generation: number, now = Date.now()): boolean {
-  const last = lastForcedRefresh.get(key)
-  // A clock rollback must not stretch the backoff.
-  if (
-    last &&
-    last.generation === generation &&
-    now >= last.at &&
-    now - last.at < FORCED_REFRESH_BACKOFF_MS
-  ) {
-    return false
-  }
-  lastForcedRefresh.set(key, { generation, at: now })
-  return true
-}
-
 // Only the auth server's own verdict may discard a sign-in; proxies, outages and limits never do.
 function isRefreshTokenRejected(error: unknown): boolean {
   return (
@@ -86,6 +72,14 @@ function refreshAttemptKey(
   return `${orcaCloudSessionKey(profileId, userDataPath)}\0${session.refreshToken}`
 }
 
+// A joiner still needs the current token, but the leading caller has already
+// retried any failed save. A replacement token and the quit flush retry normally.
+function readForRefresh(profileId: string, userDataPath: string): OrcaCloudSessionReadResult {
+  return readCloudSession(profileId, userDataPath, (session) =>
+    inflightCloudSessionRefreshes.has(refreshAttemptKey(profileId, userDataPath, session))
+  )
+}
+
 class StaleCloudSessionMutationError extends Error {
   constructor() {
     super('stale_cloud_session_mutation')
@@ -95,12 +89,11 @@ class StaleCloudSessionMutationError extends Error {
 class CloudSessionGoneError extends Error {}
 
 /** The session that replaced `session`, or null while `session` is still the stored one. */
-function readReplacementSession(
+function replacementSession(
   { profile }: ActiveOrcaProfileState,
-  userDataPath: string,
-  session: OrcaCloudSession
+  session: OrcaCloudSession,
+  current: OrcaCloudSessionReadResult
 ): OrcaCloudSession | null {
-  const current = readCloudSession(profile.id, userDataPath)
   if (current.status !== 'found') {
     throw new CloudSessionGoneError()
   }
@@ -124,20 +117,6 @@ function clearCloudSessionIfUnchanged(
   forgetAmbiguousRefreshAttempt(refreshAttemptKey(profileId, userDataPath, failed))
   // Invalidate the renderer’s cached Connected state immediately.
   emitOrcaCloudSessionInvalidated()
-}
-
-// Distinguish genuine revocation from ambiguous refresh replay without logging tokens.
-function warnIfPossibleRefreshReplay(
-  profileId: string,
-  userDataPath: string,
-  failed: OrcaCloudSession
-): void {
-  if (!wasRefreshAmbiguouslyAttempted(refreshAttemptKey(profileId, userDataPath, failed))) {
-    return
-  }
-  console.warn(
-    '[orca-cloud] orca_cloud_refresh_possible_replay: refresh rejected 401 for a token whose earlier attempt never answered'
-  )
 }
 
 type CloudSessionRefreshAttempt =
@@ -177,7 +156,11 @@ async function attemptCloudSessionRefresh(
         await new Promise((resolve) => setTimeout(resolve, AMBIGUOUS_REFRESH_REPLAY_DELAY_MS))
       }
       // Reuse concurrent rotations instead of replaying the now-spent token.
-      const replacement = readReplacementSession(active, userDataPath, session)
+      const replacement = replacementSession(
+        active,
+        session,
+        readCloudSession(active.profile.id, userDataPath)
+      )
       if (replacement) {
         return { status: 'rotated-elsewhere', session: replacement }
       }
@@ -189,13 +172,14 @@ async function refreshStoredCloudSession(
   config: OrcaCloudAuthConfig,
   active: ActiveOrcaProfileState,
   userDataPath: string,
-  session: OrcaCloudSession
+  session: OrcaCloudSession,
+  current: OrcaCloudSessionReadResult
 ): Promise<OrcaCloudSession> {
   const { id: profileId, cloud: linked } = active.profile
   if (!linked) {
     throw new StaleCloudSessionMutationError()
   }
-  const replacement = readReplacementSession(active, userDataPath, session)
+  const replacement = replacementSession(active, session, current)
   if (replacement) {
     return replacement
   }
@@ -240,7 +224,7 @@ export async function readFreshOrcaCloudSession(
   active: ActiveOrcaProfileState,
   userDataPath: string
 ): Promise<FreshCloudSessionResult> {
-  const session = readCloudSession(active.profile.id, userDataPath)
+  const session = readForRefresh(active.profile.id, userDataPath)
   if (
     session.status !== 'found' ||
     !sessionBelongsToProfile(session.session, active.profile.cloud)
@@ -250,7 +234,7 @@ export async function readFreshOrcaCloudSession(
   if (!shouldRefreshCloudSession(session.session)) {
     return { status: 'found', session: session.session }
   }
-  return forceRefreshOrcaCloudSession(config, active, userDataPath, session.session)
+  return refreshFromSnapshot(config, active, userDataPath, session.session, session)
 }
 
 export async function forceRefreshOrcaCloudSession(
@@ -259,14 +243,31 @@ export async function forceRefreshOrcaCloudSession(
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult> {
+  return refreshFromSnapshot(
+    config,
+    active,
+    userDataPath,
+    session,
+    readForRefresh(active.profile.id, userDataPath)
+  )
+}
+
+// Only reuse a snapshot from the same synchronous turn. Direct callers read it above.
+async function refreshFromSnapshot(
+  config: OrcaCloudAuthConfig,
+  active: ActiveOrcaProfileState,
+  userDataPath: string,
+  session: OrcaCloudSession,
+  current: OrcaCloudSessionReadResult
+): Promise<FreshCloudSessionResult> {
   try {
     return {
       status: 'found',
-      session: await refreshStoredCloudSession(config, active, userDataPath, session)
+      session: await refreshStoredCloudSession(config, active, userDataPath, session, current)
     }
   } catch (error) {
     if (isRefreshTokenRejected(error)) {
-      warnIfPossibleRefreshReplay(active.profile.id, userDataPath, session)
+      warnIfPossibleRefreshReplay(refreshAttemptKey(active.profile.id, userDataPath, session))
       clearCloudSessionIfUnchanged(active.profile.id, userDataPath, session)
       return { status: 'reconnect-required' }
     }
@@ -321,7 +322,7 @@ export async function refreshAfterRejectedAccessToken(
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult | { status: 'skipped' }> {
   const profileId = active.profile.id
-  const stored = readCloudSession(profileId, userDataPath)
+  const stored = readForRefresh(profileId, userDataPath)
   if (stored.status !== 'found') {
     return { status: 'reconnect-required' }
   }
@@ -334,5 +335,5 @@ export async function refreshAfterRejectedAccessToken(
       return { status: 'skipped' }
     }
   }
-  return await forceRefreshOrcaCloudSession(config, active, userDataPath, session)
+  return refreshFromSnapshot(config, active, userDataPath, session, stored)
 }

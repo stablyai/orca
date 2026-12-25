@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { useAppStore } from '../../store'
-import { appStoreActions } from '../../store/actions'
 import { SIGN_IN_FAILED_TOAST_ID } from '../../store/slices/orca-profiles/orca-sign-in-failed-toast-id'
 import { subscribeAppStoreKeys } from '../../store/use-app-store-keys'
 
@@ -17,14 +16,6 @@ export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
       wasConnected = connected
     })
   )
-  if (typeof api?.onAuthStatusChanged === 'function') {
-    const refresh = (): void => {
-      void appStoreActions.fetchOrcaProfileAuthStatus()
-    }
-    unsubs.push(api.onAuthStatusChanged(refresh))
-    // A startup read can miss a sign-out while this bridge is loading.
-    refresh()
-  }
   if (typeof api?.onSignInProgressChanged === 'function') {
     // Why: a sign-in can already be in flight when this window loads; a later event or teardown wins.
     let ignoreSnapshot = false
