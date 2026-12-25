@@ -34,7 +34,7 @@ export type StayingHandOverPorts = {
   profile: Pick<Store, 'getWorkspaceSession' | 'getWorktreeMetaForHost'> & {
     getSettings: () => WslMoveKeptEditsSetting
   }
-  overlay: Pick<RemoteServerDesktopOverlayStore, 'ready' | 'stageMovedDrafts' | 'handedOverMoves'>
+  overlay: Pick<RemoteServerDesktopOverlayStore, 'ready' | 'stageMovedDrafts' | 'isMoveHandedOver'>
   /** Throws when the host did not answer; never starts or connects it. */
   setHostName: (environmentId: string, worktreeId: string, displayName: string) => Promise<void>
 }
@@ -172,7 +172,7 @@ async function once(
   run: () => Drafts | Promise<Drafts>
 ): Promise<void> {
   const id = handOverId(target.migrationId, part, target.listed.id)
-  if (inFlight.has(id) || overlay.handedOverMoves(target.environmentId).includes(id)) {
+  if (inFlight.has(id) || overlay.isMoveHandedOver(target.environmentId, id)) {
     return
   }
   inFlight.add(id)

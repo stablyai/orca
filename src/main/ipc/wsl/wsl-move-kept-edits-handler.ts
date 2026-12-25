@@ -30,7 +30,7 @@ export function registerWslMoveKeptEditsHandler(
           store,
           getUserDataPath(),
           (environmentId, migrationId) =>
-            partitions.overlay.handedOverMoves(environmentId).includes(migrationId),
+            partitions.overlay.isMoveHandedOver(environmentId, migrationId),
           (cutover, owner) =>
             hasStayingTextGoneOver(
               partitions.overlay.handedOverMoves(cutover.destinationEnvironmentId),
