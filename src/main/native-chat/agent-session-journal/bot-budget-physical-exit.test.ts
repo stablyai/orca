@@ -157,7 +157,8 @@ it('consumes a persisted exact exit certificate without requiring a matching vis
         records: { upsert, remove: [] },
         operations: { upsert: [], remove: [] },
         retiredClaimKeys: null,
-        sessionTabs: null
+        sessionTabs: null,
+        pastConversations: []
       })
       recordBotBudgetSessionLineage(db, upsert)
       expect(

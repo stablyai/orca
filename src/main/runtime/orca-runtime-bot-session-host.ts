@@ -111,7 +111,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       pairedBotRosters: this.pairedBotRosters.read,
       clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
       scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
-      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
+      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null,
+      orchestrationDb: () => this.getExistingOrchestrationDbForReceipts()
     })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>

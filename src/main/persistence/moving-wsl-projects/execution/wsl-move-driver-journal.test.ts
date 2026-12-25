@@ -3,9 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveOrchestratorEventProps } from '../../../telemetry/wsl-move-orchestrator-telemetry'
+import { wslMoveOutcomeProps } from '../../../telemetry/wsl-move-telemetry'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { WslMoveKeyCollisionError } from '../manifest-scope/wsl-move-canonical-form'
 import { journalSleptWslMove } from './wsl-move-driver-journal'
 import type { WslMoveSessionTabs } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMovePrepared } from './wsl-move-driver-plan'
@@ -28,7 +31,8 @@ const FOCUS = {
 describe('journalSleptWslMove', () => {
   const journal = (
     inFlightAutomationRunIds: string[] = [],
-    tabsByWorktree: WslMoveSessionTabs['tabsByWorktree'] = {}
+    tabsByWorktree: WslMoveSessionTabs['tabsByWorktree'] = {},
+    exportError?: Error
   ) => {
     const { manifest } = wslMoveCutoverFixture('move-1')
     const prepared: Pick<WslMovePrepared, 'plan' | 'host'> = {
@@ -56,16 +60,21 @@ describe('journalSleptWslMove', () => {
           projectGroups: [],
           savedTabs: { tabsByWorktree }
         }),
-        exportManifest: () => ({
-          manifest,
-          blockers: [],
-          inFlightAutomationRunIds,
-          chatCount: 0,
-          workspaceIds: [],
-          workspaceKeys: [],
-          worktrees: [],
-          automationsToReenable: []
-        })
+        exportManifest: () => {
+          if (exportError) {
+            throw exportError
+          }
+          return {
+            manifest,
+            blockers: [],
+            inFlightAutomationRunIds,
+            chatCount: 0,
+            workspaceIds: [],
+            workspaceKeys: [],
+            worktrees: [],
+            automationsToReenable: []
+          }
+        }
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: journaling reads only plan and host.
       prepared as WslMovePrepared,
@@ -93,5 +102,37 @@ describe('journalSleptWslMove', () => {
       code: 'wsl_move_scope_changed'
     })
     expect(listWslMoveCutovers(userDataPath)).toEqual([])
+  })
+
+  it.each([
+    [
+      new Error('orcad_migration_dormant_workspace_session_invalid:/home/me'),
+      'saved_session_invalid'
+    ],
+    [new Error('wsl_move_manifest_not_planned'), 'source_changed'],
+    [new Error('git_link_unreadable'), 'local_read_failed'],
+    [new WslMoveKeyCollisionError('/home/me/wsl_move_in_flight', '/home/me/b'), 'key_collision'],
+    [new Error('Bad saved state in /home/me/wsl_move_in_flight'), 'other']
+  ])('reports why preparing failed with %o, without its text', async (error, reason) => {
+    const result = await journal([], {}, error)
+    if (!('outcome' in result)) {
+      throw new Error('expected a refusal')
+    }
+    const record = {
+      distro: 'Ubuntu',
+      state: { kind: 'parked' as const, reason: 'export-incomplete' as const },
+      attempts: 0,
+      appVersion: '1.0.0',
+      updatedAt: 0,
+      answer: null
+    }
+    const rows = [
+      wslMoveOutcomeProps(result, { phase: null, bytesTotal: 0, durationMs: 0 }),
+      wslMoveOrchestratorEventProps('timer', record, result)
+    ]
+    for (const row of rows) {
+      expect(row).toMatchObject({ refusal: 'export_incomplete', reset_reason: reason })
+      expect(JSON.stringify(row)).not.toContain('/home/me')
+    }
   })
 })

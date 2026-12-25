@@ -169,6 +169,15 @@ describe('relay admission for paired clients', () => {
     }
   })
 
+  it('refuses retryably, relaying nothing, while this computer cannot read its host list', async () => {
+    const { registry, forward, isOwnWslHost, call } = desktop()
+    const laptop = registry.addDevice('Laptop', 'runtime')
+    isOwnWslHost.mockRejectedValueOnce(new Error('EBUSY'))
+    expect(outcomeOf(await call(laptop, 'test.workspace', OWN_WSL), forward)).toBe(
+      'refused:remote_runtime_unavailable'
+    )
+  })
+
   it('never relays a token-only socket, or from a desktop that does not relay', async () => {
     const plain = desktop()
     const laptop = plain.registry.addDevice('Laptop', 'runtime')

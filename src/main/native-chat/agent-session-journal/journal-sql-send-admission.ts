@@ -10,7 +10,7 @@ import { journalDomainLinkedInputs } from './input-order/journal-domain-input-po
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './submissions/journal-domain-submission-consume'
 import {
-  journalFailureHoldsMail,
+  journalFailureHoldsSend,
   journalRoomPostWaits,
   readJournalDomainQueueStopState
 } from './queued-messages/journal-domain-queue-pauses'
@@ -169,12 +169,10 @@ export function applyJournalSqlSendAdmission(
     }
   }
   let queue = false
-  let staleMail = false
+  let staleCard = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
-    if (!queue && operation.fromAgent) {
-      queue = journalFailureHoldsMail(db, scope, facts, !!orchestrationMailNotice(input.body.from))
-    }
+    queue ||= operation.fromAgent && journalFailureHoldsSend(db, scope, facts, input.body.from)
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
         reopenFloor: facts.reopenFloor ?? null,
@@ -189,7 +187,7 @@ export function applyJournalSqlSendAdmission(
         return empty(next)
       }
       queue = next.kind === 'selected' && next.card !== null
-      staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
+      staleCard = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
   // Orca's own continue, sent for nobody, goes ahead of a group's posts.
@@ -198,7 +196,7 @@ export function applyJournalSqlSendAdmission(
   queue ||= operation.owesWork === true || (!!post && journalRoomPostWaits(db, scope, facts))
   queue ||= budgetBlockedPersonalSend(db, operation, facts, savedAt, eligibility.record)
   if (failedTurn && queue) {
-    return staleMail
+    return staleCard
       ? empty({
           kind: 'refused',
           refusal: refuse(

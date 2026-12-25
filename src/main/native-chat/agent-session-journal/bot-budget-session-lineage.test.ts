@@ -35,7 +35,8 @@ it('materializes readable lineage once and propagates late evidence after ancest
       records: { upsert, remove },
       operations: { upsert: [], remove: [] },
       retiredClaimKeys: null,
-      sessionTabs: null
+      sessionTabs: null,
+      pastConversations: []
     }
     db.exec('BEGIN IMMEDIATE')
     try {
