@@ -6,7 +6,7 @@ import {
   readParentsOfNoOpMergeIntoTarget
 } from './git-branch-tree-proof'
 import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
-import { repeatEditsLanded } from './git-branch-repeat-edit-proof'
+import { readBranchHistory, repeatEditsLanded } from './git-branch-repeat-edit-proof'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
@@ -261,7 +261,11 @@ export async function branchLandsInTarget(
   if (tipParents?.length === 1 && mergeBases.includes(tipParents[0])) {
     return true
   }
-  const mergeCount = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
+  // A no-op merge needs the branch's edits and its merge count: one listing gives both.
+  const history = tipParents ? await readBranchHistory(runGit, targetOid, branchOid) : undefined
+  const mergeCount = history
+    ? history.mergeCount
+    : await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
   if (mergeCount === null) {
     return false
   }
@@ -278,7 +282,8 @@ export async function branchLandsInTarget(
       )))
   if (
     netMatches &&
-    (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities, mergeCount))
+    history !== null &&
+    (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities, mergeCount, history))
   ) {
     return true
   }
