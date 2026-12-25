@@ -27206,8 +27206,8 @@
         "days": "{{count}} j"
       },
       "review": {
-        "open": "Ouvrir la review",
-        "draft": "Revue de brouillon",
+        "open": "Review ouverte",
+        "draft": "Review en brouillon",
         "merged": "Review fusionnée",
         "closed": "Review fermée"
       },
