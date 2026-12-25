@@ -17,7 +17,7 @@ export async function listJjWorkspaces(repoPath: string): Promise<JjWorkspace[]>
   return stdout
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line) as JjWorkspace)
+    .map((line): JjWorkspace => JSON.parse(line))
 }
 
 export async function forgetWorkspaceAt(
