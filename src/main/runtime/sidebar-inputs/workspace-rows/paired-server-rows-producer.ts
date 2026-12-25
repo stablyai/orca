@@ -27,7 +27,7 @@ import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
 
-/** Cache paired-server rows without a window; refresh on contact/events/reads and every 30s while visible. Contact gaps make rows unverifiable until a post-gap fetch; only removal/re-pair drops them. */
+/** Cache paired-server rows without a window; refresh on contact/events/reads and, with fallback demand, every 30s. Contact gaps make rows unverifiable until a post-gap fetch; only removal/re-pair drops them. */
 export class PairedServerRowsProducer implements ServerWorktreeRows {
   private readonly servers = new Map<string, ServerEntry>()
   private hosts: MobileDesktopRelayHosts | null = null
@@ -43,7 +43,8 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
 
   constructor(
     private readonly options: {
-      hasDemand: () => boolean
+      /** Null refreshes on contact and change events alone. */
+      fallbackDemand: (() => boolean) | null
       hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>
     }
   ) {}
@@ -91,16 +92,17 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     })
     const stopCatalog = hosts.onCatalogChanged?.(changed)
     const stopVmState = hosts.onVmStateChanged?.(changed)
-    const fallback = setInterval(() => {
-      if (this.options.hasDemand()) {
-        for (const entry of this.servers.values()) {
+    const { fallbackDemand } = this.options
+    const fallback =
+      fallbackDemand &&
+      setInterval(() => {
+        for (const entry of fallbackDemand() ? this.servers.values() : []) {
           if (entry.inContact) {
             void this.refresh(entry.environmentId)
           }
         }
-      }
-    }, FALLBACK_REFRESH_MS)
-    fallback.unref?.()
+      }, FALLBACK_REFRESH_MS)
+    fallback?.unref?.()
     const detach = (): void => {
       if (this.attachment !== attachment) {
         return
@@ -110,7 +112,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       this.lastListing = null
       this.detachHosts = null
       this.sourceGeneration++
-      clearInterval(fallback)
+      clearInterval(fallback ?? undefined)
       stopStatus()
       stopRetired()
       stopCatalog?.()

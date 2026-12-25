@@ -119,14 +119,15 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.peerMailRelay?.stop()
   }
 
-  // With window-owned sidebars this attaches only while a paired project is popped out.
+  // Ownership needs a paired project's rows even with window-owned sidebars, where nothing polls.
   readonly ownershipRows = new PairedServerRowsProducer({
-    hasDemand: () =>
-      !ORCA_SIDEBAR_INPUTS_IS_MAIN ||
-      this.sidebarInputsFeed?.subscribed === true ||
-      (this.authoritativeWindowId !== null &&
-        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-        this.store?.getUI?.().sidebarOpen !== false),
+    fallbackDemand: ORCA_SIDEBAR_INPUTS_IS_MAIN
+      ? () =>
+          this.sidebarInputsFeed?.subscribed === true ||
+          (this.authoritativeWindowId !== null &&
+            this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+            this.store?.getUI?.().sidebarOpen !== false)
+      : null,
     hostLabelOverrides: () => getHostDisplayLabelOverrides(this.store?.getSettings?.())
   })
   readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN ? this.ownershipRows : null
