@@ -43,17 +43,17 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
-        this.preparePtyScreenBeforeEnter(ptyId, options),
+        this.terminalInputHolds.prepareScreenBeforeEnter(ptyId, options),
       confirmForegroundBeforeEnter: (ptyId) => this.confirmForegroundBeforeEnter(ptyId),
-      isPtyBlockedBeforeEnter: (ptyId) => this.isPtyBlockedForMailDelivery(ptyId),
+      isPtyBlockedBeforeEnter: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
       verifyDeferredPointerInComposer: (ptyId, pointer) =>
-        this.verifyDeferredMailPointerInComposer(ptyId, pointer),
-      canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
+        this.heldPromptDrafts.verifyDeferredMailPointer(ptyId, pointer),
+      canResumeDeferredEnter: (ptyId) => this.terminalInputHolds.canResumeDeferredEnter(ptyId),
       readTypedInputRevision: (ptyId) => this.terminalRunFacts.readTypedInputRevision(ptyId),
       noteTypedNotice: (ptyId, notice) => this.terminalRunFacts.noteTypedMailNotice(ptyId, notice),
       armDeliveryRecheck: (ptyId) => this.deliveryRecheck.arm(ptyId),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
-        this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
+        this.heldPromptRetries.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
       reportHeldNotice: (terminal, messageIds) => {
         this.terminalRunFacts.noteHeldMailNotice(terminal.ptyId)
         void reportHeldMailNotice(
@@ -179,7 +179,10 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
 
     const pty =
       (leaf.ptyId ? this.ptysById.get(leaf.ptyId) : undefined) ?? sleptAgent?.pty ?? undefined
-    const processTitle = getLatestLeafTitle(this.getLeafDisplayRecord(leaf), tab?.title ?? null)
+    const processTitle = getLatestLeafTitle(
+      this.terminalTitles.leafDisplayRecord(leaf),
+      tab?.title ?? null
+    )
     const paneTitle = this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId)
     // Demote only controller-proven local absence; remote inventory gaps are unknown, and hasPty rescues spawn/list races.
     const provenAbsent =

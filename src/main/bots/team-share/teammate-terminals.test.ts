@@ -256,7 +256,7 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
   Reflect.set(r.runtime, 'onTerminalSideEffects', (batch: { ptyId: string }) =>
     windowFeed.push(batch.ptyId)
   )
-  r.runtime['setTerminalSideEffectConsumerAvailable'](true)
+  r.runtime['terminalSideEffects'].setConsumerAvailable(true)
   const stopListening = r.runtime.onClientEvent(
     (event) => {
       if (event.type === 'terminalSideEffects') {

@@ -100,7 +100,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
       return
     }
     this.graphStatus = 'unavailable'
-    this.setTerminalSideEffectConsumerAvailable(false)
+    this.terminalSideEffects.setConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
     this.clearRendererTerminalGraphState()
     this.releaseUnseededPhoneFrames()
@@ -121,7 +121,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
     this.graphStatus = 'ready'
     this.rendererGeneration = null
-    this.setTerminalSideEffectConsumerAvailable(false)
+    this.terminalSideEffects.setConsumerAvailable(false)
     this.clearRendererTerminalGraphState()
     this.sessionTabsInventoryPublication.markPublished()
     this.releaseUnseededPhoneFrames()

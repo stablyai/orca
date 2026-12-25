@@ -93,7 +93,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       session,
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
       paneOf: (pty) => this.paneOfPty(pty),
-      getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+      getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
       getSummary
     })
     ps.applyRuntimeWorktreePsUnverifiableTerminals({
@@ -126,7 +126,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
       readStructuredSummary,
-      screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
+      screenMayHoldDialog: (ptyId) => this.restoredAgentDialogs.mayStand(ptyId)
     })
     ps.attachRuntimeWorktreeAgentRows({
       summaries,

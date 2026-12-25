@@ -40,7 +40,9 @@ type RuntimeInternals = {
   handles: Map<string, unknown>
   headlessTerminals: Map<string, { writeChain: Promise<void>; outputSequence: number }>
   readCurrentTerminalWaitScreen: (ptyId: string) => Promise<unknown>
-  assertAgentPromptExpectedBinding: (handle: string, expected: unknown) => void
+  agentPromptWritability: {
+    assertExpectedBinding: (handle: string, expected: unknown) => void
+  }
 }
 
 async function createSeededRuntime(opts?: {
@@ -115,9 +117,10 @@ function interceptNextWaitScreenRead(
 
 /** Fires right after the 5th assertWritable (the final pre-paste check after prepareWindowsAntigravityPromptWrite). */
 function afterFinalPrePasteAssertWritable(internals: RuntimeInternals, onCall: () => void): void {
-  const original = internals.assertAgentPromptExpectedBinding.bind(internals)
+  const writability = internals.agentPromptWritability
+  const original = writability.assertExpectedBinding.bind(writability)
   let calls = 0
-  internals.assertAgentPromptExpectedBinding = (handle: string, expected: unknown) => {
+  writability.assertExpectedBinding = (handle: string, expected: unknown) => {
     original(handle, expected)
     calls += 1
     if (calls === 5) {
@@ -312,7 +315,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
     try {
       let beforeWriteCalls = 0
       let hitRetryRead = false
-      // Keep the draft in the composer after the first Enter so resubmitHeldAgentPrompt runs holdsPrompt().
+      // Keep the draft in the composer after the first Enter so the held-prompt retry runs holdsPrompt().
       ctx.runtime.setPtyController({
         write: (_ptyId: string, data: string) => {
           ctx.writes.push(data)

@@ -97,7 +97,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     workerTurnStopReportDeps: this.workerTurnStopReportDeps,
     terminalWorkerResolution: this.terminalWorkerResolution,
     getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
-    readCaughtUpRuledScreen: (ptyId) => this.readCurrentTrustedScreen(ptyId),
+    readCaughtUpRuledScreen: (ptyId) => this.trustedScreens.read(ptyId),
     readAgentType: (paneKey) => this.agentTransitions.latestRow(paneKey)?.agentType,
     isPaneWorking: (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working',
     sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),

@@ -76,7 +76,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   protected readonly ptyBackedSessionTabs = new PtyBackedSessionPublication({
     isSurfaceAllowed: (...surface) => this.sessionSurfaceMembership.isAllowed(...surface),
     getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
-    getDisplayRecord: (pty) => this.getPtyDisplayRecord(pty),
+    getDisplayRecord: (pty) => this.terminalTitles.ptyDisplayRecord(pty),
     getManualTitle: (pty) => this.getPtyManualTitle(pty),
     getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),

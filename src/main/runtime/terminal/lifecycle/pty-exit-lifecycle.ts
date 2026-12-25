@@ -174,10 +174,10 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       this.mobileDisplayModes.forget(ptyId)
       this.terminalSizes.events.forgetResizeListeners(ptyId)
       this.terminalSizes.records.rendererSizes.delete(ptyId)
-      this.releaseRecentPtyOutput(ptyId, pty)
+      this.recentPtyOutputs.release(ptyId, pty)
       this.launchComposerReadyByPtyId.delete(ptyId)
       this.setupCompletionTokenByPtyId.delete(ptyId)
-      this.clearWaitBlockedCheckState(ptyId)
+      this.waitBlockedChecks.forget(ptyId)
       this.ptyOutputSequenceById.delete(ptyId)
       this.providerSequenceInitializedPtys.delete(ptyId)
       this.providerSequenceOffsetByPtyId.delete(ptyId)
@@ -187,7 +187,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       this.providerModeTrackersByPtyId.delete(ptyId)
       this.providerBuffers.forget(ptyId)
       this.forgetProviderVisibleState(ptyId)
-      this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
+      this.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
       this.ptyLifecycleGenerationById.delete(ptyId)
       this.agentStatusOscProcessorsByPtyId.delete(ptyId)
       this.agentStatusPublisher.forgetLiveFacet(ptyId)
@@ -236,7 +236,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       // Clear and notify driver state so dead panes cannot retain mobile lock banners.
       this.terminalDrivers.clear(ptyId)
       this.remoteDesktopFloor.clearPty(ptyId)
-      this.disposeHeadlessTerminalOnExit(ptyId)
+      this.headlessRetention.disposeOnExit(ptyId)
       this.trustDialogStatus.forget(ptyId)
       const newlyExited =
         processDeathCertified &&

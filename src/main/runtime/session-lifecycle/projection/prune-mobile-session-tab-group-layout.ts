@@ -173,10 +173,10 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       findPty: (worktreeId, tab, options) => resolvedPtyLookup.findPty(worktreeId, tab, options),
       getRetainedStatus: (paneKey, pty, tab, getRows) =>
         this.getFreshRetainedAgentStatusForMobileTab(paneKey, pty, tab, getRows),
-      getTrackedTitle: (ptyId) => this.getUnpersistedTrackedTitleForPty(ptyId),
+      getTrackedTitle: (ptyId) => this.terminalTitles.unpersisted(ptyId),
       getUntypedLaunchSessionOptions: (pty) =>
         this.terminalRunFacts.readUntypedLaunchSessionOptions(pty.ptyId, pty.incarnationId),
-      getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+      getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
       issuePtyHandle: (pty) => this.issuePtyHandle(pty),
       recordPty: (ptyId, worktreeId, state) => {
         const recorded = this.recordPtyWorktree(ptyId, worktreeId, state)
@@ -202,7 +202,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     getHookRowsForPane: (paneKey: string) => AgentStatusIpcPayload[]
   ): { agentStatus: AgentStatusEntry } | Record<string, never> {
     // Phone status uses display records to include stale-working title clears.
-    const displayPty = pty ? this.getPtyDisplayRecord(pty) : null
+    const displayPty = pty ? this.terminalTitles.ptyDisplayRecord(pty) : null
     return buildRuntimeMobileAgentStatus(
       displayPty,
       tab,
@@ -213,9 +213,9 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
         getPaneKey: (candidate) => this.getMobileTerminalPaneKey(candidate),
         getLeaf: (candidate) => {
           const leaf = this.leaves.get(this.getLeafKey(candidate.parentTabId, candidate.leafId))
-          return leaf ? this.getLeafDisplayRecord(leaf) : null
+          return leaf ? this.terminalTitles.leafDisplayRecord(leaf) : null
         },
-        getTrackedTitle: (ptyId) => this.getUnpersistedTrackedTitleForPty(ptyId),
+        getTrackedTitle: (ptyId) => this.terminalTitles.unpersisted(ptyId),
         getPtyTitleObservedAtEpochMs: (ptyId) =>
           ptyId ? (this.ptysById.get(ptyId)?.lastOscTitleEpochMs ?? null) : null,
         getPtyProcessStartedAtEpochMs: (ptyId) => this.terminalRunFacts.readProcessStartedAt(ptyId)

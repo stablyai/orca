@@ -20,7 +20,7 @@ export abstract class OrcaRuntimeWithTerminalSizes extends OrcaRuntimeWithMarkPt
       getStore: () => this.store,
       getTerminalSize: (ptyId) => this.getTerminalSize(ptyId),
       resizePty: (ptyId, cols, rows) => this.ptyController?.resize?.(ptyId, cols, rows),
-      resizeHeadlessTerminal: (ptyId, cols, rows) => this.resizeHeadlessTerminal(ptyId, cols, rows),
+      resizeHeadlessTerminal: (ptyId, cols, rows) => this.headlessModels.resize(ptyId, cols, rows),
       savedPaneGrid: (ptyId) => this.savedPaneGrid(ptyId),
       applyLayoutCommand: (command) => this.applyLayoutCommand(command),
       windowShows: (ptyId) => this.isOwnerPtyId(ptyId),

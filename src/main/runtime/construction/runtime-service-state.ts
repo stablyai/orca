@@ -3,7 +3,6 @@ import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/work
 import { CrewChanges } from '../orchestration/crew/crew-changes'
 import { CrewDatabaseWatch } from '../orchestration/crew/crew-database-watch'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
-
 import { createStructuredMailboxPointerHost } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import { localOrchestrationCliCommand } from '../orchestration/workers/launch/orchestration-cli-command'
 import { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/senders/runtime-orchestration-sender-names'
@@ -42,9 +41,9 @@ import type { LostWorkerReport } from '../orchestration/terminal-authority/runti
 import { terminalLastOutput } from '../terminal/output/tail/terminal-tail-read'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
-import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
+import { RecentPtyOutputs } from '../terminal/output/recent-pty-outputs'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
   protected abstract isSleptAgentLeaf(leaf: RuntimeLeafRecord): boolean
@@ -65,7 +64,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
     confirmForegroundProcess: (ptyId) =>
       this.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
-    getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId)
+    getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId)
   })
 
   protected notifier: RuntimeNotifier | null = null
@@ -73,7 +72,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly clientEvents = new RuntimeClientEventBus({
     makeTitleGateKey: (rawTitle, normalizedTitle) =>
       this.makeDecorativeTitleGateKey(rawTitle, normalizedTitle),
-    onConsumerAvailabilityChanged: () => this.refreshTerminalSideEffectConsumerAvailability()
+    onConsumerAvailabilityChanged: () => this.terminalSideEffects.refreshConsumerAvailability()
   })
 
   protected readonly nativeChatDraftResolutions = new RuntimeNativeChatDraftResolutions({
@@ -173,7 +172,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       readLocalPtyForegroundCommandLine(ptyId, foregroundProcess),
     // Renderer command-finished can drop unchanged status rows; publish Done after that fact.
     publish: (ptyId, payload, yieldsToHookSince) =>
-      this.runAfterPendingTerminalSideEffectFacts(ptyId, () =>
+      this.terminalSideEffects.runAfterPending(ptyId, () =>
         this.emitTerminalAgentStatusEvents(
           ptyId,
           { payloads: [payload] },
@@ -190,10 +189,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getPrimaryLeaf: (ptyId) => this.getPrimaryLeafForPty(ptyId),
     getTabTitle: (tabId) => this.tabs.get(tabId)?.title ?? null,
     getExplicitStatus: (handle, ptyId) => this.getFreshExplicitAgentStatusForHandle(handle, ptyId),
-    getLifecycleStatus: (ptyId) => this.agentPromptLifecycleByPtyId.get(ptyId),
+    getLifecycleStatus: (ptyId) => this.agentPromptLifecycles.get(ptyId),
     isRunning: (handle, options) => this.isTerminalRunningAgent(handle, options),
-    getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
-    flushPendingBlockedStamp: (ptyId) => this.flushPendingWaitBlockedCheck(ptyId),
+    getTitleDisplayClear: (ptyId) => this.terminalTitles.displayClear(ptyId),
+    flushPendingBlockedStamp: (ptyId) => this.waitBlockedChecks.flushPending(ptyId),
     readScreenClearingBlockedTail: (id, tail) => this.readScreenClearingBlockedTailForPty(id, tail)
   })
 
@@ -222,8 +221,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     isStructuredSessionOwner: (handle) =>
       isStructuredWorkerHandle(handle) || handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX),
     canProbePtyLiveness: () => Boolean(this.ptyController?.probePtyLiveness),
-    controllerKnowsPtyIsLive: (ptyId) => this.controllerKnowsPtyIsLive(ptyId),
-    isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
+    controllerKnowsPtyIsLive: (ptyId) => this.leafPtyAbsence.controllerKnowsPtyIsLive(ptyId),
+    isLeafPtyProvenAbsent: (ptyId) => this.leafPtyAbsence.isProvenAbsent(ptyId),
     foregroundShellProbe: (ptyId) => this.mailForegroundShellProbe(ptyId)
   })
 
@@ -234,12 +233,12 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getDb: () => this._orchestrationDb,
     getTerminal: (ptyId) => this.mailboxTerminals.forPty(ptyId),
     isAgentSettledForDelivery: this.checkDeliverySettledAndArmRecheck.bind(this),
-    isPtyAwaitingUserInput: (ptyId) => this.isPtyAwaitingUserInput(ptyId),
+    isPtyAwaitingUserInput: (ptyId) => this.terminalInputHolds.isAwaitingUserInput(ptyId),
     getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
     getCliCommand: (terminalHandle) =>
       this.getTerminalOrchestrationCliTarget(terminalHandle).cliCommand,
     resolveSubmitTarget: (ptyId) => this.resolveOrchestrationPointerSubmitTarget(ptyId),
-    isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
+    isLeafPtyProvenAbsent: (ptyId) => this.leafPtyAbsence.isProvenAbsent(ptyId),
     redriveMailbox: this.deliverPendingMessagesForHandle.bind(this),
     ...this.orchestrationPointerPty()
   })
@@ -274,7 +273,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getStore: () => this.store,
     getAgentStatusSnapshot: () => this.getAgentStatusSnapshotFn?.() ?? [],
     getAgentStatusSnapshotForPane: (paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey),
-    getTrackedTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId)
+    getTrackedTitle: (ptyId) => this.terminalTitles.display(ptyId)
   })
 
   protected readonly orchestrationMailboxNotifications =
@@ -336,7 +335,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly terminalStreamConsumers = new RuntimeTerminalStreamConsumers()
 
   // Replay bounded startup bytes when draft paste subscribes after the ready marker.
-  protected recentPtyOutputById = new Map<string, RecentPtyOutputBuffer>()
+  protected readonly recentPtyOutputs = new RecentPtyOutputs()
 
   // A fresh launch's pending composer watch; submits await it, and it is dropped once settled.
   protected launchComposerReadyByPtyId = new Map<string, Promise<boolean>>()
