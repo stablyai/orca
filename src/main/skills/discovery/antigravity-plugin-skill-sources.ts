@@ -13,7 +13,7 @@ import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
 
 // Manifests are parsed synchronously as their reads land. Every read in flight can land in one
 // event-loop turn, so at most MANIFEST_READ_CONCURRENCY parses share a turn (about 3 ms at the
-// worst nesting), and the caps bound the whole scan to 64 parses of 4 KiB. Real manifests are
+// worst nesting), and the caps bound a listing scan to 64 parses of 4 KiB. Real manifests are
 // about 1 KB.
 const MAX_ANTIGRAVITY_PLUGINS = 64
 const MAX_MANIFEST_BYTES = 4 * 1024
