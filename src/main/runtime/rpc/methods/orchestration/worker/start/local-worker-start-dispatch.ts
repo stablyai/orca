@@ -110,7 +110,7 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree'
   }
-  const started = db.createStartingWorkerDispatch({
+  const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
@@ -118,6 +118,7 @@ export function createLocalWorkerStartDispatch(
     taskSpec: params.spec,
     adoptTaskId: params.adoptTaskId,
     taskTitle: params.taskTitle,
+    taskDisplayName: params.taskDisplayName,
     taskDeps,
     // A helper's Task sits under its creator's Task, so the Run's Task tree shows who started it.
     taskParentId: params.parent ?? helperCreator?.task_id,

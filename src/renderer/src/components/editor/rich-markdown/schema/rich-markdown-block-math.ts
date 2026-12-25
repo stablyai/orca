@@ -1,6 +1,7 @@
 import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { registerMarkdownOutsideCodeTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
+import { typesetMathOnceMounted } from './rich-markdown-inline-math'
 
 const FORMULA = /\$\$([^$]+)\$\$/y
 const BLANK_LINE = /\n[ \t]*\n/
@@ -33,6 +34,7 @@ function findBlockMathStart(source: string): number {
 const tokenizer = BlockMath.config.markdownTokenizer
 
 export const RichMarkdownBlockMath = BlockMath.extend({
+  ...typesetMathOnceMounted,
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
       ? {

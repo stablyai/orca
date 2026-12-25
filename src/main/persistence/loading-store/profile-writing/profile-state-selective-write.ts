@@ -30,7 +30,7 @@ export type PreparedSelectiveProfileStateWrite = {
 export function writeSelectiveProfileState(
   authority: ProfileStateAuthority | undefined,
   serialization: StateSerializationSecretHandlingOperations,
-  dirtyDomains: Set<string> | null,
+  dirtyDomains: ReadonlySet<string> | null,
   automationRunsWrite: CapturedAutomationRunsWrite | undefined,
   isCurrent?: () => boolean
 ): SelectiveProfileStateWriteResult {
@@ -61,7 +61,6 @@ export function writeSelectiveProfileState(
   } else {
     authority?.writeSerializedDomains?.(prepared.replacements)
   }
-  dirtyDomains?.clear()
   return {
     handled: true,
     aborted: false,
