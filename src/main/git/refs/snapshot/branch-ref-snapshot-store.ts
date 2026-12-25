@@ -10,11 +10,14 @@ import {
 import { BranchSnapshotMetadata } from './branch-ref-snapshot-metadata'
 import {
   createBranchRefPageCollector,
+  indexBranchRefs,
   projectBranchRefs,
   type BranchRef
 } from './branch-ref-snapshot-data'
 import {
   BRANCH_SNAPSHOT_MAX_BYTES,
+  exactBranchPatterns,
+  readExactBranchRefs,
   readBranchRefSnapshot,
   readBranchRemoteNames
 } from './branch-ref-snapshot-read'
@@ -35,7 +38,8 @@ export class BranchRefSnapshotStore {
     request: string,
     onRef: (ref: BranchRef) => boolean | void,
     page: BaseRefSearchResult[],
-    locals: BranchRef[] | null
+    locals: BranchRef[] | null,
+    finishPage?: () => Promise<void>
   ): Promise<Capture> {
     const admitted = owner?.generation
     // A post-fence caller waits for the physical old read, but never consumes that generation.
@@ -62,6 +66,9 @@ export class BranchRefSnapshotStore {
       lease
     )
       .then(async (result): Promise<Capture> => {
+        if (!result.snapshot) {
+          await finishPage?.()
+        }
         await this.cache.validate(identity, owner ?? undefined)
         if (owner && !owner.disposed && owner.generation === generation) {
           owner.snapshot = result.snapshot
@@ -136,14 +143,50 @@ export class BranchRefSnapshotStore {
     const request = JSON.stringify([identity.checkoutKey, query, limit, remoteOnly])
     const page: BaseRefSearchResult[] = []
     const collect = createBranchRefPageCollector(page, remotes, query, limit, remoteOnly)
-    const capture = await this.capture(owner, identity, request, collect, page, null)
+    const patterns = exactBranchPatterns(query, remotes)
+    const onRef = (ref: BranchRef): boolean => collect(ref) && patterns !== null
+    const finishPage = async (): Promise<void> => {
+      if (!patterns?.length || page.length < limit) {
+        return
+      }
+      const exact: BaseRefSearchResult[] = []
+      const promote = createBranchRefPageCollector(exact, remotes, query, limit, remoteOnly, true)
+      await readExactBranchRefs(identity.cwd, identity.git, patterns, promote)
+      const seen = new Set(exact.map((row) => row.refName))
+      const rest = page.filter((row) => !seen.has(row.refName))
+      page.splice(0, page.length, ...exact, ...rest.slice(0, limit - exact.length))
+    }
+    const capture = await this.capture(owner, identity, request, onRef, page, null, finishPage)
     if (capture.snapshot) {
-      return projectBranchRefs(capture.snapshot.refs, remotes, query, limit, remoteOnly)
+      const { refs } = capture.snapshot
+      if (
+        context &&
+        owner?.snapshot === capture.snapshot &&
+        owner.contexts.get(identity.checkoutKey) === context &&
+        context.index === undefined
+      ) {
+        const lease = this.cache.lease(owner)
+        let bytes = 256
+        for (const ref of refs) {
+          bytes += 160
+          if (ref.refName.startsWith('refs/remotes/')) {
+            bytes += 160 + 2 * ref.searchName.length
+          }
+        }
+        if (lease.reserve(bytes)) {
+          context.leases.add(lease)
+          context.index = indexBranchRefs(refs, remotes)
+        } else {
+          context.index = null
+        }
+      }
+      return projectBranchRefs(refs, remotes, query, limit, remoteOnly, context?.index ?? undefined)
     }
     if (capture.request === request) {
       return capture.page
     }
-    await readBranchRefSnapshot(identity.cwd, identity.git, collect, 0)
+    await readBranchRefSnapshot(identity.cwd, identity.git, onRef, 0)
+    await finishPage()
     await this.cache.validate(identity, owner ?? undefined)
     return page
   }
