@@ -58,7 +58,7 @@ const pickBoundary = (stmt: SqlStmt, h: string, latest: boolean): BoundaryRow | 
 const oldestUnreadId = (db: OrchestrationDb, id: string) =>
   pickBoundary(db.db.prepare(SQL_OLDEST), `dispatch:${id}`, false)?.id ?? null
 const isOpen = (db: OrchestrationDb | null, id: string) => {
-  const s = db?.getDispatchContextById(id)?.status
+  const s = db?.dispatches.getDispatchContextById(id)?.status
   return s === 'pending' || s === 'dispatched'
 }
 
@@ -80,7 +80,7 @@ export function bounceUnreadWorkerMail(
   notify: NotifyFn,
   kind: UnreadWorkerMailBounceKind
 ): boolean {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch) {
     return false
   }

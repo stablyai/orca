@@ -126,7 +126,7 @@ describe('agents here messaging agents on a paired computer', () => {
     )
   }
 
-  const told = () => db.getAllMessagesForHandle('term_s').map((message) => message.body)
+  const told = () => db.inbox.getAllMessagesForHandle('term_s').map((message) => message.body)
 
   it('stays listening between answered pulls and hands the ask over once', async () => {
     await pull()
@@ -216,7 +216,7 @@ describe('agents here messaging agents on a paired computer', () => {
         }
       ]
     })
-    return db.getUnreadMessages('term_s')[0]!.id
+    return db.inbox.getUnreadMessages('term_s')[0]!.id
   }
 
   const reply = (id: string) =>
@@ -259,7 +259,7 @@ describe('agents here messaging agents on a paired computer', () => {
     await pullCurrent()
     expect(await reply(answer)).toMatchObject(REFUSED)
     expect(repliesQueued()).toBe(0)
-    expect(db.getUnreadMessages('term_s').map((message) => message.id)).toEqual([answer])
+    expect(db.inbox.getUnreadMessages('term_s').map((message) => message.id)).toEqual([answer])
 
     await ask({ type: 'question', subject: 'New question' })
     restart()
@@ -269,7 +269,7 @@ describe('agents here messaging agents on a paired computer', () => {
       Pulled.parse(pulled.ok ? pulled.result : null).items.map((queued) => queued.kind)
     ).toEqual(['client_ask', 'client_reply'])
 
-    db.resetTasks()
+    db.resets.resetTasks()
     expect(await reply(answer)).toMatchObject({ ok: true })
   })
 
@@ -317,7 +317,7 @@ describe('agents here messaging agents on a paired computer', () => {
         }
       ]
     })
-    const [answer] = db.getUnreadMessages('term_s')
+    const [answer] = db.inbox.getUnreadMessages('term_s')
     await settleOffline()
     const copy = { deviceId: 'device_copy', fingerprint: 'fp_copy' }
     const copyPull = () =>

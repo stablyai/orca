@@ -36,7 +36,7 @@ const RETRY_NOTE = 'Retrying the model API: Claude hit a temporary problem and i
 it('drops a retry note once the model answers, but never the worker’s own note', () => {
   const home = new OrchestrationDb(':memory:')
   const server = new OrchestrationDb(':memory:')
-  const homeRunId = home.createRun({
+  const homeRunId = home.runs.createRun({
     objective: 'ship',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
@@ -53,7 +53,7 @@ it('drops a retry note once the model answers, but never the worker’s own note
     peerFingerprint: 'fp_home',
     peerRun: { runId: homeRunId, conversationId: link.conversation_id, label: 'home' }
   }).run_id
-  server.createTask({ id: TASK, spec: 'work', runId: peerRunId })
+  server.tasks.createTask({ id: TASK, spec: 'work', runId: peerRunId })
   const dispatchId = createRootDispatch(server, TASK, formatOrcaSessionAddress(SESSION)).id
   recordRemoteStart(home, {
     conversationId: link.conversation_id,
@@ -83,7 +83,7 @@ it('drops a retry note once the model answers, but never the worker’s own note
     feed.onItems?.([{ itemId: `item-${sequence}`, body, revision: 1, sequence, observedAt: 1 }])
   }
   const notes = () => {
-    const items = server.listPendingFederationRelay(link.conversation_id, 'to_home')
+    const items = server.relayAcks.listPendingFederationRelay(link.conversation_id, 'to_home')
     for (const { sequence: at, message_id: messageId, kind, payload } of items) {
       importRemoteOwnedItem(home, remoteServerPin(SERVER), {
         sequence: at,
@@ -93,14 +93,14 @@ it('drops a retry note once the model answers, but never the worker’s own note
         conversationId: link.conversation_id
       })
     }
-    server.acknowledgeFederationRelay({
+    server.relayAcks.acknowledgeFederationRelay({
       dispatchId: link.conversation_id,
       direction: 'to_home',
       throughSequence: items.at(-1)?.sequence ?? 0
     })
     const remote = getRemoteDispatch(home, dispatchId)
     return {
-      server: server.getDispatchContextById(dispatchId)?.progress_note ?? null,
+      server: server.dispatches.getDispatchContextById(dispatchId)?.progress_note ?? null,
       home: (remote && remoteDispatchProgress(remote)?.note) ?? null
     }
   }
@@ -121,7 +121,7 @@ it('drops a retry note once the model answers, but never the worker’s own note
 
   watch.observe(SESSION, 'working')
   publish(RETRY)
-  server.recordWorkerProgress({ dispatchId, note: 'halfway' })
+  server.workerProgress.recordWorkerProgress({ dispatchId, note: 'halfway' })
   publish(answer)
   expect(notes()).toEqual({ server: 'halfway', home: 'halfway' })
 

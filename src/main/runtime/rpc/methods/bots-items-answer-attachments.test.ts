@@ -259,7 +259,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     expect(await sending).toBe(true)
     await reset
     expect(await sendBotItemMail(context.runtime, owed!)).toBe(true)
-    const sent = mail.getMessageById(botItemMailId(owed!.id))!
+    const sent = mail.inbox.getMessageById(botItemMailId(owed!.id))!
     expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
     expect(JSON.parse(sent.payload!)).toMatchObject({ images: [path] })
     expect(await readFile(path, 'utf8')).toBe('test')
@@ -315,7 +315,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     expect(items.get(uid)).toMatchObject({ status: 'working', questionEvent: null })
     const [nextMail] = items.owedMail(0).mails
     expect(await sendBotItemMail(context.runtime, nextMail!)).toBe(true)
-    expect(mail.getMessageById(botItemMailId(nextMail!.id))?.to_handle).toBe(
+    expect(mail.inbox.getMessageById(botItemMailId(nextMail!.id))?.to_handle).toBe(
       `orca_session_id:${HOME}`
     )
     // Delivery to the chat admission just claimed for doesn't claim the same uploads again.
@@ -335,7 +335,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     )
     const [legacy] = items.owedMail(0).mails
     expect(await sendBotItemMail(context.runtime, legacy!)).toBe(true)
-    const delivered = mail.getMessageById(botItemMailId(legacy!.id))!
+    const delivered = mail.inbox.getMessageById(botItemMailId(legacy!.id))!
     expect(JSON.parse(delivered.payload!)).toMatchObject({ images: [surviving] })
     expect(delivered.body).toContain(
       'Use [Orca: image expired]. [Image #1] is the rejected design.'
