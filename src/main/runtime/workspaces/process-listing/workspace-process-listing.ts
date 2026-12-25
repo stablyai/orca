@@ -123,7 +123,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
     const rowSources = ps.collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
-      hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
+      hookSnapshots: this.paneAgentStatuses.list(undefined, savedAgentRecords),
       readStructuredSummary,
       screenMayHoldDialog: (ptyId) => this.restoredAgentDialogs.mayStand(ptyId)
     })

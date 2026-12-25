@@ -8,10 +8,9 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { AgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles'
 import { launchStatement } from '../launch/launch-evidence'
-import { OrcaRuntimeWithClaudeAgentTeamLeads } from '../launch/claude-agent-team-leads-runtime'
+import { OrcaRuntimeWithTerminalActions } from '../launch/terminal-actions-runtime'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { markPaneSleeping } from '../surface/pane-start-statuses'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { ExactTerminalStop } from './exact-terminal-stop'
@@ -32,7 +31,7 @@ import {
 import { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 
 /** Stops, closes and puts to sleep the terminals of a worktree or project, keeping what resumes their agents. */
-export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWithClaudeAgentTeamLeads {
+export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWithTerminalActions {
   protected abstract getPtyRecordForPaneKey(
     paneKey: string,
     context?: TerminalIdentityReadContext
@@ -99,8 +98,8 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
   })
 
   private readonly readyGraphWorkspaces: ReadyGraphWorkspaces = {
-    captureReadyGraphEpoch: () => this.captureReadyGraphEpoch(),
-    assertStableReadyGraph: (epoch) => this.assertStableReadyGraph(epoch),
+    captureReadyGraphEpoch: () => this.graphAuthority.captureReadyEpoch(),
+    assertStableReadyGraph: (epoch) => this.graphAuthority.assertStableReady(epoch),
     resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector)
   }
 
@@ -125,7 +124,7 @@ export abstract class OrcaRuntimeWithWorktreeTerminalStops extends OrcaRuntimeWi
         const paneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
         if (paneKey) {
           // A slept pane still names its stopped terminal: views must wake it, never wait for it to bind.
-          markPaneSleeping(this.paneStartStatuses, paneKey)
+          this.paneStarts.noteSleeping(paneKey)
         }
       },
       emitClientEvent: (event) => this.emitClientEvent(event)
