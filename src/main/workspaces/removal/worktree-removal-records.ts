@@ -124,6 +124,9 @@ export async function readWorktreeRemovalRecords(
 }
 
 async function moveUnreadableJournalAside(file: string): Promise<void> {
+  if (!unreadableJournals.has(file)) {
+    return
+  }
   try {
     await renameDurable(file, `${file}.corrupt-${Date.now()}`)
   } catch (error) {
@@ -146,13 +149,11 @@ export function writeWorktreeRemovalRecords(
     if (removals === null) {
       return
     }
-    if (unreadableJournals.has(file)) {
-      await moveUnreadableJournalAside(file)
-    }
-    await writeSidecarSnapshot(file, {
-      version: RECORDS_VERSION,
-      removals
-    } satisfies PersistedWorktreeRemovalRecords)
+    await writeSidecarSnapshot(
+      file,
+      { version: RECORDS_VERSION, removals } satisfies PersistedWorktreeRemovalRecords,
+      () => moveUnreadableJournalAside(file)
+    )
     committed?.()
   })
 }

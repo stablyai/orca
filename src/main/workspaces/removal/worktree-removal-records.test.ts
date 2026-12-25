@@ -84,6 +84,10 @@ describe('worktree removal records group-commit persistence', () => {
     await writeFile(file, unreadable)
 
     await loadWorktreeRemovalRecords(dir)
+    vi.spyOn(sidecarSnapshot, 'writeSidecarSnapshot').mockRejectedValueOnce(new Error('disk full'))
+    await expect(recordWorktreeRemoval(makeRecord(2))).rejects.toThrow('disk full')
+    expect(await readFile(file, 'utf-8')).toBe(unreadable)
+
     for (const record of [makeRecord(2), makeRecord(3)]) {
       pendingWorktreeRemovals.set(record.worktreeId, record)
       await recordWorktreeRemoval(record)
