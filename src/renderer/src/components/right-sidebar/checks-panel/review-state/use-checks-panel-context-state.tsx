@@ -20,7 +20,7 @@ import { recordChecksPanelPRRefreshBreadcrumb } from '../refresh/checks-panel-pr
 import { isChecksPanelHardRefreshErrorType } from '../review-actions/checks-panel-review-creation'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { ChecksPanelGroups } from '../panel/panel-groups'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 
 export function useChecksPanelContextState({
   workspace,
@@ -33,19 +33,7 @@ export function useChecksPanelContextState({
   gitStatus,
   agentLaunch,
   title
-}: Pick<
-  ChecksPanelGroups,
-  | 'workspace'
-  | 'panel'
-  | 'checksRead'
-  | 'commentsRead'
-  | 'refreshState'
-  | 'readTracking'
-  | 'creation'
-  | 'gitStatus'
-  | 'agentLaunch'
-  | 'title'
->) {
+}: ChecksPanelControllerState) {
   const { activeWorktree, activeWorktreeId, branch, ownerCopyHostId, repo, settings } = workspace
   const { panelContextKey, panelContextKeyRef } = panel
   const { setChecksLoading } = checksRead
