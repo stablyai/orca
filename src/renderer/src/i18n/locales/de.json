@@ -25163,6 +25163,7 @@
         "workflowCount_other": "{{count}} Workflows",
         "workflowsRegion": "Workflows",
         "tasksRegion": "Hintergrundaufgaben",
+        "doneCount": "{{count}} fertig",
         "workflowAgentCount": "{{done}}/{{total}} Agenten"
       },
       "webhookSetup": {
@@ -29481,7 +29482,9 @@
       "hostLaunchUnproven": "Der Orca-Server in {{distro}} läuft mit dieser Orca-Version, kann diese Projekte aber nicht übernehmen, daher hilft ein Update nicht. Er wurde möglicherweise außerhalb der WSL-Hosts gestartet, etwa von einem SSH-Host. Entferne den Host {{distro}} in den Einstellungen und füge ihn dann erneut hinzu.",
       "hostNotWslLaunched": "Der Orca-Server in {{distro}} wurde nicht als WSL-Host gestartet (meist hat ihn ein SSH-Host für diese Distribution gestartet), daher kann er diese Projekte nicht übernehmen. Ein Update hilft nicht. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
       "mappedDriveUnverifiable": "Orca konnte einen Laufwerksbuchstaben, auf dem einige Projekte gespeichert sind, nicht prüfen. Stelle sicher, dass das Laufwerk verbunden ist, und versuche es dann erneut.",
-      "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum."
+      "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum.",
+      "unsavedTextNotKept": "Es wurde nichts verschoben, weil die nicht gespeicherten Änderungen in diesen Dateien beim Verschieben verloren gegangen wären. Die Dateien speichern oder schließen und erneut versuchen:",
+      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -29646,6 +29649,11 @@
       "openSettings": "WSL-Host-Einstellungen öffnen",
       "driveNoPathWhy": "Orca öffnet Projekte auf Windows-Laufwerken nicht mehr über WSL, und dieses hat keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "folderDriveNoPathWhy": "Orca öffnet Ordner auf Windows-Laufwerken nicht mehr über WSL, und diese haben keinen Windows-Laufwerkspfad, den Orca öffnen kann. Du kannst diese Ordner-Workspaces aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
+    },
+    "typingLock": {
+      "title": "Projektverschiebung wird abgeschlossen…",
+      "giveBackTitle": "Projekte werden für die erneute Verschiebung vorbereitet…",
+      "description": "Nicht gespeicherter Text bleibt erhalten. Gleich kann wieder getippt werden. Terminals und Chats laufen weiter."
     }
   },
   "onboarding": {
