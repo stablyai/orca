@@ -34,15 +34,12 @@ type MarkdownNode = {
 
 function collectConversationDefinitions(
   node: MarkdownNode,
-  definitions: Map<string, string>
+  definitions: Map<string, string | null>
 ): void {
   if (node.type === 'definition' && node.identifier) {
     const key = node.identifier.toUpperCase()
     if (!definitions.has(key)) {
-      const id = parseNativeChatConversationLink(node.url)
-      if (id !== null) {
-        definitions.set(key, id)
-      }
+      definitions.set(key, parseNativeChatConversationLink(node.url))
     }
   }
   for (const child of node.children ?? []) {
@@ -50,7 +47,10 @@ function collectConversationDefinitions(
   }
 }
 
-function markConversationNodes(node: MarkdownNode, definitions: ReadonlyMap<string, string>): void {
+function markConversationNodes(
+  node: MarkdownNode,
+  definitions: ReadonlyMap<string, string | null>
+): void {
   for (const child of node.children ?? []) {
     const id =
       child.type === 'link'
@@ -67,7 +67,7 @@ function markConversationNodes(node: MarkdownNode, definitions: ReadonlyMap<stri
 }
 
 function markConversationLinks(tree: MarkdownNode): void {
-  const definitions = new Map<string, string>()
+  const definitions = new Map<string, string | null>()
   collectConversationDefinitions(tree, definitions)
   markConversationNodes(tree, definitions)
 }
