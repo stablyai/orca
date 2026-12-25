@@ -5,6 +5,7 @@ import {
   formatHostForOrigin,
   isDefaultPort,
   isUnspecifiedHost,
+  mayBeWebsite,
   shouldReplace,
   worktreeIdFromCacheKey,
   type CacheKey,
@@ -128,10 +129,7 @@ export function considerAdvertisedUrl(args: {
     args.startupAbsentAllowances.add(key)
   }
   const changedEvents = enforceAdvertisedUrlCacheLimit(args)
-  const mayBeExternal =
-    candidate.hostKind !== 'loopback' &&
-    isDefaultPort(protocol, port) &&
-    args.currentScanState?.kind !== 'present'
+  const mayBeExternal = mayBeWebsite(candidate) && args.currentScanState?.kind !== 'present'
   if (
     existing?.origin !== candidate.origin &&
     (!mayBeExternal || args.announcedExternalOrigins.announce(args.worktreeId, candidate))

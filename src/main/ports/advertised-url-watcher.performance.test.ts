@@ -49,5 +49,5 @@ it('still announces every reprint of a loopback server that is not listening yet
     scan()
     scan()
   }
-  expect(announcedPorts).toEqual([3000, 3000])
+  expect(announcedPorts).toEqual([3000, 3000, 3000, 3000])
 })

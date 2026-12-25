@@ -1,5 +1,6 @@
 import {
   cacheKey,
+  mayBeWebsite,
   scanStateChanged,
   shouldReplace,
   worktreeIdFromCacheKey,
@@ -102,7 +103,7 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
   )
 }
 
-/** Returns the evictions that can have changed a displayed row. */
+/** Returns the evictions to announce. */
 export function evictAdvertisedUrlsAfterScan(args: {
   source: AdvertisedUrlScanSnapshot['source']
   observations: ReadonlyMap<string, ReadonlyMap<number, number | undefined>>
@@ -133,8 +134,8 @@ export function evictAdvertisedUrlsAfterScan(args: {
       cache.delete(key)
       validationBaselines.delete(key)
       startupAbsentAllowances.delete(key)
-      // A local URL that never had a listener was on no row, so announcing it only forces a rescan.
-      if (args.source === 'ssh' || hadListener) {
+      // A website link that never had a local listener was on no row; announcing it only forces a rescan.
+      if (args.source === 'ssh' || hadListener || !mayBeWebsite(entry)) {
         removedEvents.push({ worktreeId, port: entry.port })
       }
     } else if (entry.validatedListenerPid === undefined) {
