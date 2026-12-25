@@ -18,10 +18,16 @@ function write(key: string, patch: Partial<UnsentReviewText>): void {
 }
 
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */
-function discardLeftBlank(key: string): void {
+export function discardBlankReviewText(key: string): void {
   const { body, sending } = read(key)
-  if (!sending && !body.trim() && unsentTexts.keyListenerCount(key) === 0) {
+  if (!sending && !body.trim()) {
     unsentTexts.delete(key)
+  }
+}
+
+function discardLeftBlank(key: string): void {
+  if (unsentTexts.keyListenerCount(key) === 0) {
+    discardBlankReviewText(key)
   }
 }
 

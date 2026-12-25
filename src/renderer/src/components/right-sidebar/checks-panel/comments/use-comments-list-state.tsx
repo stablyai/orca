@@ -36,7 +36,10 @@ import { usePRBotAuthorOverrides } from '@/lib/source-control/review/pr-bot-auth
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
-import { useHasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  discardBlankReviewText,
+  useHasUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { PRCommentGroupView } from './comment-group'
 import { useNow } from '@/lib/window-activity/use-now'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
@@ -271,7 +274,10 @@ export function useCommentsListState({
         replyDisabledReason={commentsDisabledReason}
         presentation={presentation}
         onResolve={onResolve}
-        onStartReply={setReplyingCommentId}
+        onStartReply={(commentId) => {
+          discardBlankReviewText(`${reviewKey}::reply:${replyingCommentId}`)
+          setReplyingCommentId(commentId)
+        }}
         onCancelReply={(commentId) =>
           setReplyingCommentId((current) => (current === commentId ? null : current))
         }
