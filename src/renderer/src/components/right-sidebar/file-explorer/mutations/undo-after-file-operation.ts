@@ -25,6 +25,12 @@ export function awaitUndoAfterFileOperation(): void {
   window.addEventListener('pointerdown', end, options)
   // Presses in a browser page or another app never reach this window.
   window.addEventListener('blur', (event) => event.target instanceof Node || wait.abort(), options)
+  // Main swallows Cmd+V and window shortcuts before the page sees a keydown.
+  const unsubscribes = [
+    window.api.ui.onAppMenuPaste(() => wait.abort()),
+    window.api.ui.onWindowShortcutConsumed(() => wait.abort())
+  ]
+  wait.signal.addEventListener('abort', () => unsubscribes.forEach((unsubscribe) => unsubscribe()))
 }
 
 /** Whether the user has pressed nothing since their last file operation. */
@@ -32,11 +38,12 @@ export function isAwaitingUndoAfterFileOperation(): boolean {
   return awaitedPress !== null && !awaitedPress.signal.aborted
 }
 
-/** Asks before a file operation; the answer is itself a press, so Undo is awaited from there. */
+/** Undo must not reach older operations behind the dialog, so it is awaited only after a yes. */
 export function useFileOperationConfirmation(): ConfirmationDialogContextValue {
   const confirm = useConfirmationDialog()
   return useCallback(
     async (options) => {
+      awaitedPress?.abort()
       const confirmed = await confirm(options)
       if (confirmed) {
         awaitUndoAfterFileOperation()
