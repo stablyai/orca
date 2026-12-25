@@ -30466,6 +30466,7 @@
       "unknownTerminalService": "未移動任何內容，因為 Orca 無法判斷其終端機服務的另一個版本是否仍在執行。請於一分鐘後再試一次。如果持續發生，請重新啟動電腦。",
       "scopeChanged": "準備移動期間有專案發生變更，因此未移動任何內容。請檢查專案後再試一次。",
       "cancelled": "移動已取消。未移動任何內容。",
+      "cancelledAfterPause": "移動已取消。未移動任何內容。已暫停的終端機會在你開啟時重新啟動。",
       "finishedEarlierMove": "Orca 先完成了先前一次移至 {{distro}} 的操作。請重新載入視窗，然後重新開始此次移動。",
       "mappedDriveUnverifiable": "Orca 無法檢查部分專案所在的磁碟機代號。請確認該磁碟機已連線，然後再試一次。",
       "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。",

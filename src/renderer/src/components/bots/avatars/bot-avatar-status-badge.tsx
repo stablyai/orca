@@ -1,6 +1,7 @@
 // A bot picture's corner badge, drawn the same in both card styles: worktree cards size theirs per style.
 import type React from 'react'
 import { Moon } from 'lucide-react'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -18,8 +19,13 @@ import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/
 import { joinSentences, sentenceStop } from '../../../../../shared/text/sentence-joining'
 import type { UsageLimitStopBadgeTip } from '../BotUsageLimitMark'
 
-// StatusIndicator draws these as 12px icons; every other status is an 8px dot or spinner.
-const ICON_STATUSES = new Set<WorktreeStatus | null>(['monitoring', 'permission', 'unconfirmed'])
+// Drawn as 12px icons; every other status is an 8px dot.
+const ICON_STATUSES = new Set<WorktreeStatus | null>([
+  'monitoring',
+  'permission',
+  'unconfirmed',
+  'working'
+])
 // The quiet statuses a sleeping home shows as a moon.
 const QUIET_STATUSES = new Set<WorktreeStatus | null>(['active', 'done', 'inactive'])
 // A real stop (. ! ? 。 …) or a colon, possibly inside closing quotes or brackets, spaced as French
@@ -95,8 +101,12 @@ export function botAvatarBadgeCutout({
 export function BotAvatarStatusBadge({
   status,
   sleeping,
-  stopTip = null
-}: BotAvatarBadgeState): React.JSX.Element | null {
+  stopTip = null,
+  labelId
+}: BotAvatarBadgeState & {
+  /** Set on the status's words, for a control that names them. */
+  labelId?: string
+}): React.JSX.Element | null {
   const t = useTranslate()
   const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
   if (stopTip) {
@@ -133,6 +143,8 @@ export function BotAvatarStatusBadge({
   const glyph =
     sleeping && QUIET_STATUSES.has(status) ? (
       <Moon className="size-3 text-muted-foreground" />
+    ) : status === 'working' ? (
+      <AgentWorkingSpinner size={10} />
     ) : (
       <StatusIndicator status={status} showTooltip={false} />
     )
@@ -141,7 +153,9 @@ export function BotAvatarStatusBadge({
       <span className="flex size-3 shrink-0 items-center justify-center" aria-hidden>
         {glyph}
       </span>
-      <span className="sr-only">{label}</span>
+      <span id={labelId} className="sr-only">
+        {label}
+      </span>
     </span>
   )
 }
