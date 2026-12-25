@@ -87,6 +87,17 @@ export async function resolveAutomationRunUsage(
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
+  // A chat run's pinned session that already predates the run can never match (#82469); skip the forced full scan.
+  const pinned = providerSessionId
+    ? access.getState().sessions.find((session) => session.sessionId === providerSessionId)
+    : undefined
+  if (pinned) {
+    const firstMs = Date.parse(pinned.firstTimestamp)
+    if (!Number.isFinite(firstMs) || firstMs < input.startedAt) {
+      return unavailable('no_matching_session', 'No Claude usage session matched this run.')
+    }
+  }
+
   const scanState = await access.refresh(
     shouldForceAutomationUsageScan(
       access.getState().scanState,
