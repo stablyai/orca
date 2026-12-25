@@ -47,14 +47,14 @@ describe('ListRow spoken label', () => {
         subtitle: 'Weekdays at 9:00 AM',
         subtitleNote: { text: 'Needs sign-in', color: '#f59e0b' }
       })
-    ).toBe('Daily triage, Weekdays at 9:00 AM · Needs sign-in')
+    ).toBe('Daily triage, Weekdays at 9:00 AM, Needs sign-in')
     expect(
       spokenLabel({
         title: 'Deploy check',
         subtitleLead: { text: 'Checks failed', color: '#ef4444' },
         subtitle: 'example-web #42'
       })
-    ).toBe('Deploy check, Checks failed · example-web #42')
+    ).toBe('Deploy check, Checks failed, example-web #42')
     expect(
       spokenLabel({
         title: 'Daily triage',

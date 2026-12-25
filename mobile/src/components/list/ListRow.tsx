@@ -311,7 +311,7 @@ function defaultAccessibilityLabel(
     secondLine = [subtitleLead?.text, subtitle, subtitleNote?.text]
       .map((part) => (typeof part === 'string' ? part.trim() : ''))
       .filter(Boolean)
-      .join(' · ')
+      .join(', ')
   }
   if (!secondLine) {
     return value ? `${title}, ${value}` : title
