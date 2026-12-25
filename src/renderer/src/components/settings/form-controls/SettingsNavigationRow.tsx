@@ -9,7 +9,6 @@ export function SettingsNavigationRow({
   path,
   wrapPath,
   value,
-  expanded,
   onClick
 }: {
   icon?: React.ReactNode
@@ -18,13 +17,11 @@ export function SettingsNavigationRow({
   path?: string
   wrapPath?: boolean
   value?: string
-  expanded?: boolean
   onClick: () => void
 }): React.JSX.Element {
   return (
     <button
       type="button"
-      aria-expanded={expanded}
       data-settings-row=""
       data-settings-row-hover=""
       onClick={onClick}
@@ -66,13 +63,7 @@ export function SettingsNavigationRow({
           </span>
         ) : null}
       </span>
-      <ChevronRight
-        className={cn(
-          'size-4 shrink-0 text-muted-foreground',
-          expanded !== undefined && 'transition-transform',
-          expanded && 'rotate-90'
-        )}
-      />
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </button>
   )
 }

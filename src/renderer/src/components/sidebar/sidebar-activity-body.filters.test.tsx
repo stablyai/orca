@@ -35,7 +35,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  fireEvent(window, new PointerEvent('pointerdown', { pointerType: 'mouse' }))
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   threads.empty = false
   uiSet.mockClear()
@@ -147,4 +149,49 @@ it('clears status, search and Unreads together from the empty state', async () =
   expect(useAppStore.getState().agentsReadFilter).toBe('all')
   expect(await screen.findByRole('button', { name: 'Filter by status' })).toBeTruthy()
   expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Search activity' }).value).toBe('')
+})
+
+it('shows the Unreads tooltip on hover and keyboard focus even while status filter is All', async () => {
+  render(<Body active />)
+  const unreads = await screen.findByRole('button', { name: 'Unreads' }, LOAD_TIMEOUT)
+
+  vi.useFakeTimers()
+  fireEvent.pointerMove(unreads, { pointerType: 'mouse' })
+  act(() => {
+    vi.advanceTimersByTime(600)
+  })
+  expect(screen.getByRole('tooltip').textContent).toBe('Unreads')
+
+  // Toggling on closes the hover tooltip, keeps pressed data-state, and hover still shows it.
+  fireEvent.pointerDown(unreads, { pointerType: 'mouse' })
+  fireEvent.pointerUp(unreads, { pointerType: 'mouse' })
+  fireEvent.click(unreads)
+  expect(unreads.getAttribute('aria-pressed')).toBe('true')
+  expect(unreads.getAttribute('data-state')).toBe('on')
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  fireEvent.pointerLeave(unreads, { pointerType: 'mouse' })
+  fireEvent.pointerMove(unreads, { pointerType: 'mouse' })
+  act(() => {
+    vi.advanceTimersByTime(600)
+  })
+  expect(screen.getByRole('tooltip').textContent).toBe('Unreads')
+  fireEvent.pointerLeave(unreads, { pointerType: 'mouse' })
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  // Keyboard focus opens the tooltip; Escape and blur dismiss it.
+  fireEvent.keyDown(window, { key: 'Tab' })
+  fireEvent.focus(unreads)
+  expect(screen.getByRole('tooltip').textContent).toBe('Unreads')
+
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  fireEvent.blur(unreads)
+  fireEvent.keyDown(window, { key: 'Tab' })
+  fireEvent.focus(unreads)
+  expect(screen.getByRole('tooltip').textContent).toBe('Unreads')
+
+  fireEvent.blur(unreads)
+  expect(screen.queryByRole('tooltip')).toBeNull()
 })

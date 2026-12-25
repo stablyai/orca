@@ -15,6 +15,7 @@ import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
 } from '../../shared/automations/automation-run-message'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import type { AutomationEventAsker } from './automation-event-prompt'
 
 function runEvent(
@@ -51,6 +52,16 @@ function runEvent(
   }
 }
 
+/** A result posted anywhere else (a group room's reply included) is read from the run's own turn. */
+function answersOnlyInItsChat(bot: Automation['bot']): boolean {
+  return (
+    bot?.runsIn === 'chat' &&
+    (bot.resultsTo === 'chat' || bot.resultsTo === 'none') &&
+    !bot.chat?.toConversation &&
+    !isBotGroupMemberSession(bot.chat?.sessionId)
+  )
+}
+
 /** Undefined when the sent text doesn't start with the saved prompt, so the chat can't show the
  *  instructions apart from the event; it then draws the message as it always has. */
 export function captureAutomationRunMessage(
@@ -71,6 +82,7 @@ export function captureAutomationRunMessage(
     ...(run.trigger === 'scheduled' || run.rerun ? { scheduledFor: run.scheduledFor } : {}),
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
+    ...(answersOnlyInItsChat(automation.bot) ? { sharesTurn: true as const } : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
     instructionsLength: automation.prompt.length
   }

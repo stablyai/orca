@@ -207,7 +207,7 @@ export class JournalSqlOwner {
     this.rollout.stop()
     this.writeVolume?.flush()
     if (!this.closing || this.pending.size > 0) {
-      const error = new Error(`journal SQL owner exited (${code})`)
+      const error = ownerWorker.journalWriterExitedError(code)
       exitedHandle?.ready.reject(error)
       this.fault(error)
     } else {

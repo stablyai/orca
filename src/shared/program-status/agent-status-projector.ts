@@ -34,7 +34,8 @@ const APP_TO_AGENT_TYPE: Readonly<Record<string, string>> = {
   'kiro-cli': 'kiro',
   mcode: 'minimax-code',
   qodercli: 'qoder',
-  qoderclicn: 'qoder-cn'
+  qoderclicn: 'qoder-cn',
+  vibe: 'mistral-vibe'
 }
 
 function agentTypeForProgramStatusApp(app: string | undefined): string | undefined {

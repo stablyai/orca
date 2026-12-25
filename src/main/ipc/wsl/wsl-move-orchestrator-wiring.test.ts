@@ -172,13 +172,18 @@ describe('registerWslMoveOrchestrator', () => {
     const { register, installService } = await load()
     register()
     const opened = state.handlers.get('wslMoveOrchestrator:projectOpened')
-    opened?.({ sender: MAIN_WINDOW }, 'Ubuntu')
-    opened?.({ sender: { id: 99 } }, 'Debian')
+    opened?.({ sender: MAIN_WINDOW }, 'Ubuntu', true)
+    opened?.({ sender: MAIN_WINDOW }, 'Ubuntu', false)
+    opened?.({ sender: MAIN_WINDOW }, 'Fedora', false)
+    opened?.({ sender: { id: 99 } }, 'Debian', true)
     expect(state.triggers).toEqual([])
 
     installService()
 
-    expect(state.triggers).toEqual([['Ubuntu', 'project-opened']])
+    expect(state.triggers).toEqual([
+      ['Ubuntu', 'project-opened'],
+      ['Fedora', 'project-restored']
+    ])
   })
 
   it('publishes the adopted sidecar records on construction', async () => {

@@ -12,7 +12,11 @@ import { RuntimeNotifierBinding } from '../../client/events/runtime-notifier-bin
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
-  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet' | 'workspaceCleanupRunFinished'
+  | 'reposChanged'
+  | 'worktreesChanged'
+  | 'workspaceMetadataSet'
+  | 'workspaceCleanupRunFinished'
+  | 'codexHistorySizeChanged'
 >
 
 export abstract class RuntimeWorkspaceChangeEvents extends RuntimeNotifierBinding {
@@ -93,5 +97,12 @@ export abstract class RuntimeWorkspaceChangeEvents extends RuntimeNotifierBindin
     const desktop = this.notifier ?? this.catalogDesktopSink
     desktop?.workspaceCleanupRunFinished?.(run)
     this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
+  }
+
+  /** This host freed Codex history outside a cleanup run; clients showing its size re-read it. */
+  notifyCodexHistorySizeChanged(): void {
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.codexHistorySizeChanged?.()
+    this.emitClientEvent({ type: 'codexHistorySizeChanged' })
   }
 }

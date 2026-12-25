@@ -10,7 +10,7 @@ import {
   BotToolSignInWait
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { botOfCaller } from '../../../bots/bot-of-caller'
+import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { BotToolSignInError } from '../../../bots/tool-oauth/bot-tool-oauth'
 import {
   botToolSignInMessage,
@@ -43,7 +43,7 @@ export async function inHostWords<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error.code)) : error
+    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error)) : error
   }
 }
 

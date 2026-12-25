@@ -279,7 +279,7 @@ export class LarkRouter {
       this.promptCards.markSettled(mapKey)
       return open
         ? openLarkQuestionCard(externalId, open)
-        : staleLarkCard(prompt?.title ?? bot.name, 'This prompt is no longer pending.')
+        : staleLarkCard(prompt?.title ?? bot.name)
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, {
       role,
@@ -293,7 +293,7 @@ export class LarkRouter {
       return toast('info', 'This prompt is no longer pending.')
     }
     this.promptCards.markSettled(mapKey)
-    return staleLarkCard(prompt.title, 'This prompt is no longer pending.')
+    return staleLarkCard(prompt.title)
   }
 
   private async tryManualOwnerPairing(
