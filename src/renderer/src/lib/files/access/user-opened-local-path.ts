@@ -83,7 +83,12 @@ export async function statUserOpenedPath(
 export async function readUserOpenedDirectory(
   context: RuntimeFileOperationArgs,
   dirPath: string,
-  options: { followSymlinks?: boolean; wakeWslDistro?: boolean; followProjectFolderLink?: boolean }
+  options: {
+    followSymlinks?: boolean
+    includeMetadata?: boolean
+    wakeWslDistro?: boolean
+    followProjectFolderLink?: boolean
+  }
 ): Promise<{ entries: DirEntry[]; escapesWorktree: boolean }> {
   const { followProjectFolderLink, ...readOptions } = options
   try {

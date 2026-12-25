@@ -142,6 +142,7 @@ export function bindFileExplorerWatch({
         ...currentTreeView(),
         displayRootPath: displayRoot,
         followSymlinks: useAppStore.getState().settings?.followSymlinkedDirectories ?? false,
+        refreshOnFileUpdate: refs.refreshOnFileUpdateRef?.current === true,
         setDirCache,
         setSelectedPath,
         refreshDir: scheduler.requestDirRefresh,

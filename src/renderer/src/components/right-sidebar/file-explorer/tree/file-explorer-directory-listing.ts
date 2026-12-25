@@ -2,6 +2,8 @@ import { useAppStore } from '@/store/index'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
 import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
+import { isTimeSortBy } from '../../../../../../shared/file-listing/file-explorer-sort'
+import { getFileExplorerSortOrder } from './file-explorer-sort-store'
 import {
   readRuntimeDirectoryPage,
   runtimeDirectoryPagesSupported
@@ -36,6 +38,8 @@ export type FileExplorerDirectoryListing = {
   paged?: true
   /** Listed through a folder link that leads out of the project. */
   outsideProject?: true
+  /** Listed with includeMetadata: true. */
+  metadataRequested?: true
 }
 
 export function fileExplorerEntriesToTreeNodes(
@@ -54,6 +58,8 @@ export function fileExplorerEntriesToTreeNodes(
       relativePath: getRelativePathInsideRoot(path, worktreePath) ?? entry.name,
       isDirectory: entry.isDirectory,
       isSymlink: entry.isSymlink,
+      ...(entry.mtimeMs !== undefined ? { mtimeMs: entry.mtimeMs } : {}),
+      ...(entry.birthtimeMs !== undefined ? { birthtimeMs: entry.birthtimeMs } : {}),
       depth: depth + 1,
       operationOwner,
       ...(outsideProject ? { outsideProject: true as const } : {})
@@ -184,10 +190,12 @@ export async function readFileExplorerDirectory(
     worktreePath,
     connectionId: route.connectionId
   }
+  const includeMetadata = isTimeSortBy(getFileExplorerSortOrder().by)
   const readOptions = {
     ...(useAppStore.getState().settings?.followSymlinkedDirectories
       ? { followSymlinks: true }
       : {}),
+    ...(includeMetadata ? { includeMetadata: true } : {}),
     ...(options.wakeWslDistro === undefined ? {} : { wakeWslDistro: options.wakeWslDistro })
   }
   if (!options.paged && !options.after) {
@@ -200,7 +208,8 @@ export async function readFileExplorerDirectory(
       return {
         entries: sortDirEntries(whole.entries),
         operationOwner,
-        ...(whole.escapesWorktree ? { outsideProject: true as const } : {})
+        ...(whole.escapesWorktree ? { outsideProject: true as const } : {}),
+        ...(includeMetadata ? { metadataRequested: true as const } : {})
       }
     } catch (error) {
       if (
@@ -231,6 +240,7 @@ export async function readFileExplorerDirectory(
     entries: sortDirEntries(entries),
     operationOwner,
     paged: true,
-    ...(hasMore && after ? { more: { after } } : {})
+    ...(hasMore && after ? { more: { after } } : {}),
+    ...(includeMetadata ? { metadataRequested: true as const } : {})
   }
 }

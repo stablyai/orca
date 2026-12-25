@@ -61,6 +61,7 @@ export function registerFilesystemReadHandlers(
         dirPath: string
         connectionId?: string
         followSymlinks?: boolean
+        includeMetadata?: boolean
         /** A user act (open or Retry); may start a stopped WSL distro. */
         wakeWslDistro?: boolean
         access?: LocalFileAccess
@@ -83,7 +84,9 @@ export function registerFilesystemReadHandlers(
               args.dirPath,
               entries,
               args.followSymlinks ?? store.getSettings().followSymlinkedDirectories ?? false,
-              (path) => resolveLocalListRequestPath(path, args.access, store)
+              (path) => resolveLocalListRequestPath(path, args.access, store),
+              dirPath,
+              args.includeMetadata === true
             )
             return sortDirEntries(mapped)
           },
@@ -257,6 +260,23 @@ export function registerFilesystemReadHandlers(
     return discardConvertedAgentImages(paths)
   })
 
+  const statExistsOrFalse = async (
+    targetPath: string,
+    resolvePath: () => Promise<string>
+  ): Promise<boolean> => {
+    try {
+      await guardWslUncPathAccess(targetPath, async () =>
+        statWithoutArchiveLock(windowsFsPath(await resolvePath()))
+      )
+      return true
+    } catch (error) {
+      if (isPathAbsentError(error)) {
+        return false
+      }
+      throw error
+    }
+  }
+
   ipc.handle(
     'fs:pathsExist',
     async (
@@ -269,21 +289,9 @@ export function registerFilesystemReadHandlers(
       }
       return Promise.all(
         args.filePaths.map((filePath) =>
-          capturePathExistence(async () => {
-            try {
-              await guardWslUncPathAccess(filePath, async () =>
-                statWithoutArchiveLock(
-                  windowsFsPath(await resolveDesktopAuthorizedPath(filePath, store))
-                )
-              )
-              return true
-            } catch (error) {
-              if (isPathAbsentError(error)) {
-                return false
-              }
-              throw error
-            }
-          })
+          capturePathExistence(() =>
+            statExistsOrFalse(filePath, () => resolveDesktopAuthorizedPath(filePath, store))
+          )
         )
       )
     }
@@ -295,22 +303,12 @@ export function registerFilesystemReadHandlers(
       _event,
       args: { filePath: string; connectionId?: string; access?: LocalFileAccess }
     ): Promise<boolean> => {
-      try {
-        if (args.connectionId) {
-          throw new SshHostNotServedError(args.connectionId)
-        }
-        await guardWslUncPathAccess(args.filePath, async () =>
-          statWithoutArchiveLock(
-            windowsFsPath(await resolveLocalFileRequestPath(args.filePath, args.access, store))
-          )
-        )
-        return true
-      } catch (error) {
-        if (isPathAbsentError(error)) {
-          return false
-        }
-        throw error
+      if (args.connectionId) {
+        throw new SshHostNotServedError(args.connectionId)
       }
+      return statExistsOrFalse(args.filePath, () =>
+        resolveLocalFileRequestPath(args.filePath, args.access, store)
+      )
     }
   )
 }

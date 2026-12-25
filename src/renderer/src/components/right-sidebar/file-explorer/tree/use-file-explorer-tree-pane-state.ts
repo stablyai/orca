@@ -58,6 +58,7 @@ type UseFileExplorerTreePaneStateParams = {
   rowExpandedPaths: Set<string>
   visibleRowCount: number
   pathOwner: LocalPathOpenOwner
+  refreshOnFileUpdate?: boolean
 }
 
 type UseFileExplorerTreePaneStateResult = {
@@ -98,7 +99,8 @@ export function useFileExplorerTreePaneState({
   rowProjection,
   rowExpandedPaths,
   visibleRowCount,
-  pathOwner
+  pathOwner,
+  refreshOnFileUpdate = false
 }: UseFileExplorerTreePaneStateParams): UseFileExplorerTreePaneStateResult {
   const {
     dirCache,
@@ -115,14 +117,7 @@ export function useFileExplorerTreePaneState({
     isDirStale,
     resetAndLoad
   } = tree
-  const {
-    setSingleSelectedPath,
-    setSelectedPaths,
-    resetSelection,
-    selectRowWithModifiers,
-    moveSelection,
-    selectedPaths
-  } = selection
+  const { setSingleSelectedPath, setSelectedPaths, resetSelection } = selection
 
   const ownerRuntimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
@@ -221,7 +216,8 @@ export function useFileExplorerTreePaneState({
     inlineInput,
     dragSourcePath: dragDrop.dragSourcePath,
     isNativeDragOver: dragDrop.isNativeDragOver,
-    operationOwner: rootCache?.operationOwner
+    operationOwner: rootCache?.operationOwner,
+    refreshOnFileUpdate
   })
 
   const fileDropOwnerRef = useFileExplorerImport({
@@ -283,10 +279,10 @@ export function useFileExplorerTreePaneState({
     containerRef: rowScrolling.explorerShellRef,
     rowProjection,
     rowExpandedPaths,
-    selectedPaths,
+    selectedPaths: selection.selectedPaths,
     selectedNode,
-    selectRowWithModifiers,
-    moveSelection,
+    selectRowWithModifiers: selection.selectRowWithModifiers,
+    moveSelection: selection.moveSelection,
     inlineInput,
     startRename: inlineInputState.startRename,
     requestDelete: deletion.requestDelete,

@@ -27,6 +27,8 @@ export type TreeNode = {
   relativePath: string
   isDirectory: boolean
   isSymlink?: boolean
+  mtimeMs?: number
+  birthtimeMs?: number
   /** Inferred from an opened link, not the parent's latest host listing. */
   isDirectoryFromOpenedLink?: boolean
   depth: number
@@ -50,6 +52,8 @@ export type DirCache = {
   paged?: true
   /** Listed through a project folder link that leads out of the project. */
   outsideProject?: true
+  /** Listed with includeMetadata: true, so missing timestamps reflect host/entry omission. */
+  metadataRequested?: true
 }
 
 /** Retry covered dir reads after supersession, but not unreadable roots, which would add one dead transport timeout per dir. */

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  DEFAULT_FILE_EXPLORER_SORT_ORDER,
+  sortExplorerEntries,
+  type FileExplorerSortOrder
+} from '../../../../../../shared/file-listing/file-explorer-sort'
 import { isDotfileRelativePath } from './file-explorer-entries'
 import type { DirCache, TreeNode } from './file-explorer-types'
 import {
@@ -24,6 +29,7 @@ type VisibleFileExplorerRowProjectionOptions = {
   ignoredSet: Set<string>
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
+  sortOrder?: FileExplorerSortOrder
 }
 
 type VisibleFileExplorerRowProjectionInput = {
@@ -95,12 +101,14 @@ export function createVisibleFileExplorerRowProjection(
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
   }
 
+  const sortOrder = options.sortOrder ?? DEFAULT_FILE_EXPLORER_SORT_ORDER
   const visitChildren = (parentPath: string, levels: number): void => {
     const cached = dirCache[parentPath]
     if (!cached?.children) {
       return
     }
-    for (const row of cached.children) {
+    const orderedChildren = sortExplorerEntries(cached.children, sortOrder)
+    for (const row of orderedChildren) {
       if (shouldHideRow(row)) {
         continue
       }
@@ -194,7 +202,8 @@ export function useFileExplorerVisibleRowProjection(
   showDotfiles: boolean,
   displayRootPath: string | null = worktreePath,
   compactFolders = true,
-  editingPath?: string
+  editingPath?: string,
+  sortOrder: FileExplorerSortOrder = DEFAULT_FILE_EXPLORER_SORT_ORDER
 ): {
   rowProjection: FileExplorerRowProjection
   ignoredByRelativePath: Set<string>
@@ -246,7 +255,8 @@ export function useFileExplorerVisibleRowProjection(
           editingPath,
           ignoredSet,
           showDotfiles,
-          showGitIgnoredFiles
+          showGitIgnoredFiles,
+          sortOrder
         }
       ),
     [
@@ -258,7 +268,8 @@ export function useFileExplorerVisibleRowProjection(
       showDotfiles,
       showGitIgnoredFiles,
       worktreePath,
-      displayRootPath
+      displayRootPath,
+      sortOrder
     ]
   )
   const ignoredByRelativePath = useMemo(

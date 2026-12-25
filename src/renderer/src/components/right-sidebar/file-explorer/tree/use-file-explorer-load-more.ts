@@ -10,7 +10,7 @@ import { loadMoreFileExplorerDir } from './file-explorer-dir-pages'
 /** Read the next page this many rows before a partly listed folder's last row scrolls into view. */
 const LOAD_AHEAD_ROWS = 50
 
-/** Partly listed folders whose last listed row is within `LOAD_AHEAD_ROWS` of the rendered range. */
+/** Partly listed folders whose last visible listed row is within `LOAD_AHEAD_ROWS` of the rendered range. */
 export function fileExplorerDirsDueForMore(
   dirCache: Readonly<Record<string, DirCache>>,
   loadingDirPaths: ReadonlySet<string>,
@@ -18,14 +18,28 @@ export function fileExplorerDirsDueForMore(
   renderedEndIndex: number
 ): string[] {
   const due: string[] = []
+  const threshold = renderedEndIndex + LOAD_AHEAD_ROWS
   for (const [dirPath, cache] of Object.entries(dirCache)) {
     if (!cache.more || cache.error !== undefined || loadingDirPaths.has(dirPath)) {
       continue
     }
-    const last = cache.children.at(-1)
+    // Under non-default sort orders (e.g. descending name or time), `cache.children.at(-1)`
+    // can appear near the top of the tree, so check whether any visible child still sits past the threshold.
+    let hasVisibleChild = false
+    let beyondThreshold = false
+    for (let i = cache.children.length - 1; i >= 0; i -= 1) {
+      const index = rowProjection.getIndexByPath(cache.children[i].path)
+      if (index === null) {
+        continue
+      }
+      hasVisibleChild = true
+      if (index > threshold) {
+        beyondThreshold = true
+        break
+      }
+    }
     // A collapsed or filtered-out folder has no row to scroll to, so it waits for expand.
-    const lastIndex = last ? rowProjection.getIndexByPath(last.path) : null
-    if (lastIndex !== null && lastIndex <= renderedEndIndex + LOAD_AHEAD_ROWS) {
+    if (hasVisibleChild && !beyondThreshold) {
       due.push(dirPath)
     }
   }
