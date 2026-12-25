@@ -4,7 +4,12 @@ import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  resolveDaemonJitRuntimePath,
+  resolveDesktopBunAotRuntimePath,
+  resolveStagedHelperBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
+import { resolveOrcaInternalChildName } from '../../../shared/runtime/orcad-internal-child'
 import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-relocation'
 
 let cachedBundledHash: { path: string; size: number; mtimeMs: number; sha256: string } | null = null
@@ -59,6 +64,36 @@ async function resolveBundledSourceSha256(
   return sha256
 }
 
+/** Makes the heap collect sooner; the daemon entry removes it before any terminal starts. */
+export const MAC_BUN_DAEMON_MEMORY_ENV = { BUN_OPTIONS: '--smol' } as const
+
+/** The daemon-only runtime holds only `daemon-entry`, so the provider relay never uses it. */
+export function resolveTerminalDaemonJitRuntimePath(forkEntryPath: string): string | null {
+  // Packaged Macs run it only as a checked copy under launchd; this fork is their last resort.
+  if (process.platform === 'darwin' && getAppEnvironment().isPackaged()) {
+    return null
+  }
+  return resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
+    ? resolveDaemonJitRuntimePath()
+    : null
+}
+
+/** The provider relay shares this launcher; off macOS only the terminal daemon has its own switch. */
+export function resolveDaemonBunAotRuntimePath(forkEntryPath: string): string | null {
+  const jitRuntime = resolveTerminalDaemonJitRuntimePath(forkEntryPath)
+  if (jitRuntime) {
+    return jitRuntime
+  }
+  if (process.platform === 'darwin') {
+    return resolveStagedHelperBunAotRuntimePath('macos-daemon')
+  }
+  const shared = resolveDesktopBunAotRuntimePath()
+  if (!shared || resolveOrcaInternalChildName(forkEntryPath) === 'daemon-relay-entry') {
+    return shared
+  }
+  return resolveStagedHelperBunAotRuntimePath('terminal-daemon')
+}
+
 /**
  * Detached Windows daemons must never execute directly from inside the NSIS install directory,
  * because installer upgrades sweep/lock that tree and can kill active terminal sessions.
@@ -66,13 +101,14 @@ async function resolveBundledSourceSha256(
  * local daemon-host root (`getDaemonHostRootDir()`), outside roaming AppData and the install tree.
  */
 export async function resolveAotDaemonExecutablePath(options: {
+  forkEntryPath: string
   userDataPath: string
   relocatedAotRuntimePath?: string
 }): Promise<string | undefined> {
   if (options.relocatedAotRuntimePath) {
     return options.relocatedAotRuntimePath
   }
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  const desktopAotRuntime = resolveDaemonBunAotRuntimePath(options.forkEntryPath)
   if (!desktopAotRuntime || process.platform !== 'win32') {
     return undefined
   }

@@ -11,6 +11,7 @@ import type {
   HelperStopOutcome,
   WorkerStopReceipt
 } from '../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { stopSingleWorker, type StopMutation } from './stop/single-worker-stop'
 import { settleRestartCutStart } from '../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { closeStoppedWorkerTerminals } from './release/worker-bound-terminal-close'
@@ -35,8 +36,13 @@ export function stopWorkerAndHelpers(
 ): Promise<WorkerStopReceipt> {
   return dedupeWorkerStop(runtime, dispatchId, async () => {
     const stopped = await stopSingleWorker(runtime, dispatchId, mutation)
-    if (stopped.state === 'stopped' && !stopped.alreadySettled) {
-      await closeStoppedWorkerTerminals(runtime, runtime.getOrchestrationDb(), dispatchId)
+    const db = runtime.getOrchestrationDb()
+    // An unproven stop whose process is gone ends its worker as abandoned.
+    const ended =
+      stopped.state === 'stopped' ||
+      db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'abandoned'
+    if (ended && !stopped.alreadySettled) {
+      await closeStoppedWorkerTerminals(runtime, db, dispatchId)
     }
     return withStoppedHelpers(runtime, dispatchId, mutation, stopped)
   })
@@ -63,7 +69,7 @@ async function stopHelpers(
 ): Promise<HelperStopOutcome[]> {
   const db = runtime.getOrchestrationDb()
   const outcomes = await mapWithConcurrency(
-    db.listHelperDispatchIds(creatorDispatchId),
+    db.workerStops.listHelperDispatchIds(creatorDispatchId),
     8,
     async (dispatchId): Promise<HelperStopOutcome[]> => {
       const helper = { dispatchId, creatorDispatchId }
@@ -104,7 +110,7 @@ async function stopHelpers(
             ...listUnderKeptOpen(db, dispatchId, dispatchId)
           ]
         }
-        const lastError = error instanceof Error ? error.message : String(error)
+        const lastError = errorMessage(error)
         return [
           { ...helper, outcome: 'unconfirmed', state, lastError },
           ...(await stopHelpers(runtime, dispatchId, mutation))
@@ -120,8 +126,8 @@ function listUnderKeptOpen(
   creatorDispatchId: string,
   keptOpenBy: string
 ): HelperStopOutcome[] {
-  return db.listHelperDispatchIds(creatorDispatchId).flatMap((dispatchId) => {
-    const state = db.getWorkerDispatch(dispatchId)?.state
+  return db.workerStops.listHelperDispatchIds(creatorDispatchId).flatMap((dispatchId) => {
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
     const finished = state !== undefined && WORKER_SETTLED_STATES.includes(state)
     return [
       finished
@@ -150,8 +156,8 @@ export async function stopHelperAfterStart(
     return
   }
   const db = runtime.getOrchestrationDb()
-  const creator = db.getDispatchContextById(dispatchId)?.creator_dispatch_id
-  if (!creator || !db.isWorkerStopRequested(creator)) {
+  const creator = db.dispatches.getDispatchContextById(dispatchId)?.creator_dispatch_id
+  if (!creator || !db.workerStops.isWorkerStopRequested(creator)) {
     // A start still waiting on its agent hands over later, maybe after its creator's stop listed it.
     afterWorkerStartWait(dispatchId, 'helper-stop', () => {
       void stopHelperAfterStart(runtime, startReceipt, mutation)

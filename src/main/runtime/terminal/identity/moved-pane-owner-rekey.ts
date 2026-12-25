@@ -1,11 +1,13 @@
+import type { StoreParts } from '../../../persistence/loading-store/store-parts'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { forgetFailedAgentLaunches } from '../../../agent-launch/agent-launch-pane-attachment'
-import type { Store } from '../../../persistence/loading-store/store'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
-type PaneOwnerRuntime = Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'> | undefined
+type PaneOwnerRuntime =
+  | Pick<OrcaRuntimeService, 'getExistingOrchestrationDb' | 'movePaneLaunchFacts'>
+  | undefined
 type PaneAddress = { tabId: string; leafId: string }
 
 /** Rekey after pane move; log failures and retain the failed owner's old key. False if either transfer fails. */
@@ -20,6 +22,13 @@ function rekeyPaneOwners(
   const fromPaneKey = makePaneKey(from.tabId, from.leafId)
   const toPaneKey = makePaneKey(to.tabId, to.leafId)
   forgetFailedAgentLaunches(worktreeId, { kind: 'pane', ...from })
+  if (from.leafId === to.leafId) {
+    try {
+      runtime?.movePaneLaunchFacts(fromPaneKey, toPaneKey, ptyId)
+    } catch (error) {
+      console.warn('[pty] moved pane could not transfer its launch status:', error)
+    }
+  }
   try {
     // The process keeps the pane key baked into its env, so status must alias old to new.
     agentHookServer.transferPaneAuthority(fromPaneKey, toPaneKey, ptyId ?? undefined, Date.now(), {
@@ -30,7 +39,7 @@ function rekeyPaneOwners(
     console.warn('[pty] moved pane kept its old agent-status key:', error)
   }
   try {
-    runtime?.getExistingOrchestrationDb()?.rekeyWorkerTerminalResourcePaneKey({
+    runtime?.getExistingOrchestrationDb()?.workerTerminals.rekeyWorkerTerminalResourcePaneKey({
       fromPaneKey,
       toPaneKey
     })
@@ -56,11 +65,11 @@ export function rekeyMovedPaneOwners(
 
 /** Repair duplicate panes once at startup, after this runtime can transfer ownership. */
 export async function repairDuplicatePtyPanesOnStart(
-  store: Pick<Store, 'repairDuplicatePtyPanes'>,
+  layouts: Pick<StoreParts['layoutCommands'], 'repairDuplicatePtyPanes'>,
   runtime: PaneOwnerRuntime
 ): Promise<void> {
   try {
-    await store.repairDuplicatePtyPanes((move) => {
+    await layouts.repairDuplicatePtyPanes((move) => {
       const from = { tabId: move.tabId, leafId: move.removedLeafId }
       // Match the window: never move an owner already transferred elsewhere.
       const owner = parsePaneKey(

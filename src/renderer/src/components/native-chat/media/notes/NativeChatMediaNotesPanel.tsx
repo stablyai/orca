@@ -53,7 +53,8 @@ export function NativeChatMediaNotesPanel({
   const { notes, pending, editing, confirm, status, removedCount: count } = editor
   const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
   const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
-  const closeHint = notes.length && videoContext !== 'tab' ? notesCloseHint(t, videoContext) : null
+  const closeHint =
+    notes.length && videoContext !== 'tab' ? notesCloseHint(t, videoContext, status) : null
   const title = t('components.native-chat.notes.title', 'Notes')
   const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
   const timeOf = (note: NativeChatMediaNote): string | null =>
@@ -70,10 +71,7 @@ export function NativeChatMediaNotesPanel({
         // The sheet shrinks within its capped holder, so a long list scrolls within it.
         narrow
           ? 'min-h-0 rounded-t-xl border-t border-media-paper-border'
-          : cn(
-              'max-h-[calc(100%-7rem)] rounded-xl shadow-floating',
-              compact ? 'w-[260px] rounded-r-none' : 'w-80'
-            )
+          : cn('min-h-0 rounded-xl shadow-floating', compact ? 'w-[260px] rounded-r-none' : 'w-80')
       )}
     >
       <header className="flex shrink-0 items-center gap-1.5 border-b border-media-paper-border py-2 pr-2 pl-3.5">

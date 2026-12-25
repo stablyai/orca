@@ -2,26 +2,41 @@ import { existsSync } from 'node:fs'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import type { CliInstallMethod, CliInstallStatus } from '../../../shared/cli/cli-install-types'
-import { isAppImageExtractedLauncherPath } from '../appimage/appimage-extracted-root'
+import type { CliAppImage } from '../appimage/cli-appimage'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
 import {
   buildWindowsForwarder,
   extractManagedUnixLauncherTarget
 } from '../launchers/cli-dev-launcher'
 import { isPermissionError } from '../../filesystem/permission-errors'
-import { isMissingError } from './cli-install-errors'
-import { CliInstallLocation } from './cli-install-location'
-import { isPathInsideOrEqual, samePathEntry } from '../command-paths/cli-install-path-format'
+import {
+  isWindowsPackagedBundledCommand,
+  type CliInstallEnvironment
+} from './cli-install-environment'
+import { isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
 import { extractLegacyAppImageCliWrapperTarget } from '../appimage/legacy-appimage-cli-wrapper'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 // Match after-install.sh's electron-builder name variants when reclaiming packaged launchers.
 const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt/orca']
 
-export class CliCommandInspection extends CliInstallLocation {
-  protected async inspectSymlink(
-    commandPath: string,
-    launcherPath: string
-  ): Promise<CliInstallStatus> {
+export function isPackagedLinuxLauncherTarget(
+  resolvedTarget: string,
+  expectedName: string
+): boolean {
+  return PACKAGED_LINUX_LAUNCHER_DIRECTORIES.some(
+    (directory) => resolvedTarget === `${directory}/resources/bin/${expectedName}`
+  )
+}
+
+/** Says what is at a command path now: this Orca's command, an older one, or someone else's. */
+export class CliCommandInspection {
+  constructor(
+    private readonly environment: CliInstallEnvironment,
+    private readonly appImage: Pick<CliAppImage, 'ownsExtractedLauncher'>
+  ) {}
+
+  async inspectSymlink(commandPath: string, launcherPath: string): Promise<CliInstallStatus> {
     try {
       const stats = await lstat(commandPath)
       if (!stats.isSymbolicLink()) {
@@ -99,7 +114,7 @@ export class CliCommandInspection extends CliInstallLocation {
             : `${commandPath} points to a non-Orca launcher.`
       })
     } catch (error) {
-      if (isMissingError(error)) {
+      if (isFileMissing(error)) {
         return this.buildStatus({
           commandPath,
           launcherPath,
@@ -114,9 +129,12 @@ export class CliCommandInspection extends CliInstallLocation {
     }
   }
 
-  protected isManagedSymlinkTarget(resolvedTarget: string, launcherPath: string): boolean {
+  private isManagedSymlinkTarget(resolvedTarget: string, launcherPath: string): boolean {
     const expectedName = basename(launcherPath)
-    if (this.isPackaged && this.isSiblingDevLauncherTarget(resolvedTarget, expectedName)) {
+    if (
+      this.environment.isPackaged &&
+      this.isSiblingDevLauncherTarget(resolvedTarget, expectedName)
+    ) {
       return true
     }
 
@@ -124,38 +142,29 @@ export class CliCommandInspection extends CliInstallLocation {
       return false
     }
 
-    const devLauncherDir = resolve(this.userDataPath, ...DEV_LAUNCHER_DIR)
+    const devLauncherDir = resolve(this.environment.userDataPath, ...DEV_LAUNCHER_DIR)
     if (isPathInsideOrEqual(devLauncherDir, resolvedTarget)) {
       return true
     }
 
-    if (this.platform === 'darwin') {
+    if (this.environment.platform === 'darwin') {
       // Why: reclaim symlinks to an older Orca.app launcher, but never replace arbitrary user-owned symlinks.
       return /(?:^|[/\\])[^/\\]+\.app[/\\]Contents[/\\]Resources[/\\]bin[/\\][^/\\]+$/.test(
         resolvedTarget
       )
     }
 
-    if (this.platform === 'linux') {
-      if (this.isPackagedLinuxLauncherTarget(resolvedTarget, expectedName)) {
+    if (this.environment.platform === 'linux') {
+      if (isPackagedLinuxLauncherTarget(resolvedTarget, expectedName)) {
         return true
       }
-      const extractionOptions = this.appImageExtractionOptions()
-      return extractionOptions
-        ? isAppImageExtractedLauncherPath(extractionOptions, resolvedTarget)
-        : false
+      return this.appImage.ownsExtractedLauncher(resolvedTarget)
     }
 
     return false
   }
 
-  protected isPackagedLinuxLauncherTarget(resolvedTarget: string, expectedName: string): boolean {
-    return PACKAGED_LINUX_LAUNCHER_DIRECTORIES.some(
-      (directory) => resolvedTarget === `${directory}/resources/bin/${expectedName}`
-    )
-  }
-
-  protected isSiblingDevLauncherTarget(
+  private isSiblingDevLauncherTarget(
     resolvedTarget: string,
     packagedLauncherName: string
   ): boolean {
@@ -163,7 +172,7 @@ export class CliCommandInspection extends CliInstallLocation {
       return false
     }
 
-    const packagedUserDataPath = resolve(this.userDataPath)
+    const packagedUserDataPath = resolve(this.environment.userDataPath)
     const siblingDevUserDataPath = `${packagedUserDataPath}-dev`
     const siblingDevLauncherDir = resolve(siblingDevUserDataPath, ...DEV_LAUNCHER_DIR)
 
@@ -174,24 +183,7 @@ export class CliCommandInspection extends CliInstallLocation {
     )
   }
 
-  protected isLinuxAppImage(): boolean {
-    return this.platform === 'linux' && Boolean(this.appImagePath)
-  }
-
-  protected isWindowsPackagedBundledCommand(
-    commandPath: string | null,
-    launcherPath: string | null
-  ): boolean {
-    return (
-      this.platform === 'win32' &&
-      this.isPackaged &&
-      commandPath !== null &&
-      launcherPath !== null &&
-      samePathEntry('win32', commandPath, launcherPath)
-    )
-  }
-
-  protected async inspectWindowsWrapper(
+  async inspectWindowsWrapper(
     commandPath: string,
     launcherPath: string
   ): Promise<CliInstallStatus> {
@@ -209,7 +201,7 @@ export class CliCommandInspection extends CliInstallLocation {
         })
       }
 
-      if (this.isWindowsPackagedBundledCommand(commandPath, launcherPath)) {
+      if (isWindowsPackagedBundledCommand(this.environment, commandPath, launcherPath)) {
         return this.buildStatus({
           commandPath,
           launcherPath,
@@ -236,7 +228,7 @@ export class CliCommandInspection extends CliInstallLocation {
             : `${commandPath} points to a different launcher.`
       })
     } catch (error) {
-      if (isMissingError(error)) {
+      if (isFileMissing(error)) {
         return this.buildStatus({
           commandPath,
           launcherPath,
@@ -251,7 +243,7 @@ export class CliCommandInspection extends CliInstallLocation {
     }
   }
 
-  protected buildStatus(args: {
+  private buildStatus(args: {
     commandPath: string
     launcherPath: string
     installMethod: CliInstallMethod
@@ -261,8 +253,8 @@ export class CliCommandInspection extends CliInstallLocation {
     detail: string | null
   }): CliInstallStatus {
     return {
-      platform: this.platform,
-      commandName: this.commandName,
+      platform: this.environment.platform,
+      commandName: this.environment.commandName,
       commandPath: args.commandPath,
       pathDirectory: dirname(args.commandPath),
       pathConfigured: false,

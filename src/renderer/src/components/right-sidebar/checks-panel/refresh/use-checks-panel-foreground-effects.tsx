@@ -1,21 +1,15 @@
 import { useEffect } from 'react'
 import { shouldPollChecksPanelRuntimeSshStatus } from './checks-panel-git-status-snapshot'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-
-type ChecksPanelForegroundEffectsInput = Pick<
-  ChecksPanelControllerState,
-  'isPanelVisible' | 'repoConnectionId' | 'runtimeEnvironmentId' | 'setGitStatusRefreshNonce'
->
 
 const RUNTIME_SSH_STATUS_REFRESH_MS = 3000
 
 export function useChecksPanelForegroundEffects({
-  isPanelVisible,
-  repoConnectionId,
-  runtimeEnvironmentId,
-  setGitStatusRefreshNonce
-}: ChecksPanelForegroundEffectsInput) {
+  panel: { isPanelVisible },
+  workspace: { repoConnectionId, runtimeEnvironmentId },
+  gitStatus: { setGitStatusRefreshNonce }
+}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'gitStatus'>) {
   useEffect(() => {
     if (
       !shouldPollChecksPanelRuntimeSshStatus({

@@ -12,7 +12,7 @@ export type RpcAcceptanceName =
   | 'success-result-or-skip'
   | 'require-result-or-throw-message'
 
-export type RpcInterpretationBarrier = 'on-settle' | 'after-all-requests' | 'after-caller-barrier'
+export type RpcInterpretationBarrier = 'on-settle' | 'after-caller-barrier'
 
 export type RpcDecodeIssue = { readonly path: string; readonly message: string }
 

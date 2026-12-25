@@ -44,6 +44,7 @@ export type DiffComment = {
   scope?: DiffReviewScope
   oldPath?: string
   diffIdentity?: string
+  unstagedDiffContentId?: string
   // Reserved for future "comments on the original side" — always 'modified' in v1.
   side: 'modified'
 }

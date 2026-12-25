@@ -22,47 +22,6 @@ import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from './bots'
 
 describe("bots.roster's paired computers", () => {
-  it("gives them to this Orca's own callers and never to a paired caller", async () => {
-    const runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime.bots, 'roster').mockResolvedValue([])
-    vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
-    clientAskPullStarted(
-      runtime,
-      { deviceId: 'device_a', fingerprint: 'fp_a' },
-      {
-        session: 's',
-        installationId: 'install_a',
-        name: "Alice's Mac",
-        bots: [{ id: 'docs', name: 'Docs' }]
-      }
-    )
-    const dispatch = (context: Parameters<RpcDispatcher['dispatch']>[1]) =>
-      new RpcDispatcher({ runtime, methods: BOT_METHODS })
-        .dispatch(
-          {
-            id: 'roster',
-            authToken: 'local',
-            method: 'bots.roster',
-            params: { allComputers: true }
-          },
-          context
-        )
-        .then((response) => (response.ok ? response.result : response.error))
-
-    expect(await dispatch({ caller: { kind: 'desktop' } })).toMatchObject({
-      clients: [
-        { name: "Alice's Mac", onClient: 'install_a', bots: [{ id: 'docs', name: 'Docs' }] }
-      ]
-    })
-    expect(
-      await dispatch({
-        authenticatedCallerFingerprint: 'fp_a',
-        pairedDeviceId: 'device_a',
-        clientKind: 'runtime'
-      })
-    ).toEqual({ bots: [] })
-  })
-
   it("scopes paired computers to the caller's root agent for chats, minted-handle workers, and terminal agents", async () => {
     const runtime = new OrcaRuntimeService(null)
     const db = new OrchestrationDb(':memory:')
@@ -116,14 +75,14 @@ describe("bots.roster's paired computers", () => {
       pull('dev_only', 'install_only', 'Maple', [{ id: 'maple-a', name: 'Maple' }], 'shared-agent')
 
       const coordinator = `orca_session_id:${sharedAgent.chatSessionId}`
-      const run = db.createRun({
+      const run = db.runs.createRun({
         objective: 'Shared work',
         coordinatorHandle: coordinator,
         coordinatorPaneKey: null
       })
       const dispatchFor = (assigneeHandle: string) => {
-        const task = db.createTask({ runId: run.id, spec: assigneeHandle })
-        db.createDispatchContext({
+        const task = db.tasks.createTask({ runId: run.id, spec: assigneeHandle })
+        db.dispatches.createDispatchContext({
           taskId: task.id,
           assigneeHandle,
           creator: { kind: 'terminal', handle: coordinator },

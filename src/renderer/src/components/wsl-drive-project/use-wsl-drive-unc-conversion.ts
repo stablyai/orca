@@ -25,7 +25,7 @@ export type WslDriveUncConversionStep =
   | { kind: 'problem'; messages: string[]; retry: boolean }
 
 /**
- * Converts UNC Windows-drive projects to `drivePath` (D1c) only when the user confirms; success
+ * Converts UNC Windows-drive projects to `drivePath` only when the user confirms; success
  * restarts Orca. `offline`: the projects are offline, which changes the remedies the copy offers.
  */
 export function useWslDriveUncConversion(

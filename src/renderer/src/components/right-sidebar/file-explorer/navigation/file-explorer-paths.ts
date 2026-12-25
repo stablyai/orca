@@ -12,11 +12,13 @@ export function isPathEqualOrDescendant(candidatePath: string, targetPath: strin
 
 /**
  * Paths are re-spelled on the root's separators so they match rows. The explorer never lists
- * node_modules or .git, so a reveal below one stops at the folder holding it.
+ * .git, nor node_modules while ignored files are hidden, so a reveal below one stops at the
+ * folder holding it.
  */
 export function getRevealTarget(
   rootPath: string,
-  filePath: string
+  filePath: string,
+  showGitIgnoredFiles: boolean
 ): { targetPath: string; ancestorDirs: string[] } | null {
   const relativePath = relativePathInsideRoot(rootPath, filePath)
   if (relativePath === null) {
@@ -24,7 +26,10 @@ export function getRevealTarget(
   }
   const ancestorDirs: string[] = []
   for (const name of splitPathSegments(relativePath, rootPath).slice(0, -1)) {
-    if (!shouldIncludeFileExplorerEntry({ name, isDirectory: true, isSymlink: false })) {
+    if (
+      (!showGitIgnoredFiles && name === 'node_modules') ||
+      !shouldIncludeFileExplorerEntry({ name, isDirectory: true, isSymlink: false })
+    ) {
       // When the root holds it there is nothing to select: the root is not a row.
       const holderPath = ancestorDirs.pop()
       return holderPath === undefined ? null : { targetPath: holderPath, ancestorDirs }

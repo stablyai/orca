@@ -16,7 +16,7 @@ import {
   conversationNameSeed
 } from '../../shared/source-control/ai/generation/conversation-name-generation'
 import { hasStructuredChatPromptText } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
-import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-session/conversation-context/agent-session-continuation'
+import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import { ownRetainedString } from '../../shared/text/own-retained-string'
 import type { StructuredAgentSessionConversationNaming } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
@@ -221,15 +221,25 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     summary: AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
   ): void => {
+    const turnEnded =
+      summary.status === 'idle' &&
+      options.previousStatus !== undefined &&
+      options.previousStatus !== 'idle'
     if (
       options.replay ||
       options.firstInputSubmissionKey === null ||
-      summary.status !== 'working'
+      (summary.status !== 'working' && !turnEnded)
     ) {
       return
     }
     try {
       const record = deps.getStore()?.getRecord(summary.sessionId)
+      if (record && turnEnded) {
+        void providerNamer
+          .adoptOwnTitle(record)
+          .catch((error: unknown) => warn(record.sessionId, error))
+        return
+      }
       if (!record || attempted.get(summary.sessionId) === contextId(record)) {
         return
       }

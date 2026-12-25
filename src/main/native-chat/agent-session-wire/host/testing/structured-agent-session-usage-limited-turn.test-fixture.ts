@@ -5,7 +5,7 @@ import {
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
 
 type FailedTurn = { fence: number; name: string; at?: number; userItemId?: string }
