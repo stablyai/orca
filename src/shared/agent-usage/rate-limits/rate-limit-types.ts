@@ -183,6 +183,7 @@ export type ProviderRateLimits = {
     /** Unix ms timestamp for the next available reset credit expiry, if reported. */
     nextExpiresAt?: number | null
     credits?: {
+      id?: string
       status: string
       expiresAt: number | null
       grantedAt: number | null

@@ -18,6 +18,7 @@ export type RateLimitResetCredits = {
   totalEarnedCount?: number
   nextExpiresAt?: number | null
   credits?: {
+    id?: string
     status: string
     expiresAt: number | null
     grantedAt: number | null
@@ -29,6 +30,7 @@ export type RpcRateLimitResetCredits = {
   totalEarnedCount?: number
   nextExpiresAt?: number | null
   credits?: {
+    id?: string
     status?: string
     expiresAt?: number | string | null
     grantedAt?: number | string | null
@@ -39,6 +41,7 @@ type BackendRateLimitResetCreditsResponse = {
   available_count?: number
   total_earned_count?: number
   credits?: {
+    id?: string
     status?: string
     expires_at?: string | null
     granted_at?: string | null
@@ -87,6 +90,7 @@ export function mapRpcRateLimitResetCredits(
     return null
   }
   const credits = raw.credits?.map((credit) => ({
+    ...(credit.id ? { id: credit.id } : {}),
     status: normalizeCreditStatus(credit.status),
     expiresAt: parseCreditTimestamp(credit.expiresAt),
     grantedAt: parseCreditTimestamp(credit.grantedAt)
@@ -108,6 +112,7 @@ export function mapBackendRateLimitResetCredits(
     return raw
   }
   const credits = raw.credits?.map((credit) => ({
+    ...(credit.id ? { id: credit.id } : {}),
     status: normalizeCreditStatus(credit.status),
     expiresAt: parseCreditTimestamp(credit.expires_at),
     grantedAt: parseCreditTimestamp(credit.granted_at)
@@ -227,6 +232,7 @@ export async function consumeCodexRateLimitResetCreditFromBackend(
   options: {
     codexHomePath?: string | null
     idempotencyKey: string
+    creditId?: string
   },
   request: CodexBackendRequest
 ): Promise<CodexRateLimitResetOutcome> {
@@ -243,7 +249,10 @@ export async function consumeCodexRateLimitResetCreditFromBackend(
     {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ redeem_request_id: options.idempotencyKey }),
+      body: JSON.stringify({
+        redeem_request_id: options.idempotencyKey,
+        credit_id: options.creditId
+      }),
       signal
     }
   )

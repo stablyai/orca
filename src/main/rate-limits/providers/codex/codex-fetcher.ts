@@ -104,6 +104,7 @@ async function fetchViaRpc(
 export async function consumeCodexRateLimitResetCredit(options: {
   codexHomePath?: string | null
   idempotencyKey: string
+  creditId?: string
   networkProxySettings?: NetworkProxySettings
 }): Promise<CodexRateLimitResetOutcome> {
   if (!options.idempotencyKey.trim()) {
@@ -130,7 +131,12 @@ export async function consumeCodexRateLimitResetCredit(options: {
             networkProxySettings: options.networkProxySettings,
             rpcTimeoutMs: REDEEM_RPC_TIMEOUT_MS
           },
-          (ctx) => consumeCodexResetCreditViaRpc({ ...ctx, idempotencyKey: options.idempotencyKey })
+          (ctx) =>
+            consumeCodexResetCreditViaRpc({
+              ...ctx,
+              idempotencyKey: options.idempotencyKey,
+              creditId: options.creditId
+            })
         )
       }
     )
