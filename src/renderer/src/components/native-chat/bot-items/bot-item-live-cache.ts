@@ -15,6 +15,12 @@ type LiveItem = {
   again: boolean
   // True while a notice listener has kept this entry current since its last read started.
   current: boolean
+  // True only between a successful read landing and the next notice, failed refresh or hide:
+  // a retained item past that point is last-known, not current.
+  fresh: boolean
+  // Bumped when the entry goes stale unwatched, so a read started before the hide cannot
+  // resurrect freshness when it lands after it.
+  generation: number
 }
 
 // One notice listener per bot, for the items of it some row shows or a folded legacy ask watches.
@@ -41,6 +47,22 @@ export function getLiveItem(key: string): BotItem | null {
   return liveItems.get(key)?.item ?? null
 }
 
+export function getLiveItemFresh(key: string): boolean {
+  return liveItems.get(key)?.fresh ?? false
+}
+
+/** Freshness flips notify even when the item itself is unchanged, so rows re-read it. */
+function setLiveItemFresh(entry: LiveItem, fresh: boolean): void {
+  if (entry.fresh === fresh) {
+    return
+  }
+  entry.fresh = fresh
+  for (const listener of entry.listeners) {
+    listener()
+  }
+  cacheListeners.notify()
+}
+
 export function hasResolvedAsk(askKey: string): boolean {
   return resolvedAskKeys.has(askKey)
 }
@@ -61,7 +83,9 @@ function ensureLiveItem(key: string): LiveItem {
     listeners: new Set<() => void>(),
     running: false,
     again: false,
-    current: false
+    current: false,
+    fresh: false,
+    generation: 0
   }
   // Most recently shown last, so the idle ones dropped first are those shown longest ago.
   liveItems.delete(key)
@@ -73,6 +97,8 @@ function markStale(bot: BotRef, uid: string): void {
   const entry = liveItems.get(liveItemKey(bot, uid))
   if (entry) {
     entry.current = false
+    entry.generation += 1
+    setLiveItemFresh(entry, false)
   }
 }
 
@@ -114,10 +140,13 @@ function sameForRows(shown: BotItem | null, read: BotItem): boolean {
 async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<void> {
   if (entry.running) {
     entry.again = true
+    setLiveItemFresh(entry, false)
     return
   }
   entry.running = true
   entry.current = true
+  setLiveItemFresh(entry, false)
+  const generation = entry.generation
   try {
     // After a first read, only the events since its newest: the row needs the item, not its Activity.
     const after = entry.item?.lastEventId
@@ -132,9 +161,18 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
       }
       cacheListeners.notify()
     }
+    // Only a settled read from the still-current generation, while watched, is fresh: a queued
+    // second read may supersede it, and a hide since it started makes its value last-known only.
+    setLiveItemFresh(
+      entry,
+      !entry.again &&
+        generation === entry.generation &&
+        (entry.listeners.size > 0 || isWatchedLegacyItem(bot, uid))
+    )
   } catch (error) {
     entry.current = false
-    // A failed read keeps the last good one.
+    setLiveItemFresh(entry, false)
+    // A failed read keeps the last good one, no longer fresh.
     console.warn('[bots] items: reading a chat item failed', error)
   }
   entry.running = false

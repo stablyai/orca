@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
 import { botItemLastRead } from '@/components/bots/items/use-bot-items'
-import { parseBotItemEventId, type BotItem } from '#shared/bots/bot-items'
+import { parseBotItemEventId, type BotItem, type BotItemStatus } from '#shared/bots/bot-items'
 import { botItemHostWaitingAsk } from '#shared/bots/bot-item-question-answers'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
@@ -12,6 +12,7 @@ import {
 } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import {
   getLiveItem,
+  getLiveItemFresh,
   hasResolvedAsk,
   liveItemKey,
   setAskResolved,
@@ -186,6 +187,42 @@ export function useResolvedAskMessageIds(
     return next
   }, [asks])
   return useSyncExternalStore(subscribe, snapshot)
+}
+
+/** Whether the cached read is fresh: landed successfully with no notice, failed refresh or
+ *  hide since. A retained value past those points stays available to rows, never as current. */
+function useBotItemLiveFresh(bot: BotRef | null, uid: string): boolean {
+  const hostId = bot?.hostId ?? null
+  const id = bot?.id ?? null
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      hostId && id ? subscribeLiveItem({ hostId, id }, uid, listener) : subscribeToNothing(),
+    [hostId, id, uid]
+  )
+  const snapshot = useCallback(
+    () => (hostId && id ? getLiveItemFresh(liveItemKey({ hostId, id }, uid)) : false),
+    [hostId, id, uid]
+  )
+  return useSyncExternalStore(subscribe, snapshot)
+}
+
+/** The status a live read has moved an item to since a historical row recorded `recorded`;
+ *  null while it still stands there, until a read lands, or while the read is not fresh. */
+export function botItemNowStatus(
+  recorded: BotItemStatus,
+  live: Pick<BotItem, 'status'> | null | undefined,
+  fresh: boolean
+): BotItemStatus | null {
+  return fresh && live && live.status !== recorded ? live.status : null
+}
+
+/** A historical row's current status: its live read, only while that read stays fresh. */
+export function useBotItemNowStatus(
+  bot: BotRef | null,
+  uid: string,
+  recorded: BotItemStatus
+): BotItemStatus | null {
+  return botItemNowStatus(recorded, useBotItemLiveRead(bot, uid), useBotItemLiveFresh(bot, uid))
 }
 
 /** A chip's preview: the open Items tab's last read shows until the live read lands. */
