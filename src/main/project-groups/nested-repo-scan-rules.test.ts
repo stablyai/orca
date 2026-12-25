@@ -73,3 +73,19 @@ describe('nested repo gitignore ** and name-only rules', () => {
     expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
   })
 })
+
+describe('nested repo gitignore whitespace', () => {
+  it.each([
+    // Leading whitespace is literal, so ` foo/` ignores ` foo` and leaves `foo` visible.
+    [' foo/', ' foo', true],
+    [' foo/', 'foo', false],
+    // Only unescaped trailing spaces drop; `\ ` quotes the space and a trailing tab stays literal.
+    ['foo\\ ', 'foo ', true],
+    ['foo\t', 'foo', false],
+    // An indented `#` or `!` is a literal character, not a comment or negation.
+    ['  #note', '  #note', true],
+    [' !bang', ' !bang', true]
+  ])('%j ignores %j: %s', async (gitignore, path, ignored) => {
+    expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
+  })
+})
