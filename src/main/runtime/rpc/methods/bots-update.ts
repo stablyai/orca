@@ -24,7 +24,10 @@ import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
-import { applyLarkGroupRegexTriggerUpdate } from '../../../../shared/lark/lark-group-regex-rules'
+import {
+  applyLarkGroupRegexTriggerUpdate,
+  pruneLarkGroupRegexRules
+} from '#shared/lark/lark-group-regex-rules'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
@@ -118,10 +121,17 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       ...setupFields
     }
     if (nextUpdates.setLarkGroupRegexTrigger) {
+      const targetApps = nextUpdates.larkApps ?? current.larkApps
+      const baseRules = nextUpdates.larkApps
+        ? pruneLarkGroupRegexRules(
+            current.larkGroupRegexTriggers,
+            new Set(nextUpdates.larkApps.map((app) => app.appId))
+          )
+        : current.larkGroupRegexTriggers
       const checked = applyLarkGroupRegexTriggerUpdate(
         {
-          larkApps: nextUpdates.larkApps ?? current.larkApps,
-          larkGroupRegexTriggers: current.larkGroupRegexTriggers
+          larkApps: targetApps,
+          larkGroupRegexTriggers: baseRules
         },
         nextUpdates.setLarkGroupRegexTrigger,
         { requireLinkedApp: true }

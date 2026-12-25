@@ -11,6 +11,7 @@ export type FakeLarkAppConfig = {
   sendAsBotMissing?: boolean
   scopes?: { scope_name: string; grant_status: number }[]
   scopesError?: { httpStatus: number; code: number; msg: string }
+  listChatsError?: { httpStatus: number; code: number; msg: string }
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }

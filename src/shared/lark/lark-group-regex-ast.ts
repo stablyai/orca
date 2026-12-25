@@ -75,7 +75,12 @@ class RegexParser {
       this.cursor.pos += 1
     }
     const after = this.cursor.peekChar()
-    if (after === '*' || after === '+' || after === '?') {
+    if (
+      after === '*' ||
+      after === '+' ||
+      after === '?' ||
+      (after === '{' && this.tryParseBraceQuantifier() !== null)
+    ) {
       throw new RegexParseFailure('invalid_syntax')
     }
     if (

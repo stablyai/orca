@@ -40,6 +40,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
 2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
 3. **Optional group regex triggers (off by default):** In the connector settings under **Group regex triggers**, the bot owner can configure a per-group safe regex (for example `^(alert|incident|oncall)\b`) to wake the bot from human messages in a normal group's main chat without `@mention`. This requires `im:message.group_msg` ("Read all messages in group chats") and `im.message.receive_v1` subscribed via persistent connection; existing **Who can ask**, Stop, and approval limits remain unchanged, and `@mentions` always still work.
+   - _Downgrade & backup boundary:_ Older Orca hosts ignore `larkGroupRegexTriggers` (reverting to `@mention`-only routing) and will drop the unknown field if they re-save the bot record. Back up your saved bot record (or configured regex patterns) before downgrading if you want to restore them after upgrading again.
 4. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
 5. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 6. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
@@ -82,6 +83,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 - 需确认应用已开通**获取群组中所有消息**权限（`im:message.group_msg`），且已在**事件与回调**中通过长连接订阅 `im.message.receive_v1` 并发布版本；缺失时设置页会给出明确提示。
 - 仅匹配获授权普通群内真人的主聊天正文（不影响私聊、话题群、已有话题或未匹配消息），严格遵守原有「谁可以提问」、停止与审批权限，并保留 `@` 正常触发。
+- **降级与备份边界**：若降级回不支持该字段的旧版 Orca 主机，旧版会忽略 `larkGroupRegexTriggers`（自动回退为仅 `@` 触发），但一旦旧版主机重新保存该 Bot 配置，将会丢弃该未知字段；如需在降级后再恢复规则，请先备份 Bot 配置或规则文本。
 
 ### 反馈问题与导出脱敏诊断信息
 

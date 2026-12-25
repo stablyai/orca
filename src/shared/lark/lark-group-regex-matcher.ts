@@ -153,9 +153,11 @@ export function runCompiledLarkGroupRegex(
   const maxSteps = limits?.maxSteps ?? LARK_GROUP_REGEX_MAX_EXEC_STEPS
   const codePoints: number[] = []
   let truncated = false
+  let nextAfterTruncated: number | undefined
   for (const ch of text) {
     if (codePoints.length >= maxCodePoints) {
       truncated = true
+      nextAfterTruncated = ch.codePointAt(0)!
       break
     }
     codePoints.push(ch.codePointAt(0)!)
@@ -191,7 +193,7 @@ export function runCompiledLarkGroupRegex(
           stack.push(state.out1)
         }
       } else if (state.kind === 'anchor') {
-        if (matchesRegexAnchor(state.anchor, codePoints, pos, truncated)) {
+        if (matchesRegexAnchor(state.anchor, codePoints, pos, truncated, nextAfterTruncated)) {
           stack.push(state.out)
         }
       } else {

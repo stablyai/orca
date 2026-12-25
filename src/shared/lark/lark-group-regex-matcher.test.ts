@@ -22,6 +22,26 @@ describe('Feishu / Lark safe bounded group regex matcher', () => {
     )
     expect(matchesLarkGroupRegex('\\bsev[12]\\b', 'new SEV1 ticket')).toBe(true)
     expect(matchesLarkGroupRegex('\\bsev[12]\\b', 'mysev10')).toBe(false)
+
+    // Surrogate-pair \uD83D\uDE00 escapes combine into one supplementary code point (literals and classes).
+    expect(matchesLarkGroupRegex('^\\uD83D\\uDE00$', '😀')).toBe(true)
+    expect(matchesLarkGroupRegex('^[\\uD83D\\uDE00]$', '😀')).toBe(true)
+    expect(matchesLarkGroupRegex('^\\u{1F600}$', '😀')).toBe(true)
+
+    // Symmetric Unicode case equivalence across literals, singleton classes, and ranges.
+    expect(matchesLarkGroupRegex('^Σ$', 'ς')).toBe(true)
+    expect(matchesLarkGroupRegex('^[Σ]$', 'ς')).toBe(true)
+    expect(matchesLarkGroupRegex('^K$', 'k')).toBe(true)
+    expect(matchesLarkGroupRegex('^[K]$', 'k')).toBe(true)
+    expect(matchesLarkGroupRegex('^ſ$', 's')).toBe(true)
+    expect(matchesLarkGroupRegex('^[ſ]$', 's')).toBe(true)
+    expect(matchesLarkGroupRegex('^[A-Z]$', 'K')).toBe(true)
+    expect(matchesLarkGroupRegex('^[A-Z]$', 'ſ')).toBe(true)
+    expect(matchesLarkGroupRegex('^ı$', 'I')).toBe(false)
+    expect(matchesLarkGroupRegex('^[ı]$', 'I')).toBe(false)
+
+    // Escaped braces after a quantifier remain valid literal braces.
+    expect(matchesLarkGroupRegex('^a+\\{3\\}$', 'aa{3}')).toBe(true)
   })
 
   it('rejects empty, overlong, invalid-syntax, unsupported, empty-matching, and ReDoS patterns', () => {
@@ -36,6 +56,9 @@ describe('Feishu / Lark safe bounded group regex matcher', () => {
       'a{3,1}',
       '*leading',
       'a++',
+      'a{2}{3}',
+      'a+{2}',
+      'a*{1,3}',
       'trail\\',
       '[]',
       'a\nb'
@@ -105,5 +128,16 @@ describe('Feishu / Lark safe bounded group regex matcher', () => {
       maxCodePoints: 5
     })
     expect(truncated).toEqual({ matched: false, aborted: false })
+
+    // Scan-limit truncation must inspect lookahead instead of inventing a false \b or \B boundary.
+    const wb = validateLarkGroupRegexPattern('oncall\\b')
+    const nwb = validateLarkGroupRegexPattern('oncall\\B')
+    expect(wb.ok && nwb.ok).toBe(true)
+    if (wb.ok && nwb.ok) {
+      expect(matchesLarkGroupRegex('oncall\\b', `${'x'.repeat(4_090)}oncalling`)).toBe(false)
+      expect(matchesLarkGroupRegex('oncall\\b', `${'x'.repeat(4_090)}oncall!`)).toBe(true)
+      expect(matchesLarkGroupRegex('oncall\\B', `${'x'.repeat(4_090)}oncalling`)).toBe(true)
+      expect(matchesLarkGroupRegex('oncall\\B', `${'x'.repeat(4_090)}oncall!`)).toBe(false)
+    }
   })
 })

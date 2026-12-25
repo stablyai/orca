@@ -99,6 +99,11 @@ export class LarkStateStore {
     return true
   }
 
+  /** Releases a seen-message mark when routing failed transiently before any side effects occurred. */
+  forgetSeenMessage(appId: string, messageId: string): void {
+    void (this.seenMessages.delete(pairKey(appId, messageId)) && this.schedulePersist())
+  }
+
   getLastInboundMessageAt(appId: string): number | undefined {
     let latest: number | undefined
     for (const entry of this.seenMessages.values()) {

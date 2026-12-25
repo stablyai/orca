@@ -25,13 +25,9 @@ export function LarkGroupRegexStatusNotice(props: {
   }
   const groupMsgStatus = live.groupMsgStatus ?? 'unknown'
   const wsDisconnected = live.wsState !== 'connected'
-  const noInboundYet =
-    groupMsgStatus === 'active' && !wsDisconnected && live.lastInboundMessageAt === undefined
+  const activeReady = groupMsgStatus === 'active' && !wsDisconnected
 
-  if (groupMsgStatus === 'active' && !wsDisconnected && !noInboundYet) {
-    return null
-  }
-  if (noInboundYet && !hasEnabledRules) {
+  if (activeReady && !hasEnabledRules) {
     return null
   }
 
@@ -59,18 +55,6 @@ export function LarkGroupRegexStatusNotice(props: {
       {t('bots.lark.setup.checkAgain', 'Check again')}
     </Button>
   )
-
-  if (noInboundYet) {
-    return (
-      <p className="mt-2 text-xs leading-5 text-muted-foreground">
-        {t(
-          'bots.lark.regexTriggers.eventReminder',
-          'Group message read permission (im:message.group_msg) is active. Confirm im.message.receive_v1 is subscribed via persistent connection and published in {{service}} if unmentioned messages do not wake the bot.',
-          { service }
-        )}
-      </p>
-    )
-  }
 
   const title =
     groupMsgStatus === 'missing'
@@ -106,19 +90,29 @@ export function LarkGroupRegexStatusNotice(props: {
               { service }
             )
 
+  // Keep one persistent live region across warning -> active transitions so screen readers announce updates.
   return (
-    <div
-      role="status"
-      className="mt-2 space-y-1.5 rounded-lg border border-border bg-card p-2.5 text-xs"
-    >
-      <div className="flex items-center gap-2">
-        <AttentionDot />
-        <p className="min-w-0 flex-1 font-medium text-foreground">{title}</p>
-        {recheckButton}
-      </div>
-      <p className="leading-relaxed text-muted-foreground">
-        {detail} {openPermissions}
-      </p>
+    <div role="status" aria-live="polite" className="mt-2">
+      {activeReady ? (
+        <p className="text-xs leading-5 text-muted-foreground">
+          {t(
+            'bots.lark.regexTriggers.eventReminder',
+            'Group message read permission (im:message.group_msg) is active. Confirm im.message.receive_v1 is subscribed via persistent connection and published in {{service}} if unmentioned messages do not wake the bot.',
+            { service }
+          )}
+        </p>
+      ) : (
+        <div className="space-y-1.5 rounded-lg border border-border bg-card p-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <AttentionDot />
+            <p className="min-w-0 flex-1 font-medium text-foreground">{title}</p>
+            {recheckButton}
+          </div>
+          <p className="leading-relaxed text-muted-foreground">
+            {detail} {openPermissions}
+          </p>
+        </div>
+      )}
     </div>
   )
 }

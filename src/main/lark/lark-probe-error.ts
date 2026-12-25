@@ -13,7 +13,7 @@ import {
   LarkApiError,
   type LarkRawRecord
 } from './lark-http-transport'
-import { checkLarkAppScopes } from './lark-send-permission'
+import { checkLarkAppScopes, isLarkGroupMsgPermissionError } from './lark-send-permission'
 
 const API_CODE_ERRORS: Record<number, string> = {
   21001: LARK_CONNECT_ERRORS.platformPolicy,
@@ -127,37 +127,59 @@ export async function probeLarkAccess(client: {
     }
   }
   let result: LarkAccessProbeResult
+  let sampleChat: { chatId: string } | undefined
   try {
-    const chat = (await client.listChats({ pageSize: 1 })).items[0]
-    if (!chat) {
-      // No chat to list messages from yet: fall back to the app's scope grant status.
-      result = {
-        status: scopeGroupMsgStatus === 'pending_admin' ? 'pending_admin' : 'connected',
-        ...id,
-        groupMsgStatus: scopeGroupMsgStatus,
-        appEnabled: true
-      }
-    } else {
-      await client.listMessages({ containerId: chat.chatId, pageSize: 1 })
-      result = { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
-    }
+    sampleChat = (await client.listChats({ pageSize: 1 })).items[0]
   } catch (error) {
     const classified = classifyProbeError(error, id)
+    // Never downgrade a listChats permission failure (e.g. im:chat:readonly) to connected.
     result =
       classified?.status === 'pending_admin'
-        ? {
-            ...classified,
-            ...(scopeGroupMsgStatus === 'missing'
-              ? { status: 'connected' as const, groupMsgStatus: 'missing' as const }
-              : {}),
-            appEnabled: true
-          }
+        ? { ...classified, appEnabled: true }
         : (classified ?? {
             status: scopeGroupMsgStatus === 'pending_admin' ? 'pending_admin' : 'connected',
             ...id,
             groupMsgStatus: scopeGroupMsgStatus,
             appEnabled: true
           })
+    return result.status !== 'auth_error' && canSendReplies !== undefined
+      ? { ...result, canSendReplies }
+      : result
+  }
+  if (!sampleChat) {
+    // No chat to sample yet: keep base 'unknown' when scope is active/unknown, but surface missing/pending_admin.
+    const noChatGroupStatus =
+      scopeGroupMsgStatus === 'missing' || scopeGroupMsgStatus === 'pending_admin'
+        ? scopeGroupMsgStatus
+        : 'unknown'
+    result = {
+      status: noChatGroupStatus === 'pending_admin' ? 'pending_admin' : 'connected',
+      ...id,
+      groupMsgStatus: noChatGroupStatus,
+      appEnabled: true
+    }
+  } else {
+    try {
+      await client.listMessages({ containerId: sampleChat.chatId, pageSize: 1 })
+      result = { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
+    } catch (error) {
+      const classified = classifyProbeError(error, id)
+      result =
+        classified?.status === 'pending_admin'
+          ? {
+              ...classified,
+              ...(scopeGroupMsgStatus === 'missing' && isLarkGroupMsgPermissionError(error)
+                ? { status: 'connected' as const, groupMsgStatus: 'missing' as const }
+                : {}),
+              appEnabled: true
+            }
+          : (classified ?? {
+              status: scopeGroupMsgStatus === 'pending_admin' ? 'pending_admin' : 'connected',
+              ...id,
+              groupMsgStatus: scopeGroupMsgStatus,
+              appEnabled: true
+            })
+    }
   }
   return result.status !== 'auth_error' && canSendReplies !== undefined
     ? { ...result, canSendReplies }

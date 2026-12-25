@@ -118,6 +118,28 @@ function readHex(cursor: RegexCursor, maxLen: number, braced: boolean): number {
   return value
 }
 
+function tryReadLowSurrogateEscape(cursor: RegexCursor): number | null {
+  if (
+    cursor.pos + 5 >= cursor.chars.length ||
+    cursor.chars[cursor.pos] !== 0x5c ||
+    cursor.chars[cursor.pos + 1] !== 0x75
+  ) {
+    return null
+  }
+  const saved = cursor.pos
+  cursor.pos += 2
+  try {
+    const low = readHex(cursor, 4, false)
+    if (low >= 0xdc00 && low <= 0xdfff) {
+      return low
+    }
+  } catch {
+    // Not a valid \uXXXX escape; restore so caller handles it on the next token.
+  }
+  cursor.pos = saved
+  return null
+}
+
 export function readRegexEscapedCodePoint(cursor: RegexCursor): number {
   const cp = cursor.nextCp()
   const ch = String.fromCodePoint(cp)
@@ -128,7 +150,17 @@ export function readRegexEscapedCodePoint(cursor: RegexCursor): number {
     return readHex(cursor, 2, false)
   }
   if (ch === 'u') {
-    return cursor.peekChar() === '{' ? readHex(cursor, 6, true) : readHex(cursor, 4, false)
+    if (cursor.peekChar() === '{') {
+      return readHex(cursor, 6, true)
+    }
+    const unit = readHex(cursor, 4, false)
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const low = tryReadLowSurrogateEscape(cursor)
+      if (low !== null) {
+        return 0x10000 + ((unit - 0xd800) << 10) + (low - 0xdc00)
+      }
+    }
+    return unit
   }
   if (ch === 'p' || ch === 'P') {
     throw new RegexParseFailure('unsupported_feature')

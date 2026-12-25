@@ -211,6 +211,7 @@ export function handleFakeHistoryHttp(params: {
     sendAsBotMissing?: boolean
     scopes?: { scope_name: string; grant_status: number }[]
     scopesError?: { httpStatus: number; code: number; msg: string }
+    listChatsError?: { httpStatus: number; code: number; msg: string }
     fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
     chats?: FakeLarkChat[]
     chatMembersPageSize?: number
@@ -243,6 +244,11 @@ export function handleFakeHistoryHttp(params: {
     return true
   }
   if (params.path === '/open-apis/im/v1/chats' && params.method === 'GET') {
+    if (params.app.listChatsError) {
+      const { httpStatus, code, msg } = params.app.listChatsError
+      params.sendJson(params.res, httpStatus, { code, msg })
+      return true
+    }
     const items = (params.app.chats ?? []).map((c) => ({
       chat_id: c.chatId,
       name: c.name ?? c.chatId

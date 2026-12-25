@@ -1,5 +1,5 @@
 // Inline editor for creating or updating one Feishu/Lark group's main-chat regex trigger.
-import React, { useState } from 'react'
+import React from 'react'
 import { Loader2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,9 +8,11 @@ import { validateLarkGroupRegexPattern } from '#shared/lark/lark-group-regex-mat
 import { describeLarkGroupRegexError } from './lark-group-regex-copy'
 
 export type LarkGroupRegexEditTarget = {
+  sessionId: number
   chatId: string
   chatName?: string
-  initialPattern: string
+  draft: string
+  touched: boolean
   initialEnabled: boolean
   isNew: boolean
 }
@@ -19,14 +21,16 @@ export function LarkGroupRegexRuleEditor(props: {
   target: LarkGroupRegexEditTarget
   saving: boolean
   saveError: string | null
+  onDraftChange: (draft: string) => void
+  onTouch: () => void
   onClearSaveError: () => void
   onSave: (pattern: string, enabled: boolean) => void
   onCancel: () => void
 }): React.JSX.Element {
-  const { target, saving, saveError, onClearSaveError, onSave, onCancel } = props
+  const { target, saving, saveError, onDraftChange, onTouch, onClearSaveError, onSave, onCancel } =
+    props
   const t = useTranslate()
-  const [draft, setDraft] = useState(target.initialPattern)
-  const [touched, setTouched] = useState(false)
+  const { draft, touched } = target
 
   const validation = validateLarkGroupRegexPattern(draft)
   const validationError =
@@ -38,7 +42,7 @@ export function LarkGroupRegexRuleEditor(props: {
   const label = target.chatName?.trim() || target.chatId
 
   const submit = (): void => {
-    setTouched(true)
+    onTouch()
     if (!validation.ok || saving) {
       return
     }
@@ -85,8 +89,7 @@ export function LarkGroupRegexRuleEditor(props: {
             '^(alert|incident|oncall)\\b'
           )}
           onChange={(event) => {
-            setDraft(event.target.value)
-            setTouched(true)
+            onDraftChange(event.target.value)
             if (saveError) {
               onClearSaveError()
             }

@@ -299,6 +299,7 @@ describe('LarkHostService + LarkBridge', () => {
       botName: 'Pip'
     })
 
+    const now = () => nowMs
     const service = new LarkHostService({
       userDataPath: dir,
       getBots: () => bots,
@@ -309,7 +310,7 @@ describe('LarkHostService + LarkBridge', () => {
       stateStore,
       isEnabled: () => true,
       domainOverride: server.baseUrl,
-      now: () => nowMs,
+      now,
       connectRetryBaseMs: 20,
       outboxRetryBaseMs: 20
     })
@@ -319,7 +320,7 @@ describe('LarkHostService + LarkBridge', () => {
     await server.waitForClient(APP_SCOUT)
     await server.waitForClient(APP_PIP)
 
-    return { dir, stateFile, server, service, credStore, stateStore, fake, replyOutbox, bots }
+    return { dir, stateFile, server, service, credStore, stateStore, fake, replyOutbox, bots, now }
   }
 
   it('routes 1:1 per appId order-independently, enforces per-app member scope, and ignores unmentioned top-level group chatter', async () => {
@@ -588,8 +589,8 @@ describe('LarkHostService + LarkBridge', () => {
     expect(server.ops.filter((op) => op.content?.includes('Overlap answer two.'))).toHaveLength(1)
   })
 
-  it('handles normal-group regex triggers end-to-end (inbound to reply, topic exclusion, @ dedup, restart persistence, concurrency, and scope probe)', async () => {
-    const { dir, stateFile, server, service, credStore, stateStore, fake, replyOutbox, bots } =
+  it('handles normal-group regex triggers end-to-end (inbound to reply, topic exclusion, @ dedup, restart persistence, and concurrency)', async () => {
+    const { dir, stateFile, server, service, credStore, stateStore, fake, replyOutbox, bots, now } =
       await createHarness({
         persistState: true,
         chats: [
@@ -782,6 +783,7 @@ describe('LarkHostService + LarkBridge', () => {
       stateStore: restartedState,
       isEnabled: () => true,
       domainOverride: server.baseUrl,
+      now,
       connectRetryBaseMs: 20,
       outboxRetryBaseMs: 20
     })
@@ -789,7 +791,10 @@ describe('LarkHostService + LarkBridge', () => {
     await restarted.start()
     await server.waitForClient(APP_SCOUT)
 
-    // Redelivering om_rx_a1 after restart must not re-wake; new matching message wakes.
+    // Persisted dedup under the same clock suppresses both regex (om_rx_a1) and @mention (om_both_1) redeliveries.
+    expect(restartedState.markMessageSeen(APP_SCOUT, 'om_rx_a1', now())).toBe(false)
+    expect(restartedState.markMessageSeen(APP_SCOUT, 'om_both_1', now())).toBe(false)
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', bothPayload)
     await server.pushEvent(
       APP_SCOUT,
       'im.message.receive_v1',
@@ -824,39 +829,5 @@ describe('LarkHostService + LarkBridge', () => {
       expect(fake.starts.some((s) => s.prompt === 'sentinel-after-clear')).toBe(true)
     )
     expect(fake.starts.some((s) => s.prompt === 'oncall after clear')).toBe(false)
-
-    // 4) probeAccess reports missing vs pending_admin vs active for im:message.group_msg.
-    const probeClient = new LarkRestClient({
-      appId: 'cli_a1b2c3d4e5f60099',
-      appSecret: 'sec_probe',
-      region: 'feishu',
-      baseUrl: server.baseUrl
-    })
-    for (const [scopes, expected] of [
-      [[{ scope_name: 'im:message:send_as_bot', grant_status: 1 }], 'missing'],
-      [
-        [
-          { scope_name: 'im:message:send_as_bot', grant_status: 1 },
-          { scope_name: 'im:message.group_msg', grant_status: 2 }
-        ],
-        'pending_admin'
-      ],
-      [
-        [
-          { scope_name: 'im:message:send_as_bot', grant_status: 1 },
-          { scope_name: 'im:message.group_msg', grant_status: 1 }
-        ],
-        'active'
-      ]
-    ] as const) {
-      server.registerApp({
-        appId: 'cli_a1b2c3d4e5f60099',
-        appSecret: 'sec_probe',
-        botOpenId: 'ou_probe',
-        botName: 'Probe',
-        scopes: [...scopes]
-      })
-      expect((await probeClient.probeAccess()).groupMsgStatus).toBe(expected)
-    }
   })
 })

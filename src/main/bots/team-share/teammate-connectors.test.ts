@@ -402,4 +402,39 @@ it('refuses agent CLI callers from mutating Feishu/Lark group regex triggers and
     'oc_grp_a',
     'oc_grp_b'
   ])
+
+  // Replacing an app at the 100-rule limit with a new app + its first rule validates against post-prune rules.
+  savedBot = {
+    ...withLark,
+    larkApps: [{ appId: 'cli_a1b2c3d4e5f60001', region: 'feishu' }],
+    larkGroupRegexTriggers: Array.from({ length: 100 }, (_, i) => ({
+      appId: 'cli_a1b2c3d4e5f60001',
+      chatId: `oc_full_${i}`,
+      enabled: true,
+      pattern: '^告警'
+    }))
+  }
+  const replaceAtCap = await dispatcher.dispatch(
+    {
+      id: 'o5',
+      authToken: '',
+      method: 'bots.update',
+      params: {
+        botId: withLark.id,
+        updates: {
+          larkApps: [{ appId: 'cli_a1b2c3d4e5f60002', region: 'lark' }],
+          setLarkGroupRegexTrigger: {
+            appId: 'cli_a1b2c3d4e5f60002',
+            chatId: 'oc_new_1',
+            rule: { enabled: true, pattern: '^alert' }
+          }
+        }
+      }
+    },
+    ownerCtx
+  )
+  expect(replaceAtCap.ok).toBe(true)
+  expect(savedBot.larkGroupRegexTriggers).toEqual([
+    { appId: 'cli_a1b2c3d4e5f60002', chatId: 'oc_new_1', enabled: true, pattern: '^alert' }
+  ])
 })

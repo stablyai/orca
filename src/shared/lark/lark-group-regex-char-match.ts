@@ -34,7 +34,7 @@ function isWhitespace(cp: number): boolean {
   )
 }
 
-function foldCase(cp: number): number {
+function lowerSingle(cp: number): number {
   if (cp >= 0x41 && cp <= 0x5a) {
     return cp + 0x20
   }
@@ -47,7 +47,7 @@ function foldCase(cp: number): number {
     : cp
 }
 
-function upperCase(cp: number): number {
+function upperSingle(cp: number): number {
   if (cp >= 0x61 && cp <= 0x7a) {
     return cp - 0x20
   }
@@ -59,6 +59,24 @@ function upperCase(cp: number): number {
     ? uppered.codePointAt(0)!
     : cp
 }
+
+/** Symmetric Unicode simple case fold matching ECMAScript /ui equivalence (excludes Turkish İ/ı). */
+function canonicalFold(cp: number): number {
+  if (cp >= 0x41 && cp <= 0x5a) {
+    return cp + 0x20
+  }
+  if (cp < 0x80 || cp === 0x0130 || cp === 0x0131) {
+    return cp
+  }
+  return lowerSingle(upperSingle(cp))
+}
+
+// Non-ASCII code points whose simple case fold maps to an ASCII/Greek lowercase outside their own block.
+const SPECIAL_FOLD_PAIRS: readonly (readonly [number, number])[] = [
+  [0x017f, 0x0073], // ſ -> s
+  [0x03c2, 0x03c3], // ς -> σ
+  [0x212a, 0x006b] // K -> k
+]
 
 function matchesShorthand(code: ShorthandCode, cp: number): boolean {
   switch (code) {
@@ -77,15 +95,31 @@ function matchesShorthand(code: ShorthandCode, cp: number): boolean {
   }
 }
 
-function matchesClassItem(item: CharClassItem, cp: number, lower: number, upper: number): boolean {
+function matchesClassItem(
+  item: CharClassItem,
+  cp: number,
+  folded: number,
+  upperFolded: number
+): boolean {
   if (item.kind === 'shorthand') {
     return matchesShorthand(item.code, cp)
   }
-  return (
+  if (item.min === item.max) {
+    return cp === item.min || folded === canonicalFold(item.min)
+  }
+  if (
     (cp >= item.min && cp <= item.max) ||
-    (lower >= item.min && lower <= item.max) ||
-    (upper >= item.min && upper <= item.max)
-  )
+    (folded >= item.min && folded <= item.max) ||
+    (upperFolded >= item.min && upperFolded <= item.max)
+  ) {
+    return true
+  }
+  for (const [specialCp, targetFold] of SPECIAL_FOLD_PAIRS) {
+    if (specialCp >= item.min && specialCp <= item.max && folded === targetFold) {
+      return true
+    }
+  }
+  return false
 }
 
 export function matchesRegexChar(matcher: CharMatcher, cp: number): boolean {
@@ -93,13 +127,13 @@ export function matchesRegexChar(matcher: CharMatcher, cp: number): boolean {
     case 'any':
       return !isLineTerminator(cp)
     case 'literal':
-      return cp === matcher.cp || foldCase(cp) === foldCase(matcher.cp)
+      return cp === matcher.cp || canonicalFold(cp) === canonicalFold(matcher.cp)
     case 'shorthand':
       return matchesShorthand(matcher.code, cp)
     case 'class': {
-      const lower = foldCase(cp)
-      const upper = upperCase(cp)
-      const hit = matcher.items.some((item) => matchesClassItem(item, cp, lower, upper))
+      const folded = canonicalFold(cp)
+      const upperFolded = folded === 0x0130 || folded === 0x0131 ? folded : upperSingle(folded)
+      const hit = matcher.items.some((item) => matchesClassItem(item, cp, folded, upperFolded))
       return matcher.negated ? !hit : hit
     }
   }
@@ -109,7 +143,8 @@ export function matchesRegexAnchor(
   anchor: AnchorKind,
   codePoints: readonly number[],
   pos: number,
-  truncated: boolean
+  truncated: boolean,
+  nextAfterTruncated?: number
 ): boolean {
   switch (anchor) {
     case 'start':
@@ -118,12 +153,14 @@ export function matchesRegexAnchor(
       return pos === codePoints.length && !truncated
     case 'word_boundary': {
       const prev = pos > 0 ? isAsciiWord(codePoints[pos - 1]!) : false
-      const next = pos < codePoints.length ? isAsciiWord(codePoints[pos]!) : false
+      const nextCp = pos < codePoints.length ? codePoints[pos]! : nextAfterTruncated
+      const next = nextCp !== undefined ? isAsciiWord(nextCp) : false
       return prev !== next
     }
     case 'non_word_boundary': {
       const prev = pos > 0 ? isAsciiWord(codePoints[pos - 1]!) : false
-      const next = pos < codePoints.length ? isAsciiWord(codePoints[pos]!) : false
+      const nextCp = pos < codePoints.length ? codePoints[pos]! : nextAfterTruncated
+      const next = nextCp !== undefined ? isAsciiWord(nextCp) : false
       return prev === next
     }
   }

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
+import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { LarkRestClient } from './lark-rest-client'
 
 type RouteHandler = (req: IncomingMessage, body: string, res: ServerResponse) => void
@@ -159,5 +160,90 @@ describe('LarkRestClient', () => {
     expect(seenUuids).toEqual(['idemp-key-1', 'idemp-key-1'])
     expect(client.lastErrors()).toHaveLength(1)
     expect(client.lastErrors()[0]).toMatchObject({ httpStatus: 429, code: 99991400 })
+  })
+
+  it('distinguishes missing vs pending vs active im:message.group_msg without masking unrelated permission errors', async () => {
+    const server = new FakeLarkServer()
+    await server.start()
+    closers.push(() => server.close())
+
+    const appId = 'cli_a1b2c3d4e5f60099'
+    const base = { appId, appSecret: 'sec_probe', botOpenId: 'ou_probe', botName: 'Probe' }
+    const sampleChat = [{ chatId: 'oc_probe_1', name: 'Probe', members: [] }]
+    const client = new LarkRestClient({
+      appId,
+      appSecret: 'sec_probe',
+      region: 'feishu',
+      baseUrl: server.baseUrl
+    })
+
+    // im:message alone does NOT satisfy im:message.group_msg.
+    server.registerApp({ ...base, scopes: [{ scope_name: 'im:message', grant_status: 1 }] })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'connected',
+      groupMsgStatus: 'missing'
+    })
+
+    // Pending im:message.group_msg stays pending_admin.
+    server.registerApp({
+      ...base,
+      scopes: [{ scope_name: 'im:message.group_msg', grant_status: 2 }]
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'pending_admin',
+      groupMsgStatus: 'pending_admin'
+    })
+
+    // Granted scope with no chats stays unknown (base contract); once a chat reads cleanly, becomes active.
+    server.registerApp({
+      ...base,
+      scopes: [{ scope_name: 'im:message.group_msg', grant_status: 1 }]
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'connected',
+      groupMsgStatus: 'unknown'
+    })
+    server.registerApp({
+      ...base,
+      chats: sampleChat,
+      scopes: [{ scope_name: 'im:message.group_msg', grant_status: 1 }]
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'connected',
+      groupMsgStatus: 'active'
+    })
+
+    // Unrelated listChats permission failure (e.g. im:chat:readonly) stays pending_admin even if group_msg is missing.
+    server.registerApp({
+      ...base,
+      scopes: [{ scope_name: 'im:message:send_as_bot', grant_status: 1 }],
+      listChatsError: { httpStatus: 403, code: 99991672, msg: 'missing im:chat:readonly' }
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'pending_admin',
+      groupMsgStatus: 'pending_admin'
+    })
+
+    // Unrelated listMessages scope refusal also stays pending_admin, while im:message.group_msg refusal reports connected + missing.
+    server.registerApp({
+      ...base,
+      chats: sampleChat,
+      scopes: [{ scope_name: 'im:message:send_as_bot', grant_status: 1 }],
+      listMessagesError: { httpStatus: 403, code: 99991672, msg: 'missing im:message:readonly' }
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'pending_admin',
+      groupMsgStatus: 'pending_admin'
+    })
+    server.registerApp({
+      ...base,
+      chats: sampleChat,
+      groupMsgMissing: true,
+      scopes: [{ scope_name: 'im:message:send_as_bot', grant_status: 1 }]
+    })
+    expect(await client.probeAccess()).toMatchObject({
+      status: 'connected',
+      groupMsgStatus: 'missing'
+    })
   })
 })

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
+import { isNormalLarkGroupMetadata, LarkChatModeCache } from './lark-chat-mode'
+import { LarkApiError } from './lark-http-transport'
 import {
   DEFAULT_PAIRING_CODE_TTL_MS,
   larkConversationExternalId,
@@ -784,17 +786,70 @@ describe('LarkRouter', () => {
     bot = { ...bot, larkGroupRegexTriggers: undefined }
     expect(router.roleNow(routed[1]!)).toBeNull()
 
-    await router.handleMessage({
-      appId: APP_A,
-      messageId: 'om_after_clear',
-      chatId: 'oc_grp_listed',
-      chatType: 'group',
-      msgType: 'text',
-      content: JSON.stringify({ text: '告警：cleared' }),
-      senderOpenId: 'ou_owner_ada',
-      senderType: 'user',
-      mentions: []
-    })
+    await router.handleMessage(textMsg('om_after_clear', '告警：cleared'))
     expect(routed).toHaveLength(3)
+
+    // 9) Chat-mode metadata guard, stale in-flight invalidation, and transient error dedup release.
+    expect(isNormalLarkGroupMetadata({})).toBe(false)
+    expect(isNormalLarkGroupMetadata({ chatMode: 'group' })).toBe(false)
+    expect(isNormalLarkGroupMetadata({ chatMode: 'group', groupMessageType: 'thread' })).toBe(false)
+    expect(isNormalLarkGroupMetadata({ chatMode: 'group', groupMessageType: 'chat' })).toBe(true)
+
+    const cache = new LarkChatModeCache()
+    let releaseStale!: (v: { data: Record<string, string> }) => void
+    let callNum = 0
+    const fakeClient = {
+      authedGet: () => {
+        callNum += 1
+        if (callNum === 1) {
+          return new Promise<{ data: Record<string, string> }>((r) => {
+            releaseStale = r
+          })
+        }
+        return Promise.resolve({ data: { chat_mode: 'group', group_message_type: 'chat' } })
+      }
+    }
+    const staleReq = cache.checkNormalGroup(() => fakeClient, APP_A, 'oc_race')
+    cache.clearApp(APP_A)
+    expect(await cache.checkNormalGroup(() => fakeClient, APP_A, 'oc_race')).toBe('normal')
+    releaseStale({ data: { chat_mode: 'topic' } })
+    expect(await staleReq).toBe('transient_error')
+    expect(await cache.checkNormalGroup(() => fakeClient, APP_A, 'oc_race')).toBe('normal')
+    expect(callNum).toBe(2)
+
+    // Transient REST error fails closed AND releases seen-message dedup so redelivery can retry.
+    const transientClient = {
+      authedGet: () =>
+        Promise.reject(
+          new LarkApiError({ httpStatus: 503, code: null, apiMessage: 'unavailable', path: '' })
+        )
+    }
+    expect(await cache.checkNormalGroup(() => transientClient, APP_A, 'oc_err')).toBe(
+      'transient_error'
+    )
+    let modeResult: 'transient_error' | 'normal' = 'transient_error'
+    bot = {
+      ...bot,
+      larkGroupRegexTriggers: [
+        { appId: APP_A, chatId: 'oc_grp_listed', enabled: true, pattern: '^告警' }
+      ]
+    }
+    const appA = makeApp({ appId: APP_A, botOpenId: 'ou_bot_scout' })
+    const transientRouter = new LarkRouter({
+      stateStore,
+      getApp: (id) => (id === APP_A ? appA : null),
+      getBot: () => bot,
+      isNormalGroup: async () => modeResult,
+      onAuthorizedMessage: async (m) => void routed.push(m),
+      sendNotice: async () => true
+    })
+    expect(stateStore.markMessageSeen(APP_A, 'om_retry_1', 1_700_000_000_000)).toBe(true)
+    await transientRouter.handleMessage(textMsg('om_retry_1', '告警：transient'))
+    expect(routed).toHaveLength(3)
+    // Seen mark was forgotten, so redelivery after REST recovers succeeds once.
+    expect(stateStore.markMessageSeen(APP_A, 'om_retry_1', 1_700_000_001_000)).toBe(true)
+    modeResult = 'normal'
+    await transientRouter.handleMessage(textMsg('om_retry_1', '告警：transient'))
+    expect(routed).toHaveLength(4)
   })
 })

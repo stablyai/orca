@@ -4,7 +4,7 @@ import {
   localSenderRole,
   type SenderRole
 } from '../local-connectors/sender-role'
-import { matchesBotLarkGroupRegex } from '../../shared/lark/lark-group-regex-rules'
+import { matchesBotLarkGroupRegex } from '#shared/lark/lark-group-regex-rules'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 

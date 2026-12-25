@@ -15,8 +15,8 @@ import {
 
 // Per Feishu send-message docs, any one of these three tenant scopes allows sending as an app.
 const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message', 'im:message:send'])
-// Tenant scopes that grant reading all group messages (required for non-@ group triggers & history).
-const GROUP_MSG_SCOPES = new Set(['im:message.group_msg', 'im:message'])
+// Sensitive tenant scope required by Feishu/Lark to receive all unmentioned group messages.
+const GROUP_MSG_SCOPES = new Set(['im:message.group_msg'])
 // Feishu's receive-message docs: any one of these brings what other apps write in a group.
 const HEAR_APPS_SCOPES = new Set([
   'im:message.group_at_msg.include_bot:readonly',
@@ -57,6 +57,14 @@ export function isLarkSendPermissionError(error: unknown): boolean {
     error instanceof LarkApiError &&
     error.code === 99991672 &&
     SEND_SCOPE_IN_MSG.test(error.apiMessage.toLowerCase())
+  )
+}
+
+export function isLarkGroupMsgPermissionError(error: unknown): boolean {
+  return (
+    error instanceof LarkApiError &&
+    error.code === 99991672 &&
+    error.apiMessage.toLowerCase().includes('im:message.group_msg')
   )
 }
 

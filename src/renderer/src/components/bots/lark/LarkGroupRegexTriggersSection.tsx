@@ -1,5 +1,5 @@
 // Owner-only per-(Bot × Group) main-chat regex triggers section inside BotLarkCard.
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Pencil, Plus, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -67,6 +67,7 @@ export function LarkGroupRegexTriggersSection(props: {
   const [editing, setEditing] = useState<LarkGroupRegexEditTarget | null>(null)
   const [busyChatId, setBusyChatId] = useState<string | null>(null)
   const [errorText, setErrorText] = useState<string | null>(null)
+  const editSessionRef = useRef(0)
 
   // Only the bot owner manages local Feishu/Lark regex trigger rules.
   if (bot.shareViewer) {
@@ -110,18 +111,49 @@ export function LarkGroupRegexTriggersSection(props: {
   }
 
   const openEditorForGroup = (group: { chatId: string; chatName?: string }): void => {
+    if (busyChatId !== null) {
+      return
+    }
     setPickerOpen(false)
     setErrorText(null)
     const existing = rules.find((rule) => rule.chatId === group.chatId)
+    editSessionRef.current += 1
     setEditing({
+      sessionId: editSessionRef.current,
       chatId: group.chatId,
       chatName: group.chatName ?? existing?.chatName ?? memberGroupNames.get(group.chatId),
-      initialPattern: existing?.pattern ?? '',
+      draft: existing?.pattern ?? '',
+      touched: false,
       initialEnabled: existing?.enabled ?? true,
       isNew: !existing
     })
   }
 
+  const updateEditingDraft = (sessionId: number, draft: string): void => {
+    setEditing((current) =>
+      current?.sessionId === sessionId ? { ...current, draft, touched: true } : current
+    )
+  }
+
+  const markEditingTouched = (sessionId: number): void => {
+    setEditing((current) =>
+      current?.sessionId === sessionId ? { ...current, touched: true } : current
+    )
+  }
+
+  const saveEditingTarget = (
+    target: LarkGroupRegexEditTarget,
+    pattern: string,
+    enabled: boolean
+  ): void => {
+    void persistRule(target.chatId, target.chatName, { enabled, pattern }).then((saved) => {
+      if (saved) {
+        setEditing((current) => (current?.sessionId === target.sessionId ? null : current))
+      }
+    })
+  }
+
+  const anyBusy = busyChatId !== null
   const isEditingExisting = editing !== null && configuredChatIds.has(editing.chatId)
   const showStatusNotice = rules.length > 0 || editing !== null
 
@@ -134,26 +166,21 @@ export function LarkGroupRegexTriggersSection(props: {
       <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
         {rules.map((rule) => {
           if (editing?.chatId === rule.chatId) {
+            const active = editing
             return (
               <LarkGroupRegexRuleEditor
-                key={rule.chatId}
-                target={editing}
+                key={`editor:${active.sessionId}`}
+                target={active}
                 saving={busyChatId === rule.chatId}
                 saveError={errorText}
+                onDraftChange={(draft) => updateEditingDraft(active.sessionId, draft)}
+                onTouch={() => markEditingTouched(active.sessionId)}
                 onClearSaveError={() => setErrorText(null)}
                 onCancel={() => {
                   setEditing(null)
                   setErrorText(null)
                 }}
-                onSave={(pattern, enabled) => {
-                  void persistRule(rule.chatId, editing.chatName, { enabled, pattern }).then(
-                    (saved) => {
-                      if (saved) {
-                        setEditing(null)
-                      }
-                    }
-                  )
-                }}
+                onSave={(pattern, enabled) => saveEditingTarget(active, pattern, enabled)}
               />
             )
           }
@@ -187,7 +214,7 @@ export function LarkGroupRegexTriggersSection(props: {
                 <Switch
                   size="compact"
                   checked={rule.enabled}
-                  disabled={busy}
+                  disabled={anyBusy}
                   pending={busy ? 'saving' : undefined}
                   aria-label={t(
                     'bots.lark.regexTriggers.toggleRule',
@@ -207,7 +234,7 @@ export function LarkGroupRegexTriggersSection(props: {
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  disabled={busy}
+                  disabled={anyBusy}
                   aria-label={t(
                     'bots.lark.regexTriggers.editRule',
                     'Edit regex trigger for {{name}}',
@@ -223,7 +250,7 @@ export function LarkGroupRegexTriggersSection(props: {
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  disabled={busy}
+                  disabled={anyBusy}
                   aria-label={t(
                     'bots.lark.regexTriggers.clearRule',
                     'Clear regex trigger for {{name}}',
@@ -244,24 +271,18 @@ export function LarkGroupRegexTriggersSection(props: {
 
         {editing && !isEditingExisting ? (
           <LarkGroupRegexRuleEditor
-            key={`new:${editing.chatId}`}
+            key={`editor:${editing.sessionId}`}
             target={editing}
             saving={busyChatId === editing.chatId}
             saveError={errorText}
+            onDraftChange={(draft) => updateEditingDraft(editing.sessionId, draft)}
+            onTouch={() => markEditingTouched(editing.sessionId)}
             onClearSaveError={() => setErrorText(null)}
             onCancel={() => {
               setEditing(null)
               setErrorText(null)
             }}
-            onSave={(pattern, enabled) => {
-              void persistRule(editing.chatId, editing.chatName, { enabled, pattern }).then(
-                (saved) => {
-                  if (saved) {
-                    setEditing(null)
-                  }
-                }
-              )
-            }}
+            onSave={(pattern, enabled) => saveEditingTarget(editing, pattern, enabled)}
           />
         ) : null}
 

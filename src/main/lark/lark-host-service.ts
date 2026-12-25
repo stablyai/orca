@@ -100,7 +100,7 @@ export class LarkHostService {
       isMessageGone: (event) =>
         isLateLarkMessageGone(this.clients.get(event.appId), event, (deps.now ?? Date.now)()),
       isNormalGroup: (id, chatId) =>
-        this.chatModes.isNormalGroup(this.getRestClient, id, chatId, deps.now),
+        this.chatModes.checkNormalGroup(this.getRestClient, id, chatId, deps.now),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
@@ -130,7 +130,10 @@ export class LarkHostService {
         },
         onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) => this.router.handleCardAction(event),
-        onBotChat: (event) => invalidateLarkDirectory(event.appId)
+        onBotChat: (event) => {
+          invalidateLarkDirectory(event.appId)
+          this.chatModes.clearApp(event.appId)
+        }
       }
     })
   }
@@ -207,6 +210,7 @@ export class LarkHostService {
     const baseUrl = this.deps.domainOverride
     const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
     this.clearRetryTimer(appId)
+    this.chatModes.clearApp(appId)
     this.appsCache.set(appId, credential)
     this.replies.bind(appId, credential.installationId)
     void (!credential.ownerOpenId && this.router.ensurePairingCode(appId))

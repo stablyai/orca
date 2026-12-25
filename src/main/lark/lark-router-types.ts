@@ -51,7 +51,10 @@ export type LarkRouterDeps = {
   /** Whether an event that came late is for a message recalled since. */
   isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
   /** Confirms a group chat is a normal group (not a topic group) before firing a regex trigger. */
-  isNormalGroup?: (appId: string, chatId: string) => Promise<boolean>
+  isNormalGroup?: (
+    appId: string,
+    chatId: string
+  ) => Promise<boolean | 'normal' | 'not_normal' | 'transient_error'>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,
