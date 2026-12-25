@@ -353,7 +353,8 @@ function userPresent(
 const FAILURES: Record<string, WslMoveNewHostFailure> = {
   folders_unreadable: 'folders-unreadable',
   registry_unreadable: 'registry-unreadable',
-  move_running: 'move-running'
+  move_running: 'move-running',
+  window_not_saved: 'window-not-saved'
 }
 
 /** What the offer says after the user's Move could not use the new host; never nothing. */
