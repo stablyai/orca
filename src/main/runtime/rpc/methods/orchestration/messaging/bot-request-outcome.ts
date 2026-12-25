@@ -119,7 +119,7 @@ async function tellPendingNotStarted(
   if (requestIds.length === 0) {
     return
   }
-  const messages = requestIds.map((id) => db.getMessageById(id))
+  const messages = requestIds.map((id) => db.inbox.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   await journal.readInOrder(async (reads) => {
     // The mailbox reserves the card id across retries. Hold journal writes through the notice.
@@ -223,7 +223,7 @@ async function settleBotRequests(
   if (toSettle.length === 0) {
     return
   }
-  const messages = toSettle.map(({ id }) => db.getMessageById(id))
+  const messages = toSettle.map(({ id }) => db.inbox.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
   // child link on a later unrelated turn, so settle it now instead of deferring again.
@@ -282,7 +282,7 @@ export async function dropUnreadBotRequests(
         runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
           const dropped: MailTaker = { kind: 'dropped', why }
           if (db.structuredMailSends.getStructuredMailSendsForMessages([message.id]).length === 0) {
-            db.markAsRead([message.id], dropped)
+            db.inbox.markAsRead([message.id], dropped)
           } else {
             stampQuestionTakes(db, [message.id], dropped)
           }
@@ -318,7 +318,7 @@ export async function dropUnreadBotRequests(
         'dropped',
         why,
         undefined,
-        wasRead ? () => {} : () => db.markAsRead([message.id], { kind: 'dropped', why }),
+        wasRead ? () => {} : () => db.inbox.markAsRead([message.id], { kind: 'dropped', why }),
         wasRead
       )
     }

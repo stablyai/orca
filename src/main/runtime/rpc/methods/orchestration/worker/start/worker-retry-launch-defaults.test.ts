@@ -21,8 +21,8 @@ function startChatWorker(
   effective: LaunchPreferences,
   followUpOf?: string
 ) {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Continue the work' })
-  return db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Continue the work' })
+  return db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,

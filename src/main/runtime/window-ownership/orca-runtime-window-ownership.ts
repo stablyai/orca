@@ -75,12 +75,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.windowOwnership.isFrozenForQuit()
   }
 
-  protected setOwnStoreInstallationId(id: string): void {
-    if (this.ownStoreInstallationId === id) {
-      return
-    }
-    this.ownStoreInstallationId = id
-    if (this.windowOwnership.claimsSnapshot().claims.length > 0) {
+  protected setOwnStoreInstallationId(id: string | undefined): void {
+    if (id && this.ownStoreInstallationId !== id) {
+      this.ownStoreInstallationId = id
       this.windowOwnership.scheduleMembershipReconcile()
     }
   }
@@ -154,9 +151,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           store: this.store
         })
       }
-      const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() =>
+      // A paired project can open before or without the sidebar feed that loads our identity.
+      let localId: Promise<void> | undefined
+      const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() => {
+        localId ??= this.readStoreInstallationId().then((id) => this.setOwnStoreInstallationId(id))
         this.windowOwnership.scheduleMembershipReconcile()
-      )
+      })
       const unsubGone = onOwnershipItemGone((event) => {
         if (!workspaceRows) {
           membershipScan.remove(event, this.resolvedWorktrees.peek()?.worktrees, this.store)

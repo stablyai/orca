@@ -176,15 +176,16 @@ export async function createWorkerWorktree(args: {
   const action = requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level'
   const creating = { dispatchId, stage: 'worktree_creating' }
   const recordWorktreeLeft = (id: string): void => {
-    db.recordWorkerStage({ ...creating, residualResources: [{ kind: 'worktree', action, id }] })
+    const residualResources = [{ kind: 'worktree', action, id }]
+    db.workerStages.recordWorkerStage({ ...creating, residualResources })
   }
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ ...creating, effects })
+  db.workerStages.recordWorkerStage({ ...creating, effects })
   const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-      db.recordWorkerStage({ ...creating, terminalHandle: terminal.handle, effects })
+      db.workerStages.recordWorkerStage({ ...creating, terminalHandle: terminal.handle, effects })
     },
     repoSelector: target.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
@@ -250,7 +251,7 @@ export async function createWorkerWorktree(args: {
     hostScope: repoWorktreeHostScope(repo),
     baseRef: created.worktree.baseRef
   })
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId,
     stage: 'worktree_created',
     worktreeId: created.worktree.id,

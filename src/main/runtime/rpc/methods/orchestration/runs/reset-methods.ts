@@ -27,20 +27,20 @@ export const ORCHESTRATION_RESET_METHODS = [
       }
       if (params.all) {
         runtime.stopOrchestrationFederationRelay()
-        db.resetAll()
+        db.resets.resetAll()
         runtime.disposeChatWorkerModelWaits()
         resumeOwedCancels(runtime)
         return resettingWork({ reset: 'all' })
       }
       if (params.tasks) {
         runtime.stopOrchestrationFederationRelay()
-        const removed = db.resetTasks()
+        const removed = db.resets.resetTasks()
         runtime.disposeChatWorkerModelWaits()
         resumeOwedCancels(runtime)
         return resettingWork(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
       }
       if (params.messages) {
-        db.resetMessages()
+        db.resets.resetMessages()
         return resetting({ reset: 'messages' })
       }
       throw new Error('Invalid reset scope')

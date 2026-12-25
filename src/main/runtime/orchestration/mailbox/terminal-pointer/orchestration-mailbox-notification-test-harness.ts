@@ -53,13 +53,13 @@ export function createBoundRun(
   objective: string,
   options: { rebind?: boolean } = {}
 ) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective,
     coordinatorHandle: TERMINAL_HANDLE,
     coordinatorPaneKey: PANE_KEY
   })
   return options.rebind
-    ? db.bindRun({
+    ? db.runBindings.bindRun({
         runId: run.id,
         coordinatorHandle: TERMINAL_HANDLE,
         coordinatorPaneKey: PANE_KEY
@@ -68,7 +68,7 @@ export function createBoundRun(
 }
 
 export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subject: string) {
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     from: 'term_worker',
     to: TERMINAL_HANDLE,
     subject,
@@ -79,7 +79,7 @@ export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subje
   sqliteFor(db)
     .prepare('UPDATE messages SET to_handle = ? WHERE id = ?')
     .run(TERMINAL_HANDLE, message.id)
-  return db.getMessageById(message.id)!
+  return db.inbox.getMessageById(message.id)!
 }
 
 class MailboxRuntime extends OrcaRuntimeService {
