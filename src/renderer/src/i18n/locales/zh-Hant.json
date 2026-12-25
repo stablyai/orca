@@ -24034,6 +24034,7 @@
         "openTerminal": "在終端機中回答",
         "recommended": "推薦",
         "stepOf": "第 {{value0}} 個，共 {{value1}} 個",
+        "nextQuestion": "下一個問題",
         "back": "返回",
         "skipAndSubmit": "略過並提交",
         "questionStepLabel": "{{value0}}，第 {{value1}} 個，共 {{value2}} 個",

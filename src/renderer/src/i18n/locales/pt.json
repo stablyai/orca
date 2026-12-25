@@ -24925,6 +24925,7 @@
         "openTerminal": "Responder no terminal",
         "recommended": "Recomendado",
         "stepOf": "{{value0}} de {{value1}}",
+        "nextQuestion": "Próxima pergunta",
         "back": "Voltar",
         "skipAndSubmit": "Pular e enviar",
         "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",

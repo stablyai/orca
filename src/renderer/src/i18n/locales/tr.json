@@ -23935,6 +23935,7 @@
         "openTerminal": "Terminalde yanıtla",
         "recommended": "Önerilen",
         "stepOf": "{{value0}} / {{value1}}",
+        "nextQuestion": "Sonraki soru",
         "back": "Geri",
         "skipAndSubmit": "Atla ve gönder",
         "questionStepLabel": "{{value0}}, {{value1}} / {{value2}}",

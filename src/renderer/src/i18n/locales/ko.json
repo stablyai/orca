@@ -22777,6 +22777,7 @@
         "openTerminal": "터미널에서 응답",
         "recommended": "추천",
         "stepOf": "{{value0}}/{{value1}}",
+        "nextQuestion": "다음 질문",
         "back": "뒤로",
         "skipAndSubmit": "건너뛰고 제출",
         "questionStepLabel": "{{value0}}, {{value1}}/{{value2}}",

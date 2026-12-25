@@ -22732,6 +22732,7 @@
         "openTerminal": "ターミナルで回答する",
         "recommended": "おすすめ",
         "stepOf": "{{value0}} / {{value1}}",
+        "nextQuestion": "次の質問",
         "back": "戻る",
         "skipAndSubmit": "スキップして送信",
         "questionStepLabel": "{{value0}}、{{value1}} / {{value2}}",
