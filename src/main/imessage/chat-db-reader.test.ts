@@ -45,6 +45,7 @@ it('reads the caption of a real photo, not of other attachments', () => {
   )
   addPhoto(caption, 0, start, 'image/heic')
   addPhoto('\ufffc', 0, start)
+  addPhoto('\ufffd\ufffc', 0, start)
   addPhoto('\ufffcnotes', 0, start, 'application/pdf')
   const messages: string[] = []
   scan(reader, start, (row) => messages.push(row.text))

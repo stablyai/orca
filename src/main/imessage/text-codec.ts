@@ -38,8 +38,8 @@ export function decodeBody(plain: unknown, rich: unknown, photo = false): string
   }
   try {
     const decoded = utf8.decode(payload)
-    // Each photo holds its place in the text with U+FFFC.
-    const text = photo ? decoded.replaceAll('\ufffc', ' ').trim() : decoded
+    // U+FFFC stands for each photo; echoes can add junk, which must not pass as a caption.
+    const text = photo ? decoded.replaceAll(/[\0\ufffc-\uffff]/g, ' ').trim() : decoded
     return text.trim() && !text.includes('\ufffc') ? text : null
   } catch {
     return null
