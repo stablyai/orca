@@ -72,7 +72,6 @@ export function indexAntigravityHistory(content: string | null): AntigravityHist
   const internedWorkspaces = new Map<string, string>()
   for (const line of content?.split(/\r?\n/).slice(-10_000) ?? []) {
     const record = parseJsonObject(line)
-    const promptHash = antigravityHistoryPromptHash(record?.display)
     const rawWorkspace = typeof record?.workspace === 'string' ? record.workspace.trim() : ''
     const entryTimestampMs = orderingTimestampMs(record?.timestamp)
     const id = typeof record?.conversationId === 'string' ? record.conversationId : null
@@ -90,6 +89,7 @@ export function indexAntigravityHistory(content: string | null): AntigravityHist
       // Keep ID-bearing rows out of byPrompt so another conversation cannot match them by prompt.
       continue
     }
+    const promptHash = antigravityHistoryPromptHash(record?.display)
     if (!promptHash) {
       continue
     }

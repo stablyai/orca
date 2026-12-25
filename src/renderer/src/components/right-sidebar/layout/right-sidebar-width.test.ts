@@ -7,7 +7,9 @@ describe('selectRightSidebarOccupiedWidth', () => {
       activeView: 'terminal',
       sidebarOpen: true,
       sidebarWidth: 380,
-      settings: { experimentalAppRail: false, appRailAutoHide: false }
+      settings: { experimentalAppRail: false, appRailAutoHide: false },
+      appRailPreview: null,
+      appRailIntroStage: null
     }
 
   it('leaves room for the chat beside an open left sidebar', () => {

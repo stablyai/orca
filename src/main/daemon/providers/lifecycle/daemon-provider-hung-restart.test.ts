@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { getProcessStartedAtMs } from '../../endpoint/identity/daemon-process-start-time'
 import * as retiredMac from '../../executable-host/macos/macos-retired-primary'
@@ -81,7 +81,7 @@ it.skipIf(process.platform === 'win32').each(['owned', 'adopted', 'inherited'])(
     })
     const spawner = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_socket, _token, _pid, _nonce, _signal, owner) => {
+      launcher: async ({ restartOwner: owner }) => {
         if (!owner) {
           if (kind === 'adopted') {
             return { adopted: true, shutdown: async () => {} }

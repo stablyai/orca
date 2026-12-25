@@ -6,6 +6,7 @@ import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   workspaceIdentityOf,
+  type WindowFolds,
   type WindowOwnershipPayload,
   type WindowOwnershipSnapshot,
   type WorkspaceIdentity
@@ -25,7 +26,9 @@ const harness = vi.hoisted(
     openedWindows: Map<string, { window: FakeWindow; title: string }>
     restoreFilters: Set<(record: { windowKey: string; kind: SecondaryAppWindowKind }) => unknown>
     secondaryOpeners: Map<SecondaryAppWindowKind, (planned: unknown) => BrowserWindow | null>
+    folds: Map<string, WindowFolds>
   } => ({
+    folds: new Map(),
     ipcHandlers: new Map(),
     ipcListeners: new Map(),
     openedWindows: new Map(),
@@ -156,7 +159,12 @@ vi.mock('../window-list/app-window-list-coordinator', () => ({
         harness.secondaryOpeners.delete(kind)
       }
     },
-    ui: { get: () => undefined, seed: vi.fn(), clear: vi.fn(), update: vi.fn() }
+    ui: {
+      get: (windowKey: string) => harness.folds.get(windowKey),
+      seed: (windowKey: string, ui: WindowFolds) => harness.folds.set(windowKey, ui),
+      clear: vi.fn(),
+      update: vi.fn()
+    }
   }
 }))
 
@@ -208,6 +216,8 @@ function createFakeCore() {
     ownerOfTab: () => MAIN_WINDOW_KEY,
     hasNonMainOwners: () => true,
     isWindowClosing: () => false,
+    isTransferring: () => false,
+    currentClaimsSnapshot: () => snapshot,
     claimsSnapshot: async () => snapshot,
     listOtherWindowTabs: async () => otherTabs,
     handleWindowClosing: async (windowKey) => {
@@ -246,6 +256,7 @@ describe('createDesktopWindowHost without OrcaRuntimeService', () => {
     harness.openedWindows.clear()
     harness.restoreFilters.clear()
     harness.secondaryOpeners.clear()
+    harness.folds.clear()
   })
 
   afterEach(() => {
@@ -336,6 +347,53 @@ describe('createDesktopWindowHost without OrcaRuntimeService', () => {
 
     expect(harness.ipcHandlers.size).toBe(0)
     expect(harness.restoreFilters.size).toBe(0)
+  })
+
+  it('starts a new window folded as its source was, and tells main once how a closed one was', () => {
+    const mainWin = new FakeWindow()
+    registerAppWindow(asBrowserWindow(mainWin), {
+      kind: 'main',
+      restore: 'window-list',
+      windowKey: MAIN_WINDOW_KEY
+    })
+    const { core, snapshot } = createFakeCore()
+    const host = createDesktopWindowHost({
+      core: { ...core, ownerOf: () => 'win-source' },
+      nativeSettings: null,
+      isQuitting: () => false
+    })
+    const sent = () => mainWin.webContents.sent.at(-1)?.payload
+    try {
+      const chats = { 'local/crew/one': 'folded' } as const
+      harness.folds.set('win-source', {
+        collapsedGroups: ['project:repo:a', 'projects-section', 'bots', 'all'],
+        botChatFolds: chats
+      })
+      host.windows.openWindow({
+        kind: 'workspace',
+        windowKey: 'win-sec-1',
+        primaryClaim: { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }
+      })
+      const started = harness.folds.get('win-sec-1')
+      expect(started?.collapsedGroups).toEqual(['project:repo:a'])
+      expect(started?.botChatFolds).toEqual({})
+      host.windows.broadcastChanged(snapshot)
+
+      const left = { collapsedGroups: ['project-group:g'], botChatFolds: chats }
+      harness.folds.set('win-sec-1', left)
+      host.windows.closeWindow('win-sec-1')
+      harness.folds.delete('win-sec-1')
+      const home = { claims: [], ownerByWorkspace: {} }
+      host.windows.broadcastChanged(home)
+      expect(sent()).toEqual({ ...home, foldsByWindow: { 'win-sec-1': left } })
+      host.windows.broadcastChanged(home)
+      expect(sent()).toEqual(home)
+
+      host.windows.selectWorkspace?.(MAIN_WINDOW_KEY, { hostId: HOST, workspaceKey: WS_1 })
+      expect(sent()).toMatchObject({ worktreeId: WS_1, keepFolds: true })
+    } finally {
+      host.dispose()
+    }
   })
 
   it('parses serializable ownership release responses without Electron WebContents', () => {

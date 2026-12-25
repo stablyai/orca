@@ -37,7 +37,13 @@ describe('chat inline math dollar delimiters', () => {
       ['x/y']
     ],
     ['[($locale).products.$handle.tsx](file:///app/routes/($locale).products.$handle.tsx)', []],
-    ['the $n$th root of $z$kg', ['n', 'z']]
+    ['the $n$th root of $z$kg', ['n', 'z']],
+    [
+      'Ví dụ: đơn 100$, khách trả toàn bộ bằng thẻ, không dùng credit. Admin tạo credit memo hoàn 100$.',
+      []
+    ],
+    ['2$(x)$', ['(x)']],
+    [String.raw`3$\pi$, 4$\pi$`, [String.raw`\pi`, String.raw`\pi`]]
   ])('%s', (source, expected) => {
     expect(inlineMath(source)).toEqual(expected)
   })

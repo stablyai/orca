@@ -53,24 +53,27 @@ export function unlinkSidecarFile(path: string): void {
   }
 }
 
-function readUpTo(fd: number, maxBytes: number): string | null {
-  const chunks: Buffer[] = []
+// One buffer sized from the open file's size: chunks joined at the end would hold the notes twice.
+function readUpTo(fd: number, size: number, maxBytes: number): string | null {
+  // The spare byte finds the end, or more than `size` when the file grew.
+  let buffer = Buffer.allocUnsafe(size + 1)
   let total = 0
-  const chunkSize = Math.min(READ_CHUNK_BYTES, maxBytes + 1)
-  const scratch = Buffer.allocUnsafe(chunkSize)
   for (;;) {
-    const want = Math.min(chunkSize, maxBytes - total + 1)
-    const bytesRead = readSync(fd, scratch, 0, want, null)
+    if (total === buffer.length) {
+      const grown = Buffer.allocUnsafe(Math.min(total * 2, maxBytes + 1))
+      buffer.copy(grown)
+      buffer = grown
+    }
+    const want = Math.min(READ_CHUNK_BYTES, buffer.length - total)
+    const bytesRead = readSync(fd, buffer, total, want, null)
     if (bytesRead === 0) {
-      break
+      return buffer.toString('utf8', 0, total)
     }
     total += bytesRead
     if (total > maxBytes) {
       return null
     }
-    chunks.push(Buffer.from(scratch.subarray(0, bytesRead)))
   }
-  return Buffer.concat(chunks, total).toString('utf8')
 }
 
 /**
@@ -93,7 +96,7 @@ export function readSidecarFile(path: string, maxBytes: number): string | null {
       if (!sameUnaliasedRegularFile(opened, before) || opened.size > BigInt(maxBytes)) {
         return null
       }
-      return readUpTo(fd, maxBytes)
+      return readUpTo(fd, Number(opened.size), maxBytes)
     } finally {
       closeSync(fd)
     }

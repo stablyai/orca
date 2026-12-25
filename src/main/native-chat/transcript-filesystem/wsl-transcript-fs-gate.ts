@@ -1,3 +1,4 @@
+import { createWslTranscriptFsQueue } from './wsl-transcript-fs-queue'
 import { wslTranscriptFsLaneKey, wslTranscriptFsRouteKey } from './wsl-transcript-fs-route'
 import {
   WslTranscriptFsError,
@@ -15,7 +16,11 @@ const MAX_CONCURRENT_WSL_TRANSCRIPT_FS_TASKS = 2
 export const WSL_TRANSCRIPT_FS_EXACT_TIMEOUT_MS = 30_000
 export const WSL_TRANSCRIPT_FS_SCAN_TIMEOUT_MS = 60_000
 // Burst bounds keep polling fan-out from growing retained tasks or callers indefinitely.
-export const WSL_TRANSCRIPT_FS_MAX_PENDING_TASKS = 64
+export const WSL_TRANSCRIPT_FS_MAX_PENDING_EXACT_TASKS = 64
+// Session History queues every agent's folders at once; per distro, so one backlog cannot refuse another.
+const WSL_TRANSCRIPT_FS_MAX_PENDING_SCANS_PER_ROUTE = 256
+// Past this a task keeps only its own distro's lane, so a stuck distro does not hold up the others.
+const WSL_TRANSCRIPT_FS_SLOT_HOLD_MS = 5_000
 export const WSL_TRANSCRIPT_FS_MAX_WAITERS_PER_TASK = 64
 
 export type WslTranscriptFsTaskPriority = 'exact' | 'scan'
@@ -39,6 +44,7 @@ type ScheduledTask<T> = {
   waiters: Set<TaskWaiter<T>>
   state: 'queued' | 'running' | 'settled'
   deadlineTimer?: ReturnType<typeof setTimeout>
+  slotTimer?: ReturnType<typeof setTimeout>
   /** Start time ties settlement to the correct quarantine incident. */
   startedAt?: number
 }
@@ -48,9 +54,17 @@ type UnknownScheduledTask = ScheduledTask<unknown>
 let activeScanCount = 0
 let undedupedTaskId = 0
 const activeLaneKeys = new Set<string>()
-const queuedTasks: UnknownScheduledTask[] = []
+const {
+  tasks: queuedTasks,
+  hasQueueRoom,
+  enqueue,
+  dequeueAt
+} = createWslTranscriptFsQueue<UnknownScheduledTask>(
+  WSL_TRANSCRIPT_FS_MAX_PENDING_EXACT_TASKS,
+  WSL_TRANSCRIPT_FS_MAX_PENDING_SCANS_PER_ROUTE
+)
 const inFlightTasks = new Map<string, UnknownScheduledTask>()
-const activeTasks = new Set<UnknownScheduledTask>()
+const slotHolders = new Set<UnknownScheduledTask>()
 
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new Error('WSL transcript filesystem task aborted')
@@ -59,7 +73,7 @@ function abortReason(signal: AbortSignal): unknown {
 function removeQueuedTask(task: UnknownScheduledTask): void {
   const index = queuedTasks.indexOf(task)
   if (index !== -1) {
-    queuedTasks.splice(index, 1)
+    dequeueAt(index)
   }
 }
 
@@ -136,6 +150,10 @@ function attachWaiter<T>(task: ScheduledTask<T>, signal?: AbortSignal): Promise<
       }
       signal.addEventListener('abort', waiter.onAbort, { once: true })
     }
+    // Scans wait their turn: the task deadline bounds each one ahead, so the queue always moves.
+    if (task.priority === 'scan') {
+      return
+    }
     // Bound each waiter separately; the task deadline also replaces the isolated process.
     waiter.timeout = setTimeout(() => {
       const error = timeoutError()
@@ -147,6 +165,13 @@ function attachWaiter<T>(task: ScheduledTask<T>, signal?: AbortSignal): Promise<
     }, timeoutMs(task.priority))
     waiter.timeout.unref?.()
   })
+}
+
+function releaseSlot(task: UnknownScheduledTask): void {
+  clearTimeout(task.slotTimer)
+  if (slotHolders.delete(task) && task.priority === 'scan') {
+    activeScanCount -= 1
+  }
 }
 
 function settleTask<T>(task: ScheduledTask<T>, result: { value: T } | { error: unknown }): void {
@@ -170,11 +195,8 @@ function settleTask<T>(task: ScheduledTask<T>, result: { value: T } | { error: u
     liftRouteQuarantine(task.route)
   }
   task.state = 'settled'
-  if (task.priority === 'scan') {
-    activeScanCount -= 1
-  }
+  releaseSlot(task as UnknownScheduledTask)
   activeLaneKeys.delete(task.laneKey)
-  activeTasks.delete(task as UnknownScheduledTask)
   clearTimeout(task.deadlineTimer)
   clearTask(task as UnknownScheduledTask)
   // Successful late opens have no owner after all waiters leave; transfer them to the disposer.
@@ -219,12 +241,12 @@ function nextTaskIndex(): number {
 }
 
 function pumpTasks(): void {
-  while (activeTasks.size < MAX_CONCURRENT_WSL_TRANSCRIPT_FS_TASKS) {
+  while (slotHolders.size < MAX_CONCURRENT_WSL_TRANSCRIPT_FS_TASKS) {
     const index = nextTaskIndex()
     if (index === -1) {
       return
     }
-    const task = queuedTasks.splice(index, 1)[0]
+    const task = dequeueAt(index)
     if (!task || task.state !== 'queued') {
       continue
     }
@@ -234,7 +256,12 @@ function pumpTasks(): void {
       activeScanCount += 1
     }
     activeLaneKeys.add(task.laneKey)
-    activeTasks.add(task)
+    slotHolders.add(task)
+    task.slotTimer = setTimeout(() => {
+      releaseSlot(task)
+      pumpTasks()
+    }, WSL_TRANSCRIPT_FS_SLOT_HOLD_MS)
+    task.slotTimer.unref?.()
     task.deadlineTimer = setTimeout(() => {
       const error = timeoutError()
       console.warn(
@@ -290,7 +317,7 @@ export function runWslTranscriptFsTask<T>(
   if (routeIsBlocked(route)) {
     return Promise.reject(unavailableError())
   }
-  if (queuedTasks.length >= WSL_TRANSCRIPT_FS_MAX_PENDING_TASKS) {
+  if (!hasQueueRoom(route, options.priority)) {
     return Promise.reject(capacityError())
   }
 
@@ -307,7 +334,7 @@ export function runWslTranscriptFsTask<T>(
   }
   inFlightTasks.set(key, scheduled as UnknownScheduledTask)
   const result = attachWaiter(scheduled, options.signal)
-  queuedTasks.push(scheduled as UnknownScheduledTask)
+  enqueue(scheduled as UnknownScheduledTask)
   queueMicrotask(pumpTasks)
   return result
 }

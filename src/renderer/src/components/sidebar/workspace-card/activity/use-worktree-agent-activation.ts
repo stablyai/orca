@@ -12,7 +12,7 @@ import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-ow
 import { chatPaneAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import { dismissStaleAgentRowByKey } from '../../../terminal-pane/agent-status/stale-agent-row'
+import { dismissStaleAgentRowByKey } from '@/lib/agent-status/presentation/stale-agent-row'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 

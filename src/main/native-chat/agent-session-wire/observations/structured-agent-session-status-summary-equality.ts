@@ -22,8 +22,10 @@ export function structuredStatusSummariesEqual(
     a.usageLimitContinue?.limitedAccountMethod === b.usageLimitContinue?.limitedAccountMethod &&
     a.agent === b.agent &&
     a.status === b.status &&
+    a.commandOnly === b.commandOnly &&
     a.hostExecutionOwned === b.hostExecutionOwned &&
     a.hostExecutionPhase === b.hostExecutionPhase &&
+    a.startingMcpServers?.join('\n') === b.startingMcpServers?.join('\n') &&
     a.restartResume?.phase === b.restartResume?.phase &&
     a.usageLimitSwitch?.turnItemId === b.usageLimitSwitch?.turnItemId &&
     a.rewindBlockedReason === b.rewindBlockedReason &&
@@ -50,6 +52,7 @@ export function structuredStatusSummariesEqual(
     a.toolName === b.toolName &&
     a.toolInput === b.toolInput &&
     a.lastAssistantMessage === b.lastAssistantMessage &&
+    botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&
     a.launchDirectory === b.launchDirectory &&
     a.hostProgram === b.hostProgram &&
     a.ownLogin === b.ownLogin &&
@@ -61,6 +64,8 @@ export function structuredStatusSummariesEqual(
     a.namingError?.failedAt === b.namingError?.failedAt &&
     a.turnOutcome === b.turnOutcome &&
     a.stopping === b.stopping &&
+    a.compacting === b.compacting &&
+    a.replyItemEvents?.join() === b.replyItemEvents?.join() &&
     a.awaitsAnswer === b.awaitsAnswer &&
     a.awaitsQuestion?.itemId === b.awaitsQuestion?.itemId &&
     a.awaitsQuestion?.text === b.awaitsQuestion?.text &&
@@ -105,4 +110,16 @@ export function permissionReportOnly(
       summary
     )
   )
+}
+
+function botLatestRequestsEqual(
+  a: AgentSessionStatusSummary['botLatestRequest'],
+  b: AgentSessionStatusSummary['botLatestRequest']
+): boolean {
+  if (!a || !b) {
+    return a === b
+  }
+  return a.from === 'automation'
+    ? b.from === 'automation' && a.name === b.name
+    : b.from === 'person' && a.text === b.text && a.name === b.name
 }

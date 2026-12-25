@@ -26,13 +26,6 @@ export function trailingLineBreaks(markdown: string): { start: number; count: nu
   }
 }
 
-export function inlineMarkdown(
-  node: Node | null | undefined,
-  breaks: InlineLineBreaks = 'newline'
-): string {
-  return node ? keepingBareUrlTails(() => runInline([node], breaks), breaks) : ''
-}
-
 export function inlineChildren(element: Element, breaks: InlineLineBreaks = 'newline'): string {
   return keepingBareUrlTails(() => runInline(element.childNodes, breaks), breaks)
 }

@@ -1,3 +1,7 @@
+import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '../worktree/id'
+
 /**
  * A local project the WSL host now owns. Its existing chats stay on this computer, so the desktop
  * lists it read-only under its own entry; new work, terminals and edits belong to the host.
@@ -12,6 +16,31 @@ export type WslMovedProject = {
   /** The local (UNC) path the project ran at before the move. */
   path: string
   distro: string
+  /** Ids of its native chats kept here, whether or not a tab shows them; listed, never recorded. */
+  localChatIds?: readonly string[]
+}
+
+/**
+ * The moved repo whose worktree sits at its old Windows path, which only this computer uses: the
+ * host's copies share the repo id but have Linux paths.
+ */
+export function wslMovedRepoOfLocalWorktree(
+  projects: readonly WslMovedProject[] | undefined,
+  workspaceKey: string
+): WslMovedProject | null {
+  if (!projects?.length) {
+    return null
+  }
+  const scope = parseWorkspaceKey(workspaceKey)
+  if (scope?.type === 'folder') {
+    return null
+  }
+  const parsed = splitWorktreeIdForFilesystem(
+    scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
+  )
+  return parsed && isWindowsAbsolutePathLike(parsed.worktreePath)
+    ? (projects.find(({ kind, id }) => kind === 'repo' && id === parsed.repoId) ?? null)
+    : null
 }
 
 /** Names one move of a project, so hiding its sidebar entry does not hide a later move elsewhere. */
@@ -36,4 +65,28 @@ export function withoutReleasedWslMovedProjectKeys(
     const split = key.indexOf('\u0000')
     return !keys.has(`${key.slice(0, split).toLowerCase()}${key.slice(split)}`)
   })
+}
+
+export function sameWslMovedProjects(
+  left: readonly WslMovedProject[],
+  right: readonly WslMovedProject[]
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((project, index) => {
+      const other = right[index]
+      return (
+        project.kind === other.kind &&
+        project.id === other.id &&
+        project.displayName === other.displayName &&
+        project.path === other.path &&
+        project.distro === other.distro &&
+        sameChatIds(project.localChatIds, other.localChatIds)
+      )
+    })
+  )
+}
+
+function sameChatIds(left: readonly string[] = [], right: readonly string[] = []): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
 }

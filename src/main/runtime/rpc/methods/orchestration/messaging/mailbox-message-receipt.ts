@@ -102,6 +102,17 @@ export function acknowledgedOnlyReceipt(
   }
 }
 
+/** A check that names a Dispatch its caller completed: it reads nothing, which is no reason to stop. */
+export function finishedDispatchReceipt(
+  mailbox: { runId: string; dispatchId: string },
+  format: boolean
+) {
+  return {
+    ...deliveryReceipt({ mailbox, batch: undefined, acknowledged: undefined, format }),
+    next: `Dispatch ${mailbox.dispatchId} is finished, so check no longer reads its mail. To see mail left there, run your Orca CLI's \`orchestration inbox --terminal dispatch:${mailbox.dispatchId}\`. Run check without --dispatch for your other mail.`
+  }
+}
+
 // A check ends the moment it hands over a batch: that batch's receipt is already final.
 export function handsOverBatch(result: unknown): boolean {
   return (

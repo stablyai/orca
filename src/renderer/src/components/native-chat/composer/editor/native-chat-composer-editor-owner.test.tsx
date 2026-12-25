@@ -4,18 +4,25 @@ import { act, cleanup, render, within } from '@testing-library/react'
 import { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { botMentionToken } from '../../../../../../shared/bots/bot-mention-context'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { NativeChatComposerEditorOwner } from './native-chat-composer-editor-owner'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { promptTextContent } from './native-chat-prompt-document-text'
-import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
+import { promptText, promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
 import {
   openNativeChatEditDraft,
+  readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
 import { closeNativeChatEditDraft } from '../../drafts/native-chat-composer-draft-memory'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
+import { hydrateNativeChatComposerDrafts } from '../../drafts/native-chat-composer-draft-load'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '../../drafts/native-chat-composer-draft-storage'
 
 afterEach(() => {
   cleanup()
@@ -58,7 +65,11 @@ function setup(scope = 'scope-a', text = 'hello world', sideChat = false) {
   const view = render(show(scope, text))
   return {
     editor: mountedEditor(view.container),
+    inputRef: props.inputRef,
     switchTo: (scopeKey: string, text: string) => view.rerender(show(scopeKey, text)),
+    // A prompt card takes the composer's place; the owner keeps its editor.
+    hideComposer: () =>
+      view.rerender(<NativeChatComposerEditorOwner>{null}</NativeChatComposerEditorOwner>),
     // The group shows a terminal: no chat, so the slot and its owner unmount.
     reopenAfterNoChat: async (scopeKey: string, text: string, whileHidden?: () => void) => {
       view.rerender(null)
@@ -159,26 +170,83 @@ describe('shared main composer scope swaps', () => {
     )
   })
 
-  it('does not reapply a loaded draft start position over the restored caret', () => {
-    const text = 'loaded draft'
-    updateNativeChatComposerDraft(
-      'scope-loaded',
-      { text, document: promptTextContent(text) },
-      'immediate',
-      undefined,
-      { at: 'start', pending: true }
-    )
-    const { editor, switchTo } = setup('scope-loaded', text)
-    expect(editor.state.selection.from).toBe(1)
-    act(() => {
-      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 7)))
+  const mention = botMentionToken({ id: 'ada', name: 'Ada' })
+  function savedDraft(text: string): void {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    storage.drafts.set('scope-loaded', {
+      text,
+      document: promptTextContent(text),
+      images: [],
+      savedAt: 1
     })
+    setNativeChatComposerDraftStorageForTests(storage)
+  }
 
-    switchTo('scope-b', 'other draft')
-    switchTo('scope-loaded', text)
+  it.each(['half written', `ask ${mention}`])(
+    'opens a saved draft at its end, and keeps a caret moved after that: %s',
+    async (text) => {
+      savedDraft(text)
+      await hydrateNativeChatComposerDrafts()
+      const { editor, switchTo } = setup('scope-b', 'other draft')
+      switchTo('scope-loaded', text)
+      expect(editor.state.selection.from).toBe(TextSelection.atEnd(editor.state.doc).from)
+      expect(promptText(editor.state.doc)).toBe(text)
 
-    expect(editor.state.selection.from).toBe(7)
-  })
+      act(() => {
+        editor.view.dispatch(
+          editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3))
+        )
+      })
+      switchTo('scope-b', 'other draft')
+      switchTo('scope-loaded', text)
+      expect(editor.state.selection.from).toBe(3)
+    }
+  )
+
+  it.each([false, true])(
+    'puts the caret after a saved draft that loads into an open box (clicked: %s)',
+    async (clicked) => {
+      savedDraft('half written')
+      const { editor, inputRef, switchTo } = setup('scope-b', 'other draft')
+      switchTo('scope-loaded', '')
+      if (clicked) {
+        act(() => {
+          editor.view.dispatch(
+            editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1))
+          )
+        })
+      }
+      await hydrateNativeChatComposerDrafts()
+      act(() => {
+        inputRef.current!.value = 'half written'
+      })
+      expect(editor.state.selection.from).toBe(TextSelection.atEnd(editor.state.doc).from)
+    }
+  )
+})
+
+describe('undo after a scope swap', () => {
+  it.each([true, false])(
+    "never brings back the last chat's draft (composer shown during the swap: %s)",
+    (shown) => {
+      const { editor, switchTo, hideComposer } = setup('scope-a', '')
+      act(() => {
+        editor.view.dispatch(editor.state.tr.insertText('secret a'))
+      })
+      if (!shown) {
+        hideComposer()
+      }
+      switchTo('scope-b', 'other draft')
+
+      act(() => {
+        editor.commands.undo()
+      })
+
+      expect(promptText(editor.state.doc)).toBe('other draft')
+      expect(readNativeChatComposerDraft('scope-b').text).toBe('other draft')
+      expect(readNativeChatComposerDraft('scope-a').text).toBe('secret a')
+    }
+  )
 })
 
 describe('queued edit draft disposal lifecycle', () => {

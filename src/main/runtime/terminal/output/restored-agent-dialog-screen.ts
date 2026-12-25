@@ -1,10 +1,13 @@
-import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
+import { OrcaRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
+import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { isClaudeDialogHoldingPane, showsAgentDialog } from '../wait/claude-open-dialog-hold'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
@@ -15,6 +18,10 @@ import {
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import {
+  agentComposerHoldsUnsentText,
+  providerScreenHoldsUnsentText
+} from '../input/agent-composer-unsent-text'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -23,10 +30,21 @@ export type TrustedTerminalScreen = {
 
 /** A permission dialog open when the runtime went down is still open after reattach, since no input reached
  *  the pane meanwhile (#35962); its restored hook row stands until a current screen rules the dialog out. */
-export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRuntimeWithVisibleSnapshotPreview {
+export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRuntimeWithCreatePtyHeadlessTerminalState {
+  /** The caught-up screen when it proves the tail's blocked text was erased in place (#24187, #55072). */
+  protected readScreenClearingBlockedTailForPty(ptyId: string, tailText: string): string | null {
+    return readScreenClearingBlockedTail({
+      agent: () => this.getPaneAgentForTuiIdle(ptyId),
+      readScreen: () => this.terminalScreens.readCaughtUpRuled(ptyId),
+      tailText,
+      clearStamp: () => this.clearWaitBlockedStamp(ptyId)
+    })
+  }
+
   private readonly deliveryProviderCaptureInFlight = new Set<string>()
   protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+  protected abstract getMailRecipientAgent(ptyId: string): TerminalAgent | null
 
   /** Hook rows for every pane key and handle the PTY answers to. A given handle (the prompt guard's) also reads its
    *  public rows, including the pane the hook server indexed it under, which a moved pane no longer names. */
@@ -72,27 +90,25 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
    *  A provider-preferred grid may hold only the bytes since reattach, so there only the provider's frame counts. */
   protected readCurrentTrustedScreen(ptyId: string): TrustedTerminalScreen | null {
     return this.providerSnapshotPreferredPtys.has(ptyId)
-      ? this.readCurrentProviderVisibleState(ptyId)
-      : this.readCaughtUpRuledScreen(ptyId)
+      ? this.terminalScreens.currentProviderFrame(ptyId)
+      : this.terminalScreens.readCaughtUpRuled(ptyId)
   }
 
-  protected isClaudeDialogHoldingPty(ptyId: string): boolean {
+  protected isClaudeDialogHoldingPty(ptyId: string, agent: TerminalAgent | null): boolean {
     const join = this.readHookRowJoinForPty(ptyId)
     return isClaudeDialogHoldingPane({
       row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
-      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId),
+      readScreenLines: () => this.terminalScreens.readLines(ptyId),
       readTrustedScreenLines: () =>
-        this.getPaneAgentForTuiIdle(ptyId) === 'claude'
-          ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null)
-          : null
+        agent === 'claude' ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null) : null
     })
   }
 
   /** Typed wake lines would land in the Claude subagent transcript its agent-view plugin shows. */
-  protected isClaudeOpenSubagentHoldingPty(ptyId: string): boolean {
+  protected isClaudeOpenSubagentHoldingPty(ptyId: string, agent: TerminalAgent | null): boolean {
     return (
-      this.getPaneAgentForTuiIdle(ptyId) === 'claude' &&
+      agent === 'claude' &&
       agentHookServer.claudeSubagentInView(this.collectPaneKeysForPtyWithRaw(ptyId))
     )
   }
@@ -108,7 +124,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   }
 
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.
-   *  Never uses loadVisibleTerminalState's primary-screen empty fallback on provider-preferred PTYs. */
+   *  Never uses readVisible's primary-screen empty fallback on provider-preferred PTYs. */
   protected async catchUpTrustedScreen(ptyId: string): Promise<void> {
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       const state = this.headlessTerminals.get(ptyId)
@@ -128,9 +144,9 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       }
       return
     }
-    if (!this.readCurrentProviderVisibleState(ptyId)) {
+    if (!this.terminalScreens.currentProviderFrame(ptyId)) {
       await withTimeout(
-        this.captureProviderVisibleState(ptyId),
+        this.terminalScreens.captureProviderFrame(ptyId),
         TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
         null
       )
@@ -142,14 +158,15 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     if (
       !this.isAntigravityMailGuardTarget(ptyId) ||
       !this.providerSnapshotPreferredPtys.has(ptyId) ||
-      this.readCurrentProviderVisibleState(ptyId) ||
+      this.terminalScreens.currentProviderFrame(ptyId) ||
       this.deliveryProviderCaptureInFlight.has(ptyId)
     ) {
       return
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
     this.deliveryProviderCaptureInFlight.add(ptyId)
-    void this.captureProviderVisibleState(ptyId)
+    void this.terminalScreens
+      .captureProviderFrame(ptyId)
       .then((frame) => {
         if (frame && this.getPtyLifecycleGeneration(ptyId) === generation) {
           onLanded()
@@ -161,21 +178,24 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       })
   }
 
-  protected isAntigravityMailGuardTarget(ptyId: string): boolean {
+  protected isAntigravityMailGuardTarget(
+    ptyId: string,
+    agent = this.getMailRecipientAgent(ptyId)
+  ): boolean {
     const pty = this.ptysById.get(ptyId)
     return (
       !!pty &&
       isAntigravityMailGuardTarget({
-        paneAgent: this.getPaneAgentForTuiIdle(ptyId),
+        paneAgent: isTuiAgent(agent) ? agent : null,
         foregroundAgent: pty.foregroundAgent,
         title: pty.lastOscTitle ?? this.getTrackedDisplayTitleForPty(ptyId)
       })
     )
   }
 
-  protected isAntigravityAwaitingUserInput(ptyId: string): boolean {
+  protected isAntigravityAwaitingUserInput(ptyId: string, agent: TerminalAgent | null): boolean {
     return (
-      this.isAntigravityMailGuardTarget(ptyId) &&
+      this.isAntigravityMailGuardTarget(ptyId, agent) &&
       (this.hasAntigravitySignalHold(ptyId) ||
         isAntigravityConfirmedPermissionScreen(this.readCurrentTrustedScreen(ptyId)))
     )
@@ -189,8 +209,11 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     })
   }
 
-  protected readAntigravityDeliveryScreenHold(ptyId: string): AntigravityDeliveryScreenHold {
-    if (!this.isAntigravityMailGuardTarget(ptyId)) {
+  protected readAntigravityDeliveryScreenHold(
+    ptyId: string,
+    agent: TerminalAgent | null
+  ): AntigravityDeliveryScreenHold {
+    if (!this.isAntigravityMailGuardTarget(ptyId, agent)) {
       return null
     }
     if (this.hasAntigravitySignalHold(ptyId)) {
@@ -203,16 +226,59 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     })
   }
 
-  protected providerScreenHasComposerDraft(ptyId: string): boolean {
+  protected providerScreenHasComposerDraft(ptyId: string, agent: TerminalAgent | null): boolean {
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       return false
     }
-    const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
+    const isAntigravity = this.isAntigravityMailGuardTarget(ptyId, agent)
     return providerVisibleScreenHasComposerDraft(
-      this.readCurrentProviderVisibleState(ptyId),
+      this.terminalScreens.currentProviderFrame(ptyId),
       isAntigravity,
       isAntigravity || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null
     )
+  }
+
+  /** Whether a restart would discard text the person typed; null when no current screen can tell. */
+  private readUnsentTextNow(ptyId: string): boolean | null {
+    const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
+    if (this.providerSnapshotPreferredPtys.has(ptyId) || !this.headlessTerminals.has(ptyId)) {
+      return providerScreenHoldsUnsentText(
+        this.terminalScreens.currentProviderFrame(ptyId),
+        isAntigravity
+      )
+    }
+    const state = this.terminalScreens.wholeModel(ptyId)
+    if (
+      !state ||
+      state.unrepaintedReflowGrid !== undefined ||
+      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
+      state.emulator.isSynchronizedOutput
+    ) {
+      return null
+    }
+    return agentComposerHoldsUnsentText(
+      state.emulator.getCursorLineContext(),
+      isAntigravity ? 'antigravity' : this.getPaneTerminalAgent(ptyId)
+    )
+  }
+
+  /** Unsent text shown right now; false while the screen is behind its output. */
+  composerHoldsUnsentText(ptyId: string): boolean {
+    return this.readUnsentTextNow(ptyId) === true
+  }
+
+  /** `readUnsentTextNow` once the screen has caught up with its output. */
+  async readUnsentText(ptyId: string): Promise<boolean | null> {
+    try {
+      await this.catchUpTrustedScreen(ptyId)
+      // Why: after a relaunch only the provider has the screen of a terminal nothing has shown yet.
+      if (!this.headlessTerminals.has(ptyId) && this.readUnsentTextNow(ptyId) === null) {
+        await this.terminalScreens.captureProviderFrame(ptyId)
+      }
+      return this.readUnsentTextNow(ptyId)
+    } catch {
+      return null
+    }
   }
 
   private readCurrentDialogScreenWithoutRead(ptyId: string): readonly string[] | null {
@@ -254,9 +320,9 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       )
       return
     }
-    if (!this.readCurrentProviderVisibleState(ptyId)) {
+    if (!this.terminalScreens.currentProviderFrame(ptyId)) {
       await withTimeout(
-        this.captureProviderVisibleState(ptyId),
+        this.terminalScreens.captureProviderFrame(ptyId),
         TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
         null
       )

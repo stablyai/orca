@@ -130,7 +130,7 @@ export function GoogleSetupConnectCard({
             />
           </div>
         ) : picking && signedIn ? (
-          <GoogleSetupAccountsStep bot={bot} added={signedIn} runId={run.id} />
+          <GoogleSetupAccountsStep bot={bot} added={signedIn} run={run} />
         ) : stuck ? (
           <GoogleSetupBlockerPanel bot={bot} run={run} blocker={stuck} signIn={signIn} />
         ) : open ? (
@@ -160,18 +160,18 @@ export function GoogleSetupConnectCard({
 function GoogleSetupAccountsStep({
   bot,
   added,
-  runId
+  run
 }: {
   bot: GoogleAccountChoiceBot
   added: string
-  runId: string
+  run: GoogleSetupRun
 }): React.JSX.Element {
   const t = useTranslate()
-  const choice = useGoogleAccountChoice(bot, added, `setup:${runId}`)
+  const choice = useGoogleAccountChoice(bot, added, `setup:${run.id}`)
   const add = async (): Promise<void> => {
     if (await choice.save()) {
       // Picks end only once setup took the answer; a failed answer keeps them for the next Add.
-      await answerGoogleSetup(bot, 'step', ['done', 'connect']).then(
+      await answerGoogleSetup(bot, 'step', ['done', 'connect'], run.id).then(
         choice.reset,
         (error: unknown) => toast.error(botErrorMessage(error))
       )
@@ -187,7 +187,7 @@ function GoogleSetupAccountsStep({
           bot={bot}
           chosen={choice.chosen}
           onChosenChange={choice.setChosen}
-          signInMemoryKey={`picker:${runId}`}
+          signInMemoryKey={`picker:${run.id}`}
         />
       </div>
       <Button

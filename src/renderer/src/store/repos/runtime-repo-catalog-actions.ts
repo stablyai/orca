@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
@@ -19,6 +18,10 @@ import {
 } from '../host-catalog/host-catalog-fence'
 import type { RepoSlice } from './repo-state'
 import {
+  pendingRuntimeRepoCatalogFetch,
+  startRuntimeRepoCatalogFetch
+} from './repo-catalog-fencing'
+import {
   fetchRepoCatalogForTarget,
   filterSetupsForPrunedRepoRows,
   mergeFetchedRepoCatalog,
@@ -37,18 +40,16 @@ import {
 } from './wsl-moved-repo-ui-retention'
 
 export function createRuntimeRepoCatalogActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'fetchRuntimeEnvironmentRepos'> {
-  const pendingCatalogs = new Map<string, Promise<void>>()
   return {
     fetchRuntimeEnvironmentRepos: async (environmentId, discoverWorkspaces) => {
       set((s) => ({ reposFetchGeneration: s.reposFetchGeneration + 1 }))
       const target = { kind: 'environment' as const, environmentId }
       const targetHostId = getRuntimeTargetHostId(target)
       const fence = claimHostCatalogFence(get, 'repos', target)
-      const publication = Promise.withResolvers<void>()
-      pendingCatalogs.set(environmentId, publication.promise)
+      const settleCatalog = startRuntimeRepoCatalogFetch(get, environmentId)
       let finalizedHostRepos: Repo[] = []
       let pendingIcons: PendingIcons | undefined
       try {
@@ -167,10 +168,7 @@ export function createRuntimeRepoCatalogActions(
       } catch (err) {
         console.error(`Failed to fetch repos for runtime environment ${environmentId}:`, err)
       } finally {
-        publication.resolve()
-        if (pendingCatalogs.get(environmentId) === publication.promise) {
-          pendingCatalogs.delete(environmentId)
-        }
+        settleCatalog()
       }
       if (!discoverWorkspaces) {
         return finalizedHostRepos
@@ -178,7 +176,7 @@ export function createRuntimeRepoCatalogActions(
       // Let React publish the new viewport before choosing the first projects.
       await yieldToEventLoop()
       // A repo-only read can replace this catalog without refreshing worktrees, groups or folders.
-      await pendingCatalogs.get(environmentId)
+      await pendingRuntimeRepoCatalogFetch(get, environmentId)
       const state = get()
       if (!isHostCatalogIdentityCurrent(state, fence)) {
         return []

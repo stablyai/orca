@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -41,6 +41,37 @@ it('updates only the named Ghostty theme when two names share the saved id slug'
       ['ghostty:theme', '樱花', '#220000'],
       ['ghostty:theme-2', '暗夜', '#000011']
     ])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('updates the exactly named theme when a saved name differs only by Unicode form', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghostty-themes-'))
+  try {
+    const composed = join(dir, 'Caf\u00e9')
+    const decomposed = join(dir, 'other', 'Cafe\u0301')
+    await mkdir(join(dir, 'other'))
+    await writeFile(composed, 'background = #110000')
+    await writeFile(decomposed, 'background = #000011')
+    // Older versions matched by slug, so separate imports saved both spellings.
+    const saved = [
+      ...((await importGhosttyTheme(composed, undefined, [])).diff.terminalCustomThemes ?? []),
+      ...((await importGhosttyTheme(decomposed, undefined, [])).diff.terminalCustomThemes ?? [])
+    ]
+    await writeFile(decomposed, 'background = #0000ff')
+    const updated = await importGhosttyTheme(decomposed, undefined, saved)
+    expect(
+      updated.diff.terminalCustomThemes?.map(({ id, name, terminal }) => [
+        id,
+        name,
+        terminal.background
+      ])
+    ).toEqual([
+      ['ghostty:caf', 'Caf\u00e9', '#110000'],
+      ['ghostty:cafe', 'Cafe\u0301', '#0000ff']
+    ])
+    expect(updated.diff.terminalThemeDark).toBe('custom:ghostty:cafe')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

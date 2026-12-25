@@ -31,3 +31,13 @@ it('reads a long bold glob without backtracking blowup', () => {
   const glob = 'src/**/'.repeat(2000)
   expect(markdownPlainLine(`**${glob}x** and 2**3`)).toBe(`${glob}x and 2**3`)
 })
+
+it('keeps double-star extension globs literal in plain text and inside bold', () => {
+  for (const line of [
+    'Match src/**.ts and test/**.ts',
+    String.raw`C:\repo\**.ts and C:\test\**.ts`
+  ]) {
+    expect(markdownPlainLine(line)).toBe(line)
+  }
+  expect(markdownPlainLine('**Update src/**.ts**')).toBe('Update src/**.ts')
+})

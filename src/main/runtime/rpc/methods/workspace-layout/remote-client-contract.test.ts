@@ -169,7 +169,7 @@ describe('layout.remoteClient.v1 server contract', () => {
     })
     await flushMicrotasks()
 
-    // Remote frame must NOT fabricate status: 'starting' for a missing PTY record (M1), so old and new
+    // Remote frame must NOT fabricate status: 'starting' for a missing PTY record, so old and new
     // desktops both see the dead pane become startable instead of hanging on starting forever.
     const ghostLayout = foldStream(remoteFrames).get(WS)!
     const ghostPane = ghostLayout.tabs.find((tab) => tab.id === ghostTabId)!.terminal!.panes[0]!
@@ -512,7 +512,7 @@ describe('layout.remoteClient.v1 server contract', () => {
       )
     ).rejects.toThrow('forbidden')
 
-    // S2: when remoteServerLayouts refuses a subscription, layout.subscribe rejects with the refusal code (not silent end).
+    // When remoteServerLayouts refuses a subscription, layout.subscribe rejects with the refusal code (not silent end).
     const refusedFrames: unknown[] = []
     const runtimeWithRefusal = Object.create(fixture.runtime, {
       remoteServerLayouts: {
@@ -539,7 +539,7 @@ describe('layout.remoteClient.v1 server contract', () => {
     expect(refusedFrames).toEqual([])
   })
 
-  it('preserves pure-client server frameSeq through replyAfterCommit (M1) and narrows applyPureClientRemoteCommand to S4 group commands (S1)', async () => {
+  it('preserves pure-client server frameSeq through replyAfterCommit and narrows applyPureClientRemoteCommand to group commands', async () => {
     const fixture = await setupMainOwnedWorkspace()
     const applyMethod = unaryMethod(eraseRpcMethods(LAYOUT_APPLY_METHODS), 'layout.apply')
     const subscribe = streamingMethod('layout.subscribe')
@@ -569,7 +569,7 @@ describe('layout.remoteClient.v1 server contract', () => {
       )
     }
 
-    // M1: drive layout.apply through the real defineLayoutWriteMethod -> answerLayoutWrite -> replyAfterCommit
+    // Drive layout.apply through the real defineLayoutWriteMethod -> answerLayoutWrite -> replyAfterCommit
     // with upstream-tagged server frameSeq both BELOW (2) and ABOVE (9) desktop main's local window seq (5),
     // while untagged nested local replies (e.g. tab window calling applyRoutedLayoutCommand whose inner
     // answerLayoutWrite stamps the workspace owner's seq) MUST still resolve to the caller window's local seq.
@@ -634,8 +634,8 @@ describe('layout.remoteClient.v1 server contract', () => {
     ac.abort()
     await subDone
 
-    // S1: real OrcaRuntimeWithWindowOwnership.applyLayoutCommand routes S4 group commands to remoteServerLayouts.applyDirect
-    // and lets non-S4 desktop-main commands fall through to applyRoutedLayoutCommand instead of turning them into workspace_not_found.
+    // Real OrcaRuntimeWithWindowOwnership.applyLayoutCommand routes group commands to remoteServerLayouts.applyDirect
+    // and lets other desktop-main commands fall through to applyRoutedLayoutCommand instead of turning them into workspace_not_found.
     const directCalls: unknown[] = []
     const routedCalls: unknown[] = []
     const runtimeForS1 = Object.create(fixture.runtime, {

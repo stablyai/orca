@@ -1,7 +1,8 @@
+import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isTeammatePty } from '../records/pty-audience'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { OrcaRuntimeWithPtyControllerInventoryListing } from './pty-controller-inventory-listing'
+import { OrcaRuntimeWithRecordPtyWorktree } from '../identity/pty-worktree-record'
 
 import type * as PtyControllerContract from './runtime-pty-controller-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
@@ -32,7 +33,23 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
 import { awaitReattachedTerminalPaint } from '../input/terminal-command-paint-record'
 
-export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends OrcaRuntimeWithPtyControllerInventoryListing {
+export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends OrcaRuntimeWithRecordPtyWorktree {
+  protected abstract refreshFloatingWorkspacePtyLiveness(): Set<string> | null
+
+  /** Synchronizes PTY tracking records with running daemon sessions, querying their foreground agent states. */
+  protected async refreshPtyWorktreeRecordsFromController(
+    resolvedWorktrees: ResolvedWorktree[],
+    targetWorktreeId: string | null = null,
+    deadline?: number
+  ): Promise<Set<string> | null> {
+    const inventory = await this.refreshPtyWorktreeRecordsWithControllerInventory(
+      resolvedWorktrees,
+      targetWorktreeId,
+      deadline
+    )
+    return inventory ? new Set(inventory.livePtyIds) : null
+  }
+
   protected async refreshPtyWorktreeRecordsWithControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId: string | null = null,
@@ -53,7 +70,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       }
     }
     const livenessObservationAtStart = this.ptyLivenessObservationSequence
-    const listing = await this.listPtyControllerInventory(
+    const listing = await this.ptyControllerListings.list(
       targetWorktreeId !== null,
       deadline,
       connectionId,
@@ -202,7 +219,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
             : {})
         })
         if (restoresExactSurface && controllerIdentity) {
-          this.rememberRestoredOrchestrationAuthority(
+          this.orchestrationCallerVerifier.rememberRestored(
             pty,
             controllerIdentity.handle,
             controllerIdentity.incarnationId
@@ -240,7 +257,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       }
       // An inventory can prove absence only for hosts that actually answered.
       if (!queriedHostIds.has(ptyHostId)) {
-        if (this.isSshOwnedPtyId(pty.ptyId) && this.ptyController?.hasPty?.(pty.ptyId) == null) {
+        if (isSshOwnedPtyId(pty.ptyId) && this.ptyController?.hasPty?.(pty.ptyId) == null) {
           this.markPtyLivenessUnverifiable(pty.ptyId, NO_OBSERVING_PROVIDER_REASON)
         }
         continue
@@ -278,7 +295,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         if (observed === false) {
           // A restarted relay can omit surviving shells; its session map cannot prove exit.
           this.forgetPtyLivenessVerdict(pty.ptyId)
-        } else if (observed === null && this.isSshOwnedPtyId(pty.ptyId)) {
+        } else if (observed === null && isSshOwnedPtyId(pty.ptyId)) {
           this.markPtyLivenessUnverifiable(pty.ptyId, NO_OBSERVING_PROVIDER_REASON)
         }
       }

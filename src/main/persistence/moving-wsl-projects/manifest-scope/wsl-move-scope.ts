@@ -5,6 +5,7 @@ import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
   isDrvfsLinuxPath,
   resolveWslRepoWorktreeBasePath
@@ -32,6 +33,8 @@ export type WslMoveScopeRefusal =
   | 'host-path-conflict'
   /** Another project of the same move names its folder first (a UNC path and a mapped drive). */
   | 'move-path-duplicate'
+  /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
+  | 'outside-workspace-tabs'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {
@@ -45,7 +48,7 @@ export type WslMoveScopeDrives = {
 export type WslMoveScope = {
   repoIds: string[]
   folderWorkspaceIds: string[]
-  refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: WslMoveScopeRefusal }[]
+  refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
 }
 
 type WslMoveScopeState = {

@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { replaceBotRequest } from '../session/session-pane-intent'
 import type { HostStackNavigationRoute, HostStackRouteTarget } from './host-stack-navigation'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
 
@@ -21,7 +22,7 @@ function routeParam(params: HostStackNavigationRoute['params'], name: string): u
   return params ? Object.entries(params).find(([key]) => key === name)?.[1] : undefined
 }
 
-function paramExecutionHost(value: unknown): string {
+export function paramExecutionHost(value: unknown): string {
   if (value === undefined || value === null) {
     return ''
   }
@@ -46,6 +47,17 @@ export function isSameScreen(
   return (
     segmentsMatch &&
     paramExecutionHost(routeParam(focused.params, 'executionHost')) ===
-      paramExecutionHost(target.params.executionHost)
+      paramExecutionHost(target.params.executionHost) &&
+    (routeParam(focused.params, 'expectedPeerFingerprint') ?? '') ===
+      (target.params.expectedPeerFingerprint ?? '')
   )
+}
+
+export function sessionUpdateParams(
+  focused: HostStackNavigationRoute,
+  target: HostStackRouteTarget
+) {
+  // A pane request names its whole item intent: without an item it ends an earlier one.
+  const params = target.params.paneKey ? { botItem: '', ...target.params } : target.params
+  return replaceBotRequest(routeParam(focused.params, 'expectedBotRuntimeId'), params)
 }

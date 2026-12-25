@@ -174,7 +174,7 @@ export const GitForkSync = lazyZodSchema(() =>
       repo: z.string().trim().min(1),
       host: z.string().trim().optional()
     }),
-    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it (E9).
+    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it.
     background: z.boolean().optional()
   })
 )
@@ -266,7 +266,8 @@ export const GitRemoteFileUrl = lazyZodSchema(() =>
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string().min(1, 'Missing relative path')),
     line: z.number().int().min(1),
-    endLine: z.number().int().min(1).optional()
+    endLine: z.number().int().min(1).optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -275,6 +276,7 @@ export const GitRemoteCommitUrl = lazyZodSchema(() =>
     sha: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(FullGitObjectId)
+      .pipe(FullGitObjectId),
+    wakeWslDistro: z.boolean().optional()
   })
 )

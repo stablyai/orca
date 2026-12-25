@@ -3,12 +3,12 @@ import type {
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { RuntimeWorkspaceArchive } from '../../workspaces/archive/runtime-workspace-archive'
+import { OrcaRuntimeWithRemoveManagedWorktree } from '../../workspaces/removal/workspace-removal'
 
-export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
+export abstract class RuntimeTerminalNames extends OrcaRuntimeWithRemoveManagedWorktree {
   async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
     // A terminal main owns is renamed in main's layout, with or without a window.
-    const mainRename = await this.renameTerminalInMainLayout(handle, title)
+    const mainRename = await this.mainLayoutRenames.renameTerminal(handle, title)
     if (mainRename) {
       return mainRename
     }
@@ -58,11 +58,11 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
     tabId: string,
     customTitle: string | null
   ): void {
-    this.persistHeadlessTerminalTitle(worktreeId, tabId, customTitle)
-    this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
+    this.savedHeadlessTabs.setTitle(worktreeId, tabId, customTitle)
+    this.publishedHeadlessTabs.setProps(worktreeId, tabId, {
       customTitle,
       ...(customTitle === null
-        ? { title: this.headlessTerminalFallbackTitle(worktreeId, tabId) }
+        ? { title: this.savedHeadlessTabs.titleWithoutCustomName(worktreeId, tabId) }
         : {})
     })
   }
@@ -70,7 +70,7 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
   /** Names one pane of a split; the tab's own name is untouched. */
   async setPaneTitle(handle: string, title: string | null): Promise<RuntimeTerminalSetPaneTitle> {
     // A pane main owns is named in main's layout, with or without a window.
-    const mainTitle = await this.setPaneTitleInMainLayout(handle, title)
+    const mainTitle = await this.mainLayoutRenames.setPaneTitle(handle, title)
     if (mainTitle) {
       return mainTitle
     }

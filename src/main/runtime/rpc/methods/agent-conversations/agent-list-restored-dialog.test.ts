@@ -46,6 +46,7 @@ type Internals = {
 /** A Claude session left on a question when Orca restarted: its process and PTY survived. */
 async function listAfterRestart(state: 'waiting' | 'working', screen: string) {
   const store = partialRuntimeStore({
+    getProjectGroups: () => [],
     getRepos: () => [fake(REPO)],
     getRepo: () => fake(REPO),
     getSettings: () => fake({ workspaceDir: '/home/user/orca/workspaces', nestWorkspaces: true }),
