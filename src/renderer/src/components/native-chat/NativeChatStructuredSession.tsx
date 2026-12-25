@@ -45,6 +45,7 @@ import { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-pr
 import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowActionsProvider'
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
+import { useNativeChatBotHomeTab } from './pane/ownership/use-native-chat-bot-home-tab'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { useNativeChatStartingActivity } from './session/status/use-native-chat-starting-activity'
@@ -76,6 +77,7 @@ import {
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
+  const isBotHome = useNativeChatBotHomeTab(props.tabId, ownerWorktreeId)
   const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId, props.isVisible)
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
   const fileLinkContext = imageOwner?.fileLinkContext ?? null
@@ -183,6 +185,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && install.unavailableHint === undefined,
     surfaceReady: !composerShown || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
+    // A Home Chat stays open, so /resume opens its pick beside it, as a group room does.
+    sessionHistory: isBotHome ? 'workspace' : 'conversation',
     ...paneCommands
   })
   const hostFind = useStructuredNativeChatHostFind(
