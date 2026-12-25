@@ -9,9 +9,6 @@ import {
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import '../../../orchestration/db/orchestration-db'
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
-import '../../../orchestration/db/messages/mailbox-routing-page'
-import '../../../orchestration/db/dispatch-row-writer'
-import '../../../orchestration/db/attempt-outcome-projection'
 import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId } from './messaging/message-payload'
 import { federatedMessageNamesOnlyHome } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
@@ -66,8 +63,16 @@ export function resolveMessageRun(
     }
   }
   const payloadNamesDispatch = dispatchId !== undefined
-  if (!dispatchId && params.to?.startsWith('dispatch:')) {
-    dispatchId = params.to.slice('dispatch:'.length)
+  if (params.to?.startsWith('dispatch:')) {
+    const addressedId = params.to.slice('dispatch:'.length)
+    // Why: a blank address id must fail even when payload.dispatchId names a valid Dispatch.
+    if (!addressedId.trim()) {
+      throw new OrchestrationError(
+        'dispatch_not_found',
+        'Dispatch address dispatch: needs a Dispatch ID. Nothing was sent.'
+      )
+    }
+    dispatchId ||= addressedId
   }
 
   const dispatch = dispatchId

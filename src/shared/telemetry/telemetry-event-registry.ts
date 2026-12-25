@@ -1,9 +1,4 @@
-import {
-  automaticAccountSwitchAttemptSchema,
-  automaticAccountSwitchContinuedSchema,
-  automaticAccountSwitchLimitReachedSchema,
-  automaticAccountSwitchingSettingChangedSchema
-} from './schemas/telemetry-automatic-account-switch-event-schemas'
+import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
@@ -30,7 +25,7 @@ import {
   agentPromptSentSchema,
   agentStartedSchema,
   activityBarPositionChangedSchema,
-  appOpenedSchema,
+  appLaunchEventSchemas,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
   repoAddedSchema,
@@ -38,9 +33,7 @@ import {
   workspaceCreatedSchema
 } from './schemas/telemetry-app-event-schemas'
 import {
-  agentHookInstallFailedSchema,
-  agentHookTransportBlockedSchema,
-  agentHookUnattributedSchema,
+  agentHookEventSchemas,
   codexTrustGrantSchema,
   daemonAdoptedSchema,
   daemonAsyncIoHealthSchema,
@@ -58,6 +51,7 @@ import {
 } from './schemas/telemetry-daemon-event-schemas'
 import {
   codexServerLaunchedSchema,
+  codexServerStartedSchema,
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
@@ -91,10 +85,7 @@ import {
   featureWallTileClickedSchema,
   featureWallTileFocusedSchema,
   mobileSessionOpenedSchema,
-  nativeChatMessageSentSchema,
-  nativeChatPickerItemAcceptedSchema,
-  nativeChatPickerAcceptsDailySchema,
-  nativeChatToggledSchema,
+  nativeChatEventSchemas,
   orcaCliFeatureTipSetupClickedSchema,
   orcaCliFeatureTipSetupResultSchema,
   orcaCliFeatureTipShownSchema,
@@ -151,13 +142,8 @@ import {
   appRailAutoHideToggledSchema,
   appRailIntroActionSchema
 } from './schemas/telemetry-app-rail-event-schemas'
-import {
-  sshHostServerConversionSchema,
-  sshHostServerDecidedSchema,
-  sshHostServerDeployFailedSchema,
-  sshHostServerMoveSchema,
-  sshHostServerLegacyRelayBridgeSchema
-} from './schemas/telemetry-ssh-host-server-event-schemas'
+import * as sshHostServer from './schemas/telemetry-ssh-host-server-event-schemas'
+import { remoteOutcomesEventSchemas } from './schemas/telemetry-remote-outcomes-event-schemas'
 import {
   wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
@@ -169,7 +155,7 @@ export const eventSchemas = {
   agent_dashboard_active: agentDashboardActiveSchema,
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
-  app_opened: appOpenedSchema,
+  ...appLaunchEventSchemas,
   activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
@@ -194,9 +180,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
-  agent_hook_install_failed: agentHookInstallFailedSchema,
-  agent_hook_unattributed: agentHookUnattributedSchema,
-  agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  ...agentHookEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
@@ -217,6 +201,7 @@ export const eventSchemas = {
 
   codex_trust_grant: codexTrustGrantSchema,
   codex_server_launched: codexServerLaunchedSchema,
+  codex_server_started: codexServerStartedSchema,
   codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
@@ -225,12 +210,7 @@ export const eventSchemas = {
   app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailIntroActionSchema,
 
-  native_chat_toggled: nativeChatToggledSchema,
-  native_chat_message_sent: nativeChatMessageSentSchema,
-  // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
-  native_chat_prompt_submitted: nativeChatMessageSentSchema,
-  native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
-  native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
+  ...nativeChatEventSchemas,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,
@@ -290,12 +270,12 @@ export const eventSchemas = {
   editor_external_change_conflict_action: editorExternalChangeConflictActionSchema,
 
   ssh_remote_runtime_resolved: sshRemoteRuntimeResolvedSchema,
-  ssh_host_server_decided: sshHostServerDecidedSchema,
-  ssh_host_server_conversion: sshHostServerConversionSchema,
-  ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
+  ssh_host_server_decided: sshHostServer.sshHostServerDecidedSchema,
+  ssh_host_server_conversion: sshHostServer.sshHostServerConversionSchema,
+  ssh_host_server_deploy_failed: sshHostServer.sshHostServerDeployFailedSchema,
+  ...remoteOutcomesEventSchemas,
   agent_share_failed: agentShareFailedSchema,
-  ssh_host_server_move: sshHostServerMoveSchema,
-  ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
+  ssh_host_server_legacy_relay_bridge: sshHostServer.sshHostServerLegacyRelayBridgeSchema,
 
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
@@ -314,10 +294,6 @@ export const eventSchemas = {
   settings_file_status: settingsFileStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
-  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
-  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
-  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
-  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
-
+  ...automaticAccountSwitchEventSchemas,
   ...browserExtensionsEventSchemas
 } as const

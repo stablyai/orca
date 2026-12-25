@@ -24,7 +24,7 @@ import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-ho
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
-import { getSuggestedCreatureName } from '@/components/sidebar/workspace-creation/naming/worktree-name-suggestions'
+import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
 import { useTranslate } from '@/i18n/use-translate'
 const EMPTY_SPARSE_PRESETS: SparsePreset[] = []
 
@@ -125,14 +125,14 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
       return linkedPR
     }
     const fromName = parseGitHubIssueOrPRLink(name)
-    if (fromName && fromName.type === 'pr') {
-      // Require the resolved selected-repo slug to match, preventing links to a foreign same-numbered PR.
-      if (
-        selectedRepoSlug &&
-        githubRepoIdentityKey(fromName.slug) === githubRepoIdentityKey(selectedRepoSlug)
-      ) {
-        return fromName.number
-      }
+    // Require the resolved selected-repo slug to match, preventing links to a foreign same-numbered PR.
+    if (
+      fromName &&
+      fromName.type === 'pr' &&
+      selectedRepoSlug &&
+      githubRepoIdentityKey(fromName.slug) === githubRepoIdentityKey(selectedRepoSlug)
+    ) {
+      return fromName.number
     }
     return null
   }, [linkedPR, name, selectedRepoSlug])

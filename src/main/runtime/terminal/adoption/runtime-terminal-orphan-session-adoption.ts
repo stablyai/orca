@@ -53,7 +53,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
       tab = {
         id: claim.tabId,
         ptyId: claim.ptyId,
-        worktreeId: worktreeId,
+        worktreeId,
         title,
         defaultTitle: title,
         // An orphan's rename lives on its PTY until a tab owns it.
@@ -115,7 +115,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
     randomUUID()
   const proposedGroups = topologyGroups.map((group) => ({
     ...group,
-    worktreeId: worktreeId
+    worktreeId
   }))
   const groups =
     existingGroups.length === 0 && proposedGroups.length > 0
@@ -150,7 +150,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
                 (proposed) => !existingGroups.some((group) => group.id === proposed.id)
               )
             )
-        : [{ id: targetGroupId, worktreeId: worktreeId, activeTabId, tabOrder: adoptedTabIds }]
+        : [{ id: targetGroupId, worktreeId, activeTabId, tabOrder: adoptedTabIds }]
   const retainedGroups = groups.filter((group) => group.tabOrder.length > 0)
   next.tabGroups = {
     ...next.tabGroups,
