@@ -455,6 +455,19 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
     await deliver(rig)
     expect(rig.wakes).toEqual([])
   })
+
+  it('quotes the question to the item chat when the chat that asked is gone', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+
+    const [owed] = await deliver(rig)
+    const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
+    expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
+    expect(sent.body).toContain('The question:\n<<<\nShip it?\n>>>\nThe answer:\n<<<\nYes\n>>>')
+  })
 })
 
 describe('sendBotItemMail settles the chat questions an owner answer names', () => {

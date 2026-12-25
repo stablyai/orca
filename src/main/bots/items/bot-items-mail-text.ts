@@ -160,13 +160,16 @@ export function botItemChangeMail(
   }
 }
 
-/** The comment fenced, then its images by number and host path: the chat shows them with this mail,
+/** The question an answer replies to (its reader may not be the chat that asked), then the comment, both
+ *  fenced, then its images by number and host path: the chat shows them with this mail,
  *  and the paths stay for a mail that arrives as a pointer or to an agent without image input. */
 function commentWords(event: BotItemEventRecord, imagesBefore: number): string {
   const images = botItemCommentImages(event.data)
   const text = offsetSentImagePromptMarkers(str(event.data.text) ?? '', images.length, imagesBefore)
-  const said = text.trim() ? `:\n${fenceQuotedText(text)}` : ''
-  return `${said}${skippedNote(event.data.skipped)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
+  const asked = str(event.data.answeredText)
+  const question = asked ? `:\nThe question:\n${fenceQuotedText(asked)}` : ''
+  const said = text.trim() ? `${question ? '\nThe answer' : ''}:\n${fenceQuotedText(text)}` : ''
+  return `${question}${said}${skippedNote(event.data.skipped)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
 }
 
 /** The questions of the answered set the owner skipped: they are closed, unanswered. */
