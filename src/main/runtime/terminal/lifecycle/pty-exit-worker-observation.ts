@@ -18,6 +18,7 @@ import {
   releaseEndedExternalWorkerTerminals,
   type TerminalExitFacts
 } from '../../orchestration/workers/lifecycle/external-worker-terminal-exit'
+import { closeStoppedWorkerTerminals } from '../../rpc/methods/orchestration/worker/release/worker-bound-terminal-close'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { CoordinatorPaneRetirement } from './coordinator-pane-retirement'
@@ -157,28 +158,30 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTer
     const gone = isDeliberateTerminalExit(cause)
       ? { ...CLOSED_WORKER_GONE, lastOutput }
       : { reason: 'exited' as const, cause: errorContext, lastOutput }
-    const settledLocally = observeTerminalWorkerExit(
-      db,
-      this.getRuntimeId(),
-      {
-        handle,
-        paneKey: paneKey ?? undefined,
-        processIncarnation,
-        error: errorContext,
-        options: { workerProcessExited: true, terminationReason: cause.kind },
-        processExited: true,
-        processDeathCertified,
-        gone
-      },
-      this.workerTurnStopReportDeps
-    )
-    if (!settledLocally && paneKey) {
-      observeRemoteWorkerExit(
-        db,
-        { handle, paneKey, processIncarnation, gone },
-        this.workerTurnStopReportDeps
-      )
+    this.observeWorkerExit(db, {
+      handle,
+      paneKey: paneKey ?? undefined,
+      processIncarnation,
+      error: errorContext,
+      options: { workerProcessExited: true, terminationReason: cause.kind },
+      processExited: true,
+      processDeathCertified,
+      gone
+    })
+  }
+
+  /** Tells the Dispatch the worker runs here, or else its Run home. Returns whether one runs here. */
+  private observeWorkerExit(db: OrchestrationDb, exit: TerminalWorkerExit): boolean {
+    const deps = this.workerTurnStopReportDeps
+    const settledLocally = observeTerminalWorkerExit(db, this.getRuntimeId(), exit, {
+      ...deps,
+      closeStoppedWorkerTerminals: (dispatchId) =>
+        void closeStoppedWorkerTerminals(this, db, dispatchId)
+    })
+    if (!settledLocally && exit.paneKey) {
+      observeRemoteWorkerExit(db, { ...exit, paneKey: exit.paneKey }, deps)
     }
+    return settledLocally
   }
 
   /** Codex outlives a failed reconnect, so no PTY exit will ever settle its dispatch (#24791). */
@@ -287,31 +290,18 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTer
           return
         }
         const processIncarnation = this.getTerminalProcessIncarnation(handle)
-        const gone = { ...ending.gone, lastOutput }
-        const settled = observeTerminalWorkerExit(
-          db,
-          this.getRuntimeId(),
-          {
-            handle,
-            paneKey,
-            processIncarnation,
-            error: ending.error,
-            // The terminal and worktree stay up for inspection; workerProcessExited bypasses the active-worker guard for this ended session.
-            options: { workerProcessExited: true, ...ending.options },
-            processExited: false,
-            gone
-          },
-          this.workerTurnStopReportDeps
-        )
+        const settled = this.observeWorkerExit(db, {
+          handle,
+          paneKey,
+          processIncarnation,
+          error: ending.error,
+          // The terminal and worktree stay up for inspection; workerProcessExited bypasses the active-worker guard for this ended session.
+          options: { workerProcessExited: true, ...ending.options },
+          processExited: false,
+          gone: { ...ending.gone, lastOutput }
+        })
         if (settled) {
           return
-        }
-        if (paneKey) {
-          observeRemoteWorkerExit(
-            db,
-            { handle, paneKey, processIncarnation, gone },
-            this.workerTurnStopReportDeps
-          )
         }
       }
     } catch (error) {
