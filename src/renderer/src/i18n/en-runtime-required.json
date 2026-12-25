@@ -2831,6 +2831,7 @@
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
         "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "forkedFrom": "Forked from",
+        "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",
         "forkedFromUnknown": "Forked from another chat",
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -3080,7 +3081,9 @@
         "subagentCount_one": "{{count}} subagent",
         "subagentCount_other": "{{count}} subagents",
         "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers"
+        "workerCount_other": "{{count}} workers",
+        "workflowCount_one": "{{count}} workflow",
+        "workflowCount_other": "{{count}} workflows"
       },
       "writeNotice": {
         "agentRefused": "The agent turned this down.",
@@ -3345,7 +3348,7 @@
       "androidSdkMissing": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
       "avdBootTimeout": "AVD \"{{avdName}}\" did not finish booting in time.",
       "avdExitedBeforeBoot": "AVD \"{{avdName}}\" stopped before it finished booting: {{detail}}",
-      "deviceHubInputBlocked": "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+      "deviceHubInputBlocked": "Xcode's Device Hub or another automation tool has taken over input for this simulator, so taps and typing may not reach it. Quit that tool and attach the simulator again, or use Repair input in the emulator pane.",
       "disabled": "Mobile Emulator is disabled in Settings.",
       "droppedFileMissing": "File not found.",
       "foldersUnsupported": "Folders cannot be added to a device.",
@@ -4026,6 +4029,7 @@
     "wslHosts": {
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
+        "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
@@ -4362,10 +4366,6 @@
   },
   "worktree": {
     "delete": {
-      "deletesChats_one": "Chats are permanently deleted too, because {{settings}} is on in Settings.",
-      "deletesChats_other": "Chats are permanently deleted too, because {{settings}} are on in Settings.",
-      "deletesSomeChats_one": "Chats in some of these workspaces are permanently deleted too, because {{settings}} is on in Settings.",
-      "deletesSomeChats_other": "Chats in some of these workspaces are permanently deleted too, because {{settings}} are on in Settings.",
       "loss": {
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",
@@ -4391,11 +4391,23 @@
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
     },
+    "leftOut": {
+      "openChats_one": "{{count}} open chat in this project will be closed.",
+      "openChats_other": "{{count}} open chats in this project will be closed.",
+      "openTerminals_one": "{{count}} open terminal in this project will be closed.",
+      "openTerminals_other": "{{count}} open terminals in this project will be closed."
+    },
     "orchestrator": {
+      "autoMovedNoticeBlockedNamed_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlocked_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeBlocked_other": "{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
-      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings."
+      "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
+      "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why."
     }
   }
 }

@@ -12,6 +12,8 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
@@ -107,7 +109,15 @@ export async function handleDesktopHostAction(
     return Boolean(await hasShownVisibleWindow())
   }
   if (parsed.op === 'trash') {
-    await shell.trashItem(parsed.path)
+    try {
+      await shell.trashItem(parsed.path)
+    } catch (error) {
+      // BackendPortRpc serializes only message; preserve canonical ENOENT so repeat deletes stay idempotent.
+      if (isENOENT(error) && !/\bENOENT: no such file or directory\b/.test(errorMessage(error))) {
+        throw new Error(`ENOENT: no such file or directory, trashItem '${parsed.path}'`)
+      }
+      throw error
+    }
     return null
   }
   if (parsed.op === 'jiraGrant') {

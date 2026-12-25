@@ -149,7 +149,8 @@ export async function sendQueuedStructuredAgentMessage(
         record,
         row,
         work,
-        journal: ctx.journal
+        journal: ctx.journal,
+        submissionId: operationId
       })
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
@@ -161,12 +162,11 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
-      const submissionId = operationId
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         await ctx.journal.appendSubmission(
           {
-            clientMessageId: submissionId,
+            clientMessageId: operationId,
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
@@ -209,11 +209,11 @@ export async function sendQueuedStructuredAgentMessage(
         }
         throw error
       }
-      const submission = await ctx.journal.reads.submission(submissionId)
+      const submission = await ctx.journal.reads.submission(operationId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
       }
-      return { ok: true, value: { clientMessageId: submissionId, submission } }
+      return { ok: true, value: { clientMessageId: operationId, submission } }
     },
     // Replay the receipt’s original handoff, never the card’s newer handoff.
     replay: async (ctx, _outcome, receipt) => {

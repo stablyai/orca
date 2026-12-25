@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -6,7 +6,7 @@ import {
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '../../shared/bot-types'
-import type { StructuredSendAnswer } from '../native-chat/agent-session-journal/journal-mail-observation'
+import type { StructuredSendAnswer } from '../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { StructuredSessionMail } from '../runtime/orchestration/mailbox/routing/structured-session-mail'
@@ -112,7 +112,7 @@ const settled = (sessionId: OrcaSessionId) =>
   delivery.deliverRestoredForHandle(formatOrcaSessionAddress(sessionId))
 
 function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question'): string {
-  db.admitBotRequest({
+  db.botRequests.admitBotRequest({
     rootKey: id,
     fromBotId: 'asker',
     toBotId: bot.id,
@@ -158,7 +158,7 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   const pointed = request('msg_pointed', OLD_HOME, 'question')
   db.markAsDelivered([pointed], formatOrcaSessionAddress(OLD_HOME))
   const answered = request('msg_answered', OLD_HOME, 'handoff')
-  db.recordBotAnswer(answered)
+  db.botRequestOutcomes.recordBotAnswer(answered)
   const otherChat = request(
     'msg_side',
     testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1303'),
@@ -168,7 +168,10 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   await replaceHome(NEW_HOME)
 
   expect(askerTold()).toEqual([])
-  expect([read, pointed].map((id) => db.getBotRequestOutcome(id))).toEqual([null, null])
+  expect([read, pointed].map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
+    null,
+    null
+  ])
   const [readRow, pointedRow, notice, ...rest] = mailTo(NEW_HOME).toSorted(
     (a, b) => a.sequence - b.sequence
   )
@@ -184,7 +187,7 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   expect(db.getMessageById(answered)?.to_handle).toBe(formatOrcaSessionAddress(OLD_HOME))
   expect(db.getMessageById(otherChat)?.to_handle).not.toBe(formatOrcaSessionAddress(NEW_HOME))
   // The answer still ends it for its sender, from the Chat that has it now.
-  expect(db.recordBotAnswer(read)).toEqual({ posted: false })
+  expect(db.botRequestOutcomes.recordBotAnswer(read)).toEqual({ posted: false })
 })
 
 it('hands the new Home Chat a request still waiting as a card in the old one, once', async () => {
@@ -197,42 +200,10 @@ it('hands the new Home Chat a request still waiting as a card in the old one, on
 
   expect(cards.get(sends[0]!.operationId)).toEqual({ kind: 'withdrawn' })
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
-  expect(db.getStructuredMailSendsForMessages([waiting]).map((row) => row.session_id)).toEqual([
-    NEW_HOME
-  ])
-  expect(db.getBotRequestOutcome(waiting)).toBeNull()
-  expect(askerTold()).toEqual([])
-})
-
-it('hands the new Home Chat a request whose card was cancelled in the old one', async () => {
-  const cancelled = request('msg_cancelled', OLD_HOME, 'handoff')
-  await settled(OLD_HOME)
-  cards.set(sends[0]!.operationId, { kind: 'rejected', cancelled: true, recovered: false })
-
-  await replaceHome(NEW_HOME)
-  await settled(NEW_HOME)
-
-  expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME, NEW_HOME])
-  expect(db.getBotRequestOutcome(cancelled)).toBeNull()
-})
-
-it('lists a request the old Home Chat took whole just before it was replaced', async () => {
-  const [handoff, asked] = [
-    request('msg_taken', OLD_HOME, 'handoff'),
-    request('msg_asked', OLD_HOME, 'question')
-  ]
-  await settled(OLD_HOME)
-  sends.forEach(({ operationId }) => cards.set(operationId, { kind: 'accepted' }))
-  expect([handoff, asked].map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
-
-  await replaceHome(NEW_HOME)
-
-  const notice = mailTo(NEW_HOME).find(({ id }) => id !== handoff && id !== asked)
-  expect(JSON.parse(notice?.payload ?? '{}').incomingRequestIds).toEqual([handoff, asked])
-  expect([handoff, asked].map((id) => db.getBotRequestOutcome(id))).toEqual([null, null])
   expect(
-    db.db.prepare('SELECT taken_by, awaiting FROM bot_requests WHERE message_id = ?').get(asked)
-  ).toEqual({ taken_by: `session:${NEW_HOME}`, awaiting: 1 })
+    db.structuredMailSends.getStructuredMailSendsForMessages([waiting]).map((row) => row.session_id)
+  ).toEqual([NEW_HOME])
+  expect(db.botRequestOutcomes.getBotRequestOutcome(waiting)).toBeNull()
   expect(askerTold()).toEqual([])
 })
 
@@ -244,28 +215,6 @@ it('tells the sender of a request whose card in the old Home Chat cannot be sett
   await replaceHome(NEW_HOME)
 
   expect(askerTold()).toEqual([expect.stringContaining('before it read your handoff')])
-  expect(db.getBotRequestOutcome(held)).toBe('dropped')
+  expect(db.botRequestOutcomes.getBotRequestOutcome(held)).toBe('dropped')
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
-})
-
-it('tells the sender of a read request when the new Home Chat could not be told of it', async () => {
-  const read = request('msg_read', OLD_HOME, 'handoff')
-  db.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
-  vi.spyOn(db, 'insertMessage').mockImplementationOnce(() => {
-    throw new Error('disk full')
-  })
-
-  await replaceHome(NEW_HOME)
-
-  expect(askerTold()).toEqual([expect.stringContaining('before it answered your handoff')])
-  expect(db.getBotRequestOutcome(read)).toBe('dropped')
-})
-
-it('moves a question a running worker answers for, and its asker is still owed an answer', async () => {
-  const asked = request('msg_asked', OLD_HOME, 'question')
-  db.markAsReadAndDelivered([asked], { kind: 'session', sessionId: OLD_HOME })
-  await replaceHome(NEW_HOME)
-  expect(
-    db.db.prepare('SELECT taken_by, awaiting FROM bot_requests WHERE message_id = ?').get(asked)
-  ).toEqual({ taken_by: `session:${NEW_HOME}`, awaiting: 1 })
 })

@@ -57,7 +57,7 @@ export async function parseCodexSessionFile(
   messages?: TranscriptMessageSink,
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  // readline decodes UTF-8 across chunk boundaries, so both streams stay binary.
+  // readTranscriptLines decodes UTF-8 across chunk boundaries, so both streams stay binary.
   const raw = openTranscriptReadStream(file.path, {}, 'scan', signal)
   const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
   const titleReader = (sessionId: string) =>

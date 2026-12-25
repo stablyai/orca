@@ -1,4 +1,3 @@
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -46,17 +45,19 @@ async function copyOrcaId(
 export function CopyOrcaIdMenuItem({
   resolveOrcaSessionId,
   copy,
+  icon,
   onSettled
 }: {
   resolveOrcaSessionId: () => Promise<string | null>
   copy: CopyOrcaIdMenuItemCopy
+  icon?: React.ReactNode
   onSettled?: () => void
 }): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <DropdownMenuItem onSelect={() => void copyOrcaId(resolveOrcaSessionId, copy, onSettled)}>
-          <Copy />
+          {icon}
           {copy.label}
         </DropdownMenuItem>
       </TooltipTrigger>
@@ -69,14 +70,17 @@ export function CopyOrcaIdMenuItem({
 
 /** Copies the chat's Orca session ID from the host: `orca_session_id:<root>`, which `/clear` keeps. */
 export function NativeChatCopyOrcaSessionIdMenuItem({
-  resolveOrcaSessionId
+  resolveOrcaSessionId,
+  icon
 }: {
   resolveOrcaSessionId: () => Promise<string | null>
+  icon?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <CopyOrcaIdMenuItem
       resolveOrcaSessionId={resolveOrcaSessionId}
+      icon={icon}
       copy={{
         label: t('components.native-chat.contextMenu.copyOrcaSessionId', 'Copy Orca Session ID'),
         tooltip: t(

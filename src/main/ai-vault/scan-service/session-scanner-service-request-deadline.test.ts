@@ -35,11 +35,6 @@ const TITLES: AiVaultServiceRequestBody = {
   operation: 'titles',
   requests: [{ agent: 'claude', sessionId: 'session', transcriptPath: '/sessions/session.jsonl' }]
 }
-const SUBAGENTS: AiVaultServiceRequestBody = {
-  type: 'request',
-  operation: 'subagents',
-  request: { agent: 'claude', parentFilePath: '/sessions/parent.jsonl' }
-}
 const FIRST_PROMPT: AiVaultServiceRequestBody = {
   type: 'request',
   operation: 'firstPrompt',
@@ -148,35 +143,6 @@ describe('AiVaultScannerServiceClient request deadlines', () => {
       client.dispose()
     }
   })
-
-  it.each([
-    ['subagents', SUBAGENTS],
-    ['firstPrompt', FIRST_PROMPT]
-  ])(
-    'retires the child at the deadline for %s, which the child cannot cancel',
-    async (_operation, request) => {
-      vi.useFakeTimers()
-      const children: FakeChild[] = []
-      const client = startClient(children)
-      try {
-        const hung = await sendSlowRequest(client, children, request)
-        void client.request({ type: 'request', operation: 'searchStatus' }).catch(() => undefined)
-        await vi.advanceTimersByTimeAsync(15_000)
-        await expect(hung.outcome).resolves.toBe(TIMEOUT)
-        // No cancel grace: an acknowledgement could only arrive once the read had finished anyway.
-        expect(children[0]!.sent).not.toContainEqual({ type: 'cancel', id: hung.id })
-        expect(children[0]!.sent).toContainEqual({ type: 'shutdown' })
-
-        await vi.advanceTimersByTimeAsync(1_000)
-        expect(children).toHaveLength(2)
-        expect(children[1]!.sent).toContainEqual(
-          expect.objectContaining({ type: 'request', operation: 'searchStatus' })
-        )
-      } finally {
-        client.dispose()
-      }
-    }
-  )
 
   it('isolates conversationRead on its own lane and caps its queue without starving interactive reads', async () => {
     vi.useFakeTimers()

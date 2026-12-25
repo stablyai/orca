@@ -1,4 +1,4 @@
-import { createInterface } from 'node:readline'
+import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import {
   throwIfAiVaultScanCancelled,
@@ -270,7 +270,6 @@ export async function readStreamingSessionFile<T>(args: {
   signal?: AbortSignal
   read: (lines: AsyncIterable<string>) => Promise<T>
 }): Promise<T> {
-  let lines: ReturnType<typeof createInterface> | null = null
   let closed = false
   const close = (): void => {
     if (closed) {
@@ -281,7 +280,6 @@ export async function readStreamingSessionFile<T>(args: {
     if (args.extraStream && args.extraStream !== args.stream) {
       args.extraStream.on('error', () => {})
     }
-    lines?.close()
     args.stream.destroy()
     if (args.extraStream && args.extraStream !== args.stream) {
       args.extraStream.destroy()
@@ -290,8 +288,7 @@ export async function readStreamingSessionFile<T>(args: {
   args.signal?.addEventListener('abort', close, { once: true })
   try {
     throwIfAiVaultScanCancelled(args.signal)
-    lines = createInterface({ input: args.stream, crlfDelay: Infinity })
-    return await args.read(lines)
+    return await args.read(readTranscriptLines(args.stream))
   } catch (error) {
     throwIfAiVaultScanCancelled(args.signal)
     throw error

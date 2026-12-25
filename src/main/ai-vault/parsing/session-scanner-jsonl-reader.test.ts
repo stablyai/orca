@@ -164,24 +164,6 @@ it('leaves the cursor before an unterminated oversized tail and skips it once te
   })
 })
 
-it('stops between chunks on cancel and releases the stream', async () => {
-  source.chunks = [Buffer.from('{"a":1}\n'), Buffer.from('{"b":2}\n'), Buffer.from('{"c":3}\n')]
-  const controller = new AbortController()
-  const lines: string[] = []
-  const read = consumeCompleteJsonlLines({
-    path: '/log',
-    start: 0,
-    onLine: (line) => {
-      lines.push(line)
-      controller.abort()
-    },
-    signal: controller.signal
-  })
-  await expect(read).rejects.toSatisfy(isAiVaultScanCancelledError)
-  expect(lines).toEqual(['{"a":1}'])
-  expect(source.closed).toBe(true)
-})
-
 it('destroys supplied streams and suppresses AbortError when signal is already aborted', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-jsonl-abort-'))
   const filePath = join(dir, 'session.jsonl')

@@ -1,10 +1,11 @@
+import { retitleOpenTab, type RetitleOpenTab } from './conversation-tab-title-batch'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   BOT_HOME_NAME,
   botHomeOfSession,
   legacyTeammateHomeNames
 } from '../../../../shared/bots/bot-home-of'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
@@ -42,7 +43,7 @@ type StructuredChatNamingRuntime = {
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
   workerTaskTitle: StructuredChatNamingDeps['workerTaskTitle']
   isWorkerChat?: StructuredChatNamingDeps['isWorkerChat']
-  retitleOpenTab: StructuredChatNamingDeps['onNamed']
+  retitleOpenTab: RetitleOpenTab
 }
 
 export function structuredChatNamingDeps(
@@ -56,6 +57,17 @@ export function structuredChatNamingDeps(
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
 ): StructuredChatNamingDeps {
+  const project: RetitleOpenTab = (workspaceId, sessions) => {
+    try {
+      runtime.retitleOpenTab(workspaceId, sessions)
+    } catch (error) {
+      logger.warn('Chat tab title publication failed', {
+        scope: 'conversation-name',
+        workspaceId,
+        error
+      })
+    }
+  }
   return {
     getStore: () => getStructuredAgentSessionHost()?.deps.store ?? null,
     getSettings: () => getStore().getSettings(),
@@ -67,6 +79,8 @@ export function structuredChatNamingDeps(
       const host = getStructuredAgentSessionHost()
       return host ? host.namingPrompt(sessionId) : ''
     },
+    readOwnTitle: async (sessionId) =>
+      (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {
@@ -218,7 +232,7 @@ export function structuredChatNamingDeps(
           error
         })
       }
-      runtime.retitleOpenTab(workspaceId, sessionId)
+      retitleOpenTab(project, workspaceId, sessionId)
     },
     logger
   }

@@ -1,8 +1,7 @@
-import { OrcaRuntimeWithOnClientDisconnected } from '../layout/terminal-client-disconnect'
+import { OrcaRuntimeWithTerminalSizes } from '../layout/terminal-sizes-runtime'
 import { PtyExitFacts } from './pty-exit-facts'
-import { PtyExitListeners } from './pty-exit-listeners'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
-import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
+import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,
@@ -26,7 +25,7 @@ import { agentExitEnding, CLOSED_WORKER_GONE } from './agent-exit-ending'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
-export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnClientDisconnected {
+export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTerminalSizes {
   abstract resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
 
   protected readonly ptyExitFacts = new PtyExitFacts(
@@ -39,20 +38,15 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithOnC
     this.intentionalPtyStops
   )
 
-  protected readonly coordinatorPanes = new CoordinatorPaneRetirement(
+  readonly coordinatorPanes = new CoordinatorPaneRetirement(
     {
       getExistingDb: () => this.getExistingOrchestrationDb(),
       getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-      getLeaves: () => this.leaves.values()
+      getLeaves: () => this.leaves.values(),
+      getProviderSessionRows: () => this.getAgentProviderSessionRows()
     },
     this.ptyExitFacts
   )
-
-  protected readonly ptyExitListeners = new PtyExitListeners({
-    hasRecord: (ptyId) => this.ptysById.has(ptyId),
-    isKnownExited: (ptyId) => this.isPtyKnownExited(ptyId),
-    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId)
-  })
 
   private readonly terminalWorkerModelWait = new TerminalWorkerModelWait({
     getDb: () => this._orchestrationDb,

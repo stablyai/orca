@@ -201,7 +201,10 @@ export function clearRestoredFolderWorkspaceSessionOwners(
       (entry) => entry.id === scope.folderWorkspaceId && resolveHostId(entry) === hostId
     )
     if (ownCopy) {
-      if (!state.projectGroups.some((group) => group.id === ownCopy.projectGroupId)) {
+      const owns = (g: ProjectGroup): boolean =>
+        g.id === ownCopy.projectGroupId &&
+        (parseExecutionHostId(hostId)?.kind !== 'runtime' || getRepoExecutionHostId(g) === hostId)
+      if (!state.projectGroups.some(owns)) {
         // Why: ownership resolves via the project group; if that catalog is still missing, keep the restored host owner so a session write doesn't move runtime tabs local.
         next[key] = hostId
       }
@@ -227,12 +230,10 @@ export async function fetchFolderWorkspaceCatalogForTarget(
     target.kind === 'local'
       ? await window.api.folderWorkspaces.list()
       : (
-          await callRuntimeRpc<{ folderWorkspaces: FolderWorkspace[] }>(
-            target,
-            'folderWorkspace.list',
-            undefined,
-            { timeoutMs: 15_000, reuseRecentCompatibilityFailure: true }
-          )
+          await callRuntimeRpc(target, 'folderWorkspace.list', undefined, {
+            timeoutMs: 15_000,
+            reuseRecentCompatibilityFailure: true
+          })
         ).folderWorkspaces
   const resolveOwnHostId = createFolderWorkspaceHostResolver(projectGroups)
   const ownedFolderWorkspaces = fetchedFolderWorkspaces.map((row) =>

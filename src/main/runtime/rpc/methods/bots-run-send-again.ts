@@ -111,7 +111,7 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
     return sendRunAgain(
       {
         host: await requireStructuredHost(runtime),
-        claim: (id, chat) => runtime.getOrchestrationDb().claimBotRunResend(id, chat),
+        claim: (id, chat) => runtime.getOrchestrationDb().botRunResends.claimBotRunResend(id, chat),
         send: async (text, run) => {
           try {
             return {

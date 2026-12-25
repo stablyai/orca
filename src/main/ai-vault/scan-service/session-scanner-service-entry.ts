@@ -1,7 +1,7 @@
 import { readConversationTranscript } from '../conversation-transcript-reader'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { setActiveSink } from '../../observability/tracer'
-import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '../../../shared/runtime/internal-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'

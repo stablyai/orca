@@ -144,7 +144,7 @@ export class AgentBrowserKeyCommands {
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
         sendGuestCdpCommand(wc, method, params, sessionId)
       const guardFocus = (): Promise<() => void> =>
-        this.executor.browserManager.guardUserFocusForAgentInput(target.webContentsId)
+        this.executor.browserManager.control.guardUserFocusForAgentInput(target.webContentsId)
       let run: Record<string, unknown>[] = []
       const flush = async (): Promise<void> => {
         if (run.length > 0) {
