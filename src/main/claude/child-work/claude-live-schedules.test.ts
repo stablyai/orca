@@ -113,9 +113,14 @@ describe('a schedule due soon, which holds off the idle stop', () => {
     result('toolu_s', 'Loop stopped', { tool_use_result: { scheduledFor: 0, stopped: true } })
     expect(schedules.dueSoon(NOW)).toBe(false)
     wake(NOW)
+    call('toolu_0', 'ScheduleWakeup', { delaySeconds: 0, reason: 'done', prompt: '/loop' })
+    result('toolu_0', 'Loop stopped', { tool_use_result: { scheduledFor: 0, stopped: true } })
+    expect(schedules.any).toBe(false)
+    expect(schedules.dueSoon(NOW)).toBe(false)
+    wake(NOW)
     schedules.clear()
     expect(schedules.dueSoon(NOW)).toBe(false)
-    for (const time of [undefined, null, String(NOW), Number.NaN, Infinity]) {
+    for (const time of [undefined, null, String(NOW), 0, -1, Number.NaN, Infinity]) {
       wake(time)
       expect(schedules.dueSoon(NOW)).toBe(false)
     }
@@ -124,6 +129,21 @@ describe('a schedule due soon, which holds off the idle stop', () => {
   it('holds a one-shot cron until it is deleted, and never a recurring one', () => {
     createCron()
     expect(schedules.dueSoon(1798101028311)).toBe(false)
+    call('toolu_one', 'CronCreate', { cron: '50 10 * * *', prompt: 'once', recurring: false })
+    result('toolu_one', 'Scheduled one-shot task 82b5b9a0.', {
+      tool_use_result: { id: '82b5b9a0', recurring: false, nextFireAt: NOW }
+    })
+    expect(schedules.dueSoon(NOW)).toBe(true)
+    call('toolu_list_old', 'CronList', {})
+    result('toolu_list_old', 'f197da52, 82b5b9a0', {
+      tool_use_result: {
+        jobs: [
+          { id: 'f197da52', recurring: true },
+          { id: '82b5b9a0', recurring: false }
+        ]
+      }
+    })
+    expect(schedules.dueSoon(NOW)).toBe(true)
     call('toolu_2', 'CronList', {})
     result('toolu_2', 'f197da52, 82b5b9a0', {
       tool_use_result: {

@@ -85,17 +85,28 @@ export class ClaudeLiveSchedules {
   private succeeded(call: ClaudeToolUse, result: Record<string, unknown> | null): void {
     const input = claudeRecord(call.input)
     if (call.name === 'CronCreate') {
-      this.crons.set(claudeText(result?.id) ?? UNIDENTIFIED_CRON, oneShotDueAt(result))
+      const recurring =
+        result?.recurring === true ||
+        (result?.recurring === undefined && input?.recurring !== false)
+      this.crons.set(
+        claudeText(result?.id) ?? UNIDENTIFIED_CRON,
+        recurring ? null : reportedTime(result?.nextFireAt)
+      )
     } else if (call.name === 'CronDelete') {
       this.crons.delete(String(input?.id))
     } else if (call.name === 'ScheduleWakeup') {
-      this.wakeup = input?.stop !== true
+      this.wakeup = input?.stop !== true && result?.stopped !== true
       this.wakeupDueAt = this.wakeup ? reportedTime(result?.scheduledFor) : null
     } else if (Array.isArray(result?.jobs)) {
       this.crons = new Map(
         result.jobs.map((entry) => {
           const job = claudeRecord(entry)
-          return [claudeText(job?.id) ?? UNIDENTIFIED_CRON, oneShotDueAt(job)]
+          const id = claudeText(job?.id) ?? UNIDENTIFIED_CRON
+          return [
+            id,
+            oneShotDueAt(job) ??
+              (job?.recurring === true || !id ? null : (this.crons.get(id) ?? null))
+          ]
         })
       )
     }
@@ -107,5 +118,5 @@ function oneShotDueAt(job: Record<string, unknown> | null): number | null {
 }
 
 function reportedTime(value: unknown): number | null {
-  return typeof value === 'number' ? value : null
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
