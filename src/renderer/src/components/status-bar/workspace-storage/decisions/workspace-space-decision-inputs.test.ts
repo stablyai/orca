@@ -1,4 +1,5 @@
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { describe, expect, it } from 'vitest'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { groupWorkspaceSpaceDecisionInputs } from './workspace-space-decision-inputs'
@@ -12,7 +13,17 @@ type Row = Pick<WorkspaceSpaceWorktree, 'worktreeId' | 'executionHostId'>
 const box = toRuntimeExecutionHostId('box')
 const local: Row = { worktreeId: 'repo::/work/a', executionHostId: LOCAL_EXECUTION_HOST_ID }
 const paired: Row = { worktreeId: 'repo::/work/a', executionHostId: box }
-const tabs = { 'repo::/work/a': [{ id: 'tab-1' }] } as never
+const tab: TerminalTab = {
+  id: 'tab-1',
+  ptyId: null,
+  worktreeId: 'repo::/work/a',
+  title: 'Terminal',
+  customTitle: null,
+  color: null,
+  sortOrder: 0,
+  createdAt: 0
+}
+const tabs = { 'repo::/work/a': [tab] }
 const base = {
   agentStatusByPaneKey: acceptedAgentStatuses([]),
   migrationUnsupportedByPtyId: {}
