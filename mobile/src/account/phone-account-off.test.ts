@@ -37,6 +37,7 @@ afterEach(() => {
 it('stays off in a release build: the app is as it was, and nothing is asked, read or stored', async () => {
   vi.stubGlobal('__DEV__', false)
   vi.stubEnv('EXPO_PUBLIC_ORCA_ACCOUNT_SERVICE', 'http://127.0.0.1:8787')
+  vi.stubEnv('EXPO_PUBLIC_ORCA_COMPUTERS_SERVICE', 'http://127.0.0.1:8788')
   vi.stubGlobal('fetch', async () => {
     touched.push('network')
     return Response.json({ clientId: 'orca-mobile' })
@@ -47,7 +48,12 @@ it('stays off in a release build: the app is as it was, and nothing is asked, re
   await phoneAccount.freshToken()
   await phoneAccount.signIn({ method: 'google' })
   await phoneAccount.signOut()
+  await phoneAccount.previewDeletion()
+  await phoneAccount.startDeletion('alex@example.com')
   stop()
+  const { phoneComputers } = await import('./computers/phone-computers')
+  phoneComputers.start(async () => void touched.push('removal'))()
+  await phoneComputers.refresh()
   const state = phoneAccount.getState()
   expect(state).toBe('off')
   expect(startsWithSignIn(state)).toBe(false)
