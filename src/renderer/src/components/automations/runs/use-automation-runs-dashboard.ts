@@ -88,12 +88,20 @@ export function useAutomationRunsDashboard({
   }, [state])
   // A session-only run write leaves the automation's updatedAt, so the key alone would miss it.
   const [runWrites, setRunWrites] = useState(0)
+  // A write during a load refreshes once it commits, so a busy automation can't keep restarting it.
+  const loadingRef = useRef(false)
+  const writtenWhileLoadingRef = useRef(false)
   useEffect(() => {
     if (!enabled) {
       return
     }
     return subscribeAutomationHostInvalidation((event) => {
-      if (event.reason === 'run') {
+      if (event.reason !== 'run') {
+        return
+      }
+      if (loadingRef.current) {
+        writtenWhileLoadingRef.current = true
+      } else {
         setRunWrites((count) => count + 1)
       }
     })
@@ -113,9 +121,13 @@ export function useAutomationRunsDashboard({
     if (!enabled) {
       // Re-entry never reuses old load-more cursors.
       committedRef.current = null
+      loadingRef.current = false
       return
     }
     const input = inputRef.current
+    // This load reads every shown page afresh, so writes before it need no refresh of their own.
+    loadingRef.current = true
+    writtenWhileLoadingRef.current = false
     let cancelled = false
     const committed = committedRef.current
     const sameQuery =
@@ -198,6 +210,11 @@ export function useAutomationRunsDashboard({
       Array.from({ length: Math.min(FETCH_CONCURRENCY, input.rows.length) }, fetchNext)
     ).then(() => {
       if (!cancelled) {
+        loadingRef.current = false
+        if (writtenWhileLoadingRef.current) {
+          writtenWhileLoadingRef.current = false
+          setRunWrites((count) => count + 1)
+        }
         committedRef.current = { queryKey, reloadToken, loadMoreToken, pagesByRowKey }
         setState({
           entries: buildAutomationRunsDashboardEntries(input.rows, runsByRowKey),
