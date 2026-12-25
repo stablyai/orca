@@ -216,7 +216,7 @@ describe('teammate access from the share list', () => {
         } as never,
         userDataPath: dir
       })
-      server['loadPairingIdentity']()
+      server['parts'].identity.load()
       const device = await server.getBotShareDevices()!.add({
         botId: 'bot-1',
         accountId: 'acct-carol',

@@ -52,20 +52,20 @@ function desktop(options: { relays?: boolean } = {}) {
     methods,
     userDataPath: mkdtempSync(join(tmpdir(), 'runtime-client-relay-'))
   })
-  server['loadPairingIdentity']()
-  const registry = server['deviceRegistry']!
+  server['parts'].identity.load()
+  const registry = server['parts'].identity.deviceRegistry!
   const forward = vi.fn()
   const isOwnWslHost = vi.fn(async (environmentId: string) => environmentId === 'wsl-ubuntu')
   if (options.relays !== false) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only these members of the relay.
-    server['mobileDesktopRelay'] = {
+    vi.spyOn(server['parts'].serverRelay, 'relay', 'get').mockReturnValue({
       runtimeHosts: { owns: isOwnWslHost },
       binaryLanes: { expect: () => () => {} },
       forward,
       localRequestFor: () => null,
       forwardClientCapabilities: () => {},
       phonesChanged: () => {}
-    } as never
+    } as never)
   }
   const socketOf = (row: DeviceEntry & { token?: string }, browser: boolean) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
@@ -90,7 +90,7 @@ function desktop(options: { relays?: boolean } = {}) {
       result?: unknown
       error?: { code: string }
     }[] = []
-    await server['handleWebSocketMessage'](
+    await server['parts'].webSocketRequests.handle(
       JSON.stringify({
         id: `${name}-${randomUUID()}`,
         method: name,
