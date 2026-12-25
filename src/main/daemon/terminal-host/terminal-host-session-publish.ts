@@ -5,7 +5,6 @@ import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-mark
 import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
 import {
   stageStartupCommand,
-  takeStartupCommandForUnreadyShell,
   startupStagingFailureNotice,
   type StartupCommandStaging
 } from '../../../shared/shell/launch/startup-command-staging'
@@ -214,21 +213,18 @@ export async function spawnAndPublishSession(
     // Diagnostics must never turn a live PTY into a failed create.
   }
   if (startupCommandWritten && opts.command) {
-    const staged = stageStartupCommand({
+    staging.current = stageStartupCommand({
       command: subprocess.startupCommand ?? opts.command,
       shellPath: subprocess.shellPath,
-      orcaBuiltLine: opts.launchAgent !== undefined,
-      startupCommandDelivery: opts.startupCommandDelivery,
-      bracketedPasteSafe
+      orcaBuiltLine: opts.launchAgent !== undefined
     })
-    staging.current = staged
-    const notice = startupStagingFailureNotice(staged)
+    const notice = startupStagingFailureNotice(staging.current)
     if (notice) {
       session.startupIngress.accept(notice)
       try {
         deps.reportReadinessEvent?.('startup-command-stage-failed', {
           sessionId: opts.sessionId,
-          reason: staged.failure
+          reason: staging.current.failure
         })
       } catch {
         // Diagnostics must never turn a live PTY into a failed create.
@@ -236,11 +232,9 @@ export async function spawnAndPublishSession(
     }
     // Why: only Orca-wrapped shells advertise the paste-safe startup barrier.
     session.writeStartupCommand(
-      buildStartupCommandSubmission(staged.command, { bracketedPasteSafe }),
-      () =>
-        buildStartupCommandSubmission(takeStartupCommandForUnreadyShell(staged), {
-          bracketedPasteSafe
-        })
+      buildStartupCommandSubmission(staging.current.command, {
+        bracketedPasteSafe
+      })
     )
   }
 

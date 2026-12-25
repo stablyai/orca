@@ -1,22 +1,14 @@
 import { useAppStore } from '@/store/index'
-import {
-  readRuntimeHostStatusEntry,
-  readRuntimeStatuses
-} from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
+  flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { TERMINAL_QUICK_COMMAND_MULTILINE_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-capabilities'
-import { multilineStartupCommandForHost } from '../../../../../shared/shell/launch/startup-command-submission'
+import { quickCommandHostPlatform } from './quick-command-host-platform'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 
 export type RunQuickCommandInNewTabArgs = {
@@ -49,27 +41,6 @@ function resolveQuickCommandLaunchGroupId(
   requestedGroupId: string | null | undefined
 ): string | null {
   return requestedGroupId ?? useAppStore.getState().activeGroupIdByWorktree[worktreeId] ?? null
-}
-
-/** The OS of the machine that spawns the terminal (a WSL workspace still spawns on Windows), or undefined unless it keeps a command's lines together. */
-function multilineTerminalHostPlatform(
-  state: ReturnType<typeof useAppStore.getState>,
-  worktreeId: string
-): NodeJS.Platform | undefined {
-  const fact = resolveWorktreeExecutionHostPlatform(state, readRuntimeStatuses(), worktreeId, null)
-  if (fact.kind !== 'known') {
-    return undefined
-  }
-  if (fact.hostKind === 'local') {
-    return CLIENT_PLATFORM
-  }
-  const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-  const status = runtimeEnvironmentId
-    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(runtimeEnvironmentId))
-    : null
-  return status?.capabilities?.includes(TERMINAL_QUICK_COMMAND_MULTILINE_RUNTIME_CAPABILITY)
-    ? fact.platform
-    : undefined
 }
 
 /** Queue terminal commands until shell readiness and always append Enter (run differs from right-click Insert). Agent prompts use their launch path; OpenCode2 submits after TUI readiness because --prompt can remain unsent. */
@@ -123,15 +94,10 @@ export function runQuickCommandInNewTab({
     return null
   }
   const store = useAppStore.getState()
-  const startupCommand = multilineStartupCommandForHost(
-    command.command,
-    multilineTerminalHostPlatform(store, worktreeId)
-  )
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
     pendingStartup: {
-      command: startupCommand,
-      ...(startupCommand.includes('\n') ? { startupCommandDelivery: 'shell-ready' as const } : {})
+      command: flattenTerminalQuickCommand(command, quickCommandHostPlatform(worktreeId)).command
     }
   })
 

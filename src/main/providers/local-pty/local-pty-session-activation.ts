@@ -7,7 +7,6 @@ import { isBracketedPasteSafeShell } from '../../../shared/shell/launch/startup-
 import {
   discardStagedStartupCommand,
   stageStartupCommand,
-  takeStartupCommandForUnreadyShell,
   startupStagingFailureNotice,
   type StartupCommandStaging
 } from '../../../shared/shell/launch/startup-command-staging'
@@ -246,33 +245,29 @@ export function activateLocalPtySession(args: {
         shellName: spawnedShellName,
         waitsForShellReady: plan.shellReadyLaunch?.supportsReadyMarker === true
       })
-    const staged = stageStartupCommand({
+    staging = stageStartupCommand({
       command:
         windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       shellPath: plan.shellPath,
-      orcaBuiltLine: spawn.launchAgent !== undefined,
-      startupCommandDelivery: spawn.startupCommandDelivery,
-      bracketedPasteSafe
+      orcaBuiltLine: spawn.launchAgent !== undefined
     })
-    staging = staged
-    const notice = startupStagingFailureNotice(staged)
+    const notice = startupStagingFailureNotice(staging)
     if (notice) {
       startupIngress.accept(notice)
       console.warn(`[pty] Could not stage startup command for ${id}; typing it in full`, {
-        reason: staged.failure
+        reason: staging.failure
       })
     }
     writeStartupCommandWhenShellReady(
       readiness.shellReadyPromise,
       proc,
-      staged.command,
+      staging.command,
       (cleanup) => {
         readiness.setStartupCommandCleanup(cleanup)
       },
       {
         bracketedPasteSafe,
-        onWrite: readiness.noteStartupCommandTyped,
-        commandAfterTimeout: () => takeStartupCommandForUnreadyShell(staged)
+        onWrite: readiness.noteStartupCommandTyped
       }
     )
   }

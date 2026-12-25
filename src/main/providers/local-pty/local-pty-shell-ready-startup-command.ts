@@ -7,7 +7,6 @@ const POST_SHELL_READY_STARTUP_COMMAND_FALLBACK_MS = 200
 
 export type ShellReadySignal = {
   postMarkerBytesObserved: boolean
-  timedOut?: true
 }
 
 export function writeStartupCommandWhenShellReady(
@@ -16,14 +15,9 @@ export function writeStartupCommandWhenShellReady(
   startupCommand: string,
   onExit: (cleanup: () => void) => void,
   // Only shells with active bracketed paste accept its escape wrapper without echoing it.
-  options: {
-    bracketedPasteSafe?: boolean
-    onWrite?: () => void
-    commandAfterTimeout?: () => string
-  } = {}
+  options: { bracketedPasteSafe?: boolean; onWrite?: () => void } = {}
 ): void {
   let sent = false
-  let timedOut = false
   let postReadyTimer: ReturnType<typeof setTimeout> | null = null
   let postReadyDataDisposable: { dispose: () => void } | null = null
 
@@ -51,10 +45,9 @@ export function writeStartupCommandWhenShellReady(
     options.onWrite?.()
     // Keep the interactive shell alive after agent exit; write once past readiness to avoid incremental-paste drops.
     proc.write(
-      buildStartupCommandSubmission(
-        timedOut && options.commandAfterTimeout ? options.commandAfterTimeout() : startupCommand,
-        { bracketedPasteSafe: options.bracketedPasteSafe === true }
-      )
+      buildStartupCommandSubmission(startupCommand, {
+        bracketedPasteSafe: options.bracketedPasteSafe === true
+      })
     )
   }
 
@@ -66,7 +59,6 @@ export function writeStartupCommandWhenShellReady(
     if (sent) {
       return
     }
-    timedOut = signal?.timedOut === true
     // precmd can fire before the line editor disables ECHO; wait for post-marker activity to prevent double echo.
     if (signal?.postMarkerBytesObserved === true) {
       schedulePostReadyFlush()

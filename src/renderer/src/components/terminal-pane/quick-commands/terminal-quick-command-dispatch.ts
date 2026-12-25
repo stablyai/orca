@@ -1,9 +1,9 @@
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   buildTerminalQuickCommandInput,
+  flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { joinStartupCommandLines } from '../../../../../shared/shell/launch/startup-command-submission'
 import { recordTerminalUserInputForLeaf } from '../input/terminal-input-activity'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
@@ -18,11 +18,13 @@ type QuickCommandTransport = Pick<PtyTransport, 'sendInput'>
 
 export function sendTerminalQuickCommandToPane({
   command,
+  hostPlatform,
   pane,
   tabId,
   transport
 }: {
   command: TerminalQuickCommand
+  hostPlatform: NodeJS.Platform | undefined
   pane: QuickCommandPane
   tabId: string
   transport: QuickCommandTransport | null | undefined
@@ -35,10 +37,7 @@ export function sendTerminalQuickCommandToPane({
   }
 
   const sent = transport.sendInput(
-    buildTerminalQuickCommandInput({
-      ...command,
-      command: joinStartupCommandLines(command.command)
-    }),
+    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command, hostPlatform)),
     'driving'
   )
   if (sent) {

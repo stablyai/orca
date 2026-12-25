@@ -96,7 +96,7 @@ export function createLocalPtyShellReadinessSession(args: {
     if (plan.shellReadyLaunch?.supportsReadyMarker) {
       shellReadyTimeout = setTimeout(() => {
         releaseHeldShellReadyBytes()
-        finishShellReady({ postMarkerBytesObserved: false, timedOut: true })
+        finishShellReady({ postMarkerBytesObserved: false })
       }, STARTUP_COMMAND_READY_MAX_WAIT_MS)
     } else {
       finishShellReady({ postMarkerBytesObserved: false })
