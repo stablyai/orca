@@ -18,6 +18,7 @@ import { DingTalkDiagnostics } from './dingtalk-diagnostics'
 import { DingTalkHttp, type DingTalkHttpOptions } from './dingtalk-http'
 import { DingTalkMessageLedger } from './dingtalk-message-ledger'
 import { DingTalkOpenApi } from './dingtalk-open-api'
+import { DingTalkPeople, forgetDingTalkPeople } from './dingtalk-people'
 import { DingTalkReplies } from './dingtalk-replies'
 import { routeDingTalkMessage } from './dingtalk-router'
 import { dingTalkTargetBot, unlinkDingTalkBot } from './dingtalk-setup'
@@ -36,6 +37,7 @@ export type DingTalkHostDeps = {
 }
 
 type LiveApp = {
+  people: DingTalkPeople
   app: DingTalkApp
   connection: DingTalkConnectorState['connection']
   replies: DingTalkReplies
@@ -76,7 +78,7 @@ export class DingTalkHostService {
     this.life.signal.throwIfAborted()
     for (const app of apps) {
       if (this.bot(app)) {
-        this.startApp(app)
+        await this.startApp(app)
       }
     }
   }
@@ -92,7 +94,8 @@ export class DingTalkHostService {
   state(): DingTalkConnectorState[] {
     return [...this.apps.values()]
       .filter((live) => this.bot(live.app))
-      .map(({ app, connection, api }) => ({
+      .map(({ app, connection, api, people }) => ({
+        ownerName: people.ownerName,
         clientId: app.clientId,
         robotName: app.robotName,
         deliveryRejected: api.deliveryRejected,
@@ -105,6 +108,17 @@ export class DingTalkHostService {
 
   diagnosticsJson(): string {
     return this.diagnostics.export()
+  }
+
+  async people(clientId: string, query: string) {
+    const live = [...this.apps.values()].find((entry) => entry.app.clientId === clientId)
+    if (!live || !this.bot(live.app)) {
+      return { people: [] }
+    }
+    const people = await live.people.list(query.trim(), live.api.directory)
+    return {
+      people: this.apps.get(live.app.installationId) === live && this.bot(live.app) ? people : []
+    }
   }
 
   reconcileBots(): void {
@@ -150,7 +164,7 @@ export class DingTalkHostService {
       }
       if (!this.life.signal.aborted) {
         this.stopApp(next.installationId)
-        this.startApp(next)
+        await this.startApp(next)
       }
     })
   }
@@ -167,6 +181,7 @@ export class DingTalkHostService {
         this.admission.clearAccount(removed.clientId)
         await this.replyBinding.discard(removed.installationId)
       }
+      await forgetDingTalkPeople(this.deps.credentialPath, botId)
       if (removeMarker) {
         await unlinkDingTalkBot(this.deps, botId)
       }
@@ -185,8 +200,16 @@ export class DingTalkHostService {
     live?.stop()
   }
 
-  private startApp(app: DingTalkApp): void {
+  private async startApp(app: DingTalkApp): Promise<void> {
     const abort = new AbortController()
+    const people = new DingTalkPeople(
+      this.deps.credentialPath,
+      app,
+      this.deps.changed,
+      abort.signal
+    )
+    await people.ready
+    this.life.signal.throwIfAborted()
     const api = new DingTalkOpenApi(this.http, app, abort.signal, this.deps.changed)
     const id = app.installationId
     const replies = new DingTalkReplies(
@@ -212,6 +235,7 @@ export class DingTalkHostService {
       onMessage: (event) =>
         routeDingTalkMessage({
           event,
+          people,
           api,
           ledger: this.ledger,
           pairing: this.pairing,
@@ -242,6 +266,7 @@ export class DingTalkHostService {
     })
     const live: LiveApp = {
       app,
+      people,
       api,
       replies,
       connection: 'connecting',

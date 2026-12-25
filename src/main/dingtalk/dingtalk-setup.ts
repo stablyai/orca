@@ -8,10 +8,11 @@ import type { LocalConnectorConnectHost } from '../connector-cloud/local-connect
 import type { DingTalkApp } from './dingtalk-credential-store'
 import type { DingTalkHostDeps, DingTalkHostService } from './dingtalk-host-service'
 import { DingTalkHttp } from './dingtalk-http'
+import { forgetDingTalkPeople } from './dingtalk-people'
 import { DingTalkRegistrationService } from './dingtalk-registration'
 import { verifyDingTalkCredentials } from './dingtalk-stream'
 
-type SetupDeps = Omit<DingTalkHostDeps, 'credentialPath'>
+type SetupDeps = Omit<DingTalkHostDeps, 'credentialPath'> & { credentialPath?: string }
 export type DingTalkConnectHost = LocalConnectorConnectHost<DingTalkHostService, DingTalkApp | null>
 
 export function dingTalkTargetBot(deps: SetupDeps, { botId, clientId }: DingTalkApp) {
@@ -81,6 +82,9 @@ export class DingTalkSetup {
         return
       }
       if (bots.some((bot) => bot.id !== botId && bot.dingtalkApp)) {
+        if (this.deps.credentialPath) {
+          await forgetDingTalkPeople(this.deps.credentialPath, botId)
+        }
         return unlinkDingTalkBot(this.deps, botId)
       }
       host = await host(null)

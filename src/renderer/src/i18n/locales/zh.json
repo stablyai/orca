@@ -35146,8 +35146,11 @@
       "secret": "Client Secret（AppSecret）",
       "setupError": "无法连接钉钉。",
       "showQr": "显示二维码",
-      "staffId": "钉钉 Staff ID",
-      "staffIdHint": "输入机器人所在组织的成员 Staff ID。",
+      "peopleEmpty": "没有找到成员",
+      "peopleError": "无法加载钉钉成员，请重试。",
+      "peopleHeading": "钉钉中的人",
+      "peopleHint": "让同事先私聊机器人，或在群里 @ 一下机器人，他们就会自动出现在这里。如果应用已开通通讯录搜索权限，也可以直接按姓名搜索。",
+      "peopleSearch": "搜索钉钉成员",
       "title": "连接钉钉",
       "waiting": "等待钉钉确认"
     },

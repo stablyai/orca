@@ -8,23 +8,28 @@ export async function fakeDingTalkServer(autoPong = true) {
   const requests: { path: string; body: Record<string, unknown> }[] = []
   const traffic = new EventEmitter()
   const replies = new Map<string, Reply[]>()
+  const handlers = new Map<string, (body: Record<string, unknown>) => Reply>()
   let url = ''
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) {
       chunks.push(chunk)
     }
-    const path = req.url ?? '/'
-    const request = { path, body: JSON.parse(Buffer.concat(chunks).toString()) }
+    const path = (req.url ?? '/').split('?')[0]
+    const request = {
+      path,
+      body: chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}
+    }
     requests.push(request)
     traffic.emit(path, request)
-    const reply = replies.get(path)?.shift() ?? {
-      json: path.endsWith('/open')
-        ? { ticket: 'test ticket', endpoint: url.replace('http:', 'ws:') }
-        : path.endsWith('/accessToken')
-          ? { accessToken: 'token-fixture', expireIn: 7_200 }
-          : { success: true }
-    }
+    const reply = handlers.get(path)?.(request.body) ??
+      replies.get(path)?.shift() ?? {
+        json: path.endsWith('/open')
+          ? { ticket: 'test ticket', endpoint: url.replace('http:', 'ws:') }
+          : path.endsWith('/accessToken')
+            ? { accessToken: 'token-fixture', expireIn: 7_200 }
+            : { success: true }
+      }
     res.writeHead(reply.status ?? 200, { 'content-type': 'application/json', ...reply.headers })
     res.end(JSON.stringify(reply.json))
   })
@@ -42,6 +47,9 @@ export async function fakeDingTalkServer(autoPong = true) {
     requests,
     reply(path: string, ...responses: Reply[]) {
       replies.set(path, responses)
+    },
+    respond(path: string, handler: (body: Record<string, unknown>) => Reply) {
+      handlers.set(path, handler)
     },
     async nextRequest(path: string): Promise<(typeof requests)[number]> {
       const [request] = await once(traffic, path)

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../../../../shared/connectors/local-connector-host-contract'
 import { buildBotSettingsSections } from '../../settings/navigation/settings-navigation-bots-sections'
+import { DIRECT_APPS } from '../apps/bot-app-catalog'
 import { localConnectorStartupError } from '../connectors/bot-connector-status'
 import {
   botsLinkSummary,
@@ -21,6 +22,11 @@ it('hides DingTalk from global settings without host support, but keeps recovery
   const unreadable = { status: 'failed', error: LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE }
   expect(visible(unreadable)).toBe(true)
   expect(localConnectorStartupError(unreadable)).toBe(LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE)
+  expect(DIRECT_APPS).toContainEqual({
+    route: 'connector',
+    connector: 'dingtalk',
+    category: 'chat'
+  })
 })
 
 it('keeps gated connectors out of static bot search even with a saved link', () => {

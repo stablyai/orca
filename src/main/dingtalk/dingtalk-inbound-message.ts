@@ -1,6 +1,13 @@
 import { dingTalkRecord, dingTalkString } from './dingtalk-http'
 import type { DingTalkTarget } from './dingtalk-message'
 
+export function dingTalkSender(event: Record<string, unknown>) {
+  if (!dingTalkString(event.chatbotCorpId) || event.senderCorpId !== event.chatbotCorpId) {
+    return undefined
+  }
+  return dingTalkString(event.senderStaffId)
+}
+
 export function readDingTalkMessage(event: Record<string, unknown>) {
   const nodes = dingTalkRecord(event.content)?.richText
   const text =
@@ -13,7 +20,7 @@ export function readDingTalkMessage(event: Record<string, unknown>) {
         ? dingTalkString(dingTalkRecord(event.text)?.content)?.trim()
         : undefined
   const msgId = dingTalkString(event.msgId)
-  const sender = dingTalkString(event.senderStaffId)
+  const sender = dingTalkSender(event)
   const conversationId = dingTalkString(event.conversationId)
   const kind =
     event.conversationType === '2' ? 'group' : event.conversationType === '1' ? 'dm' : null
@@ -23,8 +30,6 @@ export function readDingTalkMessage(event: Record<string, unknown>) {
     !sender ||
     !conversationId ||
     !kind ||
-    !dingTalkString(event.chatbotCorpId) ||
-    event.senderCorpId !== event.chatbotCorpId ||
     (kind === 'group' && event.isInAtList !== true)
   ) {
     return undefined

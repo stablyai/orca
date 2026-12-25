@@ -57,6 +57,7 @@ import {
 import {
   DingTalkBotParam,
   DingTalkConnectParam,
+  DingTalkPeopleParam,
   DingTalkRegistrationParam
 } from '../connector-bot-dingtalk-contract'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
@@ -1579,6 +1580,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.dingtalk.diagnostics': null,
   'bots.dingtalk.disconnect': DingTalkBotParam,
   'bots.dingtalk.finishQr': DingTalkRegistrationParam,
+  'bots.dingtalk.people': DingTalkPeopleParam,
   'bots.dingtalk.pollQr': DingTalkRegistrationParam,
   'bots.dingtalk.startQr': DingTalkBotParam,
   'bots.dingtalk.state': null,

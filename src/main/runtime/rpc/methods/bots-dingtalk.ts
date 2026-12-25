@@ -5,6 +5,7 @@ import {
   DINGTALK_SETUP_FAILED,
   DingTalkBotParam,
   DingTalkConnectParam,
+  DingTalkPeopleParam,
   DingTalkRegistrationParam
 } from '../../../../shared/connector-bot-dingtalk-contract'
 import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
@@ -85,6 +86,13 @@ export const BOT_DINGTALK_METHODS = [
     name: 'bots.dingtalk.state',
     params: null,
     handler: (_p, ctx) => rpc.readState(ctx, (host) => host.state(), [])
+  }),
+  defineMethod({
+    ...admin,
+    name: 'bots.dingtalk.people',
+    params: DingTalkPeopleParam,
+    handler: ({ clientId, query }, ctx) =>
+      rpc.readState(ctx, (host) => host.people(clientId, query), { people: [] })
   }),
   defineMethod({
     ...admin,

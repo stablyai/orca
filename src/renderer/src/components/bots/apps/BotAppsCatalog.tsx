@@ -5,12 +5,17 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotLark } from '@/lib/bot-lark-state'
+import { useBotDingTalk } from '@/lib/bot-dingtalk-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
 import { localConnectorStartupError } from '../connectors/bot-connector-status'
-import { type BotConnector, useBotConnectorState } from '../connectors/bot-connectors'
+import {
+  type BotConnector,
+  isLocalBotConnector,
+  useBotConnectorState
+} from '../connectors/bot-connectors'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { useBotTools } from '../tools/bot-tool-checks'
 import {
@@ -80,10 +85,13 @@ export function BotAppsCatalog({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = useBotConnectorState(bot)
-  const lark = useBotLark(bot.hostId)
-  const telegram = useBotTelegram(bot.hostId)
+  const local = {
+    lark: useBotLark(bot.hostId),
+    telegram: useBotTelegram(bot.hostId),
+    dingtalk: useBotDingTalk(bot.hostId)
+  }
   const startupErrorOf = (id: BotConnector['id']) =>
-    localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
+    localConnectorStartupError(isLocalBotConnector(id) ? local[id] : null)
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')
   const [query, setQuery] = useState('')

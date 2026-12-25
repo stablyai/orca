@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DingTalkCredentials } from '../../shared/connector-bot-dingtalk-contract'
+import { DingTalkDirectory } from './dingtalk-directory'
 import { type DingTalkHttp, DingTalkRequestError, dingTalkString } from './dingtalk-http'
 import type { DingTalkTarget } from './dingtalk-message'
 
@@ -32,6 +33,7 @@ function cardContent(flowStatus: '1' | '2' | '3' | '5', markdown: string) {
 
 export class DingTalkOpenApi {
   deliveryRejected = false
+  readonly directory: DingTalkDirectory
   private token?: { value: string; expiry: number }
   private pendingToken?: Promise<string>
 
@@ -40,7 +42,9 @@ export class DingTalkOpenApi {
     private readonly credential: DingTalkCredentials,
     private readonly signal?: AbortSignal,
     private readonly changed?: () => void
-  ) {}
+  ) {
+    this.directory = new DingTalkDirectory(http, credential, () => this.accessToken(), signal)
+  }
 
   private async accessToken(): Promise<string> {
     if (this.token && this.token.expiry > Date.now()) {

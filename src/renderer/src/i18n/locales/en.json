@@ -35235,8 +35235,11 @@
       "secret": "Client Secret (AppSecret)",
       "setupError": "Could not connect to DingTalk.",
       "showQr": "Show QR code",
-      "staffId": "DingTalk Staff ID",
-      "staffIdHint": "Enter a Staff ID from the robot’s organization.",
+      "peopleEmpty": "No people found",
+      "peopleError": "Could not load DingTalk members. Try again.",
+      "peopleHeading": "People in DingTalk",
+      "peopleHint": "Ask a teammate to message the robot or @mention it in a group. They’ll appear here automatically. With directory access, you can also search by name.",
+      "peopleSearch": "Search people in DingTalk",
       "title": "Connect DingTalk",
       "waiting": "Waiting for DingTalk"
     },

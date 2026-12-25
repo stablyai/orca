@@ -15,6 +15,7 @@ export const DingTalkCredentialsSchema = lazyZodSchema(() =>
 )
 
 export type DingTalkCredentials = z.infer<typeof DingTalkCredentialsSchema>
+export type DingTalkPerson = { staffId: string; name: string }
 export type DingTalkStreamState = 'connecting' | 'connected' | 'reconnecting' | 'auth_error' | 'off'
 
 export const BotDingTalkAppSchema = lazyZodSchema(() =>
@@ -27,6 +28,7 @@ export type DingTalkConnectorState = {
   clientId: string
   connection: DingTalkStreamState
   ownerStaffId?: string
+  ownerName?: string
   robotName?: string
   deliveryRejected?: boolean
   pairingCode?: string
@@ -43,5 +45,8 @@ export type DingTalkRegistrationState = 'waiting' | 'ready' | 'expired' | 'faile
 
 const botId = () => ({ botId: z.string().min(1).max(160) })
 export const DingTalkBotParam = lazyZodSchema(() => z.object(botId()))
+export const DingTalkPeopleParam = lazyZodSchema(() =>
+  z.object({ clientId: DingTalkClientIdSchema, query: z.string().trim().max(128) })
+)
 export const DingTalkConnectParam = lazyZodSchema(() => DingTalkCredentialsSchema.extend(botId()))
 export const DingTalkRegistrationParam = lazyZodSchema(() => z.object({ id: z.uuid() }))

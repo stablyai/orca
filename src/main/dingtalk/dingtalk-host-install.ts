@@ -59,7 +59,9 @@ export function installDingTalkHost(
     lifecycle,
     service: null,
     setup: () =>
-      (setup ??= import('./dingtalk-setup').then(({ DingTalkSetup }) => new DingTalkSetup(deps)))
+      (setup ??= import('./dingtalk-setup').then(
+        ({ DingTalkSetup }) => new DingTalkSetup({ ...deps, credentialPath: credentialFilePath() })
+      ))
   })
   return () => {
     if (installed.get(runtime)?.lifecycle === lifecycle) {
