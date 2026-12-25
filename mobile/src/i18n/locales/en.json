@@ -7044,7 +7044,7 @@
       "back": "Back to Settings",
       "backToLookAround": "Back to Look around",
       "footer": "Read-only. Each look uses your agent plan.",
-      "followsDefault": "Follows the default for bots on this host",
+      "followsDefault": "Follows the default on the computer running this bot",
       "useDefault": "Use default"
     },
     "new": {

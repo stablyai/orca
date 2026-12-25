@@ -267,7 +267,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     valueFlags: ['focus'],
     notes: [
       'Run from a bot’s chat it changes that bot; the chat shows what changed.',
-      '--default goes back to the default for bots on its computer, set in Settings › Bots.',
+      'Use --default to follow the Look around setting in Settings › Bots on the computer running this bot.',
       '--focus "" clears it, so the bot looks for anything waiting on its owner.'
     ]
   }

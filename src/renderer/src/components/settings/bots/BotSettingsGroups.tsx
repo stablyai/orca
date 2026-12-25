@@ -250,7 +250,7 @@ function ServerSwitchRows({
           })}
           description={t(
             'settings.bots.lookAroundDefaultOnHostDescription',
-            'Bots on {{host}} check connected apps and projects a few times a day to suggest next steps. Applies to every bot you haven’t turned Look around on or off for.',
+            'Let bots on {{host}} check connected apps and projects for suggested next steps. New and existing bots follow this unless they have their own setting.',
             { host }
           )}
           checked={lookAroundDefault}

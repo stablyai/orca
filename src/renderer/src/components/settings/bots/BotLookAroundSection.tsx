@@ -118,7 +118,10 @@ export function BotLookAroundSection({
                   'settings.bots.lookAround.followsDefault',
                   'Follows the default in Settings › Bots.'
                 )
-              : t('settings.bots.lookAround.ownChoice', 'Set for this bot, whatever the default.')}
+              : t(
+                  'settings.bots.lookAround.ownChoice',
+                  'This bot has its own Look around setting.'
+                )}
           </span>
           {setting.followsDefault ? null : (
             <Button variant="link" size="inlineInherit" onClick={() => change({ on: null })}>

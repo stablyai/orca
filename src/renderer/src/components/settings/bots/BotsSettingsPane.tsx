@@ -92,7 +92,7 @@ export function BotsSettingsPane({
             label={t('settings.bots.lookAroundDefault', 'Look around by default')}
             description={t(
               'settings.bots.lookAroundDefaultDescription',
-              'Bots on this computer check connected apps and projects a few times a day to suggest next steps. Applies to every bot you haven’t turned Look around on or off for.'
+              'Let bots on this computer check connected apps and projects for suggested next steps. New and existing bots follow this unless they have their own setting.'
             )}
             checked={hostLookAroundDefault(settings).on}
             onChange={() =>

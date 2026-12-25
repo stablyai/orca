@@ -2321,7 +2321,7 @@
         "looking": "Looking…",
         "defaultBadge": "Default",
         "followsDefault": "Follows the default in Settings › Bots.",
-        "ownChoice": "Set for this bot, whatever the default.",
+        "ownChoice": "This bot has its own Look around setting.",
         "useDefault": "Use default"
       },
       "tools": {
@@ -2541,9 +2541,9 @@
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
       "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
       "lookAroundDefaultOnHost": "Look around by default on {{host}}",
-      "lookAroundDefaultOnHostDescription": "Bots on {{host}} check connected apps and projects a few times a day to suggest next steps. Applies to every bot you haven’t turned Look around on or off for.",
+      "lookAroundDefaultOnHostDescription": "Let bots on {{host}} check connected apps and projects for suggested next steps. New and existing bots follow this unless they have their own setting.",
       "lookAroundDefault": "Look around by default",
-      "lookAroundDefaultDescription": "Bots on this computer check connected apps and projects a few times a day to suggest next steps. Applies to every bot you haven’t turned Look around on or off for."
+      "lookAroundDefaultDescription": "Let bots on this computer check connected apps and projects for suggested next steps. New and existing bots follow this unless they have their own setting."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

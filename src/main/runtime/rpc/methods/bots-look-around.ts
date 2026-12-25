@@ -38,17 +38,19 @@ function botById(context: RpcContext, botId: string): Bot {
   return bot
 }
 
+/** The on, off or default change, if any. */
+function lookAroundSwitchText(before: BotLookAround, after: BotLookAround): string | null {
+  const state = after.on ? 'on' : 'off'
+  if (after.followsDefault) {
+    return before.followsDefault ? null : `Look around follows the default: ${state}`
+  }
+  return before.followsDefault || before.on !== after.on
+    ? `Look around is ${state} for this bot, regardless of the default`
+    : null
+}
+
 /** What changed, in the words the chat line shows. */
 export function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
-  if (after.followsDefault && !before.followsDefault) {
-    return `Look around follows the default: ${after.on ? 'on' : 'off'}`
-  }
-  if (before.on !== after.on) {
-    return after.on ? 'Look around turned on' : 'Look around turned off'
-  }
-  if (before.followsDefault && !after.followsDefault) {
-    return `Look around stays ${after.on ? 'on' : 'off'} whatever the default`
-  }
   const parts: string[] = []
   if (before.focus !== after.focus) {
     parts.push(after.focus ? `looks for: ${after.focus}` : 'looks for anything waiting on you')
@@ -58,7 +60,9 @@ export function lookAroundChangeText(before: BotLookAround, after: BotLookAround
       `${LOOK_AROUND_EVERY_LABELS[after.every]}${after.weekdaysOnly ? ', weekdays' : ', every day'}`
     )
   }
-  return parts.length > 0 ? `Look around updated: ${parts.join('; ')}` : 'Look around unchanged'
+  const updated = parts.length > 0 ? `Look around updated: ${parts.join('; ')}` : null
+  const lines = [lookAroundSwitchText(before, after), updated].filter((line) => line !== null)
+  return lines.length > 0 ? lines.join('. ') : 'Look around unchanged'
 }
 
 async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {

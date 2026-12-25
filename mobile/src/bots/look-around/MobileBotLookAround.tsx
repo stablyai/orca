@@ -50,7 +50,10 @@ export function MobileLookAroundSection(props: {
         label={t('bots.lookAround.on', 'Suggest next steps')}
         detail={
           setting.followsDefault
-            ? t('bots.lookAround.followsDefault', 'Follows the default for bots on this host')
+            ? t(
+                'bots.lookAround.followsDefault',
+                'Follows the default on the computer running this bot'
+              )
             : undefined
         }
         value={setting.on}
