@@ -7,6 +7,7 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { listOrcadDaemonWork } from '../diagnostics/orcad-terminal-census'
+import { listOrcadRelays, reclaimFinishedOrcadRelays } from './orcad-finished-relays'
 import type { DaemonIdleRetirementResult } from '../../daemon/providers/adapter/daemon-pty-runtime-state'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
@@ -36,10 +37,12 @@ async function requestManagedIdleRetirement(
 ): Promise<DaemonIdleRetirementResult> {
   const deadline = AbortSignal.timeout(timeoutMs)
   const signal = abort ? AbortSignal.any([abort, deadline]) : deadline
+  const deadlineMs = Date.now() + timeoutMs
   const provider = getDaemonProvider()
-  const work = provider ? await listOrcadDaemonWork(provider, Date.now() + timeoutMs, signal) : null
+  const work = provider ? await listOrcadDaemonWork(provider, deadlineMs, signal) : null
   try {
-    if (!work?.isCurrent() || !ownsAttempt()) {
+    const canDispatch = (): boolean => Boolean(work?.isCurrent() && ownsAttempt())
+    if (!work || !canDispatch()) {
       return { state: 'unverifiable' }
     }
     const liveSessions = work.terminalCount + work.liveRelays
@@ -53,10 +56,36 @@ async function requestManagedIdleRetirement(
     ) {
       return { state: 'unsupported' }
     }
-    if (
-      work.retained.length ||
-      work.installed.some(({ instance, recorded }) => !instance || recorded > 0)
-    ) {
+    if (work.retained.length > 0 || work.installed.some(({ instance }) => !instance)) {
+      return { state: 'unverifiable' }
+    }
+    const reclaimed = await Promise.all(
+      work.installed.map(async ({ adapter, instance, recorded }) => {
+        if (recorded === 0) {
+          return true
+        }
+        const client = adapter.getProviderRelayClient()
+        if (!client || !instance) {
+          return false
+        }
+        const listing = await listOrcadRelays(client, instance, deadlineMs, signal).catch(
+          () => null
+        )
+        return (
+          listing !== null &&
+          ownsAttempt() &&
+          (await reclaimFinishedOrcadRelays(
+            client,
+            instance,
+            listing,
+            deadlineMs,
+            signal,
+            ownsAttempt
+          ))
+        )
+      })
+    )
+    if (!reclaimed.every(Boolean) || !canDispatch()) {
       return { state: 'unverifiable' }
     }
     const result = await requestIdleDaemonRetirement(
