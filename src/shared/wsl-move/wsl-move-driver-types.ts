@@ -10,6 +10,7 @@ import type {
   WslMoveInitiator
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
@@ -185,6 +186,8 @@ export type WslMoveRefusedProject = {
   reason: string
   /** User-facing: which saved state can't move. */
   details?: string[]
+  /** With `mixed-locations`: the folders that keep it here. */
+  outsideFolders?: WslMoveOutsideFolders
   /** Its folder as the host names it, set where the host can hold a project of its own there. */
   hostPath?: string
   /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */

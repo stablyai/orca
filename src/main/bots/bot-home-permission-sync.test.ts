@@ -222,8 +222,8 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     let saved: Bot = { ...baseBot, homePermissionFollowed: { [follow]: 'ask' } }
     const member = (sessionId: string) => ({ botId: saved.id, sessionId })
     const db = new OrchestrationDb(':memory:')
-    db.ensureBotGroupTables()
-    db.putBotGroup({
+    db.botGroups.ensureBotGroupTables()
+    db.botGroups.records.putBotGroup({
       id: 'room',
       name: 'Room',
       hostId: 'local',

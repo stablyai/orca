@@ -130,7 +130,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   }
 
   function admitQuestion(rootKey: string, take: boolean): string {
-    const admitted = h.db.admitBotRequest({
+    const admitted = h.db.botRequests.admitBotRequest({
       rootKey,
       fromBotId: 'bot_asker',
       toBotId: 'bot_target',
