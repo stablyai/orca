@@ -19,6 +19,8 @@ export type AiVaultPanelProps = {
   workspace?: AiVaultPanelWorkspace
   /** Read once, at mount. */
   initialQuery?: string
+  /** A fresh panel with its own scope, independent from the sidebar. Read once, at mount. */
+  initialScope?: AiVaultScope
   /** Read once, at mount; set, the panel filters agents on its own and never saves the filter. */
   initialAgents?: readonly AiVaultAgent[]
   headerAction?: ReactNode

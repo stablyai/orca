@@ -3638,6 +3638,7 @@
     "activityWaitingSuffix": "activity waiting"
   },
   "worktreeJumpPalette": {
+    "searchSessionHistory": "Search Session History for “{{query}}”",
     "goToWebsite": "Go to {{value0}}",
     "openWebsiteInNewTab": "Open in a new browser tab",
     "websiteBadge": "Website",

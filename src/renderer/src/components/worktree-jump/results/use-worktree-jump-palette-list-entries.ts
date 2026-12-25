@@ -231,26 +231,26 @@ export function useWorktreeJumpPaletteListEntries({
       })
       pushExtras('after-workspaces')
       pushProjectAndMiddleSections()
-      pushTasksAndCreate()
-      return { listEntries: entries, defaultSelectionStart: 0 }
-    }
-    if (middleLeadsSections) {
-      pushProjectAndMiddleSections()
-    }
-    pushExtras('leading')
-    if (openTabsLeadSections) {
-      pushOpenTabSection()
-    }
-    pushExtras('before-workspaces')
-    pushWorktreeSection()
-    pushExtras('after-workspaces')
-    if (!middleLeadsSections) {
-      pushProjectAndMiddleSections()
-    }
-    if (!openTabsLeadSections) {
-      pushOpenTabSection()
+    } else {
+      if (middleLeadsSections) {
+        pushProjectAndMiddleSections()
+      }
+      pushExtras('leading')
+      if (openTabsLeadSections) {
+        pushOpenTabSection()
+      }
+      pushExtras('before-workspaces')
+      pushWorktreeSection()
+      pushExtras('after-workspaces')
+      if (!middleLeadsSections) {
+        pushProjectAndMiddleSections()
+      }
+      if (!openTabsLeadSections) {
+        pushOpenTabSection()
+      }
     }
     pushTasksAndCreate()
+    pushExtras('last')
     return { listEntries: entries, defaultSelectionStart: 0 }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [

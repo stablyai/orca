@@ -62,6 +62,7 @@ export default function AiVaultPanel({
   workspace,
   initialQuery = '',
   initialAgents,
+  initialScope,
   headerAction,
   insetGroupScrollbar,
   onSessionOpened,
@@ -134,7 +135,8 @@ export default function AiVaultPanel({
     useAiVaultPanelScope({
       activeProjectKey,
       activeWorktreePath,
-      local: workspace !== undefined
+      local: workspace !== undefined || initialScope !== undefined,
+      initialScope
     })
   const [query, setQuery, querySubmitted] = useAiVaultPanelQuery(initialQuery, {
     preferredScope,

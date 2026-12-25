@@ -28,14 +28,15 @@ function selectVisibleTabs(state: AppState, chatWorkspaceId: string | null): str
     .join('\n')
 }
 
-/** `/resume`'s Session History: each opening mounts a fresh panel, apart from the sidebar's. */
+/** Cmd+J and /resume Session History each mount a fresh panel, apart from the sidebar's. */
 export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null {
   const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const confirm = useConfirmationDialog()
   const request = readAgentSessionHistoryModalRequest(modalData)
-  const chatWorkspaceId = request?.workspace.worktreeId ?? null
+  const resumeRequest = request && 'workspace' in request ? request : null
+  const chatWorkspaceId = resumeRequest?.workspace.worktreeId ?? null
   const panelRef = useRef<AiVaultPanelHandle>(null)
   // Why: the slot has no trigger element for the dialog to hand focus back to.
   const [returnFocusTo] = useState(() =>
@@ -86,24 +87,31 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
         <div className="min-h-0 flex-1">
           <AiVaultPanel
             ref={panelRef}
-            workspace={request.workspace}
+            workspace={resumeRequest?.workspace}
             initialQuery={request.initialQuery}
+            initialScope={resumeRequest ? undefined : 'all'}
             // An agent the filter doesn't list leaves every agent shown rather than none.
-            initialAgents={request.agent ? aiVaultHistoryAgents(request.agent) : AI_VAULT_AGENTS}
+            initialAgents={
+              resumeRequest?.agent ? aiVaultHistoryAgents(resumeRequest.agent) : AI_VAULT_AGENTS
+            }
             onSessionOpened={closeModal}
-            resumeHere={{
-              tabId: request.chatTabId,
-              workspaceId: request.workspace.worktreeId,
-              agent: request.agent,
-              alongside: request.alongside,
-              // A refusal can settle after this opening closed and another modal took the slot.
-              dismiss: () => {
-                if (useAppStore.getState().modalData === modalData) {
-                  closeModal()
-                }
-              },
-              confirm
-            }}
+            resumeHere={
+              resumeRequest
+                ? {
+                    tabId: resumeRequest.chatTabId,
+                    workspaceId: resumeRequest.workspace.worktreeId,
+                    agent: resumeRequest.agent,
+                    alongside: resumeRequest.alongside,
+                    // A refusal can settle after this opening closed and another modal took the slot.
+                    dismiss: () => {
+                      if (useAppStore.getState().modalData === modalData) {
+                        closeModal()
+                      }
+                    },
+                    confirm
+                  }
+                : undefined
+            }
             headerAction={
               <DialogClose asChild>
                 <Button

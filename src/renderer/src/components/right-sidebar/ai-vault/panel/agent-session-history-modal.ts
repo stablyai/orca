@@ -17,6 +17,16 @@ export type AgentSessionHistoryModalRequest = {
   alongside?: true
 }
 
+type AgentSessionHistoryBrowseRequest = { mode: 'browse'; initialQuery: string }
+
+/** Cmd+J opens history to browse, without a chat to replace. */
+export function openAgentSessionHistorySearch(query: string): void {
+  const initialQuery = query.trim()
+  if (initialQuery) {
+    useAppStore.getState().openModal('agent-session-history', { mode: 'browse', initialQuery })
+  }
+}
+
 export function openAgentSessionHistoryModal(request: AgentSessionHistoryModalRequest): void {
   useAppStore.getState().openModal('agent-session-history', {
     worktreeId: request.workspace.worktreeId,
@@ -30,7 +40,11 @@ export function openAgentSessionHistoryModal(request: AgentSessionHistoryModalRe
 
 export function readAgentSessionHistoryModalRequest(
   data: Record<string, unknown>
-): AgentSessionHistoryModalRequest | null {
+): AgentSessionHistoryModalRequest | AgentSessionHistoryBrowseRequest | null {
+  if (data.mode === 'browse') {
+    const initialQuery = typeof data.initialQuery === 'string' ? data.initialQuery.trim() : ''
+    return initialQuery ? { mode: 'browse', initialQuery } : null
+  }
   if (typeof data.worktreeId !== 'string' || typeof data.chatTabId !== 'string') {
     return null
   }

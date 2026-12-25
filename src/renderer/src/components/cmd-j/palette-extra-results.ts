@@ -15,7 +15,7 @@ export type PaletteExtraResult = {
   id: string
   title: string
   titleRanges: readonly MatchRange[]
-  /** null in the empty query, where rows are listed without a match. */
+  /** null for unranked actions or rows listed without a match. */
   rank: PaletteDocumentRank | null
   qualityClass: PaletteResultQualityClass | null
   lastActiveAt: number | null
@@ -46,7 +46,7 @@ export type PaletteExtraSource = {
   /** Empty query: above Recent Chats & Terminals, or after Recent Workspaces (default). The default selection stays on the first row below a 'first' section. */
   emptyQueryPlacement?: 'first' | 'last'
   /** Typed queries: where the section sits when it does not lead the list. */
-  typedPlacement: 'before-workspaces' | 'after-workspaces'
+  typedPlacement: 'before-workspaces' | 'after-workspaces' | 'last'
   /** Lead the list when its best match equals the best workspace or tab match, not only when it beats it. */
   leadsOnTie: boolean
   /** Typed: matching rows only. Empty query: every row, unranked. */
