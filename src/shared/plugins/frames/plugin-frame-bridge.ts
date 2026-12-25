@@ -30,6 +30,10 @@ export const FRAME_EVENTS = {
   editorSubscribed: 'editor.subscribed',
   /** frame → host, once: its document session merges outside changes into unsaved work. */
   editorMerges: 'editor.merges',
+  /** frame → host: the selected part of the document for the host prompt bar, or `null` to clear. */
+  editorSelectionChanged: 'editor.selectionChanged',
+  /** host → frame: the host cleared the selection chip, so the shell drops its dedupe cache. */
+  editorSelectionCleared: 'editor.selectionCleared',
   /** host → frame, payload `PluginPanelPush`: a worker post, an event or a data change. */
   push: 'plugin.push'
 } as const

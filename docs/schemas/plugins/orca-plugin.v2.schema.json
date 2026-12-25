@@ -1290,6 +1290,14 @@
             "any",
             "isolated"
           ]
+        },
+        "agentPrompt": {
+          "description": "Show a host prompt bar below this editor so the user can describe a change to the file or its selected part (`orca.document.setSelection`) and send or add it to an agent chat. Defaults to `false`.",
+          "x-orca-since": "1.4.303",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
         }
       },
       "required": [

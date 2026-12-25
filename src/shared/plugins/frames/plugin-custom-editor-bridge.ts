@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
-import { EDITOR_METHODS } from './plugin-frame-bridge'
+import { stripHiddenPromptCharacters } from '../../text/prompt-hidden-characters'
+import { EDITOR_METHODS, FRAME_EVENTS } from './plugin-frame-bridge'
 import { pluginError, type PluginError } from './plugin-protocol'
 
 /**
@@ -19,6 +20,18 @@ export const CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES = 16 * 1024 * 1024
 export const CUSTOM_EDITOR_EDIT_RATE_LIMIT = { maxMessages: 60, perMs: 10_000 }
 /** How long a save waits for the frame to post an edit still in its debounce window. */
 export const CUSTOM_EDITOR_FLUSH_TIMEOUT_MS = 1_000
+
+export const CUSTOM_EDITOR_SELECTION_ID_MAX_LENGTH = 128
+export const CUSTOM_EDITOR_SELECTION_LABEL_MAX_LENGTH = 120
+export const CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH = 2_000
+export const CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES = 2_048
+export const CUSTOM_EDITOR_SELECTION_MAX_BYTES = 4_096
+export const CUSTOM_EDITOR_SELECTION_RATE_LIMIT = { maxMessages: 30, perMs: 10_000 }
+
+export type CustomEditorSelection = { id: string; label: string; details?: string }
+export type CustomEditorSelectionParseResult =
+  | { valid: true; selection: CustomEditorSelection | null }
+  | { valid: false }
 
 /** `bytes` is an ArrayBuffer, never base64; an edit replaces the whole document. */
 export type CustomEditorContent =
@@ -97,3 +110,80 @@ export function readCustomEditorKeyChord(payload: unknown): CustomEditorKeyChord
     shiftKey: payload.shiftKey === true
   }
 }
+
+const SELECTION_ALLOWED_KEYS = new Set(['id', 'label', 'details'])
+const selectionTextEncoder = new TextEncoder()
+
+export function isCustomEditorSelectionEvent(data: unknown): boolean {
+  return (
+    isPluginJsonObject(data) &&
+    data.kind === 'evt' &&
+    data.event === FRAME_EVENTS.editorSelectionChanged
+  )
+}
+
+export function readCustomEditorSelection(payload: unknown): CustomEditorSelectionParseResult {
+  if (payload === null) {
+    return { valid: true, selection: null }
+  }
+  if (
+    !isPluginJsonObject(payload) ||
+    Object.keys(payload).some((key) => !SELECTION_ALLOWED_KEYS.has(key)) ||
+    typeof payload.id !== 'string' ||
+    typeof payload.label !== 'string' ||
+    payload.id.length > CUSTOM_EDITOR_SELECTION_ID_MAX_LENGTH ||
+    payload.label.length > CUSTOM_EDITOR_SELECTION_LABEL_MAX_LENGTH
+  ) {
+    return { valid: false }
+  }
+  const id = payload.id.trim()
+  const label = payload.label.trim()
+  if (!id || !stripHiddenPromptCharacters(label).text.replace(/\s+/g, ' ').trim()) {
+    return { valid: false }
+  }
+  if (payload.details === undefined) {
+    return { valid: true, selection: { id, label } }
+  }
+  if (
+    typeof payload.details !== 'string' ||
+    payload.details.length > CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH ||
+    selectionTextEncoder.encode(payload.details).byteLength >
+      CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES
+  ) {
+    return { valid: false }
+  }
+  const details = payload.details.trim()
+  return { valid: true, selection: details ? { id, label, details } : { id, label } }
+}
+
+export const customEditorPromptOutcomeSchema = lazyZodSchema(() => {
+  const base = { action: z.enum(['send', 'add_to_chat']), target: z.enum(['existing', 'new']) }
+  return z.discriminatedUnion('result', [
+    z.strictObject({ ...base, result: z.literal('success') }),
+    z.strictObject({
+      ...base,
+      result: z.literal('failed'),
+      failure_reason: z.enum([
+        'target_unavailable',
+        'delivery_rejected',
+        'empty',
+        'no-active-terminal',
+        'no-agent',
+        'permission',
+        'approval-unseen',
+        'host-update-required',
+        'status-unavailable',
+        'not-ready',
+        'not-writable',
+        'partial-submit-failed',
+        'unconfirmed'
+      ])
+    })
+  ])
+})
+
+export const sameCustomEditorSelection = (
+  a: CustomEditorSelection | null,
+  b: CustomEditorSelection | null
+): boolean =>
+  a === b || Boolean(a && b && a.id === b.id && a.label === b.label && a.details === b.details)

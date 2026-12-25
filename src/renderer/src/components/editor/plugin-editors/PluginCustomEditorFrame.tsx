@@ -24,6 +24,7 @@ import {
 import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useCustomEditorReloadFlush } from './use-custom-editor-reload-flush'
 import { PluginEditorNeedsDesktopNotice } from './PluginEditorNeedsDesktopNotice'
+import { CustomEditorPromptBar } from './CustomEditorPromptBar'
 import {
   usePluginEditorCaptureReport,
   usePluginEditorCaptureView
@@ -38,6 +39,9 @@ type PluginCustomEditorFrameProps = {
   editor: ActivePluginCustomEditor
   /** The tab's file id; every save of it first flushes this frame. */
   fileId?: string
+  /** Host-owned workspace and relative path for the optional agent prompt bar; never sent to the frame. */
+  worktreeId?: string
+  relativePath?: string
   content: string
   readOnly: boolean
   onContentChange: (content: string) => void
@@ -57,10 +61,30 @@ function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.El
   )
 }
 
+function useSyncCustomEditorSelectionScope(
+  host: ReturnType<typeof createCustomEditorHost>,
+  frameKey: string | null,
+  documentScopeKey: string
+): void {
+  const prevRef = useRef({ host, frameKey, documentScopeKey })
+  useLayoutEffect(() => {
+    const prev = prevRef.current
+    prevRef.current = { host, frameKey, documentScopeKey }
+    if (prev.host !== host || prev.frameKey !== frameKey) {
+      // Fresh frame mount/remount or teardown: reset host selection locally without IPC.
+      host.resetSelection()
+    } else if (frameKey !== null && prev.documentScopeKey !== documentScopeKey) {
+      host.clearSelection()
+    }
+  }, [frameKey, documentScopeKey, host])
+}
+
 /** A plugin's sandboxed editor for the open file. It only exchanges the document with this tab. */
 export default function PluginCustomEditorFrame({
   editor,
   fileId,
+  worktreeId,
+  relativePath,
   content,
   readOnly,
   onContentChange,
@@ -159,6 +183,7 @@ export default function PluginCustomEditorFrame({
   const { captureLoad, captureSize } = usePluginEditorCaptureView(fileId)
   const frameKey =
     entry.status === 'ready' ? `${editor.key}:${entry.revision}:${captureLoad}` : null
+  const documentScopeKey = `${fileId ?? ''}\u0000${relativePath ?? ''}\u0000${editor.key}`
   const guest = usablePluginFrameGuest(entry.status === 'ready' ? entry.guest : undefined)
   const entryHtml = entry.status === 'ready' && !guest ? entry.html : null
   // Why memoized: a new srcdoc reloads the frame; theme changes arrive as messages instead.
@@ -208,6 +233,8 @@ export default function PluginCustomEditorFrame({
       mergingRef.current(false)
     }
   }, [frameKey, host])
+
+  useSyncCustomEditorSelectionScope(host, frameKey, documentScopeKey)
 
   useEffect(() => {
     host.syncDocument()
@@ -311,6 +338,14 @@ export default function PluginCustomEditorFrame({
         onLoad={onFrameLoad}
         title={editor.title}
       />
+      {editor.agentPrompt && worktreeId !== undefined && relativePath !== undefined ? (
+        <CustomEditorPromptBar
+          key={documentScopeKey}
+          worktreeId={worktreeId}
+          relativePath={relativePath}
+          selectionStore={host}
+        />
+      ) : null}
     </div>
   )
 }

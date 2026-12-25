@@ -33,7 +33,54 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   function markDocumentSubscribed() {
     if (!documentSubscribed) { documentSubscribed = true; post({ kind: 'evt', event: E.editorSubscribed }) }
   }
+  var selTimer = null, queuedSel, lastSel = null
+  function sameSel(a, b) {
+    return a === b || Boolean(a && b && a.id === b.id && a.label === b.label && a.details === b.details)
+  }
+  function resetSel() {
+    if (selTimer !== null) { clearTimeout(selTimer); selTimer = null }
+    queuedSel = undefined; lastSel = null
+  }
+  function truncateUtf8(text, maxBytes) {
+    var out = '', bytes = 0
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i)
+      var pair = c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff
+      var n = pair ? 4 : c >= 0x800 ? 3 : c >= 0x80 ? 2 : 1
+      if (bytes + n > maxBytes) break
+      bytes += n; out += pair ? text.slice(i, i + 2) : text.charAt(i)
+      if (pair) i++
+    }
+    return out
+  }
+  function normalizeSel(s) {
+    if (s === null) return null
+    if (!s || typeof s !== 'object' || typeof s.id !== 'string' || typeof s.label !== 'string') return undefined
+    var id = s.id.trim().slice(0, 128), label = s.label.trim().slice(0, 120)
+    if (!id || !label) return undefined
+    if (s.details === undefined) return { id: id, label: label }
+    if (typeof s.details !== 'string') return undefined
+    var details = truncateUtf8(s.details.trim().slice(0, 2000), 2048).trim()
+    return details ? { id: id, label: label, details: details } : { id: id, label: label }
+  }
+  function emitSel(next) {
+    lastSel = next
+    post({ kind: 'evt', event: E.editorSelectionChanged, payload: next })
+    selTimer = setTimeout(function () {
+      selTimer = null
+      if (queuedSel === undefined) return
+      var pending = queuedSel; queuedSel = undefined
+      if (!sameSel(pending, lastSel)) emitSel(pending)
+    }, 50)
+  }
+  function setSelection(s) {
+    var next = normalizeSel(s)
+    if (next === undefined) return
+    if (selTimer !== null) { queuedSel = sameSel(next, lastSel) ? undefined : next; return }
+    if (!sameSel(next, lastSel)) emitSel(next)
+  }
   if (C.surface === 'editor') {
+    on(E.editorSelectionCleared, resetSel)
     orca.document = Object.freeze({
       get: function () {
         markDocumentSubscribed()
@@ -49,7 +96,8 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
         return Object.freeze({ dispose: function () { live = false; subscription.dispose() } })
       },
       applyEdit: applyEdit,
-      session: documentSession
+      session: documentSession,
+      setSelection: setSelection
     })
   }
   function sameContent(a, b) {

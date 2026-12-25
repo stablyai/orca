@@ -259,13 +259,7 @@ export function EditorEditFileSurface({
 
   // Remount per pane/path so cleanup snapshots scroll instead of reusing an instance across files.
   const monacoRemountKey = `${viewStateScopeId}\u0000${activeFile.filePath}`
-  const matchedReveal = matchesPendingEditorReveal(
-    pendingEditorReveal,
-    activeFile,
-    viewStateScopeId
-  )
-    ? pendingEditorReveal
-    : null
+  const matchedReveal = matchPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
   const monacoEditor = (
     // Contain Monaco initialization errors to this pane; retry remounts the editor.
     <RecoverableRenderErrorBoundary
@@ -309,6 +303,8 @@ export function EditorEditFileSurface({
       key={`${activeFile.id}\u0000${customEditor.key}`}
       editor={customEditor}
       fileId={activeFile.id}
+      worktreeId={activeFile.worktreeId}
+      relativePath={activeFile.relativePath}
       content={currentContent}
       readOnly={activeFile.readOnly === true}
       onContentChange={handleContentChange}
@@ -383,13 +379,13 @@ export function EditorEditFileSurface({
     <div className="flex flex-1 min-h-0 flex-col">
       {externalChangeBanner}
       {customEditor ? null : (
-        <PluginEditorSourceFallbackNotice fileId={activeFile.id} filePath={activeFile.filePath} />
-      )}
-      {customEditor ? null : (
-        <PluginFileTypeSuggestion
-          filePath={activeFile.filePath}
-          purpose={monacoLanguage === 'plaintext' ? 'open' : 'editor'}
-        />
+        <>
+          <PluginEditorSourceFallbackNotice fileId={activeFile.id} filePath={activeFile.filePath} />
+          <PluginFileTypeSuggestion
+            filePath={activeFile.filePath}
+            purpose={monacoLanguage === 'plaintext' ? 'open' : 'editor'}
+          />
+        </>
       )}
       {activeFile.conflict && (
         <ConflictBanner
@@ -403,11 +399,13 @@ export function EditorEditFileSurface({
   )
 }
 
-function matchesPendingEditorReveal(
+function matchPendingEditorReveal(
   reveal: PendingEditorReveal | null,
   file: Pick<OpenFile, 'id' | 'filePath'>,
   viewStateId: string
-): reveal is PendingEditorReveal {
+): PendingEditorReveal | null {
   const sameView = reveal !== null && (!reveal.viewStateId || reveal.viewStateId === viewStateId)
   return sameView && (reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath)
+    ? reveal
+    : null
 }

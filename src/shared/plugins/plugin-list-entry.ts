@@ -42,6 +42,8 @@ export type PluginHostCustomEditor = {
   contentKind?: 'text' | 'bytes'
   /** Absent on hosts that predate the field: `any`. */
   frame?: 'any' | 'isolated'
+  /** True when the manifest set `agentPrompt: true`. Absent when false or on older hosts. */
+  agentPrompt?: true
   /** orca-plugin-image URL of the editor's tab icon; absent when it declares none. */
   icon?: string
 }

@@ -1,4 +1,7 @@
-import type { CustomEditorKeyChord } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import type {
+  CustomEditorKeyChord,
+  CustomEditorSelection
+} from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import type { PluginFrameEditorChannel } from '../../plugins/frames/plugin-frame-host'
 import type {
   PluginFrameMessageContext,
@@ -32,8 +35,10 @@ export type CustomEditorHostOptions = {
   onFrameProgress?: (step: 'delivered' | 'subscribed') => void
   /** The frame's document session merges outside changes; set once per frame. */
   onMergesOutside?: () => void
+  onSelectionChange?: (selection: CustomEditorSelection | null) => void
   /** The edit lane; every other message spends the frame's shared budget. */
   budget?: PanelMessageBudget
+  selectionBudget?: PanelMessageBudget
   now?: () => number
   flushTimeoutMs?: number
 }
@@ -50,6 +55,10 @@ export type CustomEditorHost = {
   currentText: () => string
   /** A new document mounted in the frame; it must announce ready again. */
   reset: () => void
+  getSelection: () => CustomEditorSelection | null
+  subscribeSelection: (listener: () => void) => () => void
+  clearSelection: () => void
+  resetSelection: () => void
   /** Sends a disk change to a frame whose session merges it into the unsaved edits, and resolves
    *  with the merged text once the session's merged edit is in the buffer; null when the frame
    *  cannot or does not within the flush deadline, so the caller keeps the banner. */

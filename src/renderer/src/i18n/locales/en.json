@@ -20722,6 +20722,11 @@
           "roledescription": "carousel",
           "unavailable": "Image unavailable"
         },
+        "CustomEditorPromptBar": {
+          "clearSelection": "Clear selection",
+          "placeholder": "Describe a change...",
+          "send": "Send"
+        },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "External local files are not available for remote workspaces."
         }

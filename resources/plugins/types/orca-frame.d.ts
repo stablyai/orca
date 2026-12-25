@@ -29,6 +29,12 @@ declare module 'orca/frame' {
   }
   /** The whole new content, made against document `baseVersion`. */
   export type EditorEdit = { baseVersion: number; content: EditorContent }
+  /** A selected part of the document shown in Orca's host prompt bar (`agentPrompt: true`). */
+  export type EditorSelection = {
+    readonly id: string
+    readonly label: string
+    readonly details?: string
+  }
   /** Payloads of `orca.on(event, handler)`: frame events, and workspace and agent events (each
    *  needs the read capability of its domain: `workspace:read` or `agent:read`). */
   export type FrameEvents = PluginEvents & {
@@ -53,6 +59,8 @@ declare module 'orca/frame' {
     applyEdit(edit: EditorEdit): Promise<null>
     /** Document sync in one call; resolves once theme, locale and the first document are in. */
     session<T = string>(options?: EditorSessionOptions<T>): Promise<EditorSession<T>>
+    /** Report the selected part of the document to Orca's prompt bar, or `null` to clear it. */
+    setSelection(selection: EditorSelection | null): void
   }
   /** `decode`/`encode` default to plain text; a bytes editor passes both. */
   export type EditorSessionOptions<T> = {

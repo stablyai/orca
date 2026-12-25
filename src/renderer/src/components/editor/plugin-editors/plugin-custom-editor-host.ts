@@ -29,7 +29,10 @@ import {
   structuredCloneMessageBytes
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 
-import { handleCustomEditorFrameEvent } from './plugin-custom-editor-frame-events'
+import {
+  createCustomEditorSelectionChannel,
+  handleCustomEditorFrameEvent
+} from './plugin-custom-editor-frame-events'
 import { createPendingOutsideMerge } from './plugin-custom-editor-outside-merge'
 import type {
   CustomEditorBinaryDocument,
@@ -48,6 +51,9 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       ...CUSTOM_EDITOR_EDIT_RATE_LIMIT
     })
   const now = options.now ?? (() => Date.now())
+  const selectionChannel = createCustomEditorSelectionChannel(options, now, () =>
+    post(pluginEvent(FRAME_EVENTS.editorSelectionCleared, null))
+  )
   const flushTimeoutMs = options.flushTimeoutMs ?? CUSTOM_EDITOR_FLUSH_TIMEOUT_MS
   let ready = false
   // What the frame is known to hold, so its own edits are never echoed back.
@@ -171,16 +177,12 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
     const edit = message?.kind === 'req' ? readCustomEditorEdit(message.params) : null
     const error = edit ? applyEdit(edit) : pluginError('invalid_params', 'malformed editor edit')
     answer(pluginRequestId(data), error)
-    for (const id of supersededIds.splice(0)) {
-      answer(id, error)
-    }
+    supersededIds.splice(0).forEach((id) => answer(id, error))
   }
 
   const applyHeldEdit = (): void => {
-    if (heldTimer !== null) {
-      clearTimeout(heldTimer)
-      heldTimer = null
-    }
+    clearTimeout(heldTimer ?? undefined)
+    heldTimer = null
     const held = heldEdit
     const stillLost = lostAfterHeld
     heldEdit = null
@@ -220,15 +222,16 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
   }
 
   const settleFlushes = (): void => {
-    for (const settle of pendingFlushes.values()) {
-      settle(true)
-    }
+    pendingFlushes.forEach((settle) => settle(true))
     pendingFlushes.clear()
   }
 
   return {
     channel: {
       claim(data) {
+        if (selectionChannel.claim(data)) {
+          return true
+        }
         if (!isCustomEditorEditAttempt(data)) {
           return false
         }
@@ -262,9 +265,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
         pendingFlushes.delete(response.id)
       }
     },
-    syncDocument() {
-      pushDocument(false)
-    },
+    syncDocument: () => pushDocument(false),
     mergeOutsideChange(diskText, ancestorText) {
       if (!ready || !mergesOutside || options.getBinaryDocument) {
         return Promise.resolve(null)
@@ -301,9 +302,11 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
         post(pluginRequest(requestId, EDITOR_METHODS.flush))
       })
     },
-    currentText() {
-      return frameText ?? options.getDocument().text
-    },
+    currentText: () => frameText ?? options.getDocument().text,
+    getSelection: selectionChannel.getSnapshot,
+    subscribeSelection: selectionChannel.subscribe,
+    clearSelection: selectionChannel.clear,
+    resetSelection: selectionChannel.reset,
     reset() {
       // Why apply, not drop: a view switch unmounts the frame, and a held edit is the newest content.
       if (heldEdit !== null) {
@@ -318,10 +321,9 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       heldEdit = null
       heldId = null
       lostEdit = false
-      if (heldTimer !== null) {
-        clearTimeout(heldTimer)
-        heldTimer = null
-      }
+      clearTimeout(heldTimer ?? undefined)
+      heldTimer = null
+      selectionChannel.reset()
       reportUnapplied()
       settleFlushes()
     }

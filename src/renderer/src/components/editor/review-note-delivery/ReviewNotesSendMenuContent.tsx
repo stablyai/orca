@@ -13,7 +13,8 @@ import {
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import {
   activeAgentNotesSendFailureMessage,
-  type ActiveAgentNotesSendResult
+  type ActiveAgentNotesSendResult,
+  type ActiveAgentNotesSendStatus
 } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import {
@@ -34,8 +35,22 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
-import React, { useCallback } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { useNotesSendTargets } from './use-notes-send-targets'
+
+export type NotesSendDeliveryOutcome = (
+  target: 'existing' | 'new',
+  status: ActiveAgentNotesSendStatus | 'target_unavailable' | 'delivery_rejected'
+) => void
+
+function trackExisting(p: Promise<ActiveAgentNotesSendResult>, on?: NotesSendDeliveryOutcome) {
+  if (on) {
+    void p.then(
+      ({ status }) => on('existing', status),
+      () => on('existing', 'delivery_rejected')
+    )
+  }
+}
 
 export function ReviewNotesSendMenuContent({
   worktreeId,
@@ -48,6 +63,7 @@ export function ReviewNotesSendMenuContent({
   onPromptDelivered,
   onPromptHandedOff,
   onUnconfirmed,
+  onDeliveryOutcome,
   mode = 'send'
 }: {
   worktreeId: string
@@ -64,6 +80,7 @@ export function ReviewNotesSendMenuContent({
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
   onUnconfirmed?: (toastId?: string | number) => void
+  onDeliveryOutcome?: NotesSendDeliveryOutcome
 }): React.JSX.Element {
   const t = useTranslate()
   const hasPrompt = prompt.trim().length > 0
@@ -82,8 +99,10 @@ export function ReviewNotesSendMenuContent({
         t('auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea', 'Sending notes...')
       )
 
-      const sending = Promise.resolve()
-        .then(send)
+      const delivery = Promise.resolve().then(send)
+      trackExisting(delivery, onDeliveryOutcome)
+
+      const sending = delivery
         .then((result) => {
           if (result.status === 'sent') {
             onSent()
@@ -121,7 +140,7 @@ export function ReviewNotesSendMenuContent({
         })
       onPromptHandedOff?.(sending)
     },
-    [onPromptHandedOff, onUnconfirmed, t]
+    [onDeliveryOutcome, onPromptHandedOff, onUnconfirmed, t]
   )
 
   const sendToAgentTarget = (
@@ -135,12 +154,17 @@ export function ReviewNotesSendMenuContent({
 
     const currentEligibility = resolveCurrentSendTargetEligibility(target, workspaceId)
     if (currentEligibility.status !== 'eligible') {
+      onDeliveryOutcome?.('existing', 'target_unavailable')
       toast.message(currentEligibility.disabledReason)
       return
     }
     if (mode === 'add-to-chat') {
-      void addQuoteToAgent(workspaceId, target.messageTarget, prompt).then((result) => {
-        if (result.status !== 'sent') {
+      const adding = onDeliveryOutcome
+        ? Promise.resolve().then(() => addQuoteToAgent(workspaceId, target.messageTarget, prompt))
+        : addQuoteToAgent(workspaceId, target.messageTarget, prompt)
+      trackExisting(adding, onDeliveryOutcome)
+      void (onDeliveryOutcome ? adding.catch(() => null) : adding).then((result) => {
+        if (result && result.status !== 'sent') {
           toast.info(
             activeAgentNotesSendFailureMessage(result.status, {
               explicitTarget: true,
@@ -169,6 +193,41 @@ export function ReviewNotesSendMenuContent({
     )
   }
 
+  const effectivePromptDelivery = mode === 'add-to-chat' ? 'draft' : promptDelivery
+  // Only submit-after-ready waits for post-spawn receipt; suppress sync pre-spawn callbacks.
+  const quickLaunchCallbacks = useMemo(() => {
+    if (!onDeliveryOutcome) {
+      return { canSendPrompt, onPromptDelivered, onPromptDeliveryUnconfirmed: onUnconfirmed }
+    }
+    let unconfirmed = false
+    let inSyncLaunch = false
+    return {
+      canSendPrompt: () => {
+        if (canSendPrompt && !canSendPrompt()) {
+          return false
+        }
+        unconfirmed = false
+        inSyncLaunch = true
+        queueMicrotask(() => {
+          inSyncLaunch = false
+        })
+        return true
+      },
+      onPromptDelivered: () => {
+        if (effectivePromptDelivery === 'submit-after-ready' && !unconfirmed && !inSyncLaunch) {
+          onDeliveryOutcome('new', 'sent')
+        }
+        unconfirmed = false
+        onPromptDelivered?.()
+      },
+      onPromptDeliveryUnconfirmed: () => {
+        unconfirmed = true
+        onDeliveryOutcome('new', 'unconfirmed')
+        onUnconfirmed?.()
+      }
+    }
+  }, [canSendPrompt, effectivePromptDelivery, onDeliveryOutcome, onPromptDelivered, onUnconfirmed])
+
   return (
     <>
       <DropdownMenuLabel>
@@ -194,11 +253,11 @@ export function ReviewNotesSendMenuContent({
         groupId={groupId}
         onFocusTerminal={focusTerminalTabSurface}
         prompt={prompt}
-        promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
+        promptDelivery={effectivePromptDelivery}
         launchSource={launchSource}
-        canSendPrompt={canSendPrompt}
-        onPromptDelivered={onPromptDelivered}
-        onPromptDeliveryUnconfirmed={onUnconfirmed}
+        canSendPrompt={quickLaunchCallbacks.canSendPrompt}
+        onPromptDelivered={quickLaunchCallbacks.onPromptDelivered}
+        onPromptDeliveryUnconfirmed={quickLaunchCallbacks.onPromptDeliveryUnconfirmed}
         onPromptHandedOff={onPromptHandedOff}
         disabled={!hasPrompt}
       />

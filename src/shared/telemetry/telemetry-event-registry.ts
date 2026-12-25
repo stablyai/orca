@@ -56,10 +56,7 @@ import {
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
-import {
-  bunAotRuntimeHealthSchema,
-  bunAotRuntimeLifecycleSchema
-} from './schemas/telemetry-bun-aot-event-schemas'
+import * as bunAotEventSchemas from './schemas/telemetry-bun-aot-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -127,6 +124,7 @@ import {
   workspaceCreateFailedSchema
 } from './schemas/telemetry-repository-event-schemas'
 import { pluginInstalledSchema } from './schemas/telemetry-plugin-event-schemas'
+import { customEditorPromptOutcomeSchema } from '../plugins/frames/plugin-custom-editor-bridge'
 import { browserExtensionsEventSchemas } from '../browser/extensions/browser-extensions-banner'
 import {
   firstAgentInteractionSchema,
@@ -183,8 +181,8 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
-  bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
-  bun_aot_runtime_health: bunAotRuntimeHealthSchema,
+  bun_aot_runtime_lifecycle: bunAotEventSchemas.bunAotRuntimeLifecycleSchema,
+  bun_aot_runtime_health: bunAotEventSchemas.bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
@@ -287,6 +285,7 @@ export const eventSchemas = {
   deleted_chats_discard: deletedChatsDiscardSchema,
 
   plugin_installed: pluginInstalledSchema,
+  custom_editor_prompt_outcome: customEditorPromptOutcomeSchema,
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
   settings_file_status: settingsFileStatusSchema,
