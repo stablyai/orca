@@ -40,14 +40,19 @@ export function assertAcpOpenModelList(
   options: Pick<AcpStructuredOptions, 'read'>
 ): void {
   if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
+    // A fresh agy usually lists them (#79101). Replay once for every send start, not only
+    // bot-group wakes: an unattended worker dispatch (#82065) has nobody to resend either,
+    // and the replay allowance is spent only by a send's start, at most once.
+    const replayOnce = spec.agent === 'antigravity' ? 'acp-empty-model-list' : undefined
     throw new AgentSessionStartFailure(
       new Error(`${spec.agent} listed no models`),
-      'never',
+      replayOnce ? 'safe' : 'never',
       agentSessionFailureFact('startFailed', {
         detail: spec.dialect.emptyModelListMessage
           ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
           : undefined
-      })
+      }),
+      replayOnce
     )
   }
 }
@@ -57,7 +62,11 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number; options?: Readonly<Record<string, string>> }
+    acquire: {
+      fence: number
+      identity?: { sessionId: string }
+      options?: Readonly<Record<string, string>>
+    }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
