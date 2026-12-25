@@ -87,13 +87,13 @@ async function setupRuntimeApprovalWorker(options: {
   runtime.onPtyData(ptyId, options.promptOutput, seq)
   await runtime.readTerminal(handle, { screen: true })
 
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'agy approval security boundary',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
-  const task = database.createTask({ runId: run.id, spec: 'verify approval boundaries' })
-  const dispatch = database.createDispatchContext({
+  const task = database.tasks.createTask({ runId: run.id, spec: 'verify approval boundaries' })
+  const dispatch = database.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: handle,
     assigneePaneKey: paneKey,
@@ -328,13 +328,13 @@ describe('Antigravity terminal approval security boundaries', () => {
     const token = 'dcap_fabricatedToken0123456789abcd'
     const database = new OrchestrationDb(':memory:')
     db = database
-    const run = database.createRun({
+    const run = database.runs.createRun({
       objective: 'claude hold redaction gate',
       coordinatorHandle: null,
       coordinatorPaneKey: null
     })
-    const task = database.createTask({ runId: run.id, spec: 'check hold refusal' })
-    const dispatch = database.createDispatchContext({
+    const task = database.tasks.createTask({ runId: run.id, spec: 'check hold refusal' })
+    const dispatch = database.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_claude_1',
       assigneePaneKey: PANE,

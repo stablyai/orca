@@ -11,6 +11,34 @@ import { MIN_REFETCH_MS } from './service-types'
 // Repeating the same window refreshes the meter, but cannot prolong the lag guard.
 export const liveSince = new WeakMap<NonNullable<ProviderRateLimits['session']>, number>()
 
+/** A fresh report of a retained window is news even when its numbers match. */
+export function replacesRetained(
+  previous: Pick<ProviderRateLimits, 'session' | 'weekly'>,
+  session: ProviderRateLimits['session'],
+  weekly: ProviderRateLimits['session']
+): boolean {
+  return Boolean(
+    (session && previous.session?.observedAt !== undefined) ||
+    (weekly && previous.weekly?.observedAt !== undefined)
+  )
+}
+
+/** A partial report does not refresh the observation time of the other windows. */
+export function retainObservedWindow(
+  window: ProviderRateLimits['session'] | undefined,
+  at: number | undefined
+): ProviderRateLimits['session'] {
+  if (!window || window.observedAt !== undefined || at === undefined) {
+    return window ?? null
+  }
+  const stamped = { ...window, observedAt: at }
+  const since = liveSince.get(window)
+  if (since !== undefined) {
+    liveSince.set(stamped, since)
+  }
+  return stamped
+}
+
 /** Keep live-session windows when OAuth lacks scope for this same login. */
 export function keepLiveClaudeOnMissingOAuthScope(
   fresh: ProviderRateLimits,

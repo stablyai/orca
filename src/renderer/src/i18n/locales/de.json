@@ -1889,6 +1889,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Mehrdeutige Zeichen hervorheben",
+      "ambiguousCharactersDescription": "Buchstaben, die gängigen ASCII-Zeichen ähneln, etwa das türkische i ohne Punkt, mit einem Rahmen markieren. Markdown wird nie markiert.",
+      "ambiguousCharactersKeywordUnicode": "Unicode",
+      "ambiguousCharactersKeywordAmbiguous": "mehrdeutig",
+      "ambiguousCharactersKeywordConfusable": "verwechselbar",
+      "ambiguousCharactersKeywordHighlight": "hervorheben",
       "settingsFile": {
         "edit": "Datei bearbeiten",
         "unreadable": "Orca kann diese Datei nicht lesen. Die bisherigen Einstellungen bleiben aktiv.",
@@ -24283,7 +24289,8 @@
         "unverifiable": "{{value0}} konnte nicht geprüft werden: {{value1}}",
         "unresolved": "{{value0}} konnte in diesem Arbeitsbereich nicht aufgelöst werden",
         "folderUnavailable": "Dieser Computer kann den Ordner {{value0}} nicht öffnen",
-        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden"
+        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden",
+        "movedProjectUnavailable": "{{project}} wurde nach {{distro}} verschoben, aber Orca kann es dort nicht finden."
       },
       "contextUsage": {
         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",
@@ -24655,7 +24662,9 @@
         "comments": "{{count}} Kommentare",
         "unavailable": "Vorschau nicht verfügbar.",
         "retry": "Erneut versuchen",
-        "retryKeyHint": "Vorschau nicht verfügbar. Zum erneuten Versuch {{key}} drücken."
+        "retryKeyHint": "Vorschau nicht verfügbar. Zum erneuten Versuch {{key}} drücken.",
+        "bareReferencesStopped": "Orca verlinkt Nummern wie #123 nicht mehr",
+        "stopLinkingBareReferences": "Diese Vorschau für Nummern wie #123 nicht mehr anzeigen"
       },
       "webPeek": {
         "unavailable": "Keine Vorschau für diese Seite."
@@ -25923,7 +25932,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Die kopierte Datei konnte nicht eingefügt werden. Versuche, sie in das Terminal zu ziehen."
-      }
+      },
+      "draftRestored": "Nicht gesendeter Entwurf im Chat wiederhergestellt",
+      "draftChanged": "Der Bereich oder der Entwurf hat sich geändert. Öffne das Menü erneut, um es noch einmal zu versuchen.",
+      "restoreDraft": "Vorherigen Chat-Entwurf wiederherstellen",
+      "draftCopied": "Entwurfstext und alle Dateiverweise kopiert",
+      "draftCopyFailed": "Der Entwurf konnte nicht kopiert werden",
+      "copyPreviousDraft": "Vorherigen Chat-Entwurf kopieren"
     },
     "settings": {
       "TerminalInteraction": {
@@ -26082,7 +26097,12 @@
         "backgroundCompactionCopy": "Während der Agent in Codex, Claude, Pi oder OpenCode ab Version 2.3.1 arbeitet, werden Kontextzusammenfassungen vorbereitet. Sie zählen auch dann zur Nutzung, wenn der Chat vor der Komprimierung endet.",
         "backgroundCompactionSearchCompact": "komprimieren",
         "backgroundCompactionSearchBackground": "Hintergrund",
-        "backgroundCompactionSearchContext": "Kontext"
+        "backgroundCompactionSearchContext": "Kontext",
+        "bareGitHubReferencesTitle": "#123 im Chat mit GitHub verlinken",
+        "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
+        "bareGitHubReferencesSearchNumber": "Issue-Nummer",
+        "bareGitHubReferencesSearchAutolink": "Autolink",
+        "bareGitHubReferencesSearchPreview": "Vorschau"
       },
       "voice": {
         "dictationLanguage": {
@@ -28320,6 +28340,10 @@
     "fullShort": "Vollständig"
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} wurde nicht auf das neue Konto umgestellt",
+      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text."
+    },
     "wslAccountNotApplied": {
       "title": "Kontoauswahl in {{distro}} nicht übernommen",
       "description": "Die Agenten dort verwenden die Standardkonten der Distribution für Claude und Codex, bis Orca in WSL aktualisiert wird."
@@ -28547,6 +28571,9 @@
         "sharedOther": "{{count}} Claude-Sitzungen bleiben auf {{previous}}, weil dieselbe Unterhaltung in einem anderen Bereich geöffnet ist. Ein Neustart könnte die Unterhaltung des anderen Bereichs erneut öffnen.",
         "strandedOne": "1 Claude-Sitzung läuft möglicherweise noch auf {{previous}}. Starte sie manuell neu, um zu wechseln.",
         "strandedOther": "{{count}} Claude-Sitzungen laufen möglicherweise noch auf {{previous}}. Starte sie manuell neu, um zu wechseln.",
+        "switchedElsewhere": "Auf der Befehlszeile oder einem anderen Gerät von {{previous}} zu {{next}} gewechselt.",
+        "heldUnsentOne": "1 Sitzung enthält möglicherweise nicht gesendeten Text und bleibt auf {{previous}}.",
+        "heldUnsentOther": "{{count}} Sitzungen enthalten möglicherweise nicht gesendeten Text und bleiben auf {{previous}}.",
         "hostAskOne": "1 Claude-Sitzung läuft noch auf {{previous}}.",
         "hostAskOther": "{{count}} Claude-Sitzungen laufen noch auf {{previous}}.",
         "hostAskDescription": "Ein Neustart beendet laufende Arbeit.",
@@ -28727,6 +28754,9 @@
         "keyring": "Von Vibe im Systemschlüsselbund gespeicherter API-Schlüssel",
         "oidc": "Browser-Anmeldung bei Vibe"
       }
+    },
+    "switchSessions": {
+      "notChecked": "Laufende {{agent}}-Sitzungen konnten nicht geprüft werden. Noch laufende Sitzungen bleiben beim vorherigen Konto, bis du sie neu startest."
     }
   },
   "fileSearch": {
@@ -29738,6 +29768,34 @@
       "title": "Projektverschiebung wird abgeschlossen…",
       "giveBackTitle": "Projekte werden für die erneute Verschiebung vorbereitet…",
       "description": "Nicht gespeicherter Text bleibt erhalten. Gleich kann wieder getippt werden. Terminals und Chats laufen weiter."
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca konnte die Auswahl nicht speichern, deshalb bleibt dieser Hinweis. Bitte erneut versuchen.",
+      "openFailed": "Einige Änderungen konnten nicht geöffnet werden. Einen Arbeitsbereich öffnen und erneut versuchen.",
+      "label": "Ungespeicherte Änderungen von vor dem Verschieben zu WSL",
+      "title_one": "{{count}} ungespeicherte Änderung gefunden",
+      "title_other": "{{count}} ungespeicherte Änderungen gefunden",
+      "fromProjects": "Von vor dem Verschieben zu WSL: {{projects}}. „Öffnen“ legt jede als neue Datei in ihrem eigenen Arbeitsbereich an, oder im aktuellen, falls dieser nicht verfügbar ist, benannt nach dem Original. Die gespeicherten Dateien ändern sich nicht.",
+      "fromMove": "Von vor dem Verschieben zu WSL. „Öffnen“ legt jede als neue Datei in ihrem eigenen Arbeitsbereich an, oder im aktuellen, falls dieser nicht verfügbar ist, benannt nach dem Original. Die gespeicherten Dateien ändern sich nicht.",
+      "openSome": "{{n}} öffnen",
+      "open": "Öffnen",
+      "later": "Später",
+      "hide": "Nicht mehr anzeigen"
+    },
+    "leftOut": {
+      "remove": "Von diesem Computer entfernen",
+      "nowOnHost": "Der Ordner ist jetzt ein Projekt auf dem {{distro}}-Host.",
+      "removeFolderConfirm": "Dadurch wird {{name}} nur aus Orca auf diesem Computer entfernt. Die Dateien bleiben, wo sie sind, und das Archivierungsskript der Gruppe wird nicht ausgeführt.",
+      "adding": "Wird hinzugefügt…",
+      "openChats_one": "{{count}} offener Chat in diesem Projekt wird geschlossen.",
+      "openChats_other": "{{count}} offene Chats in diesem Projekt werden geschlossen.",
+      "openTerminals_one": "{{count}} offenes Terminal in diesem Projekt wird geschlossen.",
+      "openTerminals_other": "{{count}} offene Terminals in diesem Projekt werden geschlossen.",
+      "addConfirm": "Dadurch wird derselbe Ordner als neues Projekt auf dem {{distro}}-Host geöffnet und {{distro}} gestartet, falls es gestoppt ist. Chats, Verlauf und Automatisierungen bleiben auf diesem Computer und werden nicht übernommen. Die Kopie hier bleibt, bis du sie entfernst, kann aber nicht mehr auf den Host verschoben werden.",
+      "addFolderConfirm": "Dadurch wird derselbe Ordner als neues Ordnerprojekt auf dem {{distro}}-Host geöffnet, außerhalb seiner Gruppe hier, und {{distro}} gestartet, falls es gestoppt ist. Chats, Verlauf und Automatisierungen bleiben auf diesem Computer und werden nicht übernommen. Die Kopie hier bleibt, bis du sie entfernst.",
+      "removeFailed": "{{name}} konnte nicht aus Orca entfernt werden",
+      "removeLeavesHistory": "Auf dem {{distro}}-Host ändert sich nichts. Die Tabs und der Terminalverlauf dieser Kopie werden aus Orca entfernt, und ihre Chats erscheinen nicht mehr unter einem Projekt. Ihre Automatisierungen bleiben aufgeführt, laufen aber nicht mehr. Nichts davon wird auf den Host übertragen.",
+      "nowInHostProject": "Auf dem {{distro}}-Host öffnet sich der Ordner im Projekt unter {{path}}."
     }
   },
   "onboarding": {
@@ -30795,7 +30853,11 @@
         "rerunPermissionDenied": "Keine Berechtigung zum erneuten Ausführen von Checks in diesem Repository. GitHub-Token-Berechtigungen prüfen.",
         "rerunTargetNotFound": "GitHub-Ressource zum erneuten Ausführen nicht gefunden — sie ist möglicherweise abgelaufen oder wurde gelöscht.",
         "rerunRejected": "Checks konnten nicht erneut ausgeführt werden — {{detail}}",
-        "rerunFailed": "Checks konnten nicht erneut ausgeführt werden: {{detail}}"
+        "rerunFailed": "Checks konnten nicht erneut ausgeführt werden: {{detail}}",
+        "reviewBodyRequired": "Schreib einen Kommentar, um dieses Review abzusenden.",
+        "reviewHeadChanged": "Aktualisiere den Pull Request und prüfe seinen neuesten Commit, bevor du absendest.",
+        "reviewOwnPullRequest": "GitHub lässt dich deinen eigenen Pull Request weder genehmigen noch Änderungen daran anfordern.",
+        "reviewPendingElsewhere": "Du hast auf GitHub ein laufendes Review für diesen Pull Request. Sende es zuerst auf GitHub ab oder verwirf es."
       },
       "gitlab": {
         "projectUnresolved": "GitLab-Projekt für dieses Repository konnte nicht ermittelt werden",
@@ -31317,6 +31379,10 @@
         "failedFor": "Für {{name}} konnte kein Bild erzeugt werden.",
         "cancel": "Abbrechen",
         "cancelRunning": "Generieren abbrechen",
+        "tryAgain": "Erneut versuchen",
+        "discard": "Verwerfen",
+        "unsaved": "Neues Bild, noch nicht gespeichert: {{description}}",
+        "readyFor": "Neues Bild für {{name}} ist fertig",
         "signedOut": "{{agent}} ist nicht angemeldet. Melde dich dort an und versuche es dann erneut.",
         "signIn": "Anmelden",
         "signInAgent": "Bei {{agent}} anmelden",
@@ -31328,7 +31394,8 @@
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren",
         "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen.",
-        "signInForPicture": "Anmelden, um ein Bild zu generieren"
+        "signInForPicture": "Anmelden, um ein Bild zu generieren",
+        "checking": "Wird geprüft…"
       }
     },
     "linear": {

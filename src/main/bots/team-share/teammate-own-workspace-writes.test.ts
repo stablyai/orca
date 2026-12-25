@@ -60,7 +60,7 @@ async function teammateHome<T = undefined>(before?: (r: Rig) => Promise<T>) {
     ownerPtyIds: [ownersTerminal.ptyId]
   })
   // A window that just attached is sent the whole held-mail set once, whatever happens next.
-  r.runtime['publishHeldWorktrees']()
+  r.runtime['sleepingMail'].heldWorktrees.publish()
   await chatTabCommandsSettled()
   probe.relays.length = 0
   return { r, K, probe, openTerminal, ownersTerminal, opened }
@@ -74,7 +74,7 @@ it("brings a teammate's running terminal back into their own workspace after a h
   // As the spawn's commit saves its pane binding (this rig's daemon commits none).
   const saved = r.profile.getWorkspaceSession('team:homes')
   const layout = saved.terminalLayoutsByTabId[terminal.parentTabId]!
-  r.profile.setWorkspaceSession(
+  r.profile.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...saved,
       terminalLayoutsByTabId: {

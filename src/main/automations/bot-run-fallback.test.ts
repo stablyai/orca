@@ -1,7 +1,8 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { selectRunSetup } from '../providers/accounts/subscription-fallback'
 import { withoutBackupsOn } from '../../shared/bots/settings/bot-agent-setup'
+import { retryScheduledStart, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
 const now = 5_000_000
 const claude = { agent: 'claude' as const }
@@ -160,4 +161,45 @@ it('keeps the remaining backups usable after a bot switch lands its inherited ag
   expect(selectRunSetup(codex, target.fallbackSetup!, target.secondFallbackSetup, read, now)).toBe(
     gemini
   )
+})
+
+it('holds the retry of a failed start while every subscription is spent', async () => {
+  const scheduledFor = now - 3 * 60_000
+  const failed = {
+    trigger: 'scheduled',
+    status: 'dispatch_failed',
+    retryableStartFailure: true,
+    scheduledFor,
+    createdAt: scheduledFor
+  }
+  const createRun = vi.fn(async () => failed)
+  let spent = true
+  const ctx = {
+    store: {
+      listAutomationRuns: () => [failed],
+      parts: {
+        automations: {
+          getLatestAutomationOccurrence: () => scheduledFor,
+          getAutomationScheduleSpreadMs: () => 0
+        }
+      }
+    },
+    runs: { createRun },
+    wakeGateDelayMs: 0,
+    deferForQuota: () => spent,
+    describeRefusal: async () => null,
+    resolveTarget: () => ({}),
+    launch: () => {}
+  } as unknown as AutomationTriggerRunContext
+  const automation = {
+    id: 'a',
+    missedRunGraceMinutes: 60,
+    bot: { fallbackSetup: codex }
+  } as unknown as Parameters<typeof retryScheduledStart>[1]
+
+  await retryScheduledStart(ctx, automation, scheduledFor, now)
+  expect(createRun).not.toHaveBeenCalled()
+  spent = false
+  await retryScheduledStart(ctx, automation, scheduledFor, now)
+  expect(createRun).toHaveBeenCalledOnce()
 })
