@@ -172,6 +172,11 @@ export function canRecheckPairedRuntimeOnSend(environment: PublicKnownRuntimeEnv
   )
 }
 
+/** Reached straight at the address it was paired at, so another address of it can stand in. */
+export function canHaveMoreAddresses(environment: PublicKnownRuntimeEnvironment): boolean {
+  return canRecheckPairedRuntimeOnSend(environment) && !environment.pendingSshAccessOperation
+}
+
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */
 export function isWslHostRuntimeEnvironment<
   T extends { orcadDeployment?: OrcadDeploymentLink | null }

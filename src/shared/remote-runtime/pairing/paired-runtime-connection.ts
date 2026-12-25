@@ -12,6 +12,8 @@ export type PairedRuntimeConnection = {
   /** A pairing's device token, or a device key (a shared agent's host, signed in by key alone). */
   credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential
   pairedDeviceId?: string
+  /** Checks this exact address, so it must not be sent to another one of the server's. */
+  dialsOwnEndpoint?: true
 }
 
 type OfferConnectionFields = Pick<

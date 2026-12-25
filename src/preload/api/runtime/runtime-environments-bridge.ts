@@ -25,6 +25,12 @@ const BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL =
 const BROWSER_CLIENT_HOST_LOST_CHANNEL = 'runtimeEnvironments:browserClientHostLost'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
+import {
+  RUNTIME_ENVIRONMENT_ADDRESSES_CHANGED_CHANNEL,
+  type RuntimeEnvironmentAddressChange,
+  type RuntimeEnvironmentAddressChangeResult,
+  type RuntimeEnvironmentAddresses
+} from '../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
 import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
@@ -147,6 +153,22 @@ export const runtimeEnvironmentsApi = {
   },
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
+  getAddresses: (args: { selector: string }): Promise<RuntimeEnvironmentAddresses | null> =>
+    ipcRenderer.invoke('runtimeEnvironments:getAddresses', args),
+  changeAddresses: (args: {
+    selector: string
+    change: RuntimeEnvironmentAddressChange
+  }): Promise<RuntimeEnvironmentAddressChangeResult> =>
+    ipcRenderer.invoke('runtimeEnvironments:changeAddresses', args),
+  onAddressesChanged: (
+    callback: (addresses: RuntimeEnvironmentAddresses) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      addresses: RuntimeEnvironmentAddresses
+    ): void => callback(addresses)
+    return subscribeToIpc(RUNTIME_ENVIRONMENT_ADDRESSES_CHANGED_CHANNEL, listener)
+  },
   call: (args: {
     selector: string
     method: string

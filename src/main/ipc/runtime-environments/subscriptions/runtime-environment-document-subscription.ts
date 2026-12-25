@@ -5,7 +5,8 @@ import {
   resolveSubscriptionEnvironment,
   type RuntimeEnvironmentSubscribeArgs,
   type RuntimeEnvironmentSubscriptionHandlerDependencies,
-  assertSubscriptionPairingCurrent
+  assertSubscriptionPairingCurrent,
+  type PendingRuntimeSubscription
 } from './runtime-environment-subscription-setup'
 import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
@@ -35,9 +36,24 @@ export async function subscribeRuntimeEnvironmentForDocument(
   const setupController = new AbortController()
   const rendererLifetime = document.watchRetirement()
   let closeOperation = (): void => {}
-  const pending = {
+  // Notify close once, latched before send; a dying renderer must not interrupt sibling retirement.
+  let closeNotified = false
+  const notifyClosed = (): void => {
+    if (closeNotified || document.isGone()) {
+      return
+    }
+    closeNotified = true
+    try {
+      document.send('runtimeEnvironments:subscriptionEvent', { subscriptionId, type: 'close' })
+    } catch {
+      // The renderer is gone; there is no one left to tell.
+    }
+  }
+  const pending: PendingRuntimeSubscription = {
     ownerWebContentsId: document.hostId,
     environmentId: args.selector,
+    method: args.method,
+    notifyClosed,
     close: (): void => {
       setupController.abort()
       rendererLifetime.dispose()
@@ -113,20 +129,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
       disposeRendererLifetime()
       subscription?.close()
     }
-    // Notify close once, latched before send; a dying renderer must not interrupt sibling retirement.
-    let closeNotified = false
     let transportClosed = false
-    const notifyClosed = (): void => {
-      if (closeNotified || document.isGone()) {
-        return
-      }
-      closeNotified = true
-      try {
-        document.send('runtimeEnvironments:subscriptionEvent', { subscriptionId, type: 'close' })
-      } catch {
-        // The renderer is gone; there is no one left to tell.
-      }
-    }
     closeOperation = closeSubscription
     try {
       subscription = await subscribeRuntimeEnvironment(
@@ -136,6 +139,9 @@ export async function subscribeRuntimeEnvironmentForDocument(
         args.params,
         args.timeoutMs,
         {
+          onOwnSocket: () => {
+            pending.ownSocket = true
+          },
           onEvent: (payload) => {
             if (
               rendererGone ||
@@ -248,6 +254,8 @@ export async function subscribeRuntimeEnvironmentForDocument(
         setupController,
         requestId: subscription.requestId,
         environmentId: environment.id,
+        method: args.method,
+        ownSocket: pending.ownSocket,
         ownerWebContentsId,
         disposeRendererLifetime,
         notifyClosed,

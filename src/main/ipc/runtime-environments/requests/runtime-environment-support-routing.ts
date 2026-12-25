@@ -47,6 +47,8 @@ type SubscriptionCallbacks = {
       | { type: 'close' }
   ) => void
   onClose: () => void
+  /** Before dialing: an old server needs a socket for a stream the control connection carries. */
+  onOwnSocket?: () => void
 }
 
 export function shouldRouteCallBySupport(method: string, environmentId: string): boolean {
@@ -182,6 +184,7 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
     },
     unsupported: (route) => {
       supportOutcome = route.outcome
+      args.callbacks.onOwnSocket?.()
       return subscribeRemoteRuntimeTransport(
         route.connection,
         args.method,

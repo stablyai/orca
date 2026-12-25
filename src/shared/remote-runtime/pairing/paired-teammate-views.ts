@@ -39,6 +39,12 @@ export function pairedTeammateViewHost(environmentId: string): string | null {
   return hostOfView.get(environmentId) ?? null
 }
 
+/** Every environment holding connections to a paired server: its own and those of views on it. */
+export function environmentsReaching(environmentId: string): Set<string> {
+  const views = [...hostOfView].filter(([, host]) => host === environmentId).map(([view]) => view)
+  return new Set([environmentId, ...views])
+}
+
 /** What a paired server's connection for a view environment names in its auth; null for any other. */
 export function pairedTeammateViewAuth(environmentId: string | undefined): TeammateViewAuth | null {
   if (environmentId === undefined || !hostOfView.has(environmentId)) {

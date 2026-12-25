@@ -56,6 +56,8 @@ export class RemoteRuntimeRequestConnection {
     return this.state === 'ready' && this.ws?.readyState === WebSocket.OPEN && !!this.handshake
   }
 
+  readonly hasPendingRequests = (): boolean => this.pendingRequests.size > 0
+
   request<TResult>(
     method: string,
     params: unknown,

@@ -21,6 +21,8 @@ type RuntimeServerRowDetailsProps = {
   problem: string | null
   sshRoute: string | null
   unreachable: boolean
+  /** `children` lists every address, so this shows and explains no single one. */
+  addressesListed: boolean
   children?: React.ReactNode
 }
 
@@ -44,6 +46,7 @@ export function RuntimeServerRowDetails({
   problem,
   sshRoute,
   unreachable,
+  addressesListed,
   children
 }: RuntimeServerRowDetailsProps): React.JSX.Element {
   const t = useTranslate()
@@ -53,7 +56,7 @@ export function RuntimeServerRowDetails({
   const hostModelSummary = getHostModelCapabilitySummary(runtimeStatus, t)
   const updateError = remoteUpdate?.phase === 'failed' ? remoteUpdate.error : null
   const rawError = [problem, updateError].filter(Boolean).join('\n')
-  const kind = unreachable ? endpointKind(endpoint) : null
+  const kind = unreachable && !addressesListed ? endpointKind(endpoint) : null
   const lead = unreachable
     ? t('auto.components.settings.serverList.unreachableLead', 'Orca couldn’t reach this server.')
     : updateError
@@ -91,32 +94,38 @@ export function RuntimeServerRowDetails({
       {remoteUpdate?.phase === 'manual' ? (
         <p className="text-muted-foreground">{getRemoteServerManualUpdateHelp(remoteUpdate, t)}</p>
       ) : null}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-muted-foreground">
-        <dt>{t('auto.components.settings.serverList.address', 'Address')}</dt>
-        <dd className="truncate font-mono text-foreground">
-          {endpoint ??
-            t('auto.components.settings.RuntimeEnvironmentsPane.6ef71985da', 'No endpoint')}
-        </dd>
-        {sshRoute ? (
-          <>
-            <dt>{t('auto.components.settings.serverList.route', 'Route')}</dt>
-            <dd className="truncate text-foreground">{sshRoute}</dd>
-          </>
-        ) : null}
-        {runtimeStatus ? (
-          <>
-            <dt>{t('auto.components.settings.serverList.protocol', 'Protocol')}</dt>
-            <dd className="truncate text-foreground">
-              {runtimeStatus.runtimeProtocolVersion ?? runtimeStatus.protocolVersion ?? 0}
-              {runtimeStatus.hostPlatform ? ` · ${runtimeStatus.hostPlatform}` : ''}
-            </dd>
-            <dt>{t('auto.components.settings.serverList.capabilities', 'Capabilities')}</dt>
-            <dd className="truncate text-foreground">
-              {getRuntimeCapabilitiesSummary(runtimeStatus, t)}
-            </dd>
-          </>
-        ) : null}
-      </dl>
+      {addressesListed && !sshRoute && !runtimeStatus ? null : (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-muted-foreground">
+          {addressesListed ? null : (
+            <>
+              <dt>{t('auto.components.settings.serverList.address', 'Address')}</dt>
+              <dd className="truncate font-mono text-foreground">
+                {endpoint ??
+                  t('auto.components.settings.RuntimeEnvironmentsPane.6ef71985da', 'No endpoint')}
+              </dd>
+            </>
+          )}
+          {sshRoute ? (
+            <>
+              <dt>{t('auto.components.settings.serverList.route', 'Route')}</dt>
+              <dd className="truncate text-foreground">{sshRoute}</dd>
+            </>
+          ) : null}
+          {runtimeStatus ? (
+            <>
+              <dt>{t('auto.components.settings.serverList.protocol', 'Protocol')}</dt>
+              <dd className="truncate text-foreground">
+                {runtimeStatus.runtimeProtocolVersion ?? runtimeStatus.protocolVersion ?? 0}
+                {runtimeStatus.hostPlatform ? ` · ${runtimeStatus.hostPlatform}` : ''}
+              </dd>
+              <dt>{t('auto.components.settings.serverList.capabilities', 'Capabilities')}</dt>
+              <dd className="truncate text-foreground">
+                {getRuntimeCapabilitiesSummary(runtimeStatus, t)}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      )}
       {hostModelSummary ? <p className="text-muted-foreground">{hostModelSummary}</p> : null}
       {children}
       {rawError ? (

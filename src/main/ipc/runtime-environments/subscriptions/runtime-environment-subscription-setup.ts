@@ -57,6 +57,8 @@ export async function resolveSubscriptionEnvironment(
 export type RetainedRemoteRuntimeSubscription = RemoteRuntimeTransportSubscription & {
   setupController: AbortController
   environmentId: string
+  method: string
+  ownSocket?: true
   ownerWebContentsId: number
   disposeRendererLifetime: () => void
   notifyClosed: () => void
@@ -64,7 +66,11 @@ export type RetainedRemoteRuntimeSubscription = RemoteRuntimeTransportSubscripti
 export type PendingRuntimeSubscription = {
   ownerWebContentsId: number
   environmentId: string
+  method: string
+  /** An old server needs a socket for this stream, which others get over the control connection. */
+  ownSocket?: true
   close: () => void
+  notifyClosed: () => void
 }
 
 export async function assertSubscriptionPairingCurrent(

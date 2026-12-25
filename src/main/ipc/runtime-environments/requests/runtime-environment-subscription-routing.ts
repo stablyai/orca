@@ -50,6 +50,7 @@ export async function subscribeRuntimeEnvironment(
         | { type: 'close' }
     ) => void
     onClose: () => void
+    onOwnSocket?: () => void
   },
   isCurrent: () => boolean = () => true,
   signal?: AbortSignal,
@@ -117,7 +118,8 @@ export async function subscribeRuntimeEnvironment(
       retirement?.close()
       completeTimed()
       rawCallbacks.onClose()
-    }
+    },
+    onOwnSocket: rawCallbacks.onOwnSocket
   }
   const pairedConnection = getPreferredPairedRuntimeConnection(environment)
   openRelayHostLink(environment.id, pairedConnection)

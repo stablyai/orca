@@ -24,6 +24,7 @@ import {
   redactRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { pairKeepingAddresses } from '../addresses/server-addresses'
 import {
   remoteServerPairingFailureText,
   type RemoteServerPairingFailureCode
@@ -59,7 +60,7 @@ async function verifyPairingCode(
   }
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
-      pairedRuntimeConnectionFromOffer(parsed.value.pairing),
+      { ...pairedRuntimeConnectionFromOffer(parsed.value.pairing), dialsOwnEndpoint: true },
       'status.get',
       undefined,
       15_000,
@@ -103,13 +104,15 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   const usesSshTunnel = link.endpointKind === 'loopback' && args.allowLoopback === true
   let outcome: Awaited<ReturnType<typeof addOrUpdateEnvironmentFromPairingCode>>
   try {
-    outcome = await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
-      ...args,
-      // Only a verified key match permits updating an existing server identity.
-      runtimeId: runtimeStatus.runtimeId,
-      hostPlatform: runtimeStatus.hostPlatform,
-      ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
-    })
+    outcome = await pairKeepingAddresses(userDataPath, link.pairing.publicKeyB64, () =>
+      addOrUpdateEnvironmentFromPairingCode(userDataPath, {
+        ...args,
+        // Only a verified key match permits updating an existing server identity.
+        runtimeId: runtimeStatus.runtimeId,
+        hostPlatform: runtimeStatus.hostPlatform,
+        ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
+      })
+    )
   } catch (error) {
     return pairingSaveFailure(error, 'hostSaveFailed')
   }
@@ -155,12 +158,16 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
   }
   let saved: Awaited<ReturnType<typeof updateEnvironmentFromPairingCode>>
   try {
-    saved = await updateEnvironmentFromPairingCode(userDataPath, existing.id, {
-      pairingCode: args.pairingCode,
-      // The verified same host may have restarted with a new runtimeId.
-      runtimeId: verified.runtimeStatus.runtimeId,
-      hostPlatform: verified.runtimeStatus.hostPlatform
-    })
+    const { publicKeyB64 } = verified.link.pairing
+    const outcome = await pairKeepingAddresses(userDataPath, publicKeyB64, async () => ({
+      environment: await updateEnvironmentFromPairingCode(userDataPath, existing.id, {
+        pairingCode: args.pairingCode,
+        // The verified same host may have restarted with a new runtimeId.
+        runtimeId: verified.runtimeStatus.runtimeId,
+        hostPlatform: verified.runtimeStatus.hostPlatform
+      })
+    }))
+    saved = outcome.environment
   } catch (error) {
     return pairingSaveFailure(error, 'repairSaveFailed')
   }

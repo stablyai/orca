@@ -85,6 +85,13 @@ export function relayedWslHostConnection(
   return connection
 }
 
+/** The connection already held for this machine, if any; never opens one. */
+export function openRelayedWslHostConnection(
+  pairedEnvironmentId: string
+): RemoteRuntimeSharedControlConnection | undefined {
+  return connections.get(pairedEnvironmentId)?.connection
+}
+
 onRemoteRuntimeOneLinkReleased((environmentId) => closeRelayedWslHostConnection(environmentId))
 
 /** The paired machine was disconnected, re-paired or removed: its relayed streams end with it. */
