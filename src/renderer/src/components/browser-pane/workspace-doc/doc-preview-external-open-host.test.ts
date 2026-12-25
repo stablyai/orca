@@ -6,6 +6,7 @@ import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windo
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { openDocPreviewExternally } from './doc-preview-document-actions'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
@@ -118,6 +119,16 @@ afterEach(() => {
   clearRuntimeCompatibilityCache()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
+})
+
+it('downloads an outside-workspace file through its host grant and opens the copy', async () => {
+  openAttachment()
+
+  await vi.waitFor(() =>
+    expect([...openFilePath.mock.calls, ...vi.mocked(toast.error).mock.calls]).toHaveLength(1)
+  )
+  expect(toast.error).not.toHaveBeenCalled()
+  expect(openFilePath).toHaveBeenCalledWith('C:\\report.html', LOCAL_EXECUTION_HOST_ID)
 })
 
 it('never opens the file of a host re-paired under the same id while the open was pending', async () => {

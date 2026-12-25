@@ -113,6 +113,8 @@ describe('HtmlDocPreview guest crash recovery', () => {
           filePath="/srv/home/.config/orca/agent-session-attachments/example/index.html"
           relativePath="/srv/home/.config/orca/agent-session-attachments/example/index.html"
           worktreeId="folder:fw-remote"
+          worktreeRoot="/srv/bots/group"
+          hostLabel={null}
           chromeShortcutScope="focused"
           runtimeEnvironmentId="paired-linux"
         />
