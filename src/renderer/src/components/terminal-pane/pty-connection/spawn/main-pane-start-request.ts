@@ -22,26 +22,13 @@ import {
   takeRequestedPaneWake
 } from './deferred-spawn-release'
 import { mainStartsPane } from './main-starts-pane'
+import { userWslStartArgs } from './wsl-held-pane-start'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type {
+  MainPaneStartHandlers,
   MainPaneStartThenAttachSession,
   MainPaneStartSession
 } from './main-pane-start-request-session'
-
-type MainPaneStartHandlers = {
-  restoring?: boolean
-  requested?: ReturnType<typeof takeRequestedPaneWake>
-  /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
-  attach: () => void
-  /** Main handed a twin's start back: start it as today. */
-  today?: () => void
-  /** Main refused the start, or showed it failed. */
-  refused?: () => void
-  /** Main started nothing: the pane's start ran its course and its terminal ended. */
-  exited?: () => void
-  /** The start waits for its sleeping recipe VM, or no longer does. */
-  vmWait?: (waiting: boolean) => void
-}
 
 /** Ask main and attach after its start; false preserves paired-server ownership for the caller. */
 export function startPaneThroughMain(
@@ -86,7 +73,13 @@ export function startPaneThroughMain(
   const sent = sendLayoutApply(
     useAppStore.getState(),
     session.deps.worktreeId,
-    { type: 'startPane', tabId, paneKey: session.cacheKey, ...(automatic ? { automatic } : {}) },
+    {
+      type: 'startPane',
+      tabId,
+      paneKey: session.cacheKey,
+      ...(automatic ? { automatic } : {}),
+      ...userWslStartArgs(session)
+    },
     {
       // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
       apply: (result) => {

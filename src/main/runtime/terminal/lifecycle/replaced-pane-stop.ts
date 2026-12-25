@@ -118,7 +118,11 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     pane: RestoredPane
   ): Promise<StartedPty | null> {
     if (command.type !== 'restartPane') {
-      return this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
+      const held = command.type === 'startPane' && command.wslUserAct
+      return this.ensureRestoredPaneStarted(pane, {
+        byLayoutCommand: true,
+        ...(held ? { wslUserAct: true, waitsForSlowWsl: true } : {})
+      })
     }
     const stopState = this.replacedPaneStopState.get(command)
     const started = this.ensureRestoredPaneStarted(pane, {

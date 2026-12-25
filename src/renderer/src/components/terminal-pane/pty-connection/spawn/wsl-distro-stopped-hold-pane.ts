@@ -7,6 +7,7 @@ import {
   parseWslDistroHold,
   type WslDistroHoldState
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { withUserWslStart } from './wsl-held-pane-start'
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 
 // Clears the saved screen the hold painted so the restore below paints it once.
@@ -93,7 +94,7 @@ export function holdForStoppedWslDistro(
       if (paintedScreen) {
         session.writeReplayData(CLEAR_HELD_SCREEN)
       }
-      await reconnect()
+      await withUserWslStart(session, reconnect)
     }
   })
   session.waitTeardowns.push(forget)

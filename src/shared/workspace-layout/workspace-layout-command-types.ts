@@ -221,7 +221,8 @@ export type LayoutCommand =
     })
   /** A bot group's room; `botGroupId` is the tab's entity: the group's id, or a thread's. */
   | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
-  | (On & { type: 'startPane'; paneKey: string; automatic?: true })
+  /** `wslUserAct`: the user pressed Start on a pane held for a stopped WSL distro. */
+  | (On & { type: 'startPane'; paneKey: string; automatic?: true; wslUserAct?: true })
   | (On & { type: 'restartPane'; paneKey: string; launchAgent?: LayoutModel.LayoutLaunchAgent })
   | (On & {
       type: 'sleep'

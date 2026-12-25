@@ -13,6 +13,7 @@ import type { DeferredSessionReattachConnectSession } from './deferred-session-r
 import type { HeldPaneReopenOutcome } from '../../session-restore/newer-daemon/newer-daemon-hold-state'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distro-stopped-hold-pane'
+import { mainRetriesWslTimeout } from '../spawn/wsl-held-pane-start'
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
@@ -126,7 +127,7 @@ function connectDeferredSessionReattach(
         return
       }
       heldForStoppedDistro ??= session.runtimeEnvironmentId ? null : parseWslDistroHold(message)
-      if (heldForStoppedDistro) {
+      if (heldForStoppedDistro || mainRetriesWslTimeout(session, message)) {
         return
       }
       if (message.includes(PANE_OWNER_UNVERIFIED_ERROR)) {

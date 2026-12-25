@@ -52,7 +52,8 @@ export const StartPaneCommand = lazyZodSchema(() =>
       type: z.literal('startPane'),
       ...onTab(),
       paneKey: z.string().min(1),
-      automatic: z.literal(true).optional()
+      automatic: z.literal(true).optional(),
+      wslUserAct: z.literal(true).optional()
     })
     .refine((command) => parsePaneKey(command.paneKey)?.tabId === command.tabId)
 )
