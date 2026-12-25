@@ -7,6 +7,7 @@ export const OMP_FRESH_CONFIG_FILENAME = 'fresh-session.yml'
 export const OMP_FRESH_CONFIG_SOURCE = 'autoResume: false\n'
 
 // Unknown flags may consume values or select a subcommand; leave those commands intact.
+// Flags below follow `omp --help` (19.8.14); session resume/picker flags stay unknown so they bail out.
 const VALUE_FLAGS = new Set([
   '--model',
   '--provider',
@@ -20,9 +21,63 @@ const VALUE_FLAGS = new Set([
   '--tools',
   '--skill',
   '--theme',
-  '--api-key'
+  '--api-key',
+  '--smol',
+  '--slow',
+  '--plan',
+  '--preset',
+  '--goal',
+  '--prewalk-into',
+  '--plan-yolo-into',
+  '--provider-session-id',
+  '--prompt-cache-key',
+  '--system-prompt-template',
+  '--agent-name',
+  '--alias',
+  '--cwd',
+  '--mode',
+  '--add-dir',
+  '--session-dir',
+  '--session-id',
+  '--models',
+  '--service-tier',
+  '--hook',
+  '--trusted-extension',
+  '--plugin-dir',
+  '--skills',
+  '--only-mcp',
+  '--max-time',
+  '--output-schema',
+  '--output-schema-mode',
+  '--warn-cost',
+  '--max-cost',
+  '--approval-mode'
 ])
-const SWITCH_FLAGS = new Set(['--no-extensions', '--no-skills', '--no-prompt-templates'])
+const SWITCH_FLAGS = new Set([
+  '--no-extensions',
+  '--no-skills',
+  '--no-prompt-templates',
+  '--prewalk',
+  '--no-prewalk',
+  '--plan-yolo',
+  '--no-session',
+  '--no-tools',
+  '--no-judge',
+  '--no-spotlight',
+  '--offline',
+  '--no-lsp',
+  '--no-pty',
+  '--hide-thinking',
+  '--advisor',
+  '--wait-async',
+  '--external-thinking',
+  '--no-rules',
+  '--no-context-files',
+  '--no-title',
+  '--no-ui',
+  '--print-thoughts',
+  '--auto-approve'
+])
 // `@` keeps an echo-on prompt from printing the substituted body.
 const CMD_FRESH_CONFIG_FOR = 'for %! in (.) do @'
 
