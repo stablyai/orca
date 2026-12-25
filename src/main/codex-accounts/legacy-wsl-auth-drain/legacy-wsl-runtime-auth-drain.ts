@@ -217,6 +217,9 @@ export async function drainLegacyWslRuntimeAuth(
   try {
     assertSuccessfulDrainStep('apply', result)
   } catch (error) {
+    if (slowStart?.abandoned) {
+      throw error
+    }
     // A marker found on recovery means the apply finished despite its exit; a throw notes failed.
     const recovered = await recoverAfterFailedApply(options.distro, paths)
     note(recovered === 'complete' ? 'drained' : 'failed')
