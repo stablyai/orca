@@ -77,6 +77,14 @@ export function withSignOutVerdict(
 }
 
 export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetchControl {
+  /** A reset belongs only to the current host login. Replace its witness before publishing usage. */
+  protected noteQuotaReset(provider: 'claude' | 'codex', redeemedAt: number): void {
+    const source = this.usageReadingAccounts[provider]
+    if (source) {
+      this.usageReadingAccounts[provider] = { ...source, redeemedAt }
+    }
+  }
+
   protected applyStalePolicy(
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null

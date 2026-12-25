@@ -135,7 +135,7 @@ export abstract class RateLimitServiceState {
   } | null = null
   /** Where the applied host-runtime Claude/Codex readings were taken. */
   protected usageReadingAccounts: Partial<
-    Record<'claude' | 'codex', { home: string; provenance: string }>
+    Record<'claude' | 'codex', { home: string; provenance: string; redeemedAt?: number }>
   > = {}
   protected antigravityFetchGeneration = 0
   protected antigravitySnapshotGeneration = 0

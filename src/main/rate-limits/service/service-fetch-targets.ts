@@ -167,6 +167,8 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     outcome: CodexRateLimitResetOutcome,
     codexGeneration: number
   ): Promise<RateLimitState> {
+    const redeemedAt = Date.now()
+    const source = this.usageReadingAccounts.codex
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
       session: null,
@@ -222,6 +224,13 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       : fresh
     const scopedCodex = this.applyStalePolicy(attributed, stateBeforeReset.codex)
     if (stillActive) {
+      if (
+        outcome === 'reset' &&
+        source === this.usageReadingAccounts.codex &&
+        target.runtime === 'host'
+      ) {
+        this.noteQuotaReset('codex', redeemedAt)
+      }
       // Redemption is newer than prior reads; invalidate their generations before publishing.
       this.codexFetchGeneration += 1
       this.trackActiveFailureStreak('codex', fresh)

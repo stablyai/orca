@@ -17,6 +17,7 @@ export type UsageLimitAccountSwitching = {
 
 export type UsageLimitAccountUsage = {
   key: string
+  redeemedAt?: number
   read: () => ProviderRateLimits | null
   refresh: (notWithinMs?: number) => boolean
 }

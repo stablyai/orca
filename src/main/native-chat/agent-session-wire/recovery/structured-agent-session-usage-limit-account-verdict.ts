@@ -57,7 +57,7 @@ export function accountHoldVerdict({
   roomAt
 }: {
   cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
-    Pick<NativeChatUsageLimitCut, 'window'>
+    Pick<NativeChatUsageLimitCut, 'window' | 'blockers'>
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
@@ -154,7 +154,15 @@ export function accountHoldVerdict({
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    stoppingWindowRecovered(cut, currentReading)
+    (stoppingWindowRecovered(cut, currentReading) ||
+      // Some refusals only name a deadline. Room alone cannot identify their stopping window.
+      (!cut.window &&
+        !cut.blockers?.length &&
+        account?.redeemedAt !== undefined &&
+        account.redeemedAt > cut.turnEndedAt &&
+        currentReading.updatedAt >= account.redeemedAt &&
+        (currentReading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
+        (currentReading.weekly?.usedPercent ?? 100) < 100))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
