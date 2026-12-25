@@ -161,6 +161,11 @@ export function statusPreviewForEntry(
   return resolveActivityThreadStatusPreview(entry, agentState, previousPreview)
 }
 
+/** Whether the thread waits on the owner: blocked, waiting for input, or a permission prompt. */
+export function activityThreadNeedsAttention(thread: AgentPaneThread): boolean {
+  return agentListStatusNeedsYou(activityThreadStatusId(thread))
+}
+
 /** Keep grouping, labels and clear-completed on one verdict classifier. */
 export function activityThreadStatusId(thread: AgentPaneThread): ActivityThreadStatusId {
   // Why: a failed main agent outranks the subagent work still holding its row live.

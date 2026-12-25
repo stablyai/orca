@@ -3,7 +3,6 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isRunningActivityState } from '../events/activity-event-state'
 import {
   useAgentPaneThreadsDefaultHostId,
   type AgentPaneThreadsStoreData
@@ -30,6 +29,7 @@ import {
   buildActivityThreadGroups,
   isActivitySearchQueryTooLarge
 } from '../thread-list/activity-thread-grouping'
+import { filterThreadsForView, selectBadgeCountThreads } from './activity-thread-view-filter'
 import type {
   ActivityGroupBy,
   ThreadReadFilter
@@ -73,6 +73,10 @@ export function useAgentPaneThreads(args: {
   groupBy: ActivityGroupBy
   selectedPaneKey: string | null
   showChildAgents?: boolean
+  /** Show only threads waiting on the owner: blocked, waiting for input, or permission. */
+  needsYouOnly?: boolean
+  /** Count threads without the needs-you-only list filter, so the sidebar badge still reports running agents. */
+  badgeCountsIgnoreNeedsYou?: boolean
   /** Prepare only live badge rows, omitting list groups and bulk-action sets. */
   badgeOnly?: boolean
 }): {
@@ -80,6 +84,8 @@ export function useAgentPaneThreads(args: {
   allThreads: AgentPaneThread[]
   selectedPaneKeyIsLive: boolean
   effectiveSelectedPaneKey: string | null
+  /** Badge counts: the visible threads, or those the needs-you-only filter hid when asked. */
+  badgeCountThreads: AgentPaneThread[]
   /** Every active view filter applies here; destructive Clear completed must not touch hidden rows. */
   visibleThreads: AgentPaneThread[]
   /** Badge-coherent threads after child classification; ignore transient search/scope/read filters so Mark all read can clear the badge. */
@@ -92,6 +98,8 @@ export function useAgentPaneThreads(args: {
     groupBy,
     selectedPaneKey,
     showChildAgents = false,
+    needsYouOnly = false,
+    badgeCountsIgnoreNeedsYou = false,
     badgeOnly = false
   } = args
   const agentsVisibleHostIds = useAppStoreKey('agentsVisibleHostIds')
@@ -164,41 +172,62 @@ export function useAgentPaneThreads(args: {
 
   // Defer list filtering while typed input updates at full priority.
   const deferredQuery = useDeferredValue(query)
-  const visibleThreads = useMemo(() => {
+  const searchMatcher = useMemo(() => {
     const normalizedQuery = isActivitySearchQueryTooLarge(deferredQuery)
       ? null
       : deferredQuery.trim().toLowerCase()
-    const matchesSearchQuery =
-      normalizedQuery === null ? null : createActivityThreadSearchMatcher(normalizedQuery)
-    return scopeVisibleThreads.filter((thread) => {
-      // Keep live agents and the selected row visible after marking read; migration blocks are unavailable.
-      if (
-        readFilter === 'unread' &&
-        !thread.unread &&
-        (!isRunningActivityState(thread.currentAgentState) ||
-          thread.migrationUnsupportedPtyId !== undefined) &&
-        thread.paneKey !== effectiveSelectedPaneKey
-      ) {
-        return false
-      }
-      // Why: child agents (e.g. dispatched orchestration workers) are hidden by default to keep top-level agent views focused on root tasks; a live child always keeps its own row.
-      if (
-        !showChildAgents &&
-        hiddenChildAgentPaneKeys.has(thread.paneKey) &&
-        thread.paneKey !== effectiveSelectedPaneKey
-      ) {
-        return false
-      }
-      return matchesSearchQuery !== null && matchesSearchQuery(thread)
-    })
-  }, [
-    scopeVisibleThreads,
-    readFilter,
-    deferredQuery,
-    effectiveSelectedPaneKey,
-    showChildAgents,
-    hiddenChildAgentPaneKeys
-  ])
+    return normalizedQuery === null ? null : createActivityThreadSearchMatcher(normalizedQuery)
+  }, [deferredQuery])
+  const visibleThreads = useMemo(
+    () =>
+      filterThreadsForView(scopeVisibleThreads, {
+        readFilter,
+        needsYouOnly,
+        matchesSearchQuery: searchMatcher,
+        effectiveSelectedPaneKey,
+        showChildAgents,
+        hiddenChildAgentPaneKeys
+      }),
+    [
+      scopeVisibleThreads,
+      readFilter,
+      needsYouOnly,
+      searchMatcher,
+      effectiveSelectedPaneKey,
+      showChildAgents,
+      hiddenChildAgentPaneKeys
+    ]
+  )
+
+  // Why: the sidebar badge counts running agents even when the needs-you-only list filter hides them.
+  const badgeCountThreads = useMemo(
+    () =>
+      selectBadgeCountThreads({
+        scopeVisibleThreads,
+        visibleThreads,
+        badgeCountsIgnoreNeedsYou,
+        needsYouOnly,
+        filter: {
+          readFilter,
+          needsYouOnly,
+          matchesSearchQuery: searchMatcher,
+          effectiveSelectedPaneKey,
+          showChildAgents,
+          hiddenChildAgentPaneKeys
+        }
+      }),
+    [
+      badgeCountsIgnoreNeedsYou,
+      needsYouOnly,
+      visibleThreads,
+      scopeVisibleThreads,
+      readFilter,
+      searchMatcher,
+      effectiveSelectedPaneKey,
+      showChildAgents,
+      hiddenChildAgentPaneKeys
+    ]
+  )
 
   const markAllReadThreads = useMemo(
     () =>
@@ -223,6 +252,7 @@ export function useAgentPaneThreads(args: {
     allThreads,
     selectedPaneKeyIsLive,
     effectiveSelectedPaneKey,
+    badgeCountThreads,
     visibleThreads,
     markAllReadThreads,
     visibleThreadGroups

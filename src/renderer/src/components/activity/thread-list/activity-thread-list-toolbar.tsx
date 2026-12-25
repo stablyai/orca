@@ -27,6 +27,8 @@ export function ActivityThreadListToolbar({
   onGroupByChange,
   readFilter,
   onReadFilterChange,
+  needsYouOnly,
+  onNeedsYouOnlyChange,
   compactMode,
   showChildAgents,
   hasUnreadThreads,
@@ -47,6 +49,8 @@ export function ActivityThreadListToolbar({
   onGroupByChange: (groupBy: ActivityGroupBy) => void
   readFilter: ThreadReadFilter
   onReadFilterChange: (readFilter: ThreadReadFilter) => void
+  needsYouOnly?: boolean
+  onNeedsYouOnlyChange?: (needsYouOnly: boolean) => void
   compactMode: boolean
   showChildAgents?: boolean
   hasUnreadThreads: boolean
@@ -182,6 +186,8 @@ export function ActivityThreadListToolbar({
               onShowChildAgentsChange={onShowChildAgentsChange}
               onMarkAllThreadsRead={onMarkAllThreadsRead}
               onClearCompleted={onClearCompleted}
+              needsYouOnly={needsYouOnly}
+              onNeedsYouOnlyChange={onNeedsYouOnlyChange}
             />
           ) : null}
         </div>
