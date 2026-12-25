@@ -46,10 +46,8 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
-import {
-  refuseForUnkeptText,
-  saveWindowsBeforeCommit
-} from './execution/wsl-move-driver-window-save'
+import { refuseForUnkeptText } from './execution/wsl-move-driver-unkept-text'
+import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
@@ -297,7 +295,10 @@ async function putBack(
   if (reset.outcome === 'unverifiable') {
     return { outcome: 'waiting-for-host', migrationId, detail: `${detail}; ${reset.reason}` }
   }
-  if (detail === 'wsl_move_cancelled' || detail === 'wsl_move_scope_changed') {
+  if (detail === 'wsl_move_cancelled') {
+    return refusal(detail, { afterPause: true })
+  }
+  if (detail === 'wsl_move_scope_changed') {
     return refusal(detail)
   }
   if (cause instanceof WslMoveStop && cause.refusal) {

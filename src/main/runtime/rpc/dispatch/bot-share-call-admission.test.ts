@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { BotChats } from '../../../../shared/rpc-contract/bots-params'
 import {
   AttachmentReadParams,
@@ -27,7 +27,7 @@ import {
   SHARE_BY_BOT_FOLDER,
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { FileDirRead, FileTreePath } from '../../../../shared/rpc-contract/filesystem/files-params'
 import { confinedFolderRead, confinedFolderWatch } from '../methods/files/files-bot-folder-read'
 import { FileOpen } from '../../../../shared/rpc-contract/filesystem/files-target-params'
@@ -174,7 +174,7 @@ beforeEach(() => {
   for (const { id, bot, actsFor } of SESSIONS) {
     workspaceOf.set(id, folderWorkspaceKey(bot.folderWorkspaceId))
     if (actsFor) {
-      db.recordBotConversationActsFor(id, { actsFor })
+      db.botConversationActsFor.recordBotConversationActsFor(id, { actsFor })
     }
   }
   setStructuredAgentSessionHost(

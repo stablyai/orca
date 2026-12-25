@@ -160,7 +160,7 @@ class Harness {
       request: null,
       conversation: null
     }
-    const admitted = this.db.admitBotRequest({
+    const admitted = this.db.botRequests.admitBotRequest({
       rootKey: `root:${subject}`,
       fromBotId: 'agent_alpha',
       toBotId: 'agent_bravo',
@@ -218,7 +218,7 @@ class Harness {
       ...linked
     }
     const forwardId = `msg_pass_${questionId}`
-    const admitted = this.db.admitBotRequest({
+    const admitted = this.db.botRequests.admitBotRequest({
       rootKey: `root:${questionId}`,
       fromBotId: 'agent_bravo',
       toBotId: to.botId,
@@ -299,7 +299,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.setRunning(OTHER_SESSION, false)
     await harness.quiesce()
 
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('answered')
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
     expect(inbox[0]?.body).toBe('Reviewed and approved.')
@@ -315,7 +315,7 @@ describe('question passed to another chat of the same agent', () => {
     await harness.quiesce()
 
     expect(harness.askerMessages()).toEqual([])
-    expect(harness.db.getBotRequestOutcome(questionId)).toBeNull()
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBeNull()
 
     harness.setRunning(OTHER_SESSION, true)
     harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
@@ -325,7 +325,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.setRunning(OTHER_SESSION, false)
     await harness.quiesce()
 
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('unanswered')
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
     expect(inbox[0]?.body).toContain("couldn't take it")
@@ -375,16 +375,16 @@ describe('question whose taker asked another bot to answer it', () => {
     expect(harness.homeMessages()).toEqual([])
 
     // A sender that is gone gets the outcome without mail, so nothing else wakes Home.
-    harness.db.recordBotRequestOutcome(childId, 'unanswered')
+    harness.db.botRequestOutcomes.recordBotRequestOutcome(childId, 'unanswered')
     await harness.quiesce()
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('unanswered')
     expect(harness.askerMessages()).toHaveLength(1)
   })
 
   it('holds the question while a handoff that already posted its answer still runs', async () => {
     const { childId } = await askCharlieAndEndHome('handoff')
 
-    harness.db.recordBotRequestOutcome(childId, 'posted')
+    harness.db.botRequestOutcomes.recordBotRequestOutcome(childId, 'posted')
     await harness.quiesce()
     expect(harness.askerMessages()).toEqual([])
 
@@ -399,7 +399,7 @@ describe('question whose taker asked another bot to answer it', () => {
     harness.awaitingOwner.add(CHARLIE_SESSION)
     harness.setRunning(CHARLIE_SESSION, false)
     await harness.quiesce()
-    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBeNull()
     expect(harness.homeMessages()).toHaveLength(1)
     expect(harness.askerMessages()).toEqual([])
 
@@ -422,7 +422,7 @@ describe('question whose taker asked another bot to answer it', () => {
     harness.setRunning(CHARLIE_SESSION, false)
     await harness.quiesce()
 
-    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBeNull()
     expect(harness.askerMessages()).toHaveLength(1)
   })
 
@@ -434,7 +434,7 @@ describe('question whose taker asked another bot to answer it', () => {
     harness.deletedBots.add('agent_bravo')
     harness.reconciler.decideAll()
     await harness.quiesce()
-    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBeNull()
     expect(harness.askerMessages()).toHaveLength(1)
 
     harness.setRunning(CHARLIE_SESSION, false)
@@ -448,9 +448,9 @@ describe('question whose taker asked another bot to answer it', () => {
     harness.setRunning(CHARLIE_SESSION, false)
     await harness.quiesce()
 
-    expect(harness.db.getBotRequestOutcome(childId)).toBe('unanswered')
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBe('unanswered')
     expect(harness.homeMessages()).toHaveLength(1)
-    expect(harness.db.getBotRequestOutcome(questionId)).toBeNull()
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBeNull()
     expect(harness.askerMessages()).toEqual([])
   })
 
@@ -459,7 +459,7 @@ describe('question whose taker asked another bot to answer it', () => {
 
     botAnswerPayload(harness.db, harness.db.getMessageById(questionId)!)
 
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('answered')
-    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
+    expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBeNull()
   })
 })

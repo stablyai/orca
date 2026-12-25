@@ -72,6 +72,12 @@ export abstract class RuntimeAgentLaunchServices extends OrcaRuntimeWithWriteTer
     return this.workerAgentLaunchers.probeOpenCodeModelSupport(...args)
   }
 
+  startsOrchestrationAgentOnNativeHost(
+    ...args: Parameters<WorkerAgentLaunchers['startsOnNativeHost']>
+  ): Promise<boolean> {
+    return this.workerAgentLaunchers.startsOnNativeHost(...args)
+  }
+
   validateOrchestrationAgentLauncher(
     ...args: Parameters<WorkerAgentLaunchers['assertEnabled']>
   ): void {

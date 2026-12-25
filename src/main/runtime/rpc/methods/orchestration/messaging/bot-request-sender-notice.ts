@@ -81,7 +81,7 @@ export function tellSender(
       body: botRequestUnansweredText(record, why, reason, wasRead),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
-      claim: () => db.recordBotRequestOutcome(request.id, outcome),
+      claim: () => db.botRequestOutcomes.recordBotRequestOutcome(request.id, outcome),
       ends: true,
       // A local handoff the recipient read and ended its turn on is still its job; record the outcome
       // passively on the sender's card/room instead of waking the sender with mail.
@@ -142,7 +142,7 @@ function openRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | 
   return record &&
     !record.group &&
     (record.purpose === 'question' || record.purpose === 'handoff') &&
-    db.getBotRequestOutcome(messageId) === null
+    db.botRequestOutcomes.getBotRequestOutcome(messageId) === null
     ? record
     : null
 }
@@ -169,8 +169,10 @@ function deliverNotice(
 ): 'told' | 'skipped' | 'unverified' {
   const subject = replySubject(request.subject)
   const threadId = request.thread_id ?? request.id
-  const route = db.getPeerMailMessage(request.id)
-  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
+  const route = db.peerMail.getPeerMailMessage(request.id)
+  const conversation = route
+    ? db.peerMail.getPeerMailConversation(route.conversation_id)
+    : undefined
   if (conversation?.role === 'peer') {
     const reply = {
       senderLabel: peerMailSenderLabel(runtime, request.to_handle),
