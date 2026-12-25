@@ -1,3 +1,4 @@
+import type * as FsPromises from 'node:fs/promises'
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
@@ -13,6 +14,13 @@ import {
 } from './claude-attachment-read-access'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
+
+const { realpathSpy } = vi.hoisted(() => ({ realpathSpy: vi.fn() }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  realpathSpy.mockImplementation(actual.realpath)
+  return { ...actual, realpath: realpathSpy }
+})
 
 /** One permission request in a session launched with `readOnly`, and whether it showed a prompt. */
 function ask(
@@ -301,6 +309,57 @@ describe('Claude per-session attachment isolation (#53896)', () => {
       expect(check.prompted()).toBe(false)
       expect(check.cancelled()).toBe(false)
       gate.release?.()
+    } finally {
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects store-external paths matching the store segment without calling realpath or whenWritten on them', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-external-'))
+    try {
+      const storeRoot = join(tempDir, 'agent-session-attachments')
+      const baseStore = new AgentSessionAttachmentStore(storeRoot, { hasSession: () => true })
+      await uploadForSession(baseStore, 's1', 'owned.txt', Buffer.from('hello'))
+      const whenWritten = vi.fn(async () => {})
+      const store: ClaudeAttachmentReadStore = {
+        rootDir: baseStore.rootDir,
+        whenWritten,
+        uploaderSession: (target) => baseStore.uploaderSession(target)
+      }
+      const externalPaths = [
+        join(
+          tempDir,
+          'other',
+          'agent-session-attachments',
+          '11111111-1111-1111-1111-111111111111',
+          'secret.txt'
+        ),
+        '\\\\host\\share\\agent-session-attachments\\x',
+        '\\\\host\\share\\agent-session-attachments\\11111111-1111-1111-1111-111111111111\\secret.txt'
+      ]
+      for (const externalPath of externalPaths) {
+        realpathSpy.mockClear()
+        whenWritten.mockClear()
+        expect(await isClaudeSessionClaimedAttachmentRead(externalPath, 's1', store)).toBe(false)
+        expect(whenWritten).not.toHaveBeenCalled()
+        expect(realpathSpy).not.toHaveBeenCalledWith(externalPath)
+
+        realpathSpy.mockClear()
+        whenWritten.mockClear()
+        const controller = new AbortController()
+        const check = askWithStore({
+          sessionId: 's1',
+          toolName: 'Read',
+          toolInput: { file_path: externalPath },
+          store,
+          signal: controller.signal
+        })
+        await vi.waitFor(() => expect(check.prompted()).toBe(true))
+        expect(whenWritten).not.toHaveBeenCalled()
+        expect(realpathSpy).not.toHaveBeenCalledWith(externalPath)
+        controller.abort()
+        expect(await check.result).toBeNull()
+      }
     } finally {
       await rm(tempDir, { recursive: true, force: true })
     }

@@ -49,8 +49,16 @@ export async function isClaudeSessionClaimedAttachmentRead(
     return false
   }
   try {
+    // Reject store-external paths (including Windows UNC paths) before touching filePath with realpath.
+    const realRoot = await realpath(store.rootDir)
+    if (
+      !parseAgentSessionAttachmentStorePath(store.rootDir, filePath) &&
+      !parseAgentSessionAttachmentStorePath(realRoot, filePath)
+    ) {
+      return false
+    }
     await store.whenWritten(filePath)
-    const [realRoot, realFile] = await Promise.all([realpath(store.rootDir), realpath(filePath)])
+    const realFile = await realpath(filePath)
     const stored = parseAgentSessionAttachmentStorePath(realRoot, realFile)
     if (!stored) {
       return false
