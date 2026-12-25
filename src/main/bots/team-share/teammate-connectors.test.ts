@@ -437,4 +437,121 @@ it('refuses agent CLI callers from mutating Feishu/Lark group regex triggers and
   expect(savedBot.larkGroupRegexTriggers).toEqual([
     { appId: 'cli_a1b2c3d4e5f60002', chatId: 'oc_new_1', enabled: true, pattern: '^alert' }
   ])
+
+  // Interleaved two-owner-session edits:
+  // Session 2 disables or deletes a rule while Session 1 still holds an open editor / stale toggle.
+  // Session 1's partial pattern save must preserve enabled=false and must not recreate a deleted rule.
+  const disableRule = await dispatcher.dispatch(
+    {
+      id: 'o6',
+      authToken: '',
+      method: 'bots.update',
+      params: {
+        botId: withLark.id,
+        updates: {
+          setLarkGroupRegexTrigger: {
+            appId: 'cli_a1b2c3d4e5f60002',
+            chatId: 'oc_new_1',
+            rule: { enabled: false, requireExisting: true }
+          }
+        }
+      }
+    },
+    ownerCtx
+  )
+  expect(disableRule.ok).toBe(true)
+  expect(savedBot.larkGroupRegexTriggers).toEqual([
+    { appId: 'cli_a1b2c3d4e5f60002', chatId: 'oc_new_1', enabled: false, pattern: '^alert' }
+  ])
+
+  const stalePatternSave = await dispatcher.dispatch(
+    {
+      id: 'o7',
+      authToken: '',
+      method: 'bots.update',
+      params: {
+        botId: withLark.id,
+        updates: {
+          setLarkGroupRegexTrigger: {
+            appId: 'cli_a1b2c3d4e5f60002',
+            chatId: 'oc_new_1',
+            rule: { pattern: '^critical', requireExisting: true }
+          }
+        }
+      }
+    },
+    ownerCtx
+  )
+  expect(stalePatternSave.ok).toBe(true)
+  expect(savedBot.larkGroupRegexTriggers).toEqual([
+    { appId: 'cli_a1b2c3d4e5f60002', chatId: 'oc_new_1', enabled: false, pattern: '^critical' }
+  ])
+
+  // Session 2 deletes the rule; Session 1's stale pattern save and stale toggle must both be rejected.
+  const clearRule = await dispatcher.dispatch(
+    {
+      id: 'o8',
+      authToken: '',
+      method: 'bots.update',
+      params: {
+        botId: withLark.id,
+        updates: {
+          setLarkGroupRegexTrigger: {
+            appId: 'cli_a1b2c3d4e5f60002',
+            chatId: 'oc_new_1',
+            rule: null
+          }
+        }
+      }
+    },
+    ownerCtx
+  )
+  expect(clearRule.ok).toBe(true)
+  expect(savedBot.larkGroupRegexTriggers).toBeUndefined()
+
+  const resurrectByPattern = await dispatcher.dispatch(
+    {
+      id: 'o9',
+      authToken: '',
+      method: 'bots.update',
+      params: {
+        botId: withLark.id,
+        updates: {
+          setLarkGroupRegexTrigger: {
+            appId: 'cli_a1b2c3d4e5f60002',
+            chatId: 'oc_new_1',
+            rule: { pattern: '^should-not-recreate', requireExisting: true }
+          }
+        }
+      }
+    },
+    ownerCtx
+  )
+  expect(resurrectByPattern.ok).toBe(false)
+  if (!resurrectByPattern.ok) {
+    expect(resurrectByPattern.error.message).toContain('lark_group_regex_rule_not_found')
+  }
+  const resurrectByToggle = await dispatcher.dispatch(
+    {
+      id: 'o10',
+      authToken: '',
+      method: 'bots.update',
+      params: {
+        botId: withLark.id,
+        updates: {
+          setLarkGroupRegexTrigger: {
+            appId: 'cli_a1b2c3d4e5f60002',
+            chatId: 'oc_new_1',
+            rule: { enabled: true, requireExisting: true }
+          }
+        }
+      }
+    },
+    ownerCtx
+  )
+  expect(resurrectByToggle.ok).toBe(false)
+  if (!resurrectByToggle.ok) {
+    expect(resurrectByToggle.error.message).toContain('lark_group_regex_rule_not_found')
+  }
+  expect(savedBot.larkGroupRegexTriggers).toBeUndefined()
 })

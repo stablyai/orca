@@ -16,7 +16,7 @@ import {
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import { larkRoleNow } from './lark-role-now'
+import { larkRoleNow, larkStillBound } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
@@ -156,14 +156,10 @@ export class LarkRouter {
     const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const isNormalGroup =
-      this.deps.isNormalGroup ??
-      (this.deps.getClient
-        ? (appId: string, chatId: string) =>
-            this.chatModes.checkNormalGroup(this.deps.getClient!, appId, chatId, this.now)
-        : undefined)
     const resolved = await resolveLarkGroupRegexTrigger({
-      deps: { ...this.deps, isNormalGroup },
+      deps: this.deps,
+      chatModes: this.chatModes,
+      now: this.now,
       receivedBy,
       event,
       author,
@@ -177,6 +173,12 @@ export class LarkRouter {
     }
     const { app, bot, mentionedBot, regexTriggered, inbound } = resolved
     const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, inbound)
+    if (!larkStillBound(this.deps, app, bot.id)) {
+      if (decision.kind === 'admit') {
+        decision.restoreTeammateContext()
+      }
+      return
+    }
     if (decision.kind === 'notice') {
       if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
         decision.releaseNotice()
@@ -192,7 +194,7 @@ export class LarkRouter {
     if (decision.kind !== 'admit') {
       return
     }
-    if (await this.deps.isMessageGone?.(event)) {
+    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, app, bot.id)) {
       decision.restoreTeammateContext()
       return
     }

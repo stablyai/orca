@@ -4,6 +4,7 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
+import type { LarkBridgeDeps } from './lark-bridge-types'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
@@ -14,8 +15,9 @@ import {
   parseLarkOwnerOpenIdContainer
 } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import { larkClientForInstallation } from './lark-role-now'
 import type { LarkRoutedMessage } from './lark-router'
-import { isLarkPermanentSendFailure } from './lark-send-permission'
+import { isLarkPermanentSendFailure, isLarkSendPermissionError } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
@@ -269,6 +271,27 @@ export function notifyLarkDispatchFailed(
   messageId: string
 ): Promise<void> {
   return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.")
+}
+
+/** Reports a failed dispatch only while the app is still bound to the installation that owned it. */
+export async function reportLarkDispatchFailure(
+  deps: Pick<LarkBridgeDeps, 'getClient' | 'getInstallationId' | 'onSendOutcome'>,
+  clearAckReaction: (appId: string, messageIds: string[]) => Promise<void>,
+  routed: LarkRoutedMessage,
+  error: unknown
+): Promise<void> {
+  const client = larkClientForInstallation(deps, routed.app)
+  if (!client) {
+    return
+  }
+  const { appId } = routed.app
+  if (isLarkSendPermissionError(error)) {
+    deps.onSendOutcome?.(appId, 'missing_permission')
+  } else {
+    await notifyLarkDispatchFailed(client, routed.event.messageId)
+  }
+  await clearAckReaction(appId, [routed.event.messageId])
+  throw error
 }
 
 /** Best effort: posts a grey Card 2.0 system note; a notice that cannot be posted is dropped. */

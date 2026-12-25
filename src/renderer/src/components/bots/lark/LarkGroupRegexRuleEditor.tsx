@@ -13,7 +13,6 @@ export type LarkGroupRegexEditTarget = {
   chatName?: string
   draft: string
   touched: boolean
-  initialEnabled: boolean
   isNew: boolean
 }
 
@@ -24,7 +23,7 @@ export function LarkGroupRegexRuleEditor(props: {
   onDraftChange: (draft: string) => void
   onTouch: () => void
   onClearSaveError: () => void
-  onSave: (pattern: string, enabled: boolean) => void
+  onSave: (pattern: string) => void
   onCancel: () => void
 }): React.JSX.Element {
   const { target, saving, saveError, onDraftChange, onTouch, onClearSaveError, onSave, onCancel } =
@@ -46,7 +45,7 @@ export function LarkGroupRegexRuleEditor(props: {
     if (!validation.ok || saving) {
       return
     }
-    onSave(validation.pattern, target.isNew ? true : target.initialEnabled)
+    onSave(validation.pattern)
   }
 
   return (

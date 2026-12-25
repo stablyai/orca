@@ -57,7 +57,12 @@ function sleepUnref(ms: number): Promise<void> {
 }
 
 export type LarkGroupRegexResolveInput = {
-  deps: Pick<LarkRouterDeps, 'getApp' | 'getBot' | 'isNormalGroup' | 'chatModeRetryDelaysMs'>
+  deps: Pick<
+    LarkRouterDeps,
+    'getApp' | 'getBot' | 'getClient' | 'isNormalGroup' | 'chatModeRetryDelaysMs'
+  >
+  chatModes?: LarkChatModeCache
+  now?: () => number
   receivedBy: LarkAppCredential
   event: LarkInboundMessageEvent
   author: { id: string; fromBot: boolean }
@@ -157,7 +162,17 @@ export async function resolveLarkGroupRegexTrigger(input: LarkGroupRegexResolveI
     Boolean(text) &&
     isEligibleRegexState(app, bot, event, author.id, text!)
   ) {
-    const confirmed = await confirmNormalGroupWithRetries(deps, receivedBy, event, author.id, text!)
+    const checkMode = (appId: string, chatId: string) =>
+      input.chatModes!.checkNormalGroup(deps.getClient!, appId, chatId, input.now)
+    const isNormalGroup =
+      deps.isNormalGroup ?? (deps.getClient && input.chatModes ? checkMode : undefined)
+    const confirmed = await confirmNormalGroupWithRetries(
+      { ...deps, isNormalGroup },
+      receivedBy,
+      event,
+      author.id,
+      text!
+    )
     if (!confirmed) {
       return null
     }

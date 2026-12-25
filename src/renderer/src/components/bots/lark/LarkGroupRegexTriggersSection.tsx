@@ -16,6 +16,7 @@ import {
   type LarkGroupRegexTriggerRule
 } from '#shared/bot-types'
 import type { ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
+import type { LarkGroupRegexTriggerUpdate } from '#shared/lark/lark-group-regex-rules'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotConnectorPaged } from '../connectors/bot-connector-page'
 import { BotConnectorCaption } from '../connectors/bot-connector-people'
@@ -26,6 +27,7 @@ import {
 } from './lark-group-regex-copy'
 import {
   beginRegexRuleSave,
+  buildRegexRuleSavePayload,
   clearRegexEditorError,
   closeRegexEditor,
   finishRegexRuleSave,
@@ -46,7 +48,7 @@ async function saveLarkGroupRegexTrigger(
   appId: string,
   chatId: string,
   chatName: string | undefined,
-  rule: { enabled: boolean; pattern: string } | null
+  rule: LarkGroupRegexTriggerUpdate['rule']
 ): Promise<{ ok: true } | { ok: false; error: unknown }> {
   try {
     await updateBot(bot, {
@@ -108,7 +110,7 @@ export function LarkGroupRegexTriggersSection(props: {
   const persistRule = async (
     chatId: string,
     chatName: string | undefined,
-    rule: { enabled: boolean; pattern: string } | null,
+    rule: LarkGroupRegexTriggerUpdate['rule'],
     closeTarget?: { sessionId: number; submittedDraft: string }
   ): Promise<void> => {
     if (inFlightSaveRef.current !== 0) {
@@ -151,17 +153,11 @@ export function LarkGroupRegexTriggersSection(props: {
     setEditorState((current) => markRegexEditorTouched(current, sessionId))
   }
 
-  const saveEditingTarget = (
-    target: LarkGroupRegexEditTarget,
-    pattern: string,
-    enabled: boolean
-  ): void => {
-    void persistRule(
-      target.chatId,
-      target.chatName,
-      { enabled, pattern },
-      { sessionId: target.sessionId, submittedDraft: target.draft }
-    )
+  const saveEditingTarget = (target: LarkGroupRegexEditTarget, pattern: string): void => {
+    void persistRule(target.chatId, target.chatName, buildRegexRuleSavePayload(target, pattern), {
+      sessionId: target.sessionId,
+      submittedDraft: target.draft
+    })
   }
 
   const anyBusy = isRegexEditorLocked(editorState)
@@ -188,7 +184,7 @@ export function LarkGroupRegexTriggersSection(props: {
                 onTouch={() => markEditingTouched(active.sessionId)}
                 onClearSaveError={() => setEditorState(clearRegexEditorError)}
                 onCancel={() => setEditorState(closeRegexEditor)}
-                onSave={(pattern, enabled) => saveEditingTarget(active, pattern, enabled)}
+                onSave={(pattern) => saveEditingTarget(active, pattern)}
               />
             )
           }
@@ -234,7 +230,7 @@ export function LarkGroupRegexTriggersSection(props: {
                   onCheckedChange={(checked) => {
                     void persistRule(rule.chatId, rule.chatName, {
                       enabled: checked,
-                      pattern: rule.pattern
+                      requireExisting: true
                     })
                   }}
                 />
@@ -287,7 +283,7 @@ export function LarkGroupRegexTriggersSection(props: {
             onTouch={() => markEditingTouched(editing.sessionId)}
             onClearSaveError={() => setEditorState(clearRegexEditorError)}
             onCancel={() => setEditorState(closeRegexEditor)}
-            onSave={(pattern, enabled) => saveEditingTarget(editing, pattern, enabled)}
+            onSave={(pattern) => saveEditingTarget(editing, pattern)}
           />
         ) : null}
 

@@ -9,7 +9,11 @@ import {
 } from '#shared/lark/lark-group-regex-rules'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type LarkGroupRegexUiErrorCode = LarkGroupRegexErrorCode | 'rules_limit' | 'app_not_linked'
+export type LarkGroupRegexUiErrorCode =
+  | LarkGroupRegexErrorCode
+  | 'rules_limit'
+  | 'app_not_linked'
+  | 'rule_not_found'
 
 type TranslateFn = (key: string, defaultValue: string, options?: Record<string, unknown>) => string
 
@@ -21,7 +25,8 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<LarkGroupRegexUiErrorCode
   'unsafe_pattern',
   'matches_empty',
   'rules_limit',
-  'app_not_linked'
+  'app_not_linked',
+  'rule_not_found'
 ])
 
 /** Extracts a typed `lark_group_regex_*` code from a host RPC error if present. */
@@ -81,6 +86,11 @@ export function describeLarkGroupRegexError(
       return t(
         'bots.lark.regexTriggers.error.appNotLinked',
         'This Feishu / Lark app is no longer connected to this bot.'
+      )
+    case 'rule_not_found':
+      return t(
+        'bots.lark.regexTriggers.error.ruleNotFound',
+        'This group regex trigger was already removed. Cancel or add it again.'
       )
   }
 }

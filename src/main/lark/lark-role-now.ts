@@ -17,6 +17,26 @@ export function larkConnectionNow(deps: Connections, { appId, installationId }: 
   return app && bot ? { app, bot } : null
 }
 
+/** True iff the app is still bound to the exact installation and bot that admitted the event. */
+export function larkStillBound(deps: Connections, app: LarkAppCredential, botId: string): boolean {
+  const now = larkConnectionNow(deps, app)
+  return now !== null && now.bot.id === botId
+}
+
+/** Returns the REST client only while `app`'s installation is still the active binding for `appId`. */
+export function larkClientForInstallation<T>(
+  deps: {
+    getClient: (appId: string) => T | null
+    getInstallationId?: (appId: string) => string | undefined
+  },
+  app: Pick<LarkAppCredential, 'appId' | 'installationId'>
+): T | null {
+  if (deps.getInstallationId && deps.getInstallationId(app.appId) !== app.installationId) {
+    return null
+  }
+  return deps.getClient(app.appId)
+}
+
 /** Null once the sender may no longer ask, or their app was disconnected. */
 export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): SenderRole | null {
   const now = larkConnectionNow(deps, routed.app)

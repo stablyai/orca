@@ -1,5 +1,6 @@
 // Pure editor-session and single-flight save-lock state transitions for group regex triggers.
 import type { LarkGroupRegexTriggerRule } from '#shared/bot-types'
+import type { LarkGroupRegexTriggerUpdate } from '#shared/lark/lark-group-regex-rules'
 import type { LarkGroupRegexEditTarget } from './LarkGroupRegexRuleEditor'
 
 export type LarkGroupRegexEditorState = {
@@ -44,10 +45,17 @@ export function openRegexEditor(
       chatName: group.chatName ?? existing?.chatName ?? memberGroupName,
       draft: existing?.pattern ?? '',
       touched: false,
-      initialEnabled: existing?.enabled ?? true,
       isNew: !existing
     }
   }
+}
+
+/** Builds a host mutation that preserves live `enabled` and refuses resurrecting deleted rules when editing. */
+export function buildRegexRuleSavePayload(
+  target: Pick<LarkGroupRegexEditTarget, 'isNew'>,
+  pattern: string
+): NonNullable<LarkGroupRegexTriggerUpdate['rule']> {
+  return target.isNew ? { enabled: true, pattern } : { pattern, requireExisting: true }
 }
 
 export function closeRegexEditor(state: LarkGroupRegexEditorState): LarkGroupRegexEditorState {

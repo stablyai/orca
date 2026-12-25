@@ -55,9 +55,10 @@ export async function openOrReuseLarkContainer(params: {
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   replyInThreadDisabled: Set<string>
+  isCurrent?: () => boolean
   now: number
 }) {
-  const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const { client, routed, stateStore, replyInThreadDisabled, isCurrent, now } = params
   const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
     routed.isGroup && existingThreadId
@@ -81,6 +82,9 @@ export async function openOrReuseLarkContainer(params: {
   } else if (threadId) {
     containerId = threadId
     rootMessageId = replyToMessageId = rootId ?? messageId
+  }
+  if (isCurrent && !isCurrent()) {
+    return null
   }
   if (rootMessageId) {
     stateStore.upsertThread({

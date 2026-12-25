@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { makeTestBot } from '../bots/bot.test-fixture'
+import { reserveThreadMuteSave } from '../connector-cloud/connector-thread-mute-saves'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { LarkBridge } from './lark-bridge'
 import { LarkChatModeCache, type LarkChatModeClient } from './lark-chat-mode'
 import type { LarkAppCredential } from './lark-credential-store'
 import { LarkApiError, type LarkRawRecord } from './lark-http-transport'
+import { larkConversationExternalId } from './lark-message-text'
+import type { LarkRestClient } from './lark-rest-client'
 import { LarkRouter, type LarkRoutedMessage } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
@@ -326,5 +331,201 @@ describe('LarkChatModeCache and bounded regex chat-mode retries', () => {
     await topicRouter.handleMessage(makeGroupMessage('om_topic_terminal'))
     expect(topicCalls).toBe(1)
     expect(routed).toHaveLength(1)
+  })
+
+  it('prevents a regex event rebound after mode confirmation during recall/dispatch from reacting, opening a container, or writing wrong-bot state on the new installation', async () => {
+    const stateStore = newStore()
+    const bot1 = makeBot({ id: 'bot_1', name: 'Scout 1' })
+    const bot2 = makeBot({ id: 'bot_2', name: 'Scout 2', larkGroupRegexTriggers: [] })
+    const bots = new Map<string, Bot>([
+      [bot1.id, bot1],
+      [bot2.id, bot2]
+    ])
+    let currentApp = makeApp({ installationId: 'inst_1', botId: bot1.id })
+
+    const makeMockRestClient = (
+      ops: string[],
+      replyMessage?: (input: {
+        messageId: string
+      }) => Promise<{ messageId: string; threadId: string }>
+    ): LarkRestClient => {
+      const stub = {
+        authedGet: async () => ({ data: { chat_mode: 'group', group_message_type: 'chat' } }),
+        addReaction: async (messageId: string) => {
+          ops.push(`react:${messageId}`)
+          return 'rx_1'
+        },
+        deleteReaction: async () => {},
+        replyMessage:
+          replyMessage ??
+          (async (input: { messageId: string }) => {
+            ops.push(`reply:${input.messageId}`)
+            return { messageId: 'om_status_1', threadId: `omt_${input.messageId}` }
+          }),
+        sendMessage: async () => {
+          ops.push('send')
+          return { messageId: 'om_sent_1' }
+        },
+        patchMessage: async () => {
+          ops.push('patch')
+        },
+        patchCardMessage: async (messageId: string) => {
+          ops.push(`patchCard:${messageId}`)
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the LarkRestClient methods exercised by LarkBridge dispatch.
+      return stub as never
+    }
+
+    const client1Ops: string[] = []
+    const client2Ops: string[] = []
+    const client1 = makeMockRestClient(client1Ops)
+    const client2 = makeMockRestClient(client2Ops)
+    let activeClient: LarkRestClient | null = client1
+
+    const seamCalls: string[] = []
+    const seamStub = {
+      watch: () => () => {},
+      start: async (
+        _host: unknown,
+        _key: unknown,
+        _id: string,
+        _input: unknown,
+        prepare: () => Promise<unknown>
+      ) => {
+        seamCalls.push('start')
+        const prepared = await prepare()
+        return { initial: prepared }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only watch/start exercised by LarkBridge dispatch.
+    const seam: ExternalConversationSeam = seamStub as never
+
+    let releaseRecall!: (gone: boolean) => void
+    let recallStarted = false
+    let router!: LarkRouter
+    const bridge = new LarkBridge({
+      seam: () => seam,
+      host: () => ({}),
+      stateStore,
+      getClient: (id) => (id === APP_A ? activeClient : null),
+      listConnectedAppIds: () => (activeClient ? [APP_A] : []),
+      getBotNameForApp: () => bots.get(currentApp.botId)?.name ?? 'Scout',
+      getRouter: () => router,
+      getInstallationId: (id) => (id === APP_A ? currentApp.installationId : undefined),
+      now: () => NOW
+    })
+
+    router = new LarkRouter({
+      stateStore,
+      getApp: (id) => (id === APP_A ? currentApp : null),
+      getBot: (id) => bots.get(id) ?? null,
+      getClient: (id) => (id === APP_A ? activeClient : null),
+      isMessageGone: () => {
+        recallStarted = true
+        return new Promise<boolean>((resolve) => {
+          releaseRecall = resolve
+        })
+      },
+      onAuthorizedMessage: (msg) => bridge.dispatchInbound(msg),
+      sendNotice: async () => true,
+      now: () => NOW
+    })
+
+    // 1) Chat-mode check succeeds on inst_1/bot_1, then handleMessage suspends awaiting recall check.
+    const pending = router.handleMessage(makeGroupMessage('om_rebind_recall'))
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(recallStarted).toBe(true)
+
+    // 2) While recall check is pending, same appId rebinds to inst_2/bot_2 with client2.
+    router.clearAppMemory(APP_A)
+    bridge.clearApp(APP_A)
+    stateStore.purgeApp(APP_A)
+    currentApp = makeApp({ installationId: 'inst_2', botId: bot2.id })
+    activeClient = client2
+
+    // 3) Recall check finishes returning false: old event must NOT react, open a reply container,
+    //    or persist a bot_1 thread under the new installation.
+    releaseRecall(false)
+    await pending
+
+    expect(client2Ops).toEqual([])
+    expect(stateStore.listThreadsForApp(APP_A)).toEqual([])
+    expect(seamCalls).toEqual([])
+
+    // 4) Even if bridge.dispatchInbound is invoked directly with a stale routed message from inst_1,
+    //    bridge refuses to borrow client2 or write bot_1 threads.
+    await bridge.dispatchInbound({
+      app: makeApp({ installationId: 'inst_1', botId: bot1.id }),
+      bot: bot1,
+      event: makeGroupMessage('om_stale_direct'),
+      text: '告警：stale direct',
+      role: 'member',
+      isGroup: true,
+      regexTriggered: true,
+      teammateContext: []
+    })
+    expect(client2Ops).toEqual([])
+    expect(stateStore.listThreadsForApp(APP_A)).toEqual([])
+
+    // 5) Rebind during admission.evaluateThread (after chat-mode lookup already succeeded, awaiting mute save)
+    //    aborts before recall check, reactions, or reply containers.
+    currentApp = makeApp({ installationId: 'inst_3', botId: bot1.id })
+    activeClient = client1
+    recallStarted = false
+    const releaseMuteSave = reserveThreadMuteSave({
+      source: 'lark',
+      externalId: larkConversationExternalId(APP_A, 'om_quoted_root')
+    })
+    const pendingAdmission = router.handleMessage({
+      ...makeGroupMessage('om_rebind_admission'),
+      rootId: 'om_quoted_root'
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(recallStarted).toBe(false)
+
+    router.clearAppMemory(APP_A)
+    bridge.clearApp(APP_A)
+    stateStore.purgeApp(APP_A)
+    currentApp = makeApp({ installationId: 'inst_4', botId: bot2.id })
+    activeClient = client2
+    releaseMuteSave()
+    await pendingAdmission
+    expect(recallStarted).toBe(false)
+    expect(client2Ops).toEqual([])
+    expect(stateStore.listThreadsForApp(APP_A)).toEqual([])
+    expect(seamCalls).toEqual([])
+
+    // 6) Rebind while openLarkGroupThread is in flight prevents persisting a bot_1 thread into stateStore.
+    let releaseReply!: (v: { messageId: string; threadId: string }) => void
+    const slowClient = makeMockRestClient(
+      [],
+      () =>
+        new Promise<{ messageId: string; threadId: string }>((resolve) => {
+          releaseReply = resolve
+        })
+    )
+    currentApp = makeApp({ installationId: 'inst_5', botId: bot1.id })
+    activeClient = slowClient
+    const midOpen = bridge.dispatchInbound({
+      app: makeApp({ installationId: 'inst_5', botId: bot1.id }),
+      bot: bot1,
+      event: makeGroupMessage('om_rebind_mid_open'),
+      text: '告警：mid open',
+      role: 'member',
+      isGroup: true,
+      regexTriggered: true,
+      teammateContext: []
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    bridge.clearApp(APP_A)
+    stateStore.purgeApp(APP_A)
+    currentApp = makeApp({ installationId: 'inst_6', botId: bot2.id })
+    activeClient = client2
+    releaseReply({ messageId: 'om_status_slow', threadId: 'omt_slow' })
+    await midOpen
+    expect(stateStore.listThreadsForApp(APP_A)).toEqual([])
+    expect(client2Ops).toEqual([])
+    expect(seamCalls).toEqual([])
   })
 })
