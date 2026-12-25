@@ -49,12 +49,7 @@ export function readLocalWorkspaceOriginChats(
   const originChats: Record<string, string> = {}
   for (const worktreeId of workspaceIds) {
     const owner = store.getWorktreeMeta(worktreeId)?.botOwner
-    if (
-      owner?.how === 'created' &&
-      !owner.released &&
-      owner.botId === bot.id &&
-      owner.originChatSessionId
-    ) {
+    if (owner?.originChatSessionId && !owner.released && owner.botId === bot.id) {
       originChats[worktreeId] = owner.originChatSessionId
     }
   }

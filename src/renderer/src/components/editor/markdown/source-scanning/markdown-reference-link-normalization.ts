@@ -17,8 +17,9 @@ type ReferenceLinkDefinition = {
   url: string
 }
 
+// Unrolled label loop: an alternation overflows the regex stack on multi-megabyte lines.
 const REFERENCE_DEFINITION_PATTERN =
-  /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+  /^ {0,3}\[((?!\])[^[\]\\]*(?:\\.[^[\]\\]*)*)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
 
 // Unrolled loops and the lookahead keep long whitespace runs and data URIs from backtracking.
 const LINK_DESTINATION =

@@ -155,7 +155,7 @@ export function createWorkspaceOriginChatResolver(
       }
     }
     const owner = workspace.botOwner
-    if (owner?.how === 'created' && !owner.released && owner.originChatSessionId) {
+    if (owner?.originChatSessionId && !owner.released) {
       const resolved = chatIdBySession.get(owner.originChatSessionId)
       if (resolved !== undefined) {
         return resolved
