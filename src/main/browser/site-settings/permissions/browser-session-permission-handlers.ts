@@ -6,6 +6,7 @@ import { isRemoteCliDrivenGuest } from '../../desktop-browser-bridge/remote-cli-
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { hasSystemLocationAccess, requestSystemLocationAccess } from './browser-location-access'
 import { hasSystemMediaAccess, requestSystemMediaAccess } from './browser-media-access'
 import {
   isAutoGrantedBrowserSessionPermission,
@@ -160,15 +161,26 @@ export function installBrowserSessionPermissionHandlers(
         memory: siteMemory,
         permissions: sitePermissions
       })
-      if (!allowed || permission !== 'media') {
-        return allowed
+      if (!allowed) {
+        return false
       }
-      // macOS also gates camera and mic per app; distinguish OS refusal from a site decision.
-      const granted = await requestSystemMediaAccess(mediaRequest)
-      if (!granted) {
-        notifyDenied()
+      if (permission === 'media') {
+        // macOS also gates camera and mic per app; distinguish OS refusal from a site decision.
+        const granted = await requestSystemMediaAccess(mediaRequest)
+        if (!granted) {
+          notifyDenied()
+        }
+        return granted
       }
-      return granted
+      if (permission === 'geolocation') {
+        // macOS also gates Location Services per app; deny immediately instead of timing out in Chromium.
+        const granted = await requestSystemLocationAccess()
+        if (!granted) {
+          notifyDenied()
+        }
+        return granted
+      }
+      return true
     }
     void decide().then(
       (allowed) => {
@@ -214,7 +226,8 @@ export function installBrowserSessionPermissionHandlers(
           memory: siteMemory,
           permissions: sitePermissions
         }) &&
-        (permission !== 'media' || hasSystemMediaAccess(details?.mediaType))
+        (permission !== 'media' || hasSystemMediaAccess(details?.mediaType)) &&
+        (permission !== 'geolocation' || hasSystemLocationAccess())
       if (allowed && permission === 'media' && webContents) {
         protectBrowserGuestMedia(webContents)
       }
