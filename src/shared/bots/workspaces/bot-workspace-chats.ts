@@ -12,7 +12,7 @@ import type {
   BotChatTreePlaced
 } from '../chat-tree/bot-chat-tree-model'
 
-/** Each workspace under the chat of its newest Dispatch, else its creating bot chat, else Home. */
+/** Each workspace under the chat of its newest Dispatch, else the bot chat that created or took it over, else Home. */
 export function botWorkspaceChats(
   placed: readonly BotChatTreePlaced[],
   extras: readonly BotChatTreeExtra[],
