@@ -3,18 +3,14 @@ import type {
   SshConfigHostResolution,
   SshConfigHostSummary,
   SshTarget
-} from '../../../shared/ssh-types'
-import { SSH_CONFIG_HOST_RESULT_LIMIT } from '../../../shared/ssh-types'
-import { normalizeSshConfigAlias } from '../../../shared/ssh-config-alias'
-import { loadUserSshConfig, type SshConfigHost } from './ssh-config-parser'
+} from '../../../shared/remote-runtime/ssh/ssh-types'
+import { SSH_CONFIG_HOST_RESULT_LIMIT } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
+import { activeSshConfigProxy, loadUserSshConfig, type SshConfigHost } from './ssh-config-parser'
 import { resolveWithSshG, type SshResolvedConfig } from './ssh-g-config-resolution'
 
 // Cache parsing/Include expansion for picker keystrokes; refresh when reopened.
 let cachedConfigHosts: SshConfigHost[] | null = null
-
-export function invalidateUserSshConfigHostCache(): void {
-  cachedConfigHosts = null
-}
 
 function getUserSshConfigHosts(refresh: boolean): SshConfigHost[] {
   if (refresh || cachedConfigHosts === null) {
@@ -27,7 +23,9 @@ export function searchSshConfigHosts(
   hosts: SshConfigHost[],
   existingTargets: readonly Pick<SshTarget, 'configHost' | 'label'>[],
   query = '',
-  suppressedAliases: readonly string[] = []
+  suppressedAliases: readonly string[] = [],
+  // Aliases the import skips because an existing target already has their route.
+  routeDuplicateAliases: ReadonlySet<string> = new Set()
 ): SshConfigHostListResult {
   const existingAliases = new Set(
     existingTargets.flatMap((target) =>
@@ -48,12 +46,14 @@ export function searchSshConfigHosts(
       continue
     }
     seenAliases.add(normalizedAlias)
-    const alreadyInOrca = existingAliases.has(normalizedAlias)
+    const aliasInOrca = existingAliases.has(normalizedAlias)
+    const alreadyInOrca = aliasInOrca || routeDuplicateAliases.has(normalizedAlias)
     // Tombstones suppress bulk import, not picker visibility, so deleting a target cannot make config look empty.
-    const previouslyRemoved = !alreadyInOrca && suppressedAliasSet.has(normalizedAlias)
+    // Alias-only, because Restore re-adopts by alias.
+    const previouslyRemoved = !aliasInOrca && suppressedAliasSet.has(normalizedAlias)
     totalHostCount += 1
     // Match passive import: Add all preserves tombstones.
-    newHostCount += alreadyInOrca || previouslyRemoved ? 0 : 1
+    newHostCount += alreadyInOrca || suppressedAliasSet.has(normalizedAlias) ? 0 : 1
     if (!matchesQuery(entry, normalizedQuery)) {
       continue
     }
@@ -76,13 +76,14 @@ export function listUserSshConfigHostSummaries(
   existingTargets: readonly Pick<SshTarget, 'configHost' | 'label'>[],
   query?: string,
   suppressedAliases?: readonly string[],
-  options?: { refresh?: boolean }
+  options?: { refresh?: boolean; routeDuplicateAliases?: ReadonlySet<string> }
 ): SshConfigHostListResult {
   return searchSshConfigHosts(
     getUserSshConfigHosts(options?.refresh === true),
     existingTargets,
     query,
-    suppressedAliases
+    suppressedAliases,
+    options?.routeDuplicateAliases
   )
 }
 
@@ -137,14 +138,16 @@ function toSummary(
   alreadyInOrca: boolean,
   previouslyRemoved = false
 ): SshConfigHostSummary {
+  const proxyCommand = activeSshConfigProxy(entry.proxyCommand)
+  const jumpHost = activeSshConfigProxy(entry.proxyJump)
   return {
     alias: entry.host,
     hostname: entry.hostname || entry.host,
     port: entry.port ?? 22,
     username: entry.user ?? '',
     ...(entry.identityFile ? { identityFile: entry.identityFile } : {}),
-    ...(entry.proxyCommand ? { proxyCommand: entry.proxyCommand } : {}),
-    ...(entry.proxyJump ? { jumpHost: entry.proxyJump } : {}),
+    ...(proxyCommand ? { proxyCommand } : {}),
+    ...(jumpHost ? { jumpHost } : {}),
     alreadyInOrca,
     ...(previouslyRemoved ? { previouslyRemoved: true } : {})
   }

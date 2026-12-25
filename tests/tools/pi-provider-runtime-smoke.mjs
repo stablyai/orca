@@ -51,7 +51,8 @@ try {
   const bundle = join(bundleDir, 'orca.cjs')
   await build({
     stdin: {
-      contents: "export {planCommitMessageGeneration} from './src/shared/commit-message-plan';",
+      contents:
+        "export {planCommitMessageGeneration} from './src/shared/source-control/ai/generation/commit-message-plan';",
       resolveDir: process.cwd()
     },
     bundle: true,
@@ -200,7 +201,12 @@ try {
   } finally {
     clearTimeout(deadline)
     lines.close()
-    rpc.kill()
+    // Windows cannot delete the scratch directory while the child still uses it as cwd.
+    if (rpc.exitCode === null && rpc.signalCode === null) {
+      const exited = once(rpc, 'exit')
+      rpc.kill()
+      await exited
+    }
   }
   console.log(
     JSON.stringify(

@@ -1,10 +1,14 @@
 /** Empty-host claims refuse all referencing state; migrations block only state their manifest cannot carry. */
-import type { Store } from '../../persistence'
-import { getDefaultWorkspaceSession } from '../../../shared/constants'
-import { toSshExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
-import { getRepoRegistrationHostIds } from '../../../shared/repo-host-identity'
+import type { StoreParts } from '../../persistence/loading-store/store-parts'
+import type { Store } from '../../persistence/loading-store/store'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import {
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { getRepoRegistrationHostIds } from '../../../shared/repository/repo-host-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { GLOBAL_WORKSPACE_SESSION_FIELDS } from '../../../shared/workspace-session-host-field-ownership'
+import { GLOBAL_WORKSPACE_SESSION_FIELDS } from '../../../shared/workspace-session/workspace-session-host-field-ownership'
 import {
   ORCAD_MIGRATION_DEPENDENCY_KINDS,
   type OrcadMigrationBlocker,
@@ -87,12 +91,12 @@ const CENSUS_DEPENDENCY_KINDS = ORCAD_MIGRATION_DEPENDENCY_KINDS.filter(
 
 /** Block only untransferred dependencies; an unavailable census is unverifiable, never empty. */
 export function collectUntransferredDependentBlockers(
-  store: Pick<Store, 'inspectOrcadMigrationUntransferredDependencies'>,
+  sources: Pick<StoreParts['orcadSourceExport'], 'inspectOrcadMigrationUntransferredDependencies'>,
   manifest: OrcadMigrationManifest
 ): OrcadMigrationBlocker[] {
-  let census: ReturnType<Store['inspectOrcadMigrationUntransferredDependencies']>
+  let census: ReturnType<(typeof sources)['inspectOrcadMigrationUntransferredDependencies']>
   try {
-    census = store.inspectOrcadMigrationUntransferredDependencies(manifest)
+    census = sources.inspectOrcadMigrationUntransferredDependencies(manifest)
   } catch {
     return [
       {

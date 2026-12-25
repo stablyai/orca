@@ -1,21 +1,41 @@
+import { basename } from '@/lib/path'
 import type { AppState } from '../../../types'
-import type { WorktreePurgeTarget } from '../../worktree-helpers'
+import type { WorktreePurgeTarget } from './worktree-purge-target'
 import {
   collectRemovalUnsavedFiles,
   currentUnsavedText,
   flushRemovalPendingEdits,
   lastViewUnsavedFiles,
   unsavedTextViewIds
-} from '@/components/editor/removal-unsaved-editor-files'
+} from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
-import { resolveEditorModelOwner } from '@/components/editor/editor-model-owner'
-import { isRemovedRuntimeHostId } from '../../stale-runtime-host-rows'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { selectFolderWorkspaces, selectWorktreesByRepo } from '../../../workspace-record-selectors'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
+import {
+  isRemovedRuntimeEnvironmentId,
+  isRemovedRuntimeHostId
+} from '../../../host-catalog/removed-runtime-host-rows'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '../../../workspaces/catalog/workspace-record-fields'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { movedDraft } from '../../editor/hydration/moved-project-edits'
+import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { EditorBufferKeepRequest } from '../../editor/buffers/editor-buffer-kept'
 
 /** Text retained only until the removal notice is dismissed or recovered. */
-export type ClosedUnsavedFile = { fileId: string; filePath: string; content: string }
+export type ClosedUnsavedFile = {
+  fileId: string
+  filePath: string
+  content: string
+  /** Where it reopens; the active workspace when absent. */
+  workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
+  /** As main or this window may keep it for when its workspace returns. */
+  draft?: PersistedOpenFile
+}
 
 /** File id -> the exact text a removal dialog listed when the user confirmed discarding it. */
 export type ConfirmedUnsavedDiscards = ReadonlyMap<string, string>
@@ -26,6 +46,7 @@ let pendingNotice: {
   keeps: boolean
   files: Map<string, { file: ClosedUnsavedFile; workspace: string }>
   discarded: Set<string>
+  tooLargeToKeep: Set<string>
 } | null = null
 let lastNoticeToken = 0
 
@@ -64,7 +85,8 @@ export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<stri
       const owner = resolveEditorModelOwner(file, state)
       const retired =
         !owner.hostId ||
-        (owner.environmentId !== null && removed.has(owner.environmentId)) ||
+        (owner.environmentId !== null &&
+          isRemovedRuntimeEnvironmentId(owner.environmentId, removed)) ||
         isRemovedRuntimeHostId(owner.hostId, removed)
       return retired ? [file.id] : []
     })
@@ -72,13 +94,13 @@ export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<stri
 }
 
 function workspaceLabel(s: AppState, worktreeId: string): string {
-  const worktree = Object.values(selectWorktreesByRepo(s) ?? {})
-    .flat()
-    .find((candidate) => candidate.id === worktreeId)
-  const folder = (selectFolderWorkspaces(s) ?? []).find(
-    (candidate) => folderWorkspaceKey(candidate.id) === worktreeId
-  )
-  return worktree?.displayName ?? folder?.name ?? worktreeId
+  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(s) ?? {}, worktreeId)
+  const scope = parseWorkspaceKey(worktreeId)
+  const folder =
+    scope?.type === 'folder'
+      ? findFolderWorkspaceRecord(selectFolderWorkspaces(s) ?? [], scope.folderWorkspaceId)
+      : undefined
+  return worktree?.displayName ?? folder?.name ?? basename(worktreeId)
 }
 
 /** Retain unsaved text/models until notice recovery/dismissal; microtask merges committed purge notices. Drop only text exactly confirmed for discard in this batch; return keep token for closing writes. */
@@ -109,7 +131,12 @@ export function noticeRemovedUnsavedFiles(
       }
       if (!notice.files.has(file.id)) {
         notice.files.set(file.id, {
-          file: { fileId: file.id, filePath: file.filePath, content },
+          file: {
+            fileId: file.id,
+            filePath: file.filePath,
+            content,
+            draft: movedDraft(file, content)
+          },
           workspace: workspaceLabel(s, file.worktreeId)
         })
       }
@@ -131,7 +158,19 @@ export function noticeRemovedUnsavedFiles(
 function startNotice(): NonNullable<typeof pendingNotice> {
   queueMicrotask(showPendingNotice)
   lastNoticeToken += 1
-  return { token: lastNoticeToken, keeps: false, files: new Map(), discarded: new Set() }
+  return {
+    token: lastNoticeToken,
+    keeps: false,
+    files: new Map(),
+    discarded: new Set(),
+    tooLargeToKeep: new Set()
+  }
+}
+
+/** The notice of the same purge then says it holds the only copy. */
+export function noteTextTooLargeToKeep(fileId: string): void {
+  pendingNotice ??= startNotice()
+  pendingNotice.tooLargeToKeep.add(fileId)
 }
 
 function showPendingNotice(): void {
@@ -155,8 +194,10 @@ function showPendingNotice(): void {
     filePaths: closed.map((file) => file.filePath)
   })
   // Why lazy: keeps toast and editor-open code out of the store's import graph.
-  void import('@/components/editor/closed-unsaved-files-toast')
-    .then((module) => module.showClosedUnsavedFilesToast(closed, label, token))
+  void import('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast')
+    .then((module) =>
+      module.showClosedUnsavedFilesToast(closed, label, token, notice.tooLargeToKeep.size)
+    )
     .catch((error) => {
       console.error('[editor] showing the unsaved edits notice failed', error)
       // Why: with no notice to dismiss, nothing else would ever release the kept records.

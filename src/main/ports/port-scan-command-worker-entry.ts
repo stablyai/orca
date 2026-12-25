@@ -8,6 +8,10 @@ import {
   type PortScanCommandRequest,
   type PortScanCommandResponse
 } from './port-scan-command-protocol'
+import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../shared/errors/error-message'
+
+installWorkerSendLedger('orca-port-scan')
 
 // Worker-only, Electron-free imports keep inline CreateProcessW stalls off main; the client dispatches serially (#11161).
 
@@ -23,7 +27,9 @@ async function handleRequest(request: PortScanCommandRequest): Promise<PortScanC
     const { stdout, spawnMs } = await runPortScanCommandInProcess(
       request.command,
       request.args,
-      request.darwinOperation
+      request.darwinOperation,
+      request.linuxSocketInodes,
+      request.deadline
     )
     return { id: request.id, ok: true, stdout, spawnMs }
   } catch (err) {
@@ -31,7 +37,10 @@ async function handleRequest(request: PortScanCommandRequest): Promise<PortScanC
       id: request.id,
       ok: false,
       timedOut: err instanceof PortScanCommandTimeoutError,
-      error: err instanceof Error ? err.message : String(err)
+      ...(err instanceof PortScanCommandTimeoutError && err.retryListing
+        ? { retryListing: true }
+        : {}),
+      error: errorMessage(err)
     }
   }
 }

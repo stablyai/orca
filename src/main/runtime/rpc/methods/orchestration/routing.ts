@@ -1,11 +1,17 @@
-import type { MessageType } from '../../../orchestration/db'
-import type { RunRow } from '../../../orchestration/types'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { OrchestrationCallerIdentity } from '../../../orchestration/orchestration-caller-identity'
-import { MESSAGE_TYPES } from '../../../orchestration/types'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import {
+  type MessageType,
+  type DispatchContextRow,
+  type RunRow,
+  MESSAGE_TYPES
+} from '../../../orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db'
-import { isDispatchMutationMessageType, parseMessageTaskId } from './schemas'
+import '../../../orchestration/db/orchestration-db'
+import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
+import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { parseMessageTaskId } from './messaging/message-payload'
+import { federatedMessageNamesOnlyHome } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 
 export function parseMessageTypes(rawTypes: string | undefined): MessageType[] | undefined {
   const types = rawTypes
@@ -14,9 +20,18 @@ export function parseMessageTypes(rawTypes: string | undefined): MessageType[] |
     .filter(Boolean) as MessageType[] | undefined
   const invalidTypes = types?.filter((type) => !MESSAGE_TYPES.includes(type))
   if (invalidTypes && invalidTypes.length > 0) {
-    throw new OrchestrationError('invalid_argument', `Invalid --types: ${invalidTypes.join(',')}`)
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Invalid --types: ${invalidTypes.join(',')}. Valid types: ${MESSAGE_TYPES.join(', ')}`
+    )
   }
   return types && types.length > 0 ? types : undefined
+}
+
+export type MessageRouting = {
+  run: RunRow | undefined
+  dispatchId: string | undefined
+  dispatch: DispatchContextRow | undefined
 }
 
 export function resolveMessageRun(
@@ -29,7 +44,7 @@ export function resolveMessageRun(
     payload?: string
     type?: string
   }
-): { run: RunRow | undefined; dispatchId: string | undefined } {
+): MessageRouting {
   const db = runtime.getOrchestrationDb()
   let dispatchId: string | undefined
   if (params.payload) {
@@ -48,30 +63,52 @@ export function resolveMessageRun(
     }
   }
   const payloadNamesDispatch = dispatchId !== undefined
-  if (!dispatchId && params.to?.startsWith('dispatch:')) {
-    dispatchId = params.to.slice('dispatch:'.length)
+  if (params.to?.startsWith('dispatch:')) {
+    const addressedId = params.to.slice('dispatch:'.length)
+    // Why: a blank address id must fail even when payload.dispatchId names a valid Dispatch.
+    if (!addressedId.trim()) {
+      throw new OrchestrationError(
+        'dispatch_not_found',
+        'Dispatch address dispatch: needs a Dispatch ID. Nothing was sent.'
+      )
+    }
+    dispatchId ||= addressedId
   }
 
   const dispatch = dispatchId
-    ? db.getDispatchContextById(dispatchId)
-    : db.getActiveDispatchForIdentity(params.sender.address, params.sender.paneKey ?? undefined)
+    ? db.dispatches.getDispatchContextById(dispatchId)
+    : db.dispatchLookup.getActiveDispatchForIdentity(
+        params.sender.address,
+        params.sender.paneKey ?? undefined
+      )
   if (params.to?.startsWith('dispatch:') && !dispatch) {
     throw new OrchestrationError(
       'dispatch_not_found',
       `Dispatch ${dispatchId ?? ''} was not found.`
     )
   }
-  const targetRunId = params.to?.startsWith('run:') ? params.to.slice('run:'.length) : undefined
+  // Why: `run:` / blank ids are truthy as addresses but falsy as ids, so they skipped run_not_found
+  // and stored undeliverable unread mail under the sender's Run (#71488).
+  const to = params.to
+  const namedRunMailbox = to?.startsWith('run:') === true
+  const targetRunId = namedRunMailbox && to !== undefined ? to.slice('run:'.length) : undefined
+  if (namedRunMailbox && !(targetRunId ?? '').trim()) {
+    throw new OrchestrationError(
+      'run_not_found',
+      'Run address run: needs a Run ID. Nothing was sent.'
+    )
+  }
   for (const namedRunId of new Set([params.runId, targetRunId])) {
     if (namedRunId) {
       rejectRemotelyHomedRun(db, namedRunId)
     }
   }
   const resolvedRunId = params.runId ?? targetRunId ?? dispatch?.run_id
-  let run = resolvedRunId ? db.getRun(resolvedRunId) : undefined
+  let run = resolvedRunId ? db.runs.getRun(resolvedRunId) : undefined
 
-  if (!run) {
-    run = db.getCurrentRunForCoordinator(params.sender)
+  // Why: an explicit --run that does not exist must fail, not reroute into the sender's own Run.
+  if (!run && !params.runId) {
+    run = db.runs.getCurrentRunForCoordinator(params.sender)
   }
   if (resolvedRunId && (!run || run.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${resolvedRunId} was not found.`)
@@ -93,12 +130,12 @@ export function resolveMessageRun(
     !(dispatch && (payloadNamesDispatch || isDispatchMutationMessageType(params.type)))
   ) {
     const taskId = parseMessageTaskId(params.payload)
-    const task = taskId ? db.getTask(taskId) : undefined
+    const task = taskId ? db.tasks.getTask(taskId) : undefined
     // Nested coordinators reporting child-Run Tasks still reach their parent.
     const senderCoordinatesTaskRun =
       dispatch !== undefined &&
       task?.run_id != null &&
-      db.runsBoundToCoordinator(params.sender).some((bound) => bound.id === task.run_id)
+      db.runs.runsBoundToCoordinator(params.sender).some((bound) => bound.id === task.run_id)
     if (task?.run_id && task.run_id !== run.id && !senderCoordinatesTaskRun) {
       // Offer Dispatch-bound senders only their own Run; another would fail dispatch_run_mismatch.
       const nextStep = dispatch
@@ -110,7 +147,7 @@ export function resolveMessageRun(
       )
     }
   }
-  return { run, dispatchId: dispatch?.id ?? dispatchId }
+  return { run, dispatchId: dispatch?.id ?? dispatchId, dispatch }
 }
 
 export function legacyWorkerDeliveryContract(
@@ -124,13 +161,13 @@ export function legacyWorkerDeliveryContract(
   if (!recipient.startsWith('dispatch:')) {
     return runtime
       .getOrchestrationDb()
-      .resolveLegacyWorkerCandidate({ runId, terminalHandle: recipient })
+      .legacyCandidates.resolveLegacyWorkerCandidate({ runId, terminalHandle: recipient })
       ? 'legacy_direct'
       : undefined
   }
   const dispatch = runtime
     .getOrchestrationDb()
-    .getDispatchContextById(recipient.slice('dispatch:'.length))
+    .dispatches.getDispatchContextById(recipient.slice('dispatch:'.length))
   return dispatch?.run_id === runId &&
     dispatch.contract_version === LEGACY_CONTRACT_VERSION &&
     (dispatch.status === 'pending' || dispatch.status === 'dispatched')
@@ -161,7 +198,7 @@ export function rejectRemotelyHomedRun(
   db: ReturnType<OrcaRuntimeService['getOrchestrationDb']>,
   runId: string
 ): void {
-  if (db.getRun(runId)?.home_database === 'remote') {
+  if (db.runs.getRun(runId)?.home_database === 'remote') {
     throw remoteRunHomeUnreachable(db, runId)
   }
 }
@@ -170,7 +207,7 @@ export function remoteRunHomeUnreachable(
   db: ReturnType<OrcaRuntimeService['getOrchestrationDb']>,
   runId: string
 ): OrchestrationError {
-  const dispatchId = db.findRemoteAttachmentForHomeRun(runId)?.dispatch_id
+  const dispatchId = db.remoteAttachments.findRemoteAttachmentForHomeRun(runId)?.dispatch_id
   const detached = dispatchId
     ? `this terminal is no longer attached to its Dispatch ${dispatchId}`
     : 'this terminal is not attached to one of its Dispatches'
@@ -185,9 +222,7 @@ export function rejectFederatedExplicitTarget(
   params: { to?: string; run?: string },
   homeRunId: string
 ): void {
-  const namesOnlyHome =
-    (!params.to || params.to === `run:${homeRunId}`) && (!params.run || params.run === homeRunId)
-  if (!namesOnlyHome) {
+  if (!federatedMessageNamesOnlyHome(params, homeRunId)) {
     throw new OrchestrationError(
       'invalid_argument',
       'Federated Dispatch messages route to their Run home; omit --to and --run.'

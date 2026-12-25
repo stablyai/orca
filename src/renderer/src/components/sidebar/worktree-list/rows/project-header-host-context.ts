@@ -2,22 +2,26 @@ import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   annotateManagedOrcadExecutionHosts,
   indexExecutionHostsById,
   type ManagedOrcadEnvironmentSummary
-} from '../../../../../../shared/managed-orcad-execution-host'
+} from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import {
   buildProjectGroupingIndex,
   getProjectGroupingForRepo,
   type ProjectGroupingModel
-} from '../../../../../../shared/project-section-grouping'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/host-section-rows'
-import { getHostContextLabel } from '../../../../../../shared/worktree/host-context-labels'
-import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host-registry'
-import type { SshConnectionState } from '../../../../../../shared/ssh-types'
+} from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  executionHostRouteId,
+  isRelayedWslExecutionHostId
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getHostContextLabel } from '../../../../../../shared/worktree/row-display/host-context-labels'
+import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
+import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 
 export type ProjectHeaderHostContext = {
   hostId: ExecutionHostId
@@ -45,8 +49,12 @@ export function getProjectHeaderHostContexts(args: {
     sshConnectionStates: args.sshConnectionStates
   })
   const hostsById = indexExecutionHostsById([...hostRegistry.values()])
+  // A relayed WSL route stays its own host here, though its row folds into the direct pairing's:
+  // a project loaded through both routes keeps the label that tells them apart.
   const canonicalHostId = (hostId: ExecutionHostId): ExecutionHostId =>
-    hostsById.get(hostId)?.id ?? hostId
+    executionHostRouteId(hostsById, hostId)
+  const hostOf = (hostId: ExecutionHostId) =>
+    isRelayedWslExecutionHostId(hostId) ? hostRegistry.get(hostId) : hostsById.get(hostId)
   const projectIndex = buildProjectGroupingIndex(args.projectGrouping)
   const repoHostId = (repo: Repo): ExecutionHostId =>
     canonicalHostId(
@@ -80,20 +88,32 @@ export function getProjectHeaderHostContexts(args: {
     let ownerHostId: ExecutionHostId
     if (row.repo) {
       const projectHosts = hostsByProjectKey.get(row.key)
-      if (projectHosts && projectHosts.size > 1) {
+      // Row hosts also catch a repo id registered on two machines, which repoMap holds only once;
+      // aliases of one machine (SSH and runtime ids) still count once.
+      const rowHosts = row.hostRepos
+        ? new Set([...row.hostRepos.keys()].map(canonicalHostId))
+        : undefined
+      if ((rowHosts?.size ?? 0) > 1 || (projectHosts?.size ?? 0) > 1) {
         const visibleRepoIds = args.visibleProjectRepoIdsBySection?.get(row.key)
-        const visibleProjectHosts = visibleRepoIds
-          ? [...visibleRepoIds].flatMap((repoId) => {
-              const repo = args.repoMap.get(repoId)
-              return repo ? [repoHostId(repo)] : []
-            })
-          : projectHosts
+        const visibleProjectHosts = rowHosts
+          ? rowHosts
+          : visibleRepoIds
+            ? [...visibleRepoIds].flatMap((repoId) => {
+                const repo = args.repoMap.get(repoId)
+                return repo ? [repoHostId(repo)] : []
+              })
+            : (projectHosts ?? [])
         for (const hostId of visibleProjectHosts) {
           labelHosts.add(hostId)
         }
         continue
       }
-      ownerHostId = projectHosts?.values().next().value ?? getRepoExecutionHostId(row.repo)
+      // A host copy names its own host; repoMap's registration may be another host's twin.
+      ownerHostId =
+        row.hostId ??
+        rowHosts?.values().next().value ??
+        projectHosts?.values().next().value ??
+        getRepoExecutionHostId(row.repo)
     } else if (
       row.projectGroup &&
       'createdFrom' in row.projectGroup &&
@@ -106,7 +126,7 @@ export function getProjectHeaderHostContexts(args: {
     }
     const hostId = canonicalHostId(ownerHostId)
     labelHosts.add(hostId)
-    const host = hostsById.get(hostId)
+    const host = hostOf(hostId)
     candidates.set(row.key, {
       hostId,
       label: host?.label ?? getHostContextLabel(hostId),

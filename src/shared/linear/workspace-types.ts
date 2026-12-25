@@ -1,4 +1,4 @@
-import type { SecretAtRestProtection } from '../secret-at-rest-protection'
+import type { SecretAtRestProtection } from '../secure-storage/secret-at-rest-protection'
 export type LinearViewer = {
   displayName: string
   email: string | null
@@ -15,7 +15,6 @@ export type LinearWorkspace = LinearViewer & {
 }
 
 export type LinearWorkspaceSelection = (string & {}) | 'all'
-export type LinearWorkspaceSelector = LinearWorkspaceSelection | undefined
 export type LinearConcreteWorkspaceId = string
 
 export type LinearWorkspaceError = {

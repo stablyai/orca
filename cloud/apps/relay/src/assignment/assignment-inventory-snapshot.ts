@@ -1,6 +1,6 @@
-import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract'
-import type { RelayDatabase, SqlRow } from '../database.js'
-import { REGIONAL_REHOME_ABORT_REPORT_WINDOW_MS } from '../regional-rehome-abort-reason.js'
+import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract/relay-regions'
+import type { RelayDatabase, SqlRow } from '../database/database.js'
+import { REGIONAL_REHOME_ABORT_REPORT_WINDOW_MS } from './regional-rehome/regional-rehome-abort-reason.js'
 
 export type CellInventorySnapshotRow = {
   cellId: string
@@ -127,18 +127,13 @@ export async function readAssignmentInventorySnapshot(
       targetRegistered: asInteger(regionalRehomeRow, 'target_registered'),
       completedLast24Hours: asInteger(regionalRehomeRow, 'completed_last_24_hours'),
       abortedLast24Hours: asInteger(regionalRehomeRow, 'aborted_last_24_hours'),
-      hostNotArrivedLast24Hours: asInteger(
-        regionalRehomeRow,
-        'host_not_arrived_last_24_hours'
-      ),
+      hostNotArrivedLast24Hours: asInteger(regionalRehomeRow, 'host_not_arrived_last_24_hours'),
       oldestActiveAgeMs: oldestActiveAt === null ? null : now - oldestActiveAt
     }
   }
 }
 
-export function formatAssignmentInventorySnapshot(
-  snapshot: AssignmentInventorySnapshot
-): string[] {
+export function formatAssignmentInventorySnapshot(snapshot: AssignmentInventorySnapshot): string[] {
   const lines = snapshot.cells.map(
     (cell) =>
       `[orca-relay] cell inventory cellId=${cell.cellId}` +

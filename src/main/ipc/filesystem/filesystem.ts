@@ -1,48 +1,50 @@
+import { ipcMain, shell } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/commit-message-agent-environment'
-import { registerLocalLogTailHandlers } from '../local-log-tail'
-import { createSenderScopedRequestCancellations } from '../sender-scoped-request-cancellation'
+import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
+import { createSenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
+import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import {
   createFilesystemHandlerContext,
   type FilesystemHandlerContext
 } from './filesystem-handler-context'
-import { registerFilesystemReadHandlers } from './filesystem-read-handlers'
-import { registerFilesystemDownloadHandlers } from './filesystem-download-handlers'
-import { registerFilesystemWriteHandlers } from './filesystem-write-handlers'
-import { registerFilesystemSearchHandlers } from './filesystem-search-handlers'
-import { registerFilesystemGitStatusHandlers } from './filesystem-git-status-handlers'
-import { registerFilesystemGitCommitHandlers } from './filesystem-git-commit-handlers'
-import { registerFilesystemGitCommitGenerationHandlers } from './filesystem-git-commit-generation-handlers'
-import { registerFilesystemGitModelDiscoveryHandlers } from './filesystem-git-model-discovery-handlers'
-import { registerFilesystemGitPullRequestGenerationHandlers } from './filesystem-git-pull-request-generation-handlers'
-import { registerFilesystemGitRemoteHandlers } from './filesystem-git-remote-handlers'
-import { registerFilesystemGitDiffHandlers } from './filesystem-git-diff-handlers'
-import { registerFilesystemGitIndexHandlers } from './filesystem-git-index-handlers'
-import { registerFilesystemGitUrlHandlers } from './filesystem-git-url-handlers'
+import { registerLazyFilesystemSecondaryHandlers } from './lazy-filesystem-secondary-handlers'
+import { registerFilesystemWriteHandlersOn } from './mutations/filesystem-write-ipc-registration'
+import { registerFilesystemReadAndSearchHandlersOn } from './reads/filesystem-read-ipc-registration'
+import { registerFilesystemGitHandlersOn } from './source-control/filesystem-git-ipc-registration'
+
+const FILE_WATCH_CHANNELS = ['fs:watchFile', 'fs:unwatchFile'] as const
+
+function clearChannels(channels: readonly string[]): void {
+  for (const channel of channels) {
+    ipcMain.removeHandler(channel)
+  }
+}
 
 export function registerFilesystemHandlers(
   store: Store,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
+  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
+  beforeEditorSave?: FilesystemHandlerContext['beforeEditorSave']
 ): void {
-  const context: FilesystemHandlerContext = createFilesystemHandlerContext(
-    store,
-    commitMessageAgentEnv,
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations()
-  )
+  const context: FilesystemHandlerContext = {
+    ...createFilesystemHandlerContext(
+      store,
+      commitMessageAgentEnv,
+      createSenderScopedRequestCancellations(),
+      createSenderScopedRequestCancellations()
+    ),
+    beforeEditorSave,
+    trashItem: (targetPath) => shell.trashItem(targetPath)
+  }
 
-  registerFilesystemReadHandlers(context)
-  registerFilesystemDownloadHandlers(context)
-  registerFilesystemWriteHandlers(context)
-  registerFilesystemSearchHandlers(context)
-  registerFilesystemGitStatusHandlers(context)
-  registerFilesystemGitCommitHandlers(context)
-  registerFilesystemGitCommitGenerationHandlers(context)
-  registerFilesystemGitModelDiscoveryHandlers(context)
-  registerFilesystemGitPullRequestGenerationHandlers(context)
-  registerFilesystemGitRemoteHandlers(context)
-  registerFilesystemGitDiffHandlers(context)
-  registerFilesystemGitIndexHandlers(context)
-  registerFilesystemGitUrlHandlers(context)
-  registerLocalLogTailHandlers(store)
+  registerFilesystemReadAndSearchHandlersOn(context, ipcMain, registerLazyIpcHandleGroup)
+  registerFilesystemWriteHandlersOn(context, ipcMain, registerLazyIpcHandleGroup)
+
+  registerFilesystemGitHandlersOn(context, ipcMain, registerLazyIpcHandleGroup)
+  registerLazyFilesystemSecondaryHandlers(context)
+
+  clearChannels(FILE_WATCH_CHANNELS)
+  registerLazyIpcHandleGroup(FILE_WATCH_CHANNELS, async (ipc) => {
+    const { registerFileWatchHandlers } = await import('./watchers/filesystem-file-watch')
+    registerFileWatchHandlers(store, ipc)
+  })
 }

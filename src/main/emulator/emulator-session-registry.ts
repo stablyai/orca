@@ -1,9 +1,19 @@
-import type { EmulatorBackendKind, EmulatorSessionInfo } from './emulator-types'
+import type {
+  EmulatorActiveSession,
+  EmulatorBackendKind,
+  EmulatorSessionInfo
+} from './emulator-types'
 import type { EmulatorSessionState } from './emulator-bridge-types'
 import type { EmulatorBackend } from './backends/emulator-backend'
-import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { EmulatorError } from './emulator-errors'
+import { deriveAvccUrlFromStreamUrl, deriveAxUrlFromStreamUrl } from './serve-sim-detached-session'
 
 const DEVICE_LISTING_BUDGET_MS = 5_000
+
+type CensusBackendForKind = (
+  kind: EmulatorBackendKind
+) => Pick<EmulatorBackend, 'listRunningDeviceIds' | 'stopHelperForDevice'> | null
 
 export class EmulatorSessionRegistry {
   private readonly activeByWorktree = new Map<string, string>()
@@ -54,33 +64,92 @@ export class EmulatorSessionRegistry {
     return this.sessions.get(key)
   }
 
+  getIosVideoStreamUrl(key: string): string | null {
+    const session = this.sessions.get(key)
+    return session?.backend === 'ios'
+      ? (deriveAvccUrlFromStreamUrl(session.streamUrl) ?? null)
+      : null
+  }
+
+  resolveIosAxUrl(udid: string, worktreeId?: string): string | undefined {
+    // Explicit device reads must work without an active workspace attachment.
+    const session =
+      (worktreeId ? this.getActiveForWorktree(worktreeId) : null) ?? this.sessions.get(udid)
+    if (worktreeId && session && session.deviceUdid !== udid) {
+      throw new EmulatorError(
+        'emulator_no_active',
+        `iOS simulator ${udid} is not active for this worktree (active: ${session.deviceUdid}); attach the requested simulator first.`
+      )
+    }
+    // Older registered sessions may lack the AX URL derived for fresh sessions.
+    return session?.axUrl ?? deriveAxUrlFromStreamUrl(session?.streamUrl)
+  }
+
+  /** The local simulator whose serve-sim stream this is; null for any other URL. */
+  getIosDeviceForStreamUrl(streamUrl: string): string | null {
+    for (const session of this.sessions.values()) {
+      if (session.backend === 'ios' && session.streamUrl === streamUrl) {
+        return session.deviceUdid
+      }
+    }
+    return null
+  }
+
   toSessionInfo(session: EmulatorSessionState): EmulatorSessionInfo {
     return toSessionInfo(session)
   }
 
-  hasActiveWorktreeForSession(key: string): boolean {
-    return [...this.activeByWorktree.values()].some((activeKey) => activeKey === key)
+  hasActiveWorktreeForSession(key: string, exceptWorktreeId?: string): boolean {
+    return [...this.activeByWorktree].some(
+      ([worktreeId, activeKey]) => activeKey === key && worktreeId !== exceptWorktreeId
+    )
+  }
+
+  /** One row per worktree's live session; a shared device appears once per worktree. */
+  async listLiveActive(
+    worktreeId: string | undefined,
+    backendForKind: CensusBackendForKind
+  ): Promise<EmulatorActiveSession[]> {
+    await this.pruneGoneManagedSessions(backendForKind)
+    const rows: EmulatorActiveSession[] = []
+    for (const [activeWorktreeId, key] of this.activeByWorktree) {
+      const session = this.sessions.get(key)
+      if (session && (!worktreeId || activeWorktreeId === worktreeId)) {
+        rows.push({
+          worktreeId: activeWorktreeId,
+          backend: session.backend,
+          ...toSessionInfo(session)
+        })
+      }
+    }
+    return rows
   }
 
   listSessions(): EmulatorSessionState[] {
     return [...this.sessions.values()]
   }
 
-  clearSessionAndWorktrees(key: string): void {
+  attachedWorktrees = (): string[] => [...this.activeByWorktree.keys()]
+
+  worktreesOf(key: string): string[] {
+    return [...this.activeByWorktree].flatMap(([id, active]) => (active === key ? [id] : []))
+  }
+
+  /** Returns the worktrees whose active session it ended. */
+  clearSessionAndWorktrees(key: string): string[] {
     this.sessions.delete(key)
+    const cleared: string[] = []
     for (const [worktreeId, activeKey] of this.activeByWorktree.entries()) {
       if (activeKey === key) {
         this.activeByWorktree.delete(worktreeId)
+        cleared.push(worktreeId)
       }
     }
+    return cleared
   }
 
   /** Drop managed records whose device stopped outside Orca; true while any managed device still runs. */
-  async pruneGoneManagedSessions(
-    backendForKind: (
-      kind: EmulatorBackendKind
-    ) => Pick<EmulatorBackend, 'listRunningDeviceIds' | 'stopHelperForDevice'> | null
-  ): Promise<boolean> {
+  async pruneGoneManagedSessions(backendForKind: CensusBackendForKind): Promise<boolean> {
     const managed = this.listSessions().filter((session) => session.managed)
     let live = false
     for (const kind of new Set(managed.map((session) => session.backend))) {
@@ -115,6 +184,7 @@ function toSessionInfo(session: EmulatorSessionState): EmulatorSessionInfo {
     streamUrl: session.streamUrl,
     axUrl: session.axUrl,
     helperPid: session.pid,
-    streamCodec: session.streamCodec
+    streamCodec: session.streamCodec,
+    backend: session.backend
   }
 }
