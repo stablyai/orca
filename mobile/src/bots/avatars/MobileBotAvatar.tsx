@@ -10,11 +10,11 @@ import {
   OUTFIT_SHEET_ROWS
 } from './mobile-bot-outfit-assets'
 import type { BotMascotId } from '../../../../src/shared/bot-avatar'
-import type { BotAvatarOutfit } from '../../../../src/shared/bots/bot-avatar-outfit'
+import type { BotAvatarOutfit } from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../src/shared/bots/bot-avatar-color'
+} from '../../../../src/shared/bots/avatars/bot-avatar-color'
 
 /** A bot at the top of a page (create, identity, import, share); an inline one, beside rows, takes 48. */
 export const BOT_HERO_FACE = 72

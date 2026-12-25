@@ -2,13 +2,17 @@
 export const WSL_MOVE_TYPING_LOCK_CHANNEL = 'ui:wslMoveTypingLock'
 export const WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL = 'ui:wslMoveTypingLockResponse'
 
-/** `give-back`: projects return from a replaced distro's host, to move again. */
-export type WslMoveTypingLockReason = 'move' | 'give-back'
+/**
+ * `give-back`: projects return from a replaced distro's host, to move again. `late-rewrite`: a
+ * committed move's desktop steps, tried again. Both can wait, so they count only text that surely
+ * outlives the reload as `inSession`.
+ */
+export type WslMoveTypingLockReason = 'move' | 'give-back' | 'late-rewrite'
 
 /** `check` answers with the unsaved files as they are: no lock, no save. */
 export type WslMoveTypingLockRequest =
   | { phase: 'lock'; requestId: string; reason: WslMoveTypingLockReason }
-  | { phase: 'check'; requestId: string }
+  | { phase: 'check'; requestId: string; reason: WslMoveTypingLockReason }
   | { phase: 'unlock' }
 
 export type WslMoveUnsavedFile = {
@@ -18,6 +22,8 @@ export type WslMoveUnsavedFile = {
   path: string
   /** False for text no session save carries, such as an edited diff. */
   inSession: boolean
+  /** With an edited combined diff, whose tab may be closed. */
+  workspaceName?: string
 }
 
 export type WslMoveWindowSave = {
