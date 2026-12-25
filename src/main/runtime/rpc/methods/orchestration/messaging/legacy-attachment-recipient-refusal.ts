@@ -49,12 +49,12 @@ function retainedLiveAttachment(db: OrchestrationDb, terminalHandle: string) {
 /** The resolver step: a bare terminal another Orca's Task holds, by live pane or recorded handle. */
 export function legacyAttachedRecipient(
   db: OrchestrationDb,
-  recipient: { handle: string; keepLegacyAttachedRouting?: true },
+  recipient: { handle: string; noSenderToRefuse?: true },
   terminalHandle: string | null,
   livePaneKey: string | undefined
 ): BareRecipientResolution | undefined {
   const refusal =
-    terminalHandle === null || recipient.keepLegacyAttachedRouting
+    terminalHandle === null || recipient.noSenderToRefuse
       ? undefined
       : legacyAttachmentRefusal(db, terminalHandle, livePaneKey)
   return refusal && refusedRecipient(recipient.handle, refusal)
