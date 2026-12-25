@@ -6,7 +6,6 @@ import {
   LOCAL_COMMIT_MESSAGE_HOST_KEY
 } from '../../../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { hasExplicitTuiLaunchCommand } from '../../../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
   getLocalProjectExecutionRuntimeContext,
@@ -118,7 +117,7 @@ type LocalHostCatalogAgent = 'claude' | 'codex'
 const TUI_MODEL_CATALOG_WAIT_PREFIX = 'tui-model-catalog'
 
 export type NativeChatModelDiscoveryCallbacks = {
-  onModels: (models: readonly CatalogModel[]) => void
+  onModels: (models: readonly CatalogModel[], host?: AgentSessionModelCatalogResult) => void
   onSettled: () => void
 }
 
@@ -129,17 +128,16 @@ function localHostCatalogAgent(agent: AgentType): LocalHostCatalogAgent | null {
   return agent === 'claude' ? 'claude' : agent === 'codex' ? 'codex' : null
 }
 
-// Only local proves native ownership; paired keys may cover SSH/WSL, and custom commands need CLI discovery.
+// The host resolves the current command override and account when it checks the catalog.
 export function usesLocalHostModelCatalog(
   agent: AgentType,
-  context: Pick<RuntimeGitContext, 'prefs'>,
+  context: Pick<RuntimeGitContext, 'target'>,
   hostKey?: string
 ): boolean {
-  const hostCatalogAgent = localHostCatalogAgent(agent)
   return (
-    hostCatalogAgent !== null &&
+    localHostCatalogAgent(agent) !== null &&
     hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY &&
-    !hasExplicitTuiLaunchCommand(context.prefs, hostCatalogAgent)
+    context.target.kind === 'local'
   )
 }
 
@@ -165,9 +163,12 @@ export function startNativeChatCatalogModelDiscovery(
   let cliFallbackRunning = false
   let leaveWait: (() => void) | null = null
 
-  const publish = (models: readonly CatalogModel[] | null): void => {
+  const publish = (
+    models: readonly CatalogModel[] | null,
+    host?: AgentSessionModelCatalogResult
+  ): void => {
     if (!cancelled && models && models.length > 0) {
-      callbacks.onModels(models)
+      callbacks.onModels(models, host)
     }
   }
   const settle = (): void => {
@@ -193,7 +194,7 @@ export function startNativeChatCatalogModelDiscovery(
   ): void => {
     const hasModels = result !== null && result.origin !== 'unknown' && result.models.length > 0
     if (hasModels) {
-      publish(catalogModelsFromHostCatalog(hostAgent, result.models))
+      publish(catalogModelsFromHostCatalog(hostAgent, result.models), result)
     }
     if (hasModels || publishedModels || result?.unavailable !== undefined) {
       settle()
@@ -215,7 +216,7 @@ export function startNativeChatCatalogModelDiscovery(
           let publishedModels = false
           if (result.origin !== 'unknown' && result.models.length > 0) {
             publishedModels = true
-            publish(catalogModelsFromHostCatalog(hostCatalogAgent, result.models))
+            publish(catalogModelsFromHostCatalog(hostCatalogAgent, result.models), result)
           }
           const waitKey = `${TUI_MODEL_CATALOG_WAIT_PREFIX}\u0000${LOCAL_COMMIT_MESSAGE_HOST_KEY}\u0000${hostCatalogAgent}`
           leaveWait = joinHostModelListingWait(
@@ -228,7 +229,7 @@ export function startNativeChatCatalogModelDiscovery(
               if (waited?.listingInProgress) {
                 if (waited.origin !== 'unknown' && waited.models.length > 0) {
                   publishedModels = true
-                  publish(catalogModelsFromHostCatalog(hostCatalogAgent, waited.models))
+                  publish(catalogModelsFromHostCatalog(hostCatalogAgent, waited.models), waited)
                 }
                 return
               }

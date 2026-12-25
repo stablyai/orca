@@ -1,5 +1,8 @@
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
+import {
+  getAgentSessionOptionCatalog,
+  mergeDiscoveredAuthoritativeModels
+} from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
   expiresAgentModelListing,
@@ -145,11 +148,19 @@ export function ensureNativeChatModelEnrichment(args: {
   let cancel: CancelNativeChatModelDiscovery | null = null
   try {
     cancel = args.discover({
-      onModels: (discovered) => {
+      onModels: (discovered, host) => {
         if (entry.activeRun !== run || discovered.length === 0) {
           return
         }
-        const merged = mergeDiscoveredCatalogModels(args.agent, catalog, discovered)
+        // A partial listing must not displace the previous choices if the waiting read fails.
+        const codexProbe = args.agent === 'codex' && host?.origin === 'probe'
+        if (codexProbe && host.listingInProgress && entry.models) {
+          return
+        }
+        const merged =
+          codexProbe && !host.listingInProgress
+            ? mergeDiscoveredAuthoritativeModels(catalog.models, discovered)
+            : mergeDiscoveredCatalogModels(args.agent, catalog, discovered)
         if (entry.models && structuralValuesEqual(entry.models, merged)) {
           return
         }
