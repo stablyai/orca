@@ -1,14 +1,4 @@
 import { useMemo, useState } from 'react'
-import {
-  ChevronDown,
-  Cloud,
-  Folder,
-  FolderPlus,
-  GitBranch,
-  Link2,
-  Plus,
-  RefreshCw
-} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
@@ -22,23 +12,15 @@ import type {
 } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
-import { Button } from '../../../ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger
-} from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { searchKeywords } from '../../search/settings-search-keywords'
+import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
 type ProjectMembersSectionProps = {
@@ -142,7 +124,7 @@ export function ProjectMembersSection({
         return true
       },
       (error) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(errorMessage(error))
         setSaving(false)
         return false
       }
@@ -186,7 +168,7 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(errorMessage(error))
       })
   }
 
@@ -232,7 +214,7 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
         setSaving(false)
       })
   }
@@ -267,11 +249,11 @@ export function ProjectMembersSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
-          { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
-          { key: 'settings.project.search.members', fallback: 'members' },
-          { key: 'settings.project.search.repositories', fallback: 'repositories' },
-          { key: 'settings.project.search.folders', fallback: 'folders' }
+          ['auto.components.settings.repository.search.6469de5368', 'project'],
+          ['settings.project.search.multiRepo', 'multi-repo'],
+          ['settings.project.search.members', 'members'],
+          ['settings.project.search.repositories', 'repositories'],
+          ['settings.project.search.folders', 'folders']
         ],
         t
       )}
@@ -283,80 +265,15 @@ export function ProjectMembersSection({
             <h3 className="text-sm font-semibold text-foreground">{sectionTitle}</h3>
             <p className="text-xs text-muted-foreground">{sectionDescription}</p>
           </div>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" size="sm" variant="secondary" disabled={saving}>
-                <Plus className="size-3.5" />
-                {t('settings.project.members.addMenu', 'Add')}
-                <ChevronDown className="size-3 opacity-70" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              {isLocalHost ? (
-                <DropdownMenuItem onSelect={() => handleBrowseFromDisk()}>
-                  <FolderPlus className="size-4" />
-                  {t(
-                    'settings.project.members.addPlainFolder',
-                    'Add repository or folder from disk…'
-                  )}
-                </DropdownMenuItem>
-              ) : null}
-              {isLocalHost && isFolderRepo(repo) ? (
-                <DropdownMenuItem onSelect={() => handleRefreshFolderRepositories()}>
-                  <RefreshCw className="size-4" />
-                  {t(
-                    'settings.project.members.refreshFolderRepos',
-                    'Scan folder for repositories…'
-                  )}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem disabled>
-                <Cloud className="size-4" />
-                <div className="flex flex-col">
-                  <span>
-                    {t('settings.project.members.connectGitHubRepo', 'Connect GitHub repository…')}
-                  </span>
-                  <span className="text-2xs text-muted-foreground">
-                    {t(
-                      'settings.project.members.connectGitHubRepoSoon',
-                      'GitHub App · Coming with Cloud'
-                    )}
-                  </span>
-                </div>
-              </DropdownMenuItem>
-              {availableRepos.length > 0 ? (
-                <>
-                  {isLocalHost ? <DropdownMenuSeparator /> : null}
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>
-                      <Link2 className="size-4" />
-                      {t(
-                        'settings.project.members.linkExistingSubmenu',
-                        'Link existing repository'
-                      )}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-60">
-                      <div className="scrollbar-sleek max-h-64 overflow-y-auto">
-                        {availableRepos.map((candidate) => (
-                          <DropdownMenuItem
-                            key={candidate.id}
-                            onSelect={() => handleLinkExistingRepo(candidate)}
-                          >
-                            {isFolderRepo(candidate) ? (
-                              <Folder className="size-3.5 text-muted-foreground" />
-                            ) : (
-                              <GitBranch className="size-3.5 text-muted-foreground" />
-                            )}
-                            <span className="truncate">{candidate.displayName}</span>
-                          </DropdownMenuItem>
-                        ))}
-                      </div>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ProjectMembersAddMenu
+            disabled={saving}
+            isLocalHost={isLocalHost}
+            folderProject={isFolderRepo(repo)}
+            availableRepos={availableRepos}
+            onBrowseFromDisk={handleBrowseFromDisk}
+            onScanFolder={handleRefreshFolderRepositories}
+            onLinkRepo={handleLinkExistingRepo}
+          />
         </div>
 
         <div

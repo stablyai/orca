@@ -52,7 +52,7 @@ export function BotSidebarOlderToggle({
       className="h-auto min-h-6 justify-start text-left whitespace-normal"
       onClick={toggle}
     >
-      <ChevronRight className={cn('size-3', open && 'rotate-90')} />
+      <ChevronRight className={cn('mr-0.5 size-3', open && 'rotate-90')} />
       {open
         ? t('bots.chats.hideOlder', 'Hide older')
         : t('bots.chats.older', 'Show {{count}} older', { count })}

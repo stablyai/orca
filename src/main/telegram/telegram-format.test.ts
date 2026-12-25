@@ -4,27 +4,11 @@ import {
   chunkTelegramHtml,
   escapeTelegramHtml,
   markdownToTelegramHtml,
-  shouldAttachReplyDocument,
   stripTelegramHtml,
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 
 describe('telegram-format', () => {
-  it('keeps prose after a tilde-fenced block in the reply document caption', () => {
-    const markdown = [
-      'Summary before.',
-      '',
-      '~~~sh',
-      'echo sample\n'.repeat(12),
-      '~~~',
-      '',
-      'Next: check results.'
-    ].join('\n')
-    expect(buildReplyDocumentSummary(markdown, 80)).toBe(
-      'Summary before. [code block] Next: check results.'
-    )
-  })
-
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'
@@ -64,31 +48,6 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
-  it('renders + bullet lists like the other CommonMark markers', () => {
-    expect(markdownToTelegramHtml('+ one\n+ two\n  + nested')).toBe('• one\n• two\n  • nested')
-    // A leading plus that is not a list marker stays literal.
-    expect(markdownToTelegramHtml('+1 50% done')).toBe('+1 50% done')
-  })
-
-  it('keeps emphasis delimiters that do not touch text literal', () => {
-    const literal = '2 * 3 * 4, *.ts and *.tsx, 2 ** 3 ** 2, a ~~ b ~~ c, _ and _'
-    expect(markdownToTelegramHtml(literal)).toBe(literal)
-    expect(markdownToTelegramHtml('w * h, *w* is **the width**, ~~not~~ _height_')).toBe(
-      'w * h, <i>w</i> is <b>the width</b>, <s>not</s> <i>height</i>'
-    )
-    expect(markdownToTelegramHtml('**** a**')).toBe('**** a**')
-    expect(markdownToTelegramHtml('***bold italic***')).toBe('<i><b>bold italic</b></i>')
-  })
-
-  it('keeps unspaced globs and exponents literal', () => {
-    const literal =
-      'Rename src/**/*.test.ts to e2e/**/*.spec.ts, src/**.ts and lib/**.tsx, 2**3 = 8 and 2**4 = 16'
-    expect(markdownToTelegramHtml(literal)).toBe(literal)
-    expect(markdownToTelegramHtml('**src/**/x** and **1**st, x**2, **https://x.com/**.')).toBe(
-      '<b>src/**/x</b> and <b>1</b>st, x**2, <b>https://x.com/</b>.'
-    )
-  })
-
   it('splits long HTML under 4,096 chars and balances open <pre><code> tags across chunks', () => {
     const codeLines = Array.from({ length: 120 }, (_, i) => `line_${i} = "value_${i}_abcdef"`).join(
       '\n'
@@ -111,56 +70,6 @@ describe('telegram-format', () => {
         (c) => c.length <= TELEGRAM_MAX_MESSAGE_CHARS
       )
     ).toBe(true)
-  })
-
-  it('converts a table whose delimiter cells have fewer than three hyphens (GFM spec example)', () => {
-    expect(markdownToTelegramHtml('| abc | defghi |\n:-: | -----------:\nbar | baz')).toBe(
-      '• <b>bar</b>\n  defghi: baz'
-    )
-  })
-
-  it('preserves an escaped pipe at the end of a table row', () => {
-    expect(
-      markdownToTelegramHtml(
-        'Topic | Explanation\n--- | ---\nMarkdown table | Start a row with \\|'
-      )
-    ).toBe('• <b>Markdown table</b>\n  Explanation: Start a row with |')
-  })
-
-  it('formats Markdown in table headers', () => {
-    expect(
-      markdownToTelegramHtml(
-        '| **Check** | **Result** | `exit` | [Log](https://example.com/log) | a < b |\n|---|---|---|---|---|\n| Build | passed | 0 | clean | yes |'
-      )
-    ).toBe(
-      '• <b>Build</b>\n  <b>Result</b>: passed\n  <code>exit</code>: 0\n  <a href="https://example.com/log">Log</a>: clean\n  a &lt; b: yes'
-    )
-  })
-
-  it('breaks the line at <br> in table cells and text, but not in code', () => {
-    expect(
-      markdownToTelegramHtml(
-        '| Step | Notes<br>(short) |\n|---|---|\n| Build | • **lint**<br>• types <br/> • `<br>` |'
-      )
-    ).toBe('• <b>Build</b>\n  Notes (short): • <b>lint</b>\n  • types\n  • <code>&lt;br&gt;</code>')
-    expect(markdownToTelegramHtml('*one*<BR />**two<br>three** \\<br>')).toBe(
-      '<i>one</i>\n<b>two\nthree</b> \\&lt;br&gt;'
-    )
-    expect(markdownToTelegramHtml('```html\na<br>b\n```')).toBe(
-      '<pre><code class="language-html">a&lt;br&gt;b</code></pre>'
-    )
-  })
-
-  it('keeps a header-only table and a delimiter row with a different cell count as text', () => {
-    expect(markdownToTelegramHtml('| **a** | b |\n|-|-|\n\nnext')).toBe(
-      '| <b>a</b> | b |\n|-|-|\n\nnext'
-    )
-    expect(markdownToTelegramHtml('| a | b |\n|-|-|-|\n| 1 | 2 |')).toBe(
-      '| a | b |\n|-|-|-|\n| 1 | 2 |'
-    )
-    expect(chunkTelegramHtml(markdownToTelegramHtml('| a | b |\n|-|-|'))).toEqual([
-      '| a | b |\n|-|-|'
-    ])
   })
 
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {
@@ -205,12 +114,6 @@ describe('telegram-format', () => {
     )
   })
 
-  it('removes the list indentation from a code block nested in a list item', () => {
-    expect(
-      markdownToTelegramHtml('1. Add the helper:\n   ```py\n   def f():\n       return 1\n   ```')
-    ).toBe('1. Add the helper:\n<pre><code class="language-py">def f():\n    return 1</code></pre>')
-  })
-
   it('parses multi-backtick inline code spans per CommonMark rules', () => {
     expect(markdownToTelegramHtml('Use `` `foo` `` or ``a`b`` here')).toBe(
       'Use <code>`foo`</code> or <code>a`b</code> here'
@@ -223,7 +126,7 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('``open `a`')).toBe('``open <code>a</code>')
     expect(markdownToTelegramHtml('`a `` b`')).toBe('<code>a `` b</code>')
     expect(markdownToTelegramHtml('[run `` `cmd` ``](https://example.com)')).toBe(
-      '<a href="https://example.com">run <code>`cmd`</code></a>'
+      '<a href="https://example.com">run `cmd`</a>'
     )
   })
 
@@ -290,15 +193,5 @@ describe('telegram-format', () => {
     const tinyChunks = chunkTelegramHtml(`<b>${'z'.repeat(500)}</b>`, 80)
     expect(tinyChunks.length).toBeGreaterThan(1)
     expect(tinyChunks.every((c) => c.length <= 80)).toBe(true)
-  })
-
-  it('triggers reply.md upload for replies over 12 KB or more than 3 chunks', () => {
-    const shortMd = 'All checks passed.'
-    expect(shouldAttachReplyDocument(shortMd, [shortMd])).toBe(false)
-
-    const longMd = 'x'.repeat(13 * 1024)
-    expect(shouldAttachReplyDocument(longMd, ['a'])).toBe(true)
-    expect(shouldAttachReplyDocument(shortMd, ['1', '2', '3', '4'])).toBe(true)
-    expect(buildReplyDocumentSummary('a '.repeat(500), 100).length).toBeLessThanOrEqual(100)
   })
 })

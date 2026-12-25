@@ -11,8 +11,17 @@ import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/re
 import type { RuntimeTerminalResolvePane } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function installPtyKittyFileReader(session: ConnectPanePtySession): void {
+export type PtyKittyFileReader = {
+  cleanupKittyFileReader: () => void
+}
+
+type PtyKittyFileReaderSession = PaneSessionBase &
+  PtyKittyFileReader &
+  Pick<ConnectPanePtySession, 'terminalOwnerUnresolved' | 'runtimeEnvironmentId'>
+
+export function installPtyKittyFileReader(session: PtyKittyFileReaderSession): void {
   const lifetime = new AbortController()
   const unbind = bindTerminalKittyFileReader(session.pane.terminal, async (request) => {
     const ptyId = session.transport.getPtyId()

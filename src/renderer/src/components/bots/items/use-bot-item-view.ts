@@ -19,7 +19,7 @@ import {
   addBotItemViewReread,
   rereadBotItemViews
 } from '../../../../../shared/bots/bot-item-view-rereads'
-import { showBotItem } from './use-bot-items'
+import { showBotItem, type BotItemShow } from './use-bot-items'
 
 export type OwnerCheckResult = 'present' | 'deleted' | 'failed'
 // A bot-scoped not_found can mean the item moved to another group member.
@@ -63,6 +63,22 @@ function keepShown(key: string, loaded: Loaded | null): void {
     shown.delete(oldest)
   }
 }
+
+/** Hands an item's newest page, just read to find it, to the view about to open on it. A view kept
+ *  from before stays: it may hold earlier pages, and reads what changed as it opens. */
+export function seedBotItemView({ hostId, id }: BotRef, page: BotItemShow): void {
+  const key = `${hostId}\0${id}\0${page.item.uid}`
+  if (!shown.has(key)) {
+    keepShown(key, loadedFrom(page))
+  }
+}
+
+const loadedFrom = (page: BotItemShow): Loaded => ({
+  item: page.item,
+  events: page.events,
+  earlierCursor: page.earlierCursor ?? null,
+  eventsRead: true
+})
 
 /** Re-reads what changed on the item in each of its open views, as a host's change notice does. */
 export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
@@ -126,12 +142,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
           if (live) {
-            setLoaded({
-              item: page.item,
-              events: page.events,
-              earlierCursor: page.earlierCursor ?? null,
-              eventsRead: true
-            })
+            setLoaded(loadedFrom(page))
           }
         } else {
           // Changes since: only the events after the newest one shown.

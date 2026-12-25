@@ -21,6 +21,7 @@ import {
 import { buildSystemSshPortForwardArgs } from '../../ssh/system-transport/forwarding/system-ssh-forward-process'
 import { reserveLocalForwardPort } from '../../ssh/system-transport/forwarding/system-ssh-forward-port-reservation'
 import { cancelMuxedLocalForward } from '../../ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type OrcadManagedTunnelTransportDependencies = {
   forwards: SshPortForwardProvider[]
@@ -102,7 +103,7 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
       })
     } catch (error) {
       abandoned = true
-      return { failure: error instanceof Error ? error.message : String(error) }
+      return { failure: errorMessage(error) }
     }
     // System SSH listens locally before requesting a host channel; listener readiness proves no route.
     const verdict = await this.dependencies.checkForward(started, { signal: exited.signal })

@@ -30,6 +30,7 @@ import {
 import { localStructuredChatsInUse } from '../local-sessions/local-structured-chats'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
+import { subscribeAgentInventoryRefreshed } from '@/store/slices/agent-inventory/agent-inventory-refresh-events'
 import {
   type RuntimeStatuses,
   subscribeStoreWithStatuses,
@@ -128,6 +129,12 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
   void preloadLocal(false)
   const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal(false))
   const stopAgents = subscribeHostStructuredAgents(preloadHostsWithNewAgents)
+  const stopInventoryRefreshed = subscribeAgentInventoryRefreshed((target) =>
+    forgetHostModelCatalogSnapshots(target, undefined, {
+      invalidateMenus: true,
+      refreshChats: true
+    })
+  )
   const contactStops = new Map<string, () => void>()
   const watchHosts = (
     state: AppState,
@@ -153,7 +160,9 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
         stop()
         contactStops.delete(environmentId)
         // A same-id re-add is a new host: its first status must not inherit these lists.
-        forgetHostModelCatalogSnapshots({ kind: 'environment', environmentId })
+        forgetHostModelCatalogSnapshots({ kind: 'environment', environmentId }, undefined, {
+          evictHost: true
+        })
         preloadedFrom.delete(toRuntimeExecutionHostId(environmentId))
       }
     }
@@ -176,6 +185,7 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
   return () => {
     stopLocal()
     stopAgents()
+    stopInventoryRefreshed()
     stopStatuses()
     stopStore()
     contactStops.forEach((stop) => stop())
