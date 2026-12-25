@@ -96,6 +96,11 @@ export function directAppLine(app: BotDirectApp): string {
       return translate('bots.imessage.description', 'Chat through iMessage on a Mac.')
     case 'telegram':
       return translate('bots.apps.line.telegram', 'Groups, topics, and direct messages')
+    case 'dingtalk':
+      return translate(
+        'bots.dingtalk.catalog',
+        'Chat with the bot from DingTalk groups and direct messages.'
+      )
     case 'lark':
       return translate('bots.apps.line.lark', 'Groups, threads, and direct messages')
     case 'linear':

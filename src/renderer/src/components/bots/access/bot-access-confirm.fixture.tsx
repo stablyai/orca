@@ -28,6 +28,7 @@ const PLACES: Record<BotAccessConnector, { connector: string; workspace: string 
   linear: { connector: 'Linear', workspace: 'Acme' },
   discord: { connector: 'Discord', workspace: 'Northstar Labs' },
   telegram: { connector: 'Telegram', workspace: '@scout_a8f29c10fe_bot' },
+  dingtalk: { connector: 'DingTalk', workspace: 'Example Org' },
   lark: { connector: 'Feishu', workspace: 'Northstar Labs' }
 }
 

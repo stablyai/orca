@@ -4,21 +4,10 @@ import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import { Fragment, type ReactNode } from 'react'
 import { Blocks } from 'lucide-react-native'
 import {
-  botDiscordServers,
-  botLarkApps,
-  botLarkServiceName,
-  botLinearWorkspaces,
-  botMembersFrom,
-  botSlackApps,
-  botTelegramBots
-} from '../../../../src/shared/bot-types'
-import {
   botConnectorEntries,
   botToolAppSignsIn,
   type BotConnectorEntry
 } from '../../../../src/shared/bots/bot-connector-entries'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import type { BotAccessConnector } from '../../../../src/shared/bots/bot-access-reach'
 import { botConnectorTitleLine } from '../../../../src/shared/bots/bot-connector-titles'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import type { PhoneOwnTool } from '../tools/bot-tool-operations'
@@ -45,27 +34,6 @@ const ICON = 20
 type PhoneSignIn = NonNullable<MobileComposio['connections']>['connections'][number]
 
 export type PhoneConnectorEntry = BotConnectorEntry<PhoneSignIn, PhoneOwnTool>
-
-/** The services the bot's own record says it has, for the Settings row. */
-export function connectorNames(bot: PhoneBot, hasHooks: boolean, t: Translate): string[] {
-  // A new connector fails the type check here until it is named.
-  const names: Record<BotAccessConnector, string[]> = {
-    slack:
-      botSlackApps(bot).length > 0 || botMembersFrom(bot.members, 'slack').length > 0
-        ? [BOT_CONNECTOR_NAMES.slack]
-        : [],
-    linear: botLinearWorkspaces(bot).map(() => BOT_CONNECTOR_NAMES.linear),
-    discord: botDiscordServers(bot).map(() => CONNECTOR_SOURCE_NAMES.discord),
-    telegram: botTelegramBots(bot).map(() => CONNECTOR_SOURCE_NAMES.telegram),
-    lark: botLarkApps(bot).map(botLarkServiceName),
-    github: bot.github ? [BOT_CONNECTOR_NAMES.github] : []
-  }
-  return [
-    ...new Set(Object.values(names).flat()),
-    ...(bot.google === true ? [BOT_CONNECTOR_NAMES.google] : []),
-    ...(hasHooks ? [t('bots.webhooks.name', 'Webhooks')] : [])
-  ]
-}
 
 /** The orgs the bot answers in: installed where the host is linked, less the ones removed from it. */
 export function githubOrgsOf(
