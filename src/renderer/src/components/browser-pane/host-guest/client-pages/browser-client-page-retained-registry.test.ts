@@ -4,7 +4,7 @@ import { BrowserClientPageRetainedRegistry } from './browser-client-page-retaine
 import {
   acquireBrowserAutomationVisibility,
   releaseBrowserAutomationVisibility
-} from '../retention/browser-automation-visibility-store'
+} from '@/store/slices/browser/pages/browser-automation-visibility-store'
 
 let nextGuestId = 40
 const guests: { webview: Electron.WebviewTag; destroy(): void }[] = []
