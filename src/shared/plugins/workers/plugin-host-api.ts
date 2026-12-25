@@ -131,7 +131,8 @@ export const PLUGIN_HOST_API = {
     result: pluginWorkspaceContextSchema
   }),
   'terminal.sendText': spec({
-    summary: 'Types text into one terminal named by id, optionally pressing Enter.',
+    summary:
+      'Types text into one terminal named by id, optionally pressing Enter: a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`) wherever it is. Any other terminal is refused with `action_failed`. Typing into a terminal this plugin opened outside the focused workspace needs an Orca release after 1.4.310; older ones refuse it like any other, and `api.minor` does not tell them apart.',
     since: 0,
     scope: 'explicit-terminal',
     capability: 'terminal:send',

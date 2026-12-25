@@ -214,7 +214,14 @@ const agentLaunchParams = lazyZodSchema(() =>
     workspaceId,
     agent: pluginAgentSchema,
     /** Sent to the agent as its first message. */
-    prompt: z.string().min(1).max(TEXT_MAX).optional()
+    prompt: z.string().min(1).max(TEXT_MAX).optional(),
+    /** The provider model id to start the agent on, as `orca agent launch --model` takes it
+     *  (host API 1.11). Refused with `invalid_params` for an agent that cannot pick a model at
+     *  launch; omit it to run the model from the agent's own config. */
+    model: z.string().min(1).max(ID_MAX).optional(),
+    /** A reasoning effort the model supports, as `orca agent launch --effort` takes it (host API
+     *  1.11); needs `model`. */
+    effort: z.string().min(1).max(ID_MAX).optional()
   })
 )
 const agentLaunchResult = lazyZodSchema(() =>
@@ -323,8 +330,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'agent.launch': spec({
     summary:
-      "Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready.",
+      "Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready. `model` and `effort` start it on a chosen model, as `orca agent launch --model --effort` does: `effort` needs `model`, must be one the model offers, and an agent that cannot take them at launch in a terminal refuses them with `invalid_params`.",
     since: 3,
+    paramsSince: { model: 11, effort: 11 },
     scope: 'any-workspace',
     capability: 'agent:launch',
     mutation: true,
