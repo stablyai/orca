@@ -1,4 +1,5 @@
 import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import { workspaceDisplayOrder } from './held-order'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -122,7 +123,8 @@ function computeUnmountedVisibleWorktrees(
   }
 
   // Host filtering precedes lineage injection so a folded parent stays the shortcut target.
-  const visible = computeVisibleWorktrees(selectWorktreesByRepo(state), sortedKeys, {
+  const order = workspaceDisplayOrder(sortedKeys, state.sortBy, state.reverseWorkspaceSort)
+  const visible = computeVisibleWorktrees(selectWorktreesByRepo(state), order, {
     ...options,
     sortedByHostIdentity: true
   })

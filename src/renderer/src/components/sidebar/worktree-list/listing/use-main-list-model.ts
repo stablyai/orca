@@ -36,10 +36,7 @@ import {
   renderSidebarFeedRows,
   type SidebarFeedView
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import {
-  rankSidebarFeedDoneLane,
-  rankSidebarFeedWorktrees
-} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { useSidebarFeedSortOrder } from './use-sort-order'
 import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
@@ -48,7 +45,7 @@ import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-wor
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useMainVisibleRepos } from './use-main-visible-repos'
-import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
+import { useSidebarWorkspaceOrder, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import {
   indexFoldersByKey,
@@ -135,14 +132,9 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     ]
   )
   const liveIndex = useWindowSidebarFeedIndex(domains, repos)
-  const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
-  const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
-  const { workspaceStatuses } = args
-  const rankedDone = useMemo(
-    () => rankSidebarFeedDoneLane(liveIndex, { groupBy, sortBy, workspaceStatuses }),
-    [liveIndex, groupBy, sortBy, workspaceStatuses]
-  )
-  const doneLaneOrder = useOrderHeldWhileEngaged(rankedDone, sortBy)
+  const sortOrder = useSidebarFeedSortOrder(liveIndex, view)
+  const rankedIds = useSidebarWorkspaceOrder(sortOrder.sortedIds, sortBy)
+  const doneLaneOrder = useSidebarWorkspaceOrder(sortOrder.doneLaneOrder, sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
 
   const ownershipIndex = useWindowOwnershipIndex()

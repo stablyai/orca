@@ -29,6 +29,7 @@ import {
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { rankDoneLane } from '../../../../../../shared/sidebar-list/sorting/done-lane-recency'
+import { workspaceDisplayOrder } from './held-order'
 import { windowProjectContentsReader } from './window-project-contents'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
@@ -211,10 +212,14 @@ export function computeRenderedSidebarRows(
     groupBy,
     sortBy,
     worktrees: [...visibleWorktrees],
-    doneLaneOrder: rankDoneLane(
-      withWorkspaceActivityStamps(visibleWorktrees, state),
-      { groupBy, sortBy, workspaceStatuses },
-      Date.now()
+    doneLaneOrder: workspaceDisplayOrder(
+      rankDoneLane(
+        withWorkspaceActivityStamps(visibleWorktrees, state),
+        { groupBy, sortBy, workspaceStatuses },
+        Date.now()
+      ),
+      sortBy,
+      state.reverseWorkspaceSort
     ),
     repoMap,
     repos: state.repos,
@@ -245,7 +250,11 @@ export function computeRenderedSidebarRows(
     },
     folderWorkspaces: orderFolderWorkspaces(
       folderWorkspaces,
-      rankFolderWorkspaces(folderWorkspaces, state.sortBy, state)
+      workspaceDisplayOrder(
+        rankFolderWorkspaces(folderWorkspaces, sortBy, state),
+        sortBy,
+        state.reverseWorkspaceSort
+      )
     ),
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,

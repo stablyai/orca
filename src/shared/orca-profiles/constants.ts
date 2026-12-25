@@ -135,6 +135,7 @@ export function getDefaultUIState(): PersistedUIState {
     combinedDiffFileTreeWidth: 256,
     groupBy: 'repo',
     sortBy: 'recent',
+    reverseWorkspaceSort: false,
     projectOrderBy: 'manual',
     showActiveOnly: false,
     hideSleepingWorkspaces: DEFAULT_HIDE_SLEEPING_WORKSPACES,

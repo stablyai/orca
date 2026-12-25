@@ -1,3 +1,14 @@
+import type { WorkspaceSortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
+
+// Keep saved smart ranks and the incremental sorter in their natural order.
+export function workspaceDisplayOrder(
+  ids: string[],
+  sortBy: WorkspaceSortBy,
+  reverse: boolean
+): string[] {
+  return reverse && sortBy !== 'manual' ? ids.toReversed() : ids
+}
+
 /** While engaged, retain existing positions, remove departed rows and insert arrivals by next order; reuse equal arrays. */
 export function mergeHeldOrder(held: string[], next: readonly string[]): string[] {
   const positions = new Map<string, number>()

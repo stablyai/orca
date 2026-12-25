@@ -7,7 +7,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-li
 import { orderFolderWorkspaces } from '../../../../../../shared/sidebar-list/folders/folder-workspace-order'
 import type { WorkspaceSortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import { rankFolderWorkspaces } from './rank-folder-workspaces'
-import { useOrderHeldWhileEngaged } from './use-order-hold'
+import { useSidebarWorkspaceOrder } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 
 type FolderRanking = {
@@ -57,7 +57,7 @@ export function useFolderWorkspaceOrder(
     current = rankAtEpoch(folderWorkspaces, { epoch: settledSortEpoch, records, sortBy })
     setRanked(current)
   }
-  const shownIdentities = useOrderHeldWhileEngaged(current.identities, sortBy)
+  const shownIdentities = useSidebarWorkspaceOrder(current.identities, sortBy)
   return useMemo(
     () => orderFolderWorkspaces(folderWorkspaces, shownIdentities),
     [folderWorkspaces, shownIdentities]

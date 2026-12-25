@@ -1,4 +1,5 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import { ArrowDownUp } from 'lucide-react'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
@@ -15,6 +16,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
+import { FilterToggleRow } from './FilterToggleRow'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import {
   HidePoppedOutWorkspacesFilterRow,
@@ -130,7 +132,8 @@ function GroupByOptionItem(): JSX.Element {
 function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
   const sortBy = useAppStoreKey('sortBy')
-  const { setSortBy } = appStoreActions
+  const reverseWorkspaceSort = useAppStoreKey('reverseWorkspaceSort')
+  const { setSortBy, setReverseWorkspaceSort } = appStoreActions
   return (
     <OptionChoiceSubmenu
       label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
@@ -138,7 +141,22 @@ function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.
       value={sortBy}
       onChange={setSortBy}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-    />
+    >
+      {sortBy !== 'manual' && (
+        <>
+          <DropdownMenuSeparator />
+          <FilterToggleRow
+            icon={<ArrowDownUp className="size-3.5" />}
+            label={t(
+              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.reverseOrder',
+              'Reverse order'
+            )}
+            checked={reverseWorkspaceSort}
+            onChange={setReverseWorkspaceSort}
+          />
+        </>
+      )}
+    </OptionChoiceSubmenu>
   )
 }
 
