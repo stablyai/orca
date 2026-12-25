@@ -5480,6 +5480,7 @@
       "discardButton": "At",
       "discardConfirmMessage": "“{{path}}” dosyasındaki değişiklikler atılsın mı? Bu işlem geri alınamaz.",
       "discardTitle": "Değişikliği At",
+      "loadBranchesFailed": "Branch’ler yüklenemedi",
       "openPrMessage": "Tarayıcınızda açılsın mı?",
       "openPrWithWarning": "Tarayıcınızda açılsın mı?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request Oluşturuldu",
