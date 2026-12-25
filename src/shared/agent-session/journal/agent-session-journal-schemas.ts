@@ -13,7 +13,7 @@ import { AgentSessionContextUsageSchema } from '../conversation-context/agent-se
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
-import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import { CodexSpawn, SubagentEntry } from './agent-session-journal-subagent-schema'
 import * as StatusRowSchemas from './agent-session-status-row-schemas'
 import {
   AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
@@ -245,6 +245,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     endInferred: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional(),
+    codexSpawnedHelpers: z.array(CodexSpawn).optional(),
     originTurnItemId: z.string().min(1).optional()
   }),
   ...BOT_JOURNAL_ITEM_BODIES
