@@ -16,7 +16,7 @@ import {
   LARK_GROUP_REPLY_MODES,
   type LarkGroupReplyMode
 } from '../../../../../shared/connector-bot-lark-contract'
-import { botErrorMessage } from '../bot-presentation'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 
 /** Saves group reply mode without optimistic catalog mutation so failed save + failed refresh never shows an unsaved mode. */
@@ -48,7 +48,13 @@ export async function saveLarkGroupReplyMode(bot: Bot, choice: LarkGroupReplyMod
   }
 }
 
-export function LarkGroupReplyModeRow({ bot }: { bot: Bot }): React.JSX.Element {
+export function LarkGroupReplyModeRow({
+  bot,
+  formatError = errorMessage
+}: {
+  bot: Bot
+  formatError?: (error: unknown) => string
+}): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
   const mode = botLarkGroupReplyMode(bot)
@@ -67,7 +73,7 @@ export function LarkGroupReplyModeRow({ bot }: { bot: Bot }): React.JSX.Element 
     setSaving(true)
     void saveLarkGroupReplyMode(bot, choice)
       .catch((error: unknown) => {
-        toast.error(botErrorMessage(error))
+        toast.error(formatError(error))
       })
       .finally(() => setSaving(false))
   }

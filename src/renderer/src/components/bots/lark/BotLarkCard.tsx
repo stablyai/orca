@@ -376,7 +376,7 @@ export function BotLarkCard(p: {
               </p>
             </div>
           </BotConnectorSection>
-          <LarkGroupReplyModeRow bot={bot} />
+          <LarkGroupReplyModeRow bot={bot} formatError={botErrorMessage} />
           <BotWhoCanAskInsetList bot={bot} service={people} />
           <LarkHearAppsNote
             bot={bot}

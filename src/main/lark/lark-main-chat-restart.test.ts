@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from './__tests__/lark-test-bot'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {

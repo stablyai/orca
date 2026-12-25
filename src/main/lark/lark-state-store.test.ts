@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LARK_SEEN_MESSAGE_TTL_MS, LarkStateStore } from './lark-state-store'
 import { openOrReuseLarkContainer } from './lark-topic-turn'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from './__tests__/lark-test-bot'
 
 describe('LarkStateStore', () => {
   const stores: LarkStateStore[] = []
