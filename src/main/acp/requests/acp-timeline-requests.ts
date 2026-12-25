@@ -4,12 +4,15 @@ import {
   formatToolInput,
   truncateToolDetail
 } from '../../../shared/native-chat/tools/native-chat-tool-summary'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -43,12 +46,14 @@ export function acpPermissionPresentation(
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
   const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  const about =
+    description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {
     body: {
       kind: 'approval',
       title: title || 'Permission requested',
       ...(toolName ? { toolName } : {}),
-      ...(description ? { description } : {}),
+      ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
       detail: toolInputDetail(input),
       options: options.map((option) => ({
@@ -117,6 +122,24 @@ export function acpSteerReadRequest(
   return method === 'session/request_permission' && callId
     ? { kind: 'permission', toolCallId: callId }
     : null
+}
+
+const REASON_MAX_CHARS = 512
+
+/** The request's text blocks, less any that repeat its title or arguments (a plan, the command). */
+function permissionReason({ title, rawInput, content }: ToolCallUpdate): string {
+  const shown = [title, ...(isPlainRecord(rawInput) ? Object.values(rawInput) : [rawInput])]
+  const reason = (content ?? [])
+    .map((block) =>
+      block.type === 'content' && block.content.type === 'text' ? block.content.text.trim() : ''
+    )
+    .filter(
+      (text) => text && !shown.some((said) => typeof said === 'string' && said.includes(text))
+    )
+    .join('\n')
+  return reason.length > REASON_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(reason, REASON_MAX_CHARS)}…`
+    : reason
 }
 
 function toolInputDetail(input: unknown): string | null {

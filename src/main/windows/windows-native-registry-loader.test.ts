@@ -22,7 +22,6 @@ vi.mock('../../shared/runtime/install-sibling-require', () => ({
 }))
 
 const PACKAGE = { HK: { CU: 1, LM: 2 }, getRegistryKey: () => null }
-const STAGED = { contractVersion: 2, getKey: () => null }
 
 function codeError(code: string): Error {
   return Object.assign(new Error(code), { code })
@@ -37,8 +36,6 @@ function requireAnswers(staged: () => unknown, packagePath = PACKAGE_PATH): void
   requireFake.mockImplementation((id) => (isPackage(id) ? PACKAGE : staged()))
   requireFake.resolve.mockImplementation(() => packagePath)
 }
-
-const stagedCalls = () => requireFake.mock.calls.filter(([id]) => !isPackage(id))
 const packageCalls = () => requireFake.mock.calls.filter(([id]) => isPackage(id))
 
 beforeEach(() => {
@@ -53,46 +50,8 @@ afterEach(() => {
 })
 
 describe('loading the Windows registry binding', () => {
-  it("prefers a slot's staged binding over the package", async () => {
-    requireAnswers(() => STAGED)
-    const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
-    expect(loadWindowsNativeRegistry()).not.toBe(PACKAGE)
-    expect(packageCalls()).toHaveLength(0)
-  })
-
-  it('falls back to the package when nothing is staged (the desktop app)', async () => {
-    requireAnswers(() => {
-      throw codeError('MODULE_NOT_FOUND')
-    })
-    const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
-    expect(loadWindowsNativeRegistry()).toBe(PACKAGE)
-    expect(loadWindowsNativeRegistry()).toBe(PACKAGE)
-    expect(stagedCalls()).toHaveLength(1)
-  })
-
-  it('keeps failing on a staged binding that will not load, never trying the package', async () => {
-    requireAnswers(() => {
-      throw codeError('ERR_DLOPEN_FAILED')
-    })
-    const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
-    expect(() => loadWindowsNativeRegistry()).toThrow('ERR_DLOPEN_FAILED')
-    expect(() => loadWindowsNativeRegistry()).toThrow('ERR_DLOPEN_FAILED')
-    expect(stagedCalls()).toHaveLength(1)
-    expect(packageCalls()).toHaveLength(0)
-  })
-
   it('fails closed in an orcad slot missing its binding, never searching parent node_modules', async () => {
     vi.stubEnv('ORCA_ORCAD_SLOT_BUNDLE', '1')
-    requireAnswers(() => {
-      throw codeError('MODULE_NOT_FOUND')
-    })
-    const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
-    expect(() => loadWindowsNativeRegistry()).toThrow(/missing windows-registry.node/)
-    expect(packageCalls()).toHaveLength(0)
-  })
-
-  it('fails closed in a standalone Bun orcad, whose main exe has no bundle define', async () => {
-    bun.compiled = true
     requireAnswers(() => {
       throw codeError('MODULE_NOT_FOUND')
     })

@@ -49,7 +49,7 @@ export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null)
   activePrestageHandler = handler
 }
 
-/** Called from electron-updater's `update-downloaded` hook so the next boot starts on Bun AOT. */
+/** Called when an app update starts downloading and again once downloaded, so the next boot starts on Bun AOT. */
 export async function prestageBunAotRuntimeForUpdate(nextVersion: string): Promise<void> {
   await Promise.all([activePrestageHandler?.(nextVersion), prestageDaemonJitRuntime(nextVersion)])
 }

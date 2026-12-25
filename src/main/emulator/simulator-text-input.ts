@@ -14,6 +14,8 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { EmulatorError } from './emulator-errors'
 import { sendServeSimFrameSequence } from './emulator-gesture-sender'
+import { sensitiveInputBlockedWhileTyping, sensitiveTypingFailure } from './sensitive-text-input'
+import { isDeviceHubInputActive } from './simulator-device-hub-input'
 import { planEmulatorTextInput, type EmulatorTextInputPlan } from './emulator-text-input-plan'
 
 const PASTEBOARD_TIMEOUT_MS = 15_000
@@ -201,6 +203,7 @@ type SimulatorTextInput = {
   udid: string
   text: string
   paste: boolean
+  sensitive?: boolean
   wsUrl: string | null
   /** Must resolve false when the layout cannot be read: it could be anything. */
   usHardwareKeyboard: () => Promise<boolean>
@@ -223,8 +226,20 @@ async function typeSimulatorTextNow(input: SimulatorTextInput): Promise<void> {
     usKeys: input.paste ? false : await input.usHardwareKeyboard()
   })
   if (plan.kind === 'keys') {
-    await input.typeKeys()
+    await input.typeKeys().catch((error: unknown) => {
+      throw input.sensitive ? sensitiveTypingFailure(error) : error
+    })
+    // Device Hub can take over while the keys are being sent.
+    if (input.sensitive && (await isDeviceHubInputActive(input.udid))) {
+      throw sensitiveInputBlockedWhileTyping()
+    }
     return
+  }
+  if (input.sensitive) {
+    throw new EmulatorError(
+      'emulator_unsupported',
+      'Nothing was typed: this text needs the simulator pasteboard, which other apps can read. Text from --text-stdin must be US keyboard characters, on a simulator whose hardware keyboard is U.S.'
+    )
   }
   if (!input.wsUrl) {
     throw new EmulatorError('emulator_no_active', 'No active emulator stream for text input')

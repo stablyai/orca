@@ -41,7 +41,7 @@ import { threadActsFor } from '../../shared/bots/bot-acts-for'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from '../bots/bot-conversation-acts-for'
+} from '../bots/access/bot-conversation-acts-for'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import {
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,

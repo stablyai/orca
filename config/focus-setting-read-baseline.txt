@@ -167,7 +167,6 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/pane-connection-context.ts
 1 src/renderer/src/components/terminal-pane/viewport/terminal-fit-restore.ts
 1 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
-2 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-create.ts
 5 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-create-actions.ts
 2 src/renderer/src/components/worktree-jump/results/use-worktree-jump-palette-filter.ts
 2 src/renderer/src/components/worktree-jump/state/WorktreeJumpPaletteSettings.tsx
@@ -208,6 +207,7 @@
 1 src/renderer/src/lib/workspace/ownership/terminal-close-route.ts
 3 src/renderer/src/lib/workspace/ownership/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
 1 src/renderer/src/lib/workspace/ownership/worktree-runtime-owner.ts # a setup terminal with no row spawns on the focused runtime
+2 src/renderer/src/lib/workspace/tabs/terminal-tab-create.ts
 2 src/renderer/src/runtime/browser/creation/web-runtime-browser-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/creation/web-runtime-terminal-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake.ts
