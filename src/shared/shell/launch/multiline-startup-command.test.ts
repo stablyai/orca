@@ -32,6 +32,14 @@ it('hands a POSIX shell the saved lines as one script', () => {
   )
 })
 
+it('records the command in shell history as the same text it runs', () => {
+  const { scriptPath } = deliver("echo 'a'\necho b\\", '/bin/zsh')
+
+  expect(readFileSync(scriptPath ?? '', 'utf8')).toContain(
+    `\nbuiltin print -rs -- 'echo '"'"'a'"'"'\necho b'"\\\\"\necho 'a'\necho b\\\n`
+  )
+})
+
 // A typed line break would let the first command read the later lines as its input.
 it('never types a line break into a shell that cannot take the lines as one unit', () => {
   expect(deliver('npm install\nnpm test', '/bin/tcsh').command).toBe('npm install; npm test')

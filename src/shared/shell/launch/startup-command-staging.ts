@@ -80,6 +80,22 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
     : `/bin/sh ${quotedPath}`
 }
 
+/** Sourcing leaves only the script line in history, so the script records the command for Up and Ctrl-R. */
+function recordHistoryLine(shellName: string | null, command: string): string {
+  const text = quoteStartupArg(command, 'posix')
+  if (shellName === 'zsh') {
+    return `builtin print -rs -- ${text}\n`
+  }
+  if (shellName === 'bash' || shellName === 'sh') {
+    return `builtin history -s -- ${text} 2>/dev/null || true\n`
+  }
+  if (shellName === 'fish') {
+    // A fish without `append` searches instead and prints the matches.
+    return `builtin history append -- ${text} >/dev/null 2>&1\n`
+  }
+  return ''
+}
+
 let staleSweepStarted = false
 
 export function stageStartupCommand(args: {
@@ -91,14 +107,12 @@ export function stageStartupCommand(args: {
   directory?: string
 }): StartupCommandStaging {
   const platform = args.platform ?? process.platform
+  // Without a script (ksh, tcsh, nu or a failed write) the lines cannot arrive as one unit.
+  const joinsLines =
+    platform !== 'win32' && !args.orcaBuiltLine && args.startupCommandDelivery === 'shell-ready'
+  const typedCommand = joinsLines ? joinStartupCommandLines(args.command) : args.command
   if (!shouldStageStartupCommand({ ...args, platform })) {
-    // ksh, tcsh and nu can neither source the script nor safely take a paste.
-    const joinsLines =
-      platform !== 'win32' && !args.orcaBuiltLine && args.startupCommandDelivery === 'shell-ready'
-    return {
-      command: joinsLines ? joinStartupCommandLines(args.command) : args.command,
-      delivery: 'typed'
-    }
+    return { command: typedCommand, delivery: 'typed' }
   }
   const directory = args.directory ?? tmpdir()
   if (!staleSweepStarted) {
@@ -112,16 +126,17 @@ export function stageStartupCommand(args: {
     `${STAGED_STARTUP_COMMAND_PREFIX}${randomBytes(8).toString('hex')}.sh`
   )
   const quotedPath = quoteStartupArg(scriptPath, 'posix')
+  const body = stripSubmitTerminator(args.command)
+  const historyLine = args.orcaBuiltLine ? '' : recordHistoryLine(shellName, body)
   try {
     // Unlink before the agent starts; the shell continues reading its open file.
-    writeFileSync(
-      scriptPath,
-      `command rm -f -- ${quotedPath}\n${stripSubmitTerminator(args.command)}\n`,
-      { mode: 0o600, flag: 'wx' }
-    )
+    writeFileSync(scriptPath, `command rm -f -- ${quotedPath}\n${historyLine}${body}\n`, {
+      mode: 0o600,
+      flag: 'wx'
+    })
   } catch (error) {
     return {
-      command: args.command,
+      command: typedCommand,
       delivery: 'typed-after-stage-failed',
       failure: errorMessage(error)
     }

@@ -34,7 +34,11 @@ export function launchMobileSessionQuickCommand(
   ) {
     return false
   }
-  const launch = buildMobileQuickCommandLaunch(command, hostPlatform)
+  const launch = buildMobileQuickCommandLaunch(
+    command,
+    hostPlatform,
+    scope.connection.hostCapabilities
+  )
   if (!launch) {
     triggerError()
     scope.feedback.showToast(

@@ -8,7 +8,10 @@ import {
   joinStartupCommandLines,
   multilineStartupCommandForHost
 } from '../../../../src/shared/shell/launch/startup-command-submission'
-import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
+import {
+  TERMINAL_QUICK_COMMAND_MULTILINE_RUNTIME_CAPABILITY,
+  TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY
+} from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 import { translate } from '../../i18n/mobile-i18n'
@@ -35,7 +38,8 @@ export type MobileQuickCommandLaunch = {
 
 export function buildMobileQuickCommandLaunch(
   command: TerminalQuickCommand,
-  hostPlatform?: NodeJS.Platform
+  hostPlatform?: NodeJS.Platform,
+  hostCapabilities?: readonly string[]
 ): MobileQuickCommandLaunch | null {
   if (isTerminalAgentQuickCommand(command)) {
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
@@ -62,7 +66,12 @@ export function buildMobileQuickCommandLaunch(
     : {
         // Raw agent-looking commands must not bypass slow native/WSL/SSH startup.
         options: {
-          startupCommand: multilineStartupCommandForHost(command.command, hostPlatform),
+          startupCommand: multilineStartupCommandForHost(
+            command.command,
+            hostCapabilities?.includes(TERMINAL_QUICK_COMMAND_MULTILINE_RUNTIME_CAPABILITY)
+              ? hostPlatform
+              : undefined
+          ),
           startupCommandDelivery: 'shell-ready'
         }
       }
