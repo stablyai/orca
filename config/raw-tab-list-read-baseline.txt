@@ -37,8 +37,8 @@
 1 src/main/runtime/session-tabs/publication/runtime-session-tabs-publication.ts # per list: each page is indexed within its own list (pageListOf)
 2 src/main/runtime/session-tabs/restoration/renderer-session-terminal-rescue.ts # lookup by tab: a renderer tab's live shell and its ownership
 1 src/main/runtime/session-tabs/terminal-retirement/explicit-terminal-close-stops.ts # lookup by tab: a tab's live terminals, checked before a close by handle
-1 src/main/runtime/sidebar-inputs/orca-runtime-sidebar-temporal.ts # census: workspace activity times for the sidebar
-3 src/main/runtime/sidebar-inputs/workspace-facts/orca-runtime-workspace-activity-facts.ts # census: workspace liveness and activity facts for the sidebar
+1 src/main/runtime/sidebar-inputs/sidebar-facts.ts # census: workspace activity times for the sidebar
+3 src/main/runtime/sidebar-inputs/workspace-facts/workspace-activity.ts # census: workspace liveness and activity facts for the sidebar
 1 src/main/runtime/terminal/adoption/unshown-live-terminal-placement.ts # lookup by pane: live terminals no window shows yet, to place them on the host's layout
 1 src/main/runtime/terminal/focus/tab-terminals.ts # lookup by tab: a workspace's terminals grouped by tab, to focus one
 1 src/main/runtime/terminal/identity/pty-worktree-record.ts # lookup by pane: follows exported pane keys to their PTY

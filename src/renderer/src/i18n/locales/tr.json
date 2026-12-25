@@ -24211,7 +24211,8 @@
         "unverifiable": "{{value0}} kontrol edilemedi: {{value1}}",
         "unresolved": "{{value0}} bu çalışma alanında çözümlenemedi",
         "folderUnavailable": "Bu bilgisayar {{value0}} klasörünü açamıyor",
-        "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı"
+        "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı",
+        "movedProjectUnavailable": "{{project}}, {{distro}} konumuna taşındı ancak Orca onu orada bulamıyor."
       },
       "contextUsage": {
         "label": "Bağlam: {{used}} / {{window}} token kullanıldı (%{{percent}})",
@@ -30421,6 +30422,19 @@
       "title": "Proje taşıma işlemi tamamlanıyor…",
       "giveBackTitle": "Projeleriniz yeniden taşınmaya hazırlanıyor…",
       "description": "Kaydedilmemiş metniniz korunur. Birazdan yeniden yazabilirsiniz. Terminaller ve sohbetler çalışmaya devam eder."
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca seçiminizi kaydedemedi, bu yüzden bu bildirim kalıyor. Tekrar deneyin.",
+      "openFailed": "Bazı düzenlemeler açılamadı. Bir çalışma alanı açıp tekrar deneyin.",
+      "label": "WSL’ye taşımadan önceki kaydedilmemiş düzenlemeler",
+      "title_one": "{{count}} kaydedilmemiş düzenleme bulundu",
+      "title_other": "{{count}} kaydedilmemiş düzenleme bulundu",
+      "fromProjects": "WSL’ye taşımadan önceden kalma: {{projects}}. Aç, her birini kendi çalışma alanına, bu kullanılamıyorsa geçerli çalışma alanına, özgün dosyanın adını taşıyan yeni bir dosya olarak ekler. Kaydedilmiş dosyalarınız değişmez.",
+      "fromMove": "WSL’ye taşımadan önceden kalma. Aç, her birini kendi çalışma alanına, bu kullanılamıyorsa geçerli çalışma alanına, özgün dosyanın adını taşıyan yeni bir dosya olarak ekler. Kaydedilmiş dosyalarınız değişmez.",
+      "openSome": "{{n}} tanesini aç",
+      "open": "Aç",
+      "later": "Daha sonra",
+      "hide": "Bir daha gösterme"
     }
   },
   "automations": {

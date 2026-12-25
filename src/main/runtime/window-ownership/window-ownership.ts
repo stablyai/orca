@@ -138,7 +138,7 @@ export class WindowOwnershipService {
   }
   hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
-  ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  ownerOf = (ws: WorkspaceIdentity): string => this.groups.ownerOfTab(ws, null)
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue

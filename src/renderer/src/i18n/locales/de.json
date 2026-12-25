@@ -24289,7 +24289,8 @@
         "unverifiable": "{{value0}} konnte nicht geprüft werden: {{value1}}",
         "unresolved": "{{value0}} konnte in diesem Arbeitsbereich nicht aufgelöst werden",
         "folderUnavailable": "Dieser Computer kann den Ordner {{value0}} nicht öffnen",
-        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden"
+        "orcaBrowserFailed": "{{value0}} konnte nicht im Orca-Browser geöffnet werden",
+        "movedProjectUnavailable": "{{project}} wurde nach {{distro}} verschoben, aber Orca kann es dort nicht finden."
       },
       "contextUsage": {
         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",
@@ -29812,6 +29813,19 @@
       "title": "Projektverschiebung wird abgeschlossen…",
       "giveBackTitle": "Projekte werden für die erneute Verschiebung vorbereitet…",
       "description": "Nicht gespeicherter Text bleibt erhalten. Gleich kann wieder getippt werden. Terminals und Chats laufen weiter."
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca konnte die Auswahl nicht speichern, deshalb bleibt dieser Hinweis. Bitte erneut versuchen.",
+      "openFailed": "Einige Änderungen konnten nicht geöffnet werden. Einen Arbeitsbereich öffnen und erneut versuchen.",
+      "label": "Ungespeicherte Änderungen von vor dem Verschieben zu WSL",
+      "title_one": "{{count}} ungespeicherte Änderung gefunden",
+      "title_other": "{{count}} ungespeicherte Änderungen gefunden",
+      "fromProjects": "Von vor dem Verschieben zu WSL: {{projects}}. „Öffnen“ legt jede als neue Datei in ihrem eigenen Arbeitsbereich an, oder im aktuellen, falls dieser nicht verfügbar ist, benannt nach dem Original. Die gespeicherten Dateien ändern sich nicht.",
+      "fromMove": "Von vor dem Verschieben zu WSL. „Öffnen“ legt jede als neue Datei in ihrem eigenen Arbeitsbereich an, oder im aktuellen, falls dieser nicht verfügbar ist, benannt nach dem Original. Die gespeicherten Dateien ändern sich nicht.",
+      "openSome": "{{n}} öffnen",
+      "open": "Öffnen",
+      "later": "Später",
+      "hide": "Nicht mehr anzeigen"
     },
     "leftOut": {
       "remove": "Von diesem Computer entfernen",
