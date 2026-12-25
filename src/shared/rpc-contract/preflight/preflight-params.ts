@@ -57,6 +57,12 @@ export const PreflightAgentRefresh = PreflightAgentDetection.safeExtend({
   userInitiated: z.boolean().optional()
 })
 
+export const PreflightCodexConnection = lazyZodSchema(() =>
+  z.strictObject({
+    wsl: z.strictObject({ distro: z.string().trim().min(1).max(256).nullable() }).optional()
+  })
+)
+
 export const PreflightAgentModels = lazyZodSchema(() =>
   z.strictObject({
     agent: z.enum(NATIVE_CHAT_AGENTS),

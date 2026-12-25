@@ -1,4 +1,16 @@
 {
+  "codexConnection": {
+    "check": "检查 Codex 连接",
+    "checking": "正在检查连接…",
+    "oldHost": "此 Orca 主机尚不支持连接诊断。",
+    "unavailable": "无法在此主机上运行 Codex 连接诊断。",
+    "http": "提供方 HTTP",
+    "websocket": "WebSocket",
+    "passed": "通过",
+    "warning": "警告",
+    "failed": "失败",
+    "notChecked": "无法验证"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

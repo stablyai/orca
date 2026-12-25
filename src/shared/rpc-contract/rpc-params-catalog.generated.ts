@@ -912,6 +912,7 @@ import {
   PreflightAgentModels,
   PreflightAgentRefresh,
   PreflightCheck,
+  PreflightCodexConnection,
   PreflightDetectRemoteAgents,
   PreflightDetectRemoteWindowsTerminalCapabilities,
   PreflightProjectAgentDetection
@@ -2436,6 +2437,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,
   'preflight.detectRemoteWindowsTerminalCapabilities':
     PreflightDetectRemoteWindowsTerminalCapabilities,
+  'preflight.diagnoseCodexConnection': PreflightCodexConnection,
   'preflight.installedAgents': PreflightAgentDetection,
   'preflight.refreshAgents': PreflightAgentRefresh,
   'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,

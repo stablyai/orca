@@ -6,8 +6,14 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { ClaudeSwitcherForOwner } from './ClaudeSwitcherForOwner'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 
-function fixture(provider: 'claude' | 'codex', wsl = false) {
+function fixture(
+  provider: 'claude' | 'codex',
+  wsl = false,
+  diagnostic?: 'ready' | 'result' | 'old-host'
+) {
+  let calls = 0
   const usage: ProviderRateLimits = {
     provider,
     session: { usedPercent: 17, windowMinutes: 300, resetsAt: null, resetDescription: null },
@@ -178,6 +184,7 @@ function fixture(provider: 'claude' | 'codex', wsl = false) {
       })
     },
     setup: () => {
+      calls = 0
       if (wsl) {
         window.api.codexAccounts.list = async () => codex
         window.api.claudeAccounts.list = async () => ({ accounts: [], activeAccountId: null })
@@ -194,22 +201,40 @@ function fixture(provider: 'claude' | 'codex', wsl = false) {
         return { sendBinary: () => {}, unsubscribe: () => {} }
       }
 
-      window.api.runtimeEnvironments.call = async ({ method }) => ({
-        id: 'fixture',
-        _meta: { runtimeId: 'fixture' },
-        ok: true,
-        result:
-          method === 'accounts.list'
-            ? { claude, codex, rateLimits: remote }
-            : method === 'wsl.listDistros'
-              ? ['Ubuntu']
-              : {
-                  runtimeId: 'fixture',
-                  hostPlatform: 'win32',
-                  runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-                  minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION
-                }
-      })
+      window.api.runtimeEnvironments.call = async ({ method }) => {
+        if (method === 'preflight.diagnoseCodexConnection') {
+          calls += 1
+          return diagnostic === 'old-host'
+            ? {
+                id: 'fixture',
+                _meta: { runtimeId: 'fixture' },
+                ok: false,
+                error: { code: 'method_not_found', message: 'Unknown method' }
+              }
+            : {
+                id: 'fixture',
+                _meta: { runtimeId: 'fixture' },
+                ok: true,
+                result: { http: 'passed', websocket: 'failed' }
+              }
+        }
+        return {
+          id: 'fixture',
+          _meta: { runtimeId: 'fixture' },
+          ok: true,
+          result:
+            method === 'accounts.list'
+              ? { claude, codex, rateLimits: remote }
+              : method === 'wsl.listDistros'
+                ? ['Ubuntu']
+                : {
+                    runtimeId: 'fixture',
+                    hostPlatform: 'win32',
+                    runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+                    minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION
+                  }
+        }
+      }
     },
     render: () => (
       <div className="flex h-[720px] items-end bg-background p-3">
@@ -228,14 +253,56 @@ function fixture(provider: 'claude' | 'codex', wsl = false) {
         )}
       </div>
     ),
-    interact: (frame) => {
+    interact: async (frame) => {
+      if (diagnostic) {
+        await setRendererUiLanguage('en')
+      }
       frame
         .querySelector<HTMLButtonElement>('button[aria-label]')
         ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      if (!diagnostic) {
+        return
+      }
+      const menuItem = await waitForDiagnostic(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+          (item) => item.textContent?.trim() === 'Check Codex connection'
+        )
+      )
+      if (calls !== 0) {
+        throw new Error('Opening Usage started a Codex connection check')
+      }
+      if (diagnostic === 'ready') {
+        return
+      }
+      menuItem.click()
+      await waitForDiagnostic(() => {
+        const expected =
+          diagnostic === 'old-host' ? 'does not support connection diagnostics' : 'WebSocketFailed'
+        return Array.from(document.querySelectorAll('[role="status"]')).find((status) =>
+          status.textContent?.includes(expected)
+        )
+      })
+      if (Number(calls) !== 1 || !menuItem.isConnected) {
+        throw new Error('The connection check did not run once inside the open Usage menu')
+      }
     }
   })
+}
+
+async function waitForDiagnostic<T>(read: () => T | undefined): Promise<T> {
+  for (let frame = 0; frame < 120; frame += 1) {
+    const value = read()
+    if (value !== undefined) {
+      return value
+    }
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  }
+  throw new Error('Missing Codex diagnostic fixture state')
 }
 export const claude = fixture('claude')
 export const codex = fixture('codex')
 
 export const wslReset = fixture('codex', true)
+export const codexConnectionReady = fixture('codex', false, 'ready')
+export const codexConnectionResult = fixture('codex', false, 'result')
+export const codexConnectionOldHost = fixture('codex', false, 'old-host')

@@ -16,12 +16,15 @@ import type { AgentSessionRpcResults } from './structured-agent-session/agent-se
 import type { TerminalRpcResults } from './terminal/terminal-rpc-results'
 import type { WorkspaceCleanupRpcResults } from './workspace-cleanup/workspace-cleanup-rpc-results'
 import type { WorktreeRpcResults } from './workspaces/worktree-rpc-results'
+import type { CodexConnectionDiagnostics } from '../agent-accounts/codex/codex-connection-diagnostics'
 
 /**
  * What this version's host answers, checked against its handlers in rpc-result-type-parity.ts.
  * Nothing parses a reply, so an older host may still answer an older shape.
  */
-export type RpcResultByMethod = AccountRpcResults &
+export type RpcResultByMethod = {
+  'preflight.diagnoseCodexConnection': CodexConnectionDiagnostics | null
+} & AccountRpcResults &
   AgentSessionRpcResults &
   ArtifactRpcResults &
   BotRpcResults &

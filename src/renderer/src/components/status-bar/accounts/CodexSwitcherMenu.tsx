@@ -32,6 +32,7 @@ import { getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getAccountOwnerKey } from './owner-account-rows'
+import { CodexConnectionCheck } from './CodexConnectionCheck'
 
 type CodexSwitcherProps = {
   codex: ProviderRateLimits
@@ -225,7 +226,6 @@ function CodexSwitcherForOwner({
     : rosterKnown
       ? activeTarget?.label
       : undefined
-
   return (
     <ProviderDetailsMenu
       provider={displayedCodex}
@@ -333,6 +333,12 @@ function CodexSwitcherForOwner({
             </>
           ) : null}
         </AccountSwitchSection>
+      ) : null}
+      {open ? (
+        <CodexConnectionCheck
+          owner={owner}
+          usageRuntime={selectedGroup?.runtimeTarget ?? ownerUsage.rateLimits.codexTarget}
+        />
       ) : null}
     </ProviderDetailsMenu>
   )

@@ -1,4 +1,16 @@
 {
+  "codexConnection": {
+    "check": "Check Codex connection",
+    "checking": "Checking connection…",
+    "oldHost": "This Orca host does not support connection diagnostics yet.",
+    "unavailable": "Could not run Codex connection diagnostics on this host.",
+    "http": "Provider HTTP",
+    "websocket": "WebSocket",
+    "passed": "Passed",
+    "warning": "Warning",
+    "failed": "Failed",
+    "notChecked": "Could not verify"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

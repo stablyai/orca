@@ -1,4 +1,16 @@
 {
+  "codexConnection": {
+    "check": "Comprobar la conexión de Codex",
+    "checking": "Comprobando la conexión…",
+    "oldHost": "Este host de Orca aún no admite diagnósticos de conexión.",
+    "unavailable": "No se pudo ejecutar el diagnóstico de conexión de Codex en este host.",
+    "http": "HTTP del proveedor",
+    "websocket": "WebSocket",
+    "passed": "Correcto",
+    "warning": "Advertencia",
+    "failed": "Error",
+    "notChecked": "No se pudo verificar"
+  },
   "agentLaunch": {
     "connectSsh": "Conéctate al host SSH de este espacio de trabajo e inténtalo de nuevo.",
     "sshUnavailable": "El inicio en terminal no está disponible en este host SSH. Abre un terminal en el espacio de trabajo e inicia el agente allí.",

@@ -1,4 +1,16 @@
 {
+  "codexConnection": {
+    "check": "Codex の接続を診断",
+    "checking": "接続を確認中…",
+    "oldHost": "この Orca ホストはまだ接続診断に対応していません。",
+    "unavailable": "このホストで Codex の接続診断を実行できませんでした。",
+    "http": "プロバイダー HTTP",
+    "websocket": "WebSocket",
+    "passed": "成功",
+    "warning": "警告",
+    "failed": "失敗",
+    "notChecked": "確認できませんでした"
+  },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",
