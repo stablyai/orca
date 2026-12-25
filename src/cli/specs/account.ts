@@ -45,16 +45,17 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Select the account new agent launches use on this Orca host',
     rootHelp: { section: 'Accounts', summary: 'Select the account new agent launches use' },
     usage:
-      'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+      'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--continue] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account', 'continue'],
     notes: [
       "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
-      'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.'
+      'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.',
+      '--continue also resumes open chats and terminals paused at a usage limit on the selected account. Use it when automatic account switching is off; mail queued behind the old account runs as that chat continues.'
     ],
     examples: [
       'orca account select --agent claude --account me@work.example',
       'orca account select --agent codex --account system',
-      'orca account select --agent antigravity --account me@gmail.example'
+      'orca account select --agent antigravity --account me@gmail.example --continue'
     ]
   },
   {

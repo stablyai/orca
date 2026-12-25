@@ -1,12 +1,17 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
+import type {
+  LimitedAgentSwitch,
+  SwitchProvider
+} from '../../shared/agent-accounts/usage-limited-switch'
 import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
@@ -15,6 +20,8 @@ import { assertDataAccountsSupported, listDataAccounts } from './data-account-co
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
+const isContinueProvider = (agent: AccountAgent): agent is SwitchProvider =>
+  agent === 'claude' || agent === 'codex' || agent === 'antigravity'
 
 const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
@@ -175,6 +182,53 @@ function readAccountFlag(ctx: HandlerContext): string {
   return account.trim()
 }
 
+function wantsContinue(ctx: HandlerContext): boolean {
+  return ctx.flags.get('continue') === true
+}
+
+/** Ask the host to resume open sessions it paused at a usage limit on `accountId`. */
+async function continueLimitedAgents(
+  ctx: HandlerContext,
+  provider: SwitchProvider,
+  accountId: string | null
+): Promise<void> {
+  let listed: RuntimeRpcSuccess<LimitedAgentSwitch>
+  try {
+    listed = await ctx.client.call<LimitedAgentSwitch>('accounts.usageLimitedAgents', {
+      provider,
+      accountId
+    })
+  } catch (error) {
+    if (
+      error instanceof RuntimeClientError &&
+      (error.code === 'method_not_found' || error.code === 'method_not_supported')
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'Update or restart this Orca host to continue usage-limited agents from the CLI.'
+      )
+    }
+    throw error
+  }
+  const cutIds = listed.result.agents.filter((agent) => agent.eligible).map((agent) => agent.cutId)
+  if (listed.result.action !== 'offer' || cutIds.length === 0) {
+    return
+  }
+  await ctx.client.call<LimitedAgentSwitch>('accounts.continueLimitedAgents', {
+    provider,
+    accountId,
+    switchedAt: listed.result.switchedAt,
+    cutIds
+  })
+  if (!ctx.json) {
+    console.log(
+      cutIds.length === 1
+        ? 'Asked Orca to continue 1 usage-limited agent on the selected account.'
+        : `Asked Orca to continue ${cutIds.length} usage-limited agents on the selected account.`
+    )
+  }
+}
+
 /**
  * Resolves `--account` to a saved account id: an exact id first, then a
  * case-insensitive email, label or subject. `system` is the provider's own sign-in
@@ -230,6 +284,13 @@ function resolveSavedAccountId(
 export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
   const agent = readAgentFlag(ctx)
   const query = readAccountFlag(ctx)
+  const continueAfterSelect = wantsContinue(ctx)
+  if (continueAfterSelect && !isContinueProvider(agent)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--continue is available for --agent claude, codex or antigravity, not ${agent}.`
+    )
+  }
   // Why: accounts.selectClaude carries no target, so `system` from the WSL bridge
   // would reset the Windows host's selection instead of the distro's.
   if (agent === 'claude' && query === 'system' && getWslAccountTarget(ctx.cwd)) {
@@ -243,6 +304,9 @@ export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
     allowSystem: provider.hasSystemDefault
   })
   await provider.select(accountId)
+  if (continueAfterSelect && isContinueProvider(agent)) {
+    await continueLimitedAgents(ctx, agent, accountId)
+  }
 }
 
 /** `orca account rm`: forgets a saved account; the provider's own sign-in is never touched. */

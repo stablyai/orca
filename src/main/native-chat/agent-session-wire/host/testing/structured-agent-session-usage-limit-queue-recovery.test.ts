@@ -1,12 +1,16 @@
 import { afterEach, expect, it } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
@@ -185,6 +189,76 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
   expect(await current.handoff(card)).toBeUndefined()
   await completeContinue({ current, journal, fence }, id, NOW + 20_000)
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+})
+
+it('releases mail held by a manual account pick while automatic continue waits', async () => {
+  let clock = NOW
+  let selected = 'a'
+  let floor = 0
+  const home = { variable: 'CODEX_HOME' as const, path: '/home/dev/.codex' }
+  const adapter: AutomaticSwitchAdapter = {
+    provider: 'codex',
+    label: 'Codex',
+    after: () => 0,
+    idle: () => true,
+    stateKey: () => 'fixture',
+    targetHold: () => undefined,
+    switch: async () => undefined
+  }
+  const current = await createQueuedMessageTestRig({
+    now: () => clock,
+    restartable: true,
+    accountKey: () => selected,
+    acquiredAccountHome: () => home,
+    attach: { accountHome: home },
+    usageLimitAutoContinue: {
+      accountWitness: () => selected,
+      launchAccountId: () => selected,
+      manualSwitchAt: () => floor,
+      isEnabled: () => true,
+      isAccountSwitchingEnabled: () => false,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      automaticSwitchAdapters: new Map([['codex', adapter]])
+    }
+  })
+  rig = current
+  const { host, store } = current
+  host.deps.launchAccountHome = async () => home
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await host.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  await appendUsageLimitedTurn(journal, {
+    fence: store.getRecord(SESSION)!.lease.runtimeFence,
+    resetsAt: NOW + 3_600_000
+  })
+
+  selected = 'b'
+  floor = NOW + 1_000
+  clock = NOW + 1_000
+  await host.usageLimitContinue.tick()
+  const mail = await current.send('check the build', 'queue-if-active', {
+    internal: true,
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'mail-notice', mailbox: 'fixture', dispatchId: null, messages: [] }
+    }
+  }).result
+  if (!mail.ok || !('queued' in mail.value)) {
+    throw new Error('Expected mail to queue behind the failed turn')
+  }
+  const cardId = mail.value.queued.messageId
+  expect(journal.queuedMessages.releasedMailTurn).toBeUndefined()
+
+  clock = NOW + 30_000
+  await host.usageLimitContinue.tick()
+  expect(journal.queuedMessages.releasedMailTurn).toBe(
+    agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+  )
+  await eventually(async () => expect((await current.handoff(cardId))?.handedOverAt).toBeDefined())
 })
 
 function taskBrief(dispatchId = 'dispatch'): RigSendOptions {

@@ -14,11 +14,11 @@ import {
 import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
-  usageLimitCutDisposition,
   type UsageLimitContinueAttempt,
   isUsageLimitChatOpen,
   usageLimitAsleep
 } from './structured-agent-session-usage-limit-disposition'
+import { usageLimitMailReleased } from './structured-agent-session-usage-limit-mail-release'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
@@ -170,13 +170,15 @@ export function start(
         // An unconfirmed final send may already have started the continuation.
         const eligible =
           !attempt?.unconfirmed &&
-          usageLimitCutDisposition({
-            cut,
-            turnItemId: cut.turnItemId,
+          usageLimitMailReleased({
+            deps: { host: context.deps, now: context.now },
+            holds,
+            id,
+            cut: wait,
             continuable: auto?.isEnabled() !== false,
             cancel: record?.usageLimitContinueCancel,
             attempt
-          }) === 'ended' &&
+          }) &&
           record?.location.executionHostId === store.hostId &&
           isUsageLimitChatOpen(store, id) &&
           !usageLimitAsleep(auto, record) &&
