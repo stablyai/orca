@@ -25,6 +25,7 @@ import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markd
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import {
   absolutePathToFileUri,
+  normalizeMarkdownLinkSourcePath,
   resolveMarkdownLinkTarget
 } from '../../markdown/link-routing/markdown-internal-links'
 import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
@@ -160,8 +161,8 @@ export async function handleMarkdownPreviewLinkClick({
   const anchor = target.hash ? target.hash.slice(1) : null
 
   // Why: same-file anchors need no ownership resolution.
-  if (absolutePath === filePath && target.hash && !lineTarget) {
-    void scrollToAnchor(target.hash.slice(1))
+  if (anchor && !lineTarget && absolutePath === normalizeMarkdownLinkSourcePath(filePath)) {
+    void scrollToAnchor(anchor)
     return
   }
 

@@ -51,6 +51,11 @@ function fileUrlToAbsolutePath(url: URL): string | null {
   return fileUriToFilesystemPath(url)
 }
 
+export function normalizeMarkdownLinkSourcePath(filePath: string): string | null {
+  const url = URL.parse(toFileUrl(filePath))
+  return url ? fileUrlToAbsolutePath(url) : null
+}
+
 function normalizePathForCompare(p: string): string {
   let np = p.replaceAll('\\', '/')
   while (np.endsWith('/') && np.length > 1) {

@@ -80,6 +80,26 @@ function createClickEvent(
   return event as React.MouseEvent
 }
 
+it.each([String.raw`C:\attachments\release-notes.md`, String.raw`\\server\share\release-notes.md`])(
+  'follows a same-document relative fragment in %s',
+  async (filePath) => {
+    const context = createContext({
+      isMac: false,
+      sourceOwner: { kind: 'unknown' },
+      sourceRoutingWorktreeId: null,
+      worktreeRoot: null
+    })
+    await handleMarkdownPreviewLinkClick({
+      event: createClickEvent(),
+      href: './release-notes.md#summary',
+      filePath,
+      context
+    })
+
+    expect(context.scrollToAnchor).toHaveBeenCalledExactlyOnceWith('summary')
+  }
+)
+
 describe('markdown preview link refusal for empty-basename :line links', () => {
   beforeEach(() => {
     statRuntimePathMock.mockReset()
