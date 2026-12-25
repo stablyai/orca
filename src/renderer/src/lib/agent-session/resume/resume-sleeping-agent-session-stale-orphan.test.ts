@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -9,12 +9,14 @@ import {
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-session'
 
 const initialAppStoreState = useAppStore.getState()
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 const PANE_KEY = makePaneKey('tab-1', LEAF_ID)
-const THIRTY_ONE_MINUTES = 31 * 60_000
+const MINUTE = 60_000
+const THIRTY_ONE_MINUTES = 31 * MINUTE
 
 function staleRecord(
   overrides: Partial<SleepingAgentSessionRecord> = {}
@@ -69,6 +71,7 @@ function sweepUnderSkippedClaim(
 
 describe('stale sleeping records whose conversation is claimed by a live pane', () => {
   afterEach(() => {
+    vi.useRealTimers()
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
     useAppStore.setState(initialAppStoreState, true)
   })
@@ -111,5 +114,47 @@ describe('stale sleeping records whose conversation is claimed by a live pane', 
     const record = staleRecord()
 
     expect(sweepUnderSkippedClaim(record, [])).toBe(record)
+  })
+
+  it('forgets a record captured while its tab was open, and capture does not restore it (#23391)', () => {
+    const start = 1_767_225_600_000
+    const { captureAllSleepingAgentSessions } = useAppStore.getState()
+    const recordOfPane = (): SleepingAgentSessionRecord | undefined =>
+      useAppStore.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]
+    vi.useFakeTimers()
+    vi.setSystemTime(start + MINUTE)
+    useAppStore.setState({
+      agentStatusByPaneKey: acceptedAgentStatuses([
+        [
+          PANE_KEY,
+          {
+            state: 'working',
+            prompt: 'finish the task',
+            updatedAt: start,
+            stateStartedAt: start,
+            stateHistory: [],
+            agentType: 'claude',
+            paneKey: PANE_KEY,
+            worktreeId: 'wt-1',
+            providerSession: { key: 'session_id', id: 'sess-1' }
+          }
+        ]
+      ]),
+      tabsByWorktree: { 'wt-1': [terminalTab('tab-1', 'wt-1'), terminalTab('tab-live', 'wt-1')] }
+    })
+    captureAllSleepingAgentSessions('periodic')
+    expect(recordOfPane()).toMatchObject({ tabId: 'tab-1', capturedAt: start + MINUTE })
+
+    vi.setSystemTime(start + 40 * MINUTE)
+    useAppStore.setState({ tabsByWorktree: { 'wt-1': [terminalTab('tab-live', 'wt-1')] } })
+    captureAllSleepingAgentSessions('periodic')
+    resumeSleepingAgentSessionsForWorktree('wt-1', {
+      suppressNavigation: true,
+      skipClaimKeys: new Set([getProviderSessionClaimKey(staleRecord())])
+    })
+    expect(recordOfPane()).toBeUndefined()
+
+    captureAllSleepingAgentSessions('periodic')
+    expect(recordOfPane()).toBeUndefined()
   })
 })

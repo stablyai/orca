@@ -64,9 +64,10 @@ export function createAgentStatusRecoveryActions(
         const updates = new Map<string, SleepingAgentSessionRecord>()
         let changed = false
         for (const entry of Array.from(s.agentStatusByPaneKey.values())) {
-          // Why: the activation sweep treats this record as stale and no pane can resume it (#23391).
+          // Why: do not re-create a record the activation sweep cleared as stale; no pane can resume it (#23391).
           if (
             mode === 'periodic' &&
+            !s.sleepingAgentSessionsByPaneKey[entry.paneKey] &&
             entry.state !== 'done' &&
             capturedAt - entry.updatedAt > AGENT_STATUS_STALE_AFTER_MS &&
             !findAgentPaneWorktreeId(s, entry.paneKey)
