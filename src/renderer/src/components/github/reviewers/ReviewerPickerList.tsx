@@ -67,7 +67,7 @@ export function ReviewerPickerList({
         ?.querySelector('[data-active-reviewer]')
         ?.scrollIntoView?.({ block: 'nearest' })
     }
-  }, [keyboardActiveReviewerIndex, loading])
+  }, [activeLogin, keyboardActiveReviewerIndex, loading])
 
   const renderReviewer = (
     reviewer: GitHubAssignableUser,
