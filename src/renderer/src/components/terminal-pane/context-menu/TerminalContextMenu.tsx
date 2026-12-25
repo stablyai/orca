@@ -8,11 +8,10 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
-  PanelBottomClose,
+  Rows2,
   PanelsTopLeft,
   Quote,
-  PanelRightClose,
-  Pencil,
+  Columns2,
   RotateCcw,
   SquareTerminal,
   TextSelect,
@@ -37,7 +36,7 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentSessionContinuationMenuItem } from '../../agent-session-continuation/AgentSessionContinuationMenuItem'
 import { AgentSessionContextCopyMenuItem } from '../clipboard/AgentSessionContextCopyMenuItem'
-import { ClearPaneTitleMenuItem } from '../titles/ClearPaneTitleMenuItem'
+import { CopyIdSubmenu } from '../clipboard/CopyIdSubmenu'
 import type { TerminalQuickCommandMenuHost } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCommandsSubmenu'
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
@@ -87,9 +86,6 @@ type TerminalContextMenuProps = {
   onQuickCommand: (command: TerminalQuickCommand, historyId: string) => void
   onAddQuickCommand: (hostId: ExecutionHostId) => void
   onToggleExpand: () => void
-  onSetTitle: () => void
-  onClearPaneTitle: () => void
-  canClearPaneTitle: boolean
   onCopyTerminalId: () => void
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
@@ -192,9 +188,6 @@ function TerminalContextMenuItems({
   onQuickCommand,
   onAddQuickCommand,
   onToggleExpand,
-  onSetTitle,
-  onClearPaneTitle,
-  canClearPaneTitle,
   onCopyTerminalId,
   onCopyPaneId,
   canCopyAgentSessionId,
@@ -212,8 +205,6 @@ function TerminalContextMenuItems({
       splitDown: formatPrimaryShortcutLabel('terminal.splitDown', keybindings),
       equalize: formatPrimaryShortcutLabel('terminal.equalizePaneSizes', keybindings),
       expand: formatPrimaryShortcutLabel('terminal.expandPane', keybindings),
-      setTitle: formatPrimaryShortcutLabel('terminal.setTitle', keybindings),
-      clearPaneTitle: formatPrimaryShortcutLabel('terminal.clearPaneTitle', keybindings),
       copySessionId: formatOptionalPrimaryShortcutLabel('terminal.copySessionId', keybindings),
       close: formatPrimaryShortcutLabel('terminal.closePane', keybindings),
       nativeChat: formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings)
@@ -221,8 +212,6 @@ function TerminalContextMenuItems({
     [keybindings]
   )
   const showEqualizeShortcut = shortcuts.equalize !== 'Unassigned'
-  const showSetTitleShortcut = shortcuts.setTitle !== 'Unassigned'
-  const showClearPaneTitleShortcut = shortcuts.clearPaneTitle !== 'Unassigned'
   return (
     <>
       <DropdownMenuItem onSelect={onCopy}>
@@ -235,7 +224,7 @@ function TerminalContextMenuItems({
       ) : (
         <DropdownMenuItem disabled>
           <Quote />
-          {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+          {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onSelect={onSelectAll}>
@@ -257,12 +246,13 @@ function TerminalContextMenuItems({
         onClose={() => onOpenChange(false)}
         onAdd={onAddQuickCommand}
       />
+      <DropdownMenuSeparator />
       {canContinueAgentSessionInNewSession ? (
         <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
       ) : null}
       <DropdownMenuItem onSelect={onForkAgentSession}>
         <GitFork />
-        {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
+        {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent')}
       </DropdownMenuItem>
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
       {draftPaneKey && <RestorePaneDraftMenuItem paneKey={draftPaneKey} />}
@@ -272,9 +262,9 @@ function TerminalContextMenuItems({
           {isNativeChatView
             ? t(
                 'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                'Continue in terminal'
+                'Continue in Terminal'
               )
-            : t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
+            : t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in Chat')}
           {shortcuts.nativeChat ? (
             <DropdownMenuShortcut>{shortcuts.nativeChat}</DropdownMenuShortcut>
           ) : null}
@@ -284,19 +274,19 @@ function TerminalContextMenuItems({
       ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem className="whitespace-nowrap" onSelect={onSplitRight}>
-        <PanelRightClose />
-        {t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Terminal Right')}
+        <Columns2 />
+        {t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Pane Right')}
         <DropdownMenuShortcut>{shortcuts.splitRight}</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuItem className="whitespace-nowrap" onSelect={onSplitDown}>
-        <PanelBottomClose />
-        {t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Terminal Down')}
+        <Rows2 />
+        {t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Pane Down')}
         <DropdownMenuShortcut>{shortcuts.splitDown}</DropdownMenuShortcut>
       </DropdownMenuItem>
       {canEqualizePaneSizes && (
         <DropdownMenuItem onSelect={onEqualizePaneSizes}>
           <PanelsTopLeft />
-          {t('auto.components.terminal.pane.TerminalContextMenu.06c2b0f043', 'Equalize Pane Sizes')}
+          {t('auto.components.terminal.pane.TerminalContextMenu.06c2b0f043', 'Equalize Panes')}
           {showEqualizeShortcut ? (
             <DropdownMenuShortcut>{shortcuts.equalize}</DropdownMenuShortcut>
           ) : null}
@@ -311,67 +301,6 @@ function TerminalContextMenuItems({
           <DropdownMenuShortcut>{shortcuts.expand}</DropdownMenuShortcut>
         </DropdownMenuItem>
       )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        onSelect={() => {
-          // Close focus guards before opening the title editor overlay.
-          onOpenChange(false)
-          onSetTitle()
-        }}
-      >
-        <Pencil />
-        {t('auto.components.terminal.pane.TerminalContextMenu.39809d152f', 'Set Title…')}
-        {showSetTitleShortcut ? (
-          <DropdownMenuShortcut>{shortcuts.setTitle}</DropdownMenuShortcut>
-        ) : null}
-      </DropdownMenuItem>
-      {canClearPaneTitle ? (
-        <ClearPaneTitleMenuItem
-          onSelect={onClearPaneTitle}
-          shortcut={showClearPaneTitleShortcut ? shortcuts.clearPaneTitle : undefined}
-        />
-      ) : null}
-      {canCopyAgentSessionId ? (
-        <DropdownMenuItem onSelect={onCopyAgentSessionId}>
-          <Copy />
-          {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
-          {shortcuts.copySessionId ? (
-            <DropdownMenuShortcut>{shortcuts.copySessionId}</DropdownMenuShortcut>
-          ) : null}
-        </DropdownMenuItem>
-      ) : null}
-      {agentIdCopy ? (
-        <CopyOrcaIdMenuItem
-          resolveOrcaSessionId={agentIdCopy.resolve}
-          onSettled={agentIdCopy.focusPane}
-          copy={{
-            label: t(
-              'components.terminalPane.TerminalContextMenu.copyOrcaSessionId',
-              'Copy Orca Session ID'
-            ),
-            tooltip: t(
-              'components.terminalPane.TerminalContextMenu.orcaSessionIdTooltip',
-              "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca."
-            ),
-            copied: t(
-              'components.terminalPane.TerminalContextMenu.orcaSessionIdCopied',
-              'Orca session ID copied'
-            ),
-            failed: t(
-              'components.terminalPane.TerminalContextMenu.orcaSessionIdCopyFailed',
-              'Unable to copy Orca session ID'
-            )
-          }}
-        />
-      ) : null}
-      <DropdownMenuItem onSelect={onCopyTerminalId}>
-        <Copy />
-        {t('auto.components.terminal.pane.TerminalContextMenu.copyTerminalId', 'Copy Terminal ID')}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={onCopyPaneId}>
-        <Copy />
-        {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Copy Pane ID')}
-      </DropdownMenuItem>
       {canClosePane && (
         <>
           <DropdownMenuSeparator />
@@ -383,6 +312,49 @@ function TerminalContextMenuItems({
         </>
       )}
       <DropdownMenuSeparator />
+      <CopyIdSubmenu>
+        {canCopyAgentSessionId ? (
+          <DropdownMenuItem onSelect={onCopyAgentSessionId}>
+            {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
+            {shortcuts.copySessionId ? (
+              <DropdownMenuShortcut>{shortcuts.copySessionId}</DropdownMenuShortcut>
+            ) : null}
+          </DropdownMenuItem>
+        ) : null}
+        {agentIdCopy ? (
+          <CopyOrcaIdMenuItem
+            resolveOrcaSessionId={agentIdCopy.resolve}
+            onSettled={agentIdCopy.focusPane}
+            copy={{
+              label: t(
+                'components.terminalPane.TerminalContextMenu.copyOrcaSessionId',
+                'Copy Orca Session ID'
+              ),
+              tooltip: t(
+                'components.terminalPane.TerminalContextMenu.orcaSessionIdTooltip',
+                "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca."
+              ),
+              copied: t(
+                'components.terminalPane.TerminalContextMenu.orcaSessionIdCopied',
+                'Orca session ID copied'
+              ),
+              failed: t(
+                'components.terminalPane.TerminalContextMenu.orcaSessionIdCopyFailed',
+                'Unable to copy Orca session ID'
+              )
+            }}
+          />
+        ) : null}
+        <DropdownMenuItem onSelect={onCopyTerminalId}>
+          {t(
+            'auto.components.terminal.pane.TerminalContextMenu.copyTerminalId',
+            'Copy Terminal ID'
+          )}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onCopyPaneId}>
+          {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Copy Pane ID')}
+        </DropdownMenuItem>
+      </CopyIdSubmenu>
       <DropdownMenuItem onSelect={onClearScreen}>
         <Eraser />
         {t('auto.components.terminal.pane.TerminalContextMenu.b4cdd9314e', 'Clear Screen')}

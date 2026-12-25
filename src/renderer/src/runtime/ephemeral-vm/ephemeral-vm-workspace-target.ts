@@ -16,6 +16,7 @@ import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY
 } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -120,7 +121,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
     await cleanupProvisionedRuntime(provisioned.runtime.id)
     return {
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       stderr: provisioned.stderr
     }
   }

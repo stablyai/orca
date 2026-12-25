@@ -1,5 +1,19 @@
+import { recordDraft, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
+import { getPendingActivationSpawnCount } from '../pty/terminal-pty-identities'
+import { carryTabOwner, trackTabOwners } from '../../record-transitions/keyed-tab-row-diff'
+import { terminalTabHasOwnerOutside } from '../ownership/terminal-tab-owner-index'
+import {
+  getTerminalNoticeLifetime,
+  retireTerminalNoticeLifetime
+} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+import { releaseTerminalLayoutPtyIds } from '../hydration/terminal-session-row-hydration'
+import { discardPreHandlerPtyState } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
+import type { RetainedTerminalWorkspace } from '../terminal-actions'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalTab
+} from '../../../../../shared/workspace-layout/terminal-tab-types'
 import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
@@ -10,11 +24,13 @@ import {
 import { disposeParkedTerminalWatchersForPtyIds } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import {
   clearCommittedPtyShutdownSettlements,
+  consumeCommittedPtyShutdownExit,
   hasCommittedPtyShutdownSettlement,
   markCommittedPtyShutdowns,
   noteCommittedPtyShutdownSettlements,
   settleDeferredPtyShutdownExits
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
+import { terminalShutdownBindings } from './terminal-shutdown-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -22,7 +38,7 @@ export type TerminalShutdownGuardController = {
   commitHandlerSnapshots: () => void
   markShutdownPending: () => void
   rollbackShutdown: () => void
-  settlePartialRendererStop: (stoppedPtyIds: readonly string[]) => void
+  settlePartialRendererStop: (ids: readonly string[], preserve?: boolean) => void
   stopRendererPtys: () => Promise<{
     stoppedPtyIds: string[]
     failure?: PromiseRejectedResult
@@ -31,18 +47,28 @@ export type TerminalShutdownGuardController = {
   wasPartialRendererStopSettled: () => boolean
 }
 
+const sameBinding = (before: TerminalTab, after: TerminalTab) =>
+  before.ptyId === after.ptyId &&
+  before.generation === after.generation &&
+  before.createdAt === after.createdAt &&
+  before.worktreeId === after.worktreeId
+
 export function createTerminalShutdownGuardController({
+  worktreeId,
   exitGuardPtyIds,
   get,
   keepIdentifiers,
+  preserveWorkspace,
   rendererShutdownPtyIds,
   runtimeOwnsRemotePtys,
   set,
   tabs
 }: {
+  worktreeId: string
   exitGuardPtyIds: readonly string[]
   get: AppStoreGet
   keepIdentifiers: boolean
+  preserveWorkspace?: () => RetainedTerminalWorkspace | undefined
   rendererShutdownPtyIds: readonly string[]
   /** A runtime host stops the `remote:` PTYs, so the renderer counts them stopped. */
   runtimeOwnsRemotePtys: boolean
@@ -50,7 +76,13 @@ export function createTerminalShutdownGuardController({
   tabs: readonly TerminalTab[]
 }): TerminalShutdownGuardController {
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []
+  let snapshots: Map<string, PtyDataHandlerShutdownSnapshot> | undefined
   let partialRendererStopSettled = false
+  const owns = preserveWorkspace ? trackTabOwners(tabs, sameBinding) : () => true
+  const notices =
+    keepIdentifiers || preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
+      ? new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))
+      : undefined
 
   const markShutdownPending = (): void => {
     // Already-exited workspaces have no guard IDs; skip spreads that would churn both map identities.
@@ -84,7 +116,7 @@ export function createTerminalShutdownGuardController({
           pendingPtyShutdownIds[ptyId] = remainingOwners
         } else {
           delete pendingPtyShutdownIds[ptyId]
-          if (!stoppedPtyIds.has(ptyId)) {
+          if (!hasCommittedPtyShutdownSettlement(ptyId)) {
             delete suppressedPtyExitIds[ptyId]
           }
         }
@@ -95,7 +127,7 @@ export function createTerminalShutdownGuardController({
       const ptyIdsByTabId = { ...state.ptyIdsByTabId }
       for (const tab of tabs) {
         ptyIdsByTabId[tab.id] = (state.ptyIdsByTabId[tab.id] ?? []).filter(
-          (ptyId) => !stoppedPtyIds.has(ptyId)
+          (ptyId) => !stoppedPtyIds.has(ptyId) || (notices && !captured(ptyId))
         )
       }
       return { ptyIdsByTabId, pendingPtyShutdownIds, suppressedPtyExitIds }
@@ -106,23 +138,12 @@ export function createTerminalShutdownGuardController({
     if (handlerSnapshots.length > 0) {
       restorePtyDataHandlersAfterFailedShutdown(handlerSnapshots)
     }
-    set((state) => {
-      const suppressedPtyExitIds = { ...state.suppressedPtyExitIds }
-      const pendingPtyShutdownIds = { ...state.pendingPtyShutdownIds }
-      for (const ptyId of exitGuardPtyIds) {
-        const remainingOwners = (pendingPtyShutdownIds[ptyId] ?? 0) - 1
-        if (remainingOwners > 0) {
-          pendingPtyShutdownIds[ptyId] = remainingOwners
-        } else {
-          delete pendingPtyShutdownIds[ptyId]
-          if (!hasCommittedPtyShutdownSettlement(ptyId)) {
-            delete suppressedPtyExitIds[ptyId]
-          }
-        }
-      }
-      return { suppressedPtyExitIds, pendingPtyShutdownIds }
-    })
-    const settledPtyIds = exitGuardPtyIds.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
+    settleGuards(new Set())
+    settleExits()
+  }
+
+  const settleExits = (ids: readonly string[] = exitGuardPtyIds): void => {
+    const settledPtyIds = ids.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
     const committedPtyIds = settledPtyIds.filter(hasCommittedPtyShutdownSettlement)
     const rolledBackPtyIds = settledPtyIds.filter(
       (ptyId) => !hasCommittedPtyShutdownSettlement(ptyId)
@@ -133,10 +154,7 @@ export function createTerminalShutdownGuardController({
     clearCommittedPtyShutdownSettlements(settledPtyIds)
   }
 
-  const stopRendererPtys = async (): Promise<{
-    stoppedPtyIds: string[]
-    failure?: PromiseRejectedResult
-  }> => {
+  const stopRendererPtys = async () => {
     const localPtyIds = rendererShutdownPtyIds.filter((ptyId) => !isRemoteRuntimePtyId(ptyId))
     const results = await Promise.allSettled(
       localPtyIds.map((ptyId) => window.api.pty.kill(ptyId, { keepHistory: keepIdentifiers }))
@@ -145,7 +163,10 @@ export function createTerminalShutdownGuardController({
       ...(runtimeOwnsRemotePtys
         ? rendererShutdownPtyIds.filter((ptyId) => isRemoteRuntimePtyId(ptyId))
         : []),
-      ...localPtyIds.filter((_, index) => results[index]?.status === 'fulfilled')
+      ...localPtyIds.filter((_, index) => {
+        const result = results[index]
+        return result?.status === 'fulfilled' && result.value !== false
+      })
     ]
     disposeParkedTerminalWatchersForPtyIds(stoppedPtyIds)
     return {
@@ -156,7 +177,7 @@ export function createTerminalShutdownGuardController({
     }
   }
 
-  const settlePartialRendererStop = (stoppedPtyIds: readonly string[]): void => {
+  const settlePartialRendererStop = (stoppedPtyIds: readonly string[], preserve = false) => {
     partialRendererStopSettled = true
     const stopped = new Set(stoppedPtyIds)
     const stoppedSnapshots = handlerSnapshots.filter((snapshot) => stopped.has(snapshot.ptyId))
@@ -165,13 +186,103 @@ export function createTerminalShutdownGuardController({
       snapshot.commit?.()
     }
     restorePtyDataHandlersAfterFailedShutdown(failedSnapshots)
-    noteCommittedPtyShutdownSettlements(stoppedPtyIds)
-    settleGuards(stopped, true)
-    const failedPtyIds = exitGuardPtyIds.filter((ptyId) => !stopped.has(ptyId))
-    markCommittedPtyShutdowns(stoppedPtyIds)
-    settleDeferredPtyShutdownExits(stoppedPtyIds, 'committed')
-    settleDeferredPtyShutdownExits(failedPtyIds, 'rolled-back')
-    clearCommittedPtyShutdownSettlements(exitGuardPtyIds)
+    // A concurrent sleep can roll back after this confirmed stop. Release on the last guard.
+    const owner = preserve ? { captured, release: releaseShared } : lifetime
+    const confirmed =
+      preserve || !notices ? stoppedPtyIds : stoppedPtyIds.filter((id) => captured(id))
+    noteCommittedPtyShutdownSettlements(confirmed, owner)
+    settleGuards(stopped, !preserve)
+    // A host sleep can also report stops this window never guarded.
+    settleExits([...new Set([...exitGuardPtyIds, ...stoppedPtyIds])])
+  }
+
+  const captured = (id: string, current = getTerminalNoticeLifetime(id)) =>
+    !snapshots?.get(id)?.reused &&
+    (!current || current === notices?.get(id) || (!notices?.get(id) && current.reattached))
+  const lifetime = notices ? { captured } : undefined
+
+  const releaseShared = (stopped: Set<string>) => {
+    const replaced = preserveWorkspace?.() === 'replaced'
+    const state = get()
+    const suppressed = recordDraft(state.suppressedPtyExitIds)
+    const restarts = recordDraft(state.pendingPaneAccountRestarts)
+    const prompts = recordDraft(state.codexRestartNoticeByPtyId)
+    for (const id of stopped) {
+      const current = getTerminalNoticeLifetime(id)
+      if (!captured(id, current)) {
+        // A fresh process must handle its own exit even if the old one never arrived.
+        consumeCommittedPtyShutdownExit(id)
+        suppressed.delete(id)
+        stopped.delete(id)
+      } else if (!replaced) {
+        restarts.delete(id)
+        prompts.delete(id)
+        discardPreHandlerPtyState(id)
+        if (current) {
+          retireTerminalNoticeLifetime(current)
+        }
+      }
+    }
+    const ptys: [string, string[] | null][] = []
+    const layouts: [string, TerminalLayoutSnapshot][] = []
+    const relays = recordDraft(state.lastKnownRelayPtyIdByTabId)
+    const updates = new Map<TerminalTab, TerminalTab>()
+    const rows = state.tabsByWorktree[worktreeId]
+    const byId = Map.groupBy(rows ?? [], (tab) => tab.id)
+    for (const id of new Set(tabs.map((tab) => tab.id))) {
+      const group = byId.get(id)
+      const owned = group?.every(owns)
+      // Clear captured rows independently of shared maps that now belong to a successor.
+      const protectedMaps =
+        terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId) || (replaced && !owned)
+      const layout = !protectedMaps && state.terminalLayoutsByTabId[id]
+      if (layout) {
+        const next = releaseTerminalLayoutPtyIds(layout, stopped)
+        if (next !== layout) {
+          layouts.push([id, next])
+        }
+      }
+      const ids = protectedMaps ? [] : (state.ptyIdsByTabId[id] ?? [])
+      const kept = ids.filter((pty) => !stopped.has(pty))
+      const fallback = kept.at(-1) ?? null
+      const relay = !protectedMaps && relays.get(id)
+      const stoppedRelay = relay && stopped.has(relay)
+      if (stoppedRelay && fallback) {
+        relays.set(id, fallback)
+      } else if (stoppedRelay) {
+        relays.delete(id)
+      }
+      const removed = ids.length - kept.length
+      if (removed) {
+        ptys.push([id, group ? kept : null])
+      }
+      const primary = owned
+        ? fallback
+        : (kept.findLast((pty) => notices?.has(pty) && captured(pty)) ?? null)
+      const live = new Set(kept)
+      for (const tab of group ?? []) {
+        if (!owns(tab) || (!removed && !(tab.ptyId && stopped.has(tab.ptyId)))) {
+          continue
+        }
+        const ptyId = tab.ptyId && live.has(tab.ptyId) ? tab.ptyId : primary
+        const pending = getPendingActivationSpawnCount(tab.pendingActivationSpawn) - removed
+        const pendingActivationSpawn = pending > 1 ? pending : pending === 1 || undefined
+        if (tab.ptyId !== ptyId || pendingActivationSpawn !== tab.pendingActivationSpawn) {
+          updates.set(tab, carryTabOwner(tab, { ...tab, ptyId, pendingActivationSpawn }))
+        }
+      }
+    }
+    const next = updates.size ? rows?.map((tab) => updates.get(tab) ?? tab) : undefined
+    const nextTabs = next
+      ? replaceTabBuckets(state.tabsByWorktree, [[worktreeId, next]])
+      : state.tabsByWorktree
+    set({
+      ...terminalShutdownBindings(state, nextTabs, ptys, layouts),
+      suppressedPtyExitIds: suppressed.finish(),
+      lastKnownRelayPtyIdByTabId: relays.finish(),
+      pendingPaneAccountRestarts: restarts.finish(),
+      codexRestartNoticeByPtyId: prompts.finish()
+    })
   }
 
   return {
@@ -179,7 +290,7 @@ export function createTerminalShutdownGuardController({
       for (const snapshot of handlerSnapshots) {
         snapshot.commit?.()
       }
-      noteCommittedPtyShutdownSettlements(exitGuardPtyIds)
+      noteCommittedPtyShutdownSettlements(exitGuardPtyIds, { captured, keepIdentifiers })
     },
     markShutdownPending,
     rollbackShutdown,
@@ -187,6 +298,9 @@ export function createTerminalShutdownGuardController({
     stopRendererPtys,
     unregisterHandlers: () => {
       handlerSnapshots = unregisterPtyDataHandlers([...rendererShutdownPtyIds]) ?? []
+      if (notices) {
+        snapshots = new Map(handlerSnapshots.map((item) => [item.ptyId, item]))
+      }
     },
     wasPartialRendererStopSettled: () => partialRendererStopSettled
   }
