@@ -1,4 +1,4 @@
-import { connectRuntimeHostAndReloadProjects } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { useTranslate } from '@/i18n/use-translate'
 import {

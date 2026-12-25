@@ -45,8 +45,6 @@ import {
 } from './host-agent-cli-updates-state'
 import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
-export type { HostAgentCliUpdates }
-
 // Reopening Edit computer soon after reuses the answer; the host reads up to 17 CLI versions per check.
 const CHECK_REUSE_MS = 10_000
 

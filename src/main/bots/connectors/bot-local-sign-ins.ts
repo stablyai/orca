@@ -1,5 +1,5 @@
 // Whether this computer is signed in to the tools a bot works as its owner with: gh, and a Linear key.
-import type { LocalSignIns } from '../../../shared/bots/bot-connectors-view'
+import type { LocalSignIns } from '../../../shared/bots/connectors/bot-connectors-view'
 import {
   GH_NOT_LOGGED_IN,
   isHostCommandMissing

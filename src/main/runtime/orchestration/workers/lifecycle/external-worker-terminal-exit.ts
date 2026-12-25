@@ -49,12 +49,13 @@ function releaseRowsOfEndedProcess(
     )
     .all(processIncarnation)
   for (const { id } of rows) {
-    const resource = typeof id === 'string' ? db.getWorkerTerminalResource(id) : undefined
+    const resource =
+      typeof id === 'string' ? db.workerTerminals.getWorkerTerminalResource(id) : undefined
     // A borrowed chat's history stays readable through its unreleased row.
     if (!resource || isStructuredWorkerHandle(resource.terminal_handle)) {
       continue
     }
-    const settled = db.settleDeadWorkerTerminalRelease({
+    const settled = db.terminalReleases.settleDeadWorkerTerminalRelease({
       requestingDispatchId: resource.owner_dispatch_id,
       resourceId: resource.id,
       processIncarnation,

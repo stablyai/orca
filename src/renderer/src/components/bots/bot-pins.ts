@@ -5,7 +5,7 @@ import { askSet } from '@/lib/bot-catalog-attention'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
-import type { FolderRow } from './bot-sidebar-folders'
+import type { FolderRow } from './folders/bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
 type BotPins = { keys: readonly string[]; folded: boolean }
@@ -14,8 +14,6 @@ const NONE: BotPins = { keys: [], folded: false }
 const changes = createListenerSet()
 let pins = NONE
 let hydrated = false
-// Each change of keys, here or outside, ends an earlier Undo.
-let edition = 0
 
 /** The main window of the desktop app, never another window or the paired web app. */
 export const canPin = (): boolean => isMainWindow() && !isPairedWebClientWindow()
@@ -34,7 +32,6 @@ function load(): void {
   try {
     const raw = localStorage.getItem(KEY)
     pins = (raw && parse(raw)) || NONE
-    edition++
     changes.notify()
   } catch {}
 }
@@ -68,11 +65,9 @@ export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean
     if (raw && !saved) {
       localStorage.setItem(`${KEY}.invalid`, raw)
     }
-    const change = edit(saved ?? NONE)
-    const next = { ...(saved ?? NONE), ...change }
+    const next = { ...(saved ?? NONE), ...edit(saved ?? NONE) }
     localStorage.setItem(KEY, JSON.stringify(next))
     pins = next
-    edition += Number(change.keys !== undefined)
     changes.notify()
     return true
   } catch {
@@ -81,31 +76,12 @@ export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean
   }
 }
 
-/** Pins silently; unpins with Undo until the pins change again. `opens`: nothing is listed in Pinned yet. */
-export function toggleBotPin(id: string, name: string, opens: boolean): void {
-  let before = NONE.keys
+/** Pins or unpins, false when it could not be saved. `opens`: nothing is listed in Pinned yet. */
+export function toggleBotPin(id: string, opens: boolean): boolean {
   const pinned = isBotPin(id)
-  const saved = saveBotPins(({ keys, folded }) => {
-    before = keys
+  return saveBotPins(({ keys, folded }) => {
     const rest = keys.filter((key) => key !== id)
     return { keys: pinned ? rest : [...rest, id], folded: folded && !opens }
-  })
-  if (!saved) {
-    return
-  }
-  if (!pinned) {
-    toast.dismiss('bot-pins')
-    return
-  }
-  const own = edition
-  toast(translate('bots.pins.removed', '{{name}} unpinned', { name }), {
-    id: 'bot-pins',
-    // Time to reach it from the keyboard.
-    duration: 10_000,
-    action: {
-      label: translate('common.undo', 'Undo'),
-      onClick: () => own === edition && saveBotPins(() => ({ keys: before }))
-    }
   })
 }
 

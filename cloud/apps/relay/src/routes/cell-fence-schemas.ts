@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { CellFenceAttemptEvidence } from '../assignment/assignment-store.js'
+import type { CellFenceAttemptEvidence } from '../cell/fences/cell-fence-attempt-rows.js'
 
 const TerraformStateLineageSchema = z
   .string()

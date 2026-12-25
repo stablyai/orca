@@ -1,3 +1,4 @@
+import type { GitHubPreviewRefused } from '../../../shared/github/work-items/work-item-preview-refusal'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import type {
   GetProjectViewTableResult,
@@ -83,7 +84,7 @@ export type GithubWorkItemApi = {
     preview?: boolean
     speculative?: boolean
     wakeWslDistro?: boolean
-  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
+  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | GitHubPreviewRefused | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
       expectedGhAccount?: GhAccountBinding | null

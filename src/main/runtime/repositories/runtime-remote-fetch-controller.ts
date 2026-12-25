@@ -9,6 +9,7 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
@@ -127,12 +128,14 @@ export class RuntimeRemoteFetchController {
         gitOptions,
         { family: 'fetch', reason: 'remote-fetch', cache: 'miss' },
         () =>
-          gitExecFileAsync(['fetch', remote], {
-            cwd: repoPath,
-            ...gitOptions,
-            timeout: REMOTE_FETCH_TIMEOUT_MS,
-            admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
-          })
+          fetchDespiteSubmoduleFailure(['fetch', remote], (args) =>
+            gitExecFileAsync(args, {
+              cwd: repoPath,
+              ...gitOptions,
+              timeout: REMOTE_FETCH_TIMEOUT_MS,
+              admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
+            })
+          )
       )
         .then((): RemoteFetchResult => {
           this.rememberFreshFetchCompletedAt(key)

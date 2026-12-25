@@ -8,7 +8,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getWrittenContentDiskSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { FileWriteDiskConflict } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import { notifyEditorFileCacheStale } from '../../autosave/editor-autosave'
-import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
+import { hasPendingEditorBufferChange } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { trackExternalChangeConflictAction } from '../../external-changes/editor-external-change-telemetry'
 import {
   pauseAutosaveForNonUtf8File,

@@ -1,4 +1,7 @@
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { isEndedWithTurnUnproven } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import {
   releaseFederatedWorker,
@@ -29,6 +32,15 @@ import { workerKeepOpenReason } from '../../../../orchestration/terminal-authori
 import { keptOpenReleaseRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import { workerWorktreeProvenRemoved } from './release/worker-worktree-removal-proof'
 
+function isUncontinuedUnprovenStop(db: OrchestrationDb, dispatchId: string): boolean {
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  return (
+    worker !== undefined &&
+    isEndedWithTurnUnproven(worker) &&
+    resolveWorkerLineage(db, dispatchId)?.latest.id === dispatchId
+  )
+}
+
 export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerRelease',
@@ -38,7 +50,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     params: WorkerDispatchParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
       const db = runtime.getOrchestrationDb()
-      const federated = db.getFederatedDispatch(params.dispatch)
+      const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         if (!orchestrationMutation) {
           throw new OrchestrationError(
@@ -46,7 +58,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
             'Remote worker-release requires a durable retry request.'
           )
         }
-        db.endFederatedHomeAutoRelease(params.dispatch)
+        db.federatedAutoReleases.endFederatedHomeAutoRelease(params.dispatch)
         return releaseFederatedWorker({
           runtime,
           server: await resolvePinnedFederatedServer(runtime, federated),
@@ -55,7 +67,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
           requestId: orchestrationMutation.requestId
         })
       }
-      const requested = db.requestWorkerTerminalRelease(params.dispatch)
+      const requested = db.terminalReleases.requestWorkerTerminalRelease(params.dispatch)
       if (requested.disposition === 'released') {
         await closeWorkerBoundTerminals(runtime, db, params.dispatch)
         runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
@@ -67,14 +79,18 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         }
       }
       if (requested.disposition === 'already_released') {
-        if (!requested.resource) {
+        const { resource } = requested
+        if (!resource) {
           await closeWorkerBoundTerminals(runtime, db, params.dispatch)
+        } else if (isUncontinuedUnprovenStop(db, params.dispatch)) {
+          // Its exit released the terminal without closing what the worker opened.
+          await closeWorkerBoundTerminals(runtime, db, resource.origin_dispatch_id)
         }
         return {
           dispatchId: params.dispatch,
           state: 'already_released',
           processAction: 'none',
-          archive: archiveSummary(requested.resource)
+          archive: archiveSummary(resource)
         }
       }
       if (requested.disposition === 'retained') {
@@ -163,7 +179,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     params: WorkerRetainParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
       const db = runtime.getOrchestrationDb()
-      const federated = db.getFederatedDispatch(params.dispatch)
+      const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         if (!orchestrationMutation) {
           throw new OrchestrationError(
@@ -171,7 +187,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
             'Remote worker-keep-open requires a durable retry request.'
           )
         }
-        db.endFederatedHomeAutoRelease(params.dispatch)
+        db.federatedAutoReleases.endFederatedHomeAutoRelease(params.dispatch)
         const forwarded = await retainFederatedWorker({
           runtime,
           server: await resolvePinnedFederatedServer(runtime, federated),
@@ -185,9 +201,9 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
       }
       return exposeWorkerRetainReceipt(
         params.dispatch,
-        db.getRemoteDispatchAttachment(params.dispatch)
-          ? db.retainRemoteAttachmentTerminalResource(params.dispatch)
-          : db.retainWorkerTerminalResource(params.dispatch)
+        db.remoteAttachments.getRemoteDispatchAttachment(params.dispatch)
+          ? db.terminalArchives.retainRemoteAttachmentTerminalResource(params.dispatch)
+          : db.terminalArchives.retainWorkerTerminalResource(params.dispatch)
       )
     }
   }),

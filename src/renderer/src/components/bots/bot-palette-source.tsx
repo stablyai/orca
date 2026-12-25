@@ -8,7 +8,10 @@ import {
 } from '@/components/cmd-j/palette-extra-results'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import { getHostKeyedBotSidebarEntries, botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { currentBotPaletteGeneration, revealBotSidebarRowAfterOpen } from './reveal-bot-sidebar-row'
+import {
+  currentBotPaletteGeneration,
+  revealBotSidebarRowAfterOpen
+} from './sidebar/reveal-bot-sidebar-row'
 import { matchPaletteDocument } from '../../../../shared/palette-match/match-document'
 import {
   buildPaletteDocument,
@@ -30,13 +33,13 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
+import { botGroupMemberBots } from '../../../../shared/bots/groups/bot-group-roster'
 import {
   arrangeBotSidebarEntries,
   botSidebarEntryRecency,
   DEFAULT_BOT_SIDEBAR_VIEW,
   type BotSidebarEntryActivity
-} from '../../../../shared/bots/bot-sidebar-view'
+} from '../../../../shared/bots/sidebar/bot-sidebar-view'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
@@ -48,14 +51,14 @@ import {
   BotPaletteLine,
   BotPaletteUpNext,
   readOfflineHostKey
-} from './bot-palette-line'
+} from './sidebar/bot-palette-line'
 import {
   activeTabOf,
   readListedBot,
   readListedGroup,
   requestOpenedChatFocus
-} from './bot-palette-open-focus'
-import { useBotHostLabels } from './use-bot-host-label'
+} from './sidebar/bot-palette-open-focus'
+import { useBotHostLabels } from './hosts/use-bot-host-label'
 import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {

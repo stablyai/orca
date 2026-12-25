@@ -1,11 +1,10 @@
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  RelayAssignmentStore,
-  STRANDED_MIGRATION_ABANDON_MS,
-  type RelayAssignmentMigration
-} from '../assignment-store.js'
-import { openRelayDatabase, type RelayDatabase } from '../../database/database.js'
+import { RelayAssignmentStore } from '../assignment-store.js'
+import { STRANDED_MIGRATION_ABANDON_MS } from './evacuation-expiry.js'
+import type { RelayAssignmentMigration } from './migration-checks.js'
+import type { RelayDatabase } from '../../database/database.js'
+import { openRelayDatabase } from '../../database/open-relay-database.js'
 
 const databaseUrl = process.env.ORCA_RELAY_TEST_POSTGRES_URL
 const describePostgres = databaseUrl ? describe : describe.skip

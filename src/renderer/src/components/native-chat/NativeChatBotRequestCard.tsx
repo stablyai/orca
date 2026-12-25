@@ -14,13 +14,13 @@ import {
   botRequestCardRereads,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../shared/bots/bot-request-card'
+} from '../../../../shared/bots/requests/bot-request-card'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
   type BotRequestCardSay
-} from '../../../../shared/bots/bot-request-card-view'
+} from '../../../../shared/bots/requests/bot-request-card-view'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'

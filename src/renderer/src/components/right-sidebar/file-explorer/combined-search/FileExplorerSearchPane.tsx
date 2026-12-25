@@ -8,10 +8,12 @@ import React, {
 } from 'react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { unescapeRegex } from '../../../../../../shared/text/regex-escaping'
 import {
   buildIgnoredSet,
   isPathIgnored
@@ -86,10 +88,15 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   const [query, setQuery] = useState(initial.text)
   const [refreshNonce, setRefreshNonce] = useState(0)
   const hasQuery = query.trim().length > 0
+  const useRegex = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
+    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId]?.useRegex : undefined
+  )
+  // Why: names ignore the search options, so an escaped selection (`cart\.ts`) still names its file.
+  const nameQuery = useRegex ? unescapeRegex(query) : query
 
   const { nameFilterFiles, nameMatches, nameQuerySkipped, showingAllNames, showAllNameMatches } =
     useFileExplorerNameFilter({
-      query,
+      query: nameQuery,
       activeWorktreeId,
       worktreePath,
       displayRootPath,
@@ -277,6 +284,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
               {...search.results}
               scopeLabel={scopeLabel}
               query={query}
+              nameQuery={nameQuery}
               rowActions={rowActions}
               toNode={toNode}
               workspaceId={activeWorktreeId}
