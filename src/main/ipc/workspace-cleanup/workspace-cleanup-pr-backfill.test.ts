@@ -107,6 +107,7 @@ afterEach(() => {
 describe('workspace cleanup linked-PR backfill and merge safety', () => {
   it('reads active-workspace and live-agent state after backfill settles so work started during backfill is kept', async () => {
     const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
+    // ast-grep-ignore: test-no-wall-clock -- real git commit times are compared with it
     const now = Date.now()
     let cache: PersistedState['githubCache'] = {
       pr: { 'repo-1::feat/linked-pr': { data: null, fetchedAt: now - 5_000 } },
@@ -250,6 +251,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
     // Mark HEAD as pushed to a remote ref so only open-pr can protect it from inactive deletion.
     git(repo.path, ['update-ref', 'refs/remotes/origin/feat/linked-pr', headOid])
+    // ast-grep-ignore: test-no-wall-clock -- real git commit times are compared with it
     const now = Date.now()
     const inactiveRules = {
       ...getDefaultWorkspaceCleanupRules(),

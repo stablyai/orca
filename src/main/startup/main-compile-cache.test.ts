@@ -69,6 +69,7 @@ describe('pruneStaleMacMainCompileCaches', () => {
     }
 
     // Concurrent builds (1.4.288 and 1.4.289) running within the grace window preserve each other.
+    // ast-grep-ignore: test-no-wall-clock -- real file times are compared with it
     const nowMs = Date.now()
     const eightDaysLaterMs = nowMs + 8 * 24 * 60 * 60 * 1000
     await pruneStaleMacMainCompileCaches({ homeDir, currentVersion: '1.4.288', nowMs })
