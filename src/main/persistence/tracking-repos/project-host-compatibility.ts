@@ -5,6 +5,13 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
 import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
 import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
+import { preserveUpgradedFolderProjects } from './upgraded-folder-projects'
+
+export function prepareLoadedProjectCatalog(state: PersistedState, repos: Repo[]) {
+  const separated = preserveUpgradedFolderProjects(state, repos)
+  const catalog = mergeProjectHostSetupCompatibilityState(state, repos)
+  return { catalog, changed: separated || !projectHostSetupCompatibilityStateEqual(state, catalog) }
+}
 
 export function projectHostSetupCompatibilityStateEqual(
   state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,

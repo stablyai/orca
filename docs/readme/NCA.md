@@ -42,6 +42,14 @@ For later launches, set the same `ORCA_DEV_USER_DATA_PATH` and run `pnpm dev` fr
 
 Bot 的主聊天和记忆保存在各自的私有目录。新开发任务优先复用绑定项目的主目录，续聊保留原工作区。若多个任务需要同时修改相同文件，请指定独立工作树。切换到完全访问后，命令可能直接执行。
 
+### Separate checkouts of the same repository / 同一仓库的多个副本
+
+On the machine running the Bot, use **Add project → Browse folder → Open as folder** for each additional clone that needs a separate Bot. Orca preserves the folder’s project identity when it discovers a second local checkout with the same Git remote. It also checks eligible earlier imports when the host starts. Ordinary Git imports retain the usual grouping.
+
+Choose the Bot’s computer first, then select the project by name. Existing Bots keep their current bindings. Verify the checkout path before starting work. The change preserves Git directories, workspace IDs and chat history. It skips ambiguous registrations and leaves previously merged projects with custom members or settings alone.
+
+如果同一台电脑上有多份同源仓库，想给不同 Bot 分别使用，请在「添加项目」中选对电脑，浏览到另一份副本，点击「作为文件夹打开」。后续识别到 Git 时，符合条件的副本会保留独立项目。到 Bot 设置中选择对应项目即可。远端项目需要更新运行任务的那台主机，单独重启本机客户端无法改变远端分组。
+
 ## Models and account usage / 模型和用量
 
 AP, TP and GW label Agent Plan, Team Plan and Gateway models. The underlying model IDs are unchanged. While NCA is detected and enabled, the Mac usage row queries the local NCA account through the app's CLI. The visible view refreshes about every two minutes and on opening the menu. It reports used AP and TP quota separately by period and currency. When only input and output counts are available it shows tokens. Account totals may include use outside Orca. No remaining balance or separate Gateway total is inferred.

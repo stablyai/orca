@@ -27,10 +27,7 @@ import {
   ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH,
   normalizeSshPtyConsumerRecovery
 } from '../../leasing-ssh-ptys/ssh-normalization'
-import {
-  mergeProjectHostSetupCompatibilityState,
-  projectHostSetupCompatibilityStateEqual
-} from '../../tracking-repos/project-host-compatibility'
+import { prepareLoadedProjectCatalog } from '../../tracking-repos/project-host-compatibility'
 import { backfillFolderScopeConnectionIds } from '../../restoring-sessions/folder-scope-migration'
 import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
@@ -223,8 +220,11 @@ export class LoadedStateParsingOperations {
       this.runtime.loadNeedsSave = true
     }
     const repos = clearMissingProjectGroupMemberships(result.repos, result.projectGroups ?? [])
-    const projectHostSetupCompatibility = mergeProjectHostSetupCompatibilityState(result, repos)
-    if (!projectHostSetupCompatibilityStateEqual(result, projectHostSetupCompatibility)) {
+    const { catalog: projectHostSetupCompatibility, changed } = prepareLoadedProjectCatalog(
+      result,
+      repos
+    )
+    if (changed) {
       this.runtime.loadNeedsSave = true
     }
 

@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { REPO_CATALOG_DOMAINS } from '../../profile-save-domains'
+import { preserveUpgradedFolderProjects } from '../../tracking-repos/upgraded-folder-projects'
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
 import { ProjectHostSetupPersistenceOperations } from '../../tracking-repos/project-host-setup-update'
 import { hydrateRepo as hydrateRepoOperation } from '../../tracking-repos/repo-hydration'
@@ -75,6 +76,7 @@ export function getRepoUpdateOperations(
 
 export function syncProjectHostSetupCompatibilityState(owner: RepoLifecycleOwner): void {
   const state = owner[repoLifecycleOperationsContext].runtime.state
+  preserveUpgradedFolderProjects(state, state.repos)
   applyProjectHostSetupCompatibilityState(state, state.repos)
 }
 
