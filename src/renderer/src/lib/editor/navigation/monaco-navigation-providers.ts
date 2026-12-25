@@ -2,7 +2,7 @@ import type * as Monaco from 'monaco-editor'
 import { areSameFilePaths, createTimedLruCache } from './definition-candidate-ranking'
 import {
   resolveGrammarForFile,
-  NAVIGATION_PROVIDER_LANGUAGE_IDS
+  SUPPORTED_NAVIGATION_MONACO_LANGUAGES
 } from './language-grammar-registry'
 import { buildNavigationTargetUri } from './monaco-navigation-context'
 import {
@@ -90,7 +90,7 @@ export function registerExtraNavigationProviders(
   monaco: typeof Monaco,
   deps: RegisterExtraProvidersDeps
 ): Monaco.IDisposable[] {
-  const languages = [...NAVIGATION_PROVIDER_LANGUAGE_IDS]
+  const languages = [...SUPPORTED_NAVIGATION_MONACO_LANGUAGES]
 
   const docSymbolDisposable = monaco.languages.registerDocumentSymbolProvider(languages, {
     async provideDocumentSymbols(model, token) {
