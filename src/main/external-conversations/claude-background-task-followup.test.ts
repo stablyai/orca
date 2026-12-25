@@ -380,7 +380,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   }
 }
 
-describe('Claude background task follow-up routing (PR 1: shared provenance + Slack)', () => {
+describe('Claude background task follow-up routing (shared provenance + Slack)', () => {
   it('1. idle follow-up posts to the same Slack thread', async () => {
     const h = await createRealHarness()
     const turn1ItemId = await h.startBg('idle')
@@ -480,7 +480,7 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(slack.postedReplies()).toEqual([])
   })
 
-  it('8. local Orca steer into a follow-up turn suppresses posting to Slack (E5)', async () => {
+  it('8. local Orca steer into a follow-up turn suppresses posting to Slack', async () => {
     const h = await createRealHarness()
     await h.startBg('steer')
 
@@ -507,7 +507,7 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(h.postedReplies()).toEqual([])
   })
 
-  it('9. re-linking the chat mid-follow-up stops the reply via live-link re-check (E10)', async () => {
+  it('9. re-linking the chat mid-follow-up stops the reply via live-link re-check', async () => {
     const h = await createRealHarness()
     await h.startBg('relink')
     await h.runFollowupTurn({
@@ -522,7 +522,7 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(h.postedReplies()).toEqual([])
   })
 
-  it('10. backgrounded worker-start stays in Orca (bot launcher and plain orca, live and restart) while echo mentioning worker-start and normal tasks post (B2)', async () => {
+  it('10. backgrounded worker-start stays in Orca (bot launcher and plain orca, live and restart) while echo mentioning worker-start and normal tasks post', async () => {
     const h = await createRealHarness()
     const turn1ItemId = await h.startBg('ws', {
       tasks: [

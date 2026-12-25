@@ -136,6 +136,7 @@ describe('durable Slack item-ask drain and path sanitization', () => {
       enabled: () => true,
       existingStore: async () => (store() ? remoteOf(store()!) : null),
       accountId: () => 'acct-1',
+      knownAccountId: () => 'acct-1',
       hostId: () => 'host-1',
       cloudFeatures: () => new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE]),
       bot: (id) =>

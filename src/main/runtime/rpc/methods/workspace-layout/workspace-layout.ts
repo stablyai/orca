@@ -41,7 +41,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
         context
-      // Main's and secondary windows' first snapshot waits for the restore reserve (§6.5 step 4).
+      // Main's and secondary windows' first snapshot waits for the restore reserve.
       if (windowKey !== undefined) {
         await runtime.windowOwnership.ready
         if (signal?.aborted) {
@@ -237,7 +237,7 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
   }
 }
 
-/** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
+/** Main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
   defineLayoutWriteMethod({
     name: 'layout.apply',

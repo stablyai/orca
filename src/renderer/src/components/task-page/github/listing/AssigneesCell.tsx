@@ -119,10 +119,7 @@ export function GHAssigneesCell({
                 sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
               const res =
                 target.kind === 'environment'
-                  ? await callRuntimeRpc<{
-                      ok?: boolean
-                      error?: string
-                    }>(
+                  ? await callRuntimeRpc(
                       target,
                       'github.updateIssue',
                       {

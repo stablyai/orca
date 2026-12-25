@@ -1265,11 +1265,6 @@
       "switchAccount": "계정 전환",
       "accounts": "계정",
       "accountUnavailable": "이 채팅을 다른 계정으로 옮길 수 없습니다. 다른 에이전트에게 인계하세요.",
-      "title": "사용량 한도",
-      "titleSession": "세션 한도",
-      "titleWeekly": "주간 한도",
-      "titleWeeklyModel": "모델별 주간 한도",
-      "titleCredits": "추가 사용량 한도",
       "metaReset": "초기화됨",
       "metaResets": "{{time}}에 초기화",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -1673,7 +1668,27 @@
       "taskCount_one": "작업 {{count}}개",
       "taskCount_other": "작업 {{count}}개",
       "workerCount_one": "워커 {{count}}개",
-      "workerCount_other": "워커 {{count}}개"
+      "workerCount_other": "워커 {{count}}개",
+      "workflow": "워크플로",
+      "doneCount": "{{count}}개 완료",
+      "endedTitle": "완료됨",
+      "workflowsSection": "워크플로",
+      "workflowFailed": "실패",
+      "workflowRunning": "실행 중",
+      "workflowQueued": "대기 중",
+      "workflowStopped": "중지됨",
+      "workflowUnknown": "상태 알 수 없음",
+      "workflowNotRun": "실행되지 않음",
+      "workflowDone": "완료",
+      "workflowAgents": "에이전트",
+      "workflowMore": "+{{count}}개 더",
+      "workflowRunFailed": "실행 실패",
+      "workflowProgress": "배정된 에이전트 {{total}}개 중 {{done}}개 완료",
+      "workflowCount_one": "워크플로 {{count}}개",
+      "workflowCount_other": "워크플로 {{count}}개",
+      "workflowPhaseNumber": "{{number}}단계",
+      "workflowNotListed": "{{count}}개 더 표시되지 않음",
+      "workflowPhasePosition": "{{position}}/{{phases}}단계"
     },
     "liveLine": {
       "waitingOnCommands_one": "명령어 {{count}}개가 끝나기를 기다리는 중",
@@ -3717,8 +3732,7 @@
       "stateClosed": "닫힘",
       "stateDraft": "초안",
       "stateMerged": "병합됨",
-      "stateOpen": "열림",
-      "unavailable": "체크를 사용할 수 없습니다."
+      "stateOpen": "열림"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "PR을 만들기 전에 브랜치를 체크아웃하세요.",
@@ -4018,17 +4032,6 @@
     "backgroundTask": {
       "agent": "백그라운드 에이전트",
       "command": "백그라운드 명령",
-      "countAgents_one": "에이전트 {{count}}개",
-      "countAgents_other": "에이전트 {{count}}개",
-      "countMonitors_one": "모니터 {{count}}개",
-      "countMonitors_other": "모니터 {{count}}개",
-      "countShellCommandOne": "셸 명령 1개",
-      "countShell_one": "셸 {{count}}개",
-      "countShell_other": "셸 {{count}}개",
-      "countTasks_one": "작업 {{count}}개",
-      "countTasks_other": "작업 {{count}}개",
-      "countWorkflows_one": "워크플로 {{count}}개",
-      "countWorkflows_other": "워크플로 {{count}}개",
       "detailsUnavailable": "이 세션에서는 작업 세부정보를 사용할 수 없습니다.",
       "outputFile": "출력: {{value0}}",
       "groupAgents": "에이전트",
@@ -4036,35 +4039,17 @@
       "groupShell": "셸",
       "groupTasks": "작업",
       "groupWorkflows": "워크플로",
-      "headerTotalCount_one": "백그라운드 작업 {{count}}개",
-      "headerTotalCount_other": "백그라운드 작업 {{count}}개",
       "monitor": "백그라운드 모니터",
-      "monitoring": "백그라운드 작업 모니터링",
       "reasonBlocked": "실패함",
       "reasonWaiting": "승인이 필요합니다",
       "stateBlocked": "막힘",
-      "stateBlockedCount_one": "차단됨: {{value0}}",
-      "stateBlockedCount_other": "차단됨: {{value0}}",
       "stateDone": "완료",
-      "stateDoneCount_one": "완료: {{value0}}",
-      "stateDoneCount_other": "완료: {{value0}}",
       "stateIdle": "중지됨",
-      "stateIdleCount_one": "중지됨: {{value0}}",
-      "stateIdleCount_other": "중지됨: {{value0}}",
       "stateMonitoring": "모니터링",
-      "stateMonitoringCount_one": "모니터링 중: {{value0}}",
-      "stateMonitoringCount_other": "모니터링 중: {{value0}}",
       "stateUnverifiable": "상태를 확인할 수 없음",
-      "stateUnverifiableCount_one": "상태 확인 불가: {{value0}}",
-      "stateUnverifiableCount_other": "상태 확인 불가: {{value0}}",
       "stateWaiting": "대기 중",
-      "stateWaitingCount_one": "대기 중: {{value0}}",
-      "stateWaitingCount_other": "대기 중: {{value0}}",
       "stateWorking": "작업 중",
-      "stateWorkingCount_one": "작업 중: {{value0}}",
-      "stateWorkingCount_other": "작업 중: {{value0}}",
       "stop": "중지",
-      "stopAll": "백그라운드 작업 중지",
       "stopTask": "{{value0}} 중지",
       "task": "백그라운드 작업",
       "workflow": "백그라운드 워크플로"
@@ -4958,11 +4943,6 @@
       "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요.",
       "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
     },
-    "textSizeSheet": {
-      "chatTitle": "채팅 텍스트",
-      "size": "크기",
-      "moreChat": "추가 텍스트 설정"
-    },
     "terminalToolbar": {
       "directionPad": "방향 패드",
       "moveDirectionPad": "방향 패드 이동",
@@ -5356,7 +5336,8 @@
     },
     "commitRunners": {
       "actionFailed": "소스 제어 작업에 실패했습니다.",
-      "commitFailed": "커밋 실패"
+      "commitFailed": "커밋 실패",
+      "unconfirmed": "확인되지 않았습니다. 다시 커밋하기 전에 커밋 목록을 확인하세요."
     },
     "conflictAbort": {
       "abortMerge": "병합 중단",
@@ -5520,6 +5501,7 @@
       "discardButton": "버리기",
       "discardConfirmMessage": "\"{{path}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
       "discardTitle": "변경 사항 버리기",
+      "loadBranchesFailed": "브랜치를 불러오지 못했습니다",
       "openPrMessage": "브라우저에서 여시겠습니까?",
       "openPrWithWarning": "브라우저에서 여시겠습니까?\n\n{{warning}}",
       "prCreatedTitle": "PR 생성 완료",
@@ -6439,6 +6421,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira에 연결하지 못했습니다",
       "connectLinearFailed": "Linear에 연결하지 못했습니다",
+      "createIssueUnconfirmed": "확인되지 않았습니다. 다시 만들기 전에 이슈를 확인하세요.",
       "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
       "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
       "createTaskFailed": "작업을 만들지 못했습니다",
@@ -7628,7 +7611,8 @@
         "ask": "관리자에게 요청",
         "asked": "Slack 관리자에게 알렸습니다.",
         "check": "다시 확인",
-        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
+        "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
       }
     },
     "connectors": {

@@ -16,7 +16,7 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
@@ -293,7 +293,7 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       ok: false,
       error: {
         code: 'connector_refused',
-        message: `Telegram refused summary.pdf: no route /bot[REDACTED]/ ${'x'.repeat(174)}… Nothing was posted.`
+        message: `Telegram refused summary.pdf: 400 Bad Request: no route /bot[REDACTED]/ ${'x'.repeat(157)}… Nothing was posted.`
       }
     })
     expect(server.recordedCalls.map((c) => c.method)).toEqual(['sendDocument'])

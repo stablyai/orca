@@ -63,11 +63,11 @@ export type WindowClaims = {
   readonly claims: readonly WindowClaim[]
   /** Stable monotonic display number assigned once on open (Main = 1, secondary >= 2). */
   readonly windowNumber?: number
-  /** Enclosing window owning this nested window according to O1, if any. */
+  /** Enclosing window owning this nested window, if any. */
   readonly parentWindowKey?: string
 }
 
-/** True for the app-wide floating terminal workspace claim (W11: ephemeral secondary claim only). */
+/** True for the app-wide floating terminal workspace claim (ephemeral secondary claim only). */
 export function isFloatingTerminalWindowClaim(claim: WindowClaim): boolean {
   return (
     claim.kind === 'workspace' &&
@@ -280,7 +280,7 @@ export function cloneWindowClaim(claim: WindowClaim): WindowClaim {
   }
 }
 
-/** True for any claim other than the ephemeral app-wide floating terminal (W11). */
+/** True for any claim other than the ephemeral app-wide floating terminal. */
 export function isNonFloatingWindowClaim(claim: WindowClaim): boolean {
   return !isFloatingTerminalWindowClaim(claim)
 }
@@ -311,7 +311,7 @@ export function persistedKindForWindowClaims(
   return primary.kind === 'group' ? 'tab' : primary.kind
 }
 
-/** True for a tab window's claims: group claims only, all of one workspace (S3). */
+/** True for a tab window's claims: group claims only, all of one workspace. */
 export function isTabWindowClaims(claims: readonly WindowClaim[]): boolean {
   const first = claims[0]
   if (first?.kind !== 'group') {

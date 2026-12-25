@@ -156,13 +156,6 @@ export function cancelQueuedTerminalPaneSplitRequests(tabId: string, worktreeId?
   releaseSplitMountLease(tabId, worktreeId)
 }
 
-export function hasTerminalPaneSplitMountLease(tabId: string, worktreeId?: string): boolean {
-  return [...splitMountLeasesByTarget.values(), ...mountHoldsByTarget.values()].some(
-    (lease) =>
-      lease.tabId === tabId && (worktreeId === undefined || lease.worktreeId === worktreeId)
-  )
-}
-
 export function hasAnyTerminalPaneSplitMountLeaseForWorktree(worktreeId: string): boolean {
   if (splitMountLeasesByTarget.size === 0 && mountHoldsByTarget.size === 0) {
     return false

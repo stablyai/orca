@@ -1,7 +1,7 @@
 // Apart from journal-database.ts so the SQLite reader worker doesn't bundle the schema's Zod.
 
 import Database from '../../../sqlite/sync-database'
-import { readForgottenJournalChats } from '../journal-forgotten-chats'
+import { readForgottenJournalChats } from '../maintenance/journal-forgotten-chats'
 
 export const JOURNAL_BUSY_TIMEOUT_MS = 5000
 

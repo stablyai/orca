@@ -85,23 +85,21 @@ export function* shellCommands(text: string): Generator<ShellCommand | null> {
           pushWord('()', false)
         }
       }
-    } else {
-      if (GROUP_OPEN.has(separator)) {
-        const opensCommand = startsCommand(command.words)
-        if (separator !== '(' || command.words.length > 0) {
-          pushWord(`${separator})`, joined)
-        }
-        enclosing.push({ outer: command, outerGroup: group })
-        if (separator !== '(') {
-          group = 'substitution'
-        } else if (!opensCommand) {
-          group = 'text'
-        }
-        command = { words: [], index: -1, nesting: group }
-      } else {
-        ended = command
-        command = { words: [], index: -1 }
+    } else if (GROUP_OPEN.has(separator)) {
+      const opensCommand = startsCommand(command.words)
+      if (separator !== '(' || command.words.length > 0) {
+        pushWord(`${separator})`, joined)
       }
+      enclosing.push({ outer: command, outerGroup: group })
+      if (separator !== '(') {
+        group = 'substitution'
+      } else if (!opensCommand) {
+        group = 'text'
+      }
+      command = { words: [], index: -1, nesting: group }
+    } else {
+      ended = command
+      command = { words: [], index: -1 }
     }
     continuesLine = false
     yield ended?.words.length ? ended : null

@@ -12,7 +12,7 @@ import {
   WebhookSecret,
   WebhooksList
 } from '../../../../shared/rpc-contract/webhooks-params'
-import { deleteAutomationRecordingCancelledWait } from '../../../bots/bot-wait-cancel'
+import { deleteAutomationRecordingCancelledWait } from '../../../bots/automations/bot-wait-cancel'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { dropWebhookRule } from '../../../webhooks/webhook-hooks'
 import type { OrcaRuntimeService } from '../../orca-runtime'

@@ -52,11 +52,6 @@ function recordedWorkerDot(worker: OrchestrationSessionWorker): AgentDotState {
   }
 }
 
-/** The top section's "N running": rows whose agent works now, not every open one. */
-export function workingWorkerRowCount(rows: readonly { dot: AgentDotState }[]): number {
-  return rows.filter((row) => row.dot === 'working' || row.dot === 'monitoring').length
-}
-
 export function recordedWorkerRow(
   worker: OrchestrationSessionWorker,
   origin: BotActivityOrigin,
