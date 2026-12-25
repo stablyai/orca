@@ -14,7 +14,6 @@ import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import type { CheckedPluginImage } from '../media/plugin-image-read'
 import {
-  CATALOG_FETCH_ROUND_MAX_OBJECTS,
   listCatalogBlobs,
   listCatalogObjects,
   pluginGitFetchesBlobsOnDemand,
@@ -35,18 +34,28 @@ import {
 
 // Room for the commit and its trees, which every read downloads before its blobs.
 const CATALOG_TREES_MAX_BYTES = 16 * 1024 * 1024
+// Small rounds, so pictures appear a few at a time and each holds little memory.
+const CATALOG_IMAGE_ROUND_SIZE = 24
+const CATALOG_SESSION_IMAGES_MAX_BYTES = 64 * 1024 * 1024
+// Scrolling on reuses the open copy instead of downloading the catalog's trees again.
+const CATALOG_SESSION_IDLE_MS = 30_000
 // Why a pause: offline, every picture scrolled into view would otherwise start another Git read.
 const CATALOG_READ_RETRY_MS = 30_000
 
 export type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
 
-/** Reads `limits`' paths from one catalog commit, each null when absent or over its byte limit;
- *  null when the catalog cannot serve single images (SSH, old Git, or a host refusing blob fetches). */
-export type CatalogCommitReader = (
+/** Each of `limits`' paths, null when absent or over its byte limit. */
+type CatalogBlobsReader = (
+  limits: ReadonlyMap<string, number>
+) => Promise<ReadonlyMap<string, Buffer | null>>
+
+/** Opens one catalog commit for as long as `use` reads from it; false when the catalog cannot serve
+ *  single images (SSH, old Git, or a host refusing blob fetches). */
+export type CatalogCommitOpener = (
   url: string,
   commit: string,
-  limits: ReadonlyMap<string, number>
-) => Promise<Map<string, Buffer | null> | null>
+  use: (read: CatalogBlobsReader) => Promise<void>
+) => Promise<boolean>
 
 const slotsByCatalog = new WeakMap<PluginMarketplace, Map<string, CatalogImageSlot>>()
 
@@ -85,19 +94,21 @@ type QueuedImage = {
   result: PromiseWithResolvers<CheckedPluginImage | null>
 }
 
-/** Loads listed catalog images missing from the image cache when they are shown: those a refresh's
- *  image budget left unread, or the cache has since evicted. Each catalog commit runs one Git read at
- *  a time, and images asked for meanwhile share the next one. */
+/** Images waiting on one catalog commit, and what wakes its open copy when another is added. */
+type CatalogQueue = { images: Map<string, QueuedImage>; wake: () => void }
+
+/** Loads listed catalog images missing from the image cache when they are shown. Each catalog commit
+ *  is opened once and read in small rounds, newest requests first, until none come for a while. */
 export class CatalogImageLoader {
   private readonly loading = new Map<string, Promise<CheckedPluginImage | null>>()
-  private readonly queues = new Map<string, Map<string, QueuedImage>>()
+  private readonly queues = new Map<string, CatalogQueue>()
   // Why one per catalog URL: a failed read is retried after a pause, and images a read found absent
   // or wrong are not read again until the listed commit changes; a removed catalog drops its entry.
   private readonly catalogs = new Map<string, CatalogReadsState>()
 
   constructor(
     private readonly cache: PluginImageCache | null,
-    private readonly readCommit: CatalogCommitReader = readCatalogCommitBlobs
+    private readonly openCommit: CatalogCommitOpener = openCatalogCommit
   ) {}
 
   /** The image the first of `listed` that lists `sha256` has, else null. */
@@ -142,11 +153,12 @@ export class CatalogImageLoader {
       this.loading.set(sha256, loading)
       const queue = this.queues.get(key)
       if (queue) {
-        queue.set(sha256, { slot, result })
+        queue.images.set(sha256, { slot, result })
+        queue.wake()
       } else {
-        const started = new Map([[sha256, { slot, result }]])
+        const started = { images: new Map([[sha256, { slot, result }]]), wake: () => {} }
         this.queues.set(key, started)
-        void this.drain(url, commit, key, started)
+        void this.serve(url, commit, key, started)
       }
     }
     return loading
@@ -161,42 +173,65 @@ export class CatalogImageLoader {
     return catalog
   }
 
-  private async drain(
+  private async serve(
     url: string,
     commit: string,
     key: string,
-    queue: Map<string, QueuedImage>
+    queue: CatalogQueue
   ): Promise<void> {
-    while (queue.size > 0) {
-      const round = [...queue.values()].slice(0, CATALOG_FETCH_ROUND_MAX_OBJECTS)
-      for (const { slot } of round) {
-        queue.delete(slot.image.sha256)
-      }
-      const limits = new Map(
-        round.map(({ slot }) => [slot.image.path, PLUGIN_IMAGE_RULES[slot.kind].maxBytes])
-      )
-      const files = await this.readCommit(url, commit, limits).catch(() => undefined)
-      const catalog = this.catalog(url, commit)
-      catalog.failedAt = files === undefined ? Date.now() : -Infinity
-      if (files === null) {
+    while (queue.images.size > 0) {
+      const served = await this.openCommit(url, commit, (read) =>
+        this.serveRounds(url, commit, queue, read)
+      ).catch(() => undefined)
+      if (served === false) {
         // Why also for refreshes: an unchanged one again restores this catalog's evicted images.
         catalogsWithoutSingleImages.add(url)
       }
-      if (!files) {
-        round.push(...queue.values())
-        queue.clear()
+      if (!served) {
+        this.catalog(url, commit).failedAt = Date.now()
+        for (const { result } of queue.images.values()) {
+          result.resolve(null)
+        }
+        queue.images.clear()
       }
+    }
+    this.queues.delete(key)
+  }
+
+  /** Reads queued images until none arrive for a while or this copy holds enough of them. */
+  private async serveRounds(
+    url: string,
+    commit: string,
+    queue: CatalogQueue,
+    read: CatalogBlobsReader
+  ): Promise<void> {
+    let sessionBytes = 0
+    while (queue.images.size > 0 || (await waitForImage(queue))) {
+      // Why newest first: those are on screen; earlier ones may have scrolled away.
+      const round = [...queue.images.values()].slice(-CATALOG_IMAGE_ROUND_SIZE)
+      const limits = new Map(
+        round.map(({ slot }) => [slot.image.path, PLUGIN_IMAGE_RULES[slot.kind].maxBytes])
+      )
+      for (const limit of limits.values()) {
+        sessionBytes += limit
+      }
+      if (sessionBytes > CATALOG_SESSION_IMAGES_MAX_BYTES) {
+        return
+      }
+      const files = await read(limits)
+      const catalog = this.catalog(url, commit)
+      catalog.failedAt = -Infinity
       const memo = createCatalogBufferMemo()
       await Promise.all(
         round.map(async ({ slot, result }) => {
-          const bytes = files?.get(slot.image.path)
-          if (!files || !bytes || !catalogImageMatches(slot.image, slot.kind, bytes, memo)) {
-            if (files) {
-              catalog.missing.add(slot.image.sha256)
-            }
+          queue.images.delete(slot.image.sha256)
+          const bytes = files.get(slot.image.path)
+          if (!bytes || !catalogImageMatches(slot.image, slot.kind, bytes, memo)) {
+            catalog.missing.add(slot.image.sha256)
             result.resolve(null)
             return
           }
+          sessionBytes -= PLUGIN_IMAGE_RULES[slot.kind].maxBytes - bytes.byteLength
           // A cache failure only costs the next view a read; it must not fail this one.
           await this.cache?.put(bytes).catch(() => null)
           const info = catalogImageHeader(bytes, memo)
@@ -206,71 +241,102 @@ export class CatalogImageLoader {
         })
       )
     }
-    this.queues.delete(key)
   }
 }
 
-/** One blobless read of `commit`: its trees, then only the blobs at `limits`' paths. */
-async function readCatalogCommitBlobs(
+/** Whether an image was queued before the idle time ran out. */
+function waitForImage(queue: CatalogQueue): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (queued: boolean): void => {
+      clearTimeout(timer)
+      queue.wake = () => {}
+      resolve(queued)
+    }
+    const timer = setTimeout(() => finish(false), CATALOG_SESSION_IDLE_MS)
+    timer.unref()
+    queue.wake = () => finish(true)
+  })
+}
+
+/** One blobless copy of `commit`: its trees, then only the blobs `use` asks for. */
+async function openCatalogCommit(
   url: string,
   commit: string,
-  limits: ReadonlyMap<string, number>
-): Promise<Map<string, Buffer | null> | null> {
+  use: (read: CatalogBlobsReader) => Promise<void>
+): Promise<boolean> {
   if (!(await pluginGitFetchesBlobsOnDemand(url))) {
-    return null
+    return false
   }
-  const paths = [...limits.keys()]
-  let maxDownloadBytes = CATALOG_TREES_MAX_BYTES
-  for (const limit of limits.values()) {
-    maxDownloadBytes += limit
-  }
-  const read = readPluginGitCommit(
-    { url, ref: commit, workingDirectory: tmpdir(), maxDownloadBytes, blobless: true },
+  const opened = readPluginGitCommit(
+    {
+      url,
+      ref: commit,
+      workingDirectory: tmpdir(),
+      maxDownloadBytes: CATALOG_TREES_MAX_BYTES + CATALOG_SESSION_IMAGES_MAX_BYTES,
+      blobless: true
+    },
     async (repository, resolved, blobFetcher) => {
       // Why none, not a fallback: a host refusing the filter or blob fetches, or ignoring the filter,
       // keeps doing so, and one image never justifies downloading the whole catalog, again after each eviction.
       if (!blobFetcher) {
-        return null
+        return false
       }
-      const objects = await listCatalogObjects(repository, resolved, paths)
-      const refused = await blobFetcher
-        .fetchObjects([...objects.values()].filter((object) => object !== null))
-        .then(
-          // Why: blobs already here mean the host ignored the filter and sent the whole catalog.
-          (local) => local > 0,
-          (error: unknown) => {
-            if (error instanceof PluginGitFullDownloadRequired) {
-              return true
-            }
-            throw error
-          }
-        )
-      if (refused) {
-        return null
-      }
-      const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
-      for (const [path, blob] of await listCatalogBlobs(repository, resolved, paths)) {
-        if (blob && blob.size <= limits.get(path)!) {
-          reads.push({ kind: 'blob', path, ...blob, executable: false })
+      let fetched = false
+      let refused = false
+      await use(async (limits) => {
+        const paths = [...limits.keys()]
+        const objects = await listCatalogObjects(repository, resolved, paths)
+        const wanted = [...objects.values()].filter((object) => object !== null)
+        try {
+          const local = await blobFetcher.fetchObjects(wanted)
+          // Why only the first: blobs here before any fetch mean the host ignored the filter and sent all.
+          refused = !fetched && local > 0
+          fetched ||= wanted.length > 0
+        } catch (error) {
+          refused = error instanceof PluginGitFullDownloadRequired
+          throw error
         }
-      }
-      const files = new Map<string, CatalogFile>()
-      const failed = new Set<string>()
-      await readCatalogRound(repository, reads, files, failed)
-      if (failed.size > 0) {
-        throw new Error('could not read catalog images from Git')
-      }
-      return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
+        if (refused) {
+          throw new PluginGitFullDownloadRequired()
+        }
+        return readCatalogBlobs(repository, resolved, limits)
+      }).catch((error: unknown) => {
+        if (!refused) {
+          throw error
+        }
+      })
+      return !refused
     }
   )
-  // Why none: this commit's download never shrinks, so it would overrun the cap on every retry.
-  return read.then(
+  // Why false: this commit's download never shrinks, so it would overrun the cap on every retry.
+  return opened.then(
     ({ value }) => value,
     (error: unknown) => {
       if (error instanceof Error && error.message === PLUGIN_GIT_DOWNLOAD_TOO_LARGE) {
-        return null
+        return false
       }
       throw error
     }
   )
+}
+
+async function readCatalogBlobs(
+  repository: string,
+  commit: string,
+  limits: ReadonlyMap<string, number>
+): Promise<Map<string, Buffer | null>> {
+  const paths = [...limits.keys()]
+  const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
+  for (const [path, blob] of await listCatalogBlobs(repository, commit, paths)) {
+    if (blob && blob.size <= limits.get(path)!) {
+      reads.push({ kind: 'blob', path, ...blob, executable: false })
+    }
+  }
+  const files = new Map<string, CatalogFile>()
+  const failed = new Set<string>()
+  await readCatalogRound(repository, reads, files, failed)
+  if (failed.size > 0) {
+    throw new Error('could not read catalog images from Git')
+  }
+  return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
 }

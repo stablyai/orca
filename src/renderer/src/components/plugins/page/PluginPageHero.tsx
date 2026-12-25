@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
 import type { PluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
 import { useTranslate } from '@/i18n/use-translate'
 import { PluginCardArt, type PluginArtPalette } from '../list/PluginCardArt'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { pluginArtShortcut, pluginArtTypes } from '../list/PluginRowArt'
+import { PluginImage } from '../presentation/PluginImage'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/dialog'
 
@@ -18,30 +19,23 @@ export function PluginPageHero({
   images: PluginHostImages | undefined
   palettes: readonly PluginArtPalette[]
 }): React.JSX.Element {
-  const cover = images?.cover
-  const [failedCover, setFailedCover] = useState<string | null>(null)
   return (
     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
-      {cover && failedCover !== cover.url ? (
-        <img
-          src={cover.url}
-          alt={cover.alt}
-          width={cover.width}
-          height={cover.height}
-          decoding="async"
-          className="absolute inset-0 size-full object-cover"
-          onError={() => setFailedCover(cover.url)}
-        />
-      ) : (
-        <PluginCardArt
-          types={pluginArtTypes(entry)}
-          shortcut={pluginArtShortcut(entry)}
-          fileType={entry.listing?.release?.fileTypes?.[0] ?? null}
-          palettes={palettes}
-          tintKey={entry.pluginKey}
-          fill
-        />
-      )}
+      <PluginImage
+        image={images?.cover}
+        alt={images?.cover?.alt}
+        className="absolute inset-0 size-full"
+        fallback={
+          <PluginCardArt
+            types={pluginArtTypes(entry)}
+            shortcut={pluginArtShortcut(entry)}
+            fileType={entry.listing?.release?.fileTypes?.[0] ?? null}
+            palettes={palettes}
+            tintKey={entry.pluginKey}
+            fill
+          />
+        }
+      />
     </div>
   )
 }
@@ -81,7 +75,7 @@ export function PluginScreenshots({
                 thumbs.current[index] = node
               }}
               type="button"
-              className="block w-full overflow-hidden rounded-lg border border-border/70 bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative block w-full overflow-hidden rounded-lg border border-border/70 bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={t(
                 'auto.components.settings.PluginPageHero.openScreenshot',
                 'Open screenshot: {{value0}}',
@@ -92,14 +86,15 @@ export function PluginScreenshots({
                 setOpen(index)
               }}
             >
-              <img
-                src={shot.url}
-                alt=""
-                width={shot.width}
-                height={shot.height}
-                loading="lazy"
-                decoding="async"
-                className="block aspect-[16/10] w-full object-cover"
+              <PluginImage
+                image={shot}
+                lazy
+                className="block aspect-[16/10] w-full"
+                fallback={
+                  <span className="flex aspect-[16/10] items-center justify-center text-muted-foreground">
+                    <ImageOff className="size-5" />
+                  </span>
+                }
               />
             </button>
           </li>

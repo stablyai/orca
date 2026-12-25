@@ -43,15 +43,6 @@ function loadedCatalogBytes(
   return file?.bytes && file.size <= maxBytes ? file.bytes : null
 }
 
-function isOverBudgetCatalogImage(
-  objects: ReadonlyMap<string, string | null>,
-  path: string,
-  maxBytes: number,
-  ruleMaxBytes: number
-): boolean {
-  return maxBytes < ruleMaxBytes && Boolean(objects.get(path))
-}
-
 export async function extractBatchedMarketplaceImages(
   index: PluginMarketplace,
   repository: string,
@@ -62,10 +53,13 @@ export async function extractBatchedMarketplaceImages(
   // Rerun extraction until every file it asks for is loaded, so each round's misses share a few Git calls.
   for (;;) {
     const missing = new Map<string, number>()
-    const expectedHashes = new Map<string, string>()
     const requesterByHash = new Map<string, string>()
     const failedHashes = new Set<string>()
     const readBlob: CatalogBlobReader = async (path, maxBytes, expectedSha256) => {
+      if (expectedSha256 && state.blobFetcher) {
+        // Why: a listed image loads when shown, so a refresh never downloads pictures nobody opens.
+        return null
+      }
       if (isPendingCatalogFile(state.files, path, maxBytes)) {
         if (expectedSha256 && !failedHashes.has(expectedSha256)) {
           const requester = requesterByHash.get(expectedSha256) ?? path
@@ -74,9 +68,6 @@ export async function extractBatchedMarketplaceImages(
             return null
           }
           requesterByHash.set(expectedSha256, path)
-          if (!state.missedImageHashes.has(expectedSha256)) {
-            expectedHashes.set(path, expectedSha256)
-          }
         }
         missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
         return null
@@ -93,17 +84,14 @@ export async function extractBatchedMarketplaceImages(
       (entry, read, remainingBudget) =>
         fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
       state.memo,
-      state.blobFetcher
-        ? (path, maxBytes, ruleMaxBytes) =>
-            isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes)
-        : undefined
+      state.blobFetcher !== undefined
     )
     if (missing.size === 0) {
       return extracted
     }
     let ready: ReadonlyMap<string, number>
     try {
-      ready = await fetchCatalogRound(repository, commit, missing, state, expectedHashes)
+      ready = await fetchCatalogRound(repository, commit, missing, state)
     } catch (error) {
       if (!(error instanceof GitCommandTimeoutError)) {
         throw error
@@ -148,9 +136,7 @@ async function extractLoadedMarketplaceImages(
       return filled
     },
     state.memo,
-    (path, maxBytes, ruleMaxBytes) =>
-      isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes) ||
-      isPendingCatalogFile(state.files, path, maxBytes)
+    true
   )
 }
 
