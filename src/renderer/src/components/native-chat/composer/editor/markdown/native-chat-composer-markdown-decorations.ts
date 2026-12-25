@@ -48,7 +48,11 @@ export function chunkDecorations(
   const lastLine = index.line(range.to)
   const inline = (from: number, to: number, attrs: Record<string, string>): void => {
     if (to > from) {
-      decorations.push(Decoration.inline(index.position(from), index.position(to), attrs))
+      const start = index.position(from)
+      const end = index.position(to)
+      if (end > start) {
+        decorations.push(Decoration.inline(start, end, attrs))
+      }
     }
   }
   const line = (number: number, className: string): void => {
@@ -66,6 +70,10 @@ export function chunkDecorations(
     inline(mark.to - mark.close, mark.to, {
       class: isCode ? 'nc-md-code nc-md-code-close' : 'nc-md-hidden'
     })
+  }
+  for (const link of syntax.links.filter(within)) {
+    inline(link.from, link.labelTo, { class: 'nc-md-link' })
+    inline(link.labelTo, link.to, { class: 'nc-md-link-url' })
   }
   for (const { line: number, style, marker } of syntax.lines) {
     if (number < firstLine || number > lastLine) {

@@ -30,6 +30,18 @@
   letter-spacing: -0.2em;
 }
 
+.nc-md-link {
+  color: var(--chat-link);
+}
+
+.nc-md-link :is(.nc-md-strong, .nc-md-code:not(.nc-md-code-open, .nc-md-code-close)) {
+  color: inherit;
+}
+
+.nc-md-link-url {
+  color: var(--chat-foreground-faint);
+}
+
 .nc-md-code-open {
   border-inline-start: 1px solid var(--chat-inline-code-border, transparent);
   border-start-start-radius: 4px;

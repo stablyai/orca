@@ -12,10 +12,14 @@ import { doubleTildeStrikethrough } from '../../../../../../../shared/markdown/c
 
 export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code'
 
+export type MarkdownLink = { from: number; to: number; labelTo: number }
+
 /** Offsets are in the prompt text, which has one editor paragraph per line. */
 export type MarkdownSyntax = {
   /** A styled run; its `open`/`close` markers show only while the selection touches it. */
   marks: { mark: MarkdownMark; from: number; to: number; open: number; close: number }[]
+  /** Inline `[label](url)` links; `[from, labelTo)` is `[label]` and `[labelTo, to)` is `(url)`. */
+  links: MarkdownLink[]
   /** A line style; `marker` shows only while the caret is on the line. */
   lines: { line: number; style: 'h1' | 'h2' | 'h3' | 'quote' | 'rule'; marker?: Range }[]
   /** `-`, `*` or `+` drawn as a dot, and `[ ]`/`[x]` drawn as a checkbox, until the caret touches. */
@@ -71,7 +75,14 @@ export function readMarkdownSyntax(
 ): { syntax: MarkdownSyntax; blocks: MarkdownBlocks; chunks: MarkdownChunk[] } {
   // A bare CR is a line break to the parser but not to the editor; same length keeps offsets.
   const text = input.replaceAll('\r', ' ')
-  const syntax: MarkdownSyntax = { marks: [], lines: [], bullets: [], tasks: [], code: [] }
+  const syntax: MarkdownSyntax = {
+    marks: [],
+    links: [],
+    lines: [],
+    bullets: [],
+    tasks: [],
+    code: []
+  }
   const blocks = new Map<string, Omit<MarkdownSyntax, 'code'>>()
   const chunks = [...markdownChunks(text)]
   for (const chunk of chunks) {
@@ -91,6 +102,13 @@ export function readMarkdownSyntax(
       to: range.to + chunk.from
     })
     syntax.marks.push(...block.marks.map(at))
+    syntax.links.push(
+      ...block.links.map((link) => ({
+        from: link.from + chunk.from,
+        to: link.to + chunk.from,
+        labelTo: link.labelTo + chunk.from
+      }))
+    )
     syntax.bullets.push(...block.bullets.map(at))
     syntax.tasks.push(...block.tasks.map(at))
     syntax.lines.push(
@@ -166,7 +184,13 @@ function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
 }
 
 function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
-  const block: Omit<MarkdownSyntax, 'code'> = { marks: [], lines: [], bullets: [], tasks: [] }
+  const block: Omit<MarkdownSyntax, 'code'> = {
+    marks: [],
+    links: [],
+    lines: [],
+    bullets: [],
+    tasks: []
+  }
   // Every style collected below needs a literal marker, including the brackets on numbered tasks.
   if (!/[-+*_~`#>[\]]/.test(source)) {
     return block
@@ -230,6 +254,20 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       if (box && node.checked != null) {
         const start = from + marker[0].length + box[0].length - box[1].length
         block.tasks.push({ from: start, to: start + 3, checked: box[2] !== ' ' })
+      }
+    } else if (node.type === 'link') {
+      const split = node.children.length > 0 ? node.children.at(-1)?.position?.end.offset : from + 1
+      if (
+        node.url &&
+        split !== undefined &&
+        split > from &&
+        split + 1 < to &&
+        source[from] === '[' &&
+        source[split] === ']' &&
+        source[split + 1] === '(' &&
+        source[to - 1] === ')'
+      ) {
+        block.links.push({ from, to, labelTo: split + 1 })
       }
     }
     if ('children' in node) {
