@@ -18,6 +18,7 @@ import { utf8ByteLength } from '../../../../shared/editor/markdown/mobile-markdo
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { assertFileMutationOwnershipCapability } from '../../../../shared/file-write/file-mutation-ownership'
 import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { readLocalRuntimeFilePrefix } from '../file-reads'
 import {
   requireLocalRuntimeFileRoute,
@@ -139,10 +140,7 @@ async function pairingRevisionOf(
   try {
     return await runtime.environmentPairingRevision(environmentId)
   } catch (error) {
-    throw new RemoteRuntimeClientError(
-      'remote_runtime_unavailable',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new RemoteRuntimeClientError('remote_runtime_unavailable', errorMessage(error))
   }
 }
 
@@ -162,10 +160,7 @@ async function callEnvironment(
     if (error instanceof OrchestrationError && error.code !== 'server_required') {
       throw error
     }
-    throw new RemoteRuntimeClientError(
-      'remote_runtime_unavailable',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new RemoteRuntimeClientError('remote_runtime_unavailable', errorMessage(error))
   }
 }
 

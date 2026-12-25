@@ -9,6 +9,7 @@ import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { AddRepoWindowsDriveNotice } from './AddRepoWindowsDriveNotice'
 import { useWslHostWindowsDriveFolderAdd } from './use-wsl-host-windows-drive-folder-add'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 type RefusedAction = 'add' | 'create'
 
@@ -36,8 +37,9 @@ export function useAddRepoWindowsDriveRefusal({
     setCreateKind: (kind: 'git' | 'folder') => void
   }
   /** Closes the dialog once the agents-only folder is added on the WSL host. */
-  closeForFolderHandoff: () => void
+  closeForFolderHandoff: (repo: Repo) => void
 }): {
+  busy: boolean
   notice: ReactNode
   showRefusal: (
     refusal: WslHostWindowsDriveRefusal,
@@ -118,12 +120,13 @@ export function useAddRepoWindowsDriveRefusal({
 
   // Only an add, never a create: creating on a Windows drive goes through this computer instead of WSL 9P.
   const addForAgents = useWslHostWindowsDriveFolderAdd({
-    selectedHostId: action === 'add' ? selectedHostId : null,
+    selectedHostId: isOpen && action === 'add' ? selectedHostId : null,
     onRefused: (refusal) => setShown({ refusal, action: 'add', hostId: selectedHostId }),
     onAdded: closeForFolderHandoff
   })
 
   return {
+    busy: addForAgents?.busy ?? false,
     // A refusal belongs to the host that produced it.
     notice:
       shown && shown.hostId === selectedHostId ? (

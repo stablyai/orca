@@ -24,6 +24,7 @@ import {
   type BotItemPendingCommentUpload,
   type BotItemPendingIntent
 } from './bot-item-pending-comment-uploads'
+import { hasErrorCode } from '../errors/errno-code'
 
 export {
   BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
@@ -142,10 +143,6 @@ function update(key: string, id: string, change: Partial<BotItemPendingComment> 
   )
 }
 
-function hostCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-}
-
 function deliver(
   key: string,
   entry: BotItemPendingComment,
@@ -189,7 +186,7 @@ function deliver(
       // No event: the host had nothing to add, so nothing waits to show.
       update(key, id, eventId ? { eventId, failed: false } : null)
     } catch (error: unknown) {
-      const replaced = toPost.questionId !== null && hostCode(error) === 'item_changed'
+      const replaced = toPost.questionId !== null && hasErrorCode(error, 'item_changed')
       delivery.failed(error, replaced)
       if (replaced) {
         update(key, id, null)

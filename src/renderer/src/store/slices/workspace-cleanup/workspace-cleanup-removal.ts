@@ -59,6 +59,7 @@ export type WorkspaceCleanupKeptReplacementFolder = {
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
+  removalGuards?: Map<string, (() => boolean) | undefined>
   failures: WorkspaceCleanupFailure[]
   keptReplacementFolders?: WorkspaceCleanupKeptReplacementFolder[]
   preservedBranches?: PreservedBranchCleanup[]
@@ -286,6 +287,7 @@ export async function removeWorkspaceCleanupCandidates(
   return {
     removedIds,
     removedIdentities: [...removed.keys()],
+    ...(Array.from(removed.values()).some(Boolean) && { removalGuards: removed }),
     failures,
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})

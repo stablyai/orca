@@ -9,7 +9,7 @@ import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-con
 import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
-import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../workspaces/catalog/worktree-change-invalidators'
 import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first-work-rename-attempts'
 import {
   WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS,

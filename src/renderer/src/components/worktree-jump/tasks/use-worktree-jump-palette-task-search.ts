@@ -212,11 +212,11 @@ export function useWorktreeJumpPaletteTaskSearch({
         4,
         (request) => request.hostId,
         async (request) => {
-          if (controller.signal.aborted) {
-            return
-          }
           try {
-            const results = await request.run()
+            const results = await request.run((partial) => {
+              resultsByRequest.set(request.id, partial)
+              publish()
+            })
             resultsByRequest.set(request.id, results)
           } catch (error) {
             if (!controller.signal.aborted) {

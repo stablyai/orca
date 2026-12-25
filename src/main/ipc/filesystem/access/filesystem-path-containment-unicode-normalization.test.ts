@@ -70,9 +70,10 @@ function makeStore(repoPath: string): Store {
     addedAt: 1,
     kind: 'git'
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only these four accessors; Store is a class, so a structural double cannot satisfy it without the cast.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only these accessors; Store is a class, so a structural double cannot satisfy it without the cast.
   return {
     getRepos: () => [repo],
+    getProjects: () => [],
     getProjectGroups: () => [],
     getFolderWorkspaces: () => [],
     getSettings: () => ({})

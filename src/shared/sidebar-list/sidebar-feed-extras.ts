@@ -14,7 +14,7 @@ export type SidebarFeedWindowExtras = {
   relayedWslCopies?: RelayedWslCopies
   importedWorktreesByRepo?: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo?: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
-  /** Fixed project-window membership scope (U3); replaces repo/host filters using O1's lineage-root rule. */
+  /** Fixed project-window membership scope; replaces repo/host filters using window ownership's lineage-root rule. */
   projectWindowScope?: ProjectWindowScope
   /** Foreign-owned workspaces never read as asleep in this window, and drop off when hidePoppedOutWorkspaces is on. */
   windowOwnership?: WindowOwnershipLookup

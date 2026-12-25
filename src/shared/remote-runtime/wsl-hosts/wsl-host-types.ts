@@ -1,4 +1,4 @@
-/** Desktop-only WSL host IPC; never part of the wire protocol (C7). */
+/** Desktop-only WSL host IPC; never part of the wire protocol. */
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
 import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
 
@@ -106,7 +106,7 @@ export type WslHostCapability = {
 
 /**
  * What removing a host left behind in its distro, in the census vocabulary: `live` when something
- * is proven still running, `unverifiable` when Orca could not tell. `kept` (E11): the host stays
+ * is proven still running, `unverifiable` when Orca could not tell. `kept`: the host stays
  * listed with its stop pending, so Remove can retry; older mains removed it anyway.
  */
 export type WslHostServerStop =

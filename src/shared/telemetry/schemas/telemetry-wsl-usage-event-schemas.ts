@@ -98,6 +98,12 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       move_journal_readable: z.boolean().optional(),
       move_journals_precommit: countBucketSchema.optional(),
       move_journals_committed_unretained: countBucketSchema.optional(),
+      /**
+       * Workspaces on a Windows drive whose saved tabs a finished move sent to the host under their
+       * Windows path, so neither side shows them. From the move records alone: tabs reopened or
+       * folders deleted since still count. Omitted while the journal is unreadable.
+       */
+      moved_drive_workspaces_with_tabs: countBucketSchema.optional(),
       moved_chat_record: z.enum(['ok', 'missing', 'damaged', 'version', 'entry', 'io']).optional(),
       moved_row_purge: z
         .enum([

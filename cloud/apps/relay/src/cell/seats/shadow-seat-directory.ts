@@ -334,7 +334,7 @@ export class ShadowSeatDirectory {
     return [...this.cells.keys()]
   }
 
-  seatsOnCell(cellId: string): Array<{ userId: string; relayHostId: string; seat: ShadowSeat }> {
+  seatsOnCell(cellId: string): { userId: string; relayHostId: string; seat: ShadowSeat }[] {
     const cursor = this.cells.get(cellId)
     if (!cursor) return []
     return [...cursor.seats].map(([key, seat]) => ({ ...parseHostKey(key), seat }))

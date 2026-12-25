@@ -176,31 +176,24 @@ export function usePhoneSlackSetup(props: {
       )
       return
     }
-    const goOn = (teamId: string): boolean => {
-      const orca = slackOrcaStart(view.slack, teamId)
-      if (orca?.kind === 'adding') {
-        void setUp(orca.teamId, { unasked: true })
-      } else if (orca) {
-        show(orca)
-      }
-      return orca !== null
+    const orca = props.teamId ? slackOrcaStart(view.slack, props.teamId) : null
+    if (orca?.kind === 'adding') {
+      return void setUp(orca.teamId, { unasked: true })
     }
-    if (props.teamId && goOn(props.teamId)) {
-      return
+    if (orca) {
+      return show(orca)
     }
     const state = slackTeamState(view.slack, props.teamId)
     // Opened without a workspace, a setup left waiting in one is a choice, so another can start.
     const choose = props.teamId === undefined && slackOrcaWorkspace(view.slack) !== null
     const chooseWorkspace = () => {
-      const known = slackSetupTeamIds(view.slack, props.teamId ? [props.teamId] : props.knownTeams)
-      // More than one workspace on this host: the owner picks, never the latest by default.
-      if (choose || known.length > 1) {
-        return show({ kind: 'pick', teamIds: known })
-      }
-      if (!known[0]) {
-        return show({ kind: 'token', reconnect: false, error: null })
-      }
-      return goOn(known[0]) || show({ kind: 'prepare', teamId: known[0], update: false })
+      // These are guesses, even one alone: this bot may be meant for another workspace.
+      const teamIds = slackSetupTeamIds(view.slack, props.knownTeams)
+      return show(
+        teamIds.length > 0
+          ? { kind: 'pick', teamIds }
+          : { kind: 'token', reconnect: false, error: null }
+      )
     }
     if (choose) {
       return chooseWorkspace()
@@ -219,7 +212,9 @@ export function usePhoneSlackSetup(props: {
       case 'grant_expired':
         return show({ kind: 'token', reconnect: true, error: null, teamId: state.teamId })
       case 'not_created':
-        return chooseWorkspace()
+        return props.teamId
+          ? show({ kind: 'prepare', teamId: props.teamId, update: false })
+          : chooseWorkspace()
     }
   }, [slack, props.teamId, props.inSlack, props.knownTeams, setUp])
 

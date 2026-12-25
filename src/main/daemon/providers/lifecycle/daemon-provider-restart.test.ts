@@ -372,7 +372,7 @@ describe('daemon restart', () => {
         watchLaunchedDaemonExit(childM3, primary)
         const spawnerM3 = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => {
+          launcher: async ({ launchNonce }) => {
             childM3.emit('exit', 139, null)
             return {
               launchNonce: launchNonce ?? 'commit-fresh-B',
@@ -527,7 +527,7 @@ describe('daemon restart', () => {
         watchLaunchedDaemonExit(childLate0, primary)
         const lateCleanSpawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => {
+          launcher: async ({ launchNonce }) => {
             childLate0.emit('exit', 0, null)
             return {
               launchNonce: launchNonce ?? 'late-clean-B',
@@ -574,7 +574,7 @@ describe('daemon restart', () => {
         let initLaunchCount = 0
         const initSpawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => {
+          launcher: async ({ launchNonce }) => {
             initLaunchCount++
             if (initLaunchCount === 1) {
               initAIdentity = {
@@ -644,7 +644,7 @@ describe('daemon restart', () => {
       stoppedRelayHosts.length = 0
       const m1Spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, restartOwner, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ restartOwner, onIncumbentReplaced }) => {
           if (restartOwner) {
             onIncumbentReplaced?.(primary)
           }
@@ -673,7 +673,7 @@ describe('daemon restart', () => {
       watchLaunchedDaemonExit(childM2, succM2)
       const m2Spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, restartOwner, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ restartOwner, onIncumbentReplaced }) => {
           if (restartOwner) {
             noteDaemonIncarnationObservedLive(m2Spawner, succM2)
             childM2.emit('exit', null, 'SIGTERM')
@@ -703,7 +703,7 @@ describe('daemon restart', () => {
       watchLaunchedDaemonExit(childPrimaryM3, primary)
       const m3Spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, restartOwner, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ restartOwner, onIncumbentReplaced }) => {
           if (restartOwner) {
             childPrimaryM3.emit('exit', 139, null)
             onIncumbentReplaced?.(primary, { confirmedAbsentOnly: true })
@@ -759,19 +759,7 @@ describe('daemon restart', () => {
         const l1StoppedFlags: (boolean | undefined)[] = []
         const l1Spawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (
-            _s,
-            _t,
-            _p,
-            launchNonce,
-            _sig,
-            _owner,
-            _c,
-            _r,
-            _cb,
-            _k,
-            restartOwnerStopped
-          ) => {
+          launcher: async ({ launchNonce, restartOwnerStopped }) => {
             l1StoppedFlags.push(restartOwnerStopped)
             return {
               launchNonce: launchNonce ?? 'l1-fresh',

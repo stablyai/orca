@@ -178,7 +178,7 @@ it('keeps local shells on the fallback until a deferred restart passes PTY healt
   const servers: DaemonServer[] = []
   const launch = vi
     .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation((dir) => async (socketPath, tokenPath, pidPath, launchNonce) => {
+    .mockImplementation((dir) => async ({ socketPath, tokenPath, pidPath, launchNonce }) => {
       const first = servers.length === 0
       const server = new DaemonServer({
         socketPath,
@@ -346,7 +346,7 @@ it('requires confirmation when a restart joins startup after a live session impo
   const servers: DaemonServer[] = []
   const launch = vi
     .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation((dir) => async (socketPath, tokenPath, pidPath, launchNonce) => {
+    .mockImplementation((dir) => async ({ socketPath, tokenPath, pidPath, launchNonce }) => {
       const server = new DaemonServer({
         socketPath,
         tokenPath,
@@ -426,7 +426,7 @@ it('retains initial leased handle identity in initDaemonPtyProvider if B answers
   let launchSeq = 0
   const launch = vi
     .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation(() => async (socketPath, tokenPath) => {
+    .mockImplementation(() => async ({ socketPath, tokenPath }) => {
       launchSeq++
       if (launchSeq > 1) {
         throw new Error('init-B respawn failed')

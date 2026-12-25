@@ -20,6 +20,7 @@ import {
   isWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
 import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
@@ -206,7 +207,8 @@ function bareWorktreeId(value: string): string | null {
   return id &&
     splitWorktreeId(id) &&
     !id.includes(PTY_SESSION_ID_SEPARATOR) &&
-    !id.startsWith('editor:')
+    !id.startsWith('editor:') &&
+    !id.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)
     ? id
     : null
 }

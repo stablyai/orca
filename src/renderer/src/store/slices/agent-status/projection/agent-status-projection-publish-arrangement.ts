@@ -1,4 +1,4 @@
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { resolveNativeChatActiveLayoutLeafId } from '@/components/native-chat/pane/routing/native-chat-leaf-routing'
 import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../../shared/agent-status/mobile-terminal-status-shaping'
 import type { AppState } from '../../../types'

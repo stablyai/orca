@@ -68,6 +68,10 @@ export function applyJournalSqlMessageSteps(
         result.editDeadline = commit.editDeadline
       }
     } catch (error) {
+      // SQLITE_FULL can roll back the whole transaction; without its savepoint the next line would hide why.
+      if (!db.isTransaction) {
+        throw error
+      }
       db.exec('ROLLBACK TO journal_message_step; RELEASE journal_message_step')
       result.failure = journalSqlFailure(error)
       break

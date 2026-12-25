@@ -151,6 +151,7 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
+    deps.runtime?.markPtyStopRequested?.(args.id, intentionalStop ? undefined : 'operator')
     await stopRendererOwnedPtyProcess(deps, args, validateOwner)
     stopped = true
   } finally {
@@ -167,8 +168,7 @@ async function stopRendererOwnedPtyProcess(
   args: { id: string; keepHistory?: boolean },
   validateOwner?: () => void
 ): Promise<void> {
-  const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
-  runtime?.markPtyStopRequested?.(args.id)
+  const { store, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
   const connectionId = getPtySshConnectionId(args.id)
   const bridgedStop = stopLegacyRelayBridgedPty(args.id, connectionId, args.keepHistory === true)
   if (bridgedStop) {
@@ -252,7 +252,7 @@ async function stopFencedRendererPty(
       (result.outcome === 'ended' || result.outcome === 'already_exited') &&
       ptyIncarnationById.get(args.id) === args.expectedIncarnationId
     ) {
-      deps.runtime?.markPtyStopRequested?.(args.id)
+      deps.runtime?.markPtyStopRequested?.(args.id, 'operator')
       finishPtyShutdown(
         args.id,
         null,

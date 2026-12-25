@@ -237,14 +237,14 @@ export function TerminalPredictiveEchoSetting({
         )}
         keywords={searchKeywords(
           [
-            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
-            { key: 'components.settings.terminal.search.localEcho', fallback: 'local echo' },
-            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
-            { key: 'components.settings.terminal.search.ssh', fallback: 'ssh' },
-            { key: 'components.settings.terminal.search.latency', fallback: 'latency' },
-            { key: 'components.settings.terminal.search.lag', fallback: 'lag' },
-            { key: 'components.settings.terminal.search.typing', fallback: 'typing' },
-            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+            ['components.settings.terminal.search.predictive', 'predictive'],
+            ['components.settings.terminal.search.localEcho', 'local echo'],
+            ['components.settings.terminal.search.remote', 'remote'],
+            ['components.settings.terminal.search.ssh', 'ssh'],
+            ['components.settings.terminal.search.latency', 'latency'],
+            ['components.settings.terminal.search.lag', 'lag'],
+            ['components.settings.terminal.search.typing', 'typing'],
+            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
           ],
           t
         )}
@@ -318,13 +318,13 @@ export function TerminalPredictiveEchoSetting({
         )}
         keywords={searchKeywords(
           [
-            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
-            { key: 'components.settings.terminal.search.echo', fallback: 'echo' },
-            { key: 'components.settings.terminal.search.underline', fallback: 'underline' },
-            { key: 'components.settings.terminal.search.dim', fallback: 'dim' },
-            { key: 'components.settings.terminal.search.style', fallback: 'style' },
-            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
-            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+            ['components.settings.terminal.search.predictive', 'predictive'],
+            ['components.settings.terminal.search.echo', 'echo'],
+            ['components.settings.terminal.search.underline', 'underline'],
+            ['components.settings.terminal.search.dim', 'dim'],
+            ['components.settings.terminal.search.style', 'style'],
+            ['components.settings.terminal.search.remote', 'remote'],
+            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
           ],
           t
         )}

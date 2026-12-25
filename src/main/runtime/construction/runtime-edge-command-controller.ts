@@ -32,7 +32,11 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
   ): Promise<void>
 }
 
-type ViewedEmulatorCommand = 'emulatorAttach' | 'emulatorShutdown' | 'emulatorKill'
+type ViewedEmulatorCommand =
+  | 'emulatorAttach'
+  | 'emulatorShutdown'
+  | 'emulatorKill'
+  | 'emulatorCloseTab'
 
 export type RuntimeEdgeCommandSurface = BrowserSurface &
   PublicMethods<RuntimeJiraCommands> &
@@ -214,6 +218,7 @@ export class RuntimeEdgeCommandController {
       emulatorAttach: this.emulatorViewers.emulatorAttach.bind(this.emulatorViewers),
       emulatorShutdown: this.emulatorViewers.emulatorShutdown.bind(this.emulatorViewers),
       emulatorKill: this.emulatorViewers.emulatorKill.bind(this.emulatorViewers),
+      emulatorCloseTab: this.emulatorViewers.emulatorCloseTab.bind(this.emulatorViewers),
       browserScreencast: async (params, options) =>
         (await this.loadScreencasts()).start(params, options)
     } as RuntimeEdgeCommandSurface

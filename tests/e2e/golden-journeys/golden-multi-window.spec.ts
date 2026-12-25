@@ -13,6 +13,7 @@ import {
   waitForActiveTerminalManager,
   waitForTerminalOutput
 } from '../terminal/layout/terminal-pane-operations'
+import { waitForPtyOutput } from '../terminal/lifecycle/terminal-pty-readiness'
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../global-teardown'
 import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
@@ -594,7 +595,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       restoreSplitTab.ptyId,
       splitMarkerEchoCommand('mw-t3-rs', '-ok')
     )
-    await waitForTerminalOutput(restoreTabWin1Page, 'mw-t3-rs-ok', 20_000)
+    await waitForPtyOutput(restoreTabWin1Page, restoreSplitTab.ptyId, 'mw-t3-rs-ok', 20_000)
 
     const restoreTabWin2Key = await claimNewWindow(mainPage, {
       kind: 'tab',

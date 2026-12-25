@@ -16,15 +16,21 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createMarkdownLinkAction(
-  _set: EditorSet,
-  get: EditorGet
-): Pick<EditorSlice, 'activateMarkdownLink'> {
+  _set: AppStoreSet,
+  get: AppStoreGet
+): {
+  /** `clickOrder` is taken at the click, so one that waited for this chunk never beats a newer open. */
+  activateMarkdownLink: (
+    clickOrder: number,
+    ...args: Parameters<EditorSlice['activateMarkdownLink']>
+  ) => ReturnType<EditorSlice['activateMarkdownLink']>
+} {
   return {
-    activateMarkdownLink: async (rawHref, ctx) => {
+    activateMarkdownLink: async (clickOrder, rawHref, ctx) => {
       const initialState = get()
       let inferredRuntimeEnvironmentId: string | null | undefined
       if (!ctx.sourceOwner && ctx.runtimeEnvironmentId === undefined) {
@@ -86,7 +92,10 @@ export function createMarkdownLinkAction(
         return
       }
 
-      const isCurrent = beginLinkOpenRequest()
+      const isCurrent = beginLinkOpenRequest(clickOrder)
+      if (!isCurrent()) {
+        return
+      }
       const openEditTarget = (
         file: {
           filePath: string

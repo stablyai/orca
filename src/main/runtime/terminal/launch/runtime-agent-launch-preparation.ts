@@ -1,5 +1,5 @@
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveStartupCwdWithFallback } from '../../../ipc/pty/host-env/spawn-startup-target'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'

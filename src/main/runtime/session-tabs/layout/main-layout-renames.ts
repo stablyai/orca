@@ -35,10 +35,6 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
     ...args: Parameters<PersistHeadlessTerminalTitleMethods['persistHeadlessTerminalTitle']>
   ): ReturnType<PersistHeadlessTerminalTitleMethods['persistHeadlessTerminalTitle']>
 
-  protected abstract resolveMobileSessionHostTabId(
-    ...args: Parameters<PersistHeadlessTerminalTitleMethods['resolveMobileSessionHostTabId']>
-  ): ReturnType<PersistHeadlessTerminalTitleMethods['resolveMobileSessionHostTabId']>
-
   /** The pane a handle names in main's layout: its live terminal's pane, else the graph's. */
   private mainOwnedPaneOfHandle(handle: string): MainOwnedPane | null {
     const surfaces = startedMainTerminalSurfaces(this)

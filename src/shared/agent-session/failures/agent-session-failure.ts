@@ -26,6 +26,7 @@ import {
   type AgentSessionRefusalReference
 } from './agent-session-wire-refusals'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../validation/plain-record'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
@@ -65,6 +66,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'launchPreparationFailed',
   'conversationOpenInTerminal',
   'conversationOpenElsewhere',
+  /** Orca's own Codex server never let go of the conversation's file; only its exit does. */
+  'conversationHeldByOrcaServer',
   'providerExited',
   'restartFailed',
   'providerRejected',
@@ -103,6 +106,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'backgroundTaskNotStopped',
   'answerUnconfirmed',
   'hostFault',
+  /** Orca stopped the agent because its output could not be saved on a full disk. */
+  'hostDiskFull',
   /** Orca stopped an agent whose start never finished. */
   'hostStopped',
   /** The provider is retrying a request its API refused; not a failure yet. */
@@ -268,13 +273,9 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.text === 'string' &&
     (value.audience === 'person' || value.audience === 'log')
   )
@@ -282,7 +283,7 @@ export function isProviderDiagnostic(value: unknown): value is ProviderDiagnosti
 
 /** A retry as a reader meets it; undefined when it names no field. */
 export function readProviderRetry(value: unknown): AgentSessionProviderRetry | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const error =
@@ -311,7 +312,7 @@ function positiveInteger(value: unknown): number | undefined {
 
 /** Return undefined for unplaceable/newer facts so readers use their no-fact fallback. */
 export function readAgentSessionFailureFact(value: unknown): AgentSessionFailureFact | undefined {
-  if (!isRecord(value) || !isAgentSessionFailureKind(value.kind)) {
+  if (!isPlainRecord(value) || !isAgentSessionFailureKind(value.kind)) {
     return undefined
   }
   const refusal = readAgentSessionRefusalReference(value.refusal)

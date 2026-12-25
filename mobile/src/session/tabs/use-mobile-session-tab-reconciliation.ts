@@ -21,8 +21,9 @@ import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
 } from '../../browser/mobile-browser-host-support'
+import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 
-export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownActionsModel) {
+export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconciliationScope) {
   const {
     hostId,
     worktreeId,

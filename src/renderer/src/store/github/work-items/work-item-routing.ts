@@ -25,6 +25,7 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
 import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
@@ -281,6 +282,6 @@ export function isGitHubUnavailableWorkItemsError(error: unknown): boolean {
   if (error instanceof RuntimeRpcCallError && error.code !== 'runtime_error') {
     return false
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return classifyGitHubUnavailable(message) !== null
 }

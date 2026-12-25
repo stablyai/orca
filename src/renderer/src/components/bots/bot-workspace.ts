@@ -159,11 +159,6 @@ export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | 
   return botOfHomeWorkspace(groups, physical)
 }
 
-/** The bot's Chat, shown as its Home tab, which stays open for the life of the bot. */
-export function isBotChatSession(bots: readonly Bot[], sessionId: string): boolean {
-  return bots.some((bot) => bot.chatSessionId === sessionId)
-}
-
 /** Whether `tab` is the locked Home of the workspace that holds it, as its row shows it; with agents off there is no Home. */
 export function isBotChatTab(
   tab: Pick<Tab, 'contentType' | 'entityId' | 'worktreeId' | 'executionHostId'>,

@@ -19,6 +19,7 @@ import { liveTerminalsOfTab } from '../../session-lifecycle/close/closed-tab-ter
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { isPaneColumnSplitDropNoOp } from '../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { ownedSavedTabs, type EmulatorTabsHost } from '../../emulator/emulator-tabs'
 import { selectMobileSessionTab } from './mobile-session-tab-selection'
 
 export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithMainLayoutRenames {
@@ -27,6 +28,14 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
       OrcaRuntimeWithPruneMobileSessionTabGroupLayout['toMobileSessionTabsResult']
     >
   ): ReturnType<OrcaRuntimeWithPruneMobileSessionTabGroupLayout['toMobileSessionTabsResult']>
+
+  protected emulatorTabsHost(): EmulatorTabsHost {
+    return {
+      savedTabs: () => ownedSavedTabs(this.requireStore()),
+      applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+      terminalTab: (handle) => this.showTerminal(handle)
+    }
+  }
 
   /** A closed tab's rows' live terminals, read before main's close drops their panes. */
   protected liveTerminalsOfClosedTab(

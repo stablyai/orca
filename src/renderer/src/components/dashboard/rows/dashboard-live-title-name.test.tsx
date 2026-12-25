@@ -7,7 +7,7 @@ import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-trans
 import { useAgentRowConversationName } from './use-agent-row-conversation-name'
 import { rowConversationName } from '../snapshot/dashboard-card-labels'
 import { dashboardSnapshotReuseInputs } from '../snapshot/dashboard-snapshot-reuse'
-import type { DashboardAgentRow } from './dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 

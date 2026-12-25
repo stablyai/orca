@@ -261,7 +261,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   await waitFor(() => ghost.events.closes.length > 0, 3000)
   record(
     'P4 erase: busy while live, mismatch for another user, then erased; no data left; hello 4409',
-    busy.json?.outcome === 'busy' && otherUser.json?.outcome === 'mismatch' && erased.json?.outcome === 'erased' && afterErase.json?.assignment === null && (afterErase.json?.devices as unknown[]).length === 0 && g instanceof Error && ghost.events.closes.includes(4409),
+    busy.json?.outcome === 'busy' && otherUser.json?.outcome === 'mismatch' && erased.json?.outcome === 'erased' && afterErase.json?.assignment === null && (afterErase.json.devices as unknown[]).length === 0 && g instanceof Error && ghost.events.closes.includes(4409),
     `${busy.json?.outcome}/${otherUser.json?.outcome}/${erased.json?.outcome} left=${JSON.stringify(afterErase.json)} hello=${ghost.events.closes}`
   )
 }
@@ -279,9 +279,7 @@ async function sweepCheck(): Promise<void> {
 // storage; unauthenticated upgrades are limited per source (local limit 60/min).
 async function preAuthCheck(stateDir: string): Promise<void> {
   const list = () => readdirSync(stateDir, { recursive: true }).map(String).filter((f) => f.endsWith('.sqlite'))
-  const files = () => list().length
   const beforeList = new Set(list())
-  const before = files()
   const stray = await phoneOutcome(newHost().relayHostId, b64url(randomBytes(32)))
   await waitFor(() => stray.state.closed !== null, 3000)
   await sleep(500)

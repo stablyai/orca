@@ -18,11 +18,12 @@ import * as terminalOutput from '../../output-flow/terminal-output-ack'
 import { acceptTerminalLayoutSeq } from './terminal-stream-layout'
 import { createTerminalStreamResumeCursor } from './terminal-stream-resume'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
+import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 
 const snapshotByteBudget = mobileTerminalSnapshotByteBudget()
 
 export function useMobileSessionTerminalSubscription(
-  scope: MobileSessionTerminalSubscriptionFoundationModel
+  scope: MobileSessionTerminalSubscriptionScope
 ) {
   const {
     client,

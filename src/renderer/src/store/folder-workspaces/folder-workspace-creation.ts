@@ -1,7 +1,6 @@
 import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import type { FolderWorkspaceCreateResult } from '../../../../shared/folder-workspaces/folder-workspace-create'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
@@ -17,8 +16,8 @@ import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 export function createFolderWorkspaceCreateAction(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): RepoSlice['createFolderWorkspace'] {
   return async (args, options) => {
     try {

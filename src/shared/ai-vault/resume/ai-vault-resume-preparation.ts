@@ -14,6 +14,8 @@ export type AiVaultPrepareSessionResumeArgs = Pick<
     /** A fork only reads the conversation, so a native chat that owns it does not refuse it.
      *  Older hosts drop the field and refuse as for a resume. */
     fork?: boolean
+    /** A copied command has no launch step to pick the account, so it asks for system-home rows too. */
+    followSelectedAccount?: boolean
   }
 
 export const AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY = 'ai-vault.chat-fork-source.v1' as const

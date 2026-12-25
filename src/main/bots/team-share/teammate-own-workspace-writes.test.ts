@@ -642,7 +642,7 @@ it("starts a terminal worker from a teammate's chat in the Home in their own wor
       runtime: r.runtime,
       worktreeId: r.home,
       agent: 'codex',
-      taskId: 'task-1',
+      title: 'worker-task-1',
       effects: [],
       person: r.runtime.chatTabPersonOf(C)
     })

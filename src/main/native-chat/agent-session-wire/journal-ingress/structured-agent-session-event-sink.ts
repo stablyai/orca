@@ -235,6 +235,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
 }): DeferredStructuredAgentSessionEventSink {
   const exit = new exits.StructuredAgentSessionExitObservation()
   const rootExit = new exits.StructuredAgentSessionRootExitReceipt()
+  rootExit.listen(() => (exit.rootExited = true))
   const watermarks = { ...DEFAULT_WATERMARKS, ...deps.watermarks }
   const failed = (error: unknown): void => {
     deps.logger.error('writing provider events to the chat journal failed', {

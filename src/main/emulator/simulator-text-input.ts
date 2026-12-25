@@ -4,6 +4,10 @@ import {
   encodeServeSimKeyboardFrame,
   type ServeSimKeyboardFrame
 } from '../../shared/emulator/emulator-keyboard-frame'
+import {
+  unknownEmulatorKeyMessage,
+  type EmulatorKeyName
+} from '../../shared/emulator/emulator-key-name'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { EmulatorError } from './emulator-errors'
@@ -103,4 +107,21 @@ async function typeSimulatorTextNow(input: SimulatorTextInput): Promise<void> {
     throw new EmulatorError('emulator_no_active', 'No active emulator stream for text input')
   }
   await pasteSimulatorText(input.udid, input.wsUrl, plan, await input.pasteKeyCode())
+}
+
+export function pressSimulatorKey(
+  udid: string,
+  key: EmulatorKeyName,
+  wsUrl: string | null
+): Promise<void> {
+  return runKeyedSerializedOperation(pendingInputByDevice, udid, async () => {
+    if (!wsUrl) {
+      throw new EmulatorError('emulator_no_active', 'No active emulator stream for key input')
+    }
+    const frames = buildServeSimKeyboardFramesForCode(key)
+    if (!frames) {
+      throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(key))
+    }
+    await sendServeSimFrameSequence(wsUrl, frames.map(encodeServeSimKeyboardFrame))
+  })
 }

@@ -1,4 +1,4 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
 import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import {
@@ -11,8 +11,9 @@ import { clampPetSize } from './ui-slice-hydration-sanitizers'
 import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
   return {
     workspacePortScan: null,
     workspacePortScansByKey: {},

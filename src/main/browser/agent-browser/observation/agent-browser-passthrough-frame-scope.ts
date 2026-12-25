@@ -1,4 +1,4 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const TOP_LEVEL_URL_NAV_COMMANDS = new Set(['open', 'goto', 'navigate'])
 export const BATCH_OPTIONS: ReadonlySet<string> = new Set(['--bail', '--json', '--omit-command'])
@@ -118,7 +118,7 @@ export function resolvePassthroughFrameScopeEffect(
   }
   const tokenLists = Array.isArray(result)
     ? result.flatMap((outcome, i) =>
-        isRecord(outcome) && outcome.success === true
+        isPlainRecord(outcome) && outcome.success === true
           ? [resolveBatchOutcomeTokens(outcome, i, rawSteps, nonEmptySteps)]
           : []
       )

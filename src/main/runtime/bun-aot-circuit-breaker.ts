@@ -8,6 +8,7 @@ import {
   trackBunAotStartupDiagnostic,
   type BunAotHealthRole
 } from './bun-aot-runtime-health'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
 export const FALLBACK_CIRCUIT_BREAKER_WINDOW_MS = 10 * 60_000
@@ -105,7 +106,7 @@ export function classifyDaemonBunAotFailure(error: unknown): {
   reason: string
   exitCode?: number
 } {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   // Restrict matching to the primary error line so appended stderr text cannot misclassify exits.
   const primaryLine = message.split(/\r?\n/, 1)[0] ?? message
   if (primaryLine.includes('timed out')) {

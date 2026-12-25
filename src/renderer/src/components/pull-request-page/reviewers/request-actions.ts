@@ -5,7 +5,6 @@ import {
   parseGitHubReviewerInputLogins
 } from '../../../../../shared/github/pull-requests/pr-reviewer-display'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
-import { buildRequestedReviewUsers } from '@/components/github/work-item-state-presentation'
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import { translate } from '@/i18n/i18n'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -14,6 +13,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { buildRequestedReviewUsers } from '@/components/github/requested-review-users'
 
 const MAX_REQUESTED_REVIEWERS = 15
 

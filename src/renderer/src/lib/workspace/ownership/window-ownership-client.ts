@@ -46,6 +46,7 @@ import {
   resolveWindowMoveDestinations,
   type WindowMoveDestinationsOptions
 } from './window-move-client'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export * from './window-ownership-identity'
 export { workspaceIdentityForRenderer, workspaceRefForRenderer }
@@ -70,20 +71,9 @@ const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
 
 let currentSnapshot: WindowOwnershipSnapshot = EMPTY_SNAPSHOT
 let ownershipSnapshotHydrated = false
-const snapshotListeners = new Set<() => void>()
+const snapshotListeners = createListenerSet()
 
-function notifySnapshotListeners(): void {
-  for (const listener of snapshotListeners) {
-    listener()
-  }
-}
-
-export function subscribeWindowOwnershipSnapshot(listener: () => void): () => void {
-  snapshotListeners.add(listener)
-  return () => {
-    snapshotListeners.delete(listener)
-  }
-}
+export const subscribeWindowOwnershipSnapshot = snapshotListeners.subscribe
 
 export function useWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   return useSyncExternalStore(
@@ -241,7 +231,7 @@ export function setWindowOwnershipSnapshot(
   ) {
     ownershipSnapshotHydrated = false
   }
-  notifySnapshotListeners()
+  snapshotListeners.notify()
 }
 
 export const ownerWindowKeyOfProject = (

@@ -1,3 +1,5 @@
+import { iterateLines } from '../../text/line-iteration'
+
 /** Carries the sign-in link of an in-flight `codex login` from main to every window. */
 export const CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL = 'codexAccounts:pendingLoginUrlChanged'
 
@@ -73,7 +75,7 @@ export function extractCodexAuthError(output: string | null | undefined): string
   }
 
   let cleanPrefix = ''
-  for (const rawLine of iterateCodexOutputLines(output)) {
+  for (const rawLine of iterateLines(output)) {
     const line = rawLine.replace(ANSI_ESCAPE_RE, '').trim()
     if (!line) {
       continue
@@ -88,25 +90,4 @@ export function extractCodexAuthError(output: string | null | undefined): string
   }
 
   return isCodexAuthError(cleanPrefix) ? cleanPrefix : null
-}
-
-function* iterateCodexOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
 }

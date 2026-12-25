@@ -14,6 +14,7 @@ import {
 import { WslCliInstaller } from './wsl-cli-installer'
 import { runSerializedWslCliRegistrationOperation } from './wsl-cli-registration-operation'
 import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Why: each repair spawns a guest shell; a small cap bounds the startup fan-out.
 const MAX_CONCURRENT_DISTRO_REPAIRS = 2
@@ -161,7 +162,7 @@ export async function reconcileManagedWslCliRegistrations(
       return {
         distro,
         outcome: 'failed',
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       }
     }
     const result: WslCliRegistrationReconciliationResult = {
@@ -189,7 +190,7 @@ export async function reconcileManagedWslCliRegistrations(
       // Advisory bookkeeping failure must not reclassify a completed on-disk repair.
       console.warn(
         `[wsl-cli] Failed to record ${distro} registration observation:`,
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
     return result

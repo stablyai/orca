@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { blankMarkdown } from '../markdown/blank-markdown'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
   botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
+import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from './bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
 
@@ -56,6 +59,45 @@ it.each([
   ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
 ])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
   expect(botGroupAudience(text, group, bots)).toEqual([reached])
+})
+
+it('leaves indented code out of a draft and of its trimmed send', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const both = ['bot-alice', 'bot-bob']
+  const chip = '[Image](orca-image:map) '
+  const reached: [draft: string, ids: string[]][] = [
+    ['Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check', ['bot-bob']],
+    ['Example:\r\n\r\n\t@everyone\r\n@Bob check', ['bot-bob']],
+    ['# Title\n    @everyone\n@Bob check', ['bot-bob']],
+    ['```\nx\n```\n    @everyone\n@Bob check', ['bot-bob']],
+    ['Intro\n    @Bob check', ['bot-bob']],
+    ['- Review\n\n    @Bob check', ['bot-bob']],
+    ['See:\n    ```js\n    a\n\n    @Alice\n    ```\n@Bob check', ['bot-bob']],
+    // The send trims these first spaces, so the room shows these words as prose.
+    ['    @everyone\n\n@Bob check', both],
+    ['    @Alice\n    @Bob', both],
+    [`Compare\n\n${chip.repeat(4)}@Bob check`, ['bot-bob']]
+  ]
+  for (const [draft, ids] of reached) {
+    const sent = draft.trim().replaceAll(chip, '[Image #1] ')
+    expect(botGroupDraftAudience(draft, room, bots), draft).toEqual({ ids, addressed: true })
+    expect(botGroupPostReach(sent, 1, room, bots).audience, draft).toEqual(ids)
+  }
+  // A quoted reply is sent below its quote, which the draft's preview never sees.
+  expect(botGroupDraftAudience('    @Bob look', room, bots)).toEqual({
+    ids: ['bot-bob'],
+    addressed: true
+  })
+  for (const sent of [
+    '> Replying to the earlier message from Alice:\n> hi\n\n    @Bob look',
+    '> Replying to my earlier message:\n> hi\n\nSee:\n\n    @everyone\n\n@Bob check'
+  ]) {
+    expect(botGroupPostReach(sent, 0, room, bots).audience, sent).toEqual(['bot-bob'])
+  }
+  // A reply's blanked code leaves spaces that are no indent.
+  expect(botGroupReplyMentions('Done.\n\n     @Alice check', group, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: 12 }
+  ])
 })
 
 describe('file references beside quoted prose', () => {
@@ -123,6 +165,24 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
   expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
 })
 
+it('reads a double-backtick span as code and names beside it as mentions', async () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const reached = {
+    'Heads up ``@everyone`` x, @Bob y': ['bot-bob'],
+    'Ask @Bob about ``run `git status` with @Alice please``': ['bot-bob'],
+    '`x ``y` @Alice `` @Bob': ['bot-alice', 'bot-bob'],
+    '@"/a ``b/x.txt" @Alice see ``y``': ['bot-alice']
+  }
+  for (const [text, ids] of Object.entries(reached)) {
+    expect(botGroupAudience(text, room, bots), text).toEqual(ids)
+    expect(botGroupDraftAudience(text, room, bots), text).toEqual({ ids, addressed: true })
+  }
+  const reply = await blankMarkdown('`x` @Alice please check')
+  expect(botGroupReplyMentions(reply, room, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: 4 }
+  ])
+})
+
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
@@ -132,6 +192,23 @@ describe('botGroupQuotedReplyDraft', () => {
 
   it('addresses an unaddressed draft to the quoted member', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots)).toBe('@Alice why?')
+  })
+
+  it('keeps a draft that opens with a heading, fence or quote reaching only the quoted member', () => {
+    for (const [draft, reply] of [
+      ['# Title\n    @Bob x', '@Alice\n\n# Title\n    @Bob x'],
+      ['    # T\n    @everyone', '@Alice\n\n# T\n    @everyone'],
+      ['```\nx\n```\n\n    @everyone', '@Alice\n\n```\nx\n```\n\n    @everyone'],
+      ['> ask @Bob', '@Alice\n\n> ask @Bob']
+    ]) {
+      expect(botGroupQuotedReplyDraft('bot-alice', draft, group, bots)).toBe(reply)
+      expect(botGroupPostReach(reply, 0, group, bots).audience).toEqual(['bot-alice'])
+    }
+  })
+
+  it('sends a draft whose mention continues the quote it opens with as typed', () => {
+    const draft = '> q\n    # T\n    @Bob'
+    expect(botGroupQuotedReplyDraft('bot-alice', draft, group, bots)).toBe(draft)
   })
 
   it('leaves the draft to the room default once the member has left', () => {

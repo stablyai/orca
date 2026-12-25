@@ -7,6 +7,55 @@ import {
 } from './hidden-output-restore-limits'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
+import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
+
+export type HiddenOutputRestoreState = {
+  hiddenOutputRestoreDisclosedGap: { ptyId: string; episode: number } | null
+  hiddenOutputRestoreReplayingSnapshot: {
+    pendingDeliveryStartSeq?: number
+    seq: number
+    paintsContent: boolean
+  } | null
+  hiddenOutputSnapshotScrollRestore: {
+    ptyId: string | null
+    generation: number
+    valid: boolean
+    started: boolean
+  } | null
+  restoredSnapshotBaselineSeq: number | null
+  restoredSnapshotBaselinePtyId: string | null
+  restoredSnapshotExpectedStartSeq: number | null
+  restoredSnapshotDeliveryWindowStartSeq: number | null
+  hiddenOutputRestoreInFlight: Promise<void> | null
+  hiddenOutputRestoreLegacyPtyId: string | null
+  hiddenOutputRestoreFloodRepaintTimer: ReturnType<typeof setTimeout> | null
+  cancelHiddenOutputSnapshotScrollRestore: () => void
+  hiddenOutputRestoreDeferredRetryTimer: ReturnType<typeof setTimeout> | null
+  scheduleHiddenOutputRestoreDeferredRetry: () => void
+  clearHiddenOutputRestoreState: () => void
+  cancelSnapshotScrollRestore: () => void
+  hiddenOutputRestoreForegroundDeadlineTimer: ReturnType<typeof setTimeout> | null
+  hiddenOutputRestoreFloodSuppressedUntil: number
+  cancelHiddenOutputRestoreFloodRepaintPark: (() => void) | null
+  hiddenOutputRestoreFreshSnapshotNeeded: boolean
+  hiddenOutputRestoreNeeded: boolean
+  hiddenOutputRestoreLatestDropEpisode: number | null
+  hiddenOutputRestoreRemoteOutcomeAttempts: number
+  hiddenOutputRestoreLocalGateAttempts: number
+  hiddenOutputRestorePendingChunks: PendingHiddenOutputRestoreChunk[]
+  hiddenOutputRestorePendingOverflow: boolean
+  hiddenOutputRestoreRetryDeferred: boolean
+  hiddenOutputRestoreScheduled: boolean
+  hiddenOutputRestoreDeferredRetryAttempts: number
+  hiddenOutputRestoreAbandonCycles: number
+  certifiedDeadRestoreRecoveryRequested: boolean
+  hiddenOutputRestoreGeneration: number
+  hiddenOutputRestorePendingChars: number
+  hiddenOutputRestorePtyId: string | null
+  markHiddenOutputRestoreNeeded: () => void
+  markHiddenOutputRestoreAfterGap: (ptyId?: string | null, generation?: number) => boolean
+  resetHiddenOutputRestoreIfPtyChanged: () => void
+}
 
 export function initializeHiddenOutputRestoreState(session: ConnectPanePtySession): void {
   session.hiddenOutputRestoreNeeded = false

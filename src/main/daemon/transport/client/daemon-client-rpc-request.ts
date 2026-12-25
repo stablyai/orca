@@ -1,5 +1,6 @@
 import type { Socket } from 'node:net'
 import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import {
   DAEMON_UNAVAILABLE_RECONNECT_MESSAGE,
@@ -196,7 +197,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       sent = true
     } catch (err) {
       // Wrap transport throws and drop the pending timer so they cannot masquerade as daemon refusals.
-      rejectAndDrop(new DaemonConnectionLostError(err instanceof Error ? err.message : String(err)))
+      rejectAndDrop(new DaemonConnectionLostError(errorMessage(err)))
     }
   })
 }

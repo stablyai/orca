@@ -1,4 +1,4 @@
-// Decode foreign views permissively: ignore unknown keys and degrade unknown arms (remote-wire-compatibility.md, Rules 1/4). Never load the strict host record codec; type-only references keep renderer loading safe.
+// Decode foreign views permissively: ignore unknown keys and degrade unknown arms. Never load the strict host record codec; type-only references keep renderer loading safe.
 
 import type {
   AgentChildWorkKind,

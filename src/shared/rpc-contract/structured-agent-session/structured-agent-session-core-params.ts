@@ -197,6 +197,16 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
     .strict()
 )
 
+/** Older clients and host-initiated sends only identify the card. */
+export const QueuedMessageSendParams = lazyZodSchema(() =>
+  QueuedMessageActionParams.extend({
+    expectedBodyFingerprint: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
+  })
+)
+
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */
 export const QueuedMessagesResumeParams = lazyZodSchema(() =>
   z.object({ envelope: MutationEnvelope }).strict()

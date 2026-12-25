@@ -8,17 +8,22 @@ import {
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import { RuntimeFederationOperations } from '../../orchestration/federation/runtime-federation-operations'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export abstract class TerminalListHostScope extends RuntimeFederationOperations {
-  protected abstract tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
+export type TerminalListHostScopeHost = {
+  getStore(): RuntimeStore | null
+  tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
+}
 
-  protected listKnownExecutionHostIds(
+export class TerminalListHostScope {
+  constructor(private readonly host: TerminalListHostScopeHost) {}
+
+  knownHostIds(
     additionalHostIds: Iterable<ExecutionHostId> = [],
     includeConfiguredHosts = true
   ): Set<ExecutionHostId> {
     const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const hostId of this.store?.getWorkspaceSessionHostIds?.() ?? []) {
+    for (const hostId of this.host.getStore()?.getWorkspaceSessionHostIds?.() ?? []) {
       hostIds.add(hostId)
     }
     for (const hostId of additionalHostIds) {
@@ -27,10 +32,10 @@ export abstract class TerminalListHostScope extends RuntimeFederationOperations 
       }
     }
     if (includeConfiguredHosts) {
-      for (const repo of this.store?.getRepos?.() ?? []) {
+      for (const repo of this.host.getStore()?.getRepos?.() ?? []) {
         hostIds.add(getRepoExecutionHostId(repo))
       }
-      for (const folder of this.store?.getFolderWorkspaces?.() ?? []) {
+      for (const folder of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
         if (folder.executionHostId) {
           hostIds.add(folder.executionHostId)
         } else if (folder.connectionId) {
@@ -41,13 +46,13 @@ export abstract class TerminalListHostScope extends RuntimeFederationOperations 
     return hostIds
   }
 
-  protected buildTerminalListHostScope(
+  build(
     targetWorktreeId: string | null,
     terminals: readonly RuntimeTerminalSummary[],
     worktrees: Iterable<ResolvedWorktree>,
     queriedHostIds: ReadonlySet<ExecutionHostId>
   ): { hostIds: ExecutionHostId[]; omittedHostIds: ExecutionHostId[] } {
-    const known = this.listKnownExecutionHostIds(
+    const known = this.knownHostIds(
       queriedHostIds,
       targetWorktreeId !== FLOATING_TERMINAL_WORKTREE_ID
     )
@@ -72,12 +77,12 @@ export abstract class TerminalListHostScope extends RuntimeFederationOperations 
       }
     }
     const scoped = targetWorktreeId
-      ? (targetHost ?? this.tryGetExecutionHostIdForWorktree(targetWorktreeId))
+      ? (targetHost ?? this.host.tryGetExecutionHostIdForWorktree(targetWorktreeId))
       : null
     if (scoped) {
       known.add(scoped)
       if (parseExecutionHostId(scoped)?.kind === 'runtime') {
-        for (const folder of this.store?.getFolderWorkspaces?.() ?? []) {
+        for (const folder of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
           if (
             folder.executionHostId &&
             parseExecutionHostId(folder.executionHostId)?.kind === 'runtime' &&
@@ -90,7 +95,8 @@ export abstract class TerminalListHostScope extends RuntimeFederationOperations 
     }
     if (targetWorktreeId?.startsWith('folder:')) {
       const folderId = targetWorktreeId.slice('folder:'.length)
-      const folder = this.store
+      const folder = this.host
+        .getStore()
         ?.getFolderWorkspaces?.()
         .find((candidate) => candidate.id === folderId)
       if (

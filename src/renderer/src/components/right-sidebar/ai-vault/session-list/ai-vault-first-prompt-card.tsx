@@ -153,7 +153,7 @@ export function FirstPromptCard({
   return (
     <section className="space-y-1.5">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <span className="text-muted-foreground/80">
+        <span className="text-muted-foreground opacity-80 forced-colors:opacity-100">
           <TextCursorInput className="size-3" />
         </span>
         <span>{promptSectionLabel(displaySource, t)}</span>

@@ -4,7 +4,7 @@ import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from './termi
 export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWithReclaimTerminalForDesktop {
   protected abstract applyLayout(ptyId: string, target: PtyLayoutTarget): Promise<ApplyLayoutResult>
 
-  // Most-recent mobile actor owns phone-fit dimensions (docs/mobile-presence-lock.md).
+  // Most-recent mobile actor owns phone-fit dimensions.
   protected pickMostRecentActor(
     inner: Map<string, { clientId: string; lastActedAt: number }>
   ): { clientId: string; lastActedAt: number } | null {
@@ -41,7 +41,7 @@ export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWith
   }
 
   // applyLayout owns layout, fit overrides and PTY resize, except dead-PTY cleanup deletes.
-  // Serialize all triggers through enqueueLayout so resize awaits cannot reorder wire seq (docs/mobile-terminal-layout-state-machine.md).
+  // Serialize all triggers through enqueueLayout so resize awaits cannot reorder wire seq.
 
   getLayout(ptyId: string): PtyLayoutState | null {
     return this.layouts.get(ptyId) ?? null

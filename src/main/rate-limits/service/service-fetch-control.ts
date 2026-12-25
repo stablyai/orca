@@ -4,9 +4,24 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
+import { MuseWeeklyExpiry, withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import { RateLimitServicePublication } from './service-publication'
+import type { InternalRateLimitState } from './service-types'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  protected readonly museWeeklyExpiry = new MuseWeeklyExpiry()
+
+  protected override updateState(next: InternalRateLimitState): void {
+    super.updateState(next)
+    this.watchMuseWeeklyExpiry()
+  }
+
+  protected watchMuseWeeklyExpiry(): void {
+    this.museWeeklyExpiry.watch(this.state.muse, () =>
+      this.updateState({ ...this.state, muse: withoutExpiredMuseWeekly(this.state.muse) })
+    )
+  }
+
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {

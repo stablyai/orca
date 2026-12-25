@@ -22,6 +22,11 @@ const CASTING_DISABLE_PATTERN =
 // Interpolated so this line is not itself a casting directive the gate would scan.
 const CASTING_SUPPRESSION_FORM = `// oxlint-disable-next-line ${CASTING_RULE} -- SAFETY: <why this cast is sound>`
 const CASTING_HINT = `Use a type annotation, \`satisfies\`, or a type guard instead (\`as const\` is allowed). If a cast is unavoidable, put \`${CASTING_SUPPRESSION_FORM}\` on the line above it.`
+const SIDE_EFFECT_IMPORTS_CONFIG = 'config/oxlint-side-effect-imports.json'
+const DIAGNOSTIC_HINTS = {
+  'typescript(consistent-type-assertions)': CASTING_HINT,
+  'import(no-unassigned-import)': `or deleted, because this line uses nothing from it. If loading it does something, add it to "allow" in ${SIDE_EFFECT_IMPORTS_CONFIG} instead.`
+}
 const REACT_DOCTOR_DISABLE_PATTERN =
   /^\s*\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s+react-doctor\/[\w-]+(?:\s*,\s*react-doctor\/[\w-]+)*\s*(?:--(?:(?!\*\/).)*)?(?:\*\/)?\s*$/
 const EXPLICIT_DISABLE_RULE_PATTERN = /(?:-disable(?:-next-line|-line)?\s+|^)[\w-]+(?:\/[\w-]+)?/
@@ -39,6 +44,11 @@ export const OXLINT_SCANS = [
   {
     label: 'casting code quality',
     args: ['--config', 'config/oxlint-code-quality-casting.json']
+  },
+  {
+    // Added lines only: some older bare imports stay because removing them would change load order.
+    label: 'side-effect imports',
+    args: ['--config', SIDE_EFFECT_IMPORTS_CONFIG]
   },
   {
     // CI native audit runs before mobile install and cannot see its cycles; keep local changed gate aligned.
@@ -445,10 +455,8 @@ function printDiagnostic(diagnostic, root) {
   const file = normalizedDiagnosticPath(root, diagnostic.filename)
   const line = diagnostic.labels?.[0]?.span?.line ?? 1
   const code = diagnostic.code ?? 'oxlint'
-  const message =
-    code === 'typescript(consistent-type-assertions)'
-      ? `${diagnostic.message} ${CASTING_HINT}`
-      : diagnostic.message
+  const hint = DIAGNOSTIC_HINTS[code]
+  const message = hint ? `${diagnostic.message} ${hint}` : diagnostic.message
   console.error(
     `::error file=${annotationValue(file)},line=${line},title=${annotationValue(code)}::${annotationValue(message)}`
   )

@@ -235,11 +235,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.webContents.on('did-finish-load', onFirstWindowLoad)
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
-    // The registry already dropped this window; a replacement may have registered since.
-    if (!mainWindow()) {
-      if (state.isServeMode) {
-        applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
-      }
+    // The registry already dropped this window; a replacement or a pop-out window may still be open.
+    if (state.isServeMode && !hasFullTrustWindow()) {
+      applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
     }
     clearExpectedRendererReload(rendererWebContentsId)
     if (!hasFullTrustWindow()) {

@@ -26,10 +26,7 @@ import {
   type ProjectRuntimeResolutionStore
 } from '../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveLocalMultiRepoFolderRuntime } from '../workspaces/execution-host/local-folder-runtime'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import {
   resolveWorktreeHostRouting,
   type WorktreeHostRouting

@@ -1,4 +1,5 @@
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionMcpAppCallToolResult,
@@ -49,7 +50,7 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
 
 async function request<T>(
   row: McpAppRow,
-  method: string,
+  method: RpcMethodName,
   params: Record<string, unknown>
 ): Promise<T> {
   const answer = await callStructuredAgentSession<AgentSessionMcpAppRequestResult<T>>(

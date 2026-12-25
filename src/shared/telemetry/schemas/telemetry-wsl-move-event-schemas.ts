@@ -89,7 +89,7 @@ export const wslMoveSchema = lazyZodSchema(() =>
     .strict()
 )
 
-/** What woke the move orchestrator (D3a) for a distro; `timer` is a retry or deferred re-check. */
+/** What woke the move orchestrator for a distro; `timer` is a retry or deferred re-check. */
 export const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
   'connect',
   'project_opened',

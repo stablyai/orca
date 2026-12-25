@@ -1,6 +1,8 @@
 import { applyRemoteViewerLaunchEnv } from '../../terminal/launch/remote-viewer-launch-env'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { refreshGitBashForConfiguredShell } from '../../../pty/shell-startup/git-bash'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   type buildWorktreeStartupForDraft,
@@ -23,9 +25,14 @@ type StartupBuilders = {
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
-  disabledTuiAgents: Parameters<typeof isTuiAgentEnabled>[1],
+  settings: Partial<Pick<GlobalSettings, 'disabledTuiAgents' | 'terminalWindowsShell'>>,
   build: StartupBuilders
 ) {
+  const { disabledTuiAgents } = settings
+  // A caller's own startup command is already quoted for the shell it last knew about.
+  if (!args.startup) {
+    await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
+  }
   const requestedAgent = args.startupAgent ?? args.createdWithAgent
   const requestedAgentEnabled =
     requestedAgent !== undefined ? isTuiAgentEnabled(requestedAgent, disabledTuiAgents) : false

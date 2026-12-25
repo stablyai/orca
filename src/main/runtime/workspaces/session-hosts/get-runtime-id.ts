@@ -11,11 +11,11 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { TerminalListHostScope } from '../../terminal/query/terminal-list-host-scope'
+import { RuntimeFederationOperations } from '../../orchestration/federation/runtime-federation-operations'
 import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
 import { twinRepoRouteListingToken } from './twin-repo-session-host'
 
-export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope {
+export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOperations {
   protected abstract buildResolvedWorktreeForHost(
     ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
   ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>

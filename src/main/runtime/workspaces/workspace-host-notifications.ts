@@ -6,9 +6,12 @@ import type { RuntimeWorkspaceRepoScanRefresh } from './catalog/workspace-repo-s
 import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { getPublicSshState } from '../hosts/platform-probe/public-ssh-state'
 import { splitWorktreeId } from '../../../shared/worktree/id'
-import { RuntimeEmulatorBinding } from '../emulator/runtime-emulator-binding'
+import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
+import type { BrowserBackend } from '../../browser/browser-backend'
+import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import { RuntimeWorkspaceNavigation } from './startup/runtime-workspace-navigation'
 
-export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeEmulatorBinding {
+export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorkspaceNavigation {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
     ...args: Parameters<
       OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
@@ -40,6 +43,60 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeEmulat
   private static readonly MAX_SSH_RELAY_RECOVERY_GENERATIONS = 512
 
   private sshRelayRecoveryGenerationSequence = 0
+
+  protected get agentBrowserBridge(): AgentBrowserBridge | null {
+    return this.browserHostBindings.agentBridge
+  }
+
+  protected get offscreenBrowserBackend(): BrowserBackend | null {
+    return this.browserHostBindings.offscreenBackend
+  }
+
+  setAgentBrowserBridge(bridge: AgentBrowserBridge | null): void {
+    this.browserHostBindings.setAgentBridge(bridge)
+  }
+
+  setAgentBrowserBridgeLoader(loader: (() => Promise<AgentBrowserBridge>) | null): void {
+    this.browserHostBindings.setAgentBridgeLoader(loader)
+  }
+
+  getAgentBrowserBridge(): AgentBrowserBridge | null {
+    return this.browserHostBindings.agentBridge
+  }
+
+  ensureAgentBrowserBridge(): Promise<AgentBrowserBridge | null> {
+    return this.browserHostBindings.ensureAgentBridge()
+  }
+
+  setOffscreenBrowserBackend(backend: BrowserBackend | null): void {
+    this.browserHostBindings.offscreenBackend = backend
+  }
+
+  getOffscreenBrowserBackend(): BrowserBackend | null {
+    return this.browserHostBindings.offscreenBackend
+  }
+
+  setEmulatorBridge(bridge: EmulatorBridge | null): void {
+    this.emulatorBinding.set(bridge)
+  }
+
+  setEmulatorBridgeLoader(loader: () => Promise<EmulatorBridge>): void {
+    this.emulatorBinding.setLoader(loader)
+  }
+
+  getEmulatorBridge(): EmulatorBridge | null {
+    return this.emulatorBinding.get()
+  }
+
+  ensureEmulatorBridge(): Promise<EmulatorBridge | null> {
+    return this.emulatorBinding.ensure()
+  }
+
+  // Why: browser profiles change in main's session registry, outside runtime methods.
+  notifyBrowserProfilesChanged(): void {
+    this.notifier?.browserProfilesChanged?.()
+    this.emitClientEvent({ type: 'browserProfilesChanged' })
+  }
 
   // Main SSH handlers bypass runtime methods, so they need a client-event entrypoint.
   notifySshStateChanged(targetId: string, state: SshConnectionState): void {

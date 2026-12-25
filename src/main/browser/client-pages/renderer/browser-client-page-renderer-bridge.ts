@@ -9,13 +9,17 @@ import {
   type BrowserClientPageRendererRequest as RendererRequest,
   type BrowserClientPageRetiredGuest
 } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
-import type { BrowserClientPageRenderer } from './browser-client-page-renderer-contract'
+import type {
+  BrowserClientPageMountOptions,
+  BrowserClientPageRenderer
+} from './browser-client-page-renderer-contract'
 import {
   clearPendingEntry,
   findRendererStateByEndpoint,
   hasLiveRendererBridge,
   readCurrentRendererFrame,
   readRendererReplyRequestId,
+  rendererReplyFailure,
   rendererReplyMatchesRequest,
   selectLiveRendererBridge,
   type BrowserClientPageRendererEndpoint,
@@ -119,8 +123,7 @@ export class BrowserClientPageRendererBridgeRegistry {
     state.bridge = Object.freeze({
       rendererWebContentsId: rendererId,
       isCurrent: () => this.isCurrent(state),
-      mountPage: (page, signal, metadataRevision) =>
-        this.mountPage(state, page, signal, metadataRevision),
+      mountPage: (page, signal, options) => this.mountPage(state, page, signal, options),
       rekeyPage: (previous, next, signal) => this.rekeyPage(state, previous, next, signal),
       retirePage: (page) => this.retirePage(state, page)
     })
@@ -169,15 +172,16 @@ export class BrowserClientPageRendererBridgeRegistry {
     state: RendererState,
     candidate: RendererPageIdentity,
     signal: AbortSignal,
-    metadataRevision?: number
+    { metadataRevision, restoresHistory }: BrowserClientPageMountOptions = {}
   ): Promise<{ webContentsId: number }> {
     const page = BrowserClientPageRendererIdentity.parse(candidate)
-    const rev = metadataRevision && metadataRevision > 0 ? { metadataRevision } : {}
-    const reply = await this.request(state, { type: 'mountPage', page, ...rev }, signal)
+    const reply = await this.request(
+      state,
+      { type: 'mountPage', page, metadataRevision: metadataRevision || undefined, restoresHistory },
+      signal
+    )
     if (reply.type !== 'mounted') {
-      throw new Error(
-        reply.type === 'failed' ? reply.errorCode : 'browser_client_page_mount_failed'
-      )
+      throw rendererReplyFailure(reply, 'browser_client_page_mount_failed')
     }
     return { webContentsId: reply.webContentsId }
   }
@@ -189,9 +193,7 @@ export class BrowserClientPageRendererBridgeRegistry {
     const page = BrowserClientPageRendererIdentity.parse(candidate)
     const reply = await this.request(state, { type: 'retirePage', page }, null)
     if (reply.type !== 'retired') {
-      throw new Error(
-        reply.type === 'failed' ? reply.errorCode : 'browser_client_page_retirement_failed'
-      )
+      throw rendererReplyFailure(reply, 'browser_client_page_retirement_failed')
     }
     return reply.guest
   }
@@ -206,9 +208,7 @@ export class BrowserClientPageRendererBridgeRegistry {
     const nextPage = BrowserClientPageRendererIdentity.parse(nextCandidate)
     const reply = await this.request(state, { type: 'rekeyPage', page, nextPage }, signal)
     if (reply.type !== 'rekeyed') {
-      throw new Error(
-        reply.type === 'failed' ? reply.errorCode : 'browser_client_page_rekey_failed'
-      )
+      throw rendererReplyFailure(reply, 'browser_client_page_rekey_failed')
     }
   }
 

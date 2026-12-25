@@ -27,6 +27,7 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
+import { iterateLines } from '../../shared/text/line-iteration'
 
 export function stripRefPrefix(ref: string): string {
   return normalizeHostedReviewHeadRef(ref)
@@ -47,24 +48,6 @@ type HostedReviewGitRun = (
   options?: HostedReviewGitRunOptions
 ) => Promise<{ stdout: string }>
 
-function* iterateGitOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
-}
-
 function parseSuffixRemoteRefs(
   output: string,
   base: string,
@@ -72,7 +55,7 @@ function parseSuffixRemoteRefs(
   allowRemoteShorthand: boolean
 ): string[] {
   const refs = new Set<string>()
-  for (const line of iterateGitOutputLines(output)) {
+  for (const line of iterateLines(output)) {
     const separator = line.indexOf(' ')
     if (separator === -1) {
       continue

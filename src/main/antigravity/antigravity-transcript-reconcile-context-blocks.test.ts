@@ -8,7 +8,7 @@ import {
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { acpDispatchPrompt } from '../acp/turns/acp-prompt-content'
-import { botIdleItemsNote } from '../bots/bot-active-work'
+import { botIdleItemsNote } from '../bots/bot-idle-items-note'
 import { BOT_FIRST_RUN_RULES } from '../bots/bot-preamble'
 import { TOOK_OVER_TURN_PREFIX } from '../../shared/native-chat/took-over-notice'
 import { prependedContextOf } from '../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'

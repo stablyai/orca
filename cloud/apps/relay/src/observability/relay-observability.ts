@@ -93,7 +93,7 @@ export type DatabaseLockWaitSample = {
   waiters: number
 }[]
 
-export interface RelayRuntimeObserver {
+export type RelayRuntimeObserver = {
   recordAuth(success: boolean): void
   recordForwardedBytes(bytes: number): void
   recordHttp(durationMs: number): void

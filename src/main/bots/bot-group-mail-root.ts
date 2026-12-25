@@ -1,12 +1,19 @@
 // Which group request a mail to a member continues, decided once for delivery and admission.
-import type { BotGroupMember, BotGroupTurn } from '../../shared/bots/bot-group'
+import {
+  isBotGroupMemberSession,
+  type BotGroupMember,
+  type BotGroupTurn
+} from '../../shared/bots/bot-group'
 import { BotGroupPeerScopeSchema, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../runtime/orchestration/db/messages/message-sender-dispatch'
+import { botHomeOfChat } from './bot-conversation-acts-for'
 import { isBotAnswer } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { lineageAncestors } from './bot-item-dispatch-facts'
+import { botOfSession } from './bot-session-tabs'
+import { parseOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
 
 /** The group request a message's turns serve: its own, or the human post it continues. */
 export const rootOf = (message: {
@@ -19,10 +26,10 @@ export const rootOf = (message: {
   rootSequence: message.rootSequence ?? message.sequence
 })
 
-/** Mail that starts a request of its own: a change to the member's items, or a worker's report or
+/** Mail that starts a request of its own: a change to the member's items, a worker's report or
  *  another computer's reply that lands after the request it served was stopped, which the bot's own
- *  chat reads too. */
-export type OwnRequestMail = 'items' | 'reports'
+ *  chat reads too, or the same bot's request from one of its other chats. */
+export type OwnRequestMail = 'items' | 'reports' | 'chat'
 
 /** Own-request mail's root before its line is saved: after every earlier request. */
 const ownRequestRoot = (
@@ -43,7 +50,7 @@ export function ownRequestMail(
   member: BotGroupMember
 ): OwnRequestMail | null {
   return (
-    (['items', 'reports'] as const).find(
+    (['items', 'reports', 'chat'] as const).find(
       (kind) => root.rootRequestId === `${kind}:${member.sessionId}`
     ) ?? null
   )
@@ -98,9 +105,24 @@ function requestScope(request: { record: string }): BotGroupPeerScope | null {
   return scope.success ? scope.data : null
 }
 
+/** Whether `from` is one of this bot's owner chats outside any room, as the send itself required. */
+function sentByOwnOtherChat(
+  groups: BotGroupRuntime,
+  member: BotGroupMember,
+  from: string
+): boolean {
+  const sessionId = parseOrcaSessionAddress(from)
+  if (!sessionId || isBotGroupMemberSession(sessionId)) {
+    return false
+  }
+  const bot = botOfSession(groups.runtime.bots, sessionId)
+  return bot?.id === member.botId && botHomeOfChat(groups.runtime, bot, sessionId) === 'owner'
+}
+
 /** The group request a mail to this member continues: a member's peer request, a reply to mail
  *  this member sent from a room turn, a report from a worker one of this member's turns started,
- *  or a new request (a change to its items, or a late reply/report after Stop). */
+ *  or a new request (a change to its items, a late reply/report after Stop, or the same bot's
+ *  request from another of its chats). */
 export function mailRoot(
   groups: BotGroupRuntime,
   groupId: string,
@@ -111,10 +133,19 @@ export function mailRoot(
     return ownRequest(groups, groupId, member, mail.id, 'items')
   }
   const db = groups.runtime.getOrchestrationDb()
-  const request =
-    db.getBotRequest(mail.id) ?? (mail.thread_id ? db.getBotRequest(mail.thread_id) : undefined)
+  const direct = db.getBotRequest(mail.id)
+  const request = direct ?? (mail.thread_id ? db.getBotRequest(mail.thread_id) : undefined)
   if (request) {
-    return requestScope(request)
+    const scope = requestScope(request)
+    if (scope) {
+      return scope
+    }
+    // Only the bot's own other chats send it unscoped requests; a reply on that thread must too.
+    const fromOwnChat =
+      request.from_bot_id === member.botId &&
+      request.to_bot_id === member.botId &&
+      (direct !== undefined || sentByOwnOtherChat(groups, member, mail.from_handle))
+    return fromOwnChat ? ownRequest(groups, groupId, member, mail.id, 'chat') : null
   }
   const peerOperationId = peerAskTurn(groups, mail)
   if (peerOperationId) {

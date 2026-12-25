@@ -40,11 +40,12 @@ import {
 import { commonPropsSchema, validate } from './validator'
 import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
+import { createListenerSet } from '../../shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
 
 // Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
-// NOTE: config/scripts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
+// NOTE: config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
 const TELEMETRY_ENABLED = true
 
 // Require both CI-injected official build identity and write key; contributor builds fail closed. Vitest bypasses defines and uses globalThis fallbacks.
@@ -70,7 +71,7 @@ let optOutPending = false
 let storeRef: Store | null = null
 let stopObservingTeamCapabilities: (() => void) | null = null
 
-const telemetryAdmissionListeners = new Set<() => void>()
+const telemetryAdmissionListeners = createListenerSet()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
 let appOpenedTrackedThisSession = false
@@ -123,10 +124,10 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     getClient: () => posthog,
     getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
-    onTelemetryEnabled: () => telemetryAdmissionListeners.forEach((listener) => listener())
+    onTelemetryEnabled: () => telemetryAdmissionListeners.notify()
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
-  telemetryAdmissionListeners.forEach((listener) => listener())
+  telemetryAdmissionListeners.notify()
 }
 
 /** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
@@ -177,10 +178,7 @@ export function isTelemetryEnabled(): boolean {
   )
 }
 
-export function onTelemetryAvailable(listener: () => void): () => void {
-  telemetryAdmissionListeners.add(listener)
-  return () => telemetryAdmissionListeners.delete(listener)
-}
+export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
   if (!IS_OFFICIAL_BUILD || !TELEMETRY_ENABLED) {
@@ -306,7 +304,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     // Settings opt-in also starts an observable session that needs an adoption denominator.
     trackAppOpenedOnce()
     track('telemetry_opted_in', { via })
-    telemetryAdmissionListeners.forEach((listener) => listener())
+    telemetryAdmissionListeners.notify()
   } else if (client && !isConsentEnvOverridden()) {
     await captureOptOutThenOptOutSdk(client, shuttingDown ? null : commonProps, via)
   }
@@ -327,7 +325,7 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
   trackAppOpenedOnce()
-  telemetryAdmissionListeners.forEach((listener) => listener())
+  telemetryAdmissionListeners.notify()
 }
 
 export function trackAppOpenedOnce(): void {
@@ -336,7 +334,7 @@ export function trackAppOpenedOnce(): void {
   }
   withAppOpenedSigningProvider((signingProps) => {
     if (!appOpenedTrackedThisSession) {
-      // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
+      // Repo count zero identifies the pre-repo cohort.
       appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
       flushPickerAccepts(Date.now(), storeRef, track)
     }

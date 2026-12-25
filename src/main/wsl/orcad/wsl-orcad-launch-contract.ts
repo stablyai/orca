@@ -59,11 +59,11 @@ export type WslOrcadDeployOptions = {
   readIncumbent?: typeof readWslOrcadIncumbent
   /** This desktop's enrolled pairing, which the incumbent's terminal count authenticates with. */
   pairedOffer?: PairingOffer | null
-  /** The orcad template to deploy from; defaults to the packaged one (the C10 lane swaps it). */
+  /** The orcad template to deploy from; defaults to the packaged one. */
   templateDir?: string
   /** Refuse (quietly) rather than install a server the distro lacks: the launch connect. */
   requireInstalled?: boolean
-  /** A no-boot connect's running check (E9), re-read before any further wake. */
+  /** A no-boot connect's running check, re-read before any further wake. */
   requireRunning?: () => Promise<boolean>
   onInstallLockWait?: (wait: InstallLockWait | null) => void
   /** Each step of the launch as it starts, for an Add's progress. */

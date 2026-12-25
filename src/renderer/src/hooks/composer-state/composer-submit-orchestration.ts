@@ -33,7 +33,6 @@ export function useComposerSubmitOrchestration(
     revealSetupChoice: target.asyncComposerState.revealSetupChoice,
     clearNewWorkspaceDraft: target.composerTargetStore.clearNewWorkspaceDraft,
     createFolderWorkspace: target.composerTargetStore.createFolderWorkspace,
-    decisions: target.composerTargetStore.decisions,
     disabledTuiAgents: target.workspaceIdentityState.disabledTuiAgents,
     folderCreateDisabled: source.composerNavigationActions.folderCreateDisabled,
     folderSourceRepos: target.runtimeTargetSelection.folderSourceRepos,
@@ -72,7 +71,6 @@ export function useComposerSubmitOrchestration(
     compareBaseRef: target.workspaceIdentityState.compareBaseRef,
     disabledTuiAgents: target.workspaceIdentityState.disabledTuiAgents,
     effectiveLinkedPR: target.derivedComposerState.effectiveLinkedPR,
-    decisions: target.composerTargetStore.decisions,
     fallbackCreatureName: target.derivedComposerState.fallbackCreatureName,
     lastAutoNameRef: target.asyncComposerState.lastAutoNameRef,
     linkedGitLabMR: target.workspaceIdentityState.linkedGitLabMR,
@@ -93,6 +91,7 @@ export function useComposerSubmitOrchestration(
     loadHookCheckForRepo: target.providerRuntimeSync.loadHookCheckForRepo,
     name: target.sourceContextState.name,
     note: target.sourceContextState.note,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
     prepareQuickSubmitSource: quickSubmitSourcePreparation.prepareQuickSubmitSource,
     repoId: target.initialTargetState.repoId,
     resolvedSetupDecision: target.derivedComposerState.resolvedSetupDecision,
@@ -139,6 +138,7 @@ export function useComposerSubmitOrchestration(
     telemetrySource: target.composerTargetStore.telemetrySource
   })
   const quickSubmitAction = useQuickSubmitAction({
+    baseBranch: target.workspaceIdentityState.baseBranch,
     effectiveLinkedPR: target.derivedComposerState.effectiveLinkedPR,
     executeQuickCreation: quickCreationExecution.executeQuickCreation,
     fallbackCreatureName: target.derivedComposerState.fallbackCreatureName,
@@ -148,6 +148,8 @@ export function useComposerSubmitOrchestration(
     linkedWorkItem: target.sourceContextState.linkedWorkItem,
     name: target.sourceContextState.name,
     onCreated: target.composerTargetStore.onCreated,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
+    parentWorktreeId: target.workspaceIdentityState.parentWorktreeId,
     parsedLinkedIssueNumber: target.derivedComposerState.parsedLinkedIssueNumber,
     repoId: target.initialTargetState.repoId,
     requiresExplicitSetupChoice: target.derivedComposerState.requiresExplicitSetupChoice,

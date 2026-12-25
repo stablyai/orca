@@ -267,10 +267,3 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     focusSource: fork.focusSource
   }).completion
 }
-
-export async function forkAgentSessionFromPane(args: ForkAgentSessionFromPaneArgs): Promise<void> {
-  const fork = prepareAgentSessionForkFromPane(args)
-  if (fork) {
-    await startAgentSessionFork(fork)
-  }
-}

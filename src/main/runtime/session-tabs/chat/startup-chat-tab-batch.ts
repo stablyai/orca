@@ -197,7 +197,7 @@ export async function applyQueuedChatTabBatch(
   return true
 }
 
-/** Queue main-owned chat-tab entries together, or apply them directly on windowless hosts with the switch off. */
+/** Queue every entry's chat-tab changes together. */
 export function applyWindowlessChatTabEntries(
   entries: readonly { worktreeId: string; changes: readonly ChatTabChange[] }[],
   eligible: ((change: ChatTabChange) => boolean) | undefined,

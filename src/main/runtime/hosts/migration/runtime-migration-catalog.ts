@@ -22,6 +22,9 @@ import {
   stageOrcadMigrationCatalogDurably
 } from './orcad-migration-catalog-import'
 import { OrcaRuntimeWithTerminalTurnStops } from '../../terminal/stop/terminal-turn-stop-request'
+import { RuntimeClientScrollback } from '../../terminal/output/runtime-client-scrollback'
+import type { HostTerminalScrollbackReadRequest } from '../../terminal/output/host-terminal-scrollback-read'
+import type { SessionReadTerminalScrollbackResult } from '../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type MigrationStoreKey =
@@ -35,6 +38,18 @@ type MigrationStoreKey =
   | 'flushPendingOrThrowAsync'
 
 export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTerminalTurnStops {
+  private readonly clientScrollback = new RuntimeClientScrollback({
+    getStore: () => this.store,
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
+    getWorkspaceSession: (worktreeId) => this.workspaceSessions.get(worktreeId)
+  })
+
+  readTerminalScrollbackForClient(
+    request: HostTerminalScrollbackReadRequest
+  ): Promise<SessionReadTerminalScrollbackResult> {
+    return this.clientScrollback.read(request)
+  }
+
   async stageOrcadMigrationCatalog(
     manifest: OrcadMigrationManifest,
     options: { signal?: AbortSignal } = {}

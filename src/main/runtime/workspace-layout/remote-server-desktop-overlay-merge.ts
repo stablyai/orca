@@ -39,7 +39,7 @@ function mergeDirtyEditorFiles(
   return merged
 }
 
-/** Merge desktop-only unsaved editor drafts and local webview pages onto a session copy (R4-1). */
+/** Merge desktop-only unsaved editor drafts and local webview pages onto a session copy. */
 export function mergeDesktopOverlayIntoSession(
   environmentId: string,
   base: WorkspaceSessionState,

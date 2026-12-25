@@ -30,16 +30,6 @@ export const CLAUDE_IDLE = '\u2733' // ✳ (eight-spoked asterisk — Claude Cod
 const CLAUDE_MANAGEMENT_TITLE_RE =
   /^\s*(?:"(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?"|'(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?'|(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?)\s+agents\s*$/i
 
-export function containsBrailleSpinner(title: string): boolean {
-  for (const char of title) {
-    const codePoint = char.codePointAt(0)
-    if (codePoint !== undefined && codePoint >= 0x2800 && codePoint <= 0x28ff) {
-      return true
-    }
-  }
-  return false
-}
-
 export function isPiAgentTitle(title: string): boolean {
   return isLegacyPiCompatibleTitle(title)
 }
@@ -56,10 +46,6 @@ function computeIsClaudeAgent(title: string): boolean {
   if (!title || isClaudeManagementTitle(title) || isOpenCodeNativeTitle(title)) {
     return false
   }
-  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
-  if (isDshTerminalTitle(title)) {
-    return false
-  }
   const lower = title.toLowerCase()
 
   // Claude-specific status prefixes outrank agent names mentioned in task text.
@@ -69,6 +55,10 @@ function computeIsClaudeAgent(title: string): boolean {
   // Claude owns . / * status prefixes even when its task mentions another agent.
   if (title.startsWith('. ') || title.startsWith('* ')) {
     return true
+  }
+  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
+  if (isDshTerminalTitle(title)) {
+    return false
   }
   // Why: a working DeepSeek Build title uses Claude's braille frame.
   if (isDeepSeekBuildTerminalTitle(title)) {

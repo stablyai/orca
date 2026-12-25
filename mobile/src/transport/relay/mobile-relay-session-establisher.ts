@@ -7,7 +7,6 @@ import {
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
 import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
 import { RelayResolveTimeoutBudget } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
-import { encodeBase64Url } from '../encryption/mobile-session-id-encoding'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
@@ -19,6 +18,7 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 import { waitForAuthenticated } from './replacement-session-authentication'
 import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
+import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 

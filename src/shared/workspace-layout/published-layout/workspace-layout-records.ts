@@ -1,4 +1,4 @@
-// Publish changes as keyed records; splitting/joining preserves every field so additive wire fields pass through unchanged (E1).
+// Publish changes as keyed records; splitting/joining preserves every field so additive wire fields pass through unchanged.
 
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
 import type { EditorDraft } from '../persistence/workspace-layout-beside'

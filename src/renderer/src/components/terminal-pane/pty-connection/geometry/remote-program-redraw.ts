@@ -14,6 +14,13 @@ export const REMOTE_PROGRAM_REDRAW_RESTORE_MS = 250
 // Why: hosts that predate desktop fit answers never confirm; put the row back anyway.
 export const REMOTE_PROGRAM_REDRAW_ACK_TIMEOUT_MS = 2_000
 
+export type RemoteProgramRedraw = {
+  flushRemoteProgramRedraw: () => void
+  remoteProgramRedrawRestore: (() => void) | null
+  remoteProgramRedrawPtyId: string | null
+  requestRemoteProgramRedraw: (reason: string) => void
+}
+
 /** When no host image exists, nudge idle differential TUIs to repaint instead of retaining a stale frame or the loss banner until manual resize (#26887). */
 export function bindRemoteProgramRedraw(session: ConnectPanePtySession): void {
   session.remoteProgramRedrawRestore = null

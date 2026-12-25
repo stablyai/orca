@@ -92,6 +92,8 @@ export type AgentChildWorkInput = {
   parentChildWorkId?: AgentChildWorkId
   /** Host-only: settlement consults it; never projected to a view. */
   residency?: AgentChildWorkResidency
+  /** Host-only: restated after a restart, before the journal had its start. */
+  startUnsaved?: true
   /** Only while live and working, waiting or blocked. */
   operation?: AgentChildWorkOperation
   /** Newest thing the child said; `outcome` says whether it is a result or an error. */

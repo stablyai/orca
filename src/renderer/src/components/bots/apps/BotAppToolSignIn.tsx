@@ -6,16 +6,16 @@ import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
-import { botToolSignInBrowserChoices, updateLine } from '../bot-tool-sign-in-action'
+import { BotToolFinishSignIn } from '../tools/BotToolFinishSignIn'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import { botToolSignInBrowserChoices, updateLine } from '../tools/bot-tool-sign-in-action'
 import {
   openBotToolSignInPage,
   removeBotTool,
   botToolErrorMessage,
   useBotToolHostSignIn,
   useBotToolSignIn
-} from '../bot-tools-client'
+} from '../tools/bot-tools-client'
 import {
   BotAppBrowserWait,
   BotAppOutcome,

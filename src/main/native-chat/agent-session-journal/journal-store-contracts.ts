@@ -1,4 +1,3 @@
-import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -23,14 +22,11 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import type { AgentSessionMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { JournalTransactionalDatabase } from './database/journal-host-database'
 import type { JournalSqlDatabase } from './database/journal-sql-database'
 import type { JournalLifecycleMutationInput } from './writing/journal-lifecycle-mutation'
 import type { JournalRowsRead } from './replay/journal-read-row'
-import type { JournalReducerState } from './projection/journal-reducer'
-import type { JournalOperationReceipt, JournalRowWriter } from './writing/journal-row-writer'
+import type { JournalOperationReceipt } from './writing/journal-row-writer'
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import type Database from '../../sqlite/sync-database'
 import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import type { structuredAgentSessionCommandTurn } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
@@ -175,25 +171,6 @@ export type JournalLifecycleBatchInput = {
   keepFailedStart?: boolean
 }
 
-/** Plan after preceding writes, including answers and Stops. */
-export type JournalPlannedLifecycleBatchInput = Pick<
-  JournalLifecycleBatchInput,
-  'settlementId' | 'fence' | 'recovered' | 'keepFailedStart'
-> & {
-  plan: () => {
-    mutations: readonly JournalLifecycleMutationInput[]
-    dispatches: readonly ResolveDispatchInput[]
-  }
-}
-
-export type JournalResolvedLifecycleBatchInput = Omit<
-  JournalLifecycleBatchInput,
-  'mutations' | 'rejectsQueued' | 'dispatches'
-> & {
-  /** Read after earlier writes; empty means no mutations. */
-  resolve: () => readonly JournalLifecycleMutationInput[]
-}
-
 export type JournalSubmissionInput = {
   clientMessageId: string
   payloadFingerprint: string
@@ -247,22 +224,6 @@ export type JournalCommandSettlementInput = {
   failureBody?: Extract<AgentJournalItemBody, { kind: 'status' }>
 }
 
-export type JournalQueuedMessagesDeps = {
-  sessionId: string
-  serialize: <T>(run: JournalWriteBody<T>) => Promise<T>
-  database: () => JournalTransactionalDatabase
-  readOnly: () => boolean
-  state: () => JournalReducerState
-  /** Fallback pause boundary when this handle could not write its reopen mark. */
-  reopenFloor: () => JournalReopenFloor | null
-  writer: JournalRowWriter
-  /** Notify after legacy deletion that appends no row. */
-  committed: () => void
-  claimAttachments: JournalAttachmentClaim
-  /** The SQL writer receives the host's edit holds as data; otherwise this handle's leases. */
-  editHeld?: (messageId: string) => boolean
-}
-
 export type JournalStopAcceptanceInput = {
   event: Omit<JournalStopEvent, 'at'>
   fence: number
@@ -283,14 +244,3 @@ export type JournalCommandOpenResult = {
   turn: ReturnType<typeof structuredAgentSessionCommandTurn>
   running: AgentJournalTurnItem
 }
-
-export type JournalAttachmentClaim = (
-  db: Database.Database,
-  body: AgentJournalMessageItem,
-  required: boolean,
-  previous?: AgentJournalMessageItem,
-  goalId?: string
-) => (() => void) | void
-
-export type JournalWriteResult<T> = T extends PromiseLike<unknown> ? never : T
-export type JournalWriteBody<T> = () => JournalWriteResult<T>

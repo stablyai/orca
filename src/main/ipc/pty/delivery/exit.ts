@@ -204,7 +204,7 @@ export function sendPtyExitToRenderer(
 }
 
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
-  // Debug-build guard for missed bindPty call sites (§5.6).
+  // Debug-build guard for missed bindPty call sites.
   if (
     session.runtime?.windowOwnership &&
     !getAppEnvironment().isPackaged() &&

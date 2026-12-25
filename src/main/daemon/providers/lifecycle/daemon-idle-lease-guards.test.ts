@@ -146,7 +146,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
         .mockImplementation(() => {})
       const spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        launcher: async ({ onIncumbentReplaced, knownOwner }) => {
           const preserved = await prepareDaemonReplacement({
             runtimeDir: dir,
             socketPath,
@@ -497,18 +497,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
       .mockImplementation(() => {})
     const spawner12 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (
-        _s,
-        _t,
-        _p,
-        _n,
-        _sig,
-        _r,
-        _c,
-        replaceReason,
-        onIncumbentReplaced,
-        knownOwner
-      ) => {
+      launcher: async ({ replaceReason, onIncumbentReplaced, knownOwner }) => {
         const preserved = await prepareDaemonReplacement({
           runtimeDir: dir,
           socketPath,

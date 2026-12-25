@@ -136,14 +136,3 @@ export function autoUpdateUnmodifiedSkills(
   }
   return owned
 }
-
-/** @internal - tests need a clean module between cases. */
-export function _resetSkillFreshnessAutoUpdate(): void {
-  attemptsByTarget.clear()
-  markedCopies.clear()
-}
-
-/** @internal - lets tests prove the attempt map stays bounded. */
-export function _skillFreshnessAutoUpdateAttemptCount(): number {
-  return [...attemptsByTarget.values()].reduce((total, attempts) => total + attempts.size, 0)
-}

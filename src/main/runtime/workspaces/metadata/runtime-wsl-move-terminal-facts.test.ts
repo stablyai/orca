@@ -57,6 +57,7 @@ function relaunchedRuntime(
   const runtime = new OrcaRuntimeService(
     withDurableRuntimeStore(
       partialRuntimeStore({
+        getProjectGroups: () => [],
         getFolderWorkspaces: () => [workspace],
         getFolderWorkspace: () => workspace,
         getWorkspaceSession: () => session,

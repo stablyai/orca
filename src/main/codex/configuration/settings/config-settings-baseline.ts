@@ -8,6 +8,7 @@ import {
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /**
  * Tab edits a one-way WSL build (v1.4.27x) kept as marked lines in the managed copy instead of
@@ -141,22 +142,22 @@ function readParsedCodexSettingsBaseline(
 
 // A malformed record still marks the home as regenerated, so nothing is carried twice.
 function readStoredGuestCarryForward(stored: unknown): CodexGuestCarryForward {
-  if (!isRecord(stored)) {
+  if (!isPlainRecord(stored)) {
     return EMPTY_GUEST_CARRY_FORWARD
   }
   const { settings, registrations } = stored
   return {
     settings: new Map(
-      Object.entries(isRecord(settings) ? settings : {}).filter(
+      Object.entries(isPlainRecord(settings) ? settings : {}).filter(
         (entry): entry is [string, { raw: string; system: string | null }] =>
-          isRecord(entry[1]) &&
+          isPlainRecord(entry[1]) &&
           typeof entry[1].raw === 'string' &&
           (typeof entry[1].system === 'string' || entry[1].system === null)
       )
     ),
     registrations: (Array.isArray(registrations) ? registrations : []).filter(
       (entry: unknown): entry is CodexGuestCarriedRegistration =>
-        isRecord(entry) &&
+        isPlainRecord(entry) &&
         (typeof entry.system === 'string' || entry.system === null) &&
         (typeof entry.identity === 'string' || entry.identity === null) &&
         isStoredRegistrationPromotion(entry.promotion)
@@ -165,7 +166,7 @@ function readStoredGuestCarryForward(stored: unknown): CodexGuestCarryForward {
 }
 
 function isStoredRegistrationPromotion(value: unknown): value is CodexRegistrationPromotion {
-  if (!isRecord(value) || typeof value.key !== 'string') {
+  if (!isPlainRecord(value) || typeof value.key !== 'string') {
     return false
   }
   return value.kind === 'append'
@@ -173,10 +174,6 @@ function isStoredRegistrationPromotion(value: unknown): value is CodexRegistrati
     : value.kind === 'field' &&
         typeof value.field === 'string' &&
         (typeof value.raw === 'string' || value.raw === null)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
 function readStoredMcpServers(stored: string[] | undefined): ReadonlySet<string> {

@@ -82,7 +82,7 @@ export function installPtySnapshotIpcHandlers(deps: {
     }
   )
 
-  // Restore title only; replay must not repeat historical attention effects (terminal-side-effect-authority.md).
+  // Restore title only; replay must not repeat historical attention effects.
   ipcMain.handle('pty:sideEffectSnapshot', (_event, args: { id: string }) => {
     if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
       return null

@@ -1,4 +1,7 @@
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import type {
+  AttributedProviderUsage,
   ProviderRateLimits,
   TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -18,6 +21,8 @@ export type WslProviderUsageEntry = {
   attempts: number
   /** Consecutive transient errors (Copilot backoff); doubles wait up to MAX_COPILOT_ERROR_BACKOFF_MS. */
   errorStreak?: number
+  /** An explicit reading taken while automatic usage was off; automatic skips must not clear it. */
+  manual?: boolean
 }
 
 /** The account each wanted provider currently has selected for the distro. */
@@ -139,11 +144,39 @@ function copilotEntryForStore(
   }
 }
 
+/** The manual reading an automatic policy skip leaves in place, minus windows that have since reset. */
+function manualReadingKeptOnSkip(key: string, now: number): ProviderRateLimits | null {
+  const existing = entries.get(key)
+  const reading =
+    existing?.manual === true && existing.usage.kind === 'read' ? existing.usage.reading : null
+  if (reading?.status !== 'ok') {
+    return null
+  }
+  const current = withoutResetWindows(reading, now)
+  return current === reading || hasUsageData(current) ? current : null
+}
+
+function storeAttributed(
+  provider: TargetUsageReadProvider,
+  key: string,
+  { reading, automaticUsageOff }: AttributedProviderUsage,
+  force: boolean,
+  touched: Set<string>
+): number {
+  const kept =
+    automaticUsageOff && !force && reading === null
+      ? manualReadingKeptOnSkip(key, Date.now())
+      : null
+  const manual = automaticUsageOff === true && (force || kept !== null)
+  return store(provider, key, { kind: 'read', reading: kept ?? reading }, touched, manual)
+}
+
 function store(
   provider: TargetUsageReadProvider,
   key: string,
   usage: WslProviderUsage,
-  touched: Set<string>
+  touched: Set<string>,
+  manual = false
 ): number {
   const now = Date.now()
   const retryAt = boundedRetryAt(usage, now)
@@ -157,7 +190,7 @@ function store(
     ? { usage, expiresAt: Infinity, retryAt, attempts: 0, errorStreak: 0 }
     : provider === 'copilot'
       ? copilotEntryForStore(key, usage, now, retryAt)
-      : { usage, expiresAt: Math.max(now + TTL_MS, retryAt), retryAt, attempts: 0 }
+      : { usage, expiresAt: Math.max(now + TTL_MS, retryAt), retryAt, attempts: 0, manual }
   entries.set(key, entry)
   touched.add(key)
   return retryAt
@@ -178,7 +211,8 @@ function markUnattributed(key: string, touched: Set<string>, retryAt = 0): void 
     usage: existing?.usage ?? { kind: 'pending' },
     expiresAt: due,
     retryAt: retained,
-    attempts: attempts + 1
+    attempts: attempts + 1,
+    manual: existing?.manual
   })
   touched.add(key)
 }
@@ -272,12 +306,7 @@ function readWslUsageBatch(
             store(provider, requested, { kind: 'failed', reason: 'unsupported-owner' }, touched)
           } else if (attributed) {
             const key = wslProviderUsageKey(distro, provider, attributed.accountId)
-            const retryAt = store(
-              provider,
-              key,
-              { kind: 'read', reading: attributed.reading },
-              touched
-            )
+            const retryAt = storeAttributed(provider, key, attributed, force, touched)
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)

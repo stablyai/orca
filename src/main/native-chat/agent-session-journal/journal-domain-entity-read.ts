@@ -12,6 +12,7 @@ import type { JournalHistoryOrigin } from './context-epochs/journal-history-orig
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { providerTimelineKeyPart } from '../agent-session-timeline/provider-timeline-identity'
 import { readJournalStoredItem } from './journal-stored-output-rows'
+import { parseAgentSessionLaunchedAccountJson } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 import { readJournalDomainWaitingCardCount } from './journal-domain-queue-revision'
 
@@ -24,6 +25,7 @@ export type JournalDomainEntityRead = Extract<
       | 'saved-item-ids'
       | 'item'
       | 'item-detail'
+      | 'item-launch-account'
       | 'submission'
       | 'submission-body'
       | 'acceptance'
@@ -158,6 +160,20 @@ export function readJournalDomainEntity(
           )
         : null
       return { kind: operation.kind, item }
+    }
+    case 'item-launch-account': {
+      const row = db
+        .prepare(`SELECT turn.launch_account_json FROM journal_items item
+        LEFT JOIN journal_item_aliases alias ON alias.session_id=item.session_id
+          AND alias.epoch=item.epoch AND alias.provider_item_id=item.turn_item_id
+        JOIN journal_items turn ON turn.session_id=item.session_id AND turn.epoch=item.epoch
+          AND turn.item_id=COALESCE(alias.item_id,item.turn_item_id)
+        WHERE item.session_id=? AND item.epoch=? AND item.item_id=? AND item.hidden=0`)
+        .get(...prefix, operation.itemId)
+      return {
+        kind: operation.kind,
+        account: parseAgentSessionLaunchedAccountJson(row?.launch_account_json)
+      }
     }
     case 'submission': {
       const row = db

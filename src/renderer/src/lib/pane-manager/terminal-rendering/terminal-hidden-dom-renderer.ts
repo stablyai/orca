@@ -1,4 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
+import { guardParserHandler } from '@/components/terminal-pane/emulation/terminal-parser-handler-guard'
 
 type InternalRendererControl = {
   hasRenderer: () => boolean
@@ -22,7 +23,11 @@ function getLiveCore(terminal: Terminal): Record<string, unknown> | null {
   return core
 }
 
-type AttachedTerminalRenderer = { _gl?: { isContextLost?: () => boolean } }
+type AttachedTerminalRenderer = {
+  _gl?: { isContextLost?: () => boolean }
+  _rowContainer?: HTMLElement
+  renderRows?: (start: number, end: number) => void
+}
 
 export function getAttachedTerminalRenderer(terminal: Terminal): AttachedTerminalRenderer | null {
   const service = getLiveCore(terminal)?._renderService
@@ -32,6 +37,73 @@ export function getAttachedTerminalRenderer(terminal: Terminal): AttachedTermina
     return null
   }
   return isRecord(renderer._store) && renderer._store._isDisposed === true ? null : renderer
+}
+
+export function getActiveDomRenderer(terminal: Terminal): AttachedTerminalRenderer | null {
+  const service = getLiveCore(terminal)?._renderService
+  if (!isRecord(service) || service._isPaused !== false || service._needsFullRefresh === true) {
+    return null
+  }
+  const renderer = getAttachedTerminalRenderer(terminal)
+  return renderer?._gl === undefined && renderer?._rowContainer?.classList?.contains('xterm-rows')
+    ? renderer
+    : null
+}
+
+/** Defer DOM assembly under native chat while xterm keeps parsing, resizing and publishing render events. */
+export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefined {
+  const renderer = getActiveDomRenderer(terminal)
+  const service = getLiveCore(terminal)?._renderService
+  if (
+    !renderer ||
+    Object.hasOwn(renderer, 'renderRows') ||
+    !isRecord(service) ||
+    typeof service.refreshRows !== 'function' ||
+    terminal.modes.synchronizedOutputMode
+  ) {
+    return
+  }
+  const refresh = service.refreshRows
+  let first = Infinity
+  let last = -1
+  const defer = (start: number, end: number): void => {
+    first = Math.min(first, start)
+    last = Math.max(last, end)
+  }
+  const resume = (beforeSync = false): void => {
+    const current = getAttachedTerminalRenderer(terminal)
+    if (current?.renderRows !== defer) {
+      return
+    }
+    delete current.renderRows
+    if (first <= last) {
+      try {
+        // Earlier edits in this same write are still pending in the parser's dirty range.
+        refresh.call(service, beforeSync ? 0 : first, beforeSync ? terminal.rows - 1 : last, true)
+      } catch {
+        terminal.refresh(0, terminal.rows - 1)
+      }
+    }
+  }
+  // A reveal mid-frame must show the last complete frame, so hand back before DECSET 2026.
+  const sync = terminal.parser.registerCsiHandler(
+    { prefix: '?', final: 'h' },
+    guardParserHandler('chat-cover-decset', (params: (number | number[])[]) => {
+      if (params.includes(2026)) {
+        sync.dispose()
+        resume(true)
+      }
+      return false
+    })
+  )
+  if (!Reflect.set(renderer, 'renderRows', defer)) {
+    sync.dispose()
+    return
+  }
+  return () => {
+    sync.dispose()
+    resume()
+  }
 }
 
 function getInternalRendererControl(terminal: Terminal): InternalRendererControl | null {

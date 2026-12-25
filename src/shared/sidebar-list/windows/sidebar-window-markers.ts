@@ -165,7 +165,7 @@ function applyRepoModeMarkers(
     }
 
     if (row.type === 'item') {
-      // W21: pinned occurrences remain visible as workspace marker rows even when their project is popped out.
+      // Pinned occurrences remain visible as workspace marker rows even when their project is popped out.
       if (!inPinnedSection && ctx.isOwnedByForeignProject(row)) {
         continue
       }

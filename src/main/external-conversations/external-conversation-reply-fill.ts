@@ -68,7 +68,7 @@ export type EndedTurnReplies = {
 }
 
 /** What a fill did: the conversations its rows cover, and whether a usage-limit pause cut them
- *  for an automatic continue instead (Phase 1 §1.5), with when it is due, if the app shows a time. */
+ *  for an automatic continue instead, with when it is due, if the app shows a time. */
 export type FilledTurn = {
   covered: ReadonlySet<string>
   paused: boolean
@@ -92,7 +92,7 @@ export function journalAskedByOwner(
   }
 }
 
-/** Fills an ended turn's outbox rows (design item 125 §3), the first fill winning. */
+/** Fills an ended turn's outbox rows, the first fill winning. */
 export type ConversationReplyFill = (turn: EndedTurnReplies) => Promise<FilledTurn>
 
 /** Cuts a usage-limit turn's own rows when its continue is pending; false fills them as failed. */

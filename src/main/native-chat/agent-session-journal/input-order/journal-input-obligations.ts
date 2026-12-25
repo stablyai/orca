@@ -1,5 +1,3 @@
-import { journalInputAttemptEndedFromFacts } from './journal-input-attempt-ended'
-import { memoryJournalMap } from '../journal-memory-collections'
 import type { JournalInputIndexStorage } from '../journal-index-storage'
 import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
 import { journalInputOrder } from './journal-input-order'
@@ -8,7 +6,6 @@ import {
   parseAgentJournalItemKey
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
-  AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalStatusItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -31,7 +28,6 @@ import type {
 import { foldQueuedHandOffInDoubt } from '../submissions/journal-submission-fold'
 import { queuedHandOffOutcome } from '../projection/journal-dispatch-settlement'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
-import type { JournalItemLinkageVisitor } from '../journal-store-contracts'
 
 export type JournalInputWork = {
   allowsObservation: () => boolean
@@ -228,21 +224,6 @@ function providerAttemptEnded(frame: AgentJournalStatusItem['providerFrame']): b
   }
 }
 
-/** End of this execution attempt is an observation, never evidence of delivery. */
-export function journalInputAttemptEnded(
-  state: JournalReducerState,
-  send: AgentJournalSubmission,
-  work: JournalInputWork | null
-): boolean {
-  return journalInputAttemptEndedFromFacts(send, work, {
-    fence:
-      state.inputs.handovers.get(send.clientMessageId)?.fence ??
-      state.inputs.sources.get(send.clientMessageId)?.fence ??
-      send.fence,
-    ended: state.inputs.ended.has(send.clientMessageId)
-  })
-}
-
 export function refreshJournalInputCandidate(state: JournalReducerState, id: string): void {
   const send = state.submissions.get(id)
   const family = journalInputSourceFamily(state.inputs.sources.get(id))
@@ -271,33 +252,5 @@ export function journalInputPresentationMember(
     identity?.provider !== 'orca' ||
     !state.inputs.rejections.has(identity.clientMessageId) ||
     state.inputs.presentations.has(identity.clientMessageId)
-  )
-}
-
-export function visitJournalInputItems(
-  state: JournalReducerState,
-  visit: JournalItemLinkageVisitor
-): void {
-  for (const item of memoryJournalMap(state.items).values()) {
-    if (journalInputPresentationMember(state, item.itemId)) {
-      visit(item.itemId, item.sequence, item.body, item, item)
-    }
-  }
-}
-
-export function readJournalInputItem(
-  state: JournalReducerState,
-  itemId: string
-): AgentJournalRenderItem | null {
-  return journalInputPresentationMember(state, itemId) ? (state.items.get(itemId) ?? null) : null
-}
-
-export function journalInputPresentationRemoved(
-  state: JournalReducerState,
-  itemId: string
-): boolean {
-  return (
-    state.tombstones.has(state.aliases.get(itemId) ?? itemId) ||
-    !journalInputPresentationMember(state, state.aliases.get(itemId) ?? itemId)
   )
 }

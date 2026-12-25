@@ -6,6 +6,7 @@ import {
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from '../../session-file-resolver'
 import { readOpenCodeNativeChatTranscriptFull } from '../../transcript-history/opencode/transcript-opencode'
 import { prepareHermesImport } from './journal-hermes-import'
@@ -142,7 +143,7 @@ export async function prepareLegacyTranscriptImport(input: {
     })
     return { ok: true, items, sourceEmpty, forkTipItemIds }
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err), cause: err }
+    return { ok: false, error: errorMessage(err), cause: err }
   }
 }
 
@@ -161,7 +162,7 @@ async function prepareOpenCodeImport(input: {
     try {
       await validateAdoptedOpenCodeSource(dbPath, input.options.source, input.options.signal)
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err), cause: err }
+      return { ok: false, error: errorMessage(err), cause: err }
     }
   }
   const read = await readOpenCodeNativeChatTranscriptFull(

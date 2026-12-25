@@ -57,7 +57,7 @@ export function createWslHostConnector(options: {
   /** False once a distro's host is gone: nothing may be spawned for it again. */
   isKnownDistro: (distro: string) => boolean | Promise<boolean>
   runtime: WslHostRuntimeAccess
-  /** The WSL hosts setting; with the bridge offline, off refuses every connect (decision 4). */
+  /** The WSL hosts setting; with the bridge offline, off refuses every connect. */
   isEnabled: () => boolean
 }): WslHostConnector {
   const { isEnabled } = options
@@ -112,12 +112,12 @@ export function createWslHostConnector(options: {
     string,
     { promise: Promise<WslOrcadConnection>; noBoot: boolean; intent: boolean }
   >()
-  // Read right before a no-boot reconnect spawns anything in the distro (E9); settled, since a
+  // Read right before a no-boot reconnect spawns anything in the distro; settled, since a
   // list taken while the distro stops still names it.
   const requireRunning = async (distro: string): Promise<boolean> =>
     requireConfirmedRunning(await readSettledConfirmedRunningWslDistros(distro), distro)
   // A ready client can outlive its distro by a moment; only a settled running read lets it skip
-  // the cold check, which never dials a stopped distro (E9). Reads the cache: no probe per call.
+  // the cold check, which never dials a stopped distro. Reads the cache: no probe per call.
   const readyWhileRunning = async (distro: string, environmentId: string): Promise<boolean> =>
     Boolean(await options.runtime.isReady?.(environmentId)) &&
     wasWslDistroLastSeenRunningSettled(distro)

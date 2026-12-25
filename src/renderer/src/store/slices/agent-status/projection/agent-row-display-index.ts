@@ -7,7 +7,7 @@ import {
   detachStolenDisplayKeys,
   type DisplayIndexTransferState
 } from './agent-row-display-owner-transfer'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { SUMMARY_STATE_ORDER } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-summary'

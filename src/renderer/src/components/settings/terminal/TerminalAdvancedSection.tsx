@@ -122,14 +122,11 @@ export function TerminalAdvancedSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            {
-              key: 'auto.components.settings.terminal.search.cde233f5da',
-              fallback: 'scrollback'
-            },
-            { key: 'auto.components.settings.terminal.search.rows', fallback: 'rows' },
-            { key: 'auto.components.settings.terminal.search.fffdff40a7', fallback: 'buffer' },
-            { key: 'auto.components.settings.terminal.search.56fff3d113', fallback: 'memory' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.cde233f5da', 'scrollback'],
+            ['auto.components.settings.terminal.search.rows', 'rows'],
+            ['auto.components.settings.terminal.search.fffdff40a7', 'buffer'],
+            ['auto.components.settings.terminal.search.56fff3d113', 'memory']
           ],
           t
         )}
@@ -211,14 +208,11 @@ export function TerminalAdvancedSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.7286cd2566', fallback: 'word' },
-            { key: 'auto.components.settings.terminal.search.d4aeafac10', fallback: 'separator' },
-            { key: 'auto.components.settings.terminal.search.4ed3e239a8', fallback: 'boundary' },
-            {
-              key: 'auto.components.settings.terminal.search.d2a366c7f9',
-              fallback: 'double-click'
-            },
-            { key: 'auto.components.settings.terminal.search.affb14efd4', fallback: 'selection' }
+            ['auto.components.settings.terminal.search.7286cd2566', 'word'],
+            ['auto.components.settings.terminal.search.d4aeafac10', 'separator'],
+            ['auto.components.settings.terminal.search.4ed3e239a8', 'boundary'],
+            ['auto.components.settings.terminal.search.d2a366c7f9', 'double-click'],
+            ['auto.components.settings.terminal.search.affb14efd4', 'selection']
           ],
           t
         )}

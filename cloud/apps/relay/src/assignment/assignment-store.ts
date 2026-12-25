@@ -819,7 +819,7 @@ export class RelayAssignmentStore {
     await this.database.transaction(async (transaction) => {
       if (admitMode === 'reserve') {
         // One locked read per table: Postgres refuses FOR UPDATE on a UNION.
-        const openFlows: Array<[string, string, unknown[]]> = [
+        const openFlows: [string, string, unknown[]][] = [
           [
             'migration',
             `SELECT user_id FROM relay_assignment_migrations
@@ -4369,7 +4369,7 @@ export class RelayAssignmentStore {
   ): Promise<ControlRenewalOutcome[]> {
     const now = this.now()
     const outcomes = new Array<ControlRenewalOutcome>(rows.length)
-    const accepted: Array<ControlRenewalRequest & { index: number }> = []
+    const accepted: (ControlRenewalRequest & { index: number })[] = []
     for (const [index, row] of rows.entries()) {
       const rejection = controlRenewalRejection(row, now)
       if (rejection) outcomes[index] = rejection

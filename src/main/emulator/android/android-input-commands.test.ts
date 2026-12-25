@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { EMULATOR_KEY_NAMES } from '../../../shared/emulator/emulator-key-name'
 import { androidTypeText } from './android-input-commands'
+import { androidButtonKeycode, androidButtonNameForKey } from './android-input-mapping'
 
 async function typedArgs(text: string): Promise<string[][]> {
   const calls: string[][] = []
@@ -27,5 +29,13 @@ describe('androidTypeText', () => {
       ['-s', 'emulator-5554', 'shell', 'input', 'text', "'discount%s50%'"],
       ['-s', 'emulator-5554', 'shell', 'input', 'text', "'sale'"]
     ])
+  })
+})
+
+describe('androidButtonNameForKey', () => {
+  it('maps every canonical emulator key to a valid Android keycode', () => {
+    for (const key of EMULATOR_KEY_NAMES) {
+      expect(androidButtonKeycode(androidButtonNameForKey(key)), key).toBeGreaterThan(0)
+    }
   })
 })

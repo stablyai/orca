@@ -77,6 +77,25 @@ describe('Orca-created project trust lifecycle', () => {
     return JSON.parse(readFileSync(ledgerPath, 'utf-8')).created
   }
 
+  it('keeps a replacement checkout’s trust until the path is absent', async () => {
+    const checkoutPath = join(userDataDir, 'checkout')
+    mkdirSync(checkoutPath)
+    await markCodexProjectTrusted(checkoutPath, [managedConfigPath])
+    const guard = {
+      checkoutPath,
+      startedAt: performance.now(),
+      check: () => undefined,
+      sameOwner: () => true
+    }
+
+    await removeOrcaCreatedProjectTrustEntries(checkoutPath, guard)
+    expect(readFileSync(managedConfigPath, 'utf8')).toContain('trust_level = "trusted"')
+
+    rmSync(checkoutPath, { recursive: true })
+    await removeOrcaCreatedProjectTrustEntries(checkoutPath, guard)
+    expect(readFileSync(managedConfigPath, 'utf8')).not.toContain('trust_level')
+  })
+
   it('removes the tables Orca created for a removed worktree, per account, and keeps other paths', async () => {
     await markCodexProjectTrusted(PROJECT, [managedConfigPath, accountConfigPath])
     await markCodexProjectTrusted(OTHER, [managedConfigPath])

@@ -12,6 +12,7 @@ import {
   stripLivePaneBindings,
   type LastSeenProjectionResult
 } from './remote-server-last-seen-projection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
   mergeDesktopOverlayIntoSession,
@@ -27,10 +28,6 @@ const LAST_SEEN_VERSION = 1
 type PersistedLastSeenEntry = {
   savedAt: number
   workspaces: Record<string, PublishedWorkspaceLayout>
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isPublishedLayoutLike(value: unknown): value is PublishedWorkspaceLayout {
@@ -158,7 +155,7 @@ export class RemoteServerLastSeenStore {
     return removedKeys
   }
 
-  /** Incrementally update only the changed/removed workspaces without touching the rest of the server (S4). */
+  /** Incrementally update only the changed/removed workspaces without touching the rest of the server. */
   updateWorkspacesDelta(
     environmentId: string,
     updated: readonly { readonly key: string; readonly layout: PublishedWorkspaceLayout }[],

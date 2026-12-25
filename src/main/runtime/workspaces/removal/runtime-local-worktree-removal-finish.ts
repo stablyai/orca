@@ -26,7 +26,7 @@ import {
 import {
   formatWorktreeRemovalError,
   isOrphanedWorktreeError
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../../../workspaces/removal/local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'

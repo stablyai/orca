@@ -95,7 +95,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     let h1Spawns = 0
     const spawnerH1 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         h1Guards.push(knownOwner)
         await prepareDaemonReplacement({
           runtimeDir: dir,
@@ -215,7 +215,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     let m1Step = 0
     const spawnerM1 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         m1Step++
         m1Guards.push(knownOwner)
         if (m1Step === 1) {
@@ -276,7 +276,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       .mockImplementation(() => {})
     const spawnerM1b = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         m1bStep++
         m1bGuards.push(knownOwner)
         if (m1bStep === 1) {
@@ -340,7 +340,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       let m2Spawns = 0
       const spawnerM2 = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        launcher: async ({ onIncumbentReplaced, knownOwner }) => {
           m2Guards.push(knownOwner)
           if (m2Spawns === 0) {
             m2Spawns++
@@ -450,7 +450,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     let r39Step = 0
     const spawnerR39 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         r39Step++
         if (r39Step === 1) {
           return {
@@ -626,7 +626,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     let r40H2Spawns = 0
     const spawnerR40H2 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         r40H2Guards.push(knownOwner)
         const preserved = await prepareDaemonReplacement({
           runtimeDir: dir,
@@ -765,7 +765,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       })
     const spawnerR41H2 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         r41H2Calls++
         r41H2Guards.push(knownOwner)
         const preserved = await prepareDaemonReplacement({
@@ -813,7 +813,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       .mockImplementation(() => {})
     const spawnerR41M1 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         const preserved = await prepareDaemonReplacement({
           runtimeDir: dir,
           socketPath,

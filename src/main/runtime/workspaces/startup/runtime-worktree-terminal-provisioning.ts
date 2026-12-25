@@ -4,6 +4,7 @@ import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/c
 import { buildObservedSetupCommand } from '../../orchestration/workers/launch/setup-completion-signal'
 import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup/setup-runner-command'
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
 type TerminalResult = { handle: string }
@@ -13,7 +14,7 @@ type TerminalSurfacing = Pick<
 >
 
 export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
-  /** The pane main already wrote (layout-owner build): the terminal starts in it. */
+  /** The pane main already wrote: the terminal starts in it. */
   tabId?: string
   leafId?: string
   cwd?: string
@@ -80,12 +81,13 @@ export async function createWorktreeDefaultTabTerminals(
   if (startupHandle && first) {
     await dressAsDefaultTab(host, worktreeId, startupHandle, first)
   }
-  if (host.applyDefaultTabs && !besideExisting) {
+  // The startup terminal's binding already marked the tabs applied; the layout would add none.
+  if (host.applyDefaultTabs && !besideExisting && !startupHandle) {
     return startDefaultTabsInLayout(
       host,
       host.applyDefaultTabs,
       { selector, worktreeId, defaultTabs, surfacing },
-      startupHandle ? rest : defaultTabs.tabs
+      defaultTabs.tabs
     )
   }
   const handles: string[] = []
@@ -278,7 +280,7 @@ export async function provisionWorktreeTerminals(
     }
   } catch (error) {
     failed = true
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     console.warn(
       `[worktree-create] Failed to create setup/default terminals for ${args.worktreePath}: ${message}`
     )

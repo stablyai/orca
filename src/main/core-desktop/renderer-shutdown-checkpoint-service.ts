@@ -17,7 +17,6 @@ import { parseWindowViewRecord } from '../../shared/workspace-layout/persistence
 import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from './renderer-shutdown-checkpoint-constants'
 import { stagedSessionForMain, type QuitResumeRecordsFor } from './renderer-shutdown-main-stage'
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
 import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
 import {
   MAIN_WINDOW_KEY,
@@ -107,17 +106,7 @@ export function createRendererShutdownCheckpointService(
       const attribution: WindowWriteAttribution = writer ?? { windowKey: senderWindowKey }
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
-        const sessions = isWslMoveWindowWriteHeld()
-          ? []
-          : capture.sessions.map(({ state, hostId, view }) => ({
-              state: windowSaveKeepingRelayOwnership(
-                store.getWorkspaceSession(hostId),
-                state,
-                'set'
-              ),
-              hostId,
-              view
-            }))
+        const sessions = isWslMoveWindowWriteHeld() ? [] : capture.sessions
         // Prepare distinct partitions before staging so staging partition i does not invalidate
         // TerminalSurfaceIndex or saved-partition caches before partition i+1 captures quit records.
         type PendingStage = {

@@ -22,6 +22,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../shared/errors/error-message'
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
@@ -121,7 +122,7 @@ const isGoogle = (method: AntigravityChatAuthConfig['method']): boolean =>
  *  listing never proceeds on stale settings, gateway config, or OAuth tokens. */
 function failListingBoundary(purpose: 'chat' | 'listing', error: unknown): never {
   if (purpose === 'listing' && !(error instanceof AcpListingRefused)) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new AcpListingRefused(
       `Antigravity account files could not be prepared for listing: ${message}`,
       { cause: error }

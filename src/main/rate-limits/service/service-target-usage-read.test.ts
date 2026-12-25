@@ -108,14 +108,14 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   const selection = () => ({ claude: null, codex: null })
 
   expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection)).toEqual({
-    claude: { accountId: null, reading: null },
-    codex: { accountId: null, reading: null }
+    claude: { accountId: null, reading: null, automaticUsageOff: true },
+    codex: { accountId: null, reading: null, automaticUsageOff: true }
   })
   expect(claudeFetch).not.toHaveBeenCalled()
   expect(codexFetch).not.toHaveBeenCalled()
   expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection, true)).toEqual({
-    claude: { accountId: null, reading: ok('claude', 42) },
-    codex: { accountId: null, reading: ok('codex', 24) }
+    claude: { accountId: null, reading: ok('claude', 42), automaticUsageOff: true },
+    codex: { accountId: null, reading: ok('codex', 24), automaticUsageOff: true }
   })
 
   expect((await service.refreshClaudeForTarget(ubuntu, true)).claude?.session?.usedPercent).toBe(42)
@@ -128,6 +128,34 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   service.setClaudeOAuthUsageEnabledResolver(() => false)
   expect(await service.readUsageForRuntimeTarget(ubuntu, ['claude'], selection)).toEqual({
     claude: { accountId: null, reading: null }
+  })
+})
+
+it.each([
+  { explicit: false, name: 'an automatic skip' },
+  { explicit: true, name: 'an explicit reading' }
+])('withdraws $name when Claude OAuth usage is turned off behind a slow Codex read', async (c) => {
+  claudeFetch.mockReset().mockResolvedValue(ok('claude', 42))
+  const codex = Promise.withResolvers<ProviderRateLimits>()
+  codexFetch.mockReset().mockReturnValue(codex.promise)
+  let oauthEnabled = true
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver((id) => (id === 'claude' ? 'disabled' : 'enabled'))
+  service.setClaudeOAuthUsageEnabledResolver(() => oauthEnabled)
+  service.setClaudeAuthPreparationResolver(async () => preparation)
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: '/home/u/.codex' }))
+  const selection = () => ({ claude: null, codex: null })
+
+  const pending = service.readUsageForRuntimeTarget(ubuntu, both, selection, c.explicit)
+  await vi.waitFor(() => {
+    expect(codexFetch).toHaveBeenCalledTimes(1)
+    expect(claudeFetch).toHaveBeenCalledTimes(c.explicit ? 1 : 0)
+  })
+  oauthEnabled = false
+  codex.resolve(ok('codex', 24))
+  expect(await pending).toEqual({
+    claude: { accountId: null, reading: null },
+    codex: { accountId: null, reading: ok('codex', 24) }
   })
 })
 

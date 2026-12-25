@@ -70,13 +70,16 @@ export function wireStructuredAgentSessionQueuedMessages(
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider)
       return {
-        ...captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider),
+        ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
+        // One writing its answer gets it at the turn's next step, unless it is urgent.
         mailJoinsTurn:
           !record ||
-          (ctx.deps.adapter.steeringMode?.(sessionId) ??
-            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
+          ((ctx.deps.adapter.steeringMode?.(sessionId) ??
+            ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(record ? { provider: record.provider } : {}),

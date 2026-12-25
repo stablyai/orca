@@ -1,4 +1,4 @@
-/** Keep local WSL move journals outside the profile store so SSH-only builds never read them (mover design §4.4). */
+/** Keep local WSL move journals outside the profile store so SSH-only builds never read them. */
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { parseOrcadMigrationManifest } from '../orcad-migration/orcad-migration-manifest-validation'

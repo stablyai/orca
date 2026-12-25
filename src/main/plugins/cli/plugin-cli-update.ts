@@ -14,6 +14,7 @@ import {
   PLUGIN_COMMIT_PATTERN,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
@@ -185,7 +186,7 @@ export async function updateAllPluginsFromCli(
             error instanceof PluginCliError || error instanceof PluginApprovalRequiredError
               ? error.code
               : 'plugin_install_failed',
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         })
       }
     }

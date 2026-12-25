@@ -76,7 +76,7 @@ import { cssTransition, MotionView } from '../../components/motion/css-transitio
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { MobileRepoIcon, REPO_LUCIDE_ICONS } from '../../components/icons/MobileRepoIcon'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -87,7 +87,7 @@ import {
   type HomeBotFolder,
   type HomeBotFolderSummary
 } from './home-bot-folders'
-import { BOT_LANE } from '../../bots/BotFace'
+import { BOT_LANE } from '../../bots/avatars/BotFace'
 import { BOT_RAIL_CENTER } from './MobileHomeBotListRow'
 
 /** Desktop's folder icons, by the name it stores; project icons cover the rest. */

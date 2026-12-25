@@ -75,7 +75,7 @@ export async function runManagedHookReconcile(args: {
   const statuses = await applyAgentStatusHooksEnabled(enabled, settings, {
     cleanupOnly,
     agents: hermesOnly ? ['hermes'] : undefined,
-    // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+    // COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop with the bridge.
     keepSharedEntries: isWslHostOrcadProcess(),
     shouldHydrateShellPath: getAppEnvironment().isPackaged(),
     onInstallError: recordManagedHookInstallFailure,

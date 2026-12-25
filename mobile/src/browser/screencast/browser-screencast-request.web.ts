@@ -16,9 +16,6 @@ import {
 // One large-frame sample understates small viewport costs. Known unswept device outlier: 1/41 dropped at 402×593 needs ~0.5649; shell still drops overflow (C6 ruling 1).
 export const WORST_CASE_JPEG_BYTES_PER_PIXEL = 0.56
 
-/** Base64 carries three bytes in four characters, and a character is one UTF-8 byte here. */
-export const BASE64_BYTES_PER_CHARACTER = 3 / 4
-
 /** The characters base64 spends on `byteLength` bytes, padded up to a whole group as it always is. */
 export function base64Characters(byteLength: number): number {
   return 4 * Math.ceil(byteLength / 3)

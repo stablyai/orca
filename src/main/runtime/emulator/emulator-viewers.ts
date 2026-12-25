@@ -47,7 +47,7 @@ function sessionPorts(info: EmulatorSessionInfo): number[] {
 
 type Commands = Pick<
   RuntimeEmulatorCommands,
-  'emulatorAttach' | 'emulatorShutdown' | 'emulatorKill'
+  'emulatorAttach' | 'emulatorShutdown' | 'emulatorKill' | 'emulatorCloseTab'
 >
 type ShutdownParams = Parameters<RuntimeEmulatorCommands['emulatorShutdown']>[0]
 type KillParams = Parameters<RuntimeEmulatorCommands['emulatorKill']>[0]
@@ -117,6 +117,17 @@ export class EmulatorViewers {
       this.byWorktree.delete(await this.host.resolveEmulatorCleanupWorkspaceId(params.worktree))
     }
     return result
+  }
+
+  /** Closes the host's own tabs, then ends their sessions as closing a pane does. */
+  async emulatorCloseTab(
+    params: Parameters<Commands['emulatorCloseTab']>[0]
+  ): Promise<{ closedTabs: string[] }> {
+    const { closedTabs, worktreeIds } = await (await this.commands()).emulatorCloseTab(params)
+    for (const worktree of worktreeIds) {
+      await this.emulatorShutdown({ worktree, managedOnly: true })
+    }
+    return { closedTabs }
   }
 
   /** The host loopback ports of the live sessions `device` attached to, which it may forward. */

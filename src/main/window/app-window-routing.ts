@@ -69,12 +69,12 @@ export function sendToMainWindow(channel: string, ...args: unknown[]): boolean {
   return safeSend(mainWindowWebContents(), channel, args)
 }
 
-/** Workspace-owner: resolve the window key that currently owns a workspace (throws if unwired; N1). */
+/** Workspace-owner: resolve the window key that currently owns a workspace (throws if unwired). */
 export function ownerOf(ws: WorkspaceIdentity): string {
   return ownerOfWorkspace(ws)
 }
 
-/** O(1) check whether any workspace is currently owned by a non-main window (F10). */
+/** O(1) check whether any workspace is currently owned by a non-main window. */
 export function hasNonMainWorkspaceOwner(): boolean {
   return hasNonMainWorkspaceOwners()
 }
@@ -84,7 +84,7 @@ export function ownerWindow(ws: WorkspaceIdentity): AppWindowEntry | null {
   return appWindowByKey(ownerOf(ws))
 }
 
-/** Tab-owner (R4): the window drawing a tab, which in a split workspace may be a tab window. */
+/** Tab-owner: the window drawing a tab, which in a split workspace may be a tab window. */
 export function ownerOfTab(ws: WorkspaceIdentity, tabId: string | null | undefined): string {
   return ownerOfWorkspaceTab(ws, tabId)
 }

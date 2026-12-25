@@ -12,6 +12,7 @@ import type {
   MobileDictationAnchor,
   MobileDictationPreview
 } from '../../../../dictation/mobile-dictation-text-insertion'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 export type MobileNativeChatDraftInputs = {
   images: readonly PendingNativeChatImage[]
@@ -219,14 +220,7 @@ export function captureMobileNativeChatTextDestination():
 }
 
 const focusedComposerScopes = new Set<string>()
-const composerFocusListeners = new Set<() => void>()
-
-function subscribeComposerFocus(listener: () => void): () => void {
-  composerFocusListeners.add(listener)
-  return () => {
-    composerFocusListeners.delete(listener)
-  }
-}
+const composerFocusListeners = createListenerSet()
 
 export function setMobileComposerFocused(scope: string | null | undefined, focused: boolean): void {
   if (!scope || focusedComposerScopes.has(scope) === focused) {
@@ -237,12 +231,12 @@ export function setMobileComposerFocused(scope: string | null | undefined, focus
   } else {
     focusedComposerScopes.delete(scope)
   }
-  composerFocusListeners.forEach((listener) => listener())
+  composerFocusListeners.notify()
 }
 
 export function useMobileComposerFocused(scope: string | null | undefined): boolean {
   const read = (): boolean => (scope ? focusedComposerScopes.has(scope) : false)
-  return useSyncExternalStore(subscribeComposerFocus, read, read)
+  return useSyncExternalStore(composerFocusListeners.subscribe, read, read)
 }
 
 /** Tracks live composer focus (separate from dictation's sticky destination) and clears on hide/unmount. */

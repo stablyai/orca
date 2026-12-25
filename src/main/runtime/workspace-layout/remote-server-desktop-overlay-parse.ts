@@ -7,6 +7,7 @@ import type {
   PersistedBrowserPage,
   PersistedOpenFile
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const OVERLAY_VERSION = 1
 export const MIGRATED_WINDOW_KEY = '__migrated__'
@@ -20,15 +21,6 @@ export type WindowOverlayBucket = {
 export type PersistedServerOverlay = {
   draftsInitialized: boolean
   byWindow: Record<string, WindowOverlayBucket>
-}
-
-export type PersistedOverlayFile = {
-  readonly version: typeof OVERLAY_VERSION
-  readonly servers: Record<string, PersistedServerOverlay>
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function emptyOverlayBucket(): WindowOverlayBucket {

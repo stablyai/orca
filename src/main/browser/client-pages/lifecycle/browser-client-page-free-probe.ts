@@ -1,6 +1,9 @@
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { isBlankBrowserUrl } from '../../../../shared/browser/browser-blank-page'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
+import { captureBrowserGuestHistory } from '../../guest-lifecycle/browser-guest-history-snapshot'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import { refreshBrowserGuestDiscardProtection } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { noteBrowserPageGuestEvicted } from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
@@ -46,6 +49,7 @@ export async function probeAndFreeBrowserClientPage(input: {
 }): Promise<boolean> {
   const { browserPageId, page, guest, host } = input
   let currentUrl: string
+  let history: History | null
   const abortController = new AbortController()
   let committed = false
   let resolveProbe!: () => void
@@ -71,6 +75,7 @@ export async function probeAndFreeBrowserClientPage(input: {
         ) {
           return false
         }
+        history = isBlankBrowserUrl(currentUrl) ? null : captureBrowserGuestHistory(guest)
         return refreshBrowserGuestDiscardProtection(guest, signal)
       },
       canClose: () =>
@@ -87,6 +92,7 @@ export async function probeAndFreeBrowserClientPage(input: {
           page,
           guest,
           currentUrl,
+          history,
           pages: host.pages,
           freedPages: input.freedPages,
           failedPages: host.failedPages,

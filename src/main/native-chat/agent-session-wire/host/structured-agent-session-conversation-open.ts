@@ -26,6 +26,7 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
+import { catchUpGoneRun } from './structured-agent-session-gone-run-history'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
@@ -41,10 +42,11 @@ export type StructuredAgentSessionConversationOpenDeps = {
     AgentSessionRecordStore,
     'getConversation' | 'replacedRuntime' | 'usageLimitContinueCancelReceipt'
   > &
-    Partial<Pick<AgentSessionRecordStore, 'getRecord'>>
+    Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
   journalDatabase: JournalSqlDatabase
   logger: StructuredAgentSessionHostDeps['logger']
   agents?: Pick<StructuredAgentRegistry, 'registration'>
+  turnContext?: StructuredAgentSessionHostDeps['turnContext']
 }
 
 /** A chat whose last run ended while no agent of this app held it. */
@@ -55,6 +57,8 @@ export type StructuredAgentSessionGoneRun = {
   runningItem?: AgentJournalRenderItem
   logger: StructuredAgentSessionHostDeps['logger']
   assertCurrent?: () => void
+  /** The history read shows the chat's context was compacted. */
+  onCompacted?: () => Promise<void>
   /** Aborted when the chat closes or the host stops. */
   signal?: AbortSignal
 }
@@ -252,7 +256,7 @@ export async function settleGoneStructuredAgentSessionGeneration(
 }
 
 async function settleGoneGeneration(
-  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'> &
+  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents' | 'turnContext'> &
     Partial<Pick<StructuredAgentSessionConversationOpenDeps, 'store'>>,
   record: AgentSessionConversationView,
   journal: AgentSessionJournal,
@@ -304,32 +308,5 @@ async function settleGoneGeneration(
     const fields = { scope: 'open-dead-generation', sessionId: record.sessionId, error }
     deps.logger.warn("settling a gone agent's work on open failed", fields)
     return { incomplete: true }
-  }
-}
-
-/** A turn the gone run left running may have finished in the agent's own history; read that first. */
-async function catchUpGoneRun(
-  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
-  record: AgentSessionConversationView,
-  journal: AgentSessionJournal,
-  assertCurrent?: () => void,
-  runningItem?: AgentJournalRenderItem
-): Promise<boolean> {
-  const adapter = deps.agents?.registration(record.provider)?.adapter
-  if (!adapter?.catchUpGoneRun) {
-    return false
-  }
-  try {
-    const input = { record, journal, runningItem, logger: deps.logger, assertCurrent }
-    return (await adapter.catchUpGoneRun(input)) === 'incomplete'
-  } catch (error) {
-    assertCurrent?.()
-    if (assertCurrent && isPermanentJournalFailure(error)) {
-      throw error
-    }
-    // Settlement goes on as it would without the history.
-    const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
-    deps.logger.warn("reading a gone agent's history on open failed", fields)
-    return true
   }
 }

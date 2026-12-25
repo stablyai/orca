@@ -33,10 +33,13 @@ const createGate = vi.hoisted(
     looseDirectory: false
   })
 )
-const removeGate = vi.hoisted((): { hold: Promise<void> | null; entered: boolean } => ({
-  hold: null,
-  entered: false
-}))
+const removeGate = vi.hoisted(
+  (): { hold: Promise<void> | null; entered: boolean; failAfterRemove: boolean } => ({
+    hold: null,
+    entered: false,
+    failAfterRemove: false
+  })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
@@ -67,7 +70,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       removeGate.entered = true
       await removeGate.hold
-      return actual.rm(...args)
+      const result = await actual.rm(...args)
+      if (removeGate.failAfterRemove) {
+        removeGate.failAfterRemove = false
+        throw new Error('staged_save_cleanup_failed')
+      }
+      return result
     }
   }
 })
@@ -85,6 +93,7 @@ beforeEach(() => {
   createGate.looseDirectory = false
   removeGate.hold = null
   removeGate.entered = false
+  removeGate.failAfterRemove = false
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -251,6 +260,77 @@ describe('a staged save', () => {
       expect.objectContaining({ saveId: expect.any(String) })
     )
     await staged.abortConnection('conn-1')
+  })
+
+  it('keeps a successful commit successful if temp cleanup reports an error', async () => {
+    const staged = saves()
+    const target = join(root, 'cleanup.txt')
+    const { saveId } = await staged.begin('conn-1', at(target), 3)
+    await staged.append('conn-1', saveId, 0, Buffer.from('new'))
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    removeGate.failAfterRemove = true
+
+    try {
+      await expect(staged.commit('conn-1', saveId, undefined, same)).resolves.toEqual({ ok: true })
+      expect(readFileSync(target, 'utf8')).toBe('new')
+      expect(temps()).toEqual([])
+      expect(warning).toHaveBeenCalledWith(
+        '[files] Could not remove staged save:',
+        expect.any(Error)
+      )
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
+  it('hands a staged save to beforeEditorSave only when the guarded write lands', async () => {
+    const staged = saves()
+    const target = join(root, 'MEMORY.md')
+    writeFileSync(target, 'old\n')
+    const recorded: string[] = []
+    const beforeEditorSave = vi.fn(async () => (saved: string) => void recorded.push(saved))
+
+    const first = await staged.begin('conn-1', at(target), 4)
+    await staged.append('conn-1', first.saveId, 0, Buffer.from('new\n'))
+    await expect(
+      staged.commit(
+        'conn-1',
+        first.saveId,
+        { expectedSignature: getDiskBaselineSignature('old\n'), requireLosslessUtf8: true },
+        same,
+        beforeEditorSave
+      )
+    ).resolves.toEqual({ ok: true })
+    expect(beforeEditorSave).toHaveBeenCalledWith(target)
+    expect(recorded).toEqual(['new\n'])
+
+    const stale = await staged.begin('conn-1', at(target), 6)
+    await staged.append('conn-1', stale.saveId, 0, Buffer.from('newer\n'))
+    await expect(
+      staged.commit(
+        'conn-1',
+        stale.saveId,
+        { expectedSignature: getDiskBaselineSignature('old\n'), requireLosslessUtf8: true },
+        same,
+        beforeEditorSave
+      )
+    ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
+
+    const identical = await staged.begin('conn-1', at(target), 4)
+    await staged.append('conn-1', identical.saveId, 0, Buffer.from('new\n'))
+    await expect(
+      staged.commit(
+        'conn-1',
+        identical.saveId,
+        { expectedSignature: getDiskBaselineSignature('old\n'), requireLosslessUtf8: true },
+        same,
+        beforeEditorSave
+      )
+    ).resolves.toMatchObject({ ok: true, unchanged: true })
+
+    expect(beforeEditorSave).toHaveBeenCalledTimes(1)
+    expect(recorded).toEqual(['new\n'])
+    expect(readFileSync(target, 'utf8')).toBe('new\n')
   })
 
   it("clears at host start its own and exited owners' folders, and nothing a live process holds", async () => {

@@ -18,7 +18,6 @@ import {
   type AiVaultSessionResumeActions,
   type AiVaultSessionResumeState
 } from '../session-actions/ai-vault-session-resume'
-import './ai-vault-session-worktree'
 import { isAiVaultSessionInCurrentWorktree } from './ai-vault-session-worktree-affordances'
 import {
   canJumpToAiVaultSessionWorktree,

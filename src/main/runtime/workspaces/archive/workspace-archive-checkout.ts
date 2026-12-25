@@ -19,7 +19,7 @@ import {
   normalizeLocalBranchRef
 } from '../../../git/worktrees/worktree-operation-options'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -36,7 +36,7 @@ import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-import { materializeWorktreeContentPaths } from '../creation/runtime-local-worktree-materialization'
+import { materializeWorktreeContentPaths } from '../../../workspaces/creation/worktree-content-paths'
 
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(

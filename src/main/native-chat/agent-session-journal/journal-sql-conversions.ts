@@ -6,6 +6,7 @@ import { isJournalSqlSourceContentFailure } from './journal-sql-failure'
 import { isJournalReaderReplyLimitFailure } from './journal-sql-reader-reply-limit'
 import { isDiskAlmostFull } from '../../../shared/diagnostics/perf-notice-signals'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isJournalConversionStorageError,
   JournalConversionStorageError
@@ -180,9 +181,8 @@ export class JournalSqlConversions {
     ) {
       return
     }
-    const message = (error instanceof Error ? error.message : String(error)).slice(0, 500)
     void this.writer
-      .maintain({ kind: 'legacy-copy-failed', sessionId, error: message })
+      .maintain({ kind: 'legacy-copy-failed', sessionId, error: errorMessage(error).slice(0, 500) })
       .catch((failure: unknown) => warnLegacy('recording', sessionId, failure))
   }
 

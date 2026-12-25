@@ -94,7 +94,6 @@ export function connectPanePty(
   session.terminalRecoveryGeneration = captureTabRecoveryGeneration(terminalTab)
   session.terminalRecoveryInstance = registerTerminalPaneRecoveryInstance(session.deps.tabId)
   session.mountFollowsTerminalPark = session.deps.mountFollowsTerminalPark
-  session.authoritativeReattachGeneration = 0
   exposeE2eTerminalPtyOutputDebug()
   session.disposed = false
   session.structuralReplayCoordinator = createTerminalStructuralReplayCoordinator(

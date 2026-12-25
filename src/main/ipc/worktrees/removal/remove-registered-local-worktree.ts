@@ -29,7 +29,10 @@ import {
   runOrcaWorktreeMutation,
   WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
 } from '../listing/orca-worktree-mutation-echo'
-import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
+import {
+  formatWorktreeRemovalError,
+  isOrphanedWorktreeError
+} from '../../../workspaces/paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
@@ -212,8 +215,7 @@ export async function removeRegisteredLocalWorktree(
             localWorktreeGitOptions,
             registeredWorktree: refreshedRegisteredWorktree,
             deleteBranch,
-            closeWatcher: (worktreePath) =>
-              context.runtime.closeFileWatchersForRemoval(worktreePath),
+            closeWatcher: (path) => context.runtime.closeFileWatchersForRemoval(path),
             signal: checkoutDeleteSignal,
             onTrashed,
             ...guard.markerOptions

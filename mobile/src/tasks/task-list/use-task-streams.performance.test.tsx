@@ -22,7 +22,7 @@ import {
 import { taskListKey, taskStreamKey } from '../screen-state/task-query-storage'
 import { diffCachedHostedQueries, staleCachedHostedQueries } from './hosted-stream-cache-diff'
 import { planStreamReads } from './task-stream-batch-read'
-import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
+import { readStreamSnapshotSource, recordStreamSnapshotSource } from './stream-snapshot-sources'
 import type { TaskStream } from './task-streams'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'

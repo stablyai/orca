@@ -4,7 +4,7 @@ import {
 } from '../../managed-server/activation/orcad-launch-blocked'
 import type { WslHostDeferredUpdate } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadLaunch, WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
-/** D1/D2b/D8 reuse SSH installation, activation journals/fences and admission over wsl.exe. C5 pairs through the reported loopback port. */
+/** Reuses SSH installation, activation journals/fences and admission over wsl.exe. The connection pairs through the reported loopback port. */
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { ServeReadiness } from '../../server/serve-readiness'
@@ -60,7 +60,7 @@ import {
 import { withOwnBuildLaunchEnv } from './wsl-orcad-own-build-launch-env'
 import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-download-budget'
 
-/** Until the persisted deployment record (C7) assigns one, the environment is keyed per distro. */
+/** Until the persisted deployment record assigns one, the environment is keyed per distro. */
 export { defaultWslOrcadEnvironmentId }
 const userDataPath = (): string => getAppEnvironment().getPath('userData')
 

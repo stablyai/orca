@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { subagentMessageText, subagentRoleLabel } from './native-chat-subagent-entry-detail'
+import {
+  subagentGivenName,
+  subagentMessageText,
+  subagentRoleLabel
+} from './native-chat-subagent-entry-detail'
 
 it('drops the whole address of a link whose address contains parentheses', () => {
   expect(
@@ -11,6 +15,15 @@ it('drops the whole address of a link whose address contains parentheses', () =>
 
 it('drops a ~~~ fence line with its info string, like a ``` one', () => {
   expect(subagentMessageText('Run:\n~~~bash\npnpm test\n~~~')).toBe('Run:\n\npnpm test')
+})
+
+it('names nothing for the host placeholder, keeps its ordinal, and leaves real names whole', () => {
+  expect(['subagent', 'Subagent', ' subagent 2 '].map(subagentGivenName)).toEqual(['', '', '2'])
+  expect(['github/issues', 'subagent row icon', 'subagents 2'].map(subagentGivenName)).toEqual([
+    'github/issues',
+    'subagent row icon',
+    'subagents 2'
+  ])
 })
 
 it('translates general-purpose role while leaving other roles and default unchanged', () => {

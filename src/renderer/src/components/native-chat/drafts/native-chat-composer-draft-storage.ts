@@ -11,6 +11,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../share
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -183,17 +184,13 @@ export function setNativeChatComposerDraftStorageForTests(
   storage = next
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Only the editor's own root node is restored; anything else falls back to the plain text. */
 function isEditorDocument(value: unknown): value is JSONContent {
-  return isRecord(value) && value.type === 'doc'
+  return isPlainRecord(value) && value.type === 'doc'
 }
 
 function parseImage(value: unknown): NativeChatComposerDraftImage | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { id, path, connectionId, unavailableName } = value
@@ -210,7 +207,7 @@ function parseImage(value: unknown): NativeChatComposerDraftImage | null {
 }
 
 function parseStringRecord(value: unknown): Record<string, string> | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const entries = Object.entries(value).filter(
@@ -220,7 +217,7 @@ function parseStringRecord(value: unknown): Record<string, string> | undefined {
 }
 
 function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection | undefined {
-  if (!isRecord(value) || !isStructuredAgentId(value.agent)) {
+  if (!isPlainRecord(value) || !isStructuredAgentId(value.agent)) {
     return undefined
   }
   const options = parseStringRecord(value.options)
@@ -234,7 +231,7 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
 }
 
 function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { workspaceId, executionHostId } = value
@@ -253,14 +250,14 @@ function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
 export function parseStoredNativeChatComposerDraft(
   value: unknown
 ): StoredNativeChatComposerDraft | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { text, document, images, savedAt } = value
   if (typeof text !== 'string' || typeof savedAt !== 'number' || !Array.isArray(images)) {
     return null
   }
-  const pastedTextFiles = isRecord(value.pastedTextFiles)
+  const pastedTextFiles = isPlainRecord(value.pastedTextFiles)
     ? Object.fromEntries(
         Object.entries(value.pastedTextFiles).flatMap(([id, path]): [string, string][] =>
           /^[0-9a-f-]{36}$/.test(id) &&

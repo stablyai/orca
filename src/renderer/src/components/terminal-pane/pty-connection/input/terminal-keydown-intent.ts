@@ -4,6 +4,12 @@ import {
 } from '../../input/keyboard/agent-interrupt-key-event'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type TerminalKeydownIntent = {
+  onTerminalKeyDown: (event: KeyboardEvent) => void
+  terminalKeyTarget: HTMLElement
+  terminalKeyTargetSupportsEvents: boolean
+}
+
 export function installTerminalKeydownIntent(session: ConnectPanePtySession): void {
   session.onTerminalKeyDown = (event: KeyboardEvent): void => {
     if (isPlainEscapeKeyEvent(event)) {

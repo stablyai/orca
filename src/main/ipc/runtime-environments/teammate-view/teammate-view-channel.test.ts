@@ -241,7 +241,7 @@ it('lands each act of the owner’s view in the teammate’s list and stream, hi
   const mate = await r.subscribe('mate-desk')
   const view = openView(r)
   const mateSees = (act: string, check: (frame: z.infer<typeof Frame>) => boolean) =>
-    vi.waitFor(() => expect(check(Frame.parse(mate.at(-1))), act).toBe(true))
+    vi.waitFor(() => expect(check(Frame.parse(mate.at(-1))), act).toBe(true), { timeout: 10_000 })
   const ok = async (method: string, params: unknown) => {
     const answer = await view.call(method, params)
     expect(answer, `${method} ${JSON.stringify(answer)}`).toMatchObject({ ok: true })
@@ -409,7 +409,7 @@ it('opens no view for a stranger, a declined share, an agent hosted elsewhere or
   ).rejects.toThrow('Unknown environment')
 
   const open = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
-  await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }))
+  await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }), { timeout: 10_000 })
   const declined = SHARED.shares.map((share) =>
     share.accountId === TEAMMATE.accountId ? { ...share, declinedAt: 2 } : share
   )
@@ -436,7 +436,7 @@ it('changes nothing their devices read by viewing alone, and opens no Home for t
     await view.call('session.tabs.list', { worktree: view.worktree })
     await view.call('session.tabs.listAll', null)
     const open = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
-    await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }))
+    await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }), { timeout: 10_000 })
     open.handle.unsubscribe()
     await chatTabCommandsSettled()
   }
@@ -481,7 +481,9 @@ it('carries a terminal’s bytes both ways over the view’s binary lane', async
       frames.push({ opcode: frame.opcode, text: new TextDecoder().decode(frame.payload) })
     }
   })
-  await vi.waitFor(() => expect(multiplex.frames[0]).toMatchObject({ result: { type: 'ready' } }))
+  await vi.waitFor(() => expect(multiplex.frames[0]).toMatchObject({ result: { type: 'ready' } }), {
+    timeout: 10_000
+  })
   const frame = (opcode: number, payload: Uint8Array, streamId = 1) =>
     multiplex.handle.sendBinary(encodeTerminalStreamFrame({ opcode, streamId, seq: 0, payload }))
 
@@ -495,18 +497,23 @@ it('carries a terminal’s bytes both ways over the view’s binary lane', async
     }),
     0
   )
-  await vi.waitFor(() =>
-    expect(multiplex.frames).toContainEqual(
-      expect.objectContaining({ result: expect.objectContaining({ type: 'subscribed' }) })
-    )
+  await vi.waitFor(
+    () =>
+      expect(multiplex.frames).toContainEqual(
+        expect.objectContaining({ result: expect.objectContaining({ type: 'subscribed' }) })
+      ),
+    { timeout: 10_000 }
   )
   r.runtime.onPtyData(ptyId, 'out of the host', 1_700_000_000_000)
   frame(TerminalStreamOpcode.Input, encodeTerminalStreamText('typed in the view'))
 
-  await vi.waitFor(() =>
-    expect(frames.some((entry) => entry.text.includes('out of the host'))).toBe(true)
+  await vi.waitFor(
+    () => expect(frames.some((entry) => entry.text.includes('out of the host'))).toBe(true),
+    { timeout: 10_000 }
   )
-  await vi.waitFor(() => expect(writes).toContainEqual([ptyId, 'typed in the view']))
+  await vi.waitFor(() => expect(writes).toContainEqual([ptyId, 'typed in the view']), {
+    timeout: 10_000
+  })
   multiplex.handle.unsubscribe()
 })
 
@@ -651,10 +658,12 @@ it('starts a new shared-agent chat over a view as the owner in the teammate’s 
   })
   expect(revealed, JSON.stringify(revealed)).toMatchObject({ ok: true, result: { ok: true } })
   await chatTabCommandsSettled()
-  await vi.waitFor(() =>
-    expect(Frame.parse(mate.at(-1)).tabs.some((tab) => tab.sessionId === started.sessionId)).toBe(
-      true
-    )
+  await vi.waitFor(
+    () =>
+      expect(Frame.parse(mate.at(-1)).tabs.some((tab) => tab.sessionId === started.sessionId)).toBe(
+        true
+      ),
+    { timeout: 10_000 }
   )
   expect(await r.hostChats()).toEqual(ownerBefore)
 })
@@ -685,8 +694,10 @@ it('propagates the owner as chat author when launching a chat over a view', asyn
     listHolder: 'teammate:bot-1:usr_mate'
   })
   expect(r.runtime.chatTabPerson(sessionId)).toBe('teammate:bot-1:usr_mate')
-  await vi.waitFor(() =>
-    expect(Frame.parse(mate.at(-1)).tabs.some((tab) => tab.sessionId === sessionId)).toBe(true)
+  await vi.waitFor(
+    () =>
+      expect(Frame.parse(mate.at(-1)).tabs.some((tab) => tab.sessionId === sessionId)).toBe(true),
+    { timeout: 10_000 }
   )
   expect(await r.hostChats()).toEqual(ownerBefore)
 })

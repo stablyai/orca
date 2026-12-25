@@ -12,6 +12,7 @@ on:
       - 'src/main/daemon/pty-subprocess/**'
       - 'src/main/providers/**'
       - 'src/packages/process-host/**'
+      - 'src/shared/node-runtime/node-runtime-pin.ts'
       - 'config/scripts/node-server/**'
       - 'config/scripts/workspace/source-exports/**'
       - 'config/scripts/runtime-verification/headless-detector/**'

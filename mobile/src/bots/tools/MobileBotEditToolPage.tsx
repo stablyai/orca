@@ -13,13 +13,14 @@ import {
   type SecretDraft
 } from '../../../../src/shared/bots/bot-tool-draft'
 import { createNonSecureContextUuid as createUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import {
   botToolContextRead,
   botToolDetailsRead,
@@ -85,11 +86,7 @@ export function MobileBotEditToolPage(props: {
           setDraft(draftFromServer(saved.server))
         }
       })
-      .catch((caught: unknown) => {
-        if (live) {
-          setReadError(caught instanceof Error ? caught.message : String(caught))
-        }
-      })
+      .catch((caught: unknown) => live && setReadError(errorMessage(caught)))
     return () => {
       live = false
     }
@@ -111,7 +108,7 @@ export function MobileBotEditToolPage(props: {
       .then((response) => props.onSaved(botToolUpdate.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(errorMessage(caught))
       })
   }
   const header = (

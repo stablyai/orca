@@ -40,14 +40,6 @@ function replyBytes(reply: unknown, limit: number): { bytes?: number; exceeds: b
   return { bytes, exceeds: bytes > limit }
 }
 
-/** The reader posts every reply through this: an oversized one becomes its request's failure. */
-export function limitJournalReaderReply<T extends { type: string }>(
-  reply: T,
-  limit = JOURNAL_READER_REPLY_BYTE_LIMIT
-): T | Extract<JournalSqlReaderReply, { type: 'failed' }> {
-  return measureJournalReaderReply(reply, limit).reply
-}
-
 /** `bytes` is absent for failures, untracked replies and the record set. */
 export function measureJournalReaderReply<T extends { type: string }>(
   reply: T,

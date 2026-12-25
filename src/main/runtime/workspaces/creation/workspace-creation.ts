@@ -102,14 +102,10 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const startup = await resolveManagedWorktreeCreateStartup(
-      args,
-      createSettings.disabledTuiAgents,
-      {
-        agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
-        draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
-      }
-    )
+    const startup = await resolveManagedWorktreeCreateStartup(args, createSettings, {
+      agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
+      draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
+    })
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.notifyActivateWorktree.bind(this),
       args.navigation,

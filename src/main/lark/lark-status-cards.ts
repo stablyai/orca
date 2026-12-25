@@ -164,6 +164,7 @@ export async function releaseLarkTurn(
         running.meta.pendingPatch = undefined
       }
       running.meta.failedPatchRetries = 0
+      running.meta.rateLimit = slot.meta.rateLimit
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
       turnUi.bindStatusStop(running, running.statusRef)

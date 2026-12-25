@@ -62,6 +62,7 @@ import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
+import { errorMessage } from '../shared/errors/error-message'
 import {
   consumePendingOpenMobilePairing,
   dispatchMobilePairingUiOpen,
@@ -236,7 +237,7 @@ if (preflightReady) {
         handleMacAppActivation
       })
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       const message =
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)

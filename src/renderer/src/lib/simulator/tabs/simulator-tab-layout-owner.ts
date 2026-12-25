@@ -12,9 +12,9 @@ import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/fra
 export type SimulatorTabOpen = {
   worktreeId: string
   label: string
-  /** The group the tab joins, or the group a new right split goes beside. */
+  /** The group the tab joins, or the group a new split goes beside. */
   groupId: string
-  rightSplit: boolean
+  splitDirection?: 'right' | 'down'
   /** Runs once main's frame drew the tab. */
   surface: (tabId: string) => void
   /** Today's draw under the proposed id, for a twin main may route to a paired server. */
@@ -35,10 +35,10 @@ export function openSimulatorTabThroughLayoutOwner(
   open: SimulatorTabOpen
 ): string | null {
   const tabId = createBrowserUuid()
-  const placement = open.rightSplit
+  const placement = open.splitDirection
     ? {
         groupId: createBrowserUuid(),
-        split: { besideGroupId: open.groupId, direction: 'right' as const }
+        split: { besideGroupId: open.groupId, direction: open.splitDirection }
       }
     : { groupId: open.groupId }
   const sent = openContentTabThroughLayoutOwner(state, {

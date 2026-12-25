@@ -145,6 +145,10 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
     this.ptyControllerInventoryGenerationByProvider.set(providerKey, generation)
   }
 
+  isPtyRegistrationPending(ptyId: string): boolean {
+    return this.pendingPtyRegistrationIncarnations.has(ptyId)
+  }
+
   onPtySpawned(
     ptyId: string,
     incarnationId?: PtyIncarnationId,

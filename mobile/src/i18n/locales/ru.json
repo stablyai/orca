@@ -420,7 +420,9 @@
     "card": {
       "savedForLater": "{{what}} · сохранено на потом",
       "moreOptions": "Дополнительные параметры",
-      "notNow": "Не сейчас"
+      "notNow": "Не сейчас",
+      "copyLink": "Копировать ссылку",
+      "paste": "Вставить"
     },
     "botContext": {
       "soulUpdated": "Душа обновлена",
@@ -1056,11 +1058,6 @@
       "switchAccount": "Сменить аккаунт",
       "accounts": "Учётные записи",
       "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту.",
-      "title": "Лимит использования",
-      "titleSession": "Лимит на сессию",
-      "titleWeekly": "Лимит на неделю",
-      "titleWeeklyModel": "Недельный лимит для модели",
-      "titleCredits": "Лимит дополнительного использования",
       "metaReset": "Лимит сброшен",
       "metaResets": "Сброс: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -1124,8 +1121,8 @@
       "chip": "Цель",
       "exitMode": "Выйти из режима цели",
       "placeholder": "Опишите цель и укажите измеримые результаты",
-      "pursuing": "Достигает цели",
-      "set": "Цель задана",
+      "pursuing": "Цель",
+      "set": "Цель",
       "paused": "Цель приостановлена",
       "blocked": "Цель заблокирована",
       "limited": "Достигнут лимит цели",
@@ -1370,7 +1367,9 @@
         "cantRunOn": "{{computer}}: нельзя запустить",
         "openBot": "Открыть {{name}}",
         "respondOnDesktop": "Откройте этот чат на компьютере, чтобы ответить.",
-        "updateAndRespondOnDesktop": "Обновите предложивший сервер и откройте этот чат на компьютере."
+        "updateAndRespondOnDesktop": "Обновите предложивший сервер и откройте этот чат на компьютере.",
+        "fallbackTitle": "Новое предложение бота",
+        "createdCapsule": "Создан {{name}}"
       },
       "toolAdded": {
         "removed": "Удалён",
@@ -1390,7 +1389,15 @@
         "noCalls": "Вызовов пока нет",
         "lastCall": "Последний вызов {{ago}}",
         "copied": "Скопировано",
-        "copyFailed": "Повторить копирование"
+        "copyFailed": "Повторить копирование",
+        "named": "Вебхук «{{name}}»",
+        "urlInSettings": "В настройках {{bot}}, раздел «Вебхуки»",
+        "urlOnComputer": "Скопируйте URL в Orca на компьютере",
+        "ready": "{{name}} готов",
+        "gettingLink": "Получение ссылки…",
+        "pasteLink": "Вставьте ссылку в сервис, который будет вызывать вебхук.",
+        "linkTitle": "Ссылка вебхука",
+        "keyHidden": "Ключ скрыт здесь. При копировании ссылки он включён."
       },
       "memory": {
         "added": "Добавлено",
@@ -1536,7 +1543,15 @@
       "importDone": {
         "title": "{{name}} перенесён из {{app}}",
         "unchanged": "В {{app}} ничего не изменено.",
-        "soulOnComputer": "Откройте душу и память в Orca на компьютере."
+        "soulOnComputer": "Откройте душу и память в Orca на компьютере.",
+        "automations_one": "{{count}} автоматизация",
+        "automations_few": "{{count}} автоматизации",
+        "automations_many": "{{count}} автоматизаций",
+        "automations_other": "{{count}} автоматизации",
+        "pausedTitle": "{{things}} на паузе",
+        "pausedWhy": "Включите их, когда старый {{name}} будет выключен.",
+        "openAutomations": "Открыть автоматизации",
+        "stayedUnchanged": "{{things}} остались в {{app}} без изменений."
       },
       "composio": {
         "setUpTitle": "{{app}} требует разовой настройки в Composio",
@@ -1565,14 +1580,46 @@
         "readyAs": "Как {{label}}. Данные для входа в ваши приложения хранит Composio.",
         "custody": "Данные для входа в ваши приложения хранит Composio.",
         "browseOnComputer": "Другие приложения можно найти в разделе «Инструменты» бота в Orca на компьютере.",
-        "browse": "Другие приложения"
+        "browse": "Другие приложения",
+        "setUpFirst": "Настройте {{app}} в Composio",
+        "notSetUpYet": "Ещё не настроено",
+        "setUpOnce": "Это нужно сделать один раз",
+        "setUpMakeApp": "Создайте приложение разработчика для {{app}}. Подробности на <b>странице {{app}}</b> в Composio",
+        "setUpAddConfig": "В разделе <b>Auth Configs</b> в Composio добавьте конфигурацию для {{app}} с ключами этого приложения",
+        "appGuideDoes": "Как создать приложение разработчика",
+        "finishInBrowser": "Завершите в браузере",
+        "capsule": {
+          "connected": "{{app}} подключён",
+          "eventsDone": "Composio вызывает {{bot}} при {{trigger}}",
+          "keyAdded": "Ключ Composio добавлен",
+          "keyAddedChange": "Ключ Composio добавлен, изменить"
+        },
+        "eventsStart": "Запускать {{bot}} при «{{trigger}}»",
+        "eventsWhy": "Composio уведомляет {{bot}} каждый раз.",
+        "eventsTakesOver": "Сейчас Composio отправляет события на другой адрес. Тот адрес перестанет их получать.",
+        "replaceShort": "Заменить",
+        "setUpShort": "Настроить",
+        "byHandCopyLink": "Нажмите <b>Копировать ссылку</b>",
+        "byHandPasteUrl": "В настройках Composio вставьте её в раздел <b>Webhooks</b>",
+        "byHandFinish": "Вернитесь и нажмите <b>Готово</b>",
+        "eventsUseButtons": "Настроить через Orca",
+        "setUpByHand": "Настроить вручную",
+        "yourComputer": "ваш компьютер",
+        "keyStopped": "Старый ключ перестал работать",
+        "fallbackTitle": "Настройка Composio",
+        "connectKept": "Вход хранится в Composio, а не в Orca.",
+        "keyForAll": "Для всех ваших ботов. Хранится на {{host}}.",
+        "stopWaiting": "Не ждать"
       },
       "webhookSetup": {
         "copy": "Копировать",
         "sampleCall": "Пример вызова",
         "send": "Отправить",
         "headerKey": "Ключ заголовка",
-        "signingSecret": "Секрет подписи"
+        "signingSecret": "Секрет подписи",
+        "keysShort": "Ключ и секрет",
+        "notSet": "Нет",
+        "startsRealRun": "Выполняет настоящий запуск"
       },
       "finishOnComputer": "Завершите в Orca на компьютере",
       "tool": {
@@ -1583,6 +1630,19 @@
         "cantReach": "Нет связи с {{tool}}",
         "unsupported": "{{tool}} пока не поддерживается",
         "updateNeeded": "Для {{tool}} нужна более новая версия Orca"
+      },
+      "importPlan": {
+        "bringAgain": "Снова перенести {{name}} из {{app}}",
+        "bring": "Перенести {{name}} из {{app}}",
+        "things": "Будет перенесено элементов: {{count}}.",
+        "nothingPicked": "Ничего не выбрано.",
+        "pick": "Выберите, что перенести",
+        "bringOver": "Перенести",
+        "bringing": "Перенос {{name}}",
+        "neverCopied": "Ключи и учётные данные никогда не копируются.",
+        "leftOutTitle": "Не перенесено",
+        "alreadyTitle": "Уже здесь",
+        "staysTitle": "Остаётся в {{app}}"
       }
     },
     "eventRow": {
@@ -2469,7 +2529,8 @@
         "permissionAcceptEditsDescription": "Разрешает правки и команды для работы с файлами; для остального спрашивает",
         "permissionAutoDescription": "Проверяет запросы разрешений за вас",
         "permissionFullAccessCodexDescription": "Не спрашивает разрешение; может менять любые файлы и использовать сеть",
-        "permissionFullAccessDescription": "Не спрашивает перед правками и командами",
+        "permissionFullAccessDescription": "Не спрашивает; в чатах — даже если этого требуют ваши правила ask или хуки",
+        "permissionFullAccessSharedDescription": "Не спрашивает перед правками и командами",
         "backToBots": "Назад к ботам",
         "loadingBotChats": "Загрузка чатов {{name}}…",
         "noOtherChats": "Других чатов нет",
@@ -2512,7 +2573,8 @@
         "earlierMessages_few": "{{count}} более ранних сообщения в ветке",
         "earlierMessages_many": "{{count}} более ранних сообщений в ветке",
         "via": "{{name}} через {{bot}}",
-        "anApp": "Приложение"
+        "anApp": "Приложение",
+        "itemPlace": "{{source}} {{place}}"
       },
       "slackMirror": {
         "copyText": "Копировать текст",
@@ -3683,7 +3745,8 @@
       "ignoredNamesCount": "{{names}} +{{value0}}",
       "ignoredUnchecked": "Не удалось полностью проверить игнорируемые файлы",
       "removeTitle": "Убрать рабочее пространство",
-      "removeFolderMessage": "Убрать «{{name}}» из Orca? Папка на диске сохранится."
+      "removeFolderMessage": "Убрать «{{name}}» из Orca? Папка на диске сохранится.",
+      "archiveHookOnlyInCheckout": "Скрипт архивации не запустится: он задан в orca.yaml этой рабочей копии, но в корне проекта нет orca.yaml."
     },
     "hostBottomBar": {
       "workspaceOptions": "Параметры рабочих пространств",
@@ -3966,8 +4029,7 @@
       "stateClosed": "Закрыт",
       "stateDraft": "Черновик",
       "stateMerged": "Слит",
-      "stateOpen": "Открыт",
-      "unavailable": "Проверки недоступны"
+      "stateOpen": "Открыт"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "Ветка {{branch}} не связана с открытым PR.",
@@ -4655,7 +4717,7 @@
       "workspaceFile": "Файл рабочего пространства"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Продолжить в терминале"
+      "continueInTerminal": "Открыть копию в терминале"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Прокрутить к последним сообщениям"
@@ -5272,7 +5334,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Открывается другой чат или терминал. Подождите и повторите попытку.",
-      "continueInChat": "Продолжить в чате",
+      "continueInChat": "Продолжить в новом чате",
       "failed": "Не удалось продолжить в чате. {{detail}}",
       "failedAfterClose": "Не удалось продолжить в чате. {{detail}} Разговор находится в истории агентов.",
       "otherJob": "В этом терминале работает {{process}}. Завершите его, затем продолжите в чате.",
@@ -5282,11 +5344,6 @@
       "uncheckable": "Orca не удалось проверить, что запущено в этом терминале. Повторите попытку.",
       "unconfirmed": "Orca не удалось подтвердить, что чат открылся. Проверьте вкладки, прежде чем пробовать снова.",
       "workerTaskOpen": "В этом терминале ещё открыта задача воркера. Повторите попытку после её завершения."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Текст чата",
-      "size": "Размер",
-      "moreChat": "Другие настройки текста"
     },
     "terminalToolbar": {
       "directionPad": "Крестовина",
@@ -5577,6 +5634,7 @@
         "keptMany": "Сохранено строк, перезаписанных другими чатами: {{count}}",
         "keptOne": "Сохранена строка, которую перезаписал другой чат",
         "owner": "Вы, в настройках",
+        "cli": "Через Orca CLI",
         "secret": "{{author}} · Нельзя отменить: в строке был секрет",
         "tidied_one": "Упорядочена {{count}} строка",
         "tidied_other": "Упорядочено {{count}} строки",
@@ -7354,7 +7412,8 @@
         "approval": "Агент ждёт, пока вы одобрите действие.",
         "signIn": "Агент ждёт, пока вы выполните вход.",
         "prompt": "Агент остановился на запросе, которому нужен ваш ответ."
-      }
+      },
+      "agentStoppedOnError": "{{agent}} остановился с ошибкой до завершения этого запуска."
     },
     "eventsWontFire": "Запускается только по расписанию: нужен коннектор {{connectors}}",
     "wontFire": "Не запустится: нужен коннектор {{connectors}}",
@@ -7496,6 +7555,11 @@
                 "message": "Данные об использовании Codex обновятся при следующем запуске Codex."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "В этом окне использования пока нет"
+              }
+            },
             "1804cd8c3f": "Обновление авторизации",
             "bf2e739f18": "Авторизация недоступна",
             "f8f0f9d8cc": "Проблема с сетью",
@@ -7547,6 +7611,9 @@
           },
           "StatusBar": {
             "c676918adc": "Как в системе"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Более ранние данные: {{time}}"
           }
         }
       }
@@ -7647,6 +7714,7 @@
           "museApiKeySignIn": "Использование Muse недоступно. В Muse выполнен вход по API-ключу, а не по подписке.",
           "museNoAllowance": "Использование Muse недоступно. У этого аккаунта нет квоты подписки Muse.",
           "museAllowanceNotReported": "Использование Muse недоступно. Muse не сообщил квоту подписки.",
+          "museUsageNotReported": "Muse ещё не сообщил об использовании в этом окне. Данные появятся после следующего использования Muse.",
           "opencodeGoFailedStatus": "Ошибка запроса использования OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Ошибка запроса использования OpenCode Go (сетевая ошибка)",
           "opencodeGoFailedErrorName": "Ошибка запроса использования OpenCode Go ({{errorName}})",
@@ -7671,6 +7739,7 @@
           "antigravityNoQuotaReported": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту.",
           "antigravityNoQuotaReportedExit": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту (код {{code}}).",
           "antigravitySignedOut": "Использование Antigravity недоступно. Войдите с помощью `agy`, чтобы получать квоту этого аккаунта.",
+          "antigravityAccountUnconfirmed": "Использование Antigravity недоступно. Orca не удалось подтвердить, к какому аккаунту оно относится. Обновите данные об использовании, чтобы повторить попытку.",
           "antigravityRefreshCancelled": "Обновление данных об использовании Antigravity было отменено.",
           "antigravityCliTooOld": "Для данных об использовании Antigravity нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Обновите agy CLI, чтобы видеть квоту в строке состояния.",
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
@@ -7838,7 +7907,19 @@
     },
     "connectorOffer": {
       "paused": "Приостановлено, пока {{host}} не войдёт в Orca.",
-      "connect": "Подключить {{service}}"
+      "connect": "Подключить {{service}}",
+      "slackWhy": "Пишите {{bot}} из Slack.",
+      "googleWhy": "Чтобы {{bot}} мог работать с почтой, календарём и файлами.",
+      "linearWhy": "Передавайте {{bot}} задачи из Linear.",
+      "githubWhy": "Упоминайте {{bot}} в задачах и PR.",
+      "ghSignedOut": "Вы не вошли в GitHub на {{host}}",
+      "ghRunLogin": "Выполните там gh auth login.",
+      "copyCommand": "Копировать команду",
+      "addAccess": "Добавить доступ",
+      "addMore": "Дать {{bot}} больше доступа к {{service}}",
+      "moreGitHub": "Другие репозитории или организации",
+      "moreWorkspaces": "Другое рабочее пространство",
+      "connectedCapsule": "{{service}} подключён"
     },
     "groups": {
       "group": "Группа",
@@ -8507,7 +8588,8 @@
         "heldImagesLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} фото. Уберите часть и попробуйте снова.",
         "heldSkillsLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} навыков. Уберите часть и попробуйте снова.",
         "heldTextLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} символов. Сократите один из ответов и попробуйте снова.",
-        "sending": "Отправка…"
+        "sending": "Отправка…",
+        "answeredCount": "Отвечено: {{count}} из {{total}}"
       },
       "chat": {
         "card": {
@@ -8531,7 +8613,8 @@
           "itemsUpdated_few": "Обновлено {{count}} элемента",
           "itemsUpdated_many": "Обновлено {{count}} элементов",
           "itemsUpdated_other": "Обновлено {{count}} элемента",
-          "fromChat": "Из чата «{{chat}}»"
+          "fromChat": "Из чата «{{chat}}»",
+          "stateWith": "{{state}} · {{context}}"
         },
         "opensInItems": "Открывается в «Элементах»",
         "marked": "Выполнено: {{items}}",

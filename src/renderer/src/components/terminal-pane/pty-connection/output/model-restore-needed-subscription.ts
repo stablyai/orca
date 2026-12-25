@@ -10,6 +10,11 @@ import { replayHiddenOutputTail } from '../output-restore/hidden-output-tail-rep
 import { retainsHiddenGraphics } from './hidden-graphics-delivery'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 
+export type ModelRestoreNeededSubscription = {
+  modelRestoreSubscribedPtyId: string | null
+  unregisterModelRestoreNeeded: (() => void) | null
+}
+
 export function bindModelRestoreNeededSubscription(
   session: ConnectPanePtySession
 ): (ptyId: string | null) => void {

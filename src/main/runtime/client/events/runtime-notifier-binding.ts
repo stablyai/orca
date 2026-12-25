@@ -1,5 +1,6 @@
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
+import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithPtyController } from '../../terminal/lifecycle/orca-runtime-pty-controller'
 import {
@@ -17,6 +18,19 @@ import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
 
 export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyController {
+  private readonly nativeChatLaunchDraftOwner = new NativeChatLaunchDraftOwner({
+    getHandle: (handle) => this.handles.get(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
+    paneOf: (pty) => this.paneOfPty(pty)
+  })
+
+  protected resolveNativeChatLaunchDraftOwner(
+    handle: string
+  ): { tabId: string; worktreeId: string } | null {
+    return this.nativeChatLaunchDraftOwner.resolve(handle)
+  }
+
   setNotifier(notifier: RuntimeNotifier | null): void {
     const lists = this.windowRelayLists()
     this.notifier = notifier ? guardWindowRelays(notifier, lists) : null

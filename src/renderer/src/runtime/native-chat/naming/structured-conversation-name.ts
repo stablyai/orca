@@ -36,18 +36,6 @@ export { resolvePreWorkChatTabPresentation }
 
 const noSubscription = (): (() => void) => () => {}
 
-/**
- * The owning host's saved name for one native chat, read from that host's status feed. Its naming
- * snapshot carries every saved chat's name, so the name outlives tabs and Vault results; null while
- * unnamed, unpublished, or from a host that predates the field.
- */
-export function useStructuredConversationName(
-  executionHostId: string | null | undefined,
-  sessionId: string | null | undefined
-): string | null {
-  return useStructuredChatNaming(executionHostId, sessionId).name
-}
-
 export type StructuredChatNaming = Readonly<{
   /** The shown name: an older fork's appended " fork" is dropped, as its mark replaces it. */
   name: string | null
@@ -128,13 +116,6 @@ function useStructuredSessionSummaryField<T>(
         : null,
     () => null
   )
-}
-
-/** The saved name for the chat an open tab shows, from the host recorded on that tab. */
-export function useStructuredChatTabConversationName(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
-): string | null {
-  return useStructuredChatTabNaming(tab).name
 }
 
 /** The open tab's shown name and fork mark, from the host recorded on that tab. */

@@ -403,6 +403,10 @@
       "madeWithCli": "使用 Orca CLI 建立",
       "stopPort": "停止",
       "stopNamedPort": "停止 {{name}}"
+    },
+    "workspaceDelete": {
+      "startFailed": "無法開始刪除",
+      "startFailedDetail": "未刪除任何內容。請再試一次。"
     }
   },
   "app": {
@@ -957,7 +961,8 @@
         "cookieCount_other": "{{count}} 個 Cookie",
         "count_one": "已選擇 {{count}} 個網站。",
         "cookieCount_one": "{{count}} 個 Cookie"
-      }
+      },
+      "detectFailed": "無法尋找已安裝的瀏覽器。"
     },
     "passkey": {
       "notice": {
@@ -1289,7 +1294,17 @@
         "increase": "增大字型大小"
       },
       "manageSessions": {
-        "degraded": "結束 Orca 時，新開啟的本機 Shell 工作階段也會結束。請重新啟動常駐程式，讓終端機工作階段在結束 Orca 後仍能繼續執行。"
+        "currentHost": "目前的終端機主機上",
+        "degraded": "結束 Orca 時，新開啟的本機 Shell 工作階段也會結束。請重新啟動常駐程式，讓終端機工作階段在結束 Orca 後仍能繼續執行。",
+        "hostStarted": "主機啟動於 {{when}}",
+        "olderHosts": "舊版終端機主機上（更新前保留下來的）",
+        "olderHostsRemaining": "舊版主機上可能仍有工作階段在執行。",
+        "olderHostsStopFailed": "無法停止舊版主機上的工作階段。",
+        "olderHostsStopped": "已停止舊版主機上的所有工作階段。",
+        "stopAll": "全部停止",
+        "stopAllOlderHosts": "停止舊版主機上的所有工作階段",
+        "stopOlderHostsDescription": "強制結束舊版終端機主機上列出的每個工作階段及其代理程式，包括有開啟分頁的工作階段。未儲存的工作將會遺失。此操作無法復原。",
+        "stopOlderHostsTitle": "要停止舊版主機上的所有工作階段嗎？"
       }
     },
     "appearance": {
@@ -1887,12 +1902,7 @@
         "modifierOnly": "請按下一般按鍵，不要只按修飾鍵。",
         "invalidBindingValue": "請使用字串、字串陣列、null 或 false。",
         "stringArrayRequired": "請使用字串陣列。",
-        "fileNotObject": "鍵繫結檔案必須包含 JSON 物件。",
-        "digitIndex": "請選擇 1–9 的數字鍵搭配修飾鍵，例如 Cmd+1 或 Ctrl+1。",
-        "exampleChord": "請使用 Ctrl+Shift+P 或 Cmd+K 這類快速鍵。",
-        "modOrPlatform": "請使用 Mod 或特定平台的修飾鍵，不要同時使用兩者。",
-        "needModifier": "請至少包含一個修飾鍵。",
-        "needNonModifier": "請按下一般按鍵，不要只按修飾鍵。"
+        "fileNotObject": "鍵繫結檔案必須包含 JSON 物件。"
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} 必須是物件。",
@@ -1903,18 +1913,6 @@
         "conflictingOverrides": "已忽略有衝突的自訂快速鍵：{{actions}}。",
         "readFailed": "無法讀取鍵繫結檔案：{{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "新增 {{agent}} 分頁",
-          "newAgent": "新增代理程式分頁（預設代理程式）"
-        }
-      },
-      "filters": {
-        "all": "全部",
-        "modified": "已修改",
-        "conflicts": "衝突"
-      },
-      "conflict": "{{binding}} 與 {{titles}} 衝突。",
       "dashboardOff": "儀表板未啟用",
       "groups": {
         "agents": "代理程式",
@@ -2069,6 +2067,7 @@
         "chatFrom": "{{chat}} · 來自 {{source}}",
         "kept": "Orca · {{chat}} 已覆寫",
         "owner": "你，在設定中",
+        "cli": "來自 Orca CLI",
         "bot": "忘記 · 來自 {{chat}}",
         "undo": "復原",
         "tidyUp": "整理 · 復原會還原它對 MEMORY.md 的所有變更",
@@ -2127,7 +2126,6 @@
         "notInstalled": "未安裝 Orca"
       },
       "noGitHubBots": "GitHub 上還沒有 bots",
-      "connectorPeopleCount": "{{count}} 人有權存取",
       "tidyUp": {
         "readChats_other": "讀取了 {{count}} 則聊天",
         "took": "耗時 {{value}} 分鐘",
@@ -2348,7 +2346,6 @@
       "addConnector": "新增連接器",
       "connectorRequests": "{{count}} 個請求",
       "connectorRequests_other": "{{count}} 個請求",
-      "connectorOnlyYou": "僅你自己",
       "memorySource": "來自 {{source}}",
       "memoryAlreadySaved": "這條已經在記憶裡了",
       "memoryNoFact": "請先輸入一些文字",
@@ -2861,8 +2858,15 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "標示易混淆字元",
+      "ambiguousCharactersDescription": "為外形近似常見 ASCII 字母的字元加上框線，例如土耳其文的無點 i。Markdown 一律不加框線。",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "易混淆",
+      "ambiguousCharactersKeywordConfusable": "形近字",
+      "ambiguousCharactersKeywordHighlight": "反白",
       "settingsFile": {
         "edit": "編輯檔案",
+        "footer": "可攜式偏好設定儲存在 <path />。",
         "unreadable": "Orca 無法讀取此檔案，因此會繼續使用先前的設定。",
         "unwritable": "Orca 無法將變更儲存到此檔案。",
         "pending": "你在這裡所做的變更會儲存在這台電腦上。",
@@ -3930,7 +3934,8 @@
           "pendingRemovalRefused": "伺服器仍保留在其離線期間移除的專案",
           "removeProjectHostUnreachable": "無法連線至此專案的伺服器。可立即從這台電腦移除，Orca 會在伺服器重新連線後將專案從伺服器移除。",
           "removeProjectLocallyNow": "立即從這台電腦移除",
-          "removeProjectHostDisconnected": "此專案的伺服器已中斷連線。可立即從這台電腦移除，重新連線後 Orca 會將專案從伺服器移除。"
+          "removeProjectHostDisconnected": "此專案的伺服器已中斷連線。可立即從這台電腦移除，重新連線後 Orca 會將專案從伺服器移除。",
+          "actionNotLoaded": "請再試一次。如果仍然失敗，請重新啟動 Orca。"
         },
         "settings": {
           "e12dab333b": "切換伺服器失敗"
@@ -4055,20 +4060,6 @@
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI 在 PATH 上尚不可見",
-              "e99d7dc36f": "Orca CLI 註冊需要注意",
-              "2db0bd7515": "Orca CLI 註冊不可用",
-              "8d6eedf97e": "無法在 PATH 中註冊 Orca CLI。",
-              "0f116999f1": "設定前，請重新啟動 shell，或將 Orca CLI 目錄新增至 PATH。",
-              "15cbedc3e3": "在執行代理程式技能設定之前安裝 Orca CLI。",
-              "windowsPathUnknown": "Orca 無法檢查你的 Windows 使用者 PATH",
-              "refreshCliRegistration": "請重新整理 CLI 註冊狀態後重試。"
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -4162,9 +4153,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "檔案總管",
-              "8247848395": "檔案管理員",
-              "85cc2c844c": "在 {{name}} 中開啟",
-              "57b632c0bd": "開啟於 "
+              "8247848395": "檔案管理員"
             }
           }
         }
@@ -4764,6 +4753,7 @@
           "museApiKeySignIn": "無法取得 Muse 用量。Muse 是以 API 金鑰登入，而不是訂閱方案。",
           "museNoAllowance": "無法取得 Muse 用量。這個帳戶沒有 Muse 訂閱額度。",
           "museAllowanceNotReported": "無法取得 Muse 用量。Muse 未回報訂閱額度。",
+          "museUsageNotReported": "Muse 尚未回報此時段的用量。下次使用 Muse 後會顯示。",
           "opencodeGoFailedStatus": "OpenCode Go 用量請求失敗（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go 用量請求失敗（網路錯誤）",
           "opencodeGoFailedErrorName": "OpenCode Go 用量請求失敗（{{errorName}}）",
@@ -4788,6 +4778,7 @@
           "antigravityNoQuotaReported": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額。",
           "antigravityNoQuotaReportedExit": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額（結束代碼 {{code}}）。",
           "antigravitySignedOut": "無法取得 Antigravity 用量。請使用 `agy` 登入，以回報這個帳戶的配額。",
+          "antigravityAccountUnconfirmed": "無法取得 Antigravity 用量。Orca 無法確認這份用量屬於哪個帳戶。請重新整理用量後再試一次。",
           "antigravityRefreshCancelled": "已取消重新整理 Antigravity 用量。",
           "antigravityCliTooOld": "Antigravity 用量需要 agy {{minVersion}} 或更新版本（目前為 {{detectedVersion}}）。請更新 agy CLI，以在狀態列中顯示配額。",
           "antigravityCliVersionUnreadable": "無法取得 Antigravity 用量，因為無法讀取 agy CLI 版本。請將 agy 更新至 {{minVersion}} 或更新版本。",
@@ -4822,10 +4813,6 @@
       "updateCheckClickOptions": {
         "releaseHint": "按住 {{rcKey}} 並點一下可檢查最新候選版本（RC），按住 {{perfKey}} 並點一下可檢查最新效能測試版。",
         "localMacBuildHint": "按住 ⌥ 並點一下可選擇本機的 macOS 版本。"
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "請核准系統提示，以便技能設定使用 Orca CLI 命令。",
-        "registrationToastTitle": "Orca 需要將 CLI 註冊至 PATH。"
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "網頁用戶端的浮動工作區無法使用受管理的瀏覽器分頁。",
@@ -5713,6 +5700,26 @@
         "moreActions": "更多操作",
         "markedReady": "PR 已標記為可供審查",
         "markReadyFailed": "無法標記為可供審查",
+        "reviewSubmitAction": "送出審查",
+        "reviewPlaceholder": "留言",
+        "reviewSummary": "審查摘要",
+        "reviewComment": "留言",
+        "reviewCommentNote": "提供意見，但不核准。",
+        "reviewApprove": "核准",
+        "reviewApproveNote": "這些變更可以合併。",
+        "reviewRequestChanges": "要求變更",
+        "reviewRequestChangesNote": "合併前必須處理的意見。",
+        "reviewSubmit": "送出審查",
+        "reviewApproved": "已核准 PR",
+        "reviewChangesRequested": "已要求變更",
+        "reviewCommented": "已送出審查",
+        "reviewFailed": "無法送出審查",
+        "approveCommentPlaceholder": "留言（選填）",
+        "approveSubmit": "核准 PR",
+        "approvedState": "已核准",
+        "approvedByYou": "你已核准此 PR",
+        "approveOwnUnavailable": "GitHub 不允許你核准自己的 PR",
+        "reviewOwnVerdictUnavailable": "無法用於你自己的 PR。",
         "filesTab": "檔案",
         "hideWhitespace": "隱藏空白",
         "diffUnified": "行內",
@@ -5755,7 +5762,6 @@
         "activityMidReply": "中斷前正在回覆",
         "activitySubagentOne": "子代理程式執行中：{{value0}}",
         "activityMonitorOne": "正在監控：{{value0}}",
-        "workspaceSelectedCount": "{{value0}}/{{value1}}",
         "collapseNode": "收合 {{value0}}",
         "expandNode": "展開 {{value0}}",
         "activitySubagentCount_other": "{{count}} 個子代理程式正在執行",
@@ -6914,6 +6920,9 @@
             "capacityDetail": "Git Bash 已達到 128 個主控台的上限。關閉未使用的 Git Bash 終端機，然後重新啟動此終端機。",
             "failedTitle": "終端機已結束",
             "endedDetail": "終端機已不再執行。",
+            "inputClosedTitle": "終端機已停止接受輸入",
+            "inputClosedDetail": "其中的程式可能仍在執行，但你輸入的內容已傳不到它。重新啟動會結束該程式，並在此開啟新的終端機。",
+            "dismiss": "關閉",
             "close": "關閉",
             "restart": "重新啟動"
           },
@@ -7868,6 +7877,11 @@
                 "message": "Codex 用量將在下次執行 Codex 時更新。"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "此時段尚無用量"
+              }
+            },
             "justNow": "剛剛",
             "minutesAgo": "{{minutes}} 分鐘前",
             "hoursAgo": "{{hours}} 小時前",
@@ -7922,6 +7936,7 @@
             "detailed": "詳細",
             "compact": "精簡",
             "notChecked": "尚無用量資料",
+            "earlierReading": "較早的讀數：{{time}}",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
             "resetsIn": "{{duration}}後重設",
             "resetsNow": "現在重設",
@@ -10140,7 +10155,6 @@
           "runtimeHostProject": "{{hostName}} 上的專案"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "無法保持外部工作樹隱藏。請重試。",
           "b7e4d1a062": "無法匯入外部工作樹。請重試。",
           "c94f0b3a15": "無法永久隱藏外部工作樹。請重試。"
         },
@@ -10500,9 +10514,6 @@
           "inProgress": "進行中",
           "inReview": "審查中",
           "done": "已完成"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "在「{{status}}」中新增工作區"
         },
         "AddProjectMenu": {
           "changeProjectHost": "專案主機：{{host}}",
@@ -10879,6 +10890,7 @@
           "a5c16712c1": "已偵測到多個遠端。輸入遠端名稱（例如",
           "9a14ec7400": "選擇下面的一個基礎分支",
           "086ce7f369": "跟隨主分支 ({{value0}})",
+          "followingReviewBase": "跟隨此分支的 PR 或 MR",
           "2f3cda96f5": "已為此存放庫固定",
           "ee110e1830": "沒有預設的基底參照"
         },
@@ -11932,11 +11944,6 @@
           "d2e00809e4": "切換",
           "05e0fc3ebf": "切換到",
           "b2290ed203": "Orca 會聚焦此主機並載入其專案。其他主機上的現有終端機和瀏覽器分頁會保持執行。",
-          "9a91c4a0eb": "相容",
-          "86ed75bec8": "更新伺服器",
-          "62ac182a27": "更新用戶端",
-          "c8791efc45": "狀態不可用",
-          "5120beaac6": "正在檢查…",
           "b07070ed3c": "未連線至任何伺服器",
           "99ac81fb43": "切換到 {{value0}}。",
           "b5b5114cb0": "已移除 {{value0}}。",
@@ -14578,10 +14585,7 @@
           "modeTitle": "保持電腦處於喚醒狀態",
           "modeDescriptionWindows": "代理程式模式會在代理程式工作時防止睡眠。合蓋時的行為由電源設定控制。",
           "modeDescriptionMac": "代理程式模式會在代理程式工作時防止閒置睡眠。請保持上蓋開啟。",
-          "modeDescriptionDefault": "代理程式模式會在代理程式工作時防止睡眠；若電源設定允許，合蓋時也會保持喚醒。",
-          "lidNoteWindows": "合蓋行為遵循該裝置的電源設定。",
-          "lidNoteMac": "合上蓋子仍會使此 Mac 進入睡眠。",
-          "lidNoteDefault": "若電源設定允許，Orca 會要求此裝置在合蓋時保持喚醒。"
+          "modeDescriptionDefault": "代理程式模式會在代理程式工作時防止睡眠；若電源設定允許，合蓋時也會保持喚醒。"
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "代理程式狀態鉤子",
@@ -17280,7 +17284,6 @@
             "286dbda4d6": "重試",
             "476b77745b": "變更基礎參考",
             "ed34038d0d": "重新整理分支比較",
-            "493f963029": "變更基準參照",
             "a9bf7c171a": "提交失敗",
             "011f9713fc": "提交被阻止",
             "cc199ccc5f": "更多提交和遠端操作",
@@ -17461,8 +17464,6 @@
             "compareBaseCommitsBehind_other": "落後 {{ref}} {{count}} 個提交",
             "branchFilesChangedVsBase_other": "與 {{ref}} 相比，{{count}} 個檔案已變更",
             "noteCount_other": "{{count}} 則筆記",
-            "comparingAgainstRef": "正在與 {{ref}} 比較",
-            "commitsAheadShort_other": "領先 {{count}} 個",
             "unresolvedConflictOfKind": "未解決的衝突（{{kind}}）",
             "unresolvedConflict": "未解決的衝突",
             "locallyResolvedConflictOfKind": "已在本機解決的衝突（{{kind}}）",
@@ -17538,7 +17539,6 @@
             "compareBaseCommitsBehind_one": "落後 {{ref}} {{count}} 個提交",
             "branchFilesChangedVsBase_one": "與 {{ref}} 相比，{{count}} 個檔案已變更",
             "noteCount_one": "{{count}} 則筆記",
-            "commitsAheadShort_one": "領先 {{count}} 個",
             "clearNotesFromWorkspace_one": "清除此工作區中的 {{count}} 則筆記？",
             "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
             "generateCommitFailed": "無法產生提交訊息",
@@ -18155,12 +18155,6 @@
                   }
                 }
               },
-              "compare": {
-                "summary": {
-                  "commitsAhead_other": "領先 {{ref}} {{count}} 個提交",
-                  "commitsAhead_one": "領先 {{ref}} {{count}} 個提交"
-                }
-              },
               "conflict": {
                 "status": {
                   "cards": {
@@ -18322,7 +18316,9 @@
             "currentProjectLower": "目前專案",
             "project": "專案",
             "hostScopeAriaLabel": "工作階段歷史主機：{{value0}}",
-            "host": "主機"
+            "host": "主機",
+            "viewOptionsChangedAriaLabel": "工作階段歷史檢視選項（{{count}} 項與預設值不同）",
+            "viewOptionsChanged": "檢視選項（已變更 {{count}} 項）"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "最近輪次",
@@ -18401,7 +18397,7 @@
             "resumeInNewNativeChat": "在新聊天中恢復",
             "resumeInNewCli": "在新終端機中恢復",
             "resumeInNewCliTooltipFork": "使用此對話的副本，啟動新的終端機代理程式工作階段。",
-            "resumeInNewCliTooltipChat": "此聊天會維持不變。"
+            "resumeInNewCliTooltipChat": "此聊天會保留自己的工作階段和執行中的工作。"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "「{{value0}}」將被刪除。刪除後，也將無法透過 {{value1}} 自身的命令列恢復。",
@@ -21421,7 +21417,7 @@
           "b11170a008": "無法儲存自動化。",
           "2a20596d6b": "自動化已儲存。",
           "244727e655": "自動化已更新。",
-          "moved": "自動化已移至 {host}。",
+          "moved": "自動化已移至 {{host}}。",
           "moveOriginalKept": "已在 {host} 上建立，但無法刪除原有自動化。請在原主機上刪除它。",
           "moveOriginalUnverified": "已在 {host} 上建立，但無法確認是否刪除了原有自動化。重試前請檢查原主機。",
           "32534e7c9c": "儲存前選擇一個可用的工作區。",
@@ -21688,8 +21684,8 @@
           "orphan": "沒有主機的自動化無法容納新的自動化。請選擇要在其上建立此自動化的主機。",
           "unavailable": "該主機尚無法容納新的自動化。請選擇另一台主機來建立它。",
           "projectUnavailable": "儲存前，請在此主機上選擇可用的專案。",
-          "stale": "此表單開啟時，{host} 已變更。儲存前再次選擇。",
-          "projectStale": "表單開啟期間，{host} 已變更。儲存前，請重新選擇專案。",
+          "stale": "此表單開啟時，{{host}} 已變更。儲存前再次選擇。",
+          "projectStale": "表單開啟期間，{{host}} 已變更。儲存前，請重新選擇專案。",
           "projectMismatch": "該專案不在 {host} 上。請選擇該主機上的專案，或選擇另一台主機。",
           "noProjects": "{host} 尚未設定專案。請在該主機新增專案，或選擇其他主機。",
           "updateRequired": "更新 {hosts} 上的 Orca 伺服器以在其中儲存自動化。",
@@ -22315,8 +22311,7 @@
         },
         "PluginListRow": {
           "official": "官方"
-        },
-        "PluginListGroup": {}
+        }
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -23352,6 +23347,7 @@
         "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
         "autoPermissionUnavailable": "{{agent}} 在此電腦或帳戶上不提供「替我核准」。請選擇其他權限，然後重新傳送你的訊息。",
         "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
+        "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
         "sessionBackendChanged": "Antigravity 現在的登入方式已不同，因此此聊天將在包含先前訊息的新對話中繼續。",
         "sessionReplacedForMcpServers": "此聊天儲存的對話可能使用了過時的 MCP 伺服器設定，因此聊天會在新對話中繼續，並保留先前的訊息。",
         "sessionRestoredWithHistory": "{{agent}} 無法重新開啟先前的工作階段，因此此聊天將在包含先前訊息的新對話中繼續。",
@@ -23680,7 +23676,7 @@
         "permissionAgentSettingsUsedHint": "使用你的 {{agent}} 權限設定。",
         "permissionAgentSettingsUnnamedHint": "使用你的 {{agent}} 權限設定。Orca 無法顯示此模式。",
         "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定",
-        "permissionFullAccessDescription": "編輯或執行命令前從不詢問",
+        "permissionFullAccessDescription": "從不詢問；在聊天中，即使 ask 規則或鉤子要求確認也不詢問",
         "permissionFullAccessCodexDescription": "從不詢問；可以編輯任何檔案並使用網路",
         "permissionFullAccessSharedDescription": "編輯或執行命令前從不詢問",
         "pasteFailed": "貼上失敗。",
@@ -23865,6 +23861,7 @@
         "stopping": "正在停止…",
         "waitingFor": "正在等待 {{agent}}…",
         "sendingTo": "正在傳送給 {{agent}}…",
+        "startingWithMcpServers": "正在啟動 {{agent}}，使用的 MCP 伺服器：{{servers}}…",
         "queueAfterStop": "將訊息加入佇列，在停止後執行",
         "sendAfterStop": "傳送訊息，在停止後執行",
         "thinking": "思考",
@@ -23981,6 +23978,8 @@
         "showTerminal": "顯示終端機"
       },
       "resumeInNewChat": {
+        "tooltipMove": "將對話移到新聊天。",
+        "tooltipClose": "如果代理程式仍在執行，此終端機會關閉。",
         "hostUpdateRequired": "請更新此主機上的 Orca，以便在聊天介面中繼續。",
         "exitUnconfirmedFromTerminal": "{{agent}} 仍在此終端機中執行此對話。請在這裡結束 {{agent}}，然後從工作階段歷史記錄開啟此對話。",
         "notSavedYet": "{{agent}} 尚未儲存此對話。請在它回覆後重試。",
@@ -24305,8 +24304,8 @@
         "expand": "顯示完整目標",
         "pause": "暫停目標",
         "resume": "恢復目標",
-        "pursuing": "正在追求目標",
-        "set": "目標已設定",
+        "pursuing": "目標",
+        "set": "目標",
         "paused": "目標已暫停",
         "blocked": "目標受阻",
         "limited": "目標受限",
@@ -25113,9 +25112,11 @@
       },
       "signInNotice": {
         "signedIn": "已登入。請重新傳送。",
+        "signedInNextAccount": "已登入。你的下一則訊息會使用 {{nextAccount}}。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
         "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
+        "notSignedInNextAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。你的下一則訊息會使用 {{nextAccount}}。",
         "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",
         "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶尚未登入。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",
@@ -25660,6 +25661,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "在終端機中開啟副本",
           "switchToTerminalView": "在終端機中繼續",
           "switchToChatView": "在聊天中繼續",
           "allowAutoClose": "允許自動關閉",
@@ -25724,6 +25726,8 @@
           "noWorkspaces": "未找到工作區。",
           "fallbackRepository": "一個存放庫",
           "gitListFailed": "Git 無法列出工作樹",
+          "sharedReasonWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
+          "sharedReasonWithMore_one": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsCount_other": "無法檢查 {{count}} 個存放庫（{{names}}）。部分工作區可能未顯示。請重新整理後再試一次。",
           "readyCount_other": "找到 {{count}} 個工作區。",
@@ -25868,6 +25872,7 @@
           "line_one": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}",
           "line_other": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}"
         },
+        "archiveHookOnlyInCheckout": "封存指令碼不會執行：它寫在此檢出的 orca.yaml 裡，但專案根目錄沒有 orca.yaml。若要執行，請先在「專案設定 › 鉤子」中儲存相同的命令。",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ 個僅本機檔案",
           "count_one": "{{count}} 個僅本機檔案",
@@ -26117,7 +26122,7 @@
         "claudeArtifactToolSearchPublish": "發佈",
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "顯示「在終端機中繼續」按鈕",
+        "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
         "continueInTerminalButtonSearchCli": "CLI"
       },
       "voice": {
@@ -27599,8 +27604,8 @@
         "stackRegistrationFailed": "PR 已建立，但 GitHub 無法將其加入堆疊。請重試以完成堆疊註冊。"
       },
       "baseHeadTitleRequired": "必須提供基底分支、來源分支和標題。",
-      "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中，於「設定 > 整合」設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL（或 ORCA_GITEA_API_BASE_URL）。",
-      "signInHintGitea": "在「設定 > 整合」中設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL",
+      "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中（在 macOS 與 Linux 上為 shell 設定檔）設定 ORCA_GITEA_TOKEN，並重新啟動 Orca。在「設定 > 整合」中僅輸入你的 Gitea 伺服器 URL（或設定 ORCA_GITEA_API_BASE_URL）。",
+      "signInHintGitea": "在此環境中設定 ORCA_GITEA_TOKEN，並在「設定 > 整合」中設定你的 Gitea 伺服器 URL",
       "baseAndTitleRequired": "必須提供基底分支和標題。",
       "authRequiredAzureDevOps": "Azure DevOps 尚未通過身分驗證。下一步：在此環境中設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）。",
       "signInHintAzureDevOps": "設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）"
@@ -28341,6 +28346,10 @@
     "fullShort": "完整"
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} 未切換到新帳戶",
+      "description": "它在 {{workspace}} 的輸入框可能有尚未傳送的文字。"
+    },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中套用帳戶選擇",
       "description": "在 WSL 中的 Orca 更新之前，那裡的代理程式將使用該發行版預設的 Claude 和 Codex 帳戶。"
@@ -28513,6 +28522,7 @@
       "systemDefaultNamed": "系統預設：{{value0}}",
       "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登入資訊。",
       "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登入需要重新登入。",
+      "systemDefaultSignInHelp": "請在 {{value0}} 的新終端機中執行 claude auth login，然後重新整理用量。",
       "systemDefaultIsSaved": "系統預設已登入為 {{value0}}，它同時也是一個已儲存的帳戶。較早版本的 Orca 可能已將那個登入資訊複製到那裡。如果它不是你自己的登入資訊，請選擇系統預設並執行 claude /login。",
       "systemDefaultIsSavedDismiss": "關閉",
       "signInRequired": "請重新登入以使用此帳戶",
@@ -28565,6 +28575,9 @@
         "sharedOther": "由於另一個窗格開啟了相同對話，{{count}} 個 Claude 工作階段會保留在 {{previous}}。重新啟動可能會重新開啟另一個窗格的對話。",
         "strandedOne": "1 個 Claude 工作階段可能仍在 {{previous}} 上。請手動重新啟動以切換。",
         "strandedOther": "{{count}} 個 Claude 工作階段可能仍在 {{previous}} 上。請手動重新啟動以切換。",
+        "switchedElsewhere": "已透過命令列或其他裝置從 {{previous}} 切換至 {{next}}。",
+        "heldUnsentOne": "1 個工作階段可能有尚未傳送的文字，仍使用 {{previous}}。",
+        "heldUnsentOther": "{{count}} 個工作階段可能有尚未傳送的文字，仍使用 {{previous}}。",
         "hostAskOne": "1 個 Claude 工作階段仍在 {{previous}} 上。",
         "hostAskOther": "{{count}} 個 Claude 工作階段仍在 {{previous}} 上。",
         "hostAskDescription": "重新啟動會停止進行中的工作。",
@@ -28892,7 +28905,11 @@
       "taskBatchDescription": "從 Orca 移除這些工作區，並刪除其 Git 工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskDescription": "從磁碟刪除此工作區中的所有工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskChanges": "刪除前請先提交或儲藏每個存放庫中的變更。",
-      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。"
+      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。",
+      "deletesChats_other": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
+      "deletesChats": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
+      "deletesSomeChats_other": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
+      "deletesSomeChats": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。"
     },
     "archiveTrust": {
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
@@ -28909,6 +28926,8 @@
       "failedHowToRun": "刪除作業仍已繼續。請從存放庫手動執行封存指令碼，或檢查「專案設定 › 鉤子」。",
       "failedToStart": "封存指令碼未執行：刪除前無法啟動或未完成執行。",
       "manualHowToRun": "請從存放庫手動執行封存指令碼，或檢查「專案設定 › 鉤子」。",
+      "checkoutOnly": "封存指令碼未執行：它只寫在已刪除檢出的 orca.yaml 裡。",
+      "checkoutOnlyHowToRun": "請在「專案設定 › 鉤子」中儲存相同的命令，下次刪除前就會執行。",
       "checkoutMissing": "封存指令碼未執行：工作樹檢出已不存在。",
       "checkoutMissingHowToRun": "若仍需清理，請從存放庫手動執行封存指令碼。",
       "hostUnsupported": "封存指令碼未執行：工作區主機需要更新才能執行封存指令碼。",
@@ -29022,6 +29041,9 @@
     "unavailable": "無法播放此媒體檔案。檔案可能不可用或使用了不支援的編解碼器。"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "無法搜尋 {{value0}}。"
+    },
     "branchChoice": {
       "title": "此工作樹的分支",
       "existing": "現有分支",
@@ -29247,7 +29269,7 @@
       "rateLimitedInMinutesSignedOut_other": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。",
       "teamUpdatePolicy": "你的團隊管理 Orca 更新。",
       "automaticInstallCheckpointFailed": "Orca 無法在重新啟動前儲存目前的視窗。請再次嘗試安裝更新。",
-      "automaticInstallTerminalBusy": "重新啟動會結束部分終端機工作階段。Orca 會在之後檢查更新時重試。",
+      "automaticInstallTerminalBusy": "現在重新啟動會中斷進行中的工作。Orca 會在之後檢查更新時重試。",
       "macStagingTimeout": "macOS 仍在準備更新。如果此狀態持續，請結束並重新開啟 Orca。",
       "rateLimitedInMinutes_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試。",
       "rateLimitedInMinutesSignedOut_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。",
@@ -30034,7 +30056,8 @@
       "unreadable": "Orca 無法讀取這些工作區資料夾：{{paths}}。請確認其所在磁碟機可用，然後再試一次。",
       "otherRepo": "這些工作區資料夾現在屬於另一個存放庫：{{paths}}。請在 WSL 終端機中用 git 修正或移除它們，然後再試一次。"
     },
-    "reviewWorktreeLinks": "Orca 會暫停此專案的終端機、重新啟動，並在 {{drivePath}} 重新開啟它。分頁、含歷史記錄的終端機、聊天和設定都會保留。"
+    "reviewWorktreeLinks": "Orca 會暫停此專案的終端機、重新啟動，並在 {{drivePath}} 重新開啟它。分頁、含歷史記錄的終端機、聊天和設定都會保留。",
+    "reviewSiblings": "此專案的其他存放庫也會在各自的 Windows 路徑重新開啟：{{paths}}。"
   },
   "native": {
     "about": {
@@ -30248,7 +30271,17 @@
     "pasteImageFile": "請將圖片以檔案形式貼上，才能附加到 GitHub。",
     "imageUploadFailed": "無法附加圖片：{{message}}",
     "imageUploadError": "GitHub 無法上傳此圖片。",
-    "waitForImageUploads": "請等待圖片上傳完成，然後重試「建立 PR」。"
+    "waitForImageUploads": "請等待圖片上傳完成，然後重試「建立 PR」。",
+    "hiddenComment": {
+      "abuse": "{{author}} 的留言已標記為濫用",
+      "duplicate": "{{author}} 的留言已標記為重複",
+      "lowQuality": "{{author}} 的留言已標記為低品質",
+      "offTopic": "{{author}} 的留言已標記為離題",
+      "outdated": "{{author}} 的留言已標記為過時",
+      "resolved": "{{author}} 的留言已標記為已解決",
+      "spam": "{{author}} 的留言已標記為垃圾內容",
+      "hidden": "{{author}} 的隱藏留言"
+    }
   },
   "wslMove": {
     "entry": {
@@ -30279,6 +30312,7 @@
       "blockedOtherRepo": "{{path}}（資料夾內現在是另一個存放庫的工作樹）",
       "blockedWindowsGit": "所有工作樹都必須能修復。以下工作樹無法修復：{{list}}。若工作樹的資料夾已不存在，請在專案目錄中使用 Git for Windows 執行 git worktree remove --force，並在指令後加上該工作樹的路徑。其他情況請在同一目錄查看 git worktree list 的輸出。接著再次選取「修復」。",
       "blockedWslGit": "所有工作樹都必須能修復。以下工作樹無法修復：{{list}}。若工作樹的資料夾已不存在，請在 WSL 的專案目錄中執行 git worktree remove --force，並在指令後加上該工作樹的路徑。其他情況請在同一目錄查看 git worktree list 的輸出。接著再次選取「修復」。",
+      "partial": "部分工作樹連結已修復，但以下連結尚未修復：{{paths}}。請再次選取「修復」。",
       "done": "已修復工作樹連結。",
       "failed": "Orca 無法修復這些工作樹。未刪除任何內容。請使用 git worktree list 檢查後再試一次。"
     },
@@ -30598,6 +30632,7 @@
       },
       "botProviderErrorNotSaved": "bot 的回合執行失敗，但此次執行未儲存供應商的錯誤。原始聊天中可能有更多詳細資訊。",
       "providerDetail": "錯誤：{{detail}}",
+      "precheckExitLine": "結束代碼 {{exitCode}} · {{line}}",
       "botsOff": "設定中已關閉 Bots，因此 Orca 略過了這次執行。",
       "botsOffByTeam": "你的團隊已關閉 Bots，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的 bot 已不存在。",
@@ -30621,6 +30656,7 @@
       "agentCommandMissing": "自動化代理程式未啟動；此主機無法執行其命令（{{missingCommandLine}}）。",
       "agentNoResultWithin6h": "{{agent}} 未在 6 小時內回報結果。請先開啟聊天，再重新執行。",
       "agentUnconfirmedAfterRestart": "Orca 重新啟動後，{{agent}} 無法確認此次執行。請先開啟其工作區，再重新執行。",
+      "agentStoppedOnError": "{{agent}} 因錯誤而停止，未完成此次執行。",
       "agentStoppedReporting": "{{agent}} 已停止回報此次執行的結果。請先開啟聊天，再重新執行。"
     },
     "extraAgentArgs": {
@@ -30783,7 +30819,11 @@
         "rerunPermissionDenied": "你沒有權限在此存放庫重新執行檢查。請檢查 GitHub 權杖範圍。",
         "rerunTargetNotFound": "找不到要重新執行的 GitHub 資源 — 可能已過期或遭刪除。",
         "rerunRejected": "無法重新執行檢查 — {{detail}}",
-        "rerunFailed": "無法重新執行檢查：{{detail}}"
+        "rerunFailed": "無法重新執行檢查：{{detail}}",
+        "reviewBodyRequired": "請先留言，才能送出此審查。",
+        "reviewHeadChanged": "請重新整理 PR，審查最新的提交後再送出。",
+        "reviewOwnPullRequest": "GitHub 不允許你對自己的 PR 核准或要求變更。",
+        "reviewPendingElsewhere": "你在 GitHub 上對此 PR 的審查尚未送出。請先在 GitHub 上送出或捨棄。"
       },
       "gitlab": {
         "projectUnresolved": "無法確認此存放庫的 GitLab 專案",
@@ -30947,6 +30987,7 @@
       "noIosSimulators": "找不到 iOS 模擬器。請在 Xcode Settings > Platforms 中新增一個。",
       "simctlUnavailable": "無法使用 xcrun simctl。",
       "simulatorToolsUnavailable": "無法使用 Xcode Simulator 工具。請安裝完整版 Xcode，開啟一次，然後使用 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 選取它。",
+      "requiresMacos14": "iOS 模擬器需要 macOS 14 或更新版本。",
       "requiresMacosXcode": "iOS 模擬器需要已安裝 Xcode Command Line Tools 的 macOS。",
       "simulatorNotFound": "找不到模擬器 {{udid}}。請透過 Xcode > Window > Devices and Simulators 建立一個。",
       "serveSimUnavailable": "無法使用 serve-sim。",
@@ -30961,7 +31002,9 @@
       "avdBootTimeout": "AVD「{{avdName}}」未在時限內完成啟動。",
       "avdExitedBeforeBoot": "AVD「{{avdName}}」在完成啟動前已停止：{{detail}}",
       "scrcpyDownloadFailed": "無法下載 scrcpy 伺服器：{{detail}}",
-      "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。"
+      "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。",
+      "simulatorNotResponding": "模擬器已停止回應（simctl {{command}} 逾時）。請重新啟動模擬器，然後再試一次。",
+      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。"
     },
     "pane": {
       "listDevicesFailed": "無法列出模擬器裝置。",
@@ -30989,6 +31032,9 @@
       "missingOnServer": "已儲存的裝置不在 {{host}} 上了。請選擇其他裝置。",
       "firstUseOnServer": "請選擇你的第一個裝置。Orca 會記住你在 {{host}} 上成功選擇的裝置。"
     },
+    "menu": {
+      "chooseDevice": "選擇模擬器裝置…"
+    },
     "picker": {
       "choose": "選擇模擬器",
       "search": "搜尋裝置…",
@@ -31009,6 +31055,34 @@
       "keywordClipboard": "剪貼簿",
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "請更新 {{host}} 上的 Orca 以使用此功能。",
+      "updateOrca": "請重新啟動 Orca 以使用此功能。"
+    },
+    "actions": {
+      "more": "更多操作",
+      "shake": "搖動",
+      "screenshot": "擷取螢幕畫面",
+      "openUrl": "開啟 URL…",
+      "shakeFailed": "無法搖動裝置。",
+      "screenshotFailed": "無法擷取螢幕畫面。",
+      "openUrlFailed": "無法開啟連結。",
+      "failed": "裝置沒有回應，請再試一次。",
+      "back": "返回",
+      "recentApps": "最近使用的應用程式",
+      "rotateLeft": "向左旋轉",
+      "rotateRight": "向右旋轉",
+      "volumeUp": "調高音量",
+      "volumeDown": "調低音量",
+      "power": "電源鍵（鎖定或喚醒）"
+    },
+    "openUrl": {
+      "label": "網頁連結或深層連結",
+      "submit": "開啟",
+      "recent": "最近的連結",
+      "clearRecent": "清除",
+      "invalid": "請輸入不含空格的完整連結，例如 https://example.com 或 myapp://path。"
     }
   },
   "ephemeralVm": {
@@ -32525,6 +32599,7 @@
         "replyingTo": "回覆：",
         "hideReplyingTo": "隱藏",
         "replyingToShow": "回覆：{{question}}。顯示問題",
+        "replyingToSelected": "已選取「回覆：」。再按一次 Backspace 即可隱藏。",
         "showQuestion": "顯示問題",
         "replyTo": "回覆 {{name}}…"
       },
@@ -34989,6 +35064,7 @@
         "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。",
         "manualGeneric": "無法連線至 {{service}}。請再試一次。",
         "apiRefused": "{{service}} 拒絕了連線：{{reason}}",
+        "invalidEndpointSetting": "{{reason}} 請在 {{host}} 上修正或移除此環境變數，然後重新啟動 Orca。",
         "platformPolicy": "{{service}} 已封鎖此應用程式（平台政策）。",
         "botFeatureDisabled": "請在 {{service}} 開發者後台為此應用程式開啟機器人功能。",
         "network": "無法連線至 {{service}}（網路或代理）。"
@@ -35670,7 +35746,6 @@
     "updateAllCount": "全部更新 ({{count}})",
     "updateAllCount_one": "全部更新 ({{count}})",
     "updateAllCount_other": "全部更新 ({{count}})",
-    "updateFailedFallback": "更新失敗。",
     "updateAvailable": "有可用更新"
   },
   "backgroundWorkerPaused": {

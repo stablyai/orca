@@ -1,4 +1,3 @@
-import { readTestJournalSnapshot } from '../../../../agent-session-journal/journal-observation.test-support'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -73,10 +72,6 @@ export async function turn(state: AgentJournalTurnLifecycle['state'], legacy = f
 
 export async function note(body: AgentJournalItemBody = unconfirmed) {
   await journal.appendItem(noteIdentity, body, { fence: 1, turnScope: scope })
-}
-
-export async function readNote() {
-  return (await readTestJournalSnapshot(journal)).items.find((item) => item.itemId === noteId)!
 }
 
 export const fixture = {

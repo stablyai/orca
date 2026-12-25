@@ -105,3 +105,22 @@ it('still owns every Windows command an earlier version installed', () => {
 
   expect(LEGACY_EVENTS.filter((event) => !isManaged(command(event)))).toEqual([])
 })
+
+it('keeps a custom PowerShell handler that passes its event to a user script', () => {
+  const configPath = join(home, '.copilot', 'hooks', 'orca.json')
+  const script =
+    "if (Test-Path -LiteralPath 'D:\\tools\\agent-hooks\\copilot-hook.cmd' -PathType Leaf) { & 'D:\\tools\\agent-hooks\\copilot-hook.cmd' 'Stop'; exit $LASTEXITCODE }"
+  const encoded = `powershell.exe -NoProfile -EncodedCommand ${Buffer.from(script, 'utf16le').toString('base64')}`
+  const custom: HookDefinition[] = [script, encoded].map((powershell) => ({
+    type: 'command',
+    powershell
+  }))
+  writeHooksJson(configPath, { version: 1, hooks: { agentStop: custom } })
+
+  const service = new CopilotHookService()
+  expect(service.install().state).toBe('installed')
+  expect(readHooksJson(configPath)?.hooks?.agentStop).toEqual([...custom, expect.anything()])
+
+  expect(service.remove().state).toBe('not_installed')
+  expect(readHooksJson(configPath)?.hooks).toEqual({ agentStop: custom })
+})

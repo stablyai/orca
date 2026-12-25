@@ -182,7 +182,7 @@ export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
 export type CreateWorktreeResult = {
   /** The catalog this create produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
-  /** Window key owning the created workspace; lets non-owner creators skip local activation (§5.5, F8). */
+  /** Window key owning the created workspace; lets non-owner creators skip local activation. */
   ownerWindowKey?: string
   worktree: Worktree & {
     parentWorktreeId?: string | null

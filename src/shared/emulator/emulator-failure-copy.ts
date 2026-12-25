@@ -8,9 +8,12 @@ export const EMULATOR_FAILURE_COPY = {
   workspaceChanged: 'The workspace changed while the emulator was starting. Reattach the emulator.',
   noIosSimulators: 'No iOS simulators found. Add one in Xcode Settings > Platforms.',
   simctlUnavailable: 'xcrun simctl is unavailable.',
+  simulatorNotResponding:
+    'The simulator stopped responding (simctl {{command}} timed out). Restart the simulator, then try again.',
   simulatorToolsUnavailable:
     'Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.',
   requiresMacosXcode: 'iOS Simulator requires macOS with Xcode Command Line Tools.',
+  requiresMacos14: 'iOS Simulator requires macOS 14 or later.',
   simulatorNotFound:
     'Simulator {{udid}} not found. Create one via Xcode > Window > Devices and Simulators.',
   serveSimUnavailable: 'serve-sim is unavailable.',
@@ -18,6 +21,7 @@ export const EMULATOR_FAILURE_COPY = {
   serveSimEndpointUnreachable: 'serve-sim started but its stream endpoint is not reachable.',
   deviceHubInputBlocked:
     "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+  noAppForUrl: 'No app on this device can open that link.',
   androidSdkMissing: 'Android SDK not found. Install Android Studio and set ANDROID_HOME.',
   adbUnavailable: 'adb is unavailable.',
   noAndroidDevices: 'No Android devices or AVDs found. Create one in Android Studio.',
@@ -61,7 +65,9 @@ const COPY_CODES_BY_ERROR_CODE: Readonly<Record<string, readonly EmulatorFailure
     'scrcpyServerInvalid'
   ],
   emulator_input_blocked: ['deviceHubInputBlocked'],
-  emulator_error: ['androidSdkMissing']
+  emulator_url_unhandled: ['noAppForUrl'],
+  emulator_unsupported: ['requiresMacos14'],
+  emulator_error: ['simulatorNotResponding', 'androidSdkMissing']
 }
 
 const SLOT_PATTERN = /\{\{(\w+)\}\}/g

@@ -1,4 +1,4 @@
-// Ask layout-owner main to start, wait for its bound terminal, then attach without a window-owned spawn.
+// Ask main to start, wait for its bound terminal, then attach without a window-owned spawn.
 
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'

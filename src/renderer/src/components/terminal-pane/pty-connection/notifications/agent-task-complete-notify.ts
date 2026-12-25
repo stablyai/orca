@@ -16,6 +16,21 @@ import { subscribeAgentTaskCompleteTrackingEnabled } from './agent-task-complete
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type AgentTaskCompleteNotify = {
+  agentTaskCompleteSettingsUnsubscribe: (() => void) | null
+  agentTaskCompleteNotificationGraceTimer: ReturnType<typeof setTimeout> | null
+  agentTaskCompleteNotificationMaxTimer: ReturnType<typeof setTimeout> | null
+  agentTaskCompleteStatusUnsubscribe: (() => void) | null
+  scheduleAgentTaskCompleteNotification: (
+    title: string,
+    options?: {
+      allowDoneDetailAfterGrace?: boolean
+      agentStatusSnapshot?: AgentCompletionStatusSnapshot
+      agentCompletionSource?: AgentCompletionDispatchMeta['source']
+    }
+  ) => void
+}
+
 /** Hook-owned idle absorbs the burst’s current or late BEL through the completion max wait, like claimed title completion. */
 export function absorbBurstBellForHookOwnedIdle(session: ConnectPanePtySession): void {
   if (session.hasPendingAgentTaskCompleteNotification()) {

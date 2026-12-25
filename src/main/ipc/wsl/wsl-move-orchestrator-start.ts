@@ -19,7 +19,7 @@ export function currentWslMoveOrchestrator(): WslMoveOrchestrator | null {
   return orchestrator
 }
 
-/** T2: the caller has checked the gate, the setting and the sender. */
+/** The caller has checked the gate, the setting and the sender. */
 export function noteWslMoveProjectOpened(distro: string): void {
   if (orchestrator) {
     void orchestrator.trigger(distro, 'project-opened')
@@ -59,7 +59,7 @@ export function startWslMoveOrchestratorWithHostService(
   })
 }
 
-/** T1 and T3: a host reaching ready, or already ready at start, on whichever service is installed. */
+/** A host reaching ready, or already ready at start, on whichever service is installed. */
 function followHostReadiness(created: WslMoveOrchestrator): void {
   const ready = new Set<string>()
   let seen = getWslHostService()

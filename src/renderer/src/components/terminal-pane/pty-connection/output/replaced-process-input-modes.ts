@@ -1,6 +1,12 @@
 import { PROCESS_BOUNDARY_GROUND } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type ReplacedProcessInputModes = {
+  inputModeOwnerIncarnationId: string | null
+  groundInputModesForNewProcess: () => void
+  noteBoundProcessIncarnation: (incarnationId: string | null | undefined) => void
+}
+
 /** A replaced process must not inherit the old one's input modes (#35559). */
 export function bindReplacedProcessInputModes(session: ConnectPanePtySession): void {
   // The process whose input modes this xterm may still hold; null once grounded or never stamped.
