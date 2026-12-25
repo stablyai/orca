@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import { TIDY_UP_FAILURES } from './bot-memory-tidy-up'
+import { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: to - from }, (_, at) => from + at)
+
+async function tidy(
+  memory: string,
+  index: string,
+  reply = `BEGIN MEMORY.md\n${index}END MEMORY.md`
+) {
+  let file = memory
+  const files = new Map<string, string>()
+  const deps: Parameters<typeof applyTidyUpDraft>[0] = {
+    memory: {
+      change: async (_botId, _folder, _by, make, beforeWrite) => {
+        const change = await make(file, null)
+        await beforeWrite?.(change)
+        file = applyBotMemoryChange(file, change)
+        return change
+      }
+    },
+    fs: {
+      readText: async (path) => files.get(path) ?? null,
+      writeText: async (path, text) => {
+        files.set(path, text)
+        return true
+      },
+      replaceText: async (path, _expected, text) => {
+        files.set(path, text)
+        return true
+      },
+      makeDirectory: async () => {}
+    }
+  }
+  const outcome = await applyTidyUpDraft(deps, {
+    botId: 'b',
+    folder: '/home',
+    memory,
+    reply,
+    today: '2026-11-22'
+  })
+  return { outcome, file }
+}
+
+describe('nightly memory tidy-up over the line cap', () => {
+  it('refuses an over-cap draft that shrinks only by leaving out undated lines, which stay', async () => {
+    const undated = `${range(0, 280)
+      .map((n) => `- note ${n}`)
+      .join('\n')}\n`
+    const { outcome, file } = await tidy(undated, `${undated.split('\n').slice(20).join('\n')}`)
+    expect(outcome).toEqual({ error: TIDY_UP_FAILURES.tooLong, alerted: false })
+    expect(file).toBe(undated)
+  })
+})

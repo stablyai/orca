@@ -123,7 +123,7 @@ export function followWorkspaceSleep(
       restoreSidebarPosition()
     }
     if (!options.keepBrowserTabs && !staysShown) {
-      state.shutdownWorktreeBrowsers(worktreeId)
+      state.shutdownWorktreeBrowsers(worktreeId, { keepPairedDesktopTabs: true })
     }
     let settle!: (stop: HostTerminalStop) => void
     const hostStop = new Promise<HostTerminalStop>((resolve) => (settle = resolve))

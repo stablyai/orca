@@ -51,7 +51,11 @@ export async function applyAgentViewport(
     if (!registered || !override) {
       return apply()
     }
-    const applied = await browserManager.applyTransientAgentViewport(target, override, apply)
+    const applied = await browserManager.viewports.applyTransientAgentViewport(
+      target,
+      override,
+      apply
+    )
     if (!applied) {
       throw new BrowserError('browser_error', 'The page was replaced or closed')
     }
@@ -59,12 +63,12 @@ export async function applyAgentViewport(
   }
   const errors: string[] = []
   const applied = override
-    ? await browserManager.setViewportOverride(target.browserPageId, override, {
+    ? await browserManager.viewports.setViewportOverride(target.browserPageId, override, {
         source: 'agent',
         errors,
         device: options.device
       })
-    : await browserManager.resetAgentViewport(target.browserPageId, errors)
+    : await browserManager.viewports.resetAgentViewport(target.browserPageId, errors)
   if (!applied) {
     throw new BrowserError('browser_error', errors[0] ?? 'Could not change the page viewport')
   }

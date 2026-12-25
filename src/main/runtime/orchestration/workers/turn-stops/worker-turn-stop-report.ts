@@ -131,6 +131,8 @@ export type WorkerTurnStopReportDeps = {
   coordinatorApprovals?: () => boolean
   /** A chat whose turn ended while its own background tasks run: its background waits own that rest. */
   chatWaitsOnBackground?: (sessionId: string) => boolean
+  /** Silence, not the agent, ended this chat's last turn: its model-wait watch reports it instead. */
+  chatTurnEndInferred?: (sessionId: string) => boolean
   /** A chat whose open turn waits on a command it moved to the background. */
   chatRunsInTurnBackgroundCommand?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
@@ -174,10 +176,10 @@ export function isDeliberateRest(
   return (
     deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
     (stop.reason === 'finished' &&
-      (db.awaitsAnswerToLatestQuestion(dispatchId) ||
+      (db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
         rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
         hasOutboundCoordinatorReport(db, target, stop) ||
-        (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))))
+        (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))))
   )
 }
 
@@ -201,7 +203,7 @@ export function sendWorkerReport(
     ...(stop.approval ? { approval: stop.approval } : {})
   }
   // A worker_done its Run home has not acknowledged yet is still a report.
-  if (target.kind === 'remote' && db.hasPendingFederatedWorkerReport(dispatchId)) {
+  if (target.kind === 'remote' && db.relayReports.hasPendingFederatedWorkerReport(dispatchId)) {
     return false
   }
   const woken: [string, string][] = []
@@ -272,7 +274,7 @@ function mailWorkerReport(
           taskId: dispatch.task_id,
           dispatchId: dispatch.id,
           chatCoordinator: deps.isChatMailbox?.(dispatchReportMailbox(db, dispatch)) === true,
-          taskReady: db.getTask(dispatch.task_id)?.status === 'ready',
+          taskReady: db.tasks.getTask(dispatch.task_id)?.status === 'ready',
           coordinatorApprovals: deps.coordinatorApprovals?.() === true
         })
       }),
@@ -281,7 +283,7 @@ function mailWorkerReport(
     },
     (handle, type) => woken.push([handle, type])
   )
-  return db.getMessageById(id) !== undefined
+  return db.inbox.getMessageById(id) !== undefined
 }
 
 const FAILED_LEAD_FENCE_PREFIX = 'failed-lead:'
@@ -321,7 +323,7 @@ export function reportWorkerApprovalClosed(
   refines = false
 ): void {
   const { approval, selfAnswered = false } = closed
-  const status = db.getDispatchContextById(dispatch.id)?.status
+  const status = db.dispatches.getDispatchContextById(dispatch.id)?.status
   // Unanswered, and its worker already ended: the card reads that on its own, and the coordinator
   // was told the worker ended; a second notice adds nothing.
   if (!approval.outcome?.decision && status !== 'pending' && status !== 'dispatched') {
