@@ -10,6 +10,7 @@ import {
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { strandUnshownMovedEdits } from '../../slices/editor/hydration/moved-project-edits'
 import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../../types'
@@ -181,21 +182,20 @@ export function buildLayoutFrameStorePatch(
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
-  const keeps = (file: AppState['openFiles'][number]): boolean => {
-    const entity = file.id
-    return (
-      builtFileIds.has(entity) ||
-      stillShown.has(entity) ||
-      !shown.has(entity) ||
-      pendingEntities.has(entity) ||
-      editorEntityElsewhere(entity)
-    )
-  }
+  const isDrawn = ({ id }: AppState['openFiles'][number]): boolean =>
+    builtFileIds.has(id) ||
+    stillShown.has(id) ||
+    pendingEntities.has(id) ||
+    editorEntityElsewhere(id)
+  const stranded = strandUnshownMovedEdits(
+    state,
+    (file) => built.groupsByWorktree[file.worktreeId] !== undefined && !isDrawn(file)
+  )
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
-  const droppedFiles: AppState['openFiles'] = []
+  const droppedFileIds: string[] = []
   for (const file of state.openFiles) {
-    if (keeps(file)) {
+    if (!stranded.fileIds.has(file.id) && (isDrawn(file) || !shown.has(file.id))) {
       if (file.isUntitled === true && built.openFiles.length > 0) {
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
@@ -206,7 +206,7 @@ export function buildLayoutFrameStorePatch(
       }
       keptFiles.push(file)
     } else {
-      droppedFiles.push(file)
+      droppedFileIds.push(file.id)
     }
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
@@ -215,8 +215,7 @@ export function buildLayoutFrameStorePatch(
     built,
     keptFiles,
     addedFiles,
-    droppedFiles,
-    isWorkspaceShown: (key) => built.groupsByWorktree[key] !== undefined
+    droppedFileIds
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
@@ -228,7 +227,7 @@ export function buildLayoutFrameStorePatch(
   ) {
     patch.openFiles = files
   }
-  Object.assign(patch, editorPatch)
+  Object.assign(patch, editorPatch, stranded.patch)
 
   // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
   // those of a tab main closed.

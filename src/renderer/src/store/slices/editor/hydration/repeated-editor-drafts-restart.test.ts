@@ -104,12 +104,13 @@ it('gives a clean or read-only record no text that belongs to another host', () 
   expect(texts(restart(twoOwners))).toEqual({ tabs: ['local', 'remote'], stranded: [] })
 })
 
-it("strands a paired server's unsaved file that no tab of its workspace shows", () => {
-  const file = record({ dirtyDraftContent: 'moved', runtimeEnvironmentId: 'server' })
-  const hydrateWithTabs = (entityIds: string[], listedAs = WORKTREE) =>
+it("strands a moved project's unsaved file that no tab of its workspace shows", () => {
+  const unmoved = record({ dirtyDraftContent: 'moved', runtimeEnvironmentId: 'server' })
+  const file: PersistedOpenFile = { ...unmoved, fromProjectMove: true }
+  const hydrateWithTabs = (entityIds: string[], listedAs = WORKTREE, saved = file) =>
     buildHydratedEditorSessionState(
       {
-        ...session([file]),
+        ...session([saved]),
         unifiedTabs: {
           [listedAs]: entityIds.map((entityId, sortOrder) => ({
             id: entityId,
@@ -135,4 +136,6 @@ it("strands a paired server's unsaved file that no tab of its workspace shows", 
   expect(texts(hydrateWithTabs([longerName]))).toEqual({ tabs: [], stranded: ['moved'] })
   // The layout may list the workspace later: until then nothing says the file has no tab.
   expect(texts(hydrateWithTabs([], 'repo::/other'))).toEqual({ tabs: ['moved'], stranded: [] })
+  // Any other draft keeps its file: a crash can leave the saved layout older than the draft.
+  expect(texts(hydrateWithTabs([], WORKTREE, unmoved))).toEqual({ tabs: ['moved'], stranded: [] })
 })

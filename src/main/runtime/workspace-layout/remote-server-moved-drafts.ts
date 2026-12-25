@@ -205,7 +205,8 @@ export function mergeMovedDrafts(
     }
     for (const [tabKey, file] of Object.entries(bucket.drafts)) {
       const held = draftsByKey.get(tabKey) ?? savedDraftOf(saved, file)
-      draftsByKey.set(tabKey, held ? foldRepeatedEditorFile(held, file) : file)
+      const merged = held ? foldRepeatedEditorFile(held, file) : file
+      draftsByKey.set(tabKey, { ...merged, fromProjectMove: true })
     }
   }
 }

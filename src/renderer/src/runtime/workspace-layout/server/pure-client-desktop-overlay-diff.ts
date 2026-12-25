@@ -79,6 +79,7 @@ function heldDraftEntries(
       worktreeId: file.worktreeId,
       language: file.language,
       ...(file.isPreview ? { isPreview: true } : {}),
+      ...(file.fromProjectMove ? { fromProjectMove: true } : {}),
       runtimeEnvironmentId: environmentId,
       dirtyDraftContent: draft,
       ...(file.lastKnownDiskSignature

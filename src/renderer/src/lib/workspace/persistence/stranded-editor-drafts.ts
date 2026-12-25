@@ -15,9 +15,9 @@ const isEditorEntityOfPath = (entityId: string, filePath: string): boolean =>
   entityId.endsWith(`:${encodeURIComponent(filePath)}`)
 
 /**
- * A paired server's layout names every tab, so an unsaved file of its own that no tab there shows
- * would stay open but hidden: its text is stranded instead, for recovery. No `tabs`: the layout does
- * not list the workspace yet, which says nothing about its files.
+ * A moved file no tab on its host shows would stay open but hidden, so its unsaved text is stranded
+ * for recovery. Only a move's: a saved layout can be older than the drafts beside it. No `tabs`: the
+ * layout does not list the workspace yet, which says nothing about its files.
  */
 export function restorableEditorFiles(
   files: PersistedOpenFile[],
@@ -26,7 +26,7 @@ export function restorableEditorFiles(
   const folded = foldRepeatedEditorFiles(files)
   const isHidden = (file: PersistedOpenFile): boolean =>
     tabs !== undefined &&
-    Boolean(file.runtimeEnvironmentId) &&
+    file.fromProjectMove === true &&
     holdsUnsavedText(file) &&
     !tabs.some(({ entityId }) => isEditorEntityOfPath(entityId, file.filePath))
   return {
