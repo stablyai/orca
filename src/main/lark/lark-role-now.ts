@@ -36,7 +36,7 @@ export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): Sende
   const groupMayAsk =
     person &&
     routed.isGroup &&
-    routed.mentionedBot &&
+    (routed.mentionedBot || routed.quotedBot) &&
     localGroupAllowed(bot, 'lark', app.appId, chatId)
   return role ?? (groupMayAsk ? 'member' : null)
 }

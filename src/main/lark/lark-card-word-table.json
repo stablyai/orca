@@ -1,5 +1,6 @@
 {
   "en_us": {
+    "background": "Working in the background",
     "done": "Done",
     "failed": "Failed",
     "stopped": "Stopped",
@@ -29,6 +30,7 @@
     "answerInOrca": "Answer in Orca to continue.",
     "refusedAnswer": "{{app}} refused this answer. Read it in Orca.",
     "replyInTopic": "Reply in this topic to answer.",
+    "replyToMessage": "Reply to this message to answer.",
     "replyInChat": "Reply in this chat to answer.",
     "Asking a helper": "Asking a helper",
     "Running a command": "Running a command",
@@ -39,6 +41,7 @@
     "Listing": "Listing {{detail}}"
   },
   "zh_cn": {
+    "background": "正在后台处理",
     "done": "完成",
     "failed": "失败",
     "stopped": "已停止",
@@ -68,6 +71,7 @@
     "answerInOrca": "请在 Orca 中回答以继续。",
     "refusedAnswer": "{{app}} 拒绝了此回答。请在 Orca 中阅读。",
     "replyInTopic": "在此话题中回复即可回答。",
+    "replyToMessage": "回复此消息即可回答。",
     "replyInChat": "在此聊天中回复即可回答。",
     "Asking a helper": "正在请助手协助",
     "Running a command": "正在运行命令",
@@ -78,6 +82,7 @@
     "Listing": "正在列出 {{detail}}"
   },
   "zh_hk": {
+    "background": "正在背景處理",
     "done": "已完成",
     "failed": "失敗",
     "stopped": "已停止",
@@ -107,6 +112,7 @@
     "answerInOrca": "請在 Orca 中回答以繼續。",
     "refusedAnswer": "{{app}} 拒絕了此回答。請在 Orca 中閱讀。",
     "replyInTopic": "在此話題中回覆即可回答。",
+    "replyToMessage": "回覆此訊息即可回答。",
     "replyInChat": "在此聊天中回覆即可回答。",
     "Asking a helper": "正在請助手協助",
     "Running a command": "正在執行命令",
@@ -117,6 +123,7 @@
     "Listing": "正在列出 {{detail}}"
   },
   "ja_jp": {
+    "background": "バックグラウンドで作業中",
     "done": "完了",
     "failed": "失敗",
     "stopped": "停止",
@@ -146,6 +153,7 @@
     "answerInOrca": "続けるには Orca で回答してください。",
     "refusedAnswer": "{{app}} がこの回答を拒否しました。Orca で確認してください。",
     "replyInTopic": "このトピックに返信して回答してください。",
+    "replyToMessage": "このメッセージに返信して回答してください。",
     "replyInChat": "このチャットに返信して回答してください。",
     "Asking a helper": "ヘルパーに依頼中",
     "Running a command": "コマンドを実行中",
@@ -156,6 +164,7 @@
     "Listing": "{{detail}} を一覧表示中"
   },
   "ko_kr": {
+    "background": "백그라운드에서 작업 중",
     "done": "완료",
     "failed": "실패",
     "stopped": "중지됨",
@@ -185,6 +194,7 @@
     "answerInOrca": "계속하려면 Orca에서 답변하세요.",
     "refusedAnswer": "{{app}}에서 이 답변을 거부했습니다. Orca에서 확인하세요.",
     "replyInTopic": "이 주제에 답장하여 답변하세요.",
+    "replyToMessage": "이 메시지에 답장하여 답변하세요.",
     "replyInChat": "이 채팅에 답장하여 답변하세요.",
     "Asking a helper": "도우미에게 요청 중",
     "Running a command": "명령 실행 중",
@@ -195,6 +205,7 @@
     "Listing": "{{detail}} 나열 중"
   },
   "es_es": {
+    "background": "Trabajando en segundo plano",
     "done": "Completado",
     "failed": "Fallido",
     "stopped": "Detenido",
@@ -224,6 +235,7 @@
     "answerInOrca": "Responde en Orca para continuar.",
     "refusedAnswer": "{{app}} rechazó esta respuesta. Léela en Orca.",
     "replyInTopic": "Responde en este tema para contestar.",
+    "replyToMessage": "Responde a este mensaje para contestar.",
     "replyInChat": "Responde en este chat para contestar.",
     "Asking a helper": "Consultando a un ayudante",
     "Running a command": "Ejecutando un comando",
@@ -234,6 +246,7 @@
     "Listing": "Listando {{detail}}"
   },
   "fr_fr": {
+    "background": "Travail en arrière-plan",
     "done": "Terminé",
     "failed": "Échec",
     "stopped": "Arrêté",
@@ -263,6 +276,7 @@
     "answerInOrca": "Répondez dans Orca pour continuer.",
     "refusedAnswer": "{{app}} a refusé cette réponse. Lisez-la dans Orca.",
     "replyInTopic": "Répondez dans ce sujet.",
+    "replyToMessage": "Répondez à ce message.",
     "replyInChat": "Répondez dans ce chat.",
     "Asking a helper": "Demande à un assistant",
     "Running a command": "Exécution d’une commande",
@@ -273,6 +287,7 @@
     "Listing": "Énumération de {{detail}}"
   },
   "pt_br": {
+    "background": "Trabalhando em segundo plano",
     "done": "Concluído",
     "failed": "Falhou",
     "stopped": "Parado",
@@ -302,6 +317,7 @@
     "answerInOrca": "Responda no Orca para continuar.",
     "refusedAnswer": "{{app}} recusou esta resposta. Leia no Orca.",
     "replyInTopic": "Responda neste tópico.",
+    "replyToMessage": "Responda a esta mensagem.",
     "replyInChat": "Responda neste chat.",
     "Asking a helper": "Consultando um ajudante",
     "Running a command": "Executando um comando",
@@ -312,6 +328,7 @@
     "Listing": "Listando {{detail}}"
   },
   "ru_ru": {
+    "background": "Работа идёт в фоне",
     "done": "Готово",
     "failed": "Ошибка",
     "stopped": "Остановлен",
@@ -341,6 +358,7 @@
     "answerInOrca": "Ответьте в Orca, чтобы продолжить.",
     "refusedAnswer": "{{app}} не принял этот ответ. Прочитайте его в Orca.",
     "replyInTopic": "Ответьте в этой теме.",
+    "replyToMessage": "Ответьте на это сообщение.",
     "replyInChat": "Ответьте в этом чате.",
     "Asking a helper": "Обращается к помощнику",
     "Running a command": "Выполняет команду",
@@ -351,6 +369,7 @@
     "Listing": "Получает список {{detail}}"
   },
   "de_de": {
+    "background": "Arbeitet im Hintergrund",
     "done": "Erledigt",
     "failed": "Fehlgeschlagen",
     "stopped": "Gestoppt",
@@ -380,6 +399,7 @@
     "answerInOrca": "Antworte in Orca, um fortzufahren.",
     "refusedAnswer": "{{app}} hat diese Antwort abgelehnt. Lies sie in Orca.",
     "replyInTopic": "Antworte in diesem Thema.",
+    "replyToMessage": "Antworte auf diese Nachricht.",
     "replyInChat": "Antworte in diesem Chat.",
     "Asking a helper": "Helfer wird gefragt",
     "Running a command": "Befehl wird ausgeführt",

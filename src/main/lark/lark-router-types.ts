@@ -19,6 +19,8 @@ export type LarkRoutedMessage = {
   via?: { userId: string; name: string }
   isGroup: boolean
   mentionedBot?: boolean
+  /** Follows up in the group's stream by quoting the assistant, which addresses it as a mention does. */
+  quotedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
@@ -44,6 +46,7 @@ export type LarkRouterDeps = {
   getBot: (botId: string) => Bot | null
   /** A bot's message as the person our own assistant wrote it for, if it did. */
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
+  quotesAssistant?: (app: LarkAppCredential, event: LarkInboundMessageEvent) => Promise<boolean>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,

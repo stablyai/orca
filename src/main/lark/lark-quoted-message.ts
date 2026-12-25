@@ -77,7 +77,8 @@ export async function prepareLarkDispatchInput(
   if (event.msgType === 'merge_forward') {
     return expandLarkMergeForward(input)
   }
-  let parentId = event.threadId || routed.existingThreadId ? undefined : event.parentId
+  // Every follow-up in a group's stream quotes, so it always says which message is meant.
+  let parentId = event.threadId ? undefined : event.parentId
   // A topic in a direct message sits under a message of the main chat, which the topic's new chat hasn't seen.
   if (event.threadId && !routed.isGroup) {
     const topicId = larkConversationExternalId(event.appId, event.threadId)

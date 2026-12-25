@@ -288,7 +288,7 @@ describe('another bot asking on Feishu/Lark', () => {
     await ask(untagged.h, { ...untagged.card, mentions: [] })
     for (const { h } of [stranger, two, untagged]) {
       const replies = h.server.ops.filter((op) => op.kind === 'reply')
-      expect(replies.map((op) => op.targetId)).toEqual(['om_ask', 'om_ask'])
+      expect(replies.map((op) => op.targetId)).toEqual([h === two.h ? 'om_more' : 'om_ask'])
       await h.push(APP_SCOUT, { id: 'om_marker', text: '@_user_1 still there?' })
       await vi.waitFor(() => expect(h.fake.turns.at(-1)?.asker?.text).toBe('still there?'))
       expect(h.fake.turns).toHaveLength(2)

@@ -382,6 +382,7 @@ describe('LarkHostService + LarkBridge', () => {
       sender: { sender_id: { open_id: 'ou_member_sam' }, sender_type: 'user' },
       message: {
         message_id: 'om_grp_root',
+        thread_id: 'omt_om_grp_root',
         chat_id: 'oc_eng',
         chat_type: 'group',
         message_type: 'text',
@@ -395,11 +396,7 @@ describe('LarkHostService + LarkBridge', () => {
       (op) => op.kind === 'reply' && op.targetId === 'om_grp_root' && op.replyInThread
     )!
 
-    // Click Stop using the exact payload on the initial status card (patched to canonical threadId).
-    const patchOp = server.ops.find(
-      (op) => op.kind === 'patch' && op.messageId === statusReply.messageId
-    )
-    expect(patchOp?.content).toContain(externalId)
+    expect(statusReply.content).toContain(externalId)
     await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_member_sam' },
       action: { tag: 'button', value: { action: 'stop', externalId } },
@@ -639,7 +636,7 @@ describe('LarkHostService + LarkBridge', () => {
       replyInThreadUnsupported: true
     })
 
-    const mention = groupMention('om_plain_root', 'oc_no_threads')
+    const mention = groupMention('om_plain_root', 'oc_no_threads', { thread_id: 'omt_plain' })
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', mention)
     await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
     expect(warnSpy).toHaveBeenCalledWith(
@@ -697,7 +694,7 @@ describe('LarkHostService + LarkBridge', () => {
     await server.pushEvent(
       APP_SCOUT,
       'im.message.receive_v1',
-      groupMention('om_plain_next', 'oc_no_threads')
+      groupMention('om_plain_next', 'oc_no_threads', { thread_id: 'omt_plain_next' })
     )
     await vi.waitFor(() =>
       expect(server.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_plain_next')).toBe(
@@ -720,11 +717,11 @@ describe('LarkHostService + LarkBridge', () => {
       server.ops.find((op) => op.kind === 'reply' && op.targetId === messageId)?.replyInThread
 
     // Opening a thread on a root recalled before the bot replied.
-    await mention('om_recalled_root')
+    await mention('om_recalled_root', { thread_id: 'omt_recalled' })
     await vi.waitFor(() =>
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('handler'), expect.anything())
     )
-    await mention('om_live_root')
+    await mention('om_live_root', { thread_id: 'omt_om_live_root' })
     await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
     expect(threaded('om_live_root')).toBe(true)
 
@@ -733,7 +730,7 @@ describe('LarkHostService + LarkBridge', () => {
     await mention('om_follow_up', { root_id: 'om_live_root', thread_id: 'omt_om_live_root' })
     await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
 
-    await mention('om_next_root')
+    await mention('om_next_root', { thread_id: 'omt_next' })
     await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
     expect(threaded('om_next_root')).toBe(true)
   })

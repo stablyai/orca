@@ -95,7 +95,8 @@ export function askedInThread(
     )
   }
   if (conversation.source === 'lark') {
-    return isLarkGroupThread(conversation) && asker.place?.kind === 'channel'
+    const kind = asker.place?.kind
+    return isLarkGroupThread(conversation) && (kind === 'channel' || kind === 'group_message')
   }
   return (
     conversation.source === 'telegram' &&

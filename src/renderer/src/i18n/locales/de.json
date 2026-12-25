@@ -34930,7 +34930,7 @@
         "removeTitle": "{{name}} aus {{place}} entfernen?",
         "removeNote": "Durch das Entfernen werden neue Aufgaben aus {{service}} gestoppt und die Zugangsdaten von {{host}} gelöscht. Die App in {{service}} wird nicht gelöscht.",
         "removeConfirm": "Entfernen",
-        "howToAsk": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe, um einen Thread zu starten. Antworte im Thread, um fortzufahren.",
+        "howToAsk": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe. Antworte auf die Nachrichten des Bots, um fortzufahren.",
         "appSettings": "{{service}}-App-Einstellungen",
         "exportDiagnostics": "Diagnosedaten exportieren",
         "listensLocal": "Lauscht, solange {{host}} aktiv ist.",

@@ -14,6 +14,7 @@ import {
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
+import { isLarkStopWord } from './lark-group-stream'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
@@ -159,6 +160,10 @@ export class LarkRouter {
             null)
       }
     }
+    // In the stream people also quote each other: only a quote of the assistant, or a Stop, is for it.
+    const inChain = thread && !event.threadId && !mentionedBot
+    const quotedBot = inChain ? await this.deps.quotesAssistant?.(app, event) : undefined
+    const forOther = quotedBot === false && !isLarkStopWord(text ?? '')
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
@@ -174,8 +179,9 @@ export class LarkRouter {
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
-      mentioned: mentionedBot,
-      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
+      mentioned: mentionedBot || quotedBot === true,
+      addressedToOther:
+        isGroup && (forOther || isLarkAddressedToOther(event.mentions, app.botOpenId)),
       bufferTeammate: Boolean(thread),
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
@@ -215,6 +221,7 @@ export class LarkRouter {
         role: decision.role,
         isGroup,
         ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
+        ...(quotedBot ? { quotedBot } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),

@@ -125,7 +125,7 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       `<@ou_partner> <@${SAM}> <@${OUTSIDER}|Nora> <@all> \`<at user_id="all"></at>\``
     )
     const reply = h.server.ops.at(-1)
-    expect(reply).toMatchObject({ kind: 'reply', msgType: 'text', replyInThread: true })
+    expect(reply).toMatchObject({ kind: 'reply', msgType: 'text', replyInThread: false })
     expect(JSON.parse(reply?.content ?? '{}')).toEqual({
       text: `<at user_id="ou_partner">Kim</at> <at user_id="${SAM}">Sam</at> @Nora @all \`@all\``
     })

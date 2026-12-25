@@ -378,7 +378,7 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
       '@Scout'
     )
 
-    // 2) Bare @mention at the top level of a group (no thread_id) also avoids an empty turn and skips history reads.
+    // 2) Bare @mention at the top level of a group (no thread_id) also avoids an empty turn, and reads the group instead of a topic.
     const callsBefore = server.listMessagesRequests.length
     await push(APP_SCOUT, { id: 'om_bare_top', createTime: '1700000022000', text: '@_user_1' })
     await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
@@ -388,14 +388,16 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     expect(topTurn.asker?.note).toContain('Reply briefly and ask how you can help.')
     expect(topTurn.asker?.note).not.toContain('in this topic')
     expect(topTurn.asker?.context).toEqual([])
-    expect(server.listMessagesRequests).toHaveLength(callsBefore)
+    expect(server.listMessagesRequests.slice(callsBefore)).toMatchObject([
+      { containerIdType: 'chat', containerId: 'oc_topic_grp' }
+    ])
   })
 
   it('still replies when history read fails (permission, 429 rate limit, or timeout) and logs once per failure streak', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { fake, scoutCfg, push } = await createHarness({
       groupMsgMissing: true,
-      topicHistoryTimeoutMs: 60
+      timing: { topicHistoryTimeoutMs: 60 }
     })
 
     for (const id of ['om_perm_1', 'om_perm_2']) {
@@ -475,7 +477,7 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
       preLinked: [larkConversationExternalId(APP_SCOUT, 'omt_old')]
     })
 
-    // Non-topic messages (DM and top-level group @mention without thread_id) make zero history calls.
+    // A DM reads no history, and a top-level group @mention reads its group's.
     await h1.server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
       message: {
@@ -492,7 +494,8 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
       topicMentionEvent({ id: 'om_grp_top', text: '@_user_1 top level ask' })
     )
     await vi.waitFor(() => expect(h1.fake.turns).toHaveLength(2))
-    expect(h1.server.listMessagesRequests).toHaveLength(0)
+    expect(h1.server.listMessagesRequests.map((r) => r.containerIdType)).toEqual(['chat'])
+    h1.server.listMessagesRequests.length = 0
     expect(h1.fake.turns[0]!.asker?.context).toEqual([])
     expect(h1.fake.turns[1]!.asker?.context).toEqual([])
 

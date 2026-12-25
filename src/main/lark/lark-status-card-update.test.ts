@@ -387,6 +387,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
       message: {
         message_id: 'om_grp_inplace',
+        thread_id: 'omt_grp_inplace',
         chat_id: 'oc_grp_1',
         chat_type: 'group',
         message_type: 'text',

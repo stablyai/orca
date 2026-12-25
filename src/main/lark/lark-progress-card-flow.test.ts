@@ -206,7 +206,7 @@ describe('Lark quiet progress card flows', () => {
     }
   })
 
-  it('mints a group thread with Working… + Stop and settles to 1-line Done without retaining tool history', async () => {
+  it('answers in a group thread with Working… + Stop and settles to 1-line Done without retaining tool history', async () => {
     const { dispatch, bridge, owed, emitActivity, advanceNow, endTurn, raw, store, close } =
       setupFlow()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only the fields set here
@@ -216,6 +216,7 @@ describe('Lark quiet progress card flows', () => {
       event: {
         appId: APP,
         messageId: 'om_group_root',
+        threadId: 'omt_thread_1',
         chatId: 'oc_group_docs',
         chatType: 'group',
         msgType: 'text',

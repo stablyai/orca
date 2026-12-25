@@ -3,6 +3,8 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
 import type { ActiveLarkTurnUi, LarkDeliveryTarget } from './lark-bridge-delivery'
+import { buildSettledStatusCard } from './lark-cards'
+import { isLarkStreamConversation } from './lark-group-stream'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -12,7 +14,8 @@ import {
   acquireStatusCardUpdate,
   deletePendingStatusCard,
   isStatusCardRecalling,
-  isStatusCardUpdating
+  isStatusCardUpdating,
+  updateOrRecallStatusCard
 } from './lark-status-card-patch'
 import { findKeptCard, postTurnCard } from './lark-unsent-cards'
 
@@ -58,7 +61,12 @@ export function createLarkTurnUi(p: {
         return
       }
       const client = getClient(appId)
-      if (client) {
+      if (client && card && isLarkStreamConversation(card.externalId)) {
+        // Taking it back would leave a line for the whole group.
+        const shown = await findKeptCard(client, stateStore, card).catch(() => null)
+        const settled = buildSettledStatusCard({ kind: 'done' })
+        void (shown && (await updateOrRecallStatusCard(client, stateStore, appId, shown, settled)))
+      } else if (client) {
         await deletePendingStatusCard(client, stateStore, appId, id)
       }
       // No slot of its own: the sweep, which tries again.

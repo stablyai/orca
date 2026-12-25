@@ -15,6 +15,7 @@ import {
 } from './lark-cards'
 import {
   deliverLarkMessage,
+  larkPlaceKind,
   resolveLarkDeliveryTarget,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
@@ -25,6 +26,7 @@ import {
   mapLarkCardText,
   type LarkCardText
 } from './lark-card-words'
+import { isLarkStreamConversation } from './lark-group-stream'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount } from './lark-message-text'
@@ -221,11 +223,13 @@ export function handleLarkPromptSeamEvent(input: {
         input.stateStore,
         input.getBotNameForApp,
         appId,
-        externalId
+        externalId,
+        event.answers
       )
       // The running card's target names the message it opened on; the topic may hold a newer one by now.
       const latestMessageId = saved?.latestMessageId ?? input.activeTarget?.latestMessageId
-      const target = input.activeTarget ? { ...input.activeTarget, latestMessageId } : saved
+      const target =
+        input.activeTarget && !saved?.inStream ? { ...input.activeTarget, latestMessageId } : saved
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
@@ -284,7 +288,7 @@ export async function answerLarkPrompt(input: {
               role: role ?? 'member',
               text: optionId,
               place: {
-                kind: prompt.isGroup ? 'channel' : 'direct_message',
+                kind: larkPlaceKind(prompt.isGroup, isLarkStreamConversation(prompt.externalId)),
                 id: prompt.chatId ?? prompt.externalId
               },
               context: []
