@@ -23,7 +23,7 @@ export async function jiraLookupIssueSummary(
   const target = rowLessSourceTarget(settings)
   const args = { key, siteId }
   if (target.kind === 'environment') {
-    return callRuntimeRpc<JiraIssue | null>(target, 'jira.lookupIssueSummary', args, {
+    return callRuntimeRpc(target, 'jira.lookupIssueSummary', args, {
       timeoutMs: 30_000,
       signal
     })
