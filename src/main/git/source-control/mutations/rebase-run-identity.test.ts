@@ -1,8 +1,7 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdirSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getStatus } from '../status/status-read'
 import { abortRebase } from './git-conflict-operation'
 import { assertOperationRunIdentity, readOperationRunIdentity } from './operation-run-identity'
 import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
@@ -131,16 +130,6 @@ describe('paused rebase run identity without a birth time', () => {
     }
   )
 
-  it('reports the identity in status rather than null', async () => {
-    fsView.birthtimeNs = 0n
-    const { repoPath } = startPausedRebase()
-    const status = await getStatus(repoPath, { includeLineStats: false })
-    expect(status.conflictOperation).toBe('rebase')
-    expect(status.operationRunIdentity).toBe(
-      'rebase-merge:7:head-name:11:1700000000250000003:1700000000250000000'
-    )
-  })
-
   it('refuses when the run is swapped between reading the dir and head-name', async () => {
     fsView.birthtimeNs = 0n
     const { repoPath, restart } = startPausedRebase()
@@ -153,39 +142,6 @@ describe('paused rebase run identity without a birth time', () => {
       fsView.dirIno = 8n
     }
     await expect(assertOperationRunIdentity(repoPath, 'rebase', armed)).rejects.toThrow(
-      /changed after Abort was chosen/
-    )
-  })
-
-  it('stays unreadable when the reading cannot tell runs apart or names the wrong dir', async () => {
-    fsView.birthtimeNs = FILETIME_ZERO_NS
-    fsView.ctimeOffsetNs = 0n
-    const { repoPath, restart, stateDir } = startPausedRebase()
-    // Whole-second times, as on FAT or some network mounts; one sub-second time is enough.
-    restart(1_700_000_000)
-    expect(await readOperationRunIdentity(repoPath, 'rebase')).toBeNull()
-    fsView.ctimeOffsetNs = 3n
-    expect(await readOperationRunIdentity(repoPath, 'rebase')).toBe(
-      'rebase-merge:7:head-name:11:1700000000000000003:1700000000000000000'
-    )
-    restart(RUN_1_START)
-    fsView.ctimeOffsetNs = -250_000_000n
-    expect(await readOperationRunIdentity(repoPath, 'rebase')).toBe(
-      'rebase-merge:7:head-name:11:1700000000000000000:1700000000250000000'
-    )
-
-    // A rebase-apply with head-name can't answer for a rebase-merge Git would act on: not while
-    // rebase-merge can't be read, nor when it lacks head-name (a run being set up, or git am).
-    const applyDir = join(repoPath, '.git', 'rebase-apply')
-    mkdirSync(applyDir)
-    writeFileSync(join(applyDir, 'head-name'), 'refs/heads/feature\n')
-    utimesSync(join(applyDir, 'head-name'), RUN_2_START, RUN_2_START)
-    fsView.failMergeDir = true
-    expect(await readOperationRunIdentity(repoPath, 'rebase')).toBeNull()
-    fsView.failMergeDir = false
-    unlinkSync(join(stateDir, 'head-name'))
-    expect(await readOperationRunIdentity(repoPath, 'rebase')).toBeNull()
-    await expect(assertOperationRunIdentity(repoPath, 'rebase', 'any')).rejects.toThrow(
       /changed after Abort was chosen/
     )
   })

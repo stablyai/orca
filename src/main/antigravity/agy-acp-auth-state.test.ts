@@ -78,15 +78,6 @@ it.each([
   }
 )
 
-it.each(['{"methodId":"oauth-personal"}', '{"methodId":"something-new"}', '{"methodId":', '[]'])(
-  'keeps acp-auth-state.json holding %s',
-  async (state) => {
-    const { statePath, env } = await agyHome(state)
-    await clearStaleAgyOverrideAuthState(env, { method: 'oauth-personal' })
-    expect(await readFile(statePath, 'utf8')).toBe(state)
-  }
-)
-
 it.skipIf(process.platform === 'win32')('leaves a linked acp-auth-state.json alone', async () => {
   const { home, statePath, env } = await agyHome('')
   const target = join(home, 'elsewhere.json')

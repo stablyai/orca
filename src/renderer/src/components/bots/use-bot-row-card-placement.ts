@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { inRowCardGraceArea, type Point } from './bot-row-card-grace'
+import { inRowCardGraceArea, type Point } from './sidebar/rows/bot-row-card-grace'
 
 /** The right sidebar's panel; a row's card opens outside its left edge. */
 const SIDE_PANEL = '[data-right-sidebar-panel]'

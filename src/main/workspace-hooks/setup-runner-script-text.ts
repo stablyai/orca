@@ -1,3 +1,4 @@
+import { iterateLfScriptLines, normalizeCrlfScriptLineEndings } from './setup-runner-script-lines'
 import {
   posixDevcontainerSetup,
   windowsDevcontainerSetup,
@@ -10,11 +11,15 @@ import {
 } from '../../shared/workspace-setup/setup-script-shebang'
 import { WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE } from '../../shared/agent-launch/startup/setup-runner-command'
 
+// Only generated multi-repo batches scope a plain exit to the current repo's subroutine.
+export const WINDOWS_SETUP_CHAIN_LABEL = ':orca_setup_chain'
+
 // Reject POSIX scripts before cmd can leave setup half-applied.
 const WINDOWS_RUNNER_SHEBANG_REFUSAL = [
-  'echo Orca setup: this script starts with a "#!" interpreter line, so it needs a POSIX shell. 1>&2',
+  'echo Orca setup: at least one script starts with a "#!" interpreter line and needs a POSIX shell. 1>&2',
   'echo Orca setup: this worktree runs setup through cmd.exe, which cannot execute it. 1>&2',
-  'echo Orca setup: set the Windows terminal shell to Git Bash, or rewrite the script in cmd syntax. 1>&2',
+  'echo Orca setup: all linked repositories must use the same setup shell. 1>&2',
+  'echo Orca setup: select Git Bash and start every script with "#!/usr/bin/env bash", or use cmd syntax throughout. 1>&2',
   'exit /b 1',
   ''
 ].join('\r\n')
@@ -50,7 +55,11 @@ export function buildWindowsRunnerScript(
 
 function windowsScriptBody(script: string, failFast: boolean): string {
   let runnerScript = ''
-  let state: CmdParseState = { blockDepth: 0, inForSet: false }
+  let state: CmdParseState = {
+    blockDepth: 0,
+    inForSet: false,
+    scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`)
+  }
   let continuedCommand = ''
 
   for (const rawLine of iterateLfScriptLines(script)) {
@@ -84,7 +93,7 @@ function windowsScriptBody(script: string, failFast: boolean): string {
     : runnerScript
 }
 
-type CmdParseState = { blockDepth: number; inForSet: boolean }
+type CmdParseState = { blockDepth: number; inForSet: boolean; scopedExit: boolean }
 
 // if errorlevel N means ERRORLEVEL >= N, so a crash code such as -1073741819 needs its own test.
 const NONZERO_ERRORLEVEL_CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
@@ -207,12 +216,17 @@ function callEachCommand(
     if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
       text += `${line.slice(copied, index)}call `
       copied = index
+      // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.
+      if (state.scopedExit && word === 'exit' && !/^\s*[/:]/.test(line.slice(wordEnd))) {
+        text += 'exit /b'
+        copied = wordEnd
+      }
     }
   }
 
   return {
     text: text + line.slice(copied),
-    state: { blockDepth, inForSet },
+    state: { blockDepth, inForSet, scopedExit: state.scopedExit },
     isComment,
     opensBlock
   }
@@ -329,31 +343,15 @@ function keywordEnd(line: string, from: number, keyword: string): number {
   return end === line.length || ' \t('.includes(line[end]) ? end : -1
 }
 
-export function* iterateLfScriptLines(script: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < script.length; index++) {
-    if (script.charCodeAt(index) !== 10) {
-      continue
-    }
-    const lineEnd = index > lineStart && script.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield script.slice(lineStart, lineEnd)
-    lineStart = index + 1
-  }
-
-  yield script.slice(lineStart)
-}
-
 export function buildPosixRunnerScript(script: string, steps?: DevcontainerSetup): string {
-  // bash <path> ignores shebang flags; replay them explicitly.
+  // bash <path> ignores shebang variables and flags; replay them explicitly.
   const shebang = parseSetupScriptShebang(script)
+  const declaredEnv = shebang?.envAssignments.length
+    ? `export ${shebang.envAssignments.join(' ')}\n`
+    : ''
   const declaredOptions = shebang?.shellOptions.length
     ? `set ${shebang.shellOptions.join(' ')}\n`
     : ''
-  const body = steps
-    ? posixDevcontainerSetup(steps)
-    : shebang
-      ? stripLeadingShebangLine(script)
-      : script
-  return `#!/usr/bin/env bash\nset -e\n${declaredOptions}${body.replaceAll('\r\n', '\n')}\n`
+  const body = steps ? posixDevcontainerSetup(steps) : stripLeadingShebangLine(script)
+  return `#!/usr/bin/env bash\nset -e\n${declaredEnv}${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
 }

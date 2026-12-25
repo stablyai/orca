@@ -2,7 +2,7 @@ import { Text } from 'react-native'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
   type AutomationResultNote
-} from '../../../../../src/shared/bots/bot-automation-result-note'
+} from '../../../../../src/shared/bots/automations/bot-automation-result-note'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { sayAutomationRunEnglish as say } from '../../../../../src/shared/automations/automation-run-row-words'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
@@ -28,14 +28,13 @@ export function MobileNativeChatAutomationResultRow({
   const mark: AutomationRowMark = note.trigger === 'schedule' ? 'schedule' : 'event'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
   const said = mobileNativeChatFirstLine(note.result)
-  // What it said leads once it finished; else how it stood.
-  // The badge says how it came out, so the line says what it did.
+  // What it said, once it finished; else its trigger and how it stood.
   const preview = finished ? said || say('finished') : [label, say('couldNotFinish')].join(' · ')
   return (
     <MobileAutomationRowFrame
       testID="automation-result-row"
       mark={mark}
-      state={finished ? 'ran' : 'unfinished'}
+      state={finished ? undefined : 'unfinished'}
       name={note.automationName}
       preview={preview}
       timestamp={note.at}

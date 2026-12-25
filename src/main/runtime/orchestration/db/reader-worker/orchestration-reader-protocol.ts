@@ -18,12 +18,14 @@ import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/wor
 import type {
   LinkedWorkerPrintEntry,
   PrintedRows
-} from '../../../../bots/bot-items-linked-worker-print-reads'
-import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import type { LinkedWorkerState } from '../../../../bots/items/bot-items-linked-worker-states'
+import type { ServerOwnedWorkerRow } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
+import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -74,6 +76,10 @@ export type OrchestrationReads = {
     args: { dispatchIds: readonly string[] }
     value: WorkerLineageRows
   }
+  serverOwnedWorkerRows: {
+    args: { dispatchIds: readonly string[] }
+    value: ServerOwnedWorkerRow[]
+  }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
     value: Map<string, WorkerAttentionInput>
@@ -88,6 +94,10 @@ export type OrchestrationReads = {
       reports: Map<string, LinkedWorkerState['report']>
       reasons: Map<string, string>
     }
+  }
+  inboxReply: {
+    args: InboxReplyArgs
+    value: InboxReplyPage
   }
 }
 

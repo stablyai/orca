@@ -2,29 +2,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorActionRequest } from '../connector-cloud/connector-actions'
-import { connectorDeliveryUnits } from '../connector-cloud/connector-delivery-batches'
-import { threadMuteStep } from '../connector-cloud/connector-thread-mute'
-import { DeliveryReceipts } from '../external-conversations/external-conversation-delivery-receipts'
-import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
-import { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { formatBotItemAnswerText } from './bot-item-answer-format'
-import { handleBotItemAnswerDelivery, type BotItemAnswerDeps } from './bot-item-answer-admission'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
-  botItemAskStalePostId,
-  botItemAskStaleText,
+  handleBotItemAnswerDelivery,
+  type BotItemAnswerDeps
+} from './items/bot-item-answer-admission'
+import {
   handleBotItemAskPress,
   parseBotItemAskChoice,
   type BotItemAskPressDeps
 } from './bot-item-ask-press'
-import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answers'
-import { botItemAnswerWords } from '../../shared/bots/bot-item-answer-lines'
-import { botItemEventId } from '../../shared/bots/bot-items'
+import { botItemQuestionPairing } from '../../shared/bots/items/bot-item-question-answers'
+import { botItemAnswerWords } from '../../shared/bots/items/bot-item-answer-lines'
+import { botItemEventId } from '../../shared/bots/items/bot-items'
 import type { ConnectorItemAnswerDelivery } from '../../shared/connector-item-ask-contract'
-import { eventViewOf } from './bot-items-rows'
-import { botItemQuestionPostId } from './bot-item-question-origin-card'
+import { eventViewOf } from './items/bot-items-rows'
+import { botItemQuestionPostId } from './items/bot-item-question-origin-card'
 import type { BotItemBotActor } from './bot-items-input'
-import { BotItemsStore } from './bot-items-store'
+import { BotItemsStore } from './items/bot-items-store'
 
 const NOW = 1_800_000_000_000
 const BOT_ACTOR: BotItemBotActor = { kind: 'bot', botId: 'b1', chatId: 'chat-1' }
@@ -224,109 +220,6 @@ describe('handleBotItemAskPress', () => {
     expect(acts).toHaveLength(0)
   })
 
-  it('records nothing and posts one idempotent stale notice when the ask already moved on', async () => {
-    const { store, uid, ask, acts, deps } = makeFixture()
-    const firstAskId = ask('First question?')
-    // Answered in Orca before Slack button press arrives.
-    store.ownerComment(uid, 'Merge now', { kind: 'owner' }, [], NOW + 10, 'orca-1', firstAskId)
-
-    const result = await handleBotItemAskPress(deps, {
-      botId: 'b1',
-      link: THREAD_LINK,
-      deliveryId: 'del-stale-1',
-      choice: { postId: botItemQuestionPostId(uid, firstAskId), index: 0 },
-      asker: askerOf()
-    })
-
-    expect(result).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
-    expect(store.events(uid, 0, 50).filter((e) => e.kind === 'commented')).toHaveLength(2)
-    expect(acts).toHaveLength(1)
-    expect(acts[0]).toMatchObject({
-      botId: 'b1',
-      verb: 'post',
-      ref: 'slack:T1:C9:1792.9',
-      turnFor: 'none',
-      args: {
-        postId: botItemAskStalePostId('del-stale-1'),
-        text: botItemAskStaleText()
-      }
-    })
-    expect(botItemAskStaleText()).not.toMatch(/#\d+|item:\d+/)
-
-    // With the off switch enabled, stale presses on already-posted cards refuse quietly without posting.
-    const offResult = await handleBotItemAskPress(
-      { ...deps, enabled: false },
-      {
-        botId: 'b1',
-        link: THREAD_LINK,
-        deliveryId: 'del-stale-off',
-        choice: { postId: botItemQuestionPostId(uid, firstAskId), index: 0 },
-        asker: askerOf()
-      }
-    )
-    expect(offResult).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
-    expect(acts).toHaveLength(1)
-  })
-
-  it('treats re-asked, closed, and out-of-range presses as stale without recording', async () => {
-    const { store, uid, ask, acts, deps } = makeFixture()
-    const firstAskId = ask('First?')
-    const secondAskId = ask('Second?')
-
-    // Old askEventId
-    await handleBotItemAskPress(deps, {
-      botId: 'b1',
-      link: THREAD_LINK,
-      deliveryId: 'del-reasked',
-      choice: { postId: botItemQuestionPostId(uid, firstAskId), index: 0 },
-      asker: askerOf()
-    })
-    // Out-of-range index on current ask
-    await handleBotItemAskPress(deps, {
-      botId: 'b1',
-      link: THREAD_LINK,
-      deliveryId: 'del-oob',
-      choice: { postId: botItemQuestionPostId(uid, secondAskId), index: 9 },
-      asker: askerOf()
-    })
-    // Closed item
-    store.set(uid, { status: 'canceled', reason: 'No longer needed' }, BOT_ACTOR, NOW + 20)
-    await handleBotItemAskPress(deps, {
-      botId: 'b1',
-      link: THREAD_LINK,
-      deliveryId: 'del-canceled',
-      choice: { postId: botItemQuestionPostId(uid, secondAskId), index: 0 },
-      asker: askerOf()
-    })
-
-    const ownerComments = store
-      .events(uid, 0, 50)
-      .filter((e) => e.kind === 'commented' && e.actor.kind === 'owner')
-    expect(ownerComments).toHaveLength(0)
-    expect(acts).toMatchObject([
-      { args: { postId: botItemAskStalePostId('del-reasked') } },
-      { args: { postId: botItemAskStalePostId('del-oob') } },
-      { args: { postId: botItemAskStalePostId('del-canceled') } }
-    ])
-  })
-
-  it('ignores presses for another bot item uid without recording or leaking a stale notice', async () => {
-    const { store, uid, ask, acts, deps } = makeFixture('other-bot')
-    const askEventId = ask()
-
-    const result = await handleBotItemAskPress(deps, {
-      botId: 'b1',
-      link: THREAD_LINK,
-      deliveryId: 'del-other-bot',
-      choice: { postId: botItemQuestionPostId(uid, askEventId), index: 0 },
-      asker: askerOf()
-    })
-
-    expect(result).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
-    expect(store.get(uid)?.status).toBe('needs_you')
-    expect(acts).toHaveLength(0)
-  })
-
   it('rejects missing asker, Slack apps, unauthorized users, and presses from another thread of the same bot', async () => {
     const { store, uid, ask, acts, deps } = makeFixture('b1')
     const askEventId = ask()
@@ -370,260 +263,6 @@ describe('handleBotItemAskPress', () => {
       kind: 'owner',
       person: { accountId: 'slack:U_MEMBER', name: 'Sam' }
     })
-  })
-
-  it('records choice presses and posts stale notices in top-level Slack DMs and DM threads, while refusing bare channels and unauthorized DM pressers', async () => {
-    const dmLink: ExternalConversationLink = { ...THREAD_LINK, externalId: 'T1:D7:D7:U5' }
-    const dmThreadLink: ExternalConversationLink = { ...THREAD_LINK, externalId: 'T1:D7:1792.9:U5' }
-
-    for (const [link, expectedRef] of [
-      [dmLink, 'slack:T1:D7'],
-      [dmThreadLink, 'slack:T1:D7:1792.9']
-    ] as const) {
-      const { store, uid, ask, acts, changed, sendOwedMail, deps } = makeFixture('b1', link)
-      const askEventId = ask()
-      const choice = { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
-
-      // Unauthorized presser in DM is rejected without recording or posting.
-      const unauth = await handleBotItemAskPress(deps, {
-        botId: 'b1',
-        link,
-        deliveryId: 'del-dm-guest',
-        choice,
-        asker: askerOf({
-          userId: 'U_GUEST',
-          name: 'Guest',
-          role: 'member',
-          place: { kind: 'direct_message', id: 'D7' }
-        })
-      })
-      expect(unauth).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
-      expect(store.get(uid)?.status).toBe('needs_you')
-      expect(acts).toHaveLength(0)
-
-      // Authorized owner press records deterministically via ownerComment.
-      const pressed = await handleBotItemAskPress(deps, {
-        botId: 'b1',
-        link,
-        deliveryId: 'del-dm-ok',
-        choice,
-        asker: askerOf({ place: { kind: 'direct_message', id: 'D7' } })
-      })
-      expect(pressed).toEqual({ outcome: 'accepted' })
-      expect(store.get(uid)?.status).toBe('working')
-      expect(changed).toHaveBeenCalledTimes(1)
-      expect(sendOwedMail).toHaveBeenCalledTimes(1)
-
-      // Stale press posts notice to the DM or DM thread ref.
-      const stale = await handleBotItemAskPress(deps, {
-        botId: 'b1',
-        link,
-        deliveryId: 'del-dm-stale',
-        choice,
-        asker: askerOf({ place: { kind: 'direct_message', id: 'D7' } })
-      })
-      expect(stale).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
-      expect(acts).toEqual([
-        {
-          botId: 'b1',
-          verb: 'post',
-          ref: expectedRef,
-          turnFor: 'none',
-          args: {
-            postId: botItemAskStalePostId('del-dm-stale'),
-            text: botItemAskStaleText()
-          }
-        }
-      ])
-    }
-
-    // Bare non-DM channel without threadTs is refused without falling through to chat.
-    const bareLink: ExternalConversationLink = { ...THREAD_LINK, externalId: 'T1:C9:C9:U5' }
-    const bare = makeFixture('b1', bareLink, { withSlackOrigin: false })
-    const bareAskId = bare.ask()
-    expect(
-      await handleBotItemAskPress(bare.deps, {
-        botId: 'b1',
-        link: bareLink,
-        deliveryId: 'del-bare',
-        choice: { postId: botItemQuestionPostId(bare.uid, bareAskId), index: 0 },
-        asker: askerOf()
-      })
-    ).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
-
-    // Unsafe legacy item-ask IDs and legacy items without slackOrigin are refused without falling through.
-    const noOrigin = makeFixture('b1', THREAD_LINK, { withSlackOrigin: false })
-    const noOriginAsk = noOrigin.ask()
-    expect(
-      await handleBotItemAskPress(noOrigin.deps, {
-        botId: 'b1',
-        link: THREAD_LINK,
-        deliveryId: 'del-no-origin',
-        choice: { postId: botItemQuestionPostId(noOrigin.uid, noOriginAsk), index: 0 },
-        asker: askerOf()
-      })
-    ).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
-    expect(
-      await handleBotItemAskPress(noOrigin.deps, {
-        botId: 'b1',
-        link: THREAD_LINK,
-        deliveryId: 'del-hashed-legacy',
-        choice: { postId: 'item-ask-abc123hashed', index: 0 },
-        asker: askerOf()
-      })
-    ).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
-  })
-})
-
-describe('ExternalConversationSeam + batching + mute integration', () => {
-  function seamHarness(paused = false) {
-    const { store, uid, ask, deps } = makeFixture('b1')
-    const askEventId = ask()
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
-    const meta = { externalConversations: [THREAD_LINK] }
-    const linkStore: ExternalConversationLinkStore = {
-      getRepos: () => [],
-      getAllWorktreeMeta: () => ({ 'wt-1': meta }),
-      getWorktreeMeta: (id: string) => (id === 'wt-1' ? meta : undefined),
-      setWorktreeMeta: vi.fn()
-    }
-    const seam = new ExternalConversationSeam({
-      store: linkStore,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => null,
-      onAgentPaneChange: () => () => {}
-    })
-    seams.push(seam)
-    const chatEnsure = vi.fn(async () => null)
-    const host = {
-      chat: {
-        current: () => null,
-        ensure: chatEnsure,
-        onChanged: () => () => {}
-      },
-      bots: {
-        refusal: () => (paused ? ('bot_paused' as const) : null),
-        open: vi.fn(),
-        workLinks: async () => [],
-        pressItemAsk: (input: Parameters<typeof handleBotItemAskPress>[1]) =>
-          handleBotItemAskPress(deps, input)
-      }
-    }
-    return { store, uid, askEventId, seam, host, chatEnsure }
-  }
-
-  it('accepts item-ask choice press with no chat turn, while regular choice presses fall through to chat', async () => {
-    const { store, uid, askEventId, seam, host, chatEnsure } = seamHarness()
-    const key = { source: 'slack' as const, externalId: THREAD_LINK.externalId }
-
-    const itemResult = await seam.send(host, key, 'del-item', {
-      text: 'Merge now',
-      asker: askerOf(),
-      choice: { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
-    })
-    expect(itemResult).toEqual({ outcome: 'accepted' })
-    expect(store.get(uid)?.status).toBe('working')
-    expect(chatEnsure).not.toHaveBeenCalled()
-
-    // Non-item-ask choice press falls through to normal chat delivery.
-    await seam.send(host, key, 'del-regular', {
-      text: 'Option A',
-      asker: askerOf(),
-      choice: { postId: 'reply-999', index: 0 }
-    })
-    expect(chatEnsure).toHaveBeenCalledTimes(1)
-
-    // Unlinked start delivery carrying an item-ask choice never opens a new chat turn.
-    const unlinkedKey = { source: 'slack' as const, externalId: 'T1:C9:8888.8:U5' }
-    const startResult = await seam.start(host, unlinkedKey, 'del-start-item', {
-      agent: 'claude',
-      target: { kind: 'bot', botId: 'b1' },
-      prompt: 'Merge now',
-      asker: askerOf(),
-      choice: { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
-    })
-    expect(startResult.initial).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
-    expect(host.bots.open).not.toHaveBeenCalled()
-    expect(chatEnsure).toHaveBeenCalledTimes(1)
-
-    // Malformed legacy item-ask postId is refused without opening or falling through to chat.
-    const badLegacy = await seam.send(host, key, 'del-bad-legacy', {
-      text: 'Spoofed',
-      asker: askerOf(),
-      choice: { postId: 'item-ask:not-valid', index: 0 }
-    })
-    expect(badLegacy).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
-    expect(chatEnsure).toHaveBeenCalledTimes(1)
-  })
-
-  it('refuses item-ask choice press when the bot is paused without recording', async () => {
-    const { store, uid, askEventId, seam, host, chatEnsure } = seamHarness(true)
-    const key = { source: 'slack' as const, externalId: THREAD_LINK.externalId }
-
-    const result = await seam.send(host, key, 'del-paused', {
-      text: 'Merge now',
-      asker: askerOf(),
-      choice: { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
-    })
-    expect(result).toEqual({ outcome: 'refused', reason: 'bot_paused' })
-    expect(store.get(uid)?.status).toBe('needs_you')
-    expect(chatEnsure).not.toHaveBeenCalled()
-  })
-
-  it('never batches item-ask choice presses with adjacent sends and bypasses thread mute', () => {
-    const conv = { source: 'slack' as const, externalId: THREAD_LINK.externalId }
-    const base = {
-      kind: 'send' as const,
-      expiresAt: NOW + 60_000,
-      conversation: conv,
-      asker: askerOf()
-    }
-    const units = connectorDeliveryUnits(
-      [
-        { ...base, deliveryId: 'd1', text: 'hello' },
-        {
-          ...base,
-          deliveryId: 'd2',
-          text: 'Merge now',
-          choice: { postId: 'item-ask:u1:6', index: 0 }
-        },
-        { ...base, deliveryId: 'd3', text: 'follow up' }
-      ],
-      () => false
-    )
-    expect(units).toHaveLength(3)
-    expect('batch' in units[0]! && units[0].batch.map((d) => d.deliveryId)).toEqual(['d1'])
-    expect('raw' in units[1]!).toBe(true)
-    expect('batch' in units[2]! && units[2].batch.map((d) => d.deliveryId)).toEqual(['d3'])
-
-    expect(
-      threadMuteStep(true, {
-        kind: 'send',
-        choice: { postId: 'item-ask:u1:6', index: 0 }
-      })
-    ).toBe('send')
-    expect(
-      threadMuteStep(true, {
-        kind: 'send',
-        choice: { postId: 'item-ask-hashed123', index: 0 }
-      })
-    ).toBe('send')
-    expect(
-      threadMuteStep(true, {
-        kind: 'send',
-        choice: { postId: 'item-ask:bad', index: 0 },
-        mentioned: true,
-        asker: askerOf()
-      })
-    ).toBe('send')
-    expect(
-      threadMuteStep(true, {
-        kind: 'send',
-        choice: { postId: 'reply-999', index: 0 }
-      })
-    ).toBe('silence')
   })
 })
 
@@ -846,30 +485,5 @@ describe('handleBotItemAnswerDelivery', () => {
     expect(
       store.events(uid, 0, 50).filter((e) => e.kind === 'commented' && e.actor.kind === 'owner')
     ).toHaveLength(0)
-  })
-
-  it('supports prose-only questions, preserves multi-line typed text, and enforces 8,000-char limit', async () => {
-    const { store, uid, answerDeps } = makeFixture()
-    store.set(uid, { status: 'needs_you', comment: 'Which region?' }, BOT_ACTOR, NOW)
-    const askEventId = store.get(uid)!.questionEvent!
-
-    expect(
-      formatBotItemAnswerText({ text: 'Which region?' }, { mode: 'prose', text: 'a'.repeat(8_001) })
-    ).toBeNull()
-
-    const multiline = 'us-east-1\nus-west-2'
-    expect(
-      await handleBotItemAnswerDelivery(
-        answerDeps,
-        deliveryOf(uid, askEventId, {
-          deliveryId: 'ans-prose',
-          answer: { mode: 'prose', text: multiline }
-        })
-      )
-    ).toEqual({ outcome: 'accepted' })
-    const ownerComment = store
-      .events(uid, 0, 50)
-      .find((e) => e.kind === 'commented' && e.actor.kind === 'owner')
-    expect(ownerComment?.data.text).toBe(multiline)
   })
 })

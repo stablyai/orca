@@ -20,6 +20,7 @@ import type {
   WorkspacePortProbe,
   WorkspacePortScanResult
 } from '../../shared/workspace/ports/workspace-ports'
+import { errorMessage } from '../../shared/errors/error-message'
 import { isRuntimeFolderWorkspaceIdForRepo } from '../runtime/workspaces/catalog/runtime-folder-workspace'
 import { advertisedUrlWatcher } from './advertised-url-watcher'
 import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
@@ -232,7 +233,7 @@ function signalPortOwner(pid: number): WorkspacePortKillResult {
     if ((error as NodeJS.ErrnoException)?.code === 'ESRCH') {
       return { ok: true }
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { ok: false, reason: message || 'Failed to stop the process.' }
   }
 }

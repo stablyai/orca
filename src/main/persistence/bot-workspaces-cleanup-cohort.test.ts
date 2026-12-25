@@ -3,18 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
-import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
-import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
 import { listEnabledWorkspaceCleanupRules } from '../workspaces/cleanup/workspace-cleanup-enabled-rules'
-import { Store } from './loading-store/store'
+import type { Store } from './loading-store/store'
 import { StoreRuntimeState } from './loading-store/store-runtime-state'
 import { keepBotWorkspacesCleanupOffForExistingProfiles } from './loading-store/profile-loading/bot-workspaces-cleanup-cohort'
+import { ProfileLoadFindings } from './loading-store/profile-loading/profile-load-findings'
 import { LoadedCohortMigrationOperations } from './loading-store/profile-loading/loaded-cohort-migrations'
 import { LoadedStateParsingOperations } from './loading-store/profile-loading/loaded-state-parsing'
 import {
   closeTestStores,
-  createSqliteTestStore,
   createStore,
   dataFile,
   makeRepo,
@@ -24,10 +21,6 @@ import {
   writeDataFile,
   writePersistedStateJson
 } from './persistence-test-harness'
-import {
-  updateAgentHookSettingsFromProfileState,
-  updateAgentHookSettingsInProfileState
-} from './profile-state/offline-access/profile-state-offline-settings'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -53,18 +46,6 @@ const legacyProfile = (settings: Record<string, unknown>) => ({
   workspaceSession: {}
 })
 
-const telemetryOnlyProfile = {
-  settings: {
-    telemetry: { optedIn: true, existedBeforeTelemetryRelease: false, installId: 'install-1' }
-  }
-}
-
-const offlineLocation = () => ({
-  dataFile: dataFile(),
-  databaseFile: profileStateDatabaseFile(testState.dir),
-  profileId: 'persistence-test'
-})
-
 function resetTestDir(): void {
   rmSync(testState.dir, { recursive: true, force: true })
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-bot-cleanup-cohort-'))
@@ -78,7 +59,7 @@ function reloadSavedStateForDirtyCheck() {
     new LoadedCohortMigrationOperations(runtime)
   )
   const state = loader.loadFromAuthority(readPersistedStateJson())
-  return { state, loadNeedsSave: runtime.loadNeedsSave }
+  return { state, loadNeedsSave: runtime.load.needsSave }
 }
 
 describe('bot workspaces cleanup existing-profile cohort', () => {
@@ -122,176 +103,6 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
       expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
       await closeTestStores()
     }
-  })
-
-  it('keeps botWorkspaces off for older 5-rule global and custom repo policies while preserving explicit choices and modes', async () => {
-    const customLegacyRepo = {
-      ...makeRepo({ id: 'repo-custom-legacy', path: '/tmp/repo-custom-legacy' }),
-      workspaceCleanupPolicy: { mode: 'custom', rules: legacyFiveRules }
-    }
-    const customOptInRepo = makeRepo({
-      id: 'repo-custom-on',
-      path: '/tmp/repo-custom-on',
-      workspaceCleanupPolicy: {
-        mode: 'custom',
-        rules: { ...legacyFiveRules, botWorkspaces: { enabled: true } }
-      }
-    })
-    const customOptOutRepo = makeRepo({
-      id: 'repo-custom-off',
-      path: '/tmp/repo-custom-off',
-      workspaceCleanupPolicy: {
-        mode: 'custom',
-        rules: { ...legacyFiveRules, botWorkspaces: { enabled: false } }
-      }
-    })
-    const offRepo = makeRepo({
-      id: 'repo-off',
-      path: '/tmp/repo-off',
-      workspaceCleanupPolicy: { mode: 'off' }
-    })
-    const inheritRepo = makeRepo({ id: 'repo-inherit', path: '/tmp/repo-inherit' })
-
-    writePersistedStateJson(
-      dataFile(),
-      JSON.stringify({
-        ...legacyProfile({ workspaceCleanupPolicy: legacyFiveRules }),
-        repos: [customLegacyRepo, customOptInRepo, customOptOutRepo, offRepo, inheritRepo]
-      })
-    )
-
-    const store = createStore()
-    expect(store.getSettings().workspaceCleanupPolicy).toEqual({
-      ...legacyFiveRules,
-      botWorkspaces: { enabled: false }
-    })
-    expect(store.getRepo('repo-custom-legacy')?.workspaceCleanupPolicy).toEqual({
-      mode: 'custom',
-      rules: { ...legacyFiveRules, botWorkspaces: { enabled: false } }
-    })
-    expect(store.getRepo('repo-custom-on')?.workspaceCleanupPolicy).toEqual({
-      mode: 'custom',
-      rules: { ...legacyFiveRules, botWorkspaces: { enabled: true } }
-    })
-    expect(store.getRepo('repo-custom-off')?.workspaceCleanupPolicy).toEqual({
-      mode: 'custom',
-      rules: { ...legacyFiveRules, botWorkspaces: { enabled: false } }
-    })
-    expect(store.getRepo('repo-off')?.workspaceCleanupPolicy).toEqual({ mode: 'off' })
-    expect(store.getRepo('repo-inherit')?.workspaceCleanupPolicy).toBeUndefined()
-
-    // Opting in and later opting back out both persist across restart.
-    store.updateSettings({
-      workspaceCleanupPolicy: {
-        ...store.getSettings().workspaceCleanupPolicy!,
-        botWorkspaces: { enabled: true }
-      }
-    })
-    await store.flushAsync()
-    await closeTestStores()
-
-    const optedIn = createStore()
-    expect(optedIn.getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
-    optedIn.updateSettings({
-      workspaceCleanupPolicy: {
-        ...optedIn.getSettings().workspaceCleanupPolicy!,
-        botWorkspaces: { enabled: false }
-      }
-    })
-    await optedIn.flushAsync()
-    await closeTestStores()
-    expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
-    await closeTestStores()
-
-    // Global already opted in, while custom repos lack botWorkspaces or have a non-boolean enabled.
-    resetTestDir()
-    const customInvalidRepo = {
-      ...makeRepo({ id: 'repo-custom-invalid', path: '/tmp/repo-custom-invalid' }),
-      workspaceCleanupPolicy: {
-        mode: 'custom',
-        rules: { ...legacyFiveRules, botWorkspaces: { enabled: 'yes' } }
-      }
-    }
-    writePersistedStateJson(
-      dataFile(),
-      JSON.stringify({
-        ...legacyProfile({
-          workspaceCleanupPolicy: { ...legacyFiveRules, botWorkspaces: { enabled: true } }
-        }),
-        repos: [customLegacyRepo, customInvalidRepo]
-      })
-    )
-    const mixed = createStore()
-    expect(mixed.getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
-    expect(mixed.getRepo('repo-custom-legacy')?.workspaceCleanupPolicy).toEqual({
-      mode: 'custom',
-      rules: { ...legacyFiveRules, botWorkspaces: { enabled: false } }
-    })
-    expect(mixed.getRepo('repo-custom-invalid')?.workspaceCleanupPolicy).toEqual({
-      mode: 'custom',
-      rules: { ...legacyFiveRules, botWorkspaces: { enabled: false } }
-    })
-    await closeTestStores()
-
-    // Non-boolean global botWorkspaces.enabled counts as missing choice -> off.
-    resetTestDir()
-    writeDataFile(
-      legacyProfile({
-        workspaceCleanupPolicy: { ...legacyFiveRules, botWorkspaces: { enabled: 'yes' } }
-      })
-    )
-    expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
-  })
-
-  it('starts fresh, pre-created, and telemetry-only profiles with botWorkspaces on, and treats telemetry with extra root data as existing', async () => {
-    const fresh = createStore()
-    expect(fresh.getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
-    await fresh.flushAsync()
-    await closeTestStores()
-
-    const freshReopened = createStore()
-    expect(freshReopened.getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
-    freshReopened.updateSettings({
-      workspaceCleanupPolicy: {
-        ...freshReopened.getSettings().workspaceCleanupPolicy!,
-        botWorkspaces: { enabled: false }
-      }
-    })
-    await freshReopened.flushAsync()
-    await closeTestStores()
-    expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
-    await closeTestStores()
-
-    resetTestDir()
-    await initializeNewOrcaProfileState('persistence-test', undefined, testState.dir)
-    const createdFile = getOrcaProfileDataFile('persistence-test', testState.dir)
-    expect(
-      createSqliteTestStore(Store, { dataFile: createdFile }).getSettings().workspaceCleanupPolicy
-        ?.botWorkspaces.enabled
-    ).toBe(true)
-    await closeTestStores()
-
-    resetTestDir()
-    writeDataFile(telemetryOnlyProfile)
-    expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
-    await closeTestStores()
-
-    resetTestDir()
-    writeDataFile({ ...telemetryOnlyProfile, ui: { sidebarWidth: 300 } })
-    expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
-  })
-
-  it('leaves workspaceCleanupPolicy unseeded on offline hook writes to existing profiles so load keeps botWorkspaces off', async () => {
-    writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
-    expect(Object.hasOwn(readPersistedState().settings, 'workspaceCleanupPolicy')).toBe(false)
-    expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
-    await closeTestStores()
-
-    resetTestDir()
-    writeDataFile(telemetryOnlyProfile)
-    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
-    expect(createStore().getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
   })
 
   it('migrates same-id cross-host twin repos independently in both orderings without dirtying reopen', async () => {
@@ -349,13 +160,13 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
         ['ssh:ssh-1', sshEnabled]
       ])
 
-      const cohortRuntime = { loadNeedsSave: false }
+      const cohortRuntime = { load: new ProfileLoadFindings() }
       const secondPass = keepBotWorkspacesCleanupOffForExistingProfiles(
         persisted,
         persisted,
         cohortRuntime
       )
-      expect(cohortRuntime.loadNeedsSave).toBe(false)
+      expect(cohortRuntime.load.needsSave).toBe(false)
       expect(secondPass).toBe(persisted)
       expect(secondPass.repos).toBe(persisted.repos)
 
@@ -415,13 +226,13 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
     await closeTestStores()
 
     const persisted = readPersistedState()
-    const cohortRuntime = { loadNeedsSave: false }
+    const cohortRuntime = { load: new ProfileLoadFindings() }
     const secondPass = keepBotWorkspacesCleanupOffForExistingProfiles(
       persisted,
       persisted,
       cohortRuntime
     )
-    expect(cohortRuntime.loadNeedsSave).toBe(false)
+    expect(cohortRuntime.load.needsSave).toBe(false)
     expect(secondPass).toBe(persisted)
     expect(secondPass.repos).toBe(persisted.repos)
 

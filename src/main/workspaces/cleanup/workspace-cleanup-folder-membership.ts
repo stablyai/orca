@@ -1,5 +1,5 @@
 // Which worktrees one folder workspace lists, so cleanup removes them together or not at all (#44715).
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime-registry'
+import { loadedBotGroupHomeFolderIds } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -79,9 +79,13 @@ export function buildFolderMembership(
       if (row?.isArchived) {
         return null
       }
+      // Stored lineage also holds plain worktree parents, which are climbed through parentEdges below.
+      const storedKey = folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
       const folderKey = row
         ? row.workspaceLineage?.parentWorkspaceKey
-        : folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
+        : storedKey?.startsWith('folder:')
+          ? storedKey
+          : undefined
       if (folderKey) {
         return botHomes.has(folderKey) ? null : folderKey
       }
