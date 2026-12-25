@@ -80,7 +80,8 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       return null
     }
     if (listing.stale) {
-      if (targetWorktreeId !== null && !retryStale) {
+      // Workspaces slept together outdate each other's listings with every exit: use the caller's whole time.
+      if (targetWorktreeId !== null && (deadline ? Date.now() < deadline : !retryStale)) {
         return this.refreshPtyWorktreeRecordsWithControllerInventory(
           resolvedWorktrees,
           targetWorktreeId,
@@ -240,7 +241,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       }
       // Do not serialize relay probes or let one throw abort inventory cleanup.
       if (inventoryOptions?.refreshForegroundAgents !== false) {
-        this.refreshPtyForegroundAgent(session.id)
+        void this.ptyForegroundAgent.refresh(session.id)
       }
     }
     for (const pty of this.ptysById.values()) {

@@ -82,7 +82,9 @@ export function BotFolderDialog({
     new: t('bots.folders.new', 'New folder'),
     rename: t('bots.folders.rename', 'Rename folder'),
     icon: t('bots.folders.icon', 'Change icon'),
-    add: t('bots.folders.add', 'Add bots or group chats'),
+    add: name
+      ? t('bots.folders.addTo', 'Add to {{name}}', { name })
+      : t('bots.folders.add', 'Add bots or group chats'),
     delete: t('bots.folders.delete', 'Delete folder')
   }[action.kind]
   const submit = async () => {
@@ -97,7 +99,7 @@ export function BotFolderDialog({
       saved = await saveFolders(
         (value) =>
           applyBotFolderAction(value, { action, id, name, appearance, chosen, order, unfoldsHere }),
-        creating
+        { recoverOnCreate: creating }
       )
     } catch {
       setSavingLayout(null)

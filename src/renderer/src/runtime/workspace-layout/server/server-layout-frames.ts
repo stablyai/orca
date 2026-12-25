@@ -10,7 +10,7 @@ import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/works
 import { followServerHandles } from './server-handle-wait'
 import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
-import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
+import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
   createPairedServerViewReport,
   createServerLayoutApplyRoute,
@@ -100,12 +100,16 @@ function openServerFrames(
     })
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()
+  let selectForFrame: ReturnType<typeof createFrameFilter> | undefined
   /** Gates the workspaces the stream holds that are this server's; returns the ones newly gated. */
-  const regate = (serverRemoved = false): string[] => {
-    const keys = new Set(
-      translator.keys().filter((key) => owns(key) && (gated.has(key) || handover.admits(key)))
+  const regate = (serverRemoved = false, listed = translator.keys()): string[] => {
+    selectForFrame ??= createFrameFilter(
+      () => store.getState(),
+      () => gated,
+      owns,
+      (key) => handover.admits(key)
     )
-    const added = [...keys].filter((key) => !gated.has(key))
+    const { keys, added } = selectForFrame(listed, serverRemoved)
     if (added.length > 0 || keys.size !== gated.size) {
       gate(keys, serverRemoved)
     } else if (live || serverRemoved) {
@@ -123,15 +127,14 @@ function openServerFrames(
     const reopens = serverCapabilities().includes(LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
     showServerLayoutHeldPanes(
       environmentId,
-      live && reopens
-        ? serverHeldPanes([...gated].flatMap((key) => translator.serverLayout(key) ?? []))
-        : []
+      live && reopens ? serverHeldPanes(gated, translator.serverLayout) : []
     )
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
+    selectForFrame = undefined
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
     handover = startHandover()
@@ -186,19 +189,14 @@ function openServerFrames(
     translate: (frame) => {
       const translated = translator.translate(frame)
       // A tab this desktop created that the server now lists is the server's from here on.
-      for (const key of translator.keys()) {
-        const layout = translator.serverLayout(key)
-        forgetPublishedServerTabs(
-          key,
-          (layout?.tabs ?? []).flatMap((tab) => [tab.id, tab.entityId])
-        )
-      }
+      const listed = translator.keys()
+      forgetPublishedServerTabs(listed, (key) => translator.serverLayout(key)?.tabs)
       // Before the frame shows: the mirror must not write a workspace the frames now draw. Read
       // `live` first: a replacement stream's first snapshot may omit an inherited workspace, which
       // returns to the mirror.
       const wasLive = live
       live ||= frame.type === 'snapshot'
-      regate(wasLive)
+      regate(wasLive, listed)
       orphanPruner.onFrame(frame)
       if (frame.type === 'snapshot') {
         viewReport.reset()
@@ -281,6 +279,7 @@ function openServerFrames(
       stopControlWatch()
       viewReport.close()
       sync.close()
+      selectForFrame = undefined
       if (returnWorkspaces) {
         handBack()
       } else {

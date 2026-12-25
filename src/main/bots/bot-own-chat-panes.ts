@@ -15,15 +15,15 @@ import {
   readBotChatInputs,
   type BotChatBaseBuild,
   type BotChatInputs
-} from './bot-chat-tree-base'
-import type { BotChatTreeHost } from './bot-chat-tree-host'
+} from './chat-tree/bot-chat-tree-base'
+import type { BotChatTreeHost } from './chat-tree/bot-chat-tree-host'
 import type { BotChatTreeDispatch } from '../../shared/bots/bot-chat-tree-model'
 import { isBotOwnChat } from './bot-own-chat'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import type { BotConversationActsForSources } from './bot-conversation-acts-for'
+import type { BotConversationActsForSources } from './access/bot-conversation-acts-for'
 import type { AgentWorkerWorkspace } from '../runtime/workspaces/process-listing/agent-workspace-set'
 import { isWorkOf, readWorkPeople, type WorkPerson } from './team-share/work-person'
 
@@ -241,6 +241,8 @@ function readOthersWork(
       others.dispatchIds.push(dispatch.id)
       if (dispatch.workerSessionId) {
         others.paneKeys.push(chatPaneKey(dispatch.workerSessionId))
+      } else if (dispatch.workerPaneKey) {
+        others.paneKeys.push(dispatch.workerPaneKey)
       }
       if (workspace && id) {
         othersLive.set(id, workspace)
