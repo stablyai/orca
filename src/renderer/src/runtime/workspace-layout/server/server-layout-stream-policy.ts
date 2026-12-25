@@ -8,6 +8,7 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import {
+  LAYOUT_AUTOMATIC_RESTORE_CAPABILITY,
   LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY,
   LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY,
   LAYOUT_EMPTY_GROUPS_CAPABILITY,
@@ -149,6 +150,7 @@ export function createServerLayoutApplyRoute(options: {
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
     desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
     redraw,
+    guardsAutomaticRestores: capabilities.includes(LAYOUT_AUTOMATIC_RESTORE_CAPABILITY),
     holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
     guardsDrawnGroupRatios: capabilities.includes(LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY),
     movesPanesToTabs: capabilities.includes(LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY),
@@ -195,7 +197,7 @@ export function createServerStreamReconciler(
       for (const [environmentId, entry] of open) {
         const refusedId = refusedRuntimeByEnv.get(environmentId)
         const currentRuntimeId = runtimeIdOf(statuses, environmentId)
-        // Reopen a refused stream once a new server runtimeId clears main's refusal memory (R2-2).
+        // Reopen a refused stream once a new server runtimeId clears main's refusal memory.
         const refusalCleared =
           refusedId !== undefined && currentRuntimeId !== '' && currentRuntimeId !== refusedId
         if (refusalCleared || wanted.get(environmentId)?.identity !== entry.identity) {

@@ -24,7 +24,7 @@ import type {
 } from '../../../src/shared/bots/bot-sidebar-tree'
 import type { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import type { botFoldLiveStatus } from '../../../src/shared/bots/bot-sidebar-workspaces'
-import { hostKeyOfBot } from './host-bot-store'
+import { hostKeyOfBot } from './core/host-bot-store'
 
 export type MobileBotAvatarSource =
   /** `color` is its tile's, drawn behind the transparent picture; absent, the mascots' own sky blue. */

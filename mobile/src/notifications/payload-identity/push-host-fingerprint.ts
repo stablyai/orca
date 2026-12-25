@@ -1,4 +1,5 @@
 import { sha256 } from '@noble/hashes/sha256'
+import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 
 // Match the gateway’s base64url SHA-256 public-key prefix (16 chars), as relay-http-client derives it, then map back through stored keys.
 // Keep this pure: existing encoder modules pull in native crypto, host storage or tweetnacl.
@@ -16,14 +17,6 @@ function decodeBase64(value: string): Uint8Array | null {
   } catch {
     return null
   }
-}
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 // Unreadable stored keys cannot shadow a later valid match.

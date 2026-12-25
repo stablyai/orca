@@ -8,6 +8,8 @@ import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-ter
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
+const CODE_WORK_TIP =
+  'Tell your owner once: another agent does this in the background, and they can ask you to make code changes yourself.'
 const FINISH_MAILBOX = 'Finish the rest of your mail.'
 const MORE_MAIL = 'More mail is waiting: run check again.'
 const AWAIT_WORKER_REPORTS =
@@ -49,6 +51,7 @@ function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTermi
 const ReadyWorkerStart = lazyZodSchema(() =>
   z.looseObject({
     state: z.literal('ready'),
+    next: z.string().optional(),
     workerOutcome: z.never().optional()
   })
 )
@@ -82,6 +85,19 @@ export function withWorkerStartNext(
     ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
     : AWAIT_WAKE
   return { ...ready.data, next }
+}
+
+/** Adds the one-time tip to a ready start's receipt, if `claim` wins it. */
+export async function withCodeWorkTipNext(
+  receipt: unknown,
+  claim: () => Promise<boolean>
+): Promise<unknown> {
+  const ready = ReadyWorkerStart.safeParse(receipt)
+  if (!ready.success || !(await claim())) {
+    return receipt
+  }
+  const { next } = ready.data
+  return { ...ready.data, next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP }
 }
 
 export async function withRunCheckNext(

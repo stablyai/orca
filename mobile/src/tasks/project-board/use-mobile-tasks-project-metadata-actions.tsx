@@ -9,20 +9,21 @@ import type {
   GitHubProjectRow
 } from '../mobile-tasks-view-state-types'
 import { optimisticProjectFieldValue } from './mobile-tasks-project-fields'
-import { splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
+import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectFieldClear,
   githubProjectFieldUpdate,
   githubProjectIssueTypeUpdate,
   githubProjectIssueUpdate
 } from './mobile-task-project-board-operations'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyActionsModel) {
   const {
     activeGitHubProjectHost,
     client,
+    findProjectRowRepo,
     githubProjectTable,
-    invalidateTaskStreams,
     isProjectRowOpen,
     patchOpenProjectRowDetail,
     projectMutating,
@@ -33,6 +34,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
     setProjectRowDetailError,
     setProjectRowItem
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const mutateProjectRowMetadata = useCallback(
     async (
       row: GitHubProjectRow,
@@ -56,6 +58,7 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         )
         return
       }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       try {
         const reply = await githubProjectIssueUpdate.request(
@@ -76,7 +79,16 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
-        invalidateTaskStreams?.({ provider: 'github' })
+        const type = projectRowType(row)
+        const mutatedItem = type
+          ? projectRowTaskItem(
+              row,
+              findProjectRowRepo(row, activeGitHubProjectHost),
+              type,
+              activeGitHubProjectHost
+            )
+          : undefined
+        syncTaskLists(mutatedItem ? { mutatedItem } : undefined)
         const applyContentUpdate = (candidate: GitHubProjectRow): GitHubProjectRow => {
           const labels = new Map(candidate.content.labels.map((label) => [label.name, label]))
           for (const label of updates.addLabels ?? []) {
@@ -149,7 +161,13 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, invalidateTaskStreams, projectMutating]
+    [
+      activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
+      client,
+      findProjectRowRepo,
+      projectMutating
+    ]
   )
 
   const mutateProjectRowField = useCallback(

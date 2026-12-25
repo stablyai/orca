@@ -1,7 +1,7 @@
 // The bot settings picture's tile color and outfit: each pick saves on its own after a pause (see
 // useBotLookSave), and each save's revision goes to the picture ledger, so a picture generated meanwhile
 // requires it.
-import { noteBotPictureSaved } from '@/components/bots/bot-picture-ops'
+import { noteBotPictureSaved } from '@/components/bots/avatars/bot-picture-ops'
 import { botHostHas } from '@/lib/bot-host-status'
 import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { botRefKey } from '@/lib/bot-hosts'

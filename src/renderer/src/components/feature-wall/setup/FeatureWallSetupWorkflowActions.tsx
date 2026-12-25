@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { RepoHookSettings } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -108,15 +110,21 @@ export function SetupScriptAction(): React.JSX.Element {
   const updateRepo = appStoreActions.updateRepo
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   const canConfigure = repo !== null
-  const [setupScript, setSetupScript] = useState('pnpm install')
+  const [setupScript, setSetupScript] = useState('')
 
   const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
   const [saving, setSaving] = useState(false)
   const scriptField = useRequiredField(setupScript)
-  const [seededFromRepo, setSeededFromRepo] = useState<typeof repo | undefined>(undefined)
-  if (seededFromRepo !== repo) {
+  const [seededFromRepo, setSeededFromRepo] = useState<Repo | null>(null)
+  if (
+    seededFromRepo !== repo &&
+    (!seededFromRepo ||
+      !repo ||
+      !isSameRepoTarget(seededFromRepo, repo) ||
+      seededFromRepo.hookSettings?.scripts?.setup !== repo.hookSettings?.scripts?.setup)
+  ) {
     setSeededFromRepo(repo)
-    setSetupScript(repo?.hookSettings?.scripts?.setup?.trim() || 'pnpm install')
+    setSetupScript(repo?.hookSettings?.scripts?.setup?.trim() ?? '')
   }
 
   const openLocalCommandSettings = useCallback(() => {
@@ -133,7 +141,7 @@ export function SetupScriptAction(): React.JSX.Element {
     openSettingsPage()
   }, [closeModal, openSettingsPage, openSettingsTarget, repo, setSettingsSearchQuery])
 
-  const handleSaveSetupScript = useCallback(async () => {
+  const handleSaveSetupScript = async (): Promise<void> => {
     if (!repo || !isGitRepoKind(repo)) {
       return
     }
@@ -151,25 +159,27 @@ export function SetupScriptAction(): React.JSX.Element {
     }
     clear()
     setSaving(true)
-    const updated = await updateRepo(repo.id, { hookSettings: nextHookSettings }).finally(() =>
-      setSaving(false)
-    )
+    const updated = await updateRepo(
+      repo.id,
+      { hookSettings: nextHookSettings },
+      { hostId: getRepoExecutionHostId(repo), expectedRepo: repo }
+    ).finally(() => setSaving(false))
     if (updated) {
       announce(
-        translate(
+        t(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.6299297dac',
           'Setup script saved'
         )
       )
     } else {
       toast.error(
-        translate(
+        t(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.a7463915b6',
           'Failed to save setup script'
         )
       )
     }
-  }, [announce, clear, repo, setupScript, updateRepo])
+  }
 
   // Why: disabled inputs with the prerequisite in fine print read as broken; lead with the fix.
   if (!canConfigure) {
