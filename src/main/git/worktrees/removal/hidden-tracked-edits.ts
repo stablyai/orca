@@ -1,10 +1,12 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
+import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 
 // People hide a few files by hand; more flags than this come from sparse checkouts or core.ignorestat.
 const MAX_FLAGGED_FILES = 500
@@ -28,24 +30,37 @@ export async function listHiddenTrackedEdits(
     signal
   } as const
   const read = async (): Promise<string[]> => {
-    const flagged = new Map<string, string>()
-    let carry = ''
-    const { stoppedEarly } = await gitStreamStdout(['ls-files', '-v', '--stage', '-z'], {
-      ...execution,
-      onStdout: (chunk) => {
-        const records = (carry + chunk).split('\0')
-        carry = records.pop() ?? ''
-        for (const record of records) {
-          // `S` is skip-worktree; a lowercase tag is assume-unchanged. --stdin-paths cannot take a raw newline or leading quote.
-          const match = /^[Sa-z] \d+ ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
-          if (match) {
-            flagged.set(match[2], match[1])
+    const listFlagged = async (args: string[]): Promise<Map<string, string> | null> => {
+      const flagged = new Map<string, string>()
+      let carry = ''
+      const { stoppedEarly } = await gitStreamStdout(args, {
+        ...execution,
+        onStdout: (chunk) => {
+          const records = (carry + chunk).split('\0')
+          carry = records.pop() ?? ''
+          for (const record of records) {
+            // `S` is skip-worktree; a lowercase tag is assume-unchanged. Skip 040000 sparse dirs and 160000 gitlinks.
+            // --stdin-paths cannot take a raw newline or leading quote.
+            const match = /^[Sa-z] 1[02]\d{4} ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
+            if (match) {
+              flagged.set(match[2], match[1])
+            }
           }
+          return flagged.size > MAX_FLAGGED_FILES
         }
-        return flagged.size > MAX_FLAGGED_FILES
-      }
-    })
-    if (stoppedEarly) {
+      })
+      return stoppedEarly ? null : flagged
+    }
+    // --sparse (Git 2.35+) keeps a sparse index unexpanded; older Git falls back once and caches it.
+    const flagged = await withLocalGitCapabilityCacheForExecution(execution, (capabilities) =>
+      capabilities.runWithFallback(
+        'ls-files-sparse',
+        () => listFlagged(['ls-files', '--sparse', '-v', '--stage', '-z']),
+        () => listFlagged(['ls-files', '-v', '--stage', '-z']),
+        isGitUsageExitError
+      )
+    )
+    if (!flagged) {
       return []
     }
     let bytes = 0
@@ -67,7 +82,11 @@ export async function listHiddenTrackedEdits(
         ...execution,
         stdin: `${edited.join('\n')}\n`
       })
-      const oids = stdout.trim().split('\n')
+      const trimmed = stdout.trim()
+      const oids = trimmed ? trimmed.split(/\r?\n/) : []
+      if (oids.length !== edited.length) {
+        return []
+      }
       edited = edited.filter((path, index) => oids[index].trim() !== flagged.get(path))
     }
     return edited
