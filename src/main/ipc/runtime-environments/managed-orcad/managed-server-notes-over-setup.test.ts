@@ -9,6 +9,7 @@ import {
   getSshHostServerStatus,
   setSshHostServerStatus
 } from '../../../ssh/host-server/ssh-host-server-status'
+import { noteAutomationsLeftDisabled } from './managed-server-notes-over-setup'
 import {
   installManagedOrcadStartStatus,
   publishRestoreUpdate
@@ -76,4 +77,21 @@ it('keeps what the last move told the user over a start of the same server only'
     environmentId: 'new-env',
     serving
   })
+})
+
+it('names an automation the server refuses during an update once that is over', () => {
+  publishRestoreUpdate(target, 'env', 'updating', undefined, false)
+  expect(noteAutomationsLeftDisabled('box', 'env', ['weekly'])).toBeNull()
+  publishRestoreUpdate(target, 'env', 'settled', undefined, false)
+  expect(getSshHostServerStatus('box')).toMatchObject({
+    linked: moveNotes.linked,
+    automationsLeftDisabled: ['nightly', 'weekly']
+  })
+})
+
+it('does not list again an automation turned on after a newer status replaced "updating"', () => {
+  publishRestoreUpdate(target, 'env', 'updating', undefined, false)
+  setSshHostServerStatus('box', { kind: 'managed', environmentId: 'env' })
+  publishRestoreUpdate(target, 'env', 'settled', undefined, false)
+  expect(getSshHostServerStatus('box')).toEqual({ kind: 'managed', environmentId: 'env' })
 })

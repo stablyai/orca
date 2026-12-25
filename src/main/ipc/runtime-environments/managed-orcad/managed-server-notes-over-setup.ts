@@ -5,6 +5,11 @@ type ManagedStatus = Extract<SshManagedServerStatus, { kind: 'managed' }>
 
 const beforeSetup = new Map<string, ManagedStatus>()
 
+const isStatusOf = (
+  status: SshManagedServerStatus | null | undefined,
+  environmentId: string
+): status is ManagedStatus => status?.kind === 'managed' && status.environmentId === environmentId
+
 /** Before "starting" or "updating" replaces a host's status, which holds its notes. */
 export function rememberManagedServerNotes(targetId: string): void {
   const status = getSshHostServerStatus(targetId)
@@ -21,7 +26,7 @@ export function takeMoveNotes(
   const current = getSshHostServerStatus(targetId)
   const status = current?.kind === 'setting-up' ? beforeSetup.get(targetId) : current
   beforeSetup.delete(targetId)
-  if (status?.kind !== 'managed' || status.environmentId !== environmentId) {
+  if (!isStatusOf(status, environmentId)) {
     return {}
   }
   const { linked, automationsLeftDisabled } = status
@@ -29,4 +34,30 @@ export function takeMoveNotes(
     ...(linked ? { linked } : {}),
     ...(automationsLeftDisabled ? { automationsLeftDisabled } : {})
   }
+}
+
+/** The status to publish once a server refused automations; null while its setup or another server has the row. */
+export function noteAutomationsLeftDisabled(
+  targetId: string,
+  environmentId: string,
+  refused: readonly string[]
+): ManagedStatus | null {
+  const current = getSshHostServerStatus(targetId)
+  const isSettingUp = current?.kind === 'setting-up'
+  const status = isSettingUp ? beforeSetup.get(targetId) : current
+  if (!isSettingUp && status && !isStatusOf(status, environmentId)) {
+    return null
+  }
+  const noted: ManagedStatus = isStatusOf(status, environmentId)
+    ? status
+    : { kind: 'managed', environmentId }
+  const next = {
+    ...noted,
+    automationsLeftDisabled: [...new Set([...(noted.automationsLeftDisabled ?? []), ...refused])]
+  }
+  if (isSettingUp) {
+    beforeSetup.set(targetId, next)
+    return null
+  }
+  return next
 }
