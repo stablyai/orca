@@ -91,12 +91,20 @@ export function createAccountSwitchController(
       return fallback()
     }
     const pendingAtStart = verdicts.snapshotPending()
+    const deferredKeys = new Set<string>()
+    let retryWithFreshHandle = false
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
     let acquireCommit:
       | { id: string; provider: AutomaticSwitchProvider; signal?: AbortSignal }
       | undefined
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
+      if (live && !isDeepStrictEqual(live.providerHandleChain, record?.providerHandleChain)) {
+        deferredKeys.add(switchVerdictCutKey(id, cut))
+        skipped.delete(live.provider)
+        retryWithFreshHandle = true
+        return false
+      }
       return (
         record !== undefined &&
         active() &&
@@ -119,7 +127,6 @@ export function createAccountSwitchController(
             ))) &&
         sameAccountHome(live.accountHome, record.accountHome) &&
         live.launchDirectory === record.launchDirectory &&
-        isDeepStrictEqual(live.providerHandleChain, record.providerHandleChain) &&
         live.options?.model === record.options?.model &&
         isUsageLimitChatOpen(store, id) &&
         !cancelsCut(live.usageLimitContinueCancel, cut) &&
@@ -156,7 +163,6 @@ export function createAccountSwitchController(
       apply: async () => {
         await notes.flush(active)
         const released = new Set<string>()
-        const deferredKeys = new Set<string>()
         const processedKeys = new Set<string>()
         let movedAny = false
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
@@ -185,8 +191,12 @@ export function createAccountSwitchController(
             const changed = verdicts.recordCandidates(
               batchCuts,
               moved,
-              (c) =>
-                isCurrent(c) && (attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'),
+              (c) => {
+                if (!isCurrent(c)) {
+                  return deferredKeys.has(switchVerdictCutKey(c.id, c.cut)) ? 'defer' : false
+                }
+                return attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'
+              },
               deferredKeys,
               processedKeys,
               released,
@@ -285,7 +295,7 @@ export function createAccountSwitchController(
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released, {
           scopedSessionIds
         })
-        return movedAny
+        return movedAny || retryWithFreshHandle
       }
     }
   }

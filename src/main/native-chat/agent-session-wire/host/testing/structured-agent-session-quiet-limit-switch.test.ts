@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { claudeProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { selectStructuredAgentSettledTurns } from '../../../../../shared/agent-session/view/structured-agent-session-turn-timing'
@@ -732,5 +733,33 @@ it('waits for the switch when a revision invalidates the failed turn read', asyn
     ).toBe('moved')
   } finally {
     await rig.dispose()
+  }
+})
+
+it('keeps the verdict pending when Claude saves its resume point during attribution', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  const { host, store } = ctx.rig
+  try {
+    await ctx.startTurn('late')
+    const leaf = '1d8cc35c-cf72-4820-b8b3-3b92ac2ae64f'
+    const launch = host.deps.launchAccountHome!
+    host.deps.launchAccountHome = async (record) => {
+      host.deps.launchAccountHome = launch
+      await store.updateRecord(SESSION, {
+        kind: 'resume-point',
+        args: {
+          fence: ctx.fence(),
+          handle: claudeProviderHandle(record.providerHandleChain.at(-1)!.handle.nativeId, leaf),
+          now: NOW + 20
+        }
+      })
+      return launch(record)
+    }
+    ctx.setSwitch(async ({ cuts }) => ({ ...cuts[0], movedTo: 'B', handled: cuts }))
+    const turn = await ctx.failWithUsageLimit('late', NOW + 10)
+    expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+    expect(store.getRecord(SESSION)?.providerHandleChain[0]?.handle.resumeCursor).toBe(leaf)
+  } finally {
+    await ctx.rig.dispose()
   }
 })
