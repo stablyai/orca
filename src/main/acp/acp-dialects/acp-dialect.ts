@@ -18,6 +18,7 @@ import type {
   NativeChatSubagentState
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
@@ -104,12 +105,6 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     pid?: number
   }
 
-export type AcpIdleWorkChange = {
-  open?: readonly string[]
-  settled?: readonly string[]
-  clearPrefixes?: readonly string[]
-}
-
 /** Omitted fields leave existing subagent state unchanged. */
 export type AcpSubagentUpdate = {
   id: string
@@ -186,6 +181,10 @@ export type AcpDialectNotification =
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
       threadGoal?: AcpThreadGoalReport
+      /** A background /compact's late report: it joins that settled command. */
+      compactionReport?: true
+      /** Reports work that already ended, so it starts no agent turn. */
+      opensWakeTurn?: false
     }
 
 /** Hook denial completes the turn rather than recording a user Stop. */
@@ -276,6 +275,10 @@ export type AcpDialect = AcpDialectBase & {
   reactiveWakeups?: true
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
+  /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */
+  detachedCallsReportNoEnd?: true
+  /** The agent sends `usage_update` only when a turn ends, so one ends the turn it began itself. */
+  usageEndsAgentTurn?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
