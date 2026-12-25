@@ -2,21 +2,22 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 
 type FirstUseListener = (documents: readonly MarkdownDocument[]) => boolean
 
-const usedLists = new WeakSet<readonly MarkdownDocument[]>()
+// Each used list, and whether its first use started a relist that will replace it.
+const usedLists = new WeakMap<readonly MarkdownDocument[], boolean>()
 const firstUseListeners = new Set<FirstUseListener>()
 
 export const isMarkdownDocumentListUsed = (documents: readonly MarkdownDocument[]): boolean =>
   usedLists.has(documents)
 
-/** Records that a link or suggestion draws on this list; true when that starts an overdue relist. */
+/** Records that a link or suggestion draws on this list; true when a relist is about to replace it. */
 export function markMarkdownDocumentListUsed(documents: readonly MarkdownDocument[]): boolean {
-  if (usedLists.has(documents)) {
-    return false
-  }
-  usedLists.add(documents)
-  let relisting = false
-  for (const listener of firstUseListeners) {
-    relisting = listener(documents) || relisting
+  let relisting = usedLists.get(documents)
+  if (relisting === undefined) {
+    relisting = false
+    for (const listener of firstUseListeners) {
+      relisting = listener(documents) || relisting
+    }
+    usedLists.set(documents, relisting)
   }
   return relisting
 }

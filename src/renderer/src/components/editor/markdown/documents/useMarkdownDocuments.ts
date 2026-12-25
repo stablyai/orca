@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
@@ -90,17 +90,13 @@ export function useMarkdownDocuments(
     documents: readonly MarkdownDocument[]
   } | null>(null)
 
-  const getSettledList = useCallback((): readonly MarkdownDocument[] | null => {
+  const isListed = useCallback((relativePath: string): boolean => {
     const listing = settledListingRef.current
-    return listing?.requestId === requestRef.current ? listing.documents : null
+    return (
+      listing?.requestId === requestRef.current &&
+      getMarkdownDocumentRelativePaths(listing.documents).has(relativePath)
+    )
   }, [])
-  const isListed = useCallback(
-    (relativePath: string): boolean => {
-      const documents = getSettledList()
-      return !!documents && getMarkdownDocumentRelativePaths(documents).has(relativePath)
-    },
-    [getSettledList]
-  )
 
   const refreshMarkdownDocuments = useCallback(
     async (requireFresh = false, freshAfter?: number, backgroundArg?: boolean): Promise<void> => {
@@ -158,7 +154,12 @@ export function useMarkdownDocuments(
           console.error('Failed to list markdown documents:', err)
         }
         // Watcher refreshes are background work: keep the last good list and stay quiet.
-        if (background || requestRef.current !== requestId) {
+        if (requestRef.current !== requestId) {
+          return
+        }
+        if (background) {
+          // A new array drops the used mark, so retries stop once nothing on screen draws on it.
+          setSnapshot((prev) => prev && { ...prev, documents: [...prev.documents] })
           return
         }
         // The index is optional when opening or saving a Markdown file.
@@ -171,10 +172,8 @@ export function useMarkdownDocuments(
               )
           )
         }
-        const documents: MarkdownDocument[] = []
-        // Only a transient failure is worth retrying before the list is used.
-        settledListingRef.current = capacityExceeded ? { requestId, documents } : null
-        setSnapshot({ key: scopeKey, documents })
+        settledListingRef.current = null
+        setSnapshot({ key: scopeKey, documents: [] })
       }
     },
     [
@@ -273,19 +272,23 @@ export function useMarkdownDocuments(
     refreshMarkdownDocuments
   ])
 
+  const markdownDocuments = useMemo(
+    () => (snapshot?.key === scopeKey ? snapshot.documents : []),
+    [scopeKey, snapshot]
+  )
+  const shownListRef = useRef<readonly MarkdownDocument[]>(markdownDocuments)
+  useLayoutEffect(() => {
+    shownListRef.current = markdownDocuments
+  }, [markdownDocuments])
+
   useMarkdownDocumentWatchRefresh({
     enabled: isMarkdown && !!worktreeId,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
     refresh: refreshMarkdownDocuments,
     isListed,
-    getSettledList
+    shownListRef
   })
-
-  const markdownDocuments = useMemo(
-    () => (snapshot?.key === scopeKey ? snapshot.documents : []),
-    [scopeKey, snapshot]
-  )
 
   const previewProps = useMemo(
     () => ({ markdownDocuments, onOpenDocument: openMarkdownDocument }),

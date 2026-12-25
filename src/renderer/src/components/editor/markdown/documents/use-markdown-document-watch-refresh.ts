@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
@@ -78,7 +78,7 @@ export function useMarkdownDocumentWatchRefresh({
   runtimeEnvironmentId,
   refresh,
   isListed,
-  getSettledList
+  shownListRef
 }: {
   enabled: boolean
   worktreePath: string | null
@@ -86,8 +86,8 @@ export function useMarkdownDocumentWatchRefresh({
   refresh: (requireFresh: boolean, freshAfter: number) => Promise<void>
   /** Whether the settled list holds this root-relative path; false while a listing is in flight. */
   isListed: (relativePath: string) => boolean
-  /** The list on screen; null while a listing is in flight or after one failed. */
-  getSettledList: () => readonly MarkdownDocument[] | null
+  /** The list that links and suggestions draw on now. */
+  shownListRef: RefObject<readonly MarkdownDocument[]>
 }): void {
   const owner = runtimeEnvironmentId?.trim() || null
 
@@ -102,7 +102,7 @@ export function useMarkdownDocumentWatchRefresh({
     let scanWatchdog: ReturnType<typeof setTimeout> | undefined
     let watchdogScale = 1
     let changedDuringScan = false
-    let relistOverdue = false
+    let overdueList: readonly MarkdownDocument[] | null = null
     let disposed = false
     const endScan = (scan: number): void => {
       if (activeScan !== scan) {
@@ -120,7 +120,6 @@ export function useMarkdownDocumentWatchRefresh({
       if (timer !== undefined) {
         return
       }
-      relistOverdue = false
       timer = setTimeout(() => {
         timer = undefined
         const scan = ++scanSeq
@@ -151,9 +150,8 @@ export function useMarkdownDocumentWatchRefresh({
       latestMembershipChangeAt.set(membershipChangeKey(owner, worktreePath), latestChangeAt)
       // After the timestamps, so a later foreground listing never joins a scan older than this poll.
       // Main polls every 10 s while a watch is down; walk the folder only for a list something draws on.
-      const list = payload.watchStillDown ? getSettledList() : null
-      if (list && !isMarkdownDocumentListUsed(list)) {
-        relistOverdue = true
+      if (payload.watchStillDown && !isMarkdownDocumentListUsed(shownListRef.current)) {
+        overdueList = shownListRef.current
         return
       }
       if (activeScan !== null) {
@@ -164,7 +162,7 @@ export function useMarkdownDocumentWatchRefresh({
     }
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     const stopFirstUse = onMarkdownDocumentListFirstUse((documents) => {
-      if (!relistOverdue || getSettledList() !== documents) {
+      if (documents !== overdueList) {
         return false
       }
       scheduleScan(0)
@@ -177,5 +175,5 @@ export function useMarkdownDocumentWatchRefresh({
       clearTimeout(scanWatchdog)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     }
-  }, [enabled, owner, worktreePath, refresh, isListed, getSettledList])
+  }, [enabled, owner, worktreePath, refresh, isListed, shownListRef])
 }

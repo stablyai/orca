@@ -17,7 +17,7 @@ type ModelCompletionDocuments = {
   documents: MarkdownDocument[]
 }
 
-// Monaco never re-asks for an open list, so wait for an overdue relist, but not for a hung one.
+// Monaco does not update an open list, so wait for the relist replacing a stale one, but not for a hung one.
 const RELIST_WAIT_MS = 1_000
 const relistWaiters = new WeakMap<editor.ITextModel, () => void>()
 let documentsByModel = new WeakMap<editor.ITextModel, ModelCompletionDocuments>()
@@ -42,13 +42,14 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
         return { suggestions: [] }
       }
 
-      if (markMarkdownDocumentListUsed(documentsByModel.get(model)?.documents ?? [])) {
+      let documents = documentsByModel.get(model)?.documents ?? []
+      if (markMarkdownDocumentListUsed(documents)) {
         await new Promise<void>((resolve) => {
           relistWaiters.set(model, resolve)
           setTimeout(resolve, RELIST_WAIT_MS)
         })
+        documents = documentsByModel.get(model)?.documents ?? []
       }
-      const documents = documentsByModel.get(model)?.documents ?? []
       const hasClosingBrackets = line.startsWith(']]', position.column - 1)
       const range = {
         startLineNumber: position.lineNumber,
@@ -58,6 +59,8 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
       }
 
       return {
+        // Ask again on the next key while the relist still runs.
+        incomplete: markMarkdownDocumentListUsed(documents),
         suggestions: getMarkdownDocCompletionMatches(documents, context.partial).map(
           ({ document, filterText }) => ({
             label: document.name,

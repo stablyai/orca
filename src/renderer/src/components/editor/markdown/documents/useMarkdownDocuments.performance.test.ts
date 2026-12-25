@@ -17,6 +17,7 @@ const listed: MarkdownDocument[] = [
   { filePath: '/repo/docs/a.md', relativePath: 'docs/a.md', basename: 'a.md', name: 'a' }
 ]
 let listings = 0
+let listFiles = async (): Promise<MarkdownDocument[]> => [...listed]
 
 vi.mock('@/store/index', () => {
   const state: Record<string, never> = {}
@@ -40,7 +41,7 @@ vi.mock('../../file-ownership/restored-editor-workspace-runtime-owner', () => ({
 vi.mock('@/runtime/files/metadata/runtime-file-metadata-client', () => ({
   listRuntimeMarkdownDocuments: async () => {
     listings += 1
-    return [...listed]
+    return listFiles()
   },
   statRuntimePath: async () => ({ size: 0, isDirectory: false, mtime: 0 })
 }))
@@ -90,6 +91,7 @@ async function watchEvent(...events: FsChangeEvent[]): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers()
   listings = 0
+  listFiles = async () => [...listed]
 })
 afterEach(() => {
   cleanup()
@@ -126,27 +128,28 @@ it('records a listed path recreated before the armed listing starts', async () =
   expect(listings).toBe(2)
 })
 
+async function resync(down: boolean): Promise<void> {
+  act(() => {
+    window.dispatchEvent(
+      new CustomEvent(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
+        detail: {
+          runtimeEnvironmentId: null,
+          payload: {
+            worktreePath: ROOT,
+            events: [{ kind: 'overflow', absolutePath: ROOT }],
+            resync: true,
+            ...(down ? { watchStillDown: true as const } : {})
+          }
+        }
+      })
+    )
+  })
+  await settle()
+}
+
 // PR #76743: paused-watch polls must not walk the workspace for a list nothing on screen draws on.
 it('walks for paused-watch polls only while a link uses the list', async () => {
   const { result } = await mount('/repo/docs/a.md')
-  async function resync(down: boolean): Promise<void> {
-    act(() => {
-      window.dispatchEvent(
-        new CustomEvent(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
-          detail: {
-            runtimeEnvironmentId: null,
-            payload: {
-              worktreePath: ROOT,
-              events: [{ kind: 'overflow', absolutePath: ROOT }],
-              resync: true,
-              ...(down ? { watchStillDown: true as const } : {})
-            }
-          }
-        })
-      )
-    })
-    await settle()
-  }
   for (let i = 0; i < 6; i++) {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9000)
@@ -169,4 +172,35 @@ it('walks for paused-watch polls only while a link uses the list', async () => {
   expect(listings).toBe(3)
   await resync(false)
   expect(listings).toBe(4)
+})
+
+it('stops retrying a failed paused-watch walk once nothing draws on the list', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { result } = await mount('/repo/docs/a.md')
+  listFiles = async () => {
+    throw new Error('listing failed')
+  }
+  await resync(true)
+  resolveMarkdownDocLink('a', getMarkdownDocumentIndex(result.current.markdownDocuments))
+  await settle()
+  expect(listings).toBe(2)
+
+  resolveMarkdownDocLink('a', getMarkdownDocumentIndex(result.current.markdownDocuments))
+  await resync(true)
+  expect(listings).toBe(3)
+  await resync(true)
+  await resync(true)
+  expect(listings).toBe(3)
+})
+
+it('starts no second walk for a poll that arrives during a slow unused one', async () => {
+  let finish: (documents: MarkdownDocument[]) => void = () => {}
+  listFiles = () => new Promise((resolve) => (finish = resolve))
+  const { result } = await mount('/repo/docs/a.md')
+  await resync(true)
+  await resync(true)
+  finish([...listed])
+  await settle()
+  expect(listings).toBe(1)
+  expect(result.current.markdownDocuments).toHaveLength(2)
 })
