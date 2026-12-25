@@ -2777,6 +2777,7 @@
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
         "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing.",
+        "switchUnconfirmed": "The queue was paused because Orca could not confirm that all background commands stopped. Check for running commands before resuming.",
         "workloadUnconfirmed": "Codex accepted Stop. Orca could not verify that all background work ended. Check for running commands before continuing."
       },
       "lookAround": {

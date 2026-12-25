@@ -1,3 +1,5 @@
+import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { isKillDeliveredExitReceipt } from './claude-kill-delivered-exit-receipt'
 import {
   closeClaudeSession,
   claudeCloseReport,
@@ -13,6 +15,30 @@ import type {
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 
 export type ClaudeReleaseRequest = { sessionId: string; closeOptions?: ProviderProcessCloseOptions }
+
+export function claudeSessionCloser(
+  sessions: ReadonlyMap<string, ClaudeSession>,
+  settledExitErrors: Map<string, Error>,
+  release: (request: ClaudeReleaseRequest) => Promise<boolean>
+): NonNullable<StructuredAgentSessionAdapter['closeSession']> {
+  return (id, observeClose, options) => {
+    // Release removes the session. Read the final verdict from the original connection only.
+    const connection = sessions.get(id)?.connection
+    return release({ sessionId: id, closeOptions: options }).finally(() => {
+      if (!isKillDeliveredExitReceipt(settledExitErrors.get(id))) {
+        settledExitErrors.delete(id)
+      }
+      const verdict = connection?.exitVerdict
+      if (verdict && !verdict.processless && !connection?.handedOff) {
+        observeClose?.({
+          root: verdict.root,
+          workload: verdict.tree,
+          ...(verdict.outcomeLost ? { outcomeLost: true } : {})
+        })
+      }
+    })
+  }
+}
 
 /** An observed exit still requires connection cleanup; absence alone cannot prove release. */
 export async function releaseClaudeAcquisition(
