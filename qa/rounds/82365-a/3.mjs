@@ -1,2 +1,2 @@
 import { run } from '../../edits.mjs'
-await run('apart stored')
+await run(['apart','stored'])
