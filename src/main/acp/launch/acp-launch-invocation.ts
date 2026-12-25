@@ -1,4 +1,5 @@
 // What a chat's or probe's launch runs, and what resolving it reads.
+import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   StructuredAgentCommand,
   StructuredAgentCommandSettings,
@@ -20,7 +21,11 @@ import type { SavedProviderTurnReads } from '../../native-chat/agent-session-jou
 import type { AcpLaunchVisualsDeps } from './acp-structured-launch-skill-roots'
 import type { AcpVisualsLaunchFields } from './acp-visuals-instructions'
 import type * as contract from './acp-launch-contract'
-import { openCodeDisabledBackgroundCompactionConfig } from '../../opencode/opencode-inline-config'
+import {
+  OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION,
+  withOpenCodeBackgroundCompactionDisabled
+} from '../../opencode/opencode-inline-config'
+import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import {
   overlayLaunchEnvironment,
   readEnvironmentVariable
@@ -68,6 +73,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     preparedAccount?: contract.AcpPreparedAccount
     /** The launched program's version, when its check or managed release names it. */
     version?: string
+    /** OpenCode 2.3.1+ background compaction state applied at launch, when controllable. */
+    backgroundCompactionApplied?: boolean
     /** The home this launch runs on (moved home before first turn, else the record's home). */
     accountHome?: AgentSessionAccountHome
     /** The home this launch moved the chat to, which the chat keeps from now on. */
@@ -76,7 +83,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
       sessionId: string
       key: string
       cursor?: string
-      /** True when the head provider handle was adopted from external history (`origin === 'adopted'`). */
+      /** Adopted handle, including later resumes when the dialect needs its original policy. */
       adopted?: true
       /** True when the chat journal durably recorded this provider session as poisoned. */
       poisoned?: boolean
@@ -203,10 +210,18 @@ export async function resolveAcpLaunchUserOverrides(
   }
   const fullAccess =
     allowUserOverrides &&
+    !isAgentFullAccessBlocked() &&
     (basis.permissionMode === 'full-access' ||
       (basis.permissionMode === 'own' &&
         (await spec.ownPermissionGrantsFullAccess?.(env)) === true))
   return { userArgs, kept, fullAccess, allowUserOverrides }
+}
+
+/** The team's rule can arrive while a launch waits, after its arguments already grant full access. */
+export function assertAcpFullAccessAllowed(launch: { fullAccess: boolean }): void {
+  if (launch.fullAccess && isAgentFullAccessBlocked()) {
+    throw new Error('Your team turned off Full access. Send your message again to continue.')
+  }
 }
 
 /** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
@@ -243,26 +258,30 @@ export function withOpenCodeBackgroundCompactionEnv(
     backgroundCompaction?: () => boolean
     inherited: NodeJS.ProcessEnv
   }
-): { env: Record<string, string>; envToDelete: string[] } {
+): { env: Record<string, string>; envToDelete: string[]; backgroundCompactionApplied?: boolean } {
   if (
     (input.agent !== 'opencode' && input.agent !== 'opencode2') ||
     !input.backgroundCompaction ||
-    input.backgroundCompaction()
+    input.version === null ||
+    !hasReachedAppVersion(input.version, OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION)
   ) {
     return launched
+  }
+  if (input.backgroundCompaction()) {
+    return { ...launched, backgroundCompactionApplied: true }
   }
   const existingContent = readEnvironmentVariable(
     childEnvironmentView(launched.env, input.inherited, launched.envToDelete),
     'OPENCODE_CONFIG_CONTENT',
     process.platform
   )
-  const config = openCodeDisabledBackgroundCompactionConfig({
-    agent: input.agent,
-    version: input.version,
-    enabled: false,
-    existingContent
-  })
+  const config = withOpenCodeBackgroundCompactionDisabled(existingContent)
   return config
-    ? overlayLaunchEnvironment(launched, process.platform, { OPENCODE_CONFIG_CONTENT: config })
+    ? {
+        ...overlayLaunchEnvironment(launched, process.platform, {
+          OPENCODE_CONFIG_CONTENT: config
+        }),
+        backgroundCompactionApplied: false
+      }
     : launched
 }

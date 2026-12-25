@@ -93,12 +93,14 @@ async function candidates(folder: string): Promise<SavedKeyCandidate[]> {
 
 export async function importGoogleSetupKeySavedHere(
   bot: Pick<Bot, 'id' | 'folder' | 'folderWorkspaceId'>,
+  runId: string,
   keyArrived: () => Promise<unknown>,
   pick?: { name: string; id: string }
 ): Promise<SavedKeyImport> {
-  const run = googleSetupRuns().get(bot.id)
+  await googleSetupRuns().load(bot.id)
+  const run = googleSetupRuns().get(bot.id, 'saved')
   const connect = await resolveGoogleConnect()
-  if (!run || !googleSetupAwaitsKey(run) || !connect) {
+  if (run?.id !== runId || !googleSetupAwaitsKey(run) || !connect) {
     return { found: false, candidates: [] }
   }
   const folder = join(botHomeFolder(bot), BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY)
@@ -151,7 +153,11 @@ export async function importGoogleSetupKeySavedHere(
   // Cancelled or started over while reading: nothing is imported, and the file stays.
   const stillWaiting = (): boolean => {
     const now = googleSetupRuns().get(bot.id)
-    return now?.id === run.id && googleSetupAwaitsKey(now)
+    return (
+      now?.id === run.id &&
+      googleSetupAwaitsKey(now) &&
+      (!now.projectId || now.projectId === (parsed.projectId ?? run.projectId))
+    )
   }
   if (!stillWaiting()) {
     await putBack()
@@ -168,7 +174,14 @@ export async function importGoogleSetupKeySavedHere(
     console.error('[google-setup] could not delete the imported key file', error)
   })
   if (stillWaiting()) {
-    await keyArrived()
+    try {
+      await keyArrived()
+    } catch (error) {
+      // A replacement run cannot acknowledge a key already saved for this one.
+      if (googleSetupRuns().get(bot.id)?.id === runId) {
+        throw error
+      }
+    }
   }
   return { found: true }
 }

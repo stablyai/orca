@@ -176,16 +176,6 @@ export function createReadOnlyAdminTokenVerifier(
   return async (token) => (await verifyIdentity(token)) !== null
 }
 
-export function createAdminTokenVerifier(
-  config: RelayConfig
-): (token: string, route?: string) => Promise<boolean> {
-  const verifyIdentity = createAdminIdentityVerifier(config)
-  return async (token, route) => {
-    const identity = await verifyIdentity(token)
-    return identity !== null && (!route || relayAdminIdentityMayAccess(identity, route))
-  }
-}
-
 export function createRegionalRehomeControlApplyTokenVerifier(
   config: RelayConfig
 ): (token: string) => Promise<boolean> {

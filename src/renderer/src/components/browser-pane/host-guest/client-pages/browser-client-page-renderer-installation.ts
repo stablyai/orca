@@ -1,7 +1,4 @@
-import type {
-  BrowserClientPageWakeOutcome,
-  BrowserGuestIdleDiscardToken
-} from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestIdleDiscardToken } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type {
   BrowserClientPageRendererOutcome,
   BrowserClientPageRendererRequest,
@@ -29,11 +26,12 @@ type RendererPageRegistry = {
   ): BrowserClientPageVisibleAttachment
   dispose(): void
   findAttachedWebview?(browserPageId: string): Electron.WebviewTag | null
+  guestDestroyed?(webContentsId: number): void
   hasAttachedPage?(page: PageKey): boolean
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
   mountPage(
     page: BrowserClientPageRendererRequest['page'],
-    metadataRevision?: number
+    restoresHistory?: boolean
   ): Promise<{ webContentsId: number }>
   rekeyPage(
     previous: BrowserClientPageRendererRequest['page'],
@@ -96,12 +94,11 @@ export async function freeBrowserClientPage(
   return entry.promise
 }
 
-/** Asks main to remake a freed page or relocate a live one into this window, then calls back once mounted. */
+/** Asks main to remake a page Memory Saver freed and calls back once that guest is mounted again. */
 export function wakeBrowserClientPage(
   page: PageKey,
   onMounted: () => void,
-  onUnavailable: (outcome: Exclude<BrowserClientPageWakeOutcome, 'woken'>) => void,
-  options?: { force?: boolean }
+  onUnavailable: () => void
 ): () => void {
   let active = true
   let wakeSettled = false
@@ -134,20 +131,19 @@ export function wakeBrowserClientPage(
   void (
     window.api?.browser.wakeClientPage?.({
       browserPageId: page.browserPageId,
-      pageHostGeneration: page.pageHostGeneration,
-      ...(options?.force ? { force: true } : {})
-    }) ?? Promise.resolve<BrowserClientPageWakeOutcome>('unavailable')
+      pageHostGeneration: page.pageHostGeneration
+    }) ?? Promise.resolve(false)
   )
-    .catch((): BrowserClientPageWakeOutcome => 'unavailable')
-    .then((outcome) => {
+    .catch(() => false)
+    .then((woken) => {
       if (!active) {
         return
       }
       wakeSettled = true
       if (activeRendererPageRegistry?.hasAttachedPage?.(page)) {
-        completeMount(outcome === 'woken')
+        completeMount(woken)
       } else {
-        onUnavailable(outcome === 'protected' ? 'protected' : 'unavailable')
+        onUnavailable()
       }
     })
   return stop
@@ -177,11 +173,8 @@ export function installBrowserClientPageRenderer(
   ) {
     return null
   }
-  const subscribe =
-    options.subscribe ??
-    (typeof window === 'undefined'
-      ? undefined
-      : (window as unknown as { api?: Window['api'] }).api?.browser.onClientPageRendererRequest)
+  const browser = typeof window === 'undefined' ? undefined : window.api?.browser
+  const subscribe = options.subscribe ?? browser?.onClientPageRendererRequest
   if (typeof subscribe !== 'function') {
     return null
   }
@@ -197,6 +190,9 @@ export function installBrowserClientPageRenderer(
       }
     })
   const unsubscribe = subscribe((request) => handleRequest(registry, request))
+  const unsubscribeDestroyed = browser?.onClientPageGuestDestroyed?.((id) =>
+    registry.guestDestroyed?.(id)
+  )
   activeRendererPageRegistry = registry
   let disposed = false
   return {
@@ -206,6 +202,7 @@ export function installBrowserClientPageRenderer(
       }
       disposed = true
       unsubscribe()
+      unsubscribeDestroyed?.()
       if (activeRendererPageRegistry === registry) {
         activeRendererPageRegistry = null
       }
@@ -221,7 +218,7 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(request.page, request.metadataRevision)
+      const mounted = await registry.mountPage(request.page, request.restoresHistory)
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {

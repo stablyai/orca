@@ -1,3 +1,4 @@
+import { FOCUS_GUARD_UNAVAILABLE, USER_COMPOSING } from '../../cdp/input/agent-input-focus-refusals'
 import { isAgentBrowserStaleRefError } from '../protocol/agent-browser-batch-command'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 
@@ -5,6 +6,16 @@ import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-sess
 export function classifyErrorCode(message: string): string {
   if (isAgentBrowserStaleRefError(message)) {
     return 'browser_stale_ref'
+  }
+  const input = /^CDP error \(Input\.\w+\): /.exec(message)
+  if (input) {
+    const refusal = message.slice(input[0].length)
+    if (refusal === USER_COMPOSING.message) {
+      return USER_COMPOSING.code
+    }
+    if (refusal.startsWith(`${FOCUS_GUARD_UNAVAILABLE.message} (`) && refusal.endsWith(')')) {
+      return FOCUS_GUARD_UNAVAILABLE.code
+    }
   }
   return 'browser_error'
 }

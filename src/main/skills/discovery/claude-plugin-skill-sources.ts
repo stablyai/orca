@@ -1,4 +1,4 @@
-import { basename, isAbsolute, join, relative, sep, type posix } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep, type posix } from 'node:path'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
@@ -25,16 +25,25 @@ type ClaudePluginInstall = {
 
 const defaultPathApi: SkillDiscoveryPathApi = { basename, isAbsolute, join, relative, sep }
 
-export function getClaudePluginMetadataPaths(
+/** Claude keeps plugins and settings beside its skills folder, so a relocated skills root names its config dir. */
+export function resolveClaudeConfigDir(
   homeDir: string,
+  claudeSkillsRoot: string | undefined,
+  pathApi: Pick<typeof posix, 'dirname' | 'join'> = { dirname, join }
+): string {
+  return claudeSkillsRoot ? pathApi.dirname(claudeSkillsRoot) : pathApi.join(homeDir, '.claude')
+}
+
+export function getClaudePluginMetadataPaths(
+  claudeConfigDir: string,
   cwd?: string,
   pathApi: SkillDiscoveryPathApi = defaultPathApi
 ): { installedPlugins: string; settings: string[] } {
   return {
-    installedPlugins: pathApi.join(homeDir, '.claude', 'plugins', 'installed_plugins.json'),
+    installedPlugins: pathApi.join(claudeConfigDir, 'plugins', 'installed_plugins.json'),
     // Claude merges user, project, then project-local settings in this order.
     settings: [
-      pathApi.join(homeDir, '.claude', 'settings.json'),
+      pathApi.join(claudeConfigDir, 'settings.json'),
       ...(cwd
         ? [
             pathApi.join(cwd, '.claude', 'settings.json'),
@@ -142,7 +151,7 @@ type ClaudePluginResolveArgs = {
   pathApi?: SkillDiscoveryPathApi
 }
 
-function resolveClaudePluginSkillInstalls(
+export function resolveClaudePluginSkillInstalls(
   args: ClaudePluginResolveArgs
 ): ClaudePluginSkillInstall[] {
   const pathApi = args.pathApi ?? defaultPathApi
@@ -183,16 +192,12 @@ function resolveClaudePluginSkillInstalls(
   return [...roots.values()]
 }
 
-export function resolveClaudePluginSkillSources(args: ClaudePluginResolveArgs): SkillScanRoot[] {
-  return resolveClaudePluginSkillInstalls(args).map(({ root }) => root)
-}
-
-type ClaudePluginDiscoveryArgs = { homeDir: string; cwd?: string; signal?: AbortSignal }
+type ClaudePluginDiscoveryArgs = { claudeConfigDir: string; cwd?: string; signal?: AbortSignal }
 
 export async function discoverClaudePluginSkillInstalls(
   args: ClaudePluginDiscoveryArgs
 ): Promise<ClaudePluginSkillInstall[]> {
-  const paths = getClaudePluginMetadataPaths(args.homeDir, args.cwd)
+  const paths = getClaudePluginMetadataPaths(args.claudeConfigDir, args.cwd)
   const [installedPlugins, ...settings] = await Promise.all(
     [paths.installedPlugins, ...paths.settings].map((path) =>
       readPluginMetadataFile(path, args.signal)
@@ -211,6 +216,16 @@ export async function discoverClaudePluginSkillSources(
 }
 
 /** Claude namespaces plugin skills by the manifest `name`, which may differ from the plugin id. */
+export function applyClaudePluginManifestContent(
+  root: SkillScanRoot,
+  manifest: string | null
+): SkillScanRoot {
+  const manifestName = parseJsonObject(manifest)?.name
+  return typeof manifestName === 'string' && manifestName
+    ? { ...root, pluginName: manifestName }
+    : root
+}
+
 export async function applyClaudePluginManifestNames(
   installs: readonly ClaudePluginSkillInstall[],
   signal?: AbortSignal
@@ -221,10 +236,7 @@ export async function applyClaudePluginManifestNames(
         join(installPath, '.claude-plugin', 'plugin.json'),
         signal
       )
-      const manifestName = parseJsonObject(manifest)?.name
-      return typeof manifestName === 'string' && manifestName
-        ? { ...root, pluginName: manifestName }
-        : root
+      return applyClaudePluginManifestContent(root, manifest)
     })
   )
 }

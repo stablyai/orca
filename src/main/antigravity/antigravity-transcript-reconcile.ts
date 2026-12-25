@@ -166,7 +166,7 @@ async function runReconcile(
       agentName: 'Antigravity',
       scope: 'antigravity-transcript-reconcile',
       sessionId: record.sessionId,
-      sink: createAtRestHistorySink(journal, record.currentFence, () =>
+      sink: createAtRestHistorySink(input, () =>
         isSourceStillCurrent(record, providerSessionId, found, controller.signal)
       ),
       signal: controller.signal,
@@ -205,10 +205,13 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const { journalTurns, matchedPrefix } = matchAntigravityTranscript(
-          baseline.journalTurns,
-          read.turns
-        )
+        const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+        if (matched.alignmentBudgetExceeded) {
+          cacheOutcome = 'cooldown'
+          warn('alignment-budget-exceeded')
+          return null
+        }
+        const { journalTurns, matchedPrefix } = matched
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {
           normalizePlans = await planNormalizedAntigravityUserSteps({
@@ -244,6 +247,7 @@ async function runReconcile(
           baseline: { ...baseline, journalTurns },
           transcriptTurns: read.turns,
           matchedPrefix,
+          preservedTurnItemIds: matched.preservedTurnItemIds,
           history,
           signal,
           check

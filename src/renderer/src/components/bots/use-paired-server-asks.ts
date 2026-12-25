@@ -244,3 +244,5 @@ export function usePairedServerCardsForHosts(
     active ? readHostCardsSnapshot : readNoHostCards
   )
 }
+
+export const readPairedServerAsks = (key: string) => botCardsRead.snapshot(key) ?? NO_CARDS

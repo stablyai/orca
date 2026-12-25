@@ -13,7 +13,6 @@ import { JournalMaintenanceIdleGate } from './journal-sql-maintenance-idle-gate'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
-const RECLAIM_STEPS_PER_TICK = 1024
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
@@ -157,27 +156,28 @@ export class JournalSqlBackgroundMaintenance {
   private async runOrdinaryWork(): Promise<void> {
     if (this.periodic && !this.stopped.signal.aborted) {
       this.periodic = false
-      this.idleGate.syncMutationGeneration(this.writer.mutationGeneration)
-      if (this.idleGate.needsSweep) {
-        this.sweep = true
-      }
+      const generation = this.writer.mutationGeneration
+      this.idleGate.syncMutationGeneration(generation)
+      let periodicSweep = this.idleGate.needsSweep
       try {
-        await this.idleGate.runCompactionIfDue(
+        const empty = await this.idleGate.runPeriodicPages(
           this.writer,
-          (op) => this.pages(op),
+          (op, limit, onPage) => this.pages(op, limit, onPage),
           () => this.stopped.signal.aborted
         )
-        if (this.idleGate.needsReclaim) {
-          this.idleGate.recordReclaim(
-            await this.pages({ kind: 'page-reclaim' }, RECLAIM_STEPS_PER_TICK)
-          )
-        }
         await this.storedOutput.tick(this)
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
+        // Reuse the writer's empty snapshot only for this tick, with no intervening writes.
+        const unchanged = generation !== undefined && generation === this.writer.mutationGeneration
+        if (empty && unchanged && this.retiredThrough === null) {
+          this.idleGate.recordSweep(false)
+          periodicSweep = false
+        }
       } catch (error) {
         this.idleGate.markDirty()
         this.report(error)
       }
+      this.sweep ||= periodicSweep
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
@@ -191,18 +191,21 @@ export class JournalSqlBackgroundMaintenance {
 
   /** Rows of chats the record store deleted, page by page like retired epochs. */
   private async forgottenChats(): Promise<void> {
-    const pass = new DeletedChatsDiscardPass()
+    const { signal } = this.stopped
+    const pass = new DeletedChatsDiscardPass(signal)
     try {
-      for (let after: string | null = null; !this.stopped.signal.aborted;) {
-        await setImmediate()
-        const page = await this.readers.database({ kind: 'forgotten-chats', after })
+      for (let after: string | null = null; !signal.aborted;) {
+        await setImmediate(undefined, { signal })
+        pass.stage = 'find'
+        const page = await this.readers.database({ kind: 'forgotten-chats', after }, { signal })
         if (page.kind !== 'forgotten-chats') {
           throw new Error('journal reader returned no forgotten chats')
         }
+        pass.stage = 'delete'
         for (const sessionId of page.sessionIds) {
           // Each page counts as it lands, so a later page's failure still reports what was freed.
           await this.pages({ kind: 'chat-discard', sessionId }, Infinity, (done) => pass.note(done))
-          if (this.stopped.signal.aborted) {
+          if (signal.aborted) {
             return
           }
         }
@@ -212,7 +215,7 @@ export class JournalSqlBackgroundMaintenance {
         }
       }
     } catch (error) {
-      pass.failed = true
+      pass.fail(error)
       throw error
     } finally {
       pass.report()

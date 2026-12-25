@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import type { SessionSearchHostScope } from '../session-search-service'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileRow,
   SessionSearchFileState,
   SessionSearchStateCounts
@@ -42,7 +43,7 @@ export type SearchWorkerCommand =
   | { op: 'discard'; handle: number }
   | { op: 'state'; path: string; state: SessionSearchFileState; mtime?: number }
   | { op: 'remove'; path: string }
-  | { op: 'updateCwds'; updates: [string, string][] }
+  | { op: 'updateAntigravity'; update: AntigravityColumnUpdate }
   | { op: 'purge'; cutoff: number | null }
   | { op: 'sync' }
   | { op: 'query'; request: AiVaultSearchRequest; scope?: SessionSearchHostScope }

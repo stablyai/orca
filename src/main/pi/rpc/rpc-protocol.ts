@@ -12,6 +12,7 @@ export const piRpcStateSchema = lazyZodSchema(() =>
     sessionId: z.string().optional(),
     isStreaming: z.boolean(),
     isCompacting: z.boolean(),
+    autoCompactionEnabled: z.boolean().optional(),
     pendingMessageCount: z.number().int().nonnegative().optional()
   })
 )
@@ -156,4 +157,3 @@ export const piRpcDialogSchema = lazyZodSchema(() =>
     })
   ])
 )
-export type PiRpcDialog = z.infer<typeof piRpcDialogSchema>

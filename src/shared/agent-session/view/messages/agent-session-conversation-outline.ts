@@ -25,6 +25,8 @@ export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
 
 export type AgentSessionConversationOutlineEntry = {
   itemId: string
+  /** Transcript time, absent on older hosts. */
+  timestamp?: number | null
   /** Creation sequence, so a client can tell which entries its loaded window already covers. */
   sequence: number
   /** Collapsed prose capped for preview; empty for images-only messages or when omitted to fit the reply. */
@@ -46,6 +48,19 @@ export type AgentSessionConversationOutline = {
   entries: AgentSessionConversationOutlineEntry[]
   /** Oldest entries left out because the whole list could not fit one reply. */
   omittedEntries: number
+}
+
+/** The rail's one rule for loaded and older rows: only what a person wrote, never an agent's mail,
+ *  Orca's own turn or an automation's run. */
+export function isPersonWrittenNativeChatMessage(
+  message: Pick<NativeChatMessage, 'role' | 'orcaNotice' | 'from' | 'automationRun'>
+): boolean {
+  return (
+    message.role === 'user' &&
+    message.orcaNotice === undefined &&
+    message.from === undefined &&
+    message.automationRun === undefined
+  )
 }
 
 export type NativeChatUserMessagePreview = { text: string; imageCount: number }
@@ -187,21 +202,17 @@ export function projectAgentSessionConversationOutline(
     if (
       sequence === undefined ||
       stopped.has(message.id) ||
-      message.role !== 'user' ||
-      message.orcaNotice !== undefined ||
-      message.from !== undefined ||
+      !isPersonWrittenNativeChatMessage(message) ||
       !nativeChatRowRendersContent(message.blocks)
     ) {
       continue
     }
-    // An automation's run ticks by its automation's name, as its row reads.
-    const preview = message.automationRun
-      ? { text: message.automationRun.automation.name, imageCount: 0 }
-      : (facts?.userPreview(message) ?? nativeChatUserMessagePreview(message))
+    const preview = facts?.userPreview(message) ?? nativeChatUserMessagePreview(message)
     const turnKey = turnKeys[index]
     const reply = turnKey === undefined ? undefined : replies.get(turnKey)
     entries.push({
       itemId: message.id,
+      timestamp: message.timestamp,
       sequence,
       preview: preview.text,
       imageCount: preview.imageCount,
