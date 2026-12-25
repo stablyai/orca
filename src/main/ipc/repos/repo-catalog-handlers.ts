@@ -183,6 +183,7 @@ export function registerRepoCatalogHandlers(
     // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
     if (row && host?.kind !== 'runtime') {
       await runtime.removeProject(row, 'window', undefined, { hostScoped: args.hostScoped === true })
+      await store.flushPendingOrThrowAsync()
       scheduleCurrentWorktreeBaseDirectoryWatcherSync()
       return
     }
@@ -201,6 +202,7 @@ export function registerRepoCatalogHandlers(
       await remoteServerLayouts.partitions.ready()
       forgetRemovedProjectWorkspaces(remoteServerLayouts, host.environmentId, args.repoId)
     }
+    await store.flushPendingOrThrowAsync()
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)
   })

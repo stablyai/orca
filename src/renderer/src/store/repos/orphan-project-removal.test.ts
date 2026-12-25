@@ -60,4 +60,24 @@ describe('removeOrphanProjectState', () => {
     expect(store.forgotten).toEqual(['a', 'late', 'later'])
     expect(store.state.worktreesByRepo).toEqual({})
   })
+
+  test('keeps the orphan visible when host persistence rejects', async () => {
+    const store = makeStore(['a'], {})
+    vi.stubGlobal('window', {
+      api: {
+        repos: {
+          removeForHost: vi.fn(async () => {
+            throw new Error('write failed')
+          })
+        }
+      }
+    })
+
+    await expect(
+      removeOrphanProjectState(store.set, store.get, 'orphan', LOCAL_EXECUTION_HOST_ID)
+    ).rejects.toThrow('write failed')
+
+    expect(store.state.worktreesByRepo).toEqual({ orphan: [] })
+    expect(store.state.filterRepoIds).toEqual(['orphan'])
+  })
 })
