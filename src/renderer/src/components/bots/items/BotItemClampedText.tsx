@@ -1,10 +1,11 @@
 // Markdown cut at a height with Show more: the item's description and plain comments.
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { textCollapses } from '../../../../../shared/list-overflow'
+import type { NativeChatMarkdownImageRenderer } from '../../native-chat/markdown/NativeChatMarkdown'
 import { BotItemMarkdown } from './BotItemMarkdown'
 
 const CLAMP_LINES = 3
@@ -20,7 +21,9 @@ export function BotItemClampedText({
   text,
   clampClassName,
   onToggle,
-  variant = 'default'
+  variant = 'default',
+  hasDeferredInlineImages = false,
+  renderImage
 }: {
   text: string
   /** The cut's max height. */
@@ -29,6 +32,10 @@ export function BotItemClampedText({
   onToggle?: () => void
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
   variant?: 'default' | 'underlined'
+  /** Keeps Show more available when inline images are deferred behind collapse. */
+  hasDeferredInlineImages?: boolean
+  /** Custom Markdown image renderer aware of whether the clamped body is still collapsed. */
+  renderImage?: (props: { src?: string; alt?: string }, collapsed: boolean) => ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -49,7 +56,13 @@ export function BotItemClampedText({
     measure()
     const targets = node.firstElementChild ? [node, node.firstElementChild] : [node]
     return observeElementsResize(targets, measure)
-  }, [text, open])
+  }, [text, open, hasDeferredInlineImages])
+  const collapsed = !open
+  const hasExpandableContent = clamped || (collapsed && hasDeferredInlineImages)
+  const markdownRenderImage = useCallback<NativeChatMarkdownImageRenderer>(
+    (imageProps) => renderImage?.(imageProps, collapsed),
+    [collapsed, renderImage]
+  )
   const label = open
     ? t('bots.items.view.showLess', 'Show less')
     : t('bots.items.view.showMore', 'Show more')
@@ -82,9 +95,9 @@ export function BotItemClampedText({
         }
         className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
       >
-        <BotItemMarkdown text={text} />
+        <BotItemMarkdown text={text} renderImage={renderImage ? markdownRenderImage : undefined} />
       </div>
-      {clamped || open ? (
+      {hasExpandableContent || open ? (
         variant === 'underlined' ? (
           <button
             type="button"

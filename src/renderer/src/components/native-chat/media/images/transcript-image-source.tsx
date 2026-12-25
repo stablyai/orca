@@ -144,18 +144,25 @@ export function useTranscriptImageSrc(
 
 export function ImageLabelChip({
   label,
-  title = label
+  title = label,
+  inline = false
 }: {
   label: string
   title?: string
+  inline?: boolean
 }): React.JSX.Element {
+  const Tag = inline ? 'span' : 'div'
   return (
-    <div
-      className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint"
+    <Tag
+      className={
+        inline
+          ? 'inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint'
+          : 'flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint'
+      }
       title={title}
     >
       <ImageIcon className="size-3.5 shrink-0" />
       <span className="truncate">{label}</span>
-    </div>
+    </Tag>
   )
 }

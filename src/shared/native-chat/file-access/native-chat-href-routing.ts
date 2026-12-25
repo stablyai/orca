@@ -25,6 +25,13 @@ export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
 
+export function isNativeChatFileHref(href: string): boolean {
+  return (
+    href.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX) ||
+    href.startsWith(NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
+  )
+}
+
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(
   pathText: string,
