@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { canTakeTask } from '@/lib/bot-host-views'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { botTaskReference } from '../../../../../shared/bots/bot-task-handoff'
@@ -56,7 +56,8 @@ export function SendTaskToBotFlow({
   const hostIds = useMemo(() => [...new Set(bots.map((bot) => bot.hostId))], [bots])
   const hostLabels = useBotHostLabels(hostIds)
   const shown = filterByName(bots, query, (bot) => bot.name)
-  const ready = bots.filter(canTakeTask)
+  const liveHostIds = useLiveBotHostIds(true)
+  const ready = bots.filter((bot) => !bot.paused && liveHostIds.includes(bot.hostId))
   // With one bot to send to there is nothing to pick.
   const key = pickedKey ?? (ready.length === 1 ? botRefKey(ready[0]) : null)
   const picked = ready.find((bot) => botRefKey(bot) === key) ?? null
@@ -111,7 +112,10 @@ export function SendTaskToBotFlow({
               <RadioGroup
                 aria-label={t('bots.handToBot.pick', 'Bots')}
                 value={key ?? ''}
-                onValueChange={setPickedKey}
+                onValueChange={(next) => {
+                  setPickedKey(next)
+                  setFailure(null)
+                }}
                 layout="rows"
               >
                 {hostIds.map((hostId) => {
@@ -124,7 +128,7 @@ export function SendTaskToBotFlow({
                       ) : null}
                       {rows.map((bot) => {
                         const rowKey = botRefKey(bot)
-                        const off = !canTakeTask(bot)
+                        const off = !ready.includes(bot)
                         return (
                           <RadioGroupItemSlot key={rowKey} value={rowKey} disabled={off}>
                             <BotPickRow
