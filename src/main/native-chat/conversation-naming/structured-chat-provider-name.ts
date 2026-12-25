@@ -1,7 +1,6 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import {
   clampConversationNameFirstPrompt,
   conversationNameSeed
@@ -161,12 +160,7 @@ export function createStructuredChatProviderNamer(
         const prompt = clampConversationNameFirstPrompt(
           await deps.readJournalFirstPrompt(sessionId)
         )
-        // A handed-off chat is named after its source, not its first message.
-        const name =
-          readAgentSessionContinuationSourceTitle(prompt) === null &&
-          conversationNameSeed(prompt) === conversationName
-            ? conversationName
-            : null
+        const name = conversationNameSeed(prompt) === conversationName ? conversationName : null
         rememberBounded(firstMessageNames, sessionId, { context, name }, FIRST_MESSAGE_NAME_ENTRIES)
         if (name === null) {
           return
