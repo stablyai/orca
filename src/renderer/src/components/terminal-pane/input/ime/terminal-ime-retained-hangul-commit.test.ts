@@ -124,7 +124,7 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
   })
 
   it.each([
-    ['a click', () => pane.textarea.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))],
+    ['a click report', () => pane.terminal.input('\x1b[<0;5;5M')],
     ['a wheel cursor move', () => pane.terminal.input('\x1b[A')],
     ['a paste that keeps the field', () => pane.terminal.input('\x1b[200~x\x1b[201~')]
   ])('erases nothing after %s moved the cursor off the jamo', async (_cause, moveCursor) => {
@@ -133,6 +133,27 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
     await rebuildJamo()
 
     expect(pane.emitted.join('')).not.toContain('\x7f')
+  })
+
+  it('still erases the jamo after a click that sent nothing', async () => {
+    composeSyllable()
+    composition(pane.textarea, 'compositionend', '전')
+    await nextEventLoop()
+    keydown(pane.textarea, 'ㅎ', 'KeyG', 71)
+    plainCommit(pane.textarea, 'ㅎ')
+    pane.textarea.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    pane.textarea.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    await rebuildJamo()
+
+    expect(pane.emitted.join('')).toBe('전ㅎ\x7f하')
+  })
+
+  it('leaves no jamo to rebuild once the cursor moved off it', async () => {
+    await xtermDeliversJamoTypedDuringComposition()
+    pane.terminal.input('\x1b[A')
+    keydown(pane.textarea, 'Backspace', 'Backspace', 8)
+
+    expect(pane.textarea.value).toBe('전')
   })
 })
 

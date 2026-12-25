@@ -2,6 +2,10 @@ import {
   KITTY_REPORT_EVENT_TYPES,
   kittyReportsAllKeysAsEscapeCodes
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import {
+  isTerminalHoverOrWheelReportOnly,
+  isTerminalPointerReportOnly
+} from '../../../../../../shared/terminal/input/terminal-untyped-input'
 
 // Hangul jamo blocks plus precomposed syllables: text a Korean input method may later rebuild in place.
 const HANGUL_TEXT = /[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿ﾠ-ￜ]/u
@@ -26,9 +30,11 @@ export type TerminalImeRetainedHangulCommit = {
 
 // Only these replacements are forwarded to the PTY afterwards; erasing for any other edit would lose text.
 const FORWARDED_REPLACEMENT_INPUT_TYPES = new Set(['insertText', 'insertCompositionText'])
-// Typed or pasted text and cursor moves (wheel in a full-screen app) put the PTY cursor elsewhere; replies and key reports do not.
-// oxlint-disable-next-line no-control-regex
-const LEAVES_RETAINED_TEXT = /^(?:[^\x1b]|\x1b\[200~|\x1b[[O][A-D])/
+/* oxlint-disable no-control-regex -- terminal input is control sequences by definition */
+const TYPED_OR_PASTED_TEXT = /^(?:[^\x1b]|\x1b\[200~)/
+// Wheel in a full-screen app or an Alt-click; arrow keys are already dropped on keydown.
+const CURSOR_KEYS = /^\x1b[[O][A-D]/
+/* oxlint-enable no-control-regex */
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph', 'Fn'])
 
 function encodeBackspace(kittyKeyboardFlags: number): string {
@@ -38,6 +44,13 @@ function encodeBackspace(kittyKeyboardFlags: number): string {
   return (kittyKeyboardFlags & KITTY_REPORT_EVENT_TYPES) !== 0
     ? '\x1b[127u\x1b[127;1:3u'
     : '\x1b[127u'
+}
+
+function movesCursor(data: string): boolean {
+  return (
+    CURSOR_KEYS.test(data) ||
+    (isTerminalPointerReportOnly(data) && !isTerminalHoverOrWheelReportOnly(data))
+  )
 }
 
 function isIntact(range: RetainedRange): boolean {
@@ -100,13 +113,24 @@ export function installTerminalImeRetainedHangulCommit(args: {
     }
   }
 
+  // Mirror the PTY edit or cursor move in the field so the input method stops rebuilding text it no longer owns.
+  const dropFromField = (): void => {
+    const range = retained
+    retained = null
+    if (range && isIntact(range) && range.end === range.textarea.value.length) {
+      range.textarea.value = range.textarea.value.slice(0, range.start)
+    }
+  }
+
   const observeTerminalData = (data: string): void => {
     // xterm sends a pending composition and the text after it as one chunk, so the candidate must be its tail.
     if (candidate && data.endsWith(candidate.text) && isIntact(candidate)) {
       extendRetained(candidate)
       candidate = null
-    } else if (retained && LEAVES_RETAINED_TEXT.test(data)) {
+    } else if (retained && TYPED_OR_PASTED_TEXT.test(data)) {
       retained = null
+    } else if (retained && movesCursor(data)) {
+      dropFromField()
     }
   }
 
@@ -144,20 +168,12 @@ export function installTerminalImeRetainedHangulCommit(args: {
 
   // Chords and named keys (Backspace, Enter, Ctrl+C) edit the PTY without the input method's text; observed here because the pane handles some before the forwarder sees them.
   const dropOnNonTextKeydown = (event: KeyboardEvent): void => {
-    const range = retained
     const isPlainText = event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey
     if (isPlainText || event.keyCode === 229 || event.isComposing || MODIFIER_KEYS.has(event.key)) {
       return
     }
     candidate = null
-    if (!range) {
-      return
-    }
-    retained = null
-    // Mirror the PTY edit in the field so the input method stops rebuilding text it no longer owns.
-    if (isIntact(range) && range.end === range.textarea.value.length) {
-      range.textarea.value = range.textarea.value.slice(0, range.start)
-    }
+    dropFromField()
   }
 
   // xterm empties the field on blur.
@@ -169,8 +185,6 @@ export function installTerminalImeRetainedHangulCommit(args: {
   const terminalData = args.subscribeToTerminalData?.(observeTerminalData)
   if (terminalData) {
     args.terminalElement.addEventListener('input', noteDeliveryCandidate, true)
-    // A click can move the cursor of the program in the terminal.
-    args.terminalElement.addEventListener('mousedown', drop, true)
   }
   args.terminalElement.addEventListener('compositionstart', eraseReplacedRange, true)
   args.terminalElement.addEventListener('beforeinput', eraseReplacedRange, true)
@@ -184,7 +198,6 @@ export function installTerminalImeRetainedHangulCommit(args: {
       candidate = null
       terminalData?.dispose()
       args.terminalElement.removeEventListener('input', noteDeliveryCandidate, true)
-      args.terminalElement.removeEventListener('mousedown', drop, true)
       args.terminalElement.removeEventListener('keydown', dropOnNonTextKeydown, true)
       args.terminalElement.removeEventListener('blur', drop, true)
       args.terminalElement.removeEventListener('compositionstart', eraseReplacedRange, true)
