@@ -618,6 +618,7 @@
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
       "forkedFrom": "分岐元",
+      "forkedFromSchedules": "スケジュールされたタスクは元のチャットに残っています。",
       "notSignedIn": "{{agent}} にサインインしていません。",
       "signInAccountHint": "このチャットを実行しているコンピューターでこのアカウントに再度サインインします",
       "signedInSendAgain": "サインインしました。もう一度送信してください。",
@@ -10462,5 +10463,17 @@
       "app": "アプリをクラッシュさせる"
     },
     "dontSend": "送信しない"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "{{author}} のコメントは不正利用としてマークされました",
+      "duplicate": "{{author}} のコメントは重複としてマークされました",
+      "lowQuality": "{{author}} のコメントは低品質としてマークされました",
+      "offTopic": "{{author}} のコメントはトピック外としてマークされました",
+      "outdated": "{{author}} のコメントは古い内容としてマークされました",
+      "resolved": "{{author}} のコメントは解決済みとしてマークされました",
+      "spam": "{{author}} のコメントはスパムとしてマークされました",
+      "hidden": "{{author}} の非表示コメント"
+    }
   }
 }
