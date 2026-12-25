@@ -1,10 +1,14 @@
 import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
 import {
   getConfiguredBranchRemoteUpstream,
-  getGitConfigValue
+  getGitConfigValue,
+  remoteTrackingRefExists
 } from '../../../shared/git/remotes/git-configured-branch-target'
 import type { GitCommandRunner } from '../../../shared/git/remotes/git-effective-upstream'
-import { isUnmappedUpstreamError } from '../../../shared/git/remotes/git-remote-error'
+import {
+  isNoUpstreamError,
+  isUnmappedUpstreamError
+} from '../../../shared/git/remotes/git-remote-error'
 import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing-remote-ref'
@@ -52,13 +56,30 @@ export async function unmappedBranchPushConfigArgs(
   return ['-c', `remote.${remoteName}.fetch=${buildNarrowForkFetchRefspec(remoteName, branchName)}`]
 }
 
-async function readUnmappedUpstream(runGit: GitCommandRunner): Promise<RemoteBranch | null> {
+/** The branch the status read compares with, when this clone's own fetch leaves it out. */
+async function readUnmappedUpstream(
+  runGit: GitCommandRunner,
+  worktreePath: string
+): Promise<RemoteBranch | null> {
   try {
     await runGit(['rev-parse', '--symbolic-full-name', 'HEAD@{u}'])
     return null
   } catch (error) {
-    const branch = isUnmappedUpstreamError(error) ? await getGitCurrentBranchName(runGit) : null
-    return branch ? getConfiguredBranchRemoteUpstream(runGit, branch, async () => true) : null
+    const notStored = isUnmappedUpstreamError(error)
+    const branchName =
+      notStored || isNoUpstreamError(error) ? await getGitCurrentBranchName(runGit) : null
+    if (!branchName) {
+      return null
+    }
+    if (notStored) {
+      return getConfiguredBranchRemoteUpstream(runGit, branchName, async () => true)
+    }
+    // Without an upstream, status falls back to an existing origin/<branch>.
+    const origin = { remoteName: 'origin', branchName }
+    return (await remoteTrackingRefExists(runGit, 'origin', branchName)) &&
+      (await isUnmappedRemoteBranch(runGit, worktreePath, origin))
+      ? origin
+      : null
   }
 }
 
@@ -141,7 +162,7 @@ export async function refreshUnmappedBranch(
   target?: RemoteBranch,
   { prune = false }: { prune?: boolean } = {}
 ): Promise<void> {
-  const branch = target ?? (await readUnmappedUpstream(runGit))
+  const branch = target ?? (await readUnmappedUpstream(runGit, worktreePath))
   if (prune) {
     // A leftover `feature` record would block fetching `feature/x` below.
     await pruneUnmappedBranches(runGit, branch)
