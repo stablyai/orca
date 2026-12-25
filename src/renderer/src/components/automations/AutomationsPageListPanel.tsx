@@ -96,7 +96,7 @@ export function AutomationsPageListPanel({
                   'auto.components.automations.AutomationsPage.19a6e30eae',
                   'Refresh automations'
                 )}
-                busy={isLoading}
+                busy={isLoading || list.scopedExternal.loading}
                 onRefresh={() => {
                   hostCatalog.refreshHosts()
                   void pageRefresh.refresh({
@@ -146,9 +146,12 @@ export function AutomationsPageListPanel({
                   }
                 }
                 void pageRefresh.refresh({
-                  refreshExternalScopeKeys: list.scopedExternal.failures.map((failure) =>
-                    externalAutomationScopeKey(failure.scope)
-                  )
+                  // Why: forced probes never share a read, so repeated clicks would stack CLI processes.
+                  refreshExternalScopeKeys: list.scopedExternal.loading
+                    ? undefined
+                    : list.scopedExternal.failures.map((failure) =>
+                        externalAutomationScopeKey(failure.scope)
+                      )
                 })
               }}
             />
