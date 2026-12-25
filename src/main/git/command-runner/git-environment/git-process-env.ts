@@ -97,7 +97,9 @@ export function promptGuardShellEnv(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(env, platform)
+  const next = gitCredentialPromptGuardEnv(env, platform)
+  removeWin32OpenSshPosixFdStateEnv(next, platform)
+  return next
 }
 
 /** Prevent unattended credential prompts; preserve caller askpass/SSH overrides. */

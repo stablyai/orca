@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  bootstrapHostProcess,
   claimHostMallocTunables,
   dropInheritedOrcaIdentityEnv,
   dropInheritedWin32OpenSshPosixFdStateEnv,
@@ -36,13 +37,7 @@ it('drops Win32-OpenSSH POSIX_FD_STATE case-insensitively on Windows only', () =
     C28FC6F98A2C44ABBBD89D6A3037D0D9_posix_fd_state: 'stale',
     OTHER_POSIX_FD_STATE: 'keep'
   }
-  withHostProcessBootstrap(
-    'orcad-main',
-    (host) => {
-      dropInheritedWin32OpenSshPosixFdStateEnv(host, 'win32')
-    },
-    winEnv
-  )
+  bootstrapHostProcess('orcad-main', winEnv, 'win32')
   expect(winEnv).toEqual({
     PATH: 'C:\\Windows\\System32',
     OTHER_POSIX_FD_STATE: 'keep'
@@ -51,13 +46,7 @@ it('drops Win32-OpenSSH POSIX_FD_STATE case-insensitively on Windows only', () =
   const linuxEnv: NodeJS.ProcessEnv = {
     c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE: 'keep-on-posix'
   }
-  withHostProcessBootstrap(
-    'orcad-main',
-    (host) => {
-      dropInheritedWin32OpenSshPosixFdStateEnv(host, 'linux')
-    },
-    linuxEnv
-  )
+  bootstrapHostProcess('orcad-main', linuxEnv, 'linux')
   expect(linuxEnv).toEqual({
     c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE: 'keep-on-posix'
   })

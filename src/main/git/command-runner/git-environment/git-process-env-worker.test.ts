@@ -4,9 +4,10 @@ import { applyWorkerGitEnvRecipe } from '../../../worker-thread-child-process/wo
 import { createWorkerThreadChildProcessTestEntry } from '../../../worker-thread-child-process/worker-thread-child-process-worker.test-fixtures'
 import {
   applyGitEnvRecipe,
+  baseGitProcessEnv,
   gitOptionalLocksDisabledEnv,
   nonInteractiveGitEnv,
-  baseGitProcessEnv
+  promptGuardShellEnv
 } from './git-process-env'
 
 describe('worker-composed Git env recipe', () => {
@@ -99,6 +100,12 @@ describe('worker-composed Git env recipe', () => {
       applyGitEnvRecipe({ nonInteractive: true }, withFdState, 'linux')[
         'c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE'
       ]
+    ).toBe('inherited-sshd-fds')
+    expect(
+      'c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE' in promptGuardShellEnv(withFdState, 'win32')
+    ).toBe(false)
+    expect(
+      promptGuardShellEnv(withFdState, 'linux')['c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE']
     ).toBe('inherited-sshd-fds')
 
     // Preserves caller askpass and SSH overrides on the security boundary.
