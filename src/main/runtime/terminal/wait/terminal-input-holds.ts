@@ -110,14 +110,14 @@ export class TerminalInputHolds {
     })
   }
 
-  /** Any prompt dismisses Codex's async question, or answers it in its chooser. A resting title means
-   *  the turn ended, and the question with it. */
+  /** Any prompt dismisses Codex's async question, or answers it in its chooser. It waits until answered
+   *  or the turn ends, which rests the title, so a row of any age holds under a working one. */
   private isCodexQuestionOpen(ptyId: string, agent: TerminalAgent | null): boolean {
     if (agent !== 'codex' || this.host.getLastAgentStatus(ptyId) !== 'working') {
       return false
     }
     const join = this.hookRows.read(ptyId)
-    const row = join && selectFreshExplicitAgentStatusRow(join)
+    const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
     return (
       !!row &&
       isCodexAsyncQuestionOpen(row) &&

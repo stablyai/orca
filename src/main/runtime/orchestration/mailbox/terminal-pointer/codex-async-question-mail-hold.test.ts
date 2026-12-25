@@ -77,7 +77,11 @@ it("types no mail over Codex's open async question, and delivers mid-turn once i
   const codex = await codexAskingWithMail()
   try {
     codex.sendMail()
-    await vi.advanceTimersByTimeAsync(60_000)
+    // Longer than a hook row stays fresh: one command can run that long without another hook.
+    for (let minute = 0; minute < 31; minute++) {
+      codex.runtime.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07', 3)
+      await vi.advanceTimersByTimeAsync(60_000)
+    }
     expect(codex.write).not.toHaveBeenCalled()
 
     codex.setRow(codexRow(false, Date.now()))
