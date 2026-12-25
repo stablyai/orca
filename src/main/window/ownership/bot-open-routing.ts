@@ -21,6 +21,7 @@ export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
 export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
 
 const PENDING_BOT_OPEN_TTL_MS = 30_000
+const ERR_ABORTED = -3
 
 const trackedWebContentsIds = new Set<number>()
 const readyWebContentsIds = new Set<number>()
@@ -65,6 +66,13 @@ function trackWebContentsDisposal(contents: WebContents): void {
     return
   }
   trackedWebContentsIds.add(id)
+  // Not did-start-navigation: a blocked or aborted navigation keeps the page, which never consumes again.
+  contents.on('did-navigate', () => readyWebContentsIds.delete(id))
+  contents.on('did-fail-provisional-load', (_event, errorCode, _description, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== ERR_ABORTED) {
+      readyWebContentsIds.delete(id)
+    }
+  })
   contents.once('destroyed', () => {
     trackedWebContentsIds.delete(id)
     readyWebContentsIds.delete(id)

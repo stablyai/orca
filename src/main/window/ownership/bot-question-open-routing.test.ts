@@ -128,6 +128,28 @@ it('tells the asking window when a background link takes the place of a waiting 
   expect(consumePendingBotOpen(main.window.webContents)).toEqual(link)
 })
 
+it('holds an open for the page a reload brings, but not after an aborted navigation', async () => {
+  const main = addWindow(1, 'main')
+  const contents = main.window.webContents
+  owners.tab = 'main'
+  consumePendingBotOpen(contents)
+  contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  contents.emit('did-fail-provisional-load', {}, -3, 'ERR_ABORTED', '', true)
+  await routeBotOpenInMain(open({ kind: 'home' }))
+  expect(main.send).toHaveBeenCalledExactlyOnceWith('ownership:botOpen', open({ kind: 'home' }))
+
+  contents.emit('did-navigate')
+  const { taken } = await leaveWaiting()
+  expect(main.send).toHaveBeenCalledOnce()
+  expect(consumePendingBotOpen(contents)).toEqual(question)
+  expect(await taken).toBe(true)
+  expect(consumePendingBotOpen(contents)).toBeNull()
+
+  contents.emit('did-fail-provisional-load', {}, -102, 'ERR_CONNECTION_REFUSED', '', true)
+  await routeBotOpenInMain(open({ kind: 'home' }))
+  expect(main.send).toHaveBeenCalledOnce()
+})
+
 it.each([
   { tabIds: ['agent-chat-tab-v1-reopened'], agentSessionIds: ['chat'] },
   { tabIds: [structuredAgentSessionTabId('chat')] }
