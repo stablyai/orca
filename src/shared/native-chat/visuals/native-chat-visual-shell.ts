@@ -126,11 +126,15 @@ for (var r = 0; r < rtcNames.length; r++) {
 document.addEventListener('click', function (event) {
   var node = event.target
   while (node && node.nodeType !== 1) node = node.parentNode
-  var target = node && node.closest ? node.closest('a[href], [data-orca-prompt]') : null
+  var promptTarget = node && node.closest ? node.closest('[data-orca-prompt]') : null
+  var anchorTarget = node && node.closest ? node.closest('a[href]') : null
+  var target = promptTarget || anchorTarget
   if (!target) return
-  if (target.hasAttribute('data-orca-prompt')) {
-    if (target.closest('a[href]')) event.preventDefault()
-    if (!event.isTrusted || target.closest('[disabled], [aria-disabled="true"]')) return
+  if (promptTarget) {
+    if (anchorTarget) event.preventDefault()
+    var isFormControl = target.matches && target.matches('button, input, select, textarea, option, optgroup, fieldset')
+    var isDisabled = isFormControl ? target.matches(':disabled') : Boolean(target.closest('[disabled]'))
+    if (!event.isTrusted || isDisabled || target.closest('[aria-disabled="true"]')) return
     var rawPrompt = target.getAttribute('data-orca-prompt') || ''
     if (rawPrompt.length > C.maxPromptLength * 2) return
     var prompt = rawPrompt.replace(/\\r\\n?/g, '\\n').trim()

@@ -39,7 +39,8 @@ clearer.
 - To let the user populate the current chat's composer draft from a control inside the visual, put
   `data-orca-prompt="..."` on a button or clickable element (your script may update
   `dataset.orcaPrompt` as the user adjusts sliders, checkboxes, or tabs). Clicking it appends that
-  text into the chat's editable draft and focuses the composer without auto-sending. Keep the
+  text into the chat's editable draft and focuses the composer without auto-sending (`data-orca-prompt`
+  takes precedence over links, so keep external `a[href]` links outside prompt elements). Keep the
   visible label honest about the prompt it drafts and stay under 4,096 characters.
 - Don't size anything to the viewport height (`100vh`); Orca fits the frame to your content.
 - The page is as wide as your reply, and its left edge lines up with your text. Don't add side
