@@ -2,7 +2,7 @@ import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/cl
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { access, constants, readdir, realpath } from 'node:fs/promises'
-import { isDescendantOrEqual } from '../filesystem/local-file-io/filesystem-path-containment'
+import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
@@ -65,7 +65,7 @@ async function listLinkedProjectFiles(
       !target ||
       seen.has(target) ||
       realRoots.some(
-        (root) => isDescendantOrEqual(target, root) || isDescendantOrEqual(root, target)
+        (root) => isDescendantOrEqualExact(target, root) || isDescendantOrEqualExact(root, target)
       )
     ) {
       continue
