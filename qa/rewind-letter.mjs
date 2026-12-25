@@ -1,7 +1,7 @@
 // #79793: "Rewind chat & files" in a project on W: after W: leads to another folder that holds the same Git refs
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, cmd } = q, git = (d, ...a) => q.sh('git', ['-C', d, '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', ...a])
 const files = (d, p = '') => existsSync(d) ? readdirSync(d).filter((n) => n !== '.git').flatMap((n) => statSync(join(d, n)).isDirectory() ? files(join(d, n), p + n + '/') : [`${p + n}=${readFileSync(join(d, n), 'utf8').trim().replace(/\r?\n/g, ',')}`]).sort().join(' ; ') : '(no folder)'
@@ -16,8 +16,8 @@ async function one(tag, id, how, restart) {
   if (net) log(cmd(`net share rw${id}=${root} /grant:everyone,full`)); if (how !== 'disk') lead('first')
   await step('start app', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics); const made = await q.projects([['app', P, 'git']]); if (!made.app) return verdicts.push(`${how}: NOT RUN, no project`); await step('say 3', () => q.say('turn-1 edit-3'), 400); await q.sleep(4000)
   const used = files(first); log('FIRST after three edits ' + used); if (!/new-3/.test(used)) return void (await q.killApp(), verdicts.push(`${how}: NOT RUN, the agent did not write three edits`)); log('checkpoint refs ' + git(first, 'for-each-ref', '--format=%(refname)').replace(/\n/g, ' ').slice(0, 700))
-  if (how === 'worktree') log('worktree ' + git(first, 'worktree', 'add', '-q', '-b', 'other', second)); else if (!['same', 'disk'].includes(how)) log('copy ' + cmd(`robocopy "${first}" "${second}" /E /NFL /NDL /NJH /NJS /NP & exit 0`)); const other = existsSync(second); if (other) { writeFileSync(join(second, 'a.txt'), 'MY OWN TEXT\n'); writeFileSync(join(second, 'mine.txt'), 'MINE\n') }
-  const before = [files(first), files(second)]; if (restart) await step('quit', () => q.quitApp())
+  if (how === 'worktree') log('worktree ' + git(first, 'worktree', 'add', '-q', '-b', 'other', second)); else if (!['same', 'disk'].includes(how)) { cpSync(first, second, { recursive: true }); log('copy ' + files(second)) }; const other = existsSync(second); if (other) { writeFileSync(join(second, 'a.txt'), 'MY OWN TEXT\n'); writeFileSync(join(second, 'mine.txt'), 'MINE\n') }
+  if (!other && !['same', 'disk', 'gone'].includes(how)) { await q.killApp(); drop(); return void verdicts.push(`${how}: NOT RUN, no second folder`) } const before = [files(first), files(second)]; if (restart) await step('quit', () => q.quitApp())
   if (['copy', 'worktree', 'net', 'back'].includes(how)) lead('second'); if (how === 'back') { await q.sleep(3000); lead('first') } if (how === 'gone') drop()
   if (restart) { await step('start again', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await q.sleep(6000); log('the chat ' + JSON.stringify(await q.js(`const T=Object.values(g().unifiedTabsByWorktree).flat().find(t=>t.contentType==='agent-session');if(T)g().activateTab?.(T.id);await zz(5000);return [T?.label,document.querySelectorAll('button[aria-label*="ewind"]').length]`))) }
   const r = await step('rewind chat and files to before edit-2', () => q.rewind('edit-2'), 1600); await q.shot(tag + '-end'); await q.sleep(4000); const after = [files(first), files(second)]
