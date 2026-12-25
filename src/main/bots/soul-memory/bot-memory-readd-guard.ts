@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
-import { botMemoryDate } from '../../../shared/bot-memory-lines'
+import { botMemoryDate, botMemoryLineKey } from '../../../shared/bot-memory-lines'
 import type { BotMemoryHistoryRow } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
@@ -35,6 +35,8 @@ const matchWords = (line: string, text: string) => ({
 const numbersConflict = (x: ReadonlySet<string>, y: ReadonlySet<string>): boolean =>
   [...x].some((number) => !y.has(number)) && [...y].some((number) => !x.has(number))
 
+const factKey = (line: string): string => botMemoryLineKey({ line, after: null }) ?? line.trim()
+
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
  *  near enough, that `ownerWords` doesn't ask for. */
 export function linesToKeepOut(
@@ -43,9 +45,43 @@ export function linesToKeepOut(
   ownerWords: string,
   now: number
 ): string[] {
+  const undosOf = new Map<string, BotMemoryHistoryRow[]>()
+  for (const row of history) {
+    if (row.by.kind === 'undo') {
+      const list = undosOf.get(row.by.of)
+      if (list) {
+        list.push(row)
+      } else {
+        undosOf.set(row.by.of, [row])
+      }
+    }
+  }
+  const isUndone = (
+    rowId: string,
+    key: string,
+    restoredIn: 'added' | 'removed',
+    seen = new Set<string>()
+  ): boolean => {
+    if (seen.has(rowId)) {
+      return false
+    }
+    seen.add(rowId)
+    const opposite = restoredIn === 'added' ? 'removed' : 'added'
+    const undone = (undosOf.get(rowId) ?? []).some(
+      (undo) =>
+        undo.change[restoredIn].some(({ line }) => factKey(line) === key) &&
+        !isUndone(undo.id, key, opposite, seen)
+    )
+    seen.delete(rowId)
+    return undone
+  }
   const moved = history
     .filter((row) => row.by.kind === 'tidy-up' && row.at >= now - READD_GUARD_MS)
-    .flatMap((row) => row.change.removed.map(({ line }) => line))
+    .flatMap((row) =>
+      row.change.removed
+        .filter(({ line }) => !isUndone(row.id, factKey(line), 'added'))
+        .map(({ line }) => line)
+    )
   if (moved.length === 0) {
     return []
   }
