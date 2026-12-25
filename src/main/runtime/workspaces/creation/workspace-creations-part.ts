@@ -103,6 +103,13 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
     return this.worktreeCreateIdempotency.run(options, run, worktreeIdOf)
   }
 
+  dedupeFolderWorkspaceCreate<T>(
+    options: WorktreeCreateDedupeOptions,
+    run: () => Promise<T>
+  ): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run)
+  }
+
   forgetWorktreeCreate(worktreeId: string): void {
     this.worktreeCreateIdempotency.forgetWorktree(worktreeId)
   }

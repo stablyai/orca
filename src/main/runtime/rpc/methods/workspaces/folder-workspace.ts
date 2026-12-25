@@ -91,7 +91,7 @@ export const FOLDER_WORKSPACE_METHODS = [
       const viewerSupported = terminalImageViewerSupported(context)
       const { clientMutationId: _id, clientMutationReplayOnly: _replay, ...createParams } = params
       return rememberClientWrite('folderWorkspace.create', clientWriteId, context, () =>
-        context.runtime.dedupeFolderWorkspaceCreate(
+        context.runtime.parts.workspaceCreation.dedupeFolderWorkspaceCreate(
           folderWorkspaceCreateDedupeOptions(params, context.pairedDeviceId),
           () =>
             context.runtime.createFolderWorkspace({

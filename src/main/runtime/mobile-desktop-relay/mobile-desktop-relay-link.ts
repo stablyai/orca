@@ -1,3 +1,4 @@
+import type { RpcRequest } from '../rpc/core'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
@@ -50,6 +51,8 @@ export type RelayedPhone = {
 
 /** What a request's client says of it. */
 export type RelayedRequestTags = { idlePassive?: unknown; personAsked?: unknown }
+export type RelayedRpcRequest = Pick<RpcRequest, 'id' | 'method' | 'params' | 'binaryChannel'> &
+  RelayedRequestTags
 export type RelayedRequestAsk = { background: boolean; personAsked: boolean }
 
 export function relayedRequestAsk(tags: RelayedRequestTags): RelayedRequestAsk {
