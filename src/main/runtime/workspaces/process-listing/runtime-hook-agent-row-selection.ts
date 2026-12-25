@@ -13,6 +13,7 @@ import type { ProgramStatusFacet } from '../../../../shared/program-status/facet
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from './runtime-worktree-status-projection'
 import { mainAgentState } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import { publishedSessionFields } from '../../session-lifecycle/projection/published-session-fields'
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
 export type RuntimeAgentRowSnapshot = {
@@ -28,6 +29,7 @@ export type RuntimeAgentRowSnapshot = {
   updatedAt: number
   evidenceObservedAt?: number
   providerSession?: AgentProviderSessionMetadata
+  executionHost?: 'shared'
   orcaSessionId?: string | null
   programStatus?: ProgramStatusFacet
 }
@@ -192,8 +194,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     stateStartedAt: match.stateStartedAt ?? match.receivedAt,
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,
-    ...(match.providerSession ? { providerSession: match.providerSession } : {}),
-    ...(match.orcaSessionId !== undefined ? { orcaSessionId: match.orcaSessionId } : {}),
+    ...publishedSessionFields(match),
     ...(match.programStatus ? { programStatus: match.programStatus } : {}),
     ...(match.evidenceObservedAt !== undefined
       ? { evidenceObservedAt: match.evidenceObservedAt }
