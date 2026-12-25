@@ -22852,6 +22852,7 @@
         "accountNotMovedToUnknown": "无法将此聊天切换到所选账户：{{reason}}",
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
+        "forkedFromSchedules": "计划任务仍保留在原聊天中。",
         "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
         "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行“agy update”，然后开始新的对话。",
         "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
