@@ -1,6 +1,6 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { nearlySpentUsageLimits, type NearlySpentUsageLimit } from './usage-limit-warning-message'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 // The floor the usage meter keeps for its own automatic reads.
 const READING_MAX_AGE_MS = 5 * 60_000
@@ -9,11 +9,12 @@ const READING_MAX_AGE_MS = 5 * 60_000
 export function createUsageLimitWarningReadings(ctx: () => StructuredAgentSessionMutationContext): {
   /** OpenCode Go is read at most once per check, however many chats ask. */
   startCheck: () => void
-  /** Limits with at most `percent` left, each with a key of its own per chat and account. */
+  /** Limits with at most `percent` left, each with a key of its own per chat and account. Null
+   *  while no reading describes the chat. */
   nearlySpent: (
     sessionId: string,
     percent: number
-  ) => Promise<(NearlySpentUsageLimit & { key: string })[]>
+  ) => Promise<(NearlySpentUsageLimit & { key: string })[] | null>
 } {
   let openCodeGo: Promise<ProviderRateLimits | null> | undefined
 
@@ -72,7 +73,7 @@ export function createUsageLimitWarningReadings(ctx: () => StructuredAgentSessio
               key: JSON.stringify([sessionId, reading.account, limit.kind])
             })
           )
-        : []
+        : null
     }
   }
 }

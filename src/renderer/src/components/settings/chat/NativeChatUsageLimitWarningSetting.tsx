@@ -1,13 +1,14 @@
 import type React from 'react'
 import { useId } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   USAGE_LIMIT_WARNING_ACTIONS,
   USAGE_LIMIT_WARNING_OFF,
   USAGE_LIMIT_WARNING_PERCENT_CHOICES,
   type UsageLimitWarningAction
-} from '../../../../../shared/native-chat/settings/native-chat-usage-limit-warning'
+} from '#shared/native-chat/settings/native-chat-usage-limit-warning'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
@@ -46,7 +47,6 @@ function actionCopy(action: UsageLimitWarningAction, t: Translate) {
 
 type NativeChatUsageLimitWarningSettingProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
   /** The host whose chats are warned. */
   hostScope: SettingsHostScope
   title: string
@@ -55,7 +55,6 @@ type NativeChatUsageLimitWarningSettingProps = {
 
 export function NativeChatUsageLimitWarningSetting({
   settings,
-  updateSettings,
   hostScope,
   title,
   description
@@ -66,8 +65,10 @@ export function NativeChatUsageLimitWarningSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const host = {
     owner: hostScope.target,
+    available: hostScope.available,
     localSettings: settings,
-    updateLocalSettings: updateSettings,
+    // The throwing variant, so a failed local save shows the toast instead of only logging.
+    updateLocalSettings: appStoreActions.updateSettingsOrThrow,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   }
   const percentSetting = useHostSetting({

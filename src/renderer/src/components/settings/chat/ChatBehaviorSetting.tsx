@@ -136,7 +136,6 @@ export function ChatBehaviorSetting({
       </SearchableSetting>
       <ChatUsageLimitSettings
         settings={settings}
-        updateSettings={updateSettings}
         hostScope={hostScope}
         hostContinuesUsageLimits={hostContinuesUsageLimits}
         forceVisible={forceVisible}

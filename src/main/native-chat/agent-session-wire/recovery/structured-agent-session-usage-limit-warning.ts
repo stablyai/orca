@@ -4,15 +4,16 @@ import { randomUUID } from 'node:crypto'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
+import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import { usageLimitWarningMessage } from './usage-limit-warning-message'
 import { createUsageLimitPauses } from './usage-limit-warning-pauses'
 import { createUsageLimitWarningReadings } from './usage-limit-warning-readings'
-import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
-import type { UsageLimitWarningAction } from '../../../../shared/native-chat/settings/native-chat-usage-limit-warning'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isBotGroupMemberSession } from '#shared/bots/bot-group'
+import type { UsageLimitWarningAction } from '#shared/native-chat/settings/native-chat-usage-limit-warning'
 
 // The least time between two checks of working chats, and before a turn has a place worth saving.
 const CHECK_MS = 30_000
@@ -28,6 +29,8 @@ export type UsageLimitWarningDeps = {
   action: () => UsageLimitWarningAction
   /** OpenCode Go's limits, refreshed when stale; no chat's account names them. */
   readOpenCodeGoLimits: () => Promise<ProviderRateLimits | null>
+  /** Whether an automation still waits for this chat's turn to end. */
+  hasOpenAutomationRun?: (sessionId: string) => boolean
 }
 
 /** Reads the host lazily: it starts while the host is still being built. */
@@ -67,6 +70,8 @@ export function startStructuredAgentSessionUsageLimitWarning(
           ),
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
         }),
+        // Keeps it from taking the chat to an agent picked for the person's next message.
+        continuation: true,
         beforeRun: async () => {
           if (!(await admit())) {
             throw new RestartContinuationSupersededError()
@@ -74,7 +79,7 @@ export function startStructuredAgentSessionUsageLimitWarning(
         }
       })
       if (!result.ok) {
-        throw new Error(result.refusal.message)
+        throw new AgentSessionPreDispatchError(result.refusal.message)
       }
     } catch (error) {
       if (!(error instanceof RestartContinuationSupersededError)) {
@@ -115,10 +120,11 @@ export function startStructuredAgentSessionUsageLimitWarning(
     }
     const nearly = await readings.nearlySpent(sessionId, percent)
     const turn = running.get(sessionId)
-    const limit = nearly.find(({ key, percentLeft }) => percentLeft > 0 && !warned.has(key))
-    if (!turn) {
+    if (!nearly || !turn) {
       return false
     }
+    const due = nearly.filter(({ key, percentLeft }) => percentLeft > 0 && !warned.has(key))
+    const limit = due.at(0)
     turn.startedLow ??= limit !== undefined
     if (!limit || Date.now() - turn.since < CHECK_MS) {
       return false
@@ -132,13 +138,14 @@ export function startStructuredAgentSessionUsageLimitWarning(
       return true
     }
     // Some chats only save their place: a turn started this close to the limit was meant to run,
-    // and a worker's coordinator reads an early end as a failure.
+    // and a coordinator or an automation takes an early end for the result.
     const stop =
       deps.usageLimitWarning?.action() === 'stop' &&
       !turn.startedLow &&
-      deps.hasOpenDispatch?.(record) !== true
+      deps.hasOpenDispatch?.(record) !== true &&
+      deps.usageLimitWarning.hasOpenAutomationRun?.(sessionId) !== true
     try {
-      const text = usageLimitWarningMessage(limit, stop ? 'stop' : 'keep-going')
+      const text = usageLimitWarningMessage(due, stop ? 'stop' : 'keep-going')
       await send(sessionId, text, async () => {
         const { journal } = await ctx().conversation(sessionId)
         const ended = endsTurn ? await journal.reads.newestTurn() : null
@@ -146,7 +153,7 @@ export function startStructuredAgentSessionUsageLimitWarning(
         if (waitsForTool || !running.has(sessionId)) {
           return false
         }
-        nearly.forEach(({ key, resetsAt }) => warned.set(key, resetsAt))
+        due.forEach(({ key, resetsAt }) => warned.set(key, resetsAt))
         // Before the send returns: the turn can end first.
         if (stop) {
           stopping.set(sessionId, { resetsAt: limit.resetsAt, endedTurn: ended?.turnId })
@@ -155,6 +162,10 @@ export function startStructuredAgentSessionUsageLimitWarning(
       })
     } catch (error) {
       stopping.delete(sessionId)
+      if (error instanceof AgentSessionPreDispatchError) {
+        // Nothing was sent, so the next check tries again.
+        due.forEach(({ key }) => warned.delete(key))
+      }
       throw error
     }
     return waitsForTool

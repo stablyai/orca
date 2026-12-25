@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
@@ -9,7 +9,6 @@ import { NativeChatUsageLimitWarningSetting } from './NativeChatUsageLimitWarnin
 
 type ChatUsageLimitSettingsProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
   hostScope: SettingsHostScope
   /** Whether the picked host continues chats after a limit resets; the row is hidden otherwise. */
   hostContinuesUsageLimits: boolean
@@ -19,7 +18,6 @@ type ChatUsageLimitSettingsProps = {
 /** What a chat does when a usage limit resets, and before it is reached. */
 export function ChatUsageLimitSettings({
   settings,
-  updateSettings,
   hostScope,
   hostContinuesUsageLimits,
   forceVisible
@@ -73,7 +71,6 @@ export function ChatUsageLimitSettings({
       >
         <NativeChatUsageLimitWarningSetting
           settings={settings}
-          updateSettings={updateSettings}
           hostScope={hostScope}
           title={entries.usageLimitWarning.title}
           description={entries.usageLimitWarning.description}
