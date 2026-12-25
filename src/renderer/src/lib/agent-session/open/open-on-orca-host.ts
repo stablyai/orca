@@ -23,7 +23,7 @@ export function openOrcaAddress(
   host: RuntimeClientTarget,
   address: string,
   label: string
-): Promise<void> {
+): Promise<boolean> {
   return openOrchestrationDispatch(address, label, host, { open: notice })
 }
 
