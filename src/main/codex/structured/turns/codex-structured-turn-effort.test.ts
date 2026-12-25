@@ -33,7 +33,7 @@ async function codexHost(
   }))
   store.recordSuccess('account', 'codex', { models, origin: 'probe', complete: true }, 'discovery')
   const sent: { method: string; params?: Record<string, unknown> }[] = []
-  const request = async (method: string, params?: Record<string, unknown>) => {
+  const request: CodexTurnHost['connection']['request'] = async (method, params) => {
     sent.push({ method, params })
     return { turn: { id: 'turn' } }
   }
@@ -157,4 +157,61 @@ it('installs the model default for work that starts without a turn, and remember
   ])
   expect(session.appliedTurnOptions.effort).toBe('medium')
   expect(session.appliedTurnInputOptions.effort).toBe('minimal')
+})
+
+async function coldBotKickoff(listModels: (activeTurnIds: Set<string>) => unknown) {
+  const saved = { model: MODEL, effort: 'minimal' }
+  const { host, sent } = await codexHost(null, saved)
+  const activeTurnIds = new Set<string>()
+  const request = host.connection.request
+  host.connection.request = async (method, params) => {
+    const answer = await request(method, params)
+    return method === 'model/list' ? listModels(activeTurnIds) : answer
+  }
+  await startCodexTurn(
+    { ...host, activeTurnIds },
+    {
+      clientMessageId: 'kickoff',
+      body: {
+        kind: 'message',
+        role: 'user',
+        origin: 'bot-created',
+        blocks: [{ type: 'text', text: 'go' }]
+      },
+      executionOptions: saved,
+      turnOptions: compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), saved)
+    }
+  )
+  expect(Object.fromEntries(host.options)).toEqual(saved)
+  return sent
+}
+
+it.each([
+  [
+    'the model default once a cold host lists its models',
+    () => ({ data: [{ model: MODEL, ...row(LEVELS, 'medium') }] }),
+    'medium'
+  ],
+  [
+    'the saved effort when a cold host cannot list its models',
+    () => Promise.reject(new Error('Catalog unavailable')),
+    'minimal'
+  ]
+])('starts a bot on %s', async (_name, listModels, effort) => {
+  const sent = await coldBotKickoff(listModels)
+
+  expect(sent.map(({ method }) => method)).toEqual(['model/list', 'turn/start'])
+  expect(sent[1].params).toMatchObject({
+    effort,
+    collaborationMode: { settings: { reasoning_effort: effort } }
+  })
+})
+
+it('steers a bot kickoff into a turn that opens while a cold host lists its models', async () => {
+  const sent = await coldBotKickoff((activeTurnIds) => {
+    activeTurnIds.add('turn')
+    return { data: [] }
+  })
+
+  expect(sent.map(({ method }) => method)).toEqual(['model/list', 'turn/steer'])
 })

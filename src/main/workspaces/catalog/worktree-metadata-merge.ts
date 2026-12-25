@@ -125,7 +125,7 @@ function gitCheckoutFields(git: GitWorktreeInfo): GitWorktreeInfo {
 }
 
 /** Automatic labels follow the live branch; persisted values are only authoritative when pinned. */
-function worktreeDisplayName(
+export function worktreeDisplayName(
   meta: WorktreeMeta | undefined,
   branchShort: string,
   automaticDisplayName: string
