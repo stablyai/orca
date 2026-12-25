@@ -20,6 +20,7 @@ import {
   suppressComposerFocusForItemOpen
 } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -156,11 +157,20 @@ function openItemChat(bot: Bot, session: string, retry: () => Promise<unknown>):
 /** The chat's composer can mount after the open ends; leaving the chat before then ends its reveal. */
 function markRevealWhileShown(home: string, tabId: string): void {
   const end = markItemChatReveal(tabId, () => unsubscribe())
-  const unsubscribe = useAppStore.subscribe(() => {
-    if (shownChatTab(home)?.id !== tabId) {
-      end()
+  const unsubscribe = subscribeAppStoreKeys(
+    [
+      'activeView',
+      'activeWorktreeId',
+      'activePendingCreationId',
+      'groupsByWorktree',
+      'activeGroupIdByWorktree'
+    ],
+    () => {
+      if (shownChatTab(home)?.id !== tabId) {
+        end()
+      }
     }
-  })
+  )
 }
 
 /** Brings the chat the item's answer goes to forward, as the newest item open while `current`. Only an
