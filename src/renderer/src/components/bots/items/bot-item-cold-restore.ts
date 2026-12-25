@@ -121,7 +121,7 @@ export function useGroupOpenItemOwner(
   rowBot: Bot | null,
   openOwner: GroupItemOwner | null,
   setOpenOwner: (next: GroupItemOwner | null) => void,
-  reads: readonly Pick<BotGroupItems['reads'][number], 'state' | 'offline'>[]
+  reads: readonly Pick<BotGroupItems['reads'][number], 'bot' | 'state' | 'offline'>[]
 ): { owner: GroupItemOwner | null; listed: Bot | null; openBot: Bot | null } {
   const { uid: openUid, ownerKey, coldPhase, settleColdRestore, setOwnerKey } = walk
   const walkOwner = parseBotRefKey(ownerKey)
@@ -179,21 +179,33 @@ export function useGroupOpenItemOwner(
   // A paired host with a kept list stays unlisted even if its first refresh fails.
   const failed = useBotHostLinkReadFailed(catalogResult === null ? hostId : null)
   const hostResult = failed ? 'read_failed' : catalogResult
-  const configured = Boolean(missingCold && ownerKey && memberKeys?.includes(ownerKey))
-  const waitingForRows =
-    missingCold &&
-    !configured &&
-    ((hostResult === null &&
-      hostId !== null &&
-      memberKeys?.some((key) => parseBotRefKey(key)?.hostId === hostId)) ||
-      reads.length < members.length ||
-      reads.some((read) => read.state === 'loading' && !read.offline))
+  const offlineRow =
+    (missingCold || walk.coldDeferredReason === 'offline') &&
+    reads.some((read) => read.bot.hostId === walkOwner?.hostId && read.offline)
+  let result = hostResult
+  if (missingCold && ownerKey && !memberKeys?.includes(ownerKey)) {
+    if (!memberKeys?.some((key) => parseBotRefKey(key)?.hostId === hostId)) {
+      result = 'member_removed'
+    } else if (hostResult === 'member_removed') {
+      const rows = reads.filter((read) => read.bot.hostId === hostId)
+      if (offlineRow) {
+        result = 'offline'
+      } else if (rows.some((read) => read.state === 'failed')) {
+        result = 'read_failed'
+      } else if (
+        rows.length < members.filter((bot) => bot.hostId === hostId).length ||
+        rows.some((read) => read.state === 'loading')
+      ) {
+        result = null
+      }
+    }
+  }
   useEffect(() => {
-    const result = configured ? hostResult : waitingForRows ? null : 'member_removed'
     if (missingCold && result) {
       settleColdRestore(result)
     }
-  }, [missingCold, configured, hostResult, waitingForRows, settleColdRestore])
-  useColdRestoreReconnect(walkOwner?.hostId ?? null, walk)
+  }, [missingCold, result, settleColdRestore])
+  // A live host can still have an offline member report until its reader catches up.
+  useColdRestoreReconnect(offlineRow ? null : (walkOwner?.hostId ?? null), walk)
   return { owner, listed, openBot }
 }

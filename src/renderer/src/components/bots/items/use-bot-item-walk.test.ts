@@ -4,6 +4,7 @@ import type { GroupItemOwner } from '../groups/bot-group-items-scope'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  markBotsListFailed,
   publishBots,
   readBots,
   setBotHostListing,
@@ -274,7 +275,7 @@ function mountGroup(
   key: string,
   groupMembers: readonly (typeof members)[number][] = members,
   rowBot: (typeof members)[number] | null = members[1],
-  initialState: 'pending' | 'loading' | 'ready' = 'pending'
+  initialState: 'pending' | 'loading' | 'ready' | 'failed' | 'offline' = 'pending'
 ) {
   const targetGroup = groupMembers === members ? group : groupOf(groupMembers)
   return renderHook(
@@ -288,7 +289,13 @@ function mountGroup(
         walk.uid && state === 'ready' ? rowBot : null,
         owner,
         setOwner,
-        state === 'pending' ? [] : groupMembers.map(() => ({ state, offline: false }))
+        state === 'pending'
+          ? []
+          : groupMembers.map((bot) => ({
+              bot,
+              state: state === 'offline' ? ('ready' as const) : state,
+              offline: state === 'offline'
+            }))
       )
       return { ...walk, openBot }
     },
@@ -313,6 +320,32 @@ it('keeps a departed owner’s item until the group member catalog arrives', () 
   act(() => publishBots([members[1]], catalogAnswer))
   expect(panel.result.current.ownerKey).toBe(ownerB)
   expect(saved()[key]).toEqual({ uid: 'old', ownerKey: ownerB })
+})
+
+it.each(['catalog', 'items'] as const)('keeps a departed owner’s item on %s errors', (source) => {
+  for (const state of ['failed', 'offline'] as const) {
+    const key = `group:${source}-${state}`
+    seed(key, 'old', ownerA)
+    setBotHostListing({ hosts: [], updateNeeded: [] })
+    const offline = source === 'catalog' && state === 'offline'
+    setBotHostListing({
+      hosts: [{ hostId: 'local', state: offline ? 'offline' : 'live' }],
+      updateNeeded: []
+    })
+    if (source === 'items') {
+      publishBots([members[1]], catalogAnswer)
+    } else if (!offline) {
+      markBotsListFailed('local')
+    }
+    const panel = mountGroup(key, [members[1]], null, source === 'items' ? state : 'ready')
+    expect(saved()[key]).toEqual({ uid: 'old', ownerKey: ownerA })
+    expect(panel.result.current.coldDeferredReason).toBe(state === 'failed' ? 'read_failed' : state)
+    if (source === 'items' && state === 'offline') {
+      panel.rerender('ready')
+      expect(saved()[key]).toBeUndefined()
+    }
+    panel.unmount()
+  }
 })
 
 it('restores under a current member when the saved owner left, while preferring active owners and rejecting removed ones', () => {
