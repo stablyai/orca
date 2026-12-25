@@ -6,7 +6,8 @@ import {
   onForgetGuestFrameSessions,
   sendFrameSessionInput,
   settle,
-  type GuestSessionCdpSender
+  type GuestSessionCdpSender,
+  type ProbeWait
 } from './guest-frame-input-sessions'
 import {
   flushCrossSiteFrameWheelIfNeeded,
@@ -15,6 +16,7 @@ import {
   resolveCachedWheelRoute,
   type PointerRoute
 } from './cross-site-frame-wheel-flush'
+import { endWithFrameSession } from './cross-site-frame-session-end'
 import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { cdpPointerButtonMask, normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -71,22 +73,25 @@ async function reattachRoute(
 async function remapCapturedRoute(
   webContents: WebContents,
   send: GuestSessionCdpSender,
-  route: PointerRoute
+  route: PointerRoute,
+  wait: ProbeWait
 ): Promise<PointerRoute> {
   // A frame that hung since the press would hold the held events, and the page's queue, forever.
-  for (const sessionId of route.sessions) {
-    await assertFrameResponsive(webContents, send, sessionId)
+  if (wait === 'bounded') {
+    for (const sessionId of route.sessions) {
+      await assertFrameResponsive(webContents, send, sessionId)
+    }
   }
   const frames: FrameMapping[] = []
   for (const [level, frameId] of route.frameIds.entries()) {
     const parentSessionId = level === 0 ? undefined : route.sessions[level - 1]
-    const owner = await settle(send('DOM.getFrameOwner', { frameId }, parentSessionId))
+    const owner = await settle(send('DOM.getFrameOwner', { frameId }, parentSessionId), wait)
     assertFrameAnswered(owner.outcome, parentSessionId)
     const backendNodeId =
       owner.outcome === 'ok' && isPlainRecord(owner.value) ? owner.value.backendNodeId : undefined
     const box =
       typeof backendNodeId === 'number'
-        ? await frameOwnerMapping(send, parentSessionId, backendNodeId)
+        ? await frameOwnerMapping(send, parentSessionId, backendNodeId, wait)
         : null
     assertFrameAnswered(box?.timedOut ? 'timeout' : 'ok', parentSessionId)
     frames.push(box?.mapping ?? route.frames[level])
@@ -155,7 +160,8 @@ async function sendToRoute(
   send: GuestSessionCdpSender,
   route: PointerRoute,
   params: Record<string, unknown>,
-  point: Point
+  point: Point,
+  captured: boolean
 ): Promise<unknown> {
   // Routing and each earlier event awaited the page, which may have left the URL this input was
   // meant for or lost its remote admission; the checks throw before the send, stopping the sequence.
@@ -169,7 +175,13 @@ async function sendToRoute(
   for (const frameSessionId of route.sessions) {
     await coverFrameSessionWithFileChooserInterception(webContents, frameSessionId)
   }
-  await moveHover(webContents, sendInput, route, point)
+  if (captured) {
+    // The pointer is the pressed frame's until release: a hover move would end the drag there, or
+    // show it to the parent page.
+    hoveredRouteByGuest.set(webContents, route)
+  } else {
+    await moveHover(webContents, sendInput, route, point)
+  }
   const sessionId = route.sessions.at(-1)
   if (!sessionId) {
     return await sendInput('Input.dispatchMouseEvent', params)
@@ -198,7 +210,7 @@ async function sendToRoute(
 /** Page-level Input.dispatchMouseEvent routed into the cross-site frame under the pointer. */
 export async function sendOffscreenPagePointerInput(
   webContents: WebContents,
-  send: GuestSessionCdpSender,
+  sendCommand: GuestSessionCdpSender,
   params: Record<string, unknown>,
   options: { readDeviceMetricsEpoch?: () => number } = {}
 ): Promise<unknown> {
@@ -209,7 +221,7 @@ export async function sendOffscreenPagePointerInput(
     !Number.isFinite(x) ||
     !Number.isFinite(y)
   ) {
-    return await send('Input.dispatchMouseEvent', params)
+    return await sendCommand('Input.dispatchMouseEvent', params)
   }
   const point = { x, y }
   const readEpoch = options.readDeviceMetricsEpoch ?? (() => 0)
@@ -224,17 +236,22 @@ export async function sendOffscreenPagePointerInput(
       (type === 'mousePressed' && isChordPress(params)))
       ? pressed
       : null
+  // A desktop tab's input waits for a busy frame; a refused release would leave the button down.
+  const wait: ProbeWait =
+    webContents.isOffscreen?.() === false && type !== 'mouseWheel' ? 'unbounded' : 'bounded'
+  const send = wait === 'unbounded' ? endWithFrameSession(webContents, sendCommand) : sendCommand
   const currentSend = guardWheelViewport(webContents, send, type === 'mouseWheel')
+  const routing = { pressing: type === 'mousePressed', wait }
   let route = captured
-    ? await remapCapturedRoute(webContents, send, captured)
+    ? await remapCapturedRoute(webContents, send, captured, wait)
     : type === 'mouseWheel'
       ? await resolveCachedWheelRoute(webContents, point, readEpoch, () =>
-          resolvePointerRoute(webContents, send, point, { pressing: false })
+          resolvePointerRoute(webContents, send, point, routing)
         )
-      : await resolvePointerRoute(webContents, send, point, { pressing: type === 'mousePressed' })
+      : await resolvePointerRoute(webContents, send, point, routing)
   let result: unknown
   try {
-    result = await sendToRoute(webContents, currentSend, route, params, point)
+    result = await sendToRoute(webContents, currentSend, route, params, point, captured !== null)
   } catch (error) {
     if (!isSessionGone(error)) {
       throw error
@@ -251,10 +268,11 @@ export async function sendOffscreenPagePointerInput(
       ? await remapCapturedRoute(
           webContents,
           send,
-          await reattachRoute(webContents, send, captured)
+          await reattachRoute(webContents, send, captured),
+          wait
         )
-      : await resolvePointerRoute(webContents, send, point, { pressing: type === 'mousePressed' })
-    result = await sendToRoute(webContents, currentSend, route, params, point)
+      : await resolvePointerRoute(webContents, send, point, routing)
+    result = await sendToRoute(webContents, currentSend, route, params, point, captured !== null)
   }
   // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
   if (type === 'mouseReleased' && !isButtonHeld(params)) {

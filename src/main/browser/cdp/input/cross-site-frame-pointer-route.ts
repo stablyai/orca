@@ -4,7 +4,8 @@ import {
   frameSessionFor,
   isCrossSiteFrameTarget,
   type CrossSiteFrameTargets,
-  type GuestSessionCdpSender
+  type GuestSessionCdpSender,
+  type ProbeWait
 } from './guest-frame-input-sessions'
 import type { PointerRoute } from './cross-site-frame-wheel-flush'
 import { toFrame, type Point } from './cross-site-frame-geometry'
@@ -44,7 +45,7 @@ export async function resolvePointerRoute(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   point: Point,
-  { pressing }: { pressing: boolean }
+  { pressing, wait }: { pressing: boolean; wait?: ProbeWait }
 ): Promise<PointerRoute> {
   // Synchronous main-process frame-tree check skips 3 renderer-blocking CDP hit-test calls when no cross-site iframes exist.
   if (hasNoCrossSiteChildFrames(webContents)) {
@@ -65,7 +66,8 @@ export async function resolvePointerRoute(
       webContents,
       send,
       route.sessions.at(-1),
-      toFrame(route.frames, point)
+      toFrame(route.frames, point),
+      wait
     )
     if (!frame) {
       return route

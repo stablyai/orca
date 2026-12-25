@@ -64,14 +64,24 @@ export function readString(value: Record<string, unknown> | null, key: string): 
 
 export type Settled<T> = { outcome: 'ok'; value: T } | { outcome: 'failed' | 'timeout' }
 
-export async function settle<T>(request: Promise<T>): Promise<Settled<T>> {
+/** Unbounded waits out a busy page, as Chromium's own input queue does for a desktop tab. */
+export type ProbeWait = 'bounded' | 'unbounded'
+
+export async function settle<T>(
+  request: Promise<T>,
+  wait: ProbeWait = 'bounded'
+): Promise<Settled<T>> {
+  const answer = request.then(
+    (value): Settled<T> => ({ outcome: 'ok', value }),
+    (): Settled<T> => ({ outcome: 'failed' })
+  )
+  if (wait === 'unbounded') {
+    return await answer
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
-      request.then(
-        (value): Settled<T> => ({ outcome: 'ok', value }),
-        (): Settled<T> => ({ outcome: 'failed' })
-      ),
+      answer,
       new Promise<Settled<T>>((resolve) => {
         timer = setTimeout(() => resolve({ outcome: 'timeout' }), PAGE_PROBE_TIMEOUT_MS)
       })

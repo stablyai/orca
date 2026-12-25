@@ -6,6 +6,7 @@ import {
   settle,
   type CrossSiteFrameTargets,
   type GuestSessionCdpSender,
+  type ProbeWait,
   type Settled
 } from './guest-frame-input-sessions'
 import { frameOwnerMapping, type FrameMapping, type Point } from './cross-site-frame-geometry'
@@ -35,13 +36,17 @@ export function assertFrameAnswered(
 }
 
 // One layout probe per frame session at a time, and one bounded wait on it: a hung frame never
-// answers, and CDP can't cancel, so later inputs share the first wait's outcome.
-const pendingLayoutProbes = new Map<string, Promise<Settled<unknown>>>()
+// answers, and CDP can't cancel, so later bounded inputs share the first wait's outcome.
+const pendingLayoutProbes = new Map<
+  string,
+  { request: Promise<unknown>; bounded: Promise<Settled<unknown>> }
+>()
 
 function probeLayout(
   webContents: WebContents,
   send: GuestSessionCdpSender,
-  sessionId: string | undefined
+  sessionId: string | undefined,
+  wait: ProbeWait = 'bounded'
 ): Promise<Settled<unknown>> {
   const key = `${webContents.id}:${sessionId ?? ''}`
   let probe = pendingLayoutProbes.get(key)
@@ -51,10 +56,10 @@ function probeLayout(
       pendingLayoutProbes.delete(key)
     }
     void request.then(forget, forget)
-    probe = settle(request)
+    probe = { request, bounded: settle(request) }
     pendingLayoutProbes.set(key, probe)
   }
-  return probe
+  return wait === 'bounded' ? probe.bounded : settle(probe.request, wait)
 }
 
 /** Before input reaches a frame session the route already holds, such as a captured drag's. */
@@ -70,10 +75,11 @@ export async function crossSiteFrameAt(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   sessionId: string | undefined,
-  point: Point
+  point: Point,
+  wait?: ProbeWait
 ): Promise<{ frameId: string; mapping: FrameMapping; pageScale: number } | null> {
   // getNodeForLocation takes document coordinates, while input is relative to the viewport.
-  const metrics = await probeLayout(webContents, send, sessionId)
+  const metrics = await probeLayout(webContents, send, sessionId, wait)
   assertFrameAnswered(metrics.outcome, sessionId)
   const viewport = readRecord(metrics.outcome === 'ok' ? metrics.value : null, 'cssVisualViewport')
   const pageX = viewport?.pageX
@@ -91,7 +97,8 @@ export async function crossSiteFrameAt(
         includeUserAgentShadowDOM: true
       },
       sessionId
-    )
+    ),
+    wait
   )
   assertFrameAnswered(hit.outcome, sessionId)
   const backendNodeId =
@@ -101,7 +108,7 @@ export async function crossSiteFrameAt(
   if (typeof backendNodeId !== 'number') {
     return null
   }
-  const described = await settle(send('DOM.describeNode', { backendNodeId }, sessionId))
+  const described = await settle(send('DOM.describeNode', { backendNodeId }, sessionId), wait)
   assertFrameAnswered(described.outcome, sessionId)
   const node = readRecord(described.outcome === 'ok' ? described.value : null, 'node')
   // A document's root element carries its own frame's id too; only an owner names a child frame.
@@ -111,7 +118,7 @@ export async function crossSiteFrameAt(
   if (!frameId) {
     return null
   }
-  const { timedOut, mapping } = await frameOwnerMapping(send, sessionId, backendNodeId)
+  const { timedOut, mapping } = await frameOwnerMapping(send, sessionId, backendNodeId, wait)
   assertFrameAnswered(timedOut ? 'timeout' : 'ok', sessionId)
   const pageScale = typeof viewport?.scale === 'number' && viewport.scale > 0 ? viewport.scale : 1
   return mapping ? { frameId, mapping, pageScale } : null
