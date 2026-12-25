@@ -15,6 +15,7 @@ import {
   type JsonlFileCheckpoint
 } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 import { buildClaudeUsageDedupeKey } from './claude-usage-dedupe-key'
+import { labelClaudeModelForSpeed } from './claude-model-pricing'
 
 type ClaudeUsageSourceRecord = {
   type?: string
@@ -40,6 +41,8 @@ type ClaudeUsageSourceRecord = {
         ephemeral_5m_input_tokens?: number
         ephemeral_1h_input_tokens?: number
       }
+      /** `fast` for a turn in Fast, which costs a multiple of the standard rates. */
+      speed?: string
     }
   }
 }
@@ -115,7 +118,7 @@ function parseClaudeUsageSourceRecord(
   return {
     sessionId,
     timestamp: parsed.timestamp,
-    model: parsed.message?.model ?? null,
+    model: labelClaudeModelForSpeed(parsed.message?.model ?? null, usage?.speed),
     cwd: parsed.cwd ?? null,
     gitBranch: parsed.gitBranch ?? null,
     // Forks rewrite sessionId; message IDs and UUID fallbacks preserve ownership across files.
