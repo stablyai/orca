@@ -55,9 +55,11 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
   if (
     status === 401 ||
     status === 403 ||
-    lower.includes('unauthorized') ||
-    lower.includes('forbidden') ||
-    lower.includes('authentication')
+    // Why: Gitea's 409 names both branches, so a branch like fix/authentication is no auth failure.
+    (status !== 409 &&
+      (lower.includes('unauthorized') ||
+        lower.includes('forbidden') ||
+        lower.includes('authentication')))
   ) {
     return {
       ok: false,

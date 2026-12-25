@@ -103,3 +103,25 @@ it('creates the PR on the repository host, not a Settings server on another host
     expect(new URL(url).origin).toBe('https://gitea.example')
   }
 })
+
+it.each([
+  {
+    status: 409,
+    message:
+      'pull request already exists for these targets [id: 7, issue_id: 7, head_repo_id: 1, base_repo_id: 1, head_branch: fix/authentication-loop, base_branch: main]',
+    code: 'already_exists'
+  },
+  { status: 401, message: 'token is required', code: 'auth_required' }
+])('reads a $status create failure as $code', async ({ status, message, code }) => {
+  setMainHttpClient({
+    fetch: async (_input: string | URL, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Response.json({ message, url: 'https://gitea.example/api/swagger' }, { status })
+        : Response.json([]),
+    proxySession: () => null
+  })
+
+  expect(
+    await createGiteaPullRequest('/repo', { ...input, head: 'fix/authentication-loop' }, 'local')
+  ).toMatchObject({ ok: false, code })
+})
