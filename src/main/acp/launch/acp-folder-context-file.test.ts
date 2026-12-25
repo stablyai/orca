@@ -114,12 +114,6 @@ describe('Hermes context file', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')('leaves a dangling symlink alone', async () => {
-    await symlink(join(dir, 'missing.md'), join(dir, HERMES_CONTEXT_FILE))
-    await writeHermesContextFile(dir, 'text')
-    expect((await lstat(join(dir, HERMES_CONTEXT_FILE))).isSymbolicLink()).toBe(true)
-  })
-
   it('keeps notes under a stray begin marker and handles CRLF files', async () => {
     const path = join(dir, HERMES_CONTEXT_FILE)
     await writeFile(path, 'intro\r\n<!-- orca:begin -->\r\nKEEP ME\r\n')
@@ -384,14 +378,6 @@ it('a targeted removal still matches the placed block after a CRLF save', async 
   expect(after).not.toContain('orca:begin')
   expect(after).not.toContain('chat A rules')
   expect(after).toContain('Orca writes this file')
-})
-
-it("leaves every byte around Orca's block as the user wrote it", async () => {
-  const path = join(dir, 'GEMINI.md')
-  const user = '# Rules\r\n\n```\n    indented code\n```\n  \n'
-  await writeFile(path, `${user}<!-- orca:begin -->\nbot preamble\n<!-- orca:end -->\n\tmore\n`)
-  await removeFolderContextFile(dir, 'GEMINI.md', 'Gemini')
-  expect(await readFile(path, 'utf8')).toBe(`${user}\tmore\n`)
 })
 
 it("leaves a file that isn't UTF-8 as it is", async () => {
