@@ -1,6 +1,7 @@
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
 import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
+import { OrcadStopDispatchRefusedError } from '../lifecycle/orcad-managed-remote-stop'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
@@ -92,7 +93,17 @@ export async function stopTransactionIncumbent(
     }
     return { reason: stop.reason, stopMayBeUnderway: stop.state === 'unsettled' }
   }
-  const stopped = await stopOrcadSlot(options, incumbent.remoteDir, false)
+  const stopped = await stopOrcadSlot(options, incumbent.remoteDir, false).catch(
+    (error: unknown) => {
+      if (error instanceof OrcadStopDispatchRefusedError) {
+        return error
+      }
+      throw error
+    }
+  )
+  if (stopped instanceof OrcadStopDispatchRefusedError) {
+    return { reason: stopped.message, stopMayBeUnderway: false }
+  }
   if (stopped === 'stopped') {
     onSignalled?.()
   }

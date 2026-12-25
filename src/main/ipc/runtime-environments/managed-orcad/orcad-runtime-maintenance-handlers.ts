@@ -1,14 +1,29 @@
 import { ipcMain } from 'electron'
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { readOrcadUpdateConsent } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { registerManagedServerActions } from '../../../runtime/hosts/management/managed-server-actions-registry'
 import {
+  applyManagedOrcadUpdate,
   createManagedOrcadActions,
   reclaimManagedOrcadStaleLock,
   restartManagedOrcad,
   type ManagedOrcadActionOptions
 } from './managed-orcad-actions'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
+
+const updateOfferSchema = lazyZodSchema(() =>
+  z.object({
+    offerId: z.string().min(1),
+    sshTargetId: z.string().min(1),
+    sshTargetGeneration: z.number().int().nonnegative(),
+    pairingRevision: z.number().int().nonnegative(),
+    disconnectRevision: z.string().min(1),
+    incumbentVersion: z.string().nullable(),
+    repairVersion: z.string().min(1).optional()
+  })
+)
 
 export function registerOrcadRuntimeMaintenanceHandlers(
   options: ManagedOrcadActionOptions,
@@ -25,8 +40,16 @@ export function registerOrcadRuntimeMaintenanceHandlers(
         selector: string
         force?: boolean
         pastLiveTerminals?: unknown
+        offer?: unknown
       }
     ) => {
+      if (args?.offer !== undefined) {
+        return applyManagedOrcadUpdate(options, {
+          selector: requiredString(args.selector, 'Server'),
+          pastLiveTerminals: readOrcadUpdateConsent(args.pastLiveTerminals),
+          offer: updateOfferSchema.parse(args.offer)
+        })
+      }
       return actions.update(
         requiredString(args?.selector, 'Server'),
         args?.force === true,

@@ -224,9 +224,10 @@ function ManagedServerRow(props: {
           title={props.host.label}
           leading={leading}
           subtitle={
-            reached
+            run.forwardingRepairPending ??
+            (reached
               ? t('host.updates.updatedTo', 'Updated to {{version}}', { version: reached })
-              : t('host.updates.updated', 'Updated')
+              : t('host.updates.updated', 'Updated'))
           }
           accessory={<Check size={17} color={colors.textSecondary} strokeWidth={2.2} />}
         />

@@ -13,7 +13,11 @@ export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
 let activeOrcaProfileId: string | null = null
 // Storage operations need a route identity even without an open page.
 export const clientHostRouteIdentities = new Map<string, ClientHostRouteIdentity>()
-let hostPageQuery: ((environmentId: string | null, browserPageId: string) => boolean) | null = null
+type BrowserClientHostAccess = {
+  hostsPage: (environmentId: string | null, browserPageId: string) => boolean
+  retireEnvironment: (environmentId: string, error: Error) => Promise<boolean>
+}
+let browserClientHostAccess: BrowserClientHostAccess | null = null
 
 export function configurePairedRuntimeBrowserClientHostsForOrcaProfile(options: {
   orcaProfileId: string
@@ -38,23 +42,32 @@ export function pairedRuntimeBrowserClientHostId(environmentId: string): string 
   return clientHostRouteIdentities.has(environmentId) ? getBrowserClientHostId() : null
 }
 
-export function registerPairedRuntimeBrowserClientHostPageQuery(
-  query: (environmentId: string | null, browserPageId: string) => boolean
+export function registerPairedRuntimeBrowserClientHostAccess(
+  access: BrowserClientHostAccess
 ): void {
-  hostPageQuery = query
+  browserClientHostAccess = access
 }
 
-export function hasLoadedPairedRuntimeBrowserClientHosts(): boolean {
-  return hostPageQuery !== null
+export async function retireLoadedPairedRuntimeBrowserClientHost(
+  environmentId: string
+): Promise<void> {
+  try {
+    await browserClientHostAccess?.retireEnvironment(
+      environmentId,
+      new Error('Runtime environment transport was invalidated')
+    )
+  } catch (error) {
+    console.warn('[runtime-environments] browser client host retirement failed:', error)
+  }
 }
 
 export function pairedRuntimeBrowserClientHostsPage(
   environmentId: string,
   browserPageId: string
 ): boolean {
-  return hostPageQuery ? hostPageQuery(environmentId, browserPageId) : false
+  return browserClientHostAccess?.hostsPage(environmentId, browserPageId) ?? false
 }
 
 export function pairedRuntimeBrowserClientHostsAnyPage(browserPageId: string): boolean {
-  return hostPageQuery ? hostPageQuery(null, browserPageId) : false
+  return browserClientHostAccess?.hostsPage(null, browserPageId) ?? false
 }

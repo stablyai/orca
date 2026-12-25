@@ -10,7 +10,7 @@ import type { Store } from '../../persistence/loading-store/store'
 const { getPathMock, reads, browserRelease } = vi.hoisted(() => ({
   getPathMock: vi.fn(),
   reads: { started: 0, settled: 0 },
-  browserRelease: { fail: false }
+  browserRelease: { fail: false, count: 0 }
 }))
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
@@ -58,15 +58,17 @@ vi.mock(
   async () => {
     const state =
       await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state')
-    state.registerPairedRuntimeBrowserClientHostPageQuery(() => false)
-    return {
-      retirePairedRuntimeBrowserClientHostEnvironment: async () => {
+    state.registerPairedRuntimeBrowserClientHostAccess({
+      hostsPage: () => false,
+      retireEnvironment: async () => {
+        browserRelease.count += 1
         if (browserRelease.fail) {
           throw new Error('browser release failed')
         }
         return true
       }
-    }
+    })
+    return {}
   }
 )
 
@@ -291,5 +293,24 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     )
     warn.mockRestore()
     browserRelease.fail = false
+  })
+
+  it('queues browser retirement with client retirement and leaves later leases alone on Retry', async () => {
+    const before = browserRelease.count
+    let clientsRetired = false
+    const markClientsRetired = () => {
+      clientsRetired = true
+    }
+    const first = invalidateRuntimeEnvironmentTransport(fixture.keptId, {
+      clientsRetired,
+      markClientsRetired
+    })
+    expect(browserRelease.count).toBe(before + 1)
+    await first
+    await invalidateRuntimeEnvironmentTransport(fixture.keptId, {
+      clientsRetired,
+      markClientsRetired
+    })
+    expect(browserRelease.count).toBe(before + 1)
   })
 })

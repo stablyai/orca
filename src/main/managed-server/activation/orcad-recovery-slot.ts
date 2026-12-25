@@ -37,6 +37,7 @@ import {
 export const ORCAD_SLOT_STOP_WAIT_SECONDS = 20
 
 export type OrcadSlotOptions = OrcadRemoteExecTarget & {
+  beforeStopDispatch?: () => void
   remoteHome: string
   /** Host Node for legacy slots only; a slot's own runtime marker wins. */
   nodePath: string
@@ -163,7 +164,9 @@ export async function stopOrcadSlot(
               ...(expectedPid !== undefined ? { expectedPid } : {})
             }
           : { waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS, nodePath: options.nodePath }
-      )
+      ),
+      options.signal,
+      options.beforeStopDispatch
     )
   )
 }

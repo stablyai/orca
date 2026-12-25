@@ -43,7 +43,11 @@ const managedTunnels = new OrcadManagedTunnelManager({
 
 const pairingRepairs = new Map<string, ManagedOrcadPairingRepairs>()
 
-function pairingRecovery(userDataPath: string): ManagedOrcadPairingRecovery {
+function pairingRecovery(
+  userDataPath: string,
+  checkRepair?: () => void,
+  repairOnly = false
+): ManagedOrcadPairingRecovery {
   let repairs = pairingRepairs.get(userDataPath)
   if (!repairs) {
     repairs = new ManagedOrcadPairingRepairs(liveManagedOrcadPairingRepairDeps(userDataPath))
@@ -55,7 +59,12 @@ function pairingRecovery(userDataPath: string): ManagedOrcadPairingRecovery {
     ensure: (environment) =>
       managedTunnels.ensure(
         environment,
-        async () => await resolveEnvironmentOrNull(userDataPath, environment.id)
+        async () => {
+          const current = await resolveEnvironmentOrNull(userDataPath, environment.id)
+          checkRepair?.()
+          return current
+        },
+        { repairOnly }
       )
   }
 }
@@ -79,16 +88,32 @@ export async function ensureOrcadManagedTunnel(
 
 export async function rebuildOrcadManagedTunnel(
   userDataPath: string,
-  selector: string
+  selector: string,
+  repair?: { check: () => void }
 ): Promise<'built' | 'repaired'> {
   const { id } = await resolveEnvironment(userDataPath, selector)
-  return buildOnBindableLocalPort(userDataPath, id, () =>
-    buildWithPairingRepair(pairingRecovery(userDataPath), id, (environment) =>
-      managedTunnels.rebuild(
-        environment,
-        async () => await resolveEnvironmentOrNull(userDataPath, id)
-      )
-    )
+  const checkRepair = repair?.check
+  return buildOnBindableLocalPort(
+    userDataPath,
+    id,
+    () =>
+      buildWithPairingRepair(
+        pairingRecovery(userDataPath, checkRepair, Boolean(repair)),
+        id,
+        (environment) => {
+          const resolveCurrent = async () => {
+            const current = await resolveEnvironmentOrNull(userDataPath, id)
+            checkRepair?.()
+            return current
+          }
+          checkRepair?.()
+          return repair
+            ? managedTunnels.ensure(environment, resolveCurrent, { repairOnly: true })
+            : managedTunnels.rebuild(environment, resolveCurrent)
+        },
+        checkRepair
+      ),
+    checkRepair
   )
 }
 

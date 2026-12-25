@@ -5,13 +5,11 @@ import {
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { isAuthError } from '../../ssh/connection/reconnect/ssh-reconnect-error-classification'
-import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 import { OrcadManagedTunnelTransportProvider } from './orcad-managed-tunnel-transport'
 import {
   OrcadManagedTunnelResumeRecovery,
-  type OrcadManagedServingCheck,
-  type OrcadManagedTunnelProbe,
+  type OrcadManagedTunnelDependencies,
   type OrcadManagedTunnelResumeOptions
 } from './orcad-managed-tunnel-resume'
 import type { OrcadManagedServing } from './orcad-managed-serving'
@@ -19,31 +17,27 @@ import {
   activeTunnelMatches,
   managedTunnelRelease,
   dropActiveOrcadTunnel,
+  forgetClosedOrcadForward,
   managedTunnelStillPaired,
+  orcadEnvironmentsOnTarget,
   recordActiveOrcadTunnel,
   resolveManagedTunnelBinding,
   supersededTunnelError,
   type ActiveOrcadTunnel
 } from './orcad-managed-tunnel-active'
 import { checkManagedTunnelServing, type OrcadTunnelServing } from './orcad-managed-tunnel-serving'
-import type { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   environmentForwardChecks,
   forwardToVerifiedOrcad,
   PERSISTED_PORT_TARGETING,
+  verifyExistingOrcadForward,
   type OrcadManagedTunnelTargeting,
   type OrcadTunnelStartChecks
 } from './orcad-managed-tunnel-target'
 
-type OrcadManagedTunnelDependencies = {
-  getConnectionManager: () => SshConnectionManager | null
-  getTargetStore: () => ReturnType<typeof getSshTargetRegistryStore>
-  forwardManager?: SshPortForwardManager
-  probeTunnel?: OrcadManagedTunnelProbe
-  targeting?: OrcadManagedTunnelTargeting
-  /** Start proven-stopped servers after a fresh forward opens. */
-  ensureServing?: OrcadManagedServingCheck
-}
+type CurrentEnvironment = KnownRuntimeEnvironment | null
+type ResolveCurrentEnvironment = () => CurrentEnvironment | Promise<CurrentEnvironment>
+type EnsureOptions = { repairOnly?: boolean; retryJoined?: boolean }
 
 export class OrcadManagedTunnelManager {
   private readonly active = new Map<string, ActiveOrcadTunnel>()
@@ -74,37 +68,33 @@ export class OrcadManagedTunnelManager {
       checkServing: (environment) => this.checkServing(environment)
     })
     this.forwards.setCallbacks({
-      onForwardClosed: (entry) => {
-        for (const [environmentId, active] of this.active) {
-          if (active.forwardId === entry.id) {
-            this.active.delete(environmentId)
-          }
-        }
-      }
+      onForwardClosed: (entry) => forgetClosedOrcadForward(this.active, entry.id)
     })
   }
 
   ensure(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment,
-    retryJoined = true
+    resolveCurrent: ResolveCurrentEnvironment = () => environment,
+    options: EnsureOptions = {}
   ): Promise<void> {
     if (!getRuntimeSshAccess(environment)) {
       return Promise.resolve()
     }
     const pending = this.inFlight.get(environment.id)
     if (pending) {
+      if (options.repairOnly) {
+        return pending
+          .catch(() => undefined)
+          .then(() => this.ensure(environment, resolveCurrent, options))
+      }
       // Retry joined runs cancelled by another caller; authentication failures remain authoritative.
       return pending.catch((error: unknown) =>
-        retryJoined && !(error instanceof Error && isAuthError(error))
-          ? this.ensure(environment, resolveCurrent, false)
+        options.retryJoined !== false && !(error instanceof Error && isAuthError(error))
+          ? this.ensure(environment, resolveCurrent, { retryJoined: false })
           : Promise.reject(error)
       )
     }
-    const operation = this.ensureManagedTunnel(environment, resolveCurrent).finally(() => {
+    const operation = this.ensureManagedTunnel(environment, resolveCurrent, options).finally(() => {
       if (this.inFlight.get(environment.id) === operation) {
         this.inFlight.delete(environment.id)
       }
@@ -115,17 +105,14 @@ export class OrcadManagedTunnelManager {
 
   async rebuild(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () =>
-      | KnownRuntimeEnvironment
-      | null
-      | Promise<KnownRuntimeEnvironment | null> = () => environment
+    resolveCurrent: ResolveCurrentEnvironment = () => environment
   ): Promise<void> {
     await this.inFlight.get(environment.id)?.catch(() => undefined)
     const active = this.active.get(environment.id)
     if (active) {
       await dropActiveOrcadTunnel(this.active, this.forwards, environment.id, active)
     }
-    await this.ensure(environment, resolveCurrent)
+    return this.ensure(environment, resolveCurrent)
   }
 
   async start(
@@ -186,10 +173,7 @@ export class OrcadManagedTunnelManager {
   readonly captureClose = this.release.captureClose
 
   async closeTarget(targetId: string): Promise<void> {
-    const environmentIds = new Set([...this.buildTargets.keys(), ...this.active.keys()])
-    const carried = [...environmentIds].filter(
-      (id) => this.buildTargets.get(id) === targetId || this.active.get(id)?.targetId === targetId
-    )
+    const carried = orcadEnvironmentsOnTarget(targetId, this.buildTargets, this.active)
     // Include unrecorded forwards still starting or checking identity.
     await Promise.all([
       ...carried.map((environmentId) => this.close(environmentId)),
@@ -244,22 +228,24 @@ export class OrcadManagedTunnelManager {
 
   private async ensureManagedTunnel(
     environment: KnownRuntimeEnvironment,
-    resolveCurrent: () => KnownRuntimeEnvironment | null | Promise<KnownRuntimeEnvironment | null>,
+    resolveCurrent: ResolveCurrentEnvironment,
+    { repairOnly }: EnsureOptions,
     rebound = false
   ): Promise<void> {
     const { deployment, targetStore, connectionManager, target } = resolveManagedTunnelBinding(
       environment,
       this.dependencies
     )
-    this.buildTargets.set(environment.id, target.id)
+    const { id } = environment
+    this.buildTargets.set(id, target.id)
     const managerGeneration = this.managerGeneration
-    const ownershipGeneration = this.ownershipGenerations.get(environment.id) ?? 0
-    const expected = { environmentId: environment.id, ...deployment }
+    const ownershipGeneration = this.ownershipGenerations.get(id) ?? 0
+    const expected = { environmentId: id, ...deployment }
     const stillOwned = async (): Promise<() => boolean> => {
       const current = await resolveCurrent()
       return () =>
         this.managerGeneration === managerGeneration &&
-        (this.ownershipGenerations.get(environment.id) ?? 0) === ownershipGeneration &&
+        (this.ownershipGenerations.get(id) ?? 0) === ownershipGeneration &&
         managedTunnelStillPaired(environment, current, targetStore.getTarget(target.id), expected)
     }
     const connection = await connectionManager.connect(target)
@@ -267,17 +253,32 @@ export class OrcadManagedTunnelManager {
       throw supersededTunnelError()
     }
     const transportGeneration = connection.getConnectGeneration()
-    const active = this.active.get(environment.id)
-    if (activeTunnelMatches(active, { connection, transportGeneration, target, deployment })) {
+    const active = this.active.get(id)
+    const matches = activeTunnelMatches(active, {
+      connection,
+      transportGeneration,
+      target,
+      deployment
+    })
+    if (!repairOnly && matches) {
       return
     }
-    const checks = await environmentForwardChecks(this.targeting, {
-      environment,
-      target,
-      connection
-    })
+    const checks = await environmentForwardChecks(
+      this.targeting,
+      { environment, target, connection },
+      repairOnly
+    )
+    const stillCurrent = async () => {
+      const owned = await stillOwned()
+      return () => owned() && connection.getConnectGeneration() === transportGeneration
+    }
+    const verified =
+      matches && active && (await verifyExistingOrcadForward(active, checks, stillCurrent))
+    if (verified && this.active.get(id) === active) {
+      return
+    }
     if (active && (await stillOwned())()) {
-      await dropActiveOrcadTunnel(this.active, this.forwards, environment.id, active)
+      await dropActiveOrcadTunnel(this.active, this.forwards, id, active)
     }
     if (!(await stillOwned())()) {
       throw supersededTunnelError()
@@ -289,15 +290,12 @@ export class OrcadManagedTunnelManager {
       localPort: deployment.localPort,
       label: `Orca on ${environment.name}`,
       ...checks,
-      stillCurrent: async () => {
-        const owned = await stillOwned()
-        return () => owned() && connection.getConnectGeneration() === transportGeneration
-      }
+      stillCurrent
     })
     if (!forward) {
       throw supersededTunnelError()
     }
-    recordActiveOrcadTunnel(this.active, environment.id, forward, {
+    recordActiveOrcadTunnel(this.active, id, forward, {
       pairingRevision: environment.pairingRevision ?? environment.createdAt,
       connection,
       preferredPort: deployment.remotePort,
@@ -305,16 +303,17 @@ export class OrcadManagedTunnelManager {
       targetId: target.id,
       transportGeneration
     })
-    const recorded = this.active.get(environment.id)
+    if (repairOnly) {
+      return
+    }
+    const recorded = this.active.get(id)
     const serving = await this.checkServing(environment)
-    if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
-      if (recorded) {
-        await dropActiveOrcadTunnel(this.active, this.forwards, environment.id, recorded)
-      }
+    if (!(await stillCurrent())()) {
+      await dropActiveOrcadTunnel(this.active, this.forwards, id, recorded)
       throw supersededTunnelError()
     }
     if (serving.rebind && !rebound) {
-      await this.ensureManagedTunnel(environment, resolveCurrent, true)
+      await this.ensureManagedTunnel(environment, resolveCurrent, {}, true)
     }
   }
 }

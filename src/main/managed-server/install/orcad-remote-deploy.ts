@@ -31,6 +31,9 @@ import { activateInstalledOrcad } from '../activation/orcad-installed-activation
 import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fence-hold'
 
 export type OrcadDeployOptions = {
+  beforeIncumbentStop?: () => void
+  beforeCandidateLaunch?: () => void
+  beforeActivationPublish?: (version: string) => void
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   remoteHome: string

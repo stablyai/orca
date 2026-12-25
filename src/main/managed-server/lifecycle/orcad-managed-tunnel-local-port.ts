@@ -12,7 +12,8 @@ const UNBINDABLE_LOCAL_PORT_CODES = new Set<unknown>(['EADDRINUSE', 'EACCES'])
 export async function buildOnBindableLocalPort<T>(
   userDataPath: string,
   environmentId: string,
-  build: () => Promise<T>
+  build: () => Promise<T>,
+  checkRepair?: () => void
 ): Promise<T> {
   const savedPort = async () =>
     getOrcadSshDeployment(await resolveEnvironment(userDataPath, environmentId))?.localPort
@@ -34,10 +35,12 @@ export async function buildOnBindableLocalPort<T>(
     if ((await savedPort()) !== saved) {
       return build()
     }
+    checkRepair?.()
     console.warn(
       `[ssh] Moving the tunnel to this host’s Orca server from local port ${saved} to ${localPort}: ${error.message}`
     )
     await moveManagedOrcadLocalPort(userDataPath, environmentId, localPort)
+    checkRepair?.()
     // Like a repair, the rebind retires transports and status owners still dialing the old port.
     await notifyManagedOrcadPairingRepaired(environmentId)
     return build()

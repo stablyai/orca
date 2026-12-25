@@ -56,6 +56,7 @@ import {
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
 import { orcadCandidateLaunchFailureCode } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { OrcadUpdateDisconnectedError } from '../lifecycle/orcad-managed-update-disconnect'
 
 type Outcome = Extract<OrcadDeployResult, { outcome: 'installed-not-activated' }>
 
@@ -224,7 +225,7 @@ export async function activateInstalledOrcad(
         beginMutating()
         // A stop that signalled a live process proves the incumbent was serving after all.
         return stopTransactionIncumbent(
-          options,
+          { ...options, beforeStopDispatch: options.beforeIncumbentStop },
           incumbent,
           lock,
           () => {
@@ -256,13 +257,12 @@ export async function activateInstalledOrcad(
 
   const captured = await captureOrcadActivationSnapshot(options, transaction, record)
   if (captured.state === 'failed') {
-    const { reason } = captured
     const restarted = incumbent
       ? ` The incumbent was stopped before snapshotting; ${await restartAfterSnapshotFailure(options, incumbent, lock, leaveStopped)}`
       : ''
     throw new Error(
       `Could not snapshot ${options.userDataDir} before activating ${fullVersion}` +
-        `${reason ? `: ${reason}` : ''}. Orca's persisted state carries no schema version, so ` +
+        `${captured.reason ? `: ${captured.reason}` : ''}. Orca's persisted state carries no schema version, so ` +
         'without a snapshot a rollback has no way back. Refusing to activate. Fix what stops ' +
         `the copy (often a full disk or quota on ${orcadRemoteBaseDir(options.host, options.remoteHome)}), ` +
         `then reconnect.${restarted}`
@@ -273,7 +273,7 @@ export async function activateInstalledOrcad(
   await writeOrcadActivationTransaction(options, transaction)
 
   const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeOrcadSlot(
-    options,
+    { ...options, beforeLaunchDispatch: options.beforeCandidateLaunch },
     {
       remoteInstallDir: remoteDir,
       fullVersion,
@@ -305,13 +305,14 @@ export async function activateInstalledOrcad(
       `${reason} Candidate stderr is at ` +
       `${joinRemotePath(options.host, remoteDir, ORCAD_LOG_FILENAME)}. ${restored}`
     return notActivated(code, await withOrcadLogTail(options, remoteDir, located), {
-      startCheckFailed: true
+      startCheckFailed: launchError instanceof OrcadUpdateDisconnectedError ? undefined : true
     })
   }
 
   const recordAfter = withActivatedVersion(record, fullVersion, snapshot, now(), options.appVersion)
   transaction = withOrcadActivationCandidateReady(transaction, recordAfter, now())
   await writeOrcadActivationTransaction(options, transaction)
+  options.beforeActivationPublish?.(fullVersion)
   await writeOrcadActivationRecord(options, recordAfter)
   return { outcome: 'installed-and-activated', fullVersion, verdict }
 }

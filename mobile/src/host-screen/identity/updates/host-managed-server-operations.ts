@@ -31,13 +31,18 @@ const StatusSchema = z
 
 /** An update's outcome, as much of it as the phone acts on. */
 export type ManagedServerUpdateOutcome =
-  | { outcome: 'created' | 'updated' | 'already-current'; activeVersion: string }
+  | {
+      outcome: 'created' | 'updated' | 'already-current'
+      activeVersion: string
+      forwardingRepairPending?: string
+    }
   | { outcome: 'deferred'; code: string; reason: string; forceable?: boolean }
 
 const OutcomeSchema = z.union([
   z.looseObject({
     outcome: z.enum(['created', 'updated', 'already-current']),
-    activeVersion: z.string()
+    activeVersion: z.string(),
+    forwardingRepairPending: z.string().optional().catch(undefined)
   }),
   z.looseObject({
     outcome: z.literal('deferred'),

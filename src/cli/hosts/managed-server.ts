@@ -148,9 +148,10 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
       context.json,
       ['created', 'updated', 'already-current'],
       (result) =>
-        result.outcome === 'already-current'
+        result.forwardingRepairPending ??
+        (result.outcome === 'already-current'
           ? `Already on ${result.activeVersion}.`
-          : `Updated ${result.environment.name} to ${result.activeVersion}.`,
+          : `Updated ${result.environment.name} to ${result.activeVersion}.`),
       (result) => {
         if (endInProcessTerminals || result.outcome !== 'deferred') {
           return null

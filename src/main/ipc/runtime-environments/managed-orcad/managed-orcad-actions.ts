@@ -61,24 +61,14 @@ export function createManagedOrcadActions(
     status: (selector, options) =>
       getManagedOrcadRuntimeStatus(userDataPath(), selector, undefined, options),
     update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
-      asExplicitServerAction(userDataPath(), selector, async () => {
-        const result = await updateManagedOrcadEnvironment(userDataPath(), {
+      asExplicitServerAction(userDataPath(), selector, () =>
+        applyManagedOrcadUpdate(options, {
           selector,
           force,
-          ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
-          ...(endInProcessTerminals === true ? { endInProcessTerminals } : {})
+          pastLiveTerminals,
+          endInProcessTerminals
         })
-        if (result.outcome === 'updated') {
-          await options.invalidateTransport(result.environment.id)
-        }
-        if (result.outcome !== 'deferred') {
-          const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
-          if (targetId) {
-            options.clearHostServerNotes(targetId, result.environment.id)
-          }
-        }
-        return result
-      }),
+      ),
     rollback: (selector) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
         const result = await rollbackManagedOrcadEnvironment(userDataPath(), { selector })
@@ -169,6 +159,25 @@ async function reconnectRestartedManagedOrcad(
     forgetLaunchSessionVerdict(targetId)
     clearLaunchSessionNote(targetId, environmentId)
   }
+}
+
+export async function applyManagedOrcadUpdate(
+  options: ManagedOrcadActionOptions,
+  args: Parameters<typeof updateManagedOrcadEnvironment>[1]
+) {
+  const userDataPath = options.getUserDataPath()
+  const result = await updateManagedOrcadEnvironment(userDataPath, {
+    ...args,
+    invalidateTransport: options.invalidateTransport
+  })
+  if (result.outcome !== 'deferred') {
+    const id = result.environment.id
+    const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
+    if (targetId) {
+      options.clearHostServerNotes(targetId, id)
+    }
+  }
+  return result
 }
 
 /** A user's Update, Rollback, Recover or Restart is a Connect: it re-arms automatic starts and lifts a Disconnect. */

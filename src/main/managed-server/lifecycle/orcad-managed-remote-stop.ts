@@ -38,9 +38,11 @@ import {
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 
-export class OrcadManagedStopDispatchExpiredError extends Error {
-  constructor() {
-    super('The admission fence went stale before the stop could be sent. Orcad keeps serving.')
+export class OrcadStopDispatchRefusedError extends Error {
+  constructor(
+    message = 'The admission fence went stale before the stop could be sent. Orcad keeps serving.'
+  ) {
+    super(message)
   }
 }
 
@@ -119,13 +121,12 @@ export async function completeRemoteOrcadManagedStop(
   request: OrcadManagedStopRequest,
   stillFenced?: () => boolean
 ): Promise<OrcadManagedStopCompletion> {
-  const beforeDispatch =
-    stillFenced &&
-    (() => {
-      if (!stillFenced()) {
-        throw new OrcadManagedStopDispatchExpiredError()
-      }
-    })
+  const beforeDispatch = () => {
+    if (stillFenced && !stillFenced()) {
+      throw new OrcadStopDispatchRefusedError()
+    }
+    options.beforeStopDispatch?.()
+  }
   return OrcadManagedStopCompletionSchema.parse(
     await runSlotCommand(options, request, ORCAD_COMPLETE_MANAGED_STOP_FLAG, beforeDispatch)
   )

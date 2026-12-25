@@ -80,7 +80,7 @@ export const PERSISTED_PORT_TARGETING: OrcadManagedTunnelTargeting = {
 type VerifiedOrcadForwardArgs = {
   targetId: string
   connection: SshConnection
-  forwards: SshPortForwardManager
+  forwards: Pick<SshPortForwardManager, 'addForward' | 'removeForwardAndWait'>
   localPort: number
   label: string
   remotePort: number
@@ -88,6 +88,7 @@ type VerifiedOrcadForwardArgs = {
   rereadRemotePort?: () => Promise<number>
   /** Omit when the caller validates identity itself. */
   verify?: (localPort: number) => Promise<OrcadForwardIdentity>
+  requireVerified?: boolean
   stillCurrent: () => boolean | Promise<() => boolean>
 }
 
@@ -101,12 +102,20 @@ export type OrcadTunnelStartChecks = Pick<
 
 export async function environmentForwardChecks(
   targeting: OrcadManagedTunnelTargeting,
-  input: OrcadTunnelPortInput
-): Promise<Required<Pick<VerifiedOrcadForwardArgs, 'remotePort' | 'rereadRemotePort' | 'verify'>>> {
+  input: OrcadTunnelPortInput,
+  repairOnly = false
+): Promise<
+  Required<
+    Pick<VerifiedOrcadForwardArgs, 'remotePort' | 'rereadRemotePort' | 'verify' | 'requireVerified'>
+  >
+> {
   return {
     remotePort: await targeting.resolveRemotePort(input),
+    requireVerified: repairOnly,
     rereadRemotePort: async () => {
-      await targeting.wakeStoppedServer?.(input)
+      if (!repairOnly) {
+        await targeting.wakeStoppedServer?.(input)
+      }
       return targeting.resolveRemotePort(input)
     },
     verify: async () => {
@@ -124,6 +133,27 @@ export async function environmentForwardChecks(
   }
 }
 
+export async function verifyExistingOrcadForward(
+  forward: Pick<PortForwardEntry, 'localPort' | 'remotePort'>,
+  checks: Awaited<ReturnType<typeof environmentForwardChecks>>,
+  stillCurrent: VerifiedOrcadForwardArgs['stillCurrent']
+): Promise<boolean> {
+  if (forward.remotePort !== checks.remotePort) {
+    return false
+  }
+  const identity = await checks.verify(forward.localPort)
+  if (!(await prepareCurrentTunnelCheck(stillCurrent))()) {
+    return false
+  }
+  if (identity.verdict === 'unreachable' || identity.verdict === 'foreign') {
+    return false
+  }
+  if (identity.verdict !== 'verified') {
+    throw forwardIdentityFailure(forward.remotePort, identity)
+  }
+  return true
+}
+
 /** Remove superseded forwards; retry foreign ports once. Pinned-server token refusals fail immediately. */
 export async function forwardToVerifiedOrcad(
   args: VerifiedOrcadForwardArgs
@@ -134,30 +164,32 @@ export async function forwardToVerifiedOrcad(
     if (!forward) {
       return null
     }
-    const identity = args.verify
-      ? await args.verify(forward.localPort)
-      : ({ verdict: 'verified' } as const)
-    if (!(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
-      await args.forwards.removeForwardAndWait(forward.id)
-      return null
-    }
-    if (identity.verdict === 'verified' || identity.verdict === 'unreachable') {
-      if (identity.verdict === 'unreachable') {
-        // Unreachable servers may be down or starting; this is not proof of a foreign server.
-        console.warn(
-          `[ssh] Managed Orca server did not answer through its tunnel: ${identity.detail}`
-        )
+    let retained = false
+    let identity: OrcadForwardIdentity
+    try {
+      identity = args.verify ? await args.verify(forward.localPort) : { verdict: 'verified' }
+      if (!(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
+        return null
       }
-      return forward
+      if (identity.verdict === 'verified' || identity.verdict === 'unreachable') {
+        if (identity.verdict === 'unreachable') {
+          if (args.requireVerified) {
+            throw new Error(identity.detail)
+          }
+          console.warn(
+            `[ssh] Managed Orca server did not answer through its tunnel: ${identity.detail}`
+          )
+        }
+        retained = true
+        return forward
+      }
+    } finally {
+      if (!retained) {
+        await args.forwards.removeForwardAndWait(forward.id)
+      }
     }
-    await args.forwards.removeForwardAndWait(forward.id)
-    // Token refusal from our pinned server is not a moved port; waking cannot repair pairing.
-    if (identity.verdict === 'unpaired') {
-      throw orcadIdentityRefusal(remotePort, identity)
-    }
-    // Rereading the port cannot reach the pinned server once the slot itself serves another key.
-    if (identity.verdict === 'replaced') {
-      throw OrcadManagedIdentityError.replacedServer(identity.environment, identity.detail)
+    if (identity.verdict === 'unpaired' || identity.verdict === 'replaced') {
+      throw forwardIdentityFailure(remotePort, identity)
     }
     const reread =
       attempt === 0 && args.rereadRemotePort ? await args.rereadRemotePort() : remotePort
@@ -166,6 +198,15 @@ export async function forwardToVerifiedOrcad(
     }
     remotePort = reread
   }
+}
+
+function forwardIdentityFailure(
+  remotePort: number,
+  identity: Exclude<OrcadForwardIdentity, { verdict: 'verified' }>
+): Error {
+  return identity.verdict === 'replaced'
+    ? OrcadManagedIdentityError.replacedServer(identity.environment, identity.detail)
+    : orcadIdentityRefusal(remotePort, identity)
 }
 
 async function addCurrentForward(
@@ -184,15 +225,18 @@ async function addCurrentForward(
     remotePort,
     args.label
   )
-  if (args.localPort !== 0 && forward.localPort !== args.localPort) {
-    await args.forwards.removeForwardAndWait(forward.id)
-    throw new Error('Managed Orca tunnel bound an unexpected local port.')
+  let retained = false
+  try {
+    if (args.localPort !== 0 && forward.localPort !== args.localPort) {
+      throw new Error('Managed Orca tunnel bound an unexpected local port.')
+    }
+    retained = !isHostShuttingDown() && (await prepareCurrentTunnelCheck(args.stillCurrent))()
+    return retained ? forward : null
+  } finally {
+    if (!retained) {
+      await args.forwards.removeForwardAndWait(forward.id)
+    }
   }
-  if (isHostShuttingDown() || !(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
-    await args.forwards.removeForwardAndWait(forward.id)
-    return null
-  }
-  return forward
 }
 
 async function prepareCurrentTunnelCheck(

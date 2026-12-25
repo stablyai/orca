@@ -42,15 +42,24 @@ export type OrcadManagedTunnelResumeOptions = {
   timeoutMs: number
 }
 
-type ResumeRecoveryDependencies = {
+export type OrcadManagedTunnelDependencies = {
+  getConnectionManager: () => SshConnectionManager | null
+  getTargetStore: () => ReturnType<typeof getSshTargetRegistryStore>
+  probeTunnel?: OrcadManagedTunnelProbe
+  targeting?: OrcadManagedTunnelTargeting
+  forwardManager?: SshPortForwardManager
+  ensureServing?: OrcadManagedServingCheck
+}
+
+type ResumeRecoveryDependencies = Pick<
+  OrcadManagedTunnelDependencies,
+  'getConnectionManager' | 'getTargetStore' | 'probeTunnel'
+> & {
   active: Map<string, ActiveOrcadTunnel>
   forwards: SshPortForwardManager
-  getConnectionManager: () => SshConnectionManager | null
   getManagerGeneration: () => number
-  getTargetStore: () => ReturnType<typeof getSshTargetRegistryStore>
   inFlight: Map<string, Promise<void>>
   ownershipGenerations: Map<string, number>
-  probeTunnel?: OrcadManagedTunnelProbe
   targeting: OrcadManagedTunnelTargeting
   /** Drop moved-port forwards for the next ensure; never rebuild recursively. */
   checkServing?: (environment: KnownRuntimeEnvironment) => Promise<unknown>

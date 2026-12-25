@@ -67,7 +67,7 @@ import {
   getPairedRuntimeBrowserClientRouteIdentity,
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage,
-  registerPairedRuntimeBrowserClientHostPageQuery,
+  registerPairedRuntimeBrowserClientHostAccess,
   type ClientHostRouteIdentity
 } from './paired-runtime-browser-client-host-state'
 
@@ -188,9 +188,11 @@ const browserClientHosts =
     }
   })
 
-registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =>
-  browserClientHosts.hostsPage(environmentId, browserPageId)
-)
+registerPairedRuntimeBrowserClientHostAccess({
+  hostsPage: (environmentId, browserPageId) =>
+    browserClientHosts.hostsPage(environmentId, browserPageId),
+  retireEnvironment: retirePairedRuntimeBrowserClientHostEnvironment
+})
 
 export async function startPairedRuntimeBrowserClientHost(options: {
   environment: KnownRuntimeEnvironment
