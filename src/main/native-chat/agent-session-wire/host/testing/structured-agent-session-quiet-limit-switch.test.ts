@@ -161,6 +161,7 @@ it('keeps the verdict pending when Claude saves its resume point during attribut
   const { host, store } = ctx.rig
   try {
     const leaf = '1d8cc35c-cf72-4820-b8b3-3b92ac2ae64f'
+    const restart = vi.spyOn(host.deps.adapter, 'acquire')
     const launch = host.deps.launchAccountHome!
     host.deps.launchAccountHome = async (record) => {
       host.deps.launchAccountHome = launch
@@ -178,7 +179,7 @@ it('keeps the verdict pending when Claude saves its resume point during attribut
     expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
     await ctx.settleContinuations()
     const chain = store.getRecord(SESSION)!.providerHandleChain
-    expect(chain[0].handle.resumeCursor).toBe(leaf)
+    expect(restart.mock.calls[0]?.[0].identity.providerHandle?.resumeCursor).toBe(leaf)
     expect(chain.at(-1)).toMatchObject({
       origin: 'resumed',
       handle: { nativeId: chain[0].handle.nativeId }
