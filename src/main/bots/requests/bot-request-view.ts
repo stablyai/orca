@@ -10,7 +10,7 @@ import type {
   BotRequestAsker
 } from '../../../shared/bots/access/bot-acts-for'
 import type { BotRequestPurpose } from './bot-request-policy'
-import type { BotGroupPeerScope } from '../../../shared/bots/bot-group-schema'
+import type { BotGroupPeerScope } from '../../../shared/bots/groups/bot-group-schema'
 import { clipAtWord } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   pairedSenderName,

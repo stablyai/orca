@@ -17,7 +17,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { structuredWorkerProcessIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { BotDispatchPlacement } from '../work/bot-chat-dispatches'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 
 const recordIn = (workspaceId: string, sessionId: OrcaSessionId) => {
   const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
