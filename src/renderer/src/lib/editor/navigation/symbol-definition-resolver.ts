@@ -254,13 +254,12 @@ export async function resolveSymbolDefinitions(
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const includePattern = getFamilyIncludePattern(grammar.family)
   const textSearch: SearchOptions = {
     query: request.symbolName,
     rootPath: request.worktreePath,
     caseSensitive: true,
     wholeWord: true,
-    includePattern: includePattern || undefined,
+    includePattern: getFamilyIncludePattern(grammar.family) || undefined,
     excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
     maxResults: MAX_RIPGREP_RESULTS,
     searchLane: 'navigation'
