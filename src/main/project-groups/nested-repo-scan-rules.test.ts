@@ -84,7 +84,9 @@ describe('nested repo gitignore whitespace', () => {
     ['foo\t', 'foo', false],
     // An indented `#` or `!` is a literal character, not a comment or negation.
     ['  #note', '  #note', true],
-    [' !bang', ' !bang', true]
+    [' !bang', ' !bang', true],
+    // Git skips a leading UTF-8 BOM.
+    ['\uFEFFfoo/', 'foo', true]
   ])('%j ignores %j: %s', async (gitignore, path, ignored) => {
     expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
   })
