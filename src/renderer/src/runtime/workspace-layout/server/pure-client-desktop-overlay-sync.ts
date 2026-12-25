@@ -81,8 +81,7 @@ export function createPureClientDesktopOverlaySync(
       lastSeenDrafts &&
       (state.openFiles !== lastSeenOpenFiles || state.editorDrafts !== lastSeenDrafts)
     ) {
-      const previous = { openFiles: lastSeenOpenFiles, editorDrafts: lastSeenDrafts }
-      trackEndedDrafts(previous, state, environmentId, endedDrafts)
+      trackEndedDrafts(lastSeenOpenFiles, lastSeenDrafts, state, environmentId, endedDrafts)
     }
   }
 

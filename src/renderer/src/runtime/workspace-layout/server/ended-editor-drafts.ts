@@ -2,18 +2,17 @@ import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropp
 import type { AppState } from '@/store/types'
 import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 
-type EditorTexts = Pick<AppState, 'openFiles' | 'editorDrafts'>
-
 /** Collects texts saved or discarded here: the same tab is still open without them, so no move took it. */
 export function trackEndedDrafts(
-  previous: EditorTexts,
-  state: EditorTexts,
+  filesBefore: AppState['openFiles'],
+  draftsBefore: AppState['editorDrafts'],
+  state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
   environmentId: string,
   ended: Set<string>
 ): void {
   const unsavedBefore = new Set(
-    previous.openFiles.flatMap((file) =>
-      file.isDirty && previous.editorDrafts[file.id] !== undefined ? [file.id] : []
+    filesBefore.flatMap((file) =>
+      file.isDirty && draftsBefore[file.id] !== undefined ? [file.id] : []
     )
   )
   for (const file of state.openFiles) {

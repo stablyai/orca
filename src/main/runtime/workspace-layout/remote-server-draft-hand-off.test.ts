@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { WorkspaceShare } from '../../../shared/window-ownership/group-share-derivation'
+import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import {
   pureClientDraftTabKey,
