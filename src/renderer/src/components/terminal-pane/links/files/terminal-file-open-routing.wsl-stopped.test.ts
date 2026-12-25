@@ -129,6 +129,28 @@ describe('a terminal link to a stopped distro’s file', () => {
     expect(openFailure).not.toHaveBeenCalled()
   })
 
+  it('a distro that stops during folder resolution is refused before opening the folder', async () => {
+    resolveHostWorkspaceFile.mockImplementationOnce(async () => {
+      useAppStore.setState({ wslHostStatuses: { 'wsl-g16': STOPPED } })
+      return {
+        kind: 'host',
+        absolutePath: '/home/qa/repo/dir',
+        worktreeId: 'wt-1',
+        worktreePath: '/home/qa/repo',
+        executionHostId: 'runtime:wsl-g16',
+        isDirectory: true
+      }
+    })
+    clickLink({ openWithSystemDefault: true }, '/home/qa/repo/dir')
+    await vi.waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(toastError).toHaveBeenCalledWith("Failed to open 'dir'.", {
+      description: 'orca-qa-g16 is stopped',
+      action: expect.objectContaining({ label: 'Start' })
+    })
+    expect(openFilePath).not.toHaveBeenCalled()
+    expect(openFailure).not.toHaveBeenCalled()
+  })
+
   it('a running distro that cannot be reached still reports "couldn\'t check"', async () => {
     clickLink()
     await vi.waitFor(() => expect(openFailure).toHaveBeenCalled())

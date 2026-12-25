@@ -2,22 +2,36 @@ import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-des
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { showOutsideDirectoryFolderToast } from '@/lib/files/open/file-link-open-failure-toast'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 import {
-  isPathOutsideAllowedDirectoriesError,
-  isUncHostAccessCancelledError
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  isUncHostAccessCancelledError,
+  isPathOutsideAllowedDirectoriesError
 } from '../../../../../../shared/file-access/local-file-access'
-import { isSshWorkspaceGrantRefusal } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { HostFileRefusal } from '../../host-files/host-file-refusal'
 import {
   getTerminalFileContext,
+  getTerminalFileSystemOpenOwnerHostId,
   type TerminalFileContext
 } from '../../host-files/terminal-file-path-mapping'
-import {
-  CLIENT_LOCAL_FILE_TARGET,
-  hostGrantedEditorFields,
-  resolveHostWorkspaceFile,
-  type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+import {
+  isLiveCwdLink,
+  resolveOrStatTerminalFile,
+  type LiveCwdLink,
+  type ResolvedTerminalOpenState
+} from './terminal-file-resolve'
+
+export {
+  isLiveCwdLink,
+  resolveOrStatTerminalFile,
+  type LiveCwdLink,
+  type ResolvedTerminalOpenState
+}
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
@@ -112,7 +126,7 @@ export function reportTerminalFileOpenError(
   error: unknown,
   isCurrentRequest: () => boolean,
   deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>,
-  fileContext: Parameters<typeof statUserOpenedPath>[0],
+  fileContext: TerminalFileContext,
   filePath: string
 ): void {
   if (!isCurrentRequest() || !deps.onOpenFailure) {
@@ -123,8 +137,70 @@ export function reportTerminalFileOpenError(
   if (!missing && refuseStoppedWslHostFile(fileContext, filePath, true)) {
     return
   }
+  if (error instanceof HostFileRefusal && error.details?.reason === 'outside-directory') {
+    const targetPath = error.details.absolutePath
+    const revealOwner = getTerminalFileSystemOpenOwnerHostId(fileContext)
+    if (
+      revealOwner &&
+      showOutsideDirectoryFolderToast(targetPath, revealOwner, (isCurrentReveal) =>
+        revealOutsideDirectoryOnHost(targetPath, revealOwner, fileContext, deps, isCurrentReveal)
+      )
+    ) {
+      return
+    }
+    deps.onOpenFailure({ verdict: 'unavailable', error })
+    return
+  }
   // Why: loss of contact with the host is not evidence the file is gone.
   deps.onOpenFailure({ verdict: missing ? 'missing' : 'unverifiable', error })
+}
+
+async function revealOutsideDirectoryOnHost(
+  targetPath: string,
+  revealOwner: ExecutionHostId,
+  fileContext: TerminalFileContext,
+  deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>,
+  isCurrentReveal: () => boolean
+): Promise<void> {
+  if (refuseStoppedWslHostFile(fileContext, targetPath, true)) {
+    return
+  }
+  if (revealOwner === LOCAL_EXECUTION_HOST_ID) {
+    await revealInFileManager(targetPath, revealOwner)
+    return
+  }
+  const ownerWorktreeId = fileContext.worktreeId ?? ''
+  const ownerWorktreePath = fileContext.worktreePath ?? ''
+  let target: ResolvedTerminalOpenState | null
+  try {
+    target = await resolveOrStatTerminalFile(
+      fileContext,
+      ownerWorktreeId,
+      ownerWorktreePath,
+      targetPath,
+      {
+        worktreeId: ownerWorktreeId,
+        worktreePath: ownerWorktreePath,
+        hostFileOnly: true,
+        existenceOnly: true,
+        allowOutsideDirectory: true
+      },
+      true,
+      isCurrentReveal
+    )
+  } catch (revealError) {
+    reportTerminalFileOpenError(revealError, isCurrentReveal, deps, fileContext, targetPath)
+    return
+  }
+  if (
+    !target ||
+    !isCurrentReveal() ||
+    getTerminalFileSystemOpenOwnerHostId(target.fileContext) !== revealOwner ||
+    refuseStoppedWslHostFile(fileContext, target.mappedFilePath, true)
+  ) {
+    return
+  }
+  await revealInFileManager(target.mappedFilePath, revealOwner)
 }
 
 /** Stat a confined path directly, refusing symlink escapes, out-of-root errors, and directories. */
@@ -168,132 +244,4 @@ export async function statConfinedFile(
     return null
   }
   return { isDirectory: false, escapesWorktree: false }
-}
-
-export type ResolvedTerminalOpenState = {
-  worktreeId: string
-  worktreePath: string
-  mappedFilePath: string
-  fileContext: TerminalFileContext
-  hostWorkspaceFile: HostWorkspaceFile | null
-  hostGrant: ReturnType<typeof hostGrantedEditorFields> | null
-  clientLocal: boolean
-  statResult: { isDirectory: boolean; escapesWorktree: boolean }
-}
-
-type LiveCwdLinkFields = Pick<
-  TerminalFileOpenDeps,
-  | 'worktreeId'
-  | 'worktreePath'
-  | 'runtimeEnvironmentId'
-  | 'relativeLinkPath'
-  | 'terminalHandle'
-  | 'relativeLinkCwd'
->
-
-export type LiveCwdLink = LiveCwdLinkFields & { relativeLinkPath: string; terminalHandle: string }
-
-/** A relative link in a paired terminal, whose host knows the terminal's current folder. */
-export function isLiveCwdLink<T extends LiveCwdLinkFields>(deps: T): deps is T & LiveCwdLink {
-  return Boolean(deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle)
-}
-
-/** Resolve or stat a terminal file path; paired relative links check the terminal's live cwd first. */
-export async function resolveOrStatTerminalFile(
-  fileContext: TerminalFileContext,
-  worktreeId: string,
-  worktreePath: string,
-  mappedFilePath: string,
-  deps: TerminalFileOpenDeps,
-  openWithSystemDefault: boolean,
-  isCurrentRequest: () => boolean
-): Promise<ResolvedTerminalOpenState | null> {
-  const fromOwner = (
-    owner: NonNullable<Awaited<ReturnType<typeof resolveHostWorkspaceFile>>>
-  ): ResolvedTerminalOpenState => {
-    if (owner.kind === 'grant') {
-      return {
-        worktreeId,
-        worktreePath,
-        mappedFilePath: owner.absolutePath,
-        fileContext,
-        hostWorkspaceFile: null,
-        hostGrant: hostGrantedEditorFields(owner),
-        clientLocal: false,
-        statResult: { isDirectory: false, escapesWorktree: true }
-      }
-    }
-    if (owner.kind === 'client') {
-      return {
-        worktreeId,
-        worktreePath,
-        mappedFilePath,
-        fileContext: { ...fileContext, target: CLIENT_LOCAL_FILE_TARGET, connectionId: undefined },
-        hostWorkspaceFile: null,
-        hostGrant: null,
-        clientLocal: true,
-        statResult: { isDirectory: owner.isDirectory, escapesWorktree: false }
-      }
-    }
-    if (owner.kind === 'host') {
-      return {
-        worktreeId: owner.worktreeId,
-        worktreePath: owner.worktreePath,
-        mappedFilePath: owner.absolutePath,
-        fileContext: {
-          ...fileContext,
-          worktreeId: owner.worktreeId,
-          worktreePath: owner.worktreePath
-        },
-        hostWorkspaceFile: owner,
-        hostGrant: null,
-        clientLocal: false,
-        statResult: { isDirectory: owner.isDirectory, escapesWorktree: false }
-      }
-    }
-    throw new Error(`Unable to open terminal file target: ${mappedFilePath}`)
-  }
-
-  if (isLiveCwdLink(deps)) {
-    try {
-      const liveOwner = await resolveHostWorkspaceFile(fileContext, deps.relativeLinkPath, {
-        ...deps,
-        openWithSystemDefault,
-        hostFileOnly: true,
-        forceHostResolve: true,
-        cwd: deps.relativeLinkCwd
-      })
-      if (liveOwner) {
-        return fromOwner(liveOwner)
-      }
-    } catch (liveError) {
-      if (!isCurrentRequest()) {
-        return null
-      }
-      if (!isMissingRuntimePathError(liveError) && !isSshWorkspaceGrantRefusal(liveError)) {
-        throw liveError
-      }
-    }
-    if (!isCurrentRequest()) {
-      return null
-    }
-  }
-  const owner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
-    ...deps,
-    openWithSystemDefault
-  })
-  if (owner) {
-    return fromOwner(owner)
-  }
-  const statResult = await statUserOpenedPath(fileContext, mappedFilePath)
-  return {
-    worktreeId,
-    worktreePath,
-    mappedFilePath,
-    fileContext,
-    hostWorkspaceFile: null,
-    hostGrant: null,
-    clientLocal: false,
-    statResult
-  }
 }

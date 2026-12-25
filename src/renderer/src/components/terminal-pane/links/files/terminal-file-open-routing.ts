@@ -14,6 +14,7 @@ import {
 } from './terminal-worktree-path-link'
 import {
   getTerminalFileContext,
+  getTerminalFileSystemOpenOwnerHostId,
   mapTerminalFilePath,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
@@ -161,7 +162,7 @@ export function openDetectedFilePath(
       return
     }
 
-    const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
+    const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
     if (explicitGroupRequest && openWithSystemDefault) {
       refuseExplicitNonEditorRoute()
       return
@@ -175,7 +176,7 @@ export function openDetectedFilePath(
     }
     // Remote hints promise Orca before resolution; explicit group requests must reach HTML branch to be refused.
     const pageDestination = htmlPageDestination(mappedFilePath, deps, {
-      systemDefault: canOpenWithSystemDefault && !clientLocal && hostGrant === null,
+      systemDefault: canOpenLocalClientFile && !clientLocal && hostGrant === null,
       explicitGroupRequest,
       openWithSystemDefault
     })
@@ -183,7 +184,7 @@ export function openDetectedFilePath(
       ? pageDestination === 'system'
       : openWithSystemDefault
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
-    if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
+    if (opensWithSystemDefault && canOpenLocalClientFile && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
       const location = line === null ? undefined : { line, column: column ?? undefined }
       if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
@@ -195,6 +196,10 @@ export function openDetectedFilePath(
       if (refuseExplicitNonEditorRoute()) {
         return
       }
+      // Recheck after stat: the distro may have stopped before Windows opens or probes the folder (E9).
+      if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
+        return
+      }
       await openDetectedFolder({
         folderPath: mappedFilePath,
         worktreeId,
@@ -203,7 +208,7 @@ export function openDetectedFilePath(
         sourceHostId: sourceFileHostId,
         runtimeEnvironmentId,
         openWithSystemDefault: openWithSystemDefault || clientLocal,
-        canOpenWithSystemDefault,
+        systemOpenOwnerHostId: getTerminalFileSystemOpenOwnerHostId(fileContext),
         isCurrentRequest,
         onFailure: (failure) => {
           // Why: the OS open is awaited, so a newer click may own the toast by now.
@@ -216,7 +221,7 @@ export function openDetectedFilePath(
     }
 
     // Shift+Cmd/Ctrl must match popover’s Download & open with default app; OS cannot directly launch remote paths.
-    if (openWithSystemDefault && !canOpenWithSystemDefault) {
+    if (openWithSystemDefault && !canOpenLocalClientFile) {
       const download = { grant: hostGrant, isCurrent: isCurrentRequest }
       if (await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath, download)) {
         return
@@ -244,7 +249,7 @@ export function openDetectedFilePath(
           worktreeId,
           placementWorkspaceId: deps.worktreeId,
           clientLocal,
-          canOpenWithSystemDefault,
+          canOpenWithSystemDefault: canOpenLocalClientFile,
           ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
           linkContext,
           ...(explicitGroupRequest
