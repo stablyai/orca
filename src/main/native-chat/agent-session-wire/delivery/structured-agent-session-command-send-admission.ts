@@ -1,4 +1,4 @@
-import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { TurnOutcome } from '../operations/structured-agent-session-turns'
 import {

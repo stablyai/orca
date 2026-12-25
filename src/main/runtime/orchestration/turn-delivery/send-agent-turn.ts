@@ -4,8 +4,8 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentSessionSendSubmission,
   type AgentSessionQueuedSendReceipt
