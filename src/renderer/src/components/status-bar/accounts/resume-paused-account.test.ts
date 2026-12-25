@@ -15,27 +15,33 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 }))
 
 const initial = useAppStore.getState()
-afterEach(() => useAppStore.setState(initial, true))
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useAppStore.setState(initial, true)
+})
 
 it('keeps both accounts resumed when two saves overlap, also after one fails', async () => {
+  let saved = {
+    ...getDefaultSettings('/home/me'),
+    pausedAccounts: { codex: ['a', 'b', 'c'] }
+  }
+  vi.stubGlobal('api', { settings: { get: async () => saved } })
+  // The store stays behind, as when another settings write overlaps these.
   const save = vi.fn(async (updates: object) => {
     const fails = save.mock.calls.length === 1
     await Promise.resolve()
     if (fails) {
       throw new Error('Disk full')
     }
-    useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
+    saved = { ...saved, ...updates }
   })
-  useAppStore.setState({
-    settings: { ...getDefaultSettings('/home/me'), pausedAccounts: { codex: ['a', 'b', 'c'] } },
-    updateSettingsOrThrow: save
-  })
+  useAppStore.setState({ settings: saved, updateSettingsOrThrow: save })
   const failed = resumePausedAccount({ kind: 'local' }, 'codex', 'c')
   const first = resumePausedAccount({ kind: 'local' }, 'codex', 'a')
   const second = resumePausedAccount({ kind: 'local' }, 'codex', 'b')
   await expect(failed).rejects.toThrow('Disk full')
   await Promise.all([first, second])
-  expect(useAppStore.getState().settings?.pausedAccounts).toEqual({ codex: ['c'] })
+  expect(saved.pausedAccounts).toEqual({ codex: ['c'] })
 })
 
 it('never sends a waiting resume to the machine that replaced its host', async () => {

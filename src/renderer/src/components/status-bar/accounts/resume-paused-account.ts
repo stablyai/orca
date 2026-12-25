@@ -8,7 +8,6 @@ import {
   type RuntimeTargetPairing
 } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -28,7 +27,8 @@ async function resume(
     }
   })
   if (target.kind === 'local') {
-    await appStoreActions.updateSettingsOrThrow(without(useAppStore.getState().settings ?? {}))
+    // Why not the store: it misses a save that overlapped another settings write.
+    await appStoreActions.updateSettingsOrThrow(without(await window.api.settings.get()))
     return
   }
   assertCurrent()
