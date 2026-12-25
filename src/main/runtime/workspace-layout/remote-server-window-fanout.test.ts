@@ -337,7 +337,7 @@ describe('RemoteServerWindowFanout (ipc#8 and ipc#10)', () => {
     applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, {
       draftsSet: {
         [keyA]: { ...file('a.txt'), dirtyDraftContent: 'text a' },
-        [keyB]: { ...file('b.txt'), dirtyDraftContent: 'text b' }
+        [keyB]: { ...file('b.txt'), dirtyDraftContent: 'text b', fromProjectMove: true }
       }
     })
 
@@ -354,7 +354,7 @@ describe('RemoteServerWindowFanout (ipc#8 and ipc#10)', () => {
       emit: (frame) => frames.push(frame)
     })
     expect(frames[0]?.type === 'snapshot' && frames[0].workspaces[0]?.layout.editorDrafts).toEqual({
-      'editor::env-fanout-1:%2Fws-a%2Fb.txt': { dirtyDraftContent: 'text b' }
+      'editor::env-fanout-1:%2Fws-a%2Fb.txt': { dirtyDraftContent: 'text b', fromProjectMove: true }
     })
 
     // The new window goes away before it saved: the tab is back in main, with its text.
