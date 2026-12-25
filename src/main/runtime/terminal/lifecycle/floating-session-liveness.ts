@@ -139,11 +139,16 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.clearWaitBlockedCheckState(ptyId)
     this.trustDialogStatus.forget(ptyId)
     this.forgetRetiredPtyOutput(ptyId)
-    // Rediscovered SSH sessions must still reject host reports from before pruning.
     if (!pty || processDeathCertified) {
       this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
+      this.disposeHeadlessTerminalOnExit(ptyId)
+    } else {
+      // The relay can rediscover this process without supplying its prior screen.
+      const model = this.headlessTerminals.get(ptyId)
+      if (model) {
+        model.prunedRemote = { connectionId: pty.connectionId, incarnationId: pty.incarnationId }
+      }
     }
-    this.disposeHeadlessTerminalOnExit(ptyId)
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
     this.invalidatePtyIncarnationHandle(ptyId)
