@@ -17,14 +17,14 @@ import {
   botRequestRefusal,
   isBotRequestPurpose,
   type BotRequestPurpose
-} from '../../main/bots/bot-request-policy'
+} from '../../main/bots/requests/bot-request-policy'
 import {
   botAnswerView,
   botRequestSentNext,
   botRequestUnansweredText,
   botRequestView,
   type BotRequestRecord
-} from '../../main/bots/bot-request-view'
+} from '../../main/bots/requests/bot-request-view'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import { OWNER_SLACK_ID } from '../bot-automation-eval/bot-automation-eval-slack'
 import type { StandInIo } from './bot-orchestration-eval-orca'

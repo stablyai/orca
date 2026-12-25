@@ -69,6 +69,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     // Why: no local main owns a paired client's session, so the move stays in this window.
     moveLeafToNewTab: () => Promise.resolve({ status: 'not_held' }),
     getMainBufferSnapshot: () => Promise.resolve(null),
+    getPlaceholderImages: () => Promise.resolve([]),
     // Why: remote-runtime PTYs skip local main (no side-effect source); renderer byte parsing stays authoritative.
     onSideEffect: () => noopUnsubscribe,
     getSideEffectSnapshot: () => Promise.resolve(null),

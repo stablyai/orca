@@ -6,6 +6,11 @@ import {
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { hasMarkdownExtension } from '@/lib/editor/markdown/markdown-internal-links'
+import {
+  isMarkdownDocumentListUsed,
+  onMarkdownDocumentListFirstUse
+} from './markdown-document-list-use'
+import type { MarkdownDocumentListTracking } from './use-markdown-document-list-tracking'
 import { MARKDOWN_DOCUMENT_LIST_JOIN_WINDOW_MS } from './markdown-document-list-request'
 
 const DOCUMENT_WATCH_DEBOUNCE_MS = 125
@@ -72,14 +77,13 @@ export function useMarkdownDocumentWatchRefresh({
   worktreePath,
   runtimeEnvironmentId,
   refresh,
-  isListed
+  tracking: { isListed, shownListRef, relistOverdueRef, ownsList }
 }: {
   enabled: boolean
   worktreePath: string | null
   runtimeEnvironmentId: string | null | undefined
   refresh: (requireFresh: boolean, freshAfter: number) => Promise<void>
-  /** Whether the settled list holds this root-relative path; false while a listing is in flight. */
-  isListed: (relativePath: string) => boolean
+  tracking: MarkdownDocumentListTracking
 }): void {
   const owner = runtimeEnvironmentId?.trim() || null
 
@@ -106,7 +110,7 @@ export function useMarkdownDocumentWatchRefresh({
         scheduleScan()
       }
     }
-    const scheduleScan = (): void => {
+    const scheduleScan = (delayMs = DOCUMENT_WATCH_DEBOUNCE_MS): void => {
       // Why: never push an armed scan back; watch batches arrive faster than the debounce under sustained writes.
       if (timer !== undefined) {
         return
@@ -128,7 +132,7 @@ export function useMarkdownDocumentWatchRefresh({
           }
           endScan(scan)
         })
-      }, DOCUMENT_WATCH_DEBOUNCE_MS)
+      }, delayMs)
     }
     const handleChange = (event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void => {
       const { payload, runtimeEnvironmentId: eventOwner } = event.detail
@@ -139,6 +143,12 @@ export function useMarkdownDocumentWatchRefresh({
       }
       latestChangeAt = performance.now()
       latestMembershipChangeAt.set(membershipChangeKey(owner, worktreePath), latestChangeAt)
+      // After the timestamps, so a later foreground listing never joins a scan older than this poll.
+      // Main polls every 10 s while a watch is down; walk the folder only for a list something draws on.
+      if (payload.watchStillDown && !isMarkdownDocumentListUsed(shownListRef.current)) {
+        relistOverdueRef.current = true
+        return
+      }
       if (activeScan !== null) {
         changedDuringScan = true
         return
@@ -146,11 +156,23 @@ export function useMarkdownDocumentWatchRefresh({
       scheduleScan()
     }
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
+    const stopFirstUse = onMarkdownDocumentListFirstUse((documents) => {
+      if (!relistOverdueRef.current || !ownsList(documents)) {
+        return false
+      }
+      if (activeScan !== null) {
+        changedDuringScan = true
+        return true
+      }
+      scheduleScan(0)
+      return true
+    })
     return () => {
       disposed = true
+      stopFirstUse()
       clearTimeout(timer)
       clearTimeout(scanWatchdog)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     }
-  }, [enabled, owner, worktreePath, refresh, isListed])
+  }, [enabled, owner, worktreePath, refresh, isListed, shownListRef, relistOverdueRef, ownsList])
 }

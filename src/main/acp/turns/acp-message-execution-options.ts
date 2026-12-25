@@ -91,7 +91,9 @@ export async function prepareAcpMessageOptions(
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>,
   /** Recycles the child once when a degraded process rejects a model as unknown. */
-  staleModel?: AcpStaleModelRecycle
+  staleModel?: AcpStaleModelRecycle,
+  /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
+  leavesOutRefusedEffort = false
 ): Promise<{ applied: boolean; confirmedModel?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
@@ -110,6 +112,9 @@ export async function prepareAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
+      if (leavesOutRefusedEffort) {
+        continue
+      }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
         new AgentSessionOptionRejectedError(detail),

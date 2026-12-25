@@ -3,7 +3,7 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { journalItemLifecycleState } from '../journal-item-status-metadata'
+import { journalItemLifecycleState } from '../items/journal-item-status-metadata'
 import { lostLiveWorkJournalBody } from '../item-lifecycle/journal-subagent-liveness'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session/journal/provider-timeline-item-key'

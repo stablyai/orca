@@ -14,10 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
-import {
-  isAwaitingWorkspaceEmojiShortcodes,
-  resolveAwaitedWorkspaceEmojiShortcodes
-} from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useWorktreeMetaWorkspace } from './use-worktree-meta-workspace'
 import {
   getScreenSubmitShortcutLabel,
@@ -101,6 +98,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     items: getWorkspaceAttachments(worktree ?? {})
   }))
   const [displayNameInput, setDisplayNameInput] = useState(initial.displayName)
+  const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   // Why: retyping the automatic branch name is still an explicit name, so editing pins it.
   const [displayNameEdited, setDisplayNameEdited] = useState(false)
   const [commentInput, setCommentInput] = useState(initial.comment)
@@ -128,9 +126,9 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     await runWithFinally(
       async () => {
         let settledName = displayNameInput
-        if (displayNameEdited && isAwaitingWorkspaceEmojiShortcodes(displayNameInput)) {
+        if (displayNameEdited && pendingShortcodes.isAwaited(displayNameInput)) {
           setAwaitingEmoji(true)
-          settledName = await resolveAwaitedWorkspaceEmojiShortcodes(displayNameInput)
+          settledName = await pendingShortcodes.resolve(displayNameInput)
           setAwaitingEmoji(false)
         }
         const displayName = settledName.trim()
@@ -245,6 +243,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
               setDisplayNameInput(value)
               setDisplayNameEdited(true)
             }}
+            pendingShortcodes={pendingShortcodes}
             portalContainer={dialogElement}
             // Not disabled: that drops focus, so a failed save could not be retried from the keyboard.
             readOnly={awaitingEmoji}

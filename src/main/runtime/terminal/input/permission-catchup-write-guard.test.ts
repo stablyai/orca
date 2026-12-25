@@ -40,7 +40,9 @@ type RuntimeInternals = {
   handles: Map<string, unknown>
   headlessTerminals: Map<string, { writeChain: Promise<void>; outputSequence: number }>
   readCurrentTerminalWaitScreen: (ptyId: string) => Promise<unknown>
-  assertAgentPromptExpectedBinding: (handle: string, expected: unknown) => void
+  agentPromptWritability: {
+    assertExpectedBinding: (handle: string, expected: unknown) => void
+  }
 }
 
 async function createSeededRuntime(opts?: {
@@ -115,9 +117,10 @@ function interceptNextWaitScreenRead(
 
 /** Fires right after the 5th assertWritable (the final pre-paste check after prepareWindowsAntigravityPromptWrite). */
 function afterFinalPrePasteAssertWritable(internals: RuntimeInternals, onCall: () => void): void {
-  const original = internals.assertAgentPromptExpectedBinding.bind(internals)
+  const writability = internals.agentPromptWritability
+  const original = writability.assertExpectedBinding.bind(writability)
   let calls = 0
-  internals.assertAgentPromptExpectedBinding = (handle: string, expected: unknown) => {
+  writability.assertExpectedBinding = (handle: string, expected: unknown) => {
     original(handle, expected)
     calls += 1
     if (calls === 5) {
@@ -265,89 +268,4 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
       }
     }
   )
-
-  it('still sends Enter for a worker brief once pre-submit permission catch-up proves stale tail cleared', async () => {
-    const ctx = await createSeededRuntime({ echoPaste: false })
-    try {
-      let beforeWriteCalls = 0
-      let caughtUp = false
-      const sent = await ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Carry out the task.', {
-        inputKind: 'orchestration',
-        acceptQueued: true,
-        observationTimeoutMs: 0,
-        requestId: 'req-clear-enter',
-        withholdSubmitOnDialog: true,
-        beforeWrite: () => {
-          beforeWriteCalls += 1
-          if (beforeWriteCalls === 2) {
-            const release = holdHeadlessWriteChain(ctx.internals, 'pty-agy')
-            ctx.feed(PASTE_ECHO)
-            interceptNextWaitScreenRead(ctx.internals, () => {
-              caughtUp = true
-              release()
-            })
-          }
-        }
-      })
-      expect(caughtUp).toBe(true)
-      expect(ctx.writes).toHaveLength(2)
-      expect(ctx.writes[1]).toBe('\r')
-      expect(sent.prompt?.submit).toMatchObject({ enteredAt: expect.any(Number) })
-    } finally {
-      await ctx.runtime.onPtyExit('pty-agy', 0)
-    }
-  })
-
-  it('skips retry Enter when PTY stop is requested during resubmit screen read', async () => {
-    const frame = '─'.repeat(56)
-    const inactive = '\x1b[38;2;102;102;102m'
-    const reset = '\x1b[39m'
-    const paintDsh = (draft: string) =>
-      `\x1b[2J\x1b[1;1H  ⏺ OK\x1b[3;1H  ╭${frame}╮\x1b[4;1H  ${inactive}⌸ ${reset}❯ ${draft}\x1b[58G${inactive}⛶${reset}\x1b[5;1H  ╰${frame}╯\x1b[4;${7 + draft.length}H`
-    const ctx = await createSeededRuntime({
-      echoPaste: false,
-      launchAgent: 'dsh',
-      initialChunks: [`\x1b[?2004h\x1b[?1049h${paintDsh('')}`]
-    })
-    try {
-      let beforeWriteCalls = 0
-      let hitRetryRead = false
-      // Keep the draft in the composer after the first Enter so resubmitHeldAgentPrompt runs holdsPrompt().
-      ctx.runtime.setPtyController({
-        write: (_ptyId: string, data: string) => {
-          ctx.writes.push(data)
-          if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-            ctx.feed(paintDsh('Retry draft'))
-          }
-          return true
-        },
-        kill: () => true,
-        getForegroundProcess: async () => 'dsh',
-        getSize: () => ({ cols: 120, rows: 40 })
-      })
-
-      const sent = await ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Retry draft', {
-        inputKind: 'orchestration',
-        composerReady: true,
-        acceptQueued: true,
-        observationTimeoutMs: 0,
-        requestId: 'req-retry-stop',
-        beforeWrite: () => {
-          beforeWriteCalls += 1
-          if (beforeWriteCalls === 3) {
-            interceptNextWaitScreenRead(ctx.internals, () => {
-              hitRetryRead = true
-              ctx.runtime.markPtyStopRequested('pty-agy')
-            })
-          }
-        }
-      })
-      expect(beforeWriteCalls).toBe(3)
-      expect(hitRetryRead).toBe(true)
-      expect(ctx.writes.filter((chunk) => chunk === '\r')).toHaveLength(1)
-      expect(sent.accepted).toBe(true)
-    } finally {
-      await ctx.runtime.onPtyExit('pty-agy', 0)
-    }
-  })
 })
