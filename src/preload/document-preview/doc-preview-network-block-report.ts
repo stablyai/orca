@@ -1,3 +1,5 @@
+import { DOC_PREVIEW_CONTENT_SECURITY_POLICY } from '../../shared/document-preview/doc-preview-content-security-policy'
+
 // Keep this literal: shared imports emit chunk requires the sandboxed preload cannot load.
 export const PRELOAD_DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL = 'docPreview:networkBlocked'
 
@@ -6,7 +8,12 @@ const OUTSIDE_URL = /^(?:https?|wss?):\/\//i
 /** Report CSP-refused outside loads from the isolated world; the page cannot forge trusted violation events. */
 export function installDocPreviewNetworkBlockReport(report: (blockedOrigin: string) => void): void {
   const onViolation = (event: SecurityPolicyViolationEvent): void => {
-    if (event.isTrusted && OUTSIDE_URL.test(event.blockedURI)) {
+    // A page's own policy fires its own event for the same refused load.
+    if (
+      event.isTrusted &&
+      event.originalPolicy === DOC_PREVIEW_CONTENT_SECURITY_POLICY &&
+      OUTSIDE_URL.test(event.blockedURI)
+    ) {
       report(new URL(event.blockedURI).origin)
     }
   }

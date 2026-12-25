@@ -17,6 +17,7 @@ import { registerDocPreviewSchemePrivileges } from '../doc-preview-scheme-privil
 
 // The forgery runs first: one frame's IPC is ordered, so a counted forgery would precede the sentinel.
 const DOCUMENT = `<!doctype html><html><head>
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'">
 <script>
 window.addEventListener('securitypolicyviolation', (event) => event.stopImmediatePropagation(), true)
 document.dispatchEvent(new SecurityPolicyViolationEvent('securitypolicyviolation', {
@@ -41,7 +42,21 @@ window.addEventListener('load', () => setTimeout(() => {
   document.close()
 }))
 </script>`
-const NOTICE_WAIT_MS = 10_000
+// Together these stay inside runElectronFixture's 45 s limit, so a stall names its phase.
+const STARTUP_DEADLINE_MS = 8_000
+const LOAD_DEADLINE_MS = 11_000
+
+async function withinDeadline<T>(phase: string, ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stalled = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`${phase} stalled for ${ms} ms`)), ms)
+  })
+  try {
+    return await Promise.race([work, stalled])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 async function run(): Promise<void> {
   const home = process.env.HOME
@@ -52,7 +67,7 @@ async function run(): Promise<void> {
   applyBackgroundActivationPolicy()
   registerDocPreviewSchemePrivileges()
   initializeBrowserProcessUserAgent('clean')
-  await app.whenReady()
+  await withinDeadline('startup', STARTUP_DEADLINE_MS, app.whenReady())
 
   const root = join(home, 'doc')
   mkdirSync(root, { recursive: true })
@@ -102,23 +117,27 @@ async function run(): Promise<void> {
   })
   installDocPreviewGuestPolicy(window.webContents, { id: -1, send: () => {} })
 
-  const noticeAfter = async (load: () => void): Promise<DocPreviewFailure | null> => {
+  const noticeAfter = async (
+    phase: string,
+    load: () => void
+  ): Promise<DocPreviewFailure | null> => {
     latest = null
     const settled = new Promise<void>((resolve) => {
       settle = resolve
-      // Reports follow the commit; a cold renderer can take seconds to reach it.
-      window.webContents.once('did-navigate', () => setTimeout(resolve, NOTICE_WAIT_MS))
     })
+    const notice = withinDeadline(phase, LOAD_DEADLINE_MS, settled)
     load()
-    await settled
+    await notice
     return latest
   }
   const firstLoad = await noticeAfter(
+    'first load',
     () => void window.loadURL(buildDocPreviewUrl(grant.id, 'index.html'))
   )
   const loadedUrl = window.webContents.getURL()
-  const reload = await noticeAfter(() => window.webContents.reload())
+  const reload = await noticeAfter('reload', () => window.webContents.reload())
   const rewritten = await noticeAfter(
+    'rewritten page',
     () => void window.loadURL(buildDocPreviewUrl(grant.id, 'rewritten.html'))
   )
   await writeElectronFixtureResult({
