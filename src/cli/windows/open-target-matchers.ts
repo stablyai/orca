@@ -15,6 +15,7 @@ import type {
   WorkspaceWindowClaim
 } from '../../shared/window-ownership/window-claims'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export function normalizePathKey(rawPath: string): string {
@@ -23,8 +24,13 @@ export function normalizePathKey(rawPath: string): string {
 }
 
 // Why: quoted args, `path:~/…` and some Windows shells hand the CLI a literal `~`.
+function expandCallerHome(raw: string, cwd: string): string {
+  // A WSL caller's `~` is its Linux home, not the Windows one this CLI sees.
+  return getWslCallerDistro(cwd) ? raw : expandLeadingHomePath(raw, os.homedir())
+}
+
 function resolveTargetPath(raw: string, cwd: string): string {
-  return path.resolve(cwd, expandLeadingHomePath(raw, os.homedir()))
+  return path.resolve(cwd, expandCallerHome(raw, cwd))
 }
 
 export function maybeResolveLocalPath(raw: string, cwd: string): string | null {
@@ -44,9 +50,9 @@ export function maybeResolveLocalPath(raw: string, cwd: string): string | null {
 }
 
 // Why: only `~` is expanded; WSL Linux and remote `path:` selectors must reach the runtime as typed.
-export function expandPathSelector(selector: string): string {
+export function expandPathSelector(selector: string, cwd: string): string {
   return selector.startsWith('path:')
-    ? `path:${expandLeadingHomePath(selector.slice('path:'.length), os.homedir())}`
+    ? `path:${expandCallerHome(selector.slice('path:'.length), cwd)}`
     : selector
 }
 
