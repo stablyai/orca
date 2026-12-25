@@ -1,5 +1,5 @@
+import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
 import {
-  type JiraConnectResult,
   jiraConnectForTarget,
   jiraDisconnectForTarget,
   jiraTestConnectionForTarget

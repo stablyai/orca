@@ -27,7 +27,7 @@ import { bindModelRestoreNeededSubscription } from './model-restore-needed-subsc
 
 import { terminalInputEchoAllowanceMs } from './terminal-input-echo-delay'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { ForegroundOutputRefreshSession } from './foreground-output-refresh-session'
 
 export type ForegroundOutputRefresh = {
   foregroundRewriteChunkEndedWithCarriageReturn: boolean
@@ -58,7 +58,7 @@ export type ForegroundOutputRefresh = {
   }
 }
 
-export function bindForegroundOutputRefresh(session: ConnectPanePtySession): void {
+export function bindForegroundOutputRefresh(session: ForegroundOutputRefreshSession): void {
   // Extends the suppression window; every backpressure signal resets the timer so the deferred repaint fires once, SUPPRESS_MS after the last signal.
   session.noteHiddenOutputRestoreFloodBackpressure = function (): void {
     session.extendHiddenOutputRestoreFloodSuppression()

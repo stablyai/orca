@@ -70,7 +70,7 @@ it('tags an automatic call’s compatibility probe, so it never wakes an idle ho
 it('tags the probe of a call whose own params say it is a background read', async () => {
   const sent = stubIdleHost()
   await expect(
-    callRuntimeRpc(target, 'git.status', { admissionTier: 'background' })
+    callRuntimeRpc<unknown>(target, 'git.status', { admissionTier: 'background' })
   ).rejects.toThrow()
   expect(sent).toEqual([{ method: 'status.get', background: true }])
 })
