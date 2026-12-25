@@ -9,7 +9,7 @@ import {
   mentionedClientBots,
   mentionedServerBots,
   type BotMentionChat
-} from '../../shared/bots/bot-mention-context'
+} from '../../shared/bots/turns/bot-mention-context'
 import { soulSpecialty } from '../../shared/bot-roster'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'

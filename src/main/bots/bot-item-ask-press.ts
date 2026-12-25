@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { slackMembersOf, type Bot } from '../../shared/bot-types'
 import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../shared/bots/bot-home-of'
-import { botItemQuestionShape, botItemQuickReplyText } from '../../shared/bots/bot-item-ask'
+import { botItemQuestionShape, botItemQuickReplyText } from '../../shared/bots/items/bot-item-ask'
 import { botShareUsable } from '../../shared/bots/bot-team-shares'
 import {
   cloudConversation,
