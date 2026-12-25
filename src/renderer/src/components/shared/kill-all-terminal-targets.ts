@@ -2,17 +2,48 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
+import { resolveWorktreeOperationRouteResultForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import {
   collectPtyIdsForTab,
   type TerminalTabRetirementState
 } from '@/store/terminals/retirement/terminal-tab-retirement'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 
 export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
   Pick<AppState, 'activeWorktreeId'>
 
 type TabEvidence = { rowPtyId?: string | null; unifiedHost?: string | null }
+
+/** Two hosts list the workspace, so the tab's own PTYs and host stamp must all name this computer or its SSH hosts. */
+function isOwnedInContestedWorkspace(
+  state: KillAllTerminalSurfaceState,
+  worktreeId: string,
+  ptyIds: readonly string[],
+  stampedHost: string | null | undefined
+): boolean {
+  // Servers' PTYs carry `remote:` ids, so an id naming no host is ours.
+  const hosts = ptyIds.map((ptyId) => getPtyExecutionHost(ptyId) ?? LOCAL_EXECUTION_HOST_ID)
+  const stamp = parseExecutionHostId(stampedHost)
+  if (stamp) {
+    hosts.push(stamp.id)
+  }
+  return (
+    hosts.length > 0 &&
+    hosts.every((host) => {
+      if (host === 'foreign') {
+        return false
+      }
+      // An `ssh:` host may be reached through a paired server.
+      const route = resolveWorktreeOperationRouteResultForHost(state, worktreeId, host)
+      return route.kind === 'resolved' && route.route.runtimeEnvironmentId === null
+    })
+  )
+}
 
 // A paired server's tab is that server's to close (#38135), and an unproven owner stays open.
 // Indexed once per pass, so a bulk close stays linear in the number of tabs.
@@ -39,16 +70,20 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
   }
   const owned = new Map<string, Set<string>>()
   for (const [worktreeId, byTerminal] of evidenceByWorktree) {
-    if (resolveTerminalPtyOwner(state, worktreeId).kind !== 'non-runtime') {
+    const workspaceOwner = resolveTerminalPtyOwner(state, worktreeId).kind
+    if (workspaceOwner === 'runtime') {
       continue
     }
     // A server's split pane or a pending tab's host stamp keeps the whole tab open, even in our workspace.
     const ids = new Set<string>()
     for (const [terminalId, { rowPtyId, unifiedHost }] of byTerminal) {
-      if (
-        parseExecutionHostId(unifiedHost)?.kind !== 'runtime' &&
-        !collectPtyIdsForTab(state, terminalId, rowPtyId).some(isRemoteRuntimePtyId)
-      ) {
+      const ptyIds = collectPtyIdsForTab(state, terminalId, rowPtyId)
+      const isOwned =
+        workspaceOwner === 'ambiguous'
+          ? isOwnedInContestedWorkspace(state, worktreeId, ptyIds, unifiedHost)
+          : parseExecutionHostId(unifiedHost)?.kind !== 'runtime' &&
+            !ptyIds.some(isRemoteRuntimePtyId)
+      if (isOwned) {
         ids.add(terminalId)
       }
     }

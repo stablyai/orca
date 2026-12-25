@@ -18,6 +18,8 @@ const SERVER = 'server-repo::/home/me/app'
 const SERVER_FOLDER = 'folder:server-notes'
 const WSL_SERVER = 'wsl-repo::/home/me/wsl-app'
 const TWIN = 'twin-repo::/work/twin'
+// Two servers reach the same SSH host.
+const PROXIED_SSH = 'proxied-repo::/srv/proxied'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -37,7 +39,13 @@ it("stops this computer's terminals and quits, leaving paired and WSL servers' t
     'wsl-server-unloaded': { workspace: WSL_SERVER, ptyIds: [] },
     'split-with-server-pane': { workspace: LOCAL, ptyIds: ['pty-split', 'remote:env-server@@t2'] },
     'pending-on-server': { workspace: LOCAL, ptyIds: [], host: 'runtime:env-server' },
-    'twin-of-two-hosts': { workspace: TWIN, ptyIds: [] }
+    'twin-local': { workspace: TWIN, ptyIds: ['pty-twin'], host: 'local' },
+    'twin-local-unloaded': { workspace: TWIN, ptyIds: [], host: 'local' },
+    'twin-ssh': { workspace: TWIN, ptyIds: ['ssh:devbox@@pty-2'] },
+    'twin-server': { workspace: TWIN, ptyIds: ['remote:env-server@@t3'] },
+    'twin-pending-on-server': { workspace: TWIN, ptyIds: [], host: 'runtime:env-server' },
+    'twin-unproven': { workspace: TWIN, ptyIds: [] },
+    'proxied-ssh': { workspace: PROXIED_SSH, ptyIds: ['ssh:devbox@@pty-3'] }
   }
   const byWorkspace = <T>(row: (id: string, tab: (typeof tabs)[string]) => T) => {
     const rows: Record<string, T[]> = {}
@@ -64,7 +72,11 @@ it("stops this computer's terminals and quits, leaving paired and WSL servers' t
       'ssh-repo': [worktree(SSH, 'ssh:devbox')],
       'server-repo': [worktree(SERVER, 'runtime:env-server')],
       'wsl-repo': [worktree(WSL_SERVER, 'runtime:env-wsl')],
-      'twin-repo': [worktree(TWIN, 'local'), worktree(TWIN, 'runtime:env-server')]
+      'twin-repo': [worktree(TWIN, 'local'), worktree(TWIN, 'runtime:env-server')],
+      'proxied-repo': ['env-server', 'env-wsl'].map((runtimeOwnerEnvironmentId) => ({
+        ...worktree(PROXIED_SSH, 'ssh:devbox'),
+        runtimeOwnerEnvironmentId
+      }))
     },
     folderWorkspaces: [
       { id: 'local-notes', projectGroupId: 'g', executionHostId: 'local' },
@@ -120,11 +132,14 @@ it("stops this computer's terminals and quits, leaving paired and WSL servers' t
   const left = Object.values(useAppStore.getState().tabsByWorktree).flat()
   expect(left.map((tab) => tab.id).toSorted()).toEqual([
     'pending-on-server',
+    'proxied-ssh',
     'server',
     'server-folder',
     'server-unloaded',
     'split-with-server-pane',
-    'twin-of-two-hosts',
+    'twin-pending-on-server',
+    'twin-server',
+    'twin-unproven',
     'wsl-server',
     'wsl-server-unloaded'
   ])
