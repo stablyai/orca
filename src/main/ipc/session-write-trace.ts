@@ -202,6 +202,15 @@ export function registerSessionReadAndFlushHandlers(
     return runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? []
   })
   ipc.handle(
+    'session:list-unsaved-server-files',
+    async (_event, environmentId: string): Promise<string[]> => {
+      return (
+        (await runtime.remoteServerLayouts?.partitions.overlay.listUnsavedFiles(environmentId)) ??
+        []
+      )
+    }
+  )
+  ipc.handle(
     'session:save-pure-client-desktop-overlay',
     async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
       if (
