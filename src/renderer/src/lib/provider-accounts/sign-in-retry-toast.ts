@@ -45,7 +45,12 @@ export function showSignInClosedEarlyToast(
       onAutoClose: clearShown,
       action: {
         label: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
-        onClick: () => void (isLatestSignInAttempt(provider, attempt) && onRetry())
+        onClick: () => {
+          clearShown()
+          if (isLatestSignInAttempt(provider, attempt)) {
+            onRetry()
+          }
+        }
       }
     })
   })
