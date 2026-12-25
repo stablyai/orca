@@ -42,6 +42,7 @@ import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
 import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
+import { AccountUsageDiagnosticDetails } from './account-usage-diagnostic-details'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 const RESET_WAKE_SLACK_MS = 50
@@ -131,11 +132,16 @@ export function AccountUsageDetails({
 }): React.JSX.Element {
   const display = useUsageDisplay()
   return (
-    <ProviderPanel
-      p={limits}
-      usagePercentageDisplay={display}
-      headerAction={<UsageUnitLabel display={display} />}
-    />
+    <>
+      {(!limits || limits.provider === 'claude' || limits.provider === 'codex') && (
+        <AccountUsageDiagnosticDetails limits={limits} />
+      )}
+      <ProviderPanel
+        p={limits}
+        usagePercentageDisplay={display}
+        headerAction={<UsageUnitLabel display={display} />}
+      />
+    </>
   )
 }
 

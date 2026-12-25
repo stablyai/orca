@@ -28440,6 +28440,16 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "usageDiagnostics": {
+      "rateLimited": "The provider is limiting usage checks (429).",
+      "signedOut": "Sign-in is missing or has expired.",
+      "network": "Could not reach the provider.",
+      "server": "The provider could not complete the usage check.",
+      "failed": "Usage check failed.",
+      "noReading": "No confirmed usage reading for this account.",
+      "observedAt": "Last measured {{time}}",
+      "creditsEmpty": "Reported extra credit balance is zero."
+    },
     "heldForUnsentText": {
       "title": "{{agent}} wasn't moved to the new account",
       "description": "Its prompt in {{workspace}} may have unsent text."
@@ -28749,6 +28759,17 @@
       "signedInAsOtherShort": "Signed in as {{value0}} instead"
     },
     "codex": {
+      "switchDiagnostic": {
+        "paused": "paused",
+        "notSignedIn": "sign-in required",
+        "cooldown": "usage exhausted or awaiting reset",
+        "unchecked": "could not verify usage",
+        "historyBlocked": "chat history unavailable",
+        "otherRuntime": "runs in another environment",
+        "sameAccount": "same account location",
+        "skipped": "Skipped saved Codex accounts (in saved order at the time): {{candidates}}.",
+        "noReadyAccount": "No checked Codex account was ready to take over."
+      },
       "signInAgain": "Sign in again",
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",

@@ -12,6 +12,7 @@ import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
+import { AccountUsageDiagnosticDetails } from '../account-usage-diagnostic-details'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { accountResetAction } from '../account-reset-action'
 import { codexAccountRowCopy } from './codex-account-row-copy'
@@ -65,7 +66,7 @@ export function renderCodexAccountRow(
   const accountRuntimeView = getProviderAccountRuntime(account)
   const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
   const isPaused = pauseControl?.isPaused('codex', account.id) === true
-  const { signedOut, needsSignIn, canSelect, reading } = codexAccountSignInState({
+  const { signedOut, needsSignIn, canSelect, reading, observedReading } = codexAccountSignInState({
     needsReauthentication,
     usage: getObservedAccountUsage(codexAccountUsage, {
       accountId: account.id,
@@ -175,7 +176,10 @@ export function renderCodexAccountRow(
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
           {needsSignIn ? (
-            <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
+            <>
+              <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
+              <AccountUsageDiagnosticDetails limits={observedReading} />
+            </>
           ) : (
             <AccountUsageDetails limits={reading} />
           )}

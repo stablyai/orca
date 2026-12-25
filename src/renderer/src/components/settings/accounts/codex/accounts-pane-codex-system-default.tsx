@@ -52,7 +52,7 @@ export function renderCodexSystemDefaultButton(
       title={title}
       label={joinAccountDetails(['Codex', title, systemCodexIdentity?.email, accountRuntime.label])}
       selecting={codexAction === 'select:system'}
-      info={reading && <AccountUsageDetails limits={reading} />}
+      info={<AccountUsageDetails limits={reading} />}
       usage={
         !systemCodexNeedsSignIn && systemCodexIdentity?.authKind !== 'api-key' ? (
           <AccountUsageSummary limits={reading} />

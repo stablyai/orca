@@ -179,8 +179,7 @@ function ClaudeAccounts({
                 ])}
                 selecting={claudeAction === 'select:system'}
                 info={
-                  !systemClaudeNeedsSignIn &&
-                  summary.systemUsage && <AccountUsageDetails limits={summary.systemUsage} />
+                  !systemClaudeNeedsSignIn && <AccountUsageDetails limits={summary.systemUsage} />
                 }
                 usage={
                   !systemClaudeNeedsSignIn ? (
