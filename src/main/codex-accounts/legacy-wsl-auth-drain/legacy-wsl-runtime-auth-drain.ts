@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix as pathPosix } from 'node:path'
 import { wslCodexRuntimeHomeForGuestHome } from '../../pty/shell-startup/codex-home-wsl-env'
 import { WSL_SESSION_BRIDGE_TIMEOUT_MS } from '../../codex/history/bridges/wsl-codex-session-bridge-script'
-import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { runWslSlowStartStep } from '../../wsl/execution/wsl-slow-start-step'
 import {
   describeDrainStepFailure,
   inspectNeverStarted,
@@ -26,6 +26,8 @@ import {
   type LegacyWslAuthDrainOutcome
 } from './legacy-wsl-auth-drain-outcomes'
 
+/** From the guest's first output; a slow WSL start is waited for separately. */
+const STEP_TIMEOUT_MS = 5_000
 const DRAIN_MARKER_NAME = 'direct-home-auth-drain-v1.json'
 
 export type LegacyWslRuntimeAuthDestination = {
@@ -37,8 +39,10 @@ type LegacyWslRuntimeAuthDrainOptions = {
   distro: string
   guestHomeLinuxPath: string
   legacyPanePresent: boolean
+  /** `mustRead`: after a slow WSL start, throw on an unreadable home rather than launch on an older login. */
   resolveDestination: (
-    runtimeAuthContents: string
+    runtimeAuthContents: string,
+    mustRead: boolean
   ) => LegacyWslRuntimeAuthDestination | null | Promise<LegacyWslRuntimeAuthDestination | null>
 }
 
@@ -134,12 +138,11 @@ export async function drainLegacyWslRuntimeAuth(
 ): Promise<'complete' | 'pending'> {
   const distroKey = options.distro.trim().toLowerCase()
   const paths = resolveLegacyRuntimePaths(options.guestHomeLinuxPath)
-  const inspection = await runWslProcess({
+  const inspection = await runWslSlowStartStep({
     distro: options.distro,
-    loginPath: 'none',
     script: INSPECT_LEGACY_AUTH_SCRIPT,
     args: [paths.runtimeHome, paths.activeHome, paths.marker],
-    timeoutMs: 5_000,
+    timeoutMs: STEP_TIMEOUT_MS,
     maxOutputBytes: 2 * 1024 * 1024
   })
   const note = (outcome: LegacyWslAuthDrainOutcome) =>
@@ -173,7 +176,8 @@ export async function drainLegacyWslRuntimeAuth(
     note('deferred')
     return 'pending'
   }
-  const destination = await options.resolveDestination(inspected.authContents)
+  const slowStart = (inspection.startedAfterMs ?? 0) > STEP_TIMEOUT_MS
+  const destination = await options.resolveDestination(inspected.authContents, slowStart)
   if (!destination) {
     note('deferred')
     return 'pending'
@@ -189,9 +193,8 @@ export async function drainLegacyWslRuntimeAuth(
   ].join('\0')
   const bridgeAllSessions =
     deleteSource || pendingSessionBridgeRouteByDistro.get(distroKey) !== sessionBridgeRoute
-  const result = await runWslProcess({
+  const result = await runWslSlowStartStep({
     distro: options.distro,
-    loginPath: 'none',
     script: APPLY_LEGACY_AUTH_SCRIPT,
     args: [
       paths.runtimeHome,
@@ -205,15 +208,18 @@ export async function drainLegacyWslRuntimeAuth(
       inspected.credentials.kind === 'present' ? sha256(inspected.credentials.contents) : 'missing',
       bridgeAllSessions ? 'full' : 'recent'
     ],
-    timeoutMs: bridgeAllSessions ? WSL_SESSION_BRIDGE_TIMEOUT_MS : 5_000,
+    timeoutMs: bridgeAllSessions ? WSL_SESSION_BRIDGE_TIMEOUT_MS : STEP_TIMEOUT_MS,
     maxOutputBytes: 16 * 1024
   })
   try {
     assertSuccessfulDrainStep('apply', result)
-  } catch {
+  } catch (error) {
     // A marker found on recovery means the apply finished despite its exit; a throw notes failed.
     const recovered = await recoverAfterFailedApply(options.distro, paths)
     note(recovered === 'complete' ? 'drained' : 'failed')
+    if (slowStart && recovered !== 'complete') {
+      throw error
+    }
     return recovered
   }
   note('drained')
@@ -227,12 +233,11 @@ async function recoverAfterFailedApply(
   distro: string,
   paths: ReturnType<typeof resolveLegacyRuntimePaths>
 ): Promise<'complete' | 'pending'> {
-  const recovery = await runWslProcess({
+  const recovery = await runWslSlowStartStep({
     distro,
-    loginPath: 'none',
     script: INSPECT_LEGACY_AUTH_SCRIPT,
     args: [paths.runtimeHome, paths.activeHome, paths.marker],
-    timeoutMs: 5_000,
+    timeoutMs: STEP_TIMEOUT_MS,
     maxOutputBytes: 2 * 1024 * 1024
   })
   if (recovery.code === MARKER_PRESENT_EXIT) {
@@ -268,12 +273,11 @@ async function finalizeAbsentLegacyAuth(
   distro: string,
   paths: ReturnType<typeof resolveLegacyRuntimePaths>
 ): Promise<'complete' | 'pending'> {
-  const result = await runWslProcess({
+  const result = await runWslSlowStartStep({
     distro,
-    loginPath: 'none',
     script: FINALIZE_ABSENT_AUTH_SCRIPT,
     args: [paths.runtimeHome, paths.activeHome, paths.marker],
-    timeoutMs: 5_000,
+    timeoutMs: STEP_TIMEOUT_MS,
     maxOutputBytes: 16 * 1024
   })
   if (result.code === LEGACY_HOME_STILL_PRESENT_EXIT) {

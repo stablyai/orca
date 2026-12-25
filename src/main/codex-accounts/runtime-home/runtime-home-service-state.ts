@@ -142,7 +142,8 @@ export abstract class CodexRuntimeHomeState {
   ): Promise<void>
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,
-    runtimeAuthContents: string
+    runtimeAuthContents: string,
+    mustRead: boolean
   ): Promise<LegacyWslRuntimeAuthDestination | null>
   protected abstract joinWslPath(basePath: string, ...segments: string[]): string
   protected abstract resolveWslDefaultTarget(

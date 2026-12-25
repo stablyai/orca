@@ -11,12 +11,14 @@ type DrainStepResult = { code: number | null; stdout: string; stderr: string; ti
 const DETAIL_LIMIT = 300
 const WSL_ERROR_CODE = /\bWsl\/[A-Za-z0-9_/]{1,100}/
 
-/** No sign that a guest ran the inspect: wsl.exe failed outright, or timed out before its marker arrived. */
+/** wsl.exe failed before the inspect's first statement printed its marker, so no recovery ran. */
 export function inspectNeverStarted(result: DrainStepResult): boolean {
-  if (result.stdout.includes(INSPECT_STARTED_MARKER)) {
-    return false
-  }
-  return result.timedOut || (isWslHostFailureExitCode(result.code) && !result.stderr.trim())
+  return (
+    !result.timedOut &&
+    isWslHostFailureExitCode(result.code) &&
+    !result.stderr.trim() &&
+    !result.stdout.includes(INSPECT_STARTED_MARKER)
+  )
 }
 
 /** Inspect's payload after its marker line, or null when the marker does not open it. */

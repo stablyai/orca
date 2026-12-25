@@ -1,4 +1,4 @@
-import { runWslProcess } from '../../../wsl/execution/wsl-runner'
+import { runWslSlowStartStep } from '../../../wsl/execution/wsl-slow-start-step'
 
 export type WslCodexAuthRead =
   | { kind: 'missing' | 'unreadable' }
@@ -6,20 +6,23 @@ export type WslCodexAuthRead =
 
 export async function readWslCodexAuths(
   distro: string,
-  linuxHomePaths: readonly string[]
+  linuxHomePaths: readonly string[],
+  mustRead: boolean
 ): Promise<WslCodexAuthRead[]> {
   if (linuxHomePaths.length === 0) {
     return []
   }
-  const result = await runWslProcess({
+  const result = await runWslSlowStartStep({
     distro,
-    loginPath: 'none',
     script: READ_AUTHS_SCRIPT,
     args: linuxHomePaths,
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024
   })
   if (result.code !== 0 || result.timedOut) {
+    if (mustRead) {
+      throw new Error('Legacy WSL auth drain could not read the current Codex login')
+    }
     return linuxHomePaths.map(() => ({ kind: 'unreadable' }))
   }
   const rows = result.stdout.split('\n')

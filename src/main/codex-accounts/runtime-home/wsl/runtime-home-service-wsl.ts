@@ -139,8 +139,8 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
             distro,
             guestHomeLinuxPath,
             legacyPanePresent,
-            resolveDestination: (runtimeAuthContents) =>
-              this.resolveLegacyWslAuthDestination(distro, runtimeAuthContents)
+            resolveDestination: (runtimeAuthContents, mustRead) =>
+              this.resolveLegacyWslAuthDestination(distro, runtimeAuthContents, mustRead)
           },
           options
         )
@@ -149,7 +149,8 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
 
   protected async resolveLegacyWslAuthDestination(
     distro: string,
-    runtimeAuthContents: string
+    runtimeAuthContents: string,
+    mustRead: boolean
   ): Promise<LegacyWslRuntimeAuthDestination | null> {
     const accountHomes = this.store.getSettings().codexManagedAccounts.flatMap((account) => {
       const wslHome = getWslManagedHomeIdentity(account)
@@ -163,11 +164,18 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     let reads: WslCodexAuthRead[]
     try {
       const { readWslCodexAuths } = await import('./wsl-codex-auth-batch-reader')
-      reads = await readWslCodexAuths(distro, [
-        ...accountHomes.map(({ linuxPath }) => linuxPath),
-        ...(parsedSystemHome ? [parsedSystemHome.linuxPath] : [])
-      ])
-    } catch {
+      reads = await readWslCodexAuths(
+        distro,
+        [
+          ...accountHomes.map(({ linuxPath }) => linuxPath),
+          ...(parsedSystemHome ? [parsedSystemHome.linuxPath] : [])
+        ],
+        mustRead
+      )
+    } catch (error) {
+      if (mustRead) {
+        throw error
+      }
       reads = accountHomes.map(() => ({ kind: 'unreadable' }))
       if (parsedSystemHome) {
         reads.push({ kind: 'unreadable' })
