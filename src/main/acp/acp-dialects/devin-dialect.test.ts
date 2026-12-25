@@ -137,38 +137,38 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
     expect(devinListedModelSelection({ model: 'swe-2-1-medium' }, listedRows)).toBeNull()
   })
 
-  it('rewrites CLI variant ids before ACP set_config_option so Devin never receives -32602', async () => {
-    const makeConfig = (model: string, effort: string): SessionConfigOption[] => {
-      const modelOption: SessionConfigOption = {
-        id: 'model',
-        name: 'Model',
-        category: 'model',
-        type: 'select',
-        currentValue: model,
-        options: LISTED_MODELS.map((value) => ({ value, name: value }))
-      }
-      if (model === 'kimi-k2-6') {
-        return [modelOption]
-      }
-      return [
-        modelOption,
-        {
-          id: 'thought_level',
-          name: 'Thought level',
-          category: 'thought_level',
-          type: 'select',
-          currentValue: effort,
-          options: [
-            { value: 'low', name: 'Low' },
-            { value: 'medium', name: 'Medium' },
-            { value: 'high', name: 'High' },
-            { value: 'xhigh', name: 'XHigh' },
-            { value: 'max', name: 'Max' }
-          ]
-        }
-      ]
+  const makeConfig = (model: string, effort: string): SessionConfigOption[] => {
+    const modelOption: SessionConfigOption = {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: model,
+      options: LISTED_MODELS.map((value) => ({ value, name: value }))
     }
+    if (model === 'kimi-k2-6') {
+      return [modelOption]
+    }
+    return [
+      modelOption,
+      {
+        id: 'thought_level',
+        name: 'Thought level',
+        category: 'thought_level',
+        type: 'select',
+        currentValue: effort,
+        options: [
+          { value: 'low', name: 'Low' },
+          { value: 'medium', name: 'Medium' },
+          { value: 'high', name: 'High' },
+          { value: 'xhigh', name: 'XHigh' },
+          { value: 'max', name: 'Max' }
+        ]
+      }
+    ]
+  }
 
+  it('rewrites CLI variant ids before ACP set_config_option so Devin never receives -32602', async () => {
     let serverModel = 'claude-opus-5-5-medium'
     let serverEffort = 'medium'
     const writes: [string, string][] = []
@@ -241,5 +241,47 @@ describe('Devin CLI-to-ACP model and effort mapping', () => {
       ['model', 'claude-opus-5-5-medium'],
       ['thought_level', 'high']
     ])
+  })
+
+  it('surfaces a failed model restore and closed session in the effort refusal', async () => {
+    let serverModel = 'claude-opus-5-5-medium'
+    let serverEffort = 'high'
+    let switched = false
+    const options = new AcpStructuredOptions(DEVIN_ACP_DIALECT)
+    options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'loaded')
+    const connection = {
+      setConfigOption: async (configId: string, value: string) => {
+        if (configId === 'model' && switched) {
+          session.journalClosed = 'devin ACP connection closed: agent did not answer'
+          throw new Error('agent did not answer')
+        }
+        if (configId === 'model') {
+          switched = true
+          serverModel = value
+          serverEffort = 'medium'
+        } else if (configId === 'thought_level') {
+          serverEffort = value
+        }
+        return { configOptions: makeConfig(serverModel, serverEffort) }
+      },
+      setModel: async () => ({})
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write/apply reads only spec, options, and connection.
+    const session = {
+      spec: DEVIN_LAUNCH_SPEC,
+      options,
+      connection,
+      journalClosed: null
+    } as unknown as AcpStructuredSession
+    const setOption = (key: string, value: string) =>
+      applyAcpSessionOption(session, { key, value }, { agent: 'devin', timeoutMs: 5_000 })
+
+    await expect(
+      applyAcpMessageOptions(session, { model: 'swe-2-1-minimal' }, setOption, () => true)
+    ).rejects.toThrow(
+      /has no minimal reasoning effort, and restoring the previous model failed \(agent did not answer\)\. The session has closed\. Reopen the chat and try again/
+    )
+    expect(serverModel).toBe('swe-2-1-medium')
+    expect(session.journalClosed).not.toBeNull()
   })
 })

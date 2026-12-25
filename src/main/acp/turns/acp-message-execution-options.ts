@@ -23,7 +23,7 @@ import {
   modelConfirmationRejected,
   withRequiredAcpModel
 } from './acp-model-confirmation'
-import { refusedEffortRollback } from './acp-refused-effort-rollback'
+import { refusedEffortRefusal, refusedEffortRollback } from './acp-refused-effort-rollback'
 export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
@@ -122,12 +122,7 @@ export async function prepareAcpMessageOptions(
       if (leavesOutRefusedEffort) {
         continue
       }
-      await rollback?.()
-      const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
-      throw withProviderDiagnostic(
-        new AgentSessionOptionRejectedError(detail),
-        providerDiagnostic(detail, 'person')
-      )
+      throw refusedEffortRefusal(value, await rollback?.())
     }
     if (
       value === undefined ||
