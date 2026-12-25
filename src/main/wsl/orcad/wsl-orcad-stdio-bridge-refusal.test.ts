@@ -6,6 +6,11 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import { ORCAD_STDIO_BRIDGE_REFUSED } from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
 import { listenWslOrcadStdioBridge } from './wsl-orcad-stdio-bridge'
 
+vi.mock('../filesystem/wsl-unc-access-gate', async (original) => ({
+  ...(await original<object>()),
+  assertWslUncPathRunning: async () => {}
+}))
+
 it('reports a refused bridge with the time it was opened', async () => {
   const duplex = new Duplex({
     emitClose: false,

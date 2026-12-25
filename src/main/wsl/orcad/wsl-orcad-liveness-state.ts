@@ -213,6 +213,10 @@ export async function retireStoppedSupervised(
   if (entry.state !== 'distro-stopped') {
     publish({ state: 'distro-stopped', terminals: 'exited', recovering: false })
   }
+  if (verify) {
+    // Seen stopped: whatever starts it later is not the bridge refused before.
+    forgetExplainedRefusals(entry)
+  }
   // Read before the retire: a connect starting during it must make the deferred verify a no-op.
   const { generation } = entry
   await deps.manager.retireListener(entry.distro)
@@ -259,7 +263,27 @@ export function noteSupervisedExit(entry: Supervised, trigger: Trigger, nowMs: n
 export function noteSupervisedRefusal(entry: Supervised, openedAt: number): boolean {
   entry.refusedBridgeOpenedAt ??= openedAt
   // Unwatched, a connect, a recovery or a scheduled verify already decides.
-  return entry.watch !== null && !entry.busy
+  if (entry.watch === null) {
+    return false
+  }
+  // The running check may have read before this refusal; a pending exit re-reads anyway.
+  if (entry.busy && (entry.pending === null || entry.pending === 'heartbeat')) {
+    entry.pending = { source: 'verify' }
+  }
+  return !entry.busy
+}
+
+/** A verdict explained the refusals so far; one that came during its check still has a check pending. */
+function forgetExplainedRefusals(entry: Supervised): void {
+  if (entry.pending === null) {
+    entry.refusedBridgeOpenedAt = null
+  }
+}
+
+export function noteSupervisedLive(entry: Supervised): void {
+  entry.verifyStreak = 0
+  forgetRefusalOnceOrcadProven(entry)
+  forgetExplainedRefusals(entry)
 }
 
 export function noteSupervisedReady(entry: Supervised, nowMs: number): void {

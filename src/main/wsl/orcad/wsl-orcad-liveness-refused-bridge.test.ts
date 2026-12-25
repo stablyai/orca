@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
+import {
+  noteWslDistroMayHaveStopped,
+  type WslRunningDistrosRead
+} from '../discovery/wsl-background-distro-gate'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
@@ -19,25 +22,31 @@ const CONNECTION: WslOrcadConnection = {
   close: async () => {}
 }
 
-/** The distro restarts without the watch hearing an exit, then orcad's port refuses a bridge. */
-async function refuseAfterRestart(bridgeOpened: 'before-stop' | 'after-stop') {
-  let boot = 1
-  let retired = false
+/** A connected distro that runs `boot`, or is stopped while `boot` is 0. */
+async function connectedDistro() {
+  const state = { boot: 1, retired: false }
   const published: WslOrcadConnectionStatus['state'][] = []
   const ensure = vi.fn(async () => CONNECTION)
-  const deferUntilRunning = vi.fn()
+  const deferUntilRunning = vi.fn((_distro: string, _key: string, _task: () => unknown) => {})
+  const readRunning = vi.fn(async (): Promise<WslRunningDistrosRead> => ({
+    status: 'confirmed',
+    distros: state.boot > 0 ? ['Ubuntu'] : []
+  }))
   const supervisor = new WslOrcadLivenessSupervisor({
     manager: {
       ensure,
-      get: () => (retired ? null : CONNECTION),
+      get: () => (state.retired ? null : CONNECTION),
       publish: (_distro, status) => published.push(status.state),
       close: async () => {},
       retireListener: async () => {
-        retired = true
+        state.retired = true
       }
     },
-    readRunning: async () => ({ status: 'confirmed', distros: ['Ubuntu'] }),
-    readIdentity: async () => ({ distroInstance: `boot-${boot}`, orcad: `orcad-${boot}` }),
+    readRunning,
+    readIdentity: async () => ({
+      distroInstance: `boot-${state.boot}`,
+      orcad: `orcad-${state.boot}`
+    }),
     openWatch: async () => ({
       signal: 'ready',
       onExit: () => {},
@@ -54,14 +63,25 @@ async function refuseAfterRestart(bridgeOpened: 'before-stop' | 'after-stop') {
   })
   await supervisor.connect('Ubuntu')
   ensure.mockClear()
-  boot = 2
+  return { state, published, ensure, deferUntilRunning, readRunning, supervisor }
+}
+
+/** The distro restarts without the watch hearing an exit, then orcad's port refuses a bridge. */
+async function refuseAfterRestart(bridgeOpened: 'before-stop' | 'after-stop') {
+  const { state, published, ensure, deferUntilRunning, supervisor } = await connectedDistro()
+  state.boot = 2
   const before = performance.now()
   noteWslDistroMayHaveStopped('Ubuntu')
   const openedAt = bridgeOpened === 'before-stop' ? before : performance.now() + 1
   supervisor.noteBridgeRefused('Ubuntu', openedAt)
   await vi.waitFor(() => expect(['ready', 'distro-stopped']).toContain(published.at(-1)))
   await supervisor.dispose()
-  return { published, reconnects: ensure.mock.calls.length, retired, deferUntilRunning }
+  return {
+    published,
+    reconnects: ensure.mock.calls.length,
+    retired: state.retired,
+    deferUntilRunning
+  }
 }
 
 it('stays disconnected when its own bridge may have restarted a distro the user stopped', async () => {
@@ -78,4 +98,43 @@ it('reconnects to a distro that something else started again', async () => {
   const { published, reconnects } = await refuseAfterRestart('after-stop')
   expect(published.at(-1)).toBe('ready')
   expect(reconnects).toBe(1)
+})
+
+it('reconnects after a refusal that was explained: orcad answered, or the distro was seen stopped', async () => {
+  const { state, published, ensure, deferUntilRunning, supervisor } = await connectedDistro()
+  supervisor.noteBridgeRefused('Ubuntu', performance.now())
+  await vi.waitFor(() => expect(supervisor.isSettling('Ubuntu')).toBe(false))
+  noteWslDistroMayHaveStopped('Ubuntu')
+  state.boot = 2
+  supervisor.noteBridgeRefused('Ubuntu', performance.now() + 1)
+  await vi.waitFor(() => expect(published.at(-1)).toBe('ready'))
+  expect(ensure).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(supervisor.isSettling('Ubuntu')).toBe(false))
+
+  const openedAt = performance.now()
+  noteWslDistroMayHaveStopped('Ubuntu')
+  state.boot = 0
+  supervisor.noteBridgeRefused('Ubuntu', openedAt)
+  await vi.waitFor(() => expect(deferUntilRunning).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(supervisor.isSettling('Ubuntu')).toBe(false))
+  state.boot = 3
+  deferUntilRunning.mock.calls[0]![2]()
+  await vi.waitFor(() => expect(ensure).toHaveBeenCalledTimes(2))
+  await supervisor.dispose()
+})
+
+it('checks again after a refusal that came while an older check was reading', async () => {
+  const { state, published, readRunning, supervisor } = await connectedDistro()
+  let answer = (_read: WslRunningDistrosRead): void => {}
+  readRunning.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  supervisor.noteBridgeRefused('Ubuntu', performance.now())
+  supervisor.noteBridgeRefused('Ubuntu', performance.now())
+  readRunning.mockImplementationOnce(async () => {
+    state.boot = 0
+    return { status: 'confirmed', distros: [] }
+  })
+  // Read before the second refusal: orcad still answers.
+  answer({ status: 'confirmed', distros: ['Ubuntu'] })
+  await vi.waitFor(() => expect(published.at(-1)).toBe('distro-stopped'))
+  await supervisor.dispose()
 })

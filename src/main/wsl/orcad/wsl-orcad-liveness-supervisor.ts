@@ -26,6 +26,7 @@ import {
   isSupervisedSettling,
   isWatchOrHolderExit,
   noteSupervisedExit,
+  noteSupervisedLive,
   noteSupervisedReady,
   noteSupervisedRefusal,
   supervisedEntryFor,
@@ -284,8 +285,7 @@ export class WslOrcadLivenessSupervisor {
   private async act(entry: Supervised, verdict: WslLivenessVerdict): Promise<void> {
     switch (verdict.kind) {
       case 'live': {
-        entry.verifyStreak = 0
-        forgetRefusalOnceOrcadProven(entry)
+        noteSupervisedLive(entry)
         const connection = this.deps.manager.get(entry.distro)
         if (!entry.watch && connection) {
           await this.attachWatch(entry, connection)
