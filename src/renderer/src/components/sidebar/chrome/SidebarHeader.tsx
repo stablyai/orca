@@ -27,6 +27,7 @@ type SidebarHeaderProps = {
   hideActivityBell?: boolean
   /** Rail on: Activity opens from the rail, so the header has no bell and is titled Activity while it shows. */
   activityInbox?: boolean
+  onToggleActivity?: () => void
   activityBadgeTarget?: React.Ref<HTMLSpanElement>
   /** Receives the activity summary ("Needs You: 3") while the bell's tooltip is open. */
   activityTooltipTarget?: React.Ref<HTMLSpanElement>
@@ -51,6 +52,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   activityOnly = false,
   hideActivityBell = false,
   activityInbox = false,
+  onToggleActivity,
   activityBadgeTarget,
   activityTooltipTarget,
   onWorkspaceBoardMenuOpenChange,
@@ -130,7 +132,10 @@ const SidebarHeader = React.memo(function SidebarHeader({
                   aria-label={activityLabel}
                   aria-pressed={agentsViewActive}
                   aria-describedby={activityBadgeId}
-                  onClick={() => setSidebarBody?.(agentsViewActive ? 'workspaces' : 'agents')}
+                  onClick={
+                    onToggleActivity ??
+                    (() => setSidebarBody?.(agentsViewActive ? 'workspaces' : 'agents'))
+                  }
                 >
                   <Bell className="size-3.5" />
                   <span
