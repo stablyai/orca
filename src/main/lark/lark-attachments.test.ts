@@ -10,6 +10,7 @@ import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attach
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { LarkHostService } from './lark-host-service'
+import { LarkRestClient } from './lark-rest-client'
 
 const APP_SCOUT = 'cli_f4a9b2c1d8e70001'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -302,5 +303,54 @@ describe('Lark inbound attachments (real LarkHostService + FakeLarkServer)', () 
     const mixedNotices = srv.ops.filter((op) => op.kind === 'reply' && op.targetId === 'om_mixed')
     expect(mixedNotices).toHaveLength(1)
     expect(mixedNotices[0]!.content).toContain('Skipped recording.mp4 (over the 20 MB limit).')
+  })
+
+  it('hands over a photo before the text sent after it, in a direct message and in a group thread kept by plain replies, without holding up other chats', async () => {
+    const { server: srv, deliveries } = await boot()
+    service!.stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'om_group_ask',
+      rootMessageId: 'om_group_ask',
+      chatId: 'oc_group',
+      botId: 'bot-scout'
+    })
+    const download = LarkRestClient.prototype.downloadMessageResource
+    const held = Promise.withResolvers<void>()
+    const downloads = vi
+      .spyOn(LarkRestClient.prototype, 'downloadMessageResource')
+      .mockImplementation(async function (this: LarkRestClient, ...args) {
+        await held.promise
+        return download.apply(this, args)
+      })
+    const push = (id: string, chatId: string, text: string | null, openId = 'ou_owner_lin') => {
+      srv.addResource(id, 'img_v2_shot', { bytes: PNG, contentType: 'image/png' })
+      return srv.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: openId }, sender_type: 'user' },
+        message: {
+          message_id: id,
+          chat_id: chatId,
+          ...(chatId === 'oc_group'
+            ? { chat_type: 'group', root_id: 'om_group_ask', parent_id: 'om_group_ask' }
+            : { chat_type: 'p2p' }),
+          message_type: text === null ? 'image' : 'text',
+          content: JSON.stringify(text === null ? { image_key: 'img_v2_shot' } : { text })
+        }
+      })
+    }
+    for (const chat of ['oc_dm_lin', 'oc_group']) {
+      await push(`om_photo_${chat}`, chat, null)
+      await push(`om_text_${chat}`, chat, 'What is wrong here?')
+    }
+    await push('om_kai', 'oc_dm_kai', 'Hello', 'ou_member_kai')
+    await vi.waitFor(() => expect(deliveries.map((d) => d.text)).toContain('Hello'))
+    await vi.waitFor(() => expect(downloads).toHaveBeenCalledTimes(2))
+    held.resolve()
+    await vi.waitFor(() => expect(deliveries).toHaveLength(5))
+    const received = (container: string) =>
+      deliveries
+        .filter((d) => d.externalId === `${APP_SCOUT}:${container}`)
+        .map((d) => (d.images?.length ? 'photo' : d.text))
+    expect(received('oc_dm_lin')).toEqual(['photo', 'What is wrong here?'])
+    expect(received('om_group_ask')).toEqual(['photo', 'What is wrong here?'])
   })
 })
