@@ -215,7 +215,7 @@ export async function runPullRequestStateUpdate(args: {
   }
   const res =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePRState>>>(
+      ? await callRuntimeRpc(
           target,
           'github.updatePRState',
           {

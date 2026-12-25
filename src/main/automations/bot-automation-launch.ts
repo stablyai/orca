@@ -4,7 +4,7 @@ import type {
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { onceDueAt } from '../../shared/automation-once'
-import { automationRunMemoryLabel } from '../bots/bot-turn-source'
+import { automationRunMemoryLabel } from '../bots/turns/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
@@ -14,7 +14,7 @@ import type { Bot } from '../../shared/bot-types'
 import { automationActsFor, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
-import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
+import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
 import {
   automationDeadlinePrompt,
@@ -23,9 +23,9 @@ import {
 } from './automation-event-prompt'
 import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
-import type { BotRunFields } from '../bots/bot-run-message-body'
+import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
-import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
+import { BotSessionRefusedError } from '../bots/chats/bot-session-refused-error'
 import { watchAndDeliverBotRun } from './bot-run-watch-delivery'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -181,7 +181,6 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
     const prompt =
@@ -265,8 +264,13 @@ export function createBotAutomationDispatcher(
         : runsIn === 'chat' && chosenChat
           ? { kind: 'bot-chat', chatId: chosenChat }
           : { kind: 'chat' }
+    // Listens on the whole chat host, so nothing that can stall or reject runs before the try below.
+    const turns = await results.watch()
+    // A stalled send may never return, so withdrawal itself lets go of a watch no run took.
+    gate.signal.addEventListener('abort', () => handedOff || turns.dispose(), { once: true })
     let send: BotRunSend
     try {
+      gate.check()
       send =
         destination.kind === 'session'
           ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)

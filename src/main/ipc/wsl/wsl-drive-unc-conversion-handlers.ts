@@ -1,5 +1,5 @@
 /**
- * IPC for converting UNC Windows-drive projects to their drive paths (D1c), and what the last
+ * IPC for converting UNC Windows-drive projects to their drive paths, and what the last
  * startup did with a journaled conversion. Refused off Windows and while the internal WSL hosts
  * gate is closed, before anything is read.
  */
@@ -15,6 +15,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_UNC_CONVERSION_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
+import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
@@ -53,6 +54,8 @@ export function registerWslDriveUncConversionHandlers(
       const request = parseWslDriveUncConversionRequest(args)
       const userDataPath = app.getPath('userData')
       const { activeProfileId } = getOrcaProfileListState()
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
+      let restarting = false
       return startWslDriveUncConversion(
         {
           userDataPath,
@@ -62,12 +65,12 @@ export function registerWslDriveUncConversionHandlers(
             await store.flushPendingOrThrowAsync()
             return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
           },
-          pause: (scope) =>
-            pauseWslMoveScope(createWslMoveDriverDeps(store, runtime, 'user', 'pause-only'), scope),
+          pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
           // Host Git on purpose: Git for Windows must be able to own the converted project.
           runWindowsGit: async (gitArgs, cwd) =>
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,
           restart: () => {
+            restarting = true
             if (!event.sender.isDestroyed()) {
               event.sender.send('app:restart-committed')
             }
@@ -81,7 +84,11 @@ export function registerWslDriveUncConversionHandlers(
           now: () => new Date()
         },
         request
-      )
+      ).finally(async () => {
+        if (!restarting) {
+          pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
+        }
+      })
     }
   )
   // The rest follow the journal, which only Windows writes, so they answer on any platform.

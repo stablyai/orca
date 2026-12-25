@@ -5,7 +5,6 @@ import {
   ArrowUpToLine,
   Clock,
   Ellipsis,
-  Loader2,
   MoveDown,
   MoveUp,
   Play,
@@ -22,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -125,13 +125,7 @@ export function IpynbRunPrompt({
           disabled={state !== 'idle'}
           onClick={onRun}
         >
-          {state === 'running' ? (
-            <Loader2 className="animate-spin" />
-          ) : state === 'queued' ? (
-            <Clock />
-          ) : (
-            <Play />
-          )}
+          {state === 'running' ? <LoadingSpinner /> : state === 'queued' ? <Clock /> : <Play />}
         </IpynbToolbarButton>
       </div>
       {duration ? (

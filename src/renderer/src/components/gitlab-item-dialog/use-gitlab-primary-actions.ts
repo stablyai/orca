@@ -21,11 +21,13 @@ export function useGitLabPrimaryActions(
   const {
     claimDetailsOwner,
     commentDraft,
+    details,
     mountedRef,
     setActionInFlight,
     setCommentDraftState,
     setCommentSubmitting
   } = state
+  const shownHeadSha = details?.headSha ?? null
   const handleClose = useCallback(async (): Promise<void> => {
     if (!item || !repoSelector || item.type !== 'mr') {
       return
@@ -33,7 +35,11 @@ export function useGitLabPrimaryActions(
     setActionInFlight('close')
     const ownsResult = claimDetailsOwner()
     try {
-      const res = await gitLabApiFor(repoSelector).closeMR({ ...repoSelector, iid: item.number })
+      const res = await gitLabApiFor(repoSelector).closeMR({
+        ...repoSelector,
+        iid: item.number,
+        projectRef: item.projectRef
+      })
       if (res.ok) {
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
@@ -76,7 +82,11 @@ export function useGitLabPrimaryActions(
     setActionInFlight('reopen')
     const ownsResult = claimDetailsOwner()
     try {
-      const res = await gitLabApiFor(repoSelector).reopenMR({ ...repoSelector, iid: item.number })
+      const res = await gitLabApiFor(repoSelector).reopenMR({
+        ...repoSelector,
+        iid: item.number,
+        projectRef: item.projectRef
+      })
       if (res.ok) {
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
@@ -117,7 +127,12 @@ export function useGitLabPrimaryActions(
     setActionInFlight('merge')
     const ownsResult = claimDetailsOwner()
     try {
-      const res = await gitLabApiFor(repoSelector).mergeMR({ ...repoSelector, iid: item.number })
+      const res = await gitLabApiFor(repoSelector).mergeMR({
+        ...repoSelector,
+        iid: item.number,
+        projectRef: item.projectRef,
+        expectedHeadSha: shownHeadSha
+      })
       if (res.ok) {
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
@@ -150,7 +165,8 @@ export function useGitLabPrimaryActions(
     mountedRef,
     onItemChanged,
     repoSelector,
-    setActionInFlight
+    setActionInFlight,
+    shownHeadSha
   ])
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {
@@ -166,12 +182,14 @@ export function useGitLabPrimaryActions(
           ? await gitLabApiFor(repoSelector).addMRComment({
               ...repoSelector,
               iid: item.number,
-              body: bodyState.body
+              body: bodyState.body,
+              projectRef: item.projectRef
             })
           : await gitLabApiFor(repoSelector).addIssueComment({
               ...repoSelector,
               number: item.number,
-              body: bodyState.body
+              body: bodyState.body,
+              projectRef: item.projectRef
             })
       if (res.ok) {
         if (mountedRef.current) {

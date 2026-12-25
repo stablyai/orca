@@ -16,20 +16,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botPersonPick,
   botPickedOther,
   sameBotPersonPick,
   type BotChatPersonPick
-} from '../../../../../shared/bots/bot-chat-people'
+} from '../../../../../shared/bots/chats/bot-chat-people'
 import { BotAvatar } from '../avatars/BotAvatar'
 import {
   BotPersonPickItems,
   botPersonPickName,
   type BotPersonPickLabelled
 } from '../access/BotPersonPickItems'
-import type { BotGroupItemsScope } from '../../../../../shared/bots/bot-group-items-scope'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
 import { isBotItemFilterOn, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
 
 /** A chat's name as a group's rows say it: Home Chat, else its title. */
@@ -219,7 +219,13 @@ export function BotItemsFilterButton({
   )
 }
 
-function FilterChip({ name, onRemove }: { name: string; onRemove: () => void }): React.JSX.Element {
+export function BotItemsFilterChip({
+  name,
+  onRemove
+}: {
+  name: string
+  onRemove: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <span className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md border border-input pl-2 pr-0.5 text-xs">
@@ -258,10 +264,10 @@ export function BotItemsFilterChips({
   return (
     <div className="flex flex-wrap gap-1 px-2">
       {other && people && own ? (
-        <FilterChip name={other} onRemove={() => people.onPick(own.pick)} />
+        <BotItemsFilterChip name={other} onRemove={() => people.onPick(own.pick)} />
       ) : null}
       {filter.needsYou ? (
-        <FilterChip
+        <BotItemsFilterChip
           name={t('bots.items.status.needsYou', 'Needs you')}
           onRemove={() => onFilter({ ...filter, needsYou: false })}
         />

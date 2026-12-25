@@ -8,6 +8,7 @@ import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import * as launches from '@/components/native-chat/drafts/native-chat-launch-draft-checkpoint'
 import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
 import { clearNativeChatPendingAttachments } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
 import { moveDictationDraft } from '@/components/dictation/dictation-composer-registry'
@@ -18,6 +19,7 @@ export function createBeginPendingWorktreeCreation(
   _get: AppStoreGet
 ): WorktreeSlice['beginPendingWorktreeCreation'] {
   return (entry) => {
+    launches.holdPendingCreationDraft(pendingCreationChatDraftScopeKey(entry.creationId))
     const logged = { ...entry, phaseLog: [{ phase: entry.phase, at: entry.startedAt }] }
     set((s) => ({
       pendingWorktreeCreations: { ...s.pendingWorktreeCreations, [entry.creationId]: logged },

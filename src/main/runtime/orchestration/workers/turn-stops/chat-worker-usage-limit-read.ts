@@ -44,7 +44,9 @@ export async function readChatWorkerUsageLimitAfterSwitch(
   sessionId: string,
   turnItemId: string
 ): Promise<ChatWorkerUsageLimit | 'moved' | null> {
-  if ((await awaitChatWorkerLimitSwitch(sessionId, turnItemId)) === 'moved') {
+  const verdict = await awaitChatWorkerLimitSwitch(sessionId, turnItemId)
+  console.info('[orchestration] worker usage-limit switch', { sessionId, verdict })
+  if (verdict === 'moved') {
     return 'moved'
   }
   return readChatWorkerUsageLimit(sessionId, turnItemId)

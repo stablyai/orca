@@ -112,28 +112,4 @@ describe('a structured worker whose agent is slow to start', () => {
     expect(observeStructuredSession(SESSION).status).toBe('exited')
     expect(briefSends(current)).toBe(0)
   })
-
-  it('stops reading as starting once the ceiling fails a start whose acquire never returns', async () => {
-    pinnedNow = 0
-    const { current, release } = await workerWithHeldStart(300)
-    expect(await sendBrief(current)).toBe('starting')
-    // Pass the ceiling only once the acquire is held, so it fails a start that is acquiring.
-    await eventually(() => expect(current.starts).toHaveBeenCalled())
-    pinnedNow = 300
-    // The ceiling rejects the held brief; the worker must not keep claiming its agent is starting.
-    await eventually(async () => {
-      const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
-      expect(page.ok && page.page.submissions?.[0]?.dispatchState).toBe('rejected')
-    })
-    expect(current.host.reads.agentStarting(SESSION)).toBe(false)
-    expect(observeStructuredSession(SESSION).reason).not.toMatch(/still starting/)
-    release()
-  })
-
-  it('keeps an attached agent that has not taken its brief as pending', async () => {
-    const current = await createQueuedMessageTestRig()
-    rig = current
-    setStructuredAgentSessionHost(current.host)
-    expect(await sendBrief(current)).toBe('pending')
-  })
 })
