@@ -1,4 +1,5 @@
 // Capped plain-text preview of an item's Markdown description for summary list hover cards.
+import { createMarkdownFenceTracker } from '../../markdown/markdown-fence-scanner'
 import { markdownPlainLine } from '../../markdown/markdown-plain-line'
 import { clipAtWord } from '../../text/surrogate-safe-text-slice'
 
@@ -15,7 +16,8 @@ export function botItemDescriptionSnippet(text: string): string {
   let length = 0
   for (const rawLine of text.split('\n')) {
     const trimmed = rawLine.trim()
-    if (!trimmed || /^(`{3,}|~{3,})/.test(trimmed)) {
+    // A fresh tracker asks only whether this line is a delimiter: ```x``` is inline code.
+    if (!trimmed || createMarkdownFenceTracker().consume(trimmed)) {
       continue
     }
     // Strip Markdown links and emphasis before clipping so long URLs never leak raw link syntax.
