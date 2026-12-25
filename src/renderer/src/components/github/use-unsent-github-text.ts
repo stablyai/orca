@@ -63,7 +63,13 @@ export function useUnsentGitHubText(box: 'review' | 'approval' | 'comment' | `re
     : null
   const key = `${itemKey ?? instanceId}\0${box}`
   const subscribe = useCallback(
-    (listener: () => void) => unsentTexts.subscribeKey(key, listener),
+    (listener: () => void) => {
+      const unsubscribe = unsentTexts.subscribeKey(key, listener)
+      return () => {
+        unsubscribe()
+        discardLeftBlank(key)
+      }
+    },
     [key]
   )
   const text = useSyncExternalStore(subscribe, () => read(key))
@@ -72,8 +78,6 @@ export function useUnsentGitHubText(box: 'review' | 'approval' | 'comment' | `re
     () => () => {
       if (itemKey === null) {
         unsentTexts.delete(key)
-      } else {
-        discardLeftBlank(key)
       }
     },
     [itemKey, key]
