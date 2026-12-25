@@ -18,7 +18,11 @@ import {
 } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
-import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import {
+  ephemeralVmCleanupErrorText,
+  ephemeralVmErrorText,
+  reportVmCleanupFailure
+} from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
@@ -65,6 +69,9 @@ export async function prepareEphemeralVmWorkspaceTarget(
     ...(args.provisionId ? { provisionId: args.provisionId } : {})
   })
   if (!provisioned.ok) {
+    if (provisioned.cleanupError) {
+      reportVmCleanupFailure(provisioned.cleanupError)
+    }
     return { ok: false, error: ephemeralVmErrorText(provisioned), stderr: provisioned.stderr }
   }
 
@@ -185,8 +192,11 @@ function recipeWorkspaceHost(provisioned: ProvisionedVm): {
 
 async function cleanupProvisionedRuntime(runtimeId: string): Promise<void> {
   try {
-    await window.api.ephemeralVm.cleanup({ runtimeId })
-  } catch {
-    // Best effort: the caller still needs the original setup/provisioning error.
+    const cleaned = await window.api.ephemeralVm.cleanup({ runtimeId })
+    if (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded') {
+      throw new Error(ephemeralVmCleanupErrorText(cleaned) ?? `VM ${runtimeId} was not destroyed.`)
+    }
+  } catch (error) {
+    reportVmCleanupFailure(error)
   }
 }

@@ -10,17 +10,16 @@ import { getProvisionedRootRecipeRepoUrl } from '../../../shared/remote-runtime/
 import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   requireEphemeralVmRecipeResult,
-  type EphemeralVmProvisionedRuntimeRecord
+  type EphemeralVmProvisionedRuntimeRecord,
+  type EphemeralVmRuntimeRecord
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { addEnvironmentFromPairingCode } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  cleanupEphemeralVmRuntime,
-  provisionEphemeralVmRuntime
-} from '../../ephemeral-vm/runtime-service'
+import { provisionEphemeralVmRuntime } from '../../ephemeral-vm/runtime-service'
+import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
 import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
 import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-context'
 import type { PluginService } from '../../plugins/plugin-service'
@@ -59,6 +58,7 @@ export type EphemeralVmProvisionIpcResult =
       ok: false
       stderr: string
       stdout: string
+      cleanupError?: string
     } & EphemeralVmFailure)
 
 export type EphemeralVmProvisionIpcArgs = {
@@ -101,7 +101,7 @@ export async function handleEphemeralVmProvision(
     activeProvisionControllers.set(args.provisionId, controller)
   }
   const sendProvisionEvent = (stream: 'stdout' | 'stderr', chunk: string): void => {
-    if (!args.provisionId) {
+    if (!args.provisionId || event.sender.isDestroyed()) {
       return
     }
     event.sender.send('ephemeralVm:provisionEvent', {
@@ -161,8 +161,9 @@ export async function handleEphemeralVmProvision(
       stage: 'build',
       timeoutMs: 5_000
     })
+    const userDataPath = app.getPath('userData')
     const result = await provisionEphemeralVmRuntime({
-      userDataPath: app.getPath('userData'),
+      userDataPath,
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
@@ -178,14 +179,37 @@ export async function handleEphemeralVmProvision(
       onStdout: (chunk) => sendProvisionEvent('stdout', chunk),
       onStderr: (chunk) => sendProvisionEvent('stderr', chunk)
     })
+    const stderr = redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
     if (!result.ok) {
       return {
         ok: false,
         error: result.start.error,
         ...pickEphemeralVmFailureCode(result.start),
+        ...(result.recovery ? { cleanupError: cleanupRecoveryMessage(result.recovery) } : {}),
         stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-        stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
+        stderr
       }
+    }
+    const cleanupAfterProvision = async (
+      failure: EphemeralVmFailure
+    ): Promise<EphemeralVmProvisionIpcResult> => {
+      let cleanupError: string | undefined
+      try {
+        const cleaned = await cleanupOwnedEphemeralVmRuntime(store, userDataPath, result.runtime.id)
+        if (cleaned.status !== 'cleaned' || cleaned.cleanupStatus !== 'succeeded') {
+          cleanupError = cleanupRecoveryMessage(cleaned)
+        }
+      } catch (error) {
+        cleanupError = cleanupRecoveryMessage({
+          id: result.runtime.id,
+          cleanupLastError: errorMessage(error)
+        })
+      }
+      const stdout = redactEphemeralVmRecipeDiagnosticText(result.start.stdout)
+      return { ok: false, ...failure, cleanupError, stdout, stderr }
+    }
+    if (controller?.signal.aborted) {
+      return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
     }
     const connection = getEphemeralVmRecipeResultConnection(result.start.result)
     if (connection.type === 'ssh') {
@@ -195,11 +219,14 @@ export async function handleEphemeralVmProvision(
           connection
         })
         const runtime = requireEphemeralVmRecipeResult(
-          updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
+          updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
             sshTargetId: ssh.targetId,
             runtimeEnvironmentId: ssh.environmentId
           })
         )
+        if (controller?.signal.aborted) {
+          return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
+        }
         return {
           ok: true,
           connectionType: 'ssh',
@@ -207,22 +234,11 @@ export async function handleEphemeralVmProvision(
           sshTargetId: ssh.targetId,
           environmentId: ssh.environmentId,
           ...(expectedRefHead ? { expectedRefHead } : {}),
-          stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
+          stderr,
           warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
         }
       } catch (error) {
-        await cleanupEphemeralVmRuntime({
-          userDataPath: app.getPath('userData'),
-          repoPath: repo.repo.path,
-          recipe,
-          runtimeId: result.runtime.id
-        }).catch(() => undefined)
-        return {
-          ok: false,
-          error: errorMessage(error),
-          stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-          stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
-        }
+        return await cleanupAfterProvision({ error: errorMessage(error) })
       }
     }
 
@@ -234,30 +250,22 @@ export async function handleEphemeralVmProvision(
         source: 'ephemeral-vm'
       })
     } catch (error) {
-      await cleanupEphemeralVmRuntime({
-        userDataPath: app.getPath('userData'),
-        repoPath: repo.repo.path,
-        recipe,
-        runtimeId: result.runtime.id
-      }).catch(() => undefined)
-      return {
-        ok: false,
-        error: errorMessage(error),
-        stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-        stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
-      }
+      return await cleanupAfterProvision({ error: errorMessage(error) })
     }
     const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
+      updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
         runtimeEnvironmentId: environment.id
       })
     )
+    if (controller?.signal.aborted) {
+      return await cleanupAfterProvision(ephemeralVmFailure('provisionCancelled'))
+    }
     return {
       ok: true,
       connectionType: 'orca-server',
       runtime,
       environment: redactRuntimeEnvironment(environment),
-      stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
+      stderr,
       warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
     }
   } finally {
@@ -265,6 +273,14 @@ export async function handleEphemeralVmProvision(
       activeProvisionControllers.delete(args.provisionId)
     }
   }
+}
+
+function cleanupRecoveryMessage(
+  runtime: Pick<EphemeralVmRuntimeRecord, 'id' | 'cleanupLastError'>
+): string {
+  return redactEphemeralVmRecipeDiagnosticText(
+    `${runtime.id}: ${runtime.cleanupLastError ?? 'VM destruction was not confirmed.'}`
+  )
 }
 
 function buildEphemeralEnvironmentName(repoName: string, runtimeId: string): string {

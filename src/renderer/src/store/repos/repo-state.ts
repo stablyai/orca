@@ -308,6 +308,7 @@ export type RepoSlice = {
       hostId: ExecutionHostId
       errorFeedback?: 'toast' | 'silent'
       automaticCleanup?: boolean
+      confirmVmDestroy?: boolean
       confirmedDiscards?: ConfirmedUnsavedDiscards
       /** Paired servers only: skip the unreachable server now and replay its repo.rm on reconnect. */
       localOnly?: boolean

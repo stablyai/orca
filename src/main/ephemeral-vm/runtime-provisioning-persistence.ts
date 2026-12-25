@@ -87,19 +87,18 @@ export async function persistFailedEphemeralVmStart(
   args: ProvisionEphemeralVmRuntimeArgs,
   writeAhead: EphemeralVmWriteAhead,
   start: EphemeralVmRecipeStartFailure
-): Promise<void> {
+): Promise<EphemeralVmRuntimeRecord | undefined> {
   if (!start.recipeResult && !writeAhead.launched) {
     // Why: create never ran (validation failed or it was cancelled first), so no VM can exist.
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
     return
   }
-  if (!start.recipeResult) {
+  if (!start.recipeResult && args.recipe.checkoutMode !== 'provisioned-root') {
     // Why: create may have allocated resources before failing; keep the row so the user can destroy it.
-    markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
+    return markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
       error: start.error,
       ...pickEphemeralVmFailureCode(start)
     })
-    return
   }
   const cleaned = await cleanupFailedEphemeralVmStart(args, {
     context: start.context,
@@ -108,7 +107,9 @@ export async function persistFailedEphemeralVmStart(
   })
   if (cleaned) {
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
+    return
   }
+  return findRuntime(args.userDataPath, writeAhead.instanceId)
 }
 
 export async function persistProvisionedEphemeralVmRuntime(

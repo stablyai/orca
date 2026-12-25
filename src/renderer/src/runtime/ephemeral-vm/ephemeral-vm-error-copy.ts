@@ -1,3 +1,7 @@
+import { toast } from 'sonner'
+import { appStoreActions } from '@/store/actions'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { redactEphemeralVmRecipeDiagnosticText } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
 import { translate } from '@/i18n/i18n'
 import {
   EPHEMERAL_VM_FAILURE_COPY as EN,
@@ -150,5 +154,23 @@ export function ephemeralVmCleanupErrorText(
     error: runtime.cleanupLastError,
     errorCode: runtime.cleanupLastErrorCode,
     errorParams: runtime.cleanupLastErrorParams
+  })
+}
+
+export function reportVmCleanupFailure(error: unknown): void {
+  toast.error(translate('ephemeralVm.cleanupUnconfirmed', 'VM cleanup was not confirmed'), {
+    description: redactEphemeralVmRecipeDiagnosticText(errorMessage(error)),
+    duration: Infinity,
+    action: {
+      label: translate('ephemeralVm.openCloudVms', 'Open Cloud VMs'),
+      onClick: () => {
+        appStoreActions.openSettingsTarget({
+          pane: 'servers',
+          repoId: null,
+          sectionId: 'temporary-vm-runtimes'
+        })
+        appStoreActions.openSettingsPage()
+      }
+    }
   })
 }

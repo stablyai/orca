@@ -63,7 +63,7 @@ export type EphemeralVmApi = {
         stderr: string
         warnings: EphemeralVmRecipeResultWarning[]
       }
-    | ({ ok: false; stderr: string; stdout: string } & EphemeralVmFailure)
+    | ({ ok: false; stderr: string; stdout: string; cleanupError?: string } & EphemeralVmFailure)
   >
   cancelProvision: (args: { provisionId: string }) => Promise<{ cancelled: boolean }>
   onProvisionEvent: (
