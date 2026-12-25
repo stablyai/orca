@@ -18,12 +18,12 @@ import {
   sendWorkerReport,
   stopReportId,
   workerTurnStopDispatchId,
-  type WorkerGoneFact,
   type WorkerRestFact,
   type WorkerTurnStop,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
+import type { WorkerGoneFact } from './worker-gone-fact'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
 import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
