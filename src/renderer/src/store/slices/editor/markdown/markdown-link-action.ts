@@ -8,8 +8,8 @@ import {
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
-import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
-import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'

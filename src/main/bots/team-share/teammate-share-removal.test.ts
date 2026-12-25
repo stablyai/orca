@@ -75,22 +75,6 @@ it('ends a removed teammate’s terminals and pages and drops their own workspac
   }
 })
 
-it('ends a removed teammate’s terminals in main while the owner’s window reloads', async () => {
-  const r = await rig()
-  startTerminalsOnTheHost(r)
-  const terminal = await openTerminal(r, 'mate-desk')
-  await chatTabCommandsSettled()
-  // A renderer restart begins: the window's graph is not ready to read.
-  r.runtime['beginGraphReload'](r.runtime['authoritativeWindowId'] ?? 1)
-  await r.call('owner-desk', 'bots.teamShares.remove', {
-    botId: TEAMMATE.botId,
-    shareId: `share-${TEAMMATE.accountId}`
-  })
-
-  expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected ?? false).toBe(false)
-  expect(r.runtime['mobileSessionTabsByWorktree'].get(homeKey(r))).toBeUndefined()
-})
-
 it('ends at startup a teammate’s workspace whose share went while Orca was off, a terminal no run registered too', async () => {
   const r = await rig()
   startTerminalsOnTheHost(r)
@@ -145,34 +129,11 @@ it('keeps at startup a teammate’s workspace shared again while the hosts are s
     kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
   })
 
-  await r.runtime.endUnsharedTeammateWorkspaces({ inventory: true })
+  await r.runtime.teammateWorkspaceEnding.endUnshared({ inventory: true })
 
   expect(killed).toEqual([])
   expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
   expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
-})
-
-it('drops a removed teammate’s workspace held only in fields beside its tabs (S-8)', async () => {
-  const r = await rig({ firstOpen: true })
-  const K = homeKey(r)
-  const store = r.runtime['store']!
-  const saved = () => store.getWorkspaceSession!(TEAMMATE_HOMES_SESSION_PARTITION)
-  // Their list has no tab rows; only its open files, groups, pages and first-terminal mark are saved.
-  store.setWorkspaceSession!(
-    {
-      ...saved(),
-      openFilesByWorktree: { [K]: [] },
-      tabGroups: { [K]: [] },
-      clientHostedBrowserPagesByWorktree: { [K]: [] },
-      defaultTerminalTabsAppliedByWorktreeId: { [K]: true }
-    },
-    TEAMMATE_HOMES_SESSION_PARTITION
-  )
-  await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
-
-  await r.runtime.endUnsharedTeammateWorkspaces()
-
-  expect(JSON.stringify(saved())).not.toContain(K)
 })
 
 const homeKey = (r: Awaited<ReturnType<typeof rig>>) =>

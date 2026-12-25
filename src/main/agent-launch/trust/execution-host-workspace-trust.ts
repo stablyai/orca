@@ -31,7 +31,7 @@ export type WorkspaceTrustHost = {
   agentHome: string
   /** The config Claude reads on this host, or null when this host cannot tell. */
   claudeConfig: () => ClaudeTrustConfigTarget | null | Promise<ClaudeTrustConfigTarget | null>
-  /** Every config.toml the launched Codex may read, in the hook installer's lock order. */
+  /** The config.toml the launched Codex reads, then the ~/.codex one it mirrors. */
   codexConfigFiles: () => readonly string[]
   /** The workspace as a WSL agent sees it, when it differs from the host path. */
   guestWorkspacePath?: string

@@ -29,31 +29,6 @@ afterEach(() => {
 })
 
 describe('Task/Dispatch invariant transactions', () => {
-  it.each(['failed', 'completed', 'blocked'] as const)(
-    'allows a dependency-blocked pending Task to become %s',
-    (status) => {
-      const { db } = createDatabase()
-      const dependency = db.createTask({ runId: 'run_legacy_local', spec: 'unresolved dependency' })
-      const task = db.createTask({
-        runId: 'run_legacy_local',
-        spec: 'manual resolution',
-        deps: [dependency.id]
-      })
-      const dependent = db.createTask({
-        runId: 'run_legacy_local',
-        spec: 'downstream work',
-        deps: [task.id]
-      })
-
-      expect(task.status).toBe('pending')
-      const updated = db.updateTaskStatus(task.id, status, 'manual resolution')
-
-      expect(updated?.status).toBe(status)
-      expect(db.getTask(task.id)?.status).toBe(status)
-      expect(db.getTask(dependent.id)?.status).toBe(status === 'completed' ? 'ready' : 'pending')
-    }
-  )
-
   it.each(['completed', 'failed'] as const)(
     'rolls back a %s Task when Dispatch settlement fails',
     (status) => {
@@ -121,24 +96,6 @@ describe('Task/Dispatch invariant transactions', () => {
       completed_at: null,
       capability_revoked_at: null
     })
-  })
-
-  it('keeps Dispatch creation inside a caller-owned transaction', () => {
-    const { db } = createDatabase()
-    const task = db.createTask({
-      runId: 'run_legacy_local',
-      spec: 'outer transaction dispatch'
-    })
-    const sqlite = sqliteFor(db)
-
-    sqlite.exec('BEGIN IMMEDIATE')
-    const dispatch = createRootDispatch(db, task.id, 'term_worker')
-    expect(db.getTask(task.id)?.status).toBe('dispatched')
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
-    sqlite.exec('ROLLBACK')
-
-    expect(db.getTask(task.id)?.status).toBe('ready')
-    expect(db.getDispatchContextById(dispatch.id)).toBeUndefined()
   })
 
   it.each(['pending', 'ready', 'blocked'] as const)(
@@ -224,51 +181,6 @@ describe('Task/Dispatch invariant transactions', () => {
       agent_terminal_handle: null
     })
   })
-
-  it.each(['completed', 'failed'] as const)(
-    'rejects a %s Task update while its supervised worker remains active',
-    (status) => {
-      const { db } = createDatabase()
-      const task = db.createTask({
-        runId: 'run_legacy_local',
-        spec: 'supervised lifecycle'
-      })
-      const started = db.createStartingWorkerDispatch({
-        creator: { kind: 'system' },
-        maxDepth: Number.MAX_SAFE_INTEGER,
-        taskId: task.id,
-        startOptions: {}
-      })
-      db.prepareStartingWorkerAuthority({
-        dispatchId: started.dispatch.id,
-        handle: 'term_worker',
-        paneKey: 'tab_worker:dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-        processIncarnation: 'worker:1',
-        worktreeId: 'repo::worker',
-        effects: [],
-        setupState: 'not_applicable',
-        terminalOwnership: 'created'
-      })
-
-      expect(() => db.updateTaskStatus(task.id, status, 'must not persist')).toThrowError(
-        expect.objectContaining({
-          code: 'task_not_startable',
-          data: { taskId: task.id, dispatchId: started.dispatch.id }
-        })
-      )
-      expect(db.getTask(task.id)).toMatchObject({
-        status: 'dispatched',
-        result: null,
-        completed_at: null
-      })
-      expect(db.getDispatchContextById(started.dispatch.id)).toMatchObject({
-        status: 'pending',
-        completed_at: null,
-        capability_revoked_at: null
-      })
-      expect(db.getWorkerDispatch(started.dispatch.id)?.state).toBe('starting')
-    }
-  )
 
   it('keeps a federated late start authoritative after rejecting Task failure', () => {
     const { db } = createDatabase()

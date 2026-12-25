@@ -10,6 +10,7 @@ import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-fo
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
+  ConnectorDiscordGuild,
   ConnectorDiscordGuildListEntry,
   ConnectorDiscordInstallResponse
 } from '../../../../../shared/connector-bot-discord-contract'
@@ -75,11 +76,52 @@ function InviteUrlRow({
   )
 }
 
+function ServerAddList<T extends { guildId: string; name: string }>({
+  label,
+  servers,
+  joiningGuildId,
+  onAdd
+}: {
+  label: string
+  servers: readonly T[]
+  joiningGuildId: string | null
+  onAdd: (server: T) => void
+}) {
+  const t = useTranslate()
+  if (servers.length === 0) {
+    return null
+  }
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      {servers.map((s) => (
+        <div
+          key={s.guildId}
+          className="flex items-center gap-2.5 rounded-md border border-border bg-background px-2.5 py-1.5"
+        >
+          <DiscordIcon className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.name}</span>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={joiningGuildId !== null}
+            onClick={() => onAdd(s)}
+          >
+            {joiningGuildId === s.guildId && <Loader2 className="size-3 animate-spin" />}
+            {t('bots.discord.setup.addToServer', 'Add')}
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function DiscordTwoStepView({
   bot,
   hostName,
   step,
   ui,
+  offered,
   discordAwait,
   actions
 }: {
@@ -87,10 +129,13 @@ export function DiscordTwoStepView({
   hostName: string | null
   step: Extract<BotDiscordSetupStep, { kind: 'link' | 'install' }>
   ui: DiscordInstallUiState
+  /** Connected while setup was closed. */
+  offered: ConnectorDiscordGuild[]
   discordAwait: DiscordAwait
   actions: {
     close: () => void
     link: (d: ConnectorBrowser) => void
+    addOffered: (entry: ConnectorDiscordGuild) => void
     join: (entry: ConnectorDiscordGuildListEntry) => void
     beforeInviteOpen: (
       d: ConnectorBrowser,
@@ -163,33 +208,20 @@ export function DiscordTwoStepView({
             </p>
           ) : (
             <div className="space-y-3 pl-7">
-              {ui.joinable.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {t('bots.discord.setup.existingServers', 'Already installed in')}
-                  </p>
-                  {ui.joinable.map((s) => (
-                    <div
-                      key={s.guildId}
-                      className="flex items-center gap-2.5 rounded-md border border-border bg-background px-2.5 py-1.5"
-                    >
-                      <DiscordIcon className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.name}</span>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={ui.joiningGuildId !== null}
-                        onClick={() => actions.join(s)}
-                      >
-                        {ui.joiningGuildId === s.guildId && (
-                          <Loader2 className="size-3 animate-spin" />
-                        )}
-                        {t('bots.discord.setup.addToServer', 'Add')}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <ServerAddList
+                label={t('bots.discord.setup.newServers', 'New since your invite')}
+                servers={offered}
+                joiningGuildId={ui.joiningGuildId}
+                onAdd={actions.addOffered}
+              />
+              <ServerAddList
+                label={t('bots.discord.setup.existingServers', 'Already installed in')}
+                servers={ui.joinable.filter(
+                  (s) => !offered.some((entry) => entry.guildId === s.guildId)
+                )}
+                joiningGuildId={ui.joiningGuildId}
+                onAdd={actions.join}
+              />
               {canInstall ? (
                 <>
                   <p className="text-xs leading-relaxed text-muted-foreground">

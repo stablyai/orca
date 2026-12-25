@@ -187,10 +187,67 @@ describe('useBotHomeNewChat', () => {
       expect(result.current!.run()).toBeNull()
     })
     await vi.waitFor(() => {
-      expect(mocks.openBotHomeTab).toHaveBeenCalledWith(HOME_BOT)
+      expect(mocks.openBotHomeTab).toHaveBeenCalledWith(HOME_BOT, expect.any(Object))
     })
     expect(mocks.intentStop).toHaveBeenCalled()
     expect(mocks.openBotChatTab).not.toHaveBeenCalled()
+  })
+
+  it('reports an error when opening the replacement Home fails after reset commits', async () => {
+    const onError = vi.fn()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.bot = HOME_BOT
+    mocks.sharedBotHostOf.mockReturnValue({ hostId: 'shared-1' })
+    mocks.hostBots = [{ ...HOME_BOT, chatSessionId: 'home-session-2' } as Bot]
+    mocks.callBotRpc.mockResolvedValue({ sessionId: 'home-session-2' })
+    mocks.openBotHomeTab.mockRejectedValue(new Error('opener chunk failed'))
+
+    try {
+      const { result } = renderHook(() =>
+        useBotHomeNewChat('folder:folder-1', 'home-session-1', { kind: 'local' }, onError)
+      )
+      act(() => {
+        expect(result.current!.run()).toBeNull()
+      })
+      await vi.waitFor(() => {
+        expect(onError).toHaveBeenCalledTimes(1)
+      })
+      expect(mocks.openBotHomeTab).toHaveBeenCalledTimes(1)
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+
+  it('stays quiet when shared-host opening cancels via onQuietStop, but reports silent false', async () => {
+    const onError = vi.fn()
+    mocks.bot = HOME_BOT
+    mocks.sharedBotHostOf.mockReturnValue({ hostId: 'shared-1' })
+    mocks.callBotRpc.mockResolvedValue({ sessionId: 'home-session-2' })
+    mocks.openBotHomeTab.mockImplementationOnce(
+      async (_bot: unknown, opts?: { onQuietStop?: () => void }) => {
+        opts?.onQuietStop?.()
+        return false
+      }
+    )
+
+    const { result } = renderHook(() =>
+      useBotHomeNewChat('folder:folder-1', 'home-session-1', { kind: 'local' }, onError)
+    )
+    act(() => {
+      expect(result.current!.run()).toBeNull()
+    })
+    await vi.waitFor(() => {
+      expect(mocks.openBotHomeTab).toHaveBeenCalledTimes(1)
+    })
+    expect(onError).not.toHaveBeenCalled()
+
+    mocks.openBotHomeTab.mockResolvedValueOnce(false)
+    act(() => {
+      expect(result.current!.run()).toBeNull()
+    })
+    await vi.waitFor(() => {
+      expect(onError).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('blocks typed /new-chat at the queued-message Save boundary when active', () => {
@@ -234,11 +291,53 @@ describe('useBotHomeNewChat', () => {
     })
     expect(save).not.toHaveBeenCalled()
     expect(setNotice).toHaveBeenCalledWith(expect.stringContaining('Commands'))
+
+    // Leading-whitespace /new-chat is also refused at Save.
+    setNotice.mockClear()
+    updateNativeChatComposerDraft(draftScopeKey, { text: '  /new-chat' }, 'immediate')
+    act(() => {
+      result.current.fieldOverrides.editSession?.save()
+    })
+    expect(save).not.toHaveBeenCalled()
+    expect(setNotice).toHaveBeenCalledWith(expect.stringContaining('Commands'))
+
+    // A restored queued edit leading with a picked skill named `new-chat` is preserved.
+    setNotice.mockClear()
+    updateNativeChatComposerDraft(
+      draftScopeKey,
+      {
+        text: '/new-chat keep running',
+        document: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                {
+                  type: 'nativeChatSkill',
+                  attrs: { token: '/new-chat', path: '/skills/new-chat/SKILL.md' }
+                },
+                { type: 'text', text: ' keep running' }
+              ]
+            }
+          ]
+        }
+      },
+      'immediate'
+    )
+    act(() => {
+      result.current.fieldOverrides.editSession?.save()
+    })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(setNotice).not.toHaveBeenCalled()
   })
 
   it('prevents saving /new-chat into a queued message edit when active', () => {
     expect(
       queuedMessageEditAcceptsText('/new-chat', 'claude', undefined, false, false, false, true)
+    ).toBe(false)
+    expect(
+      queuedMessageEditAcceptsText('  /new-chat', 'claude', undefined, false, false, false, true)
     ).toBe(false)
     expect(
       queuedMessageEditAcceptsText('/new-chat', 'claude', undefined, false, false, false, false)

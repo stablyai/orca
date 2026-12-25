@@ -8,16 +8,18 @@ import { wakeFolderRepoGitUpgradeWatch } from '../../../ipc/worktrees/listing/fo
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
-import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
+import { RuntimeClientState } from '../../client/runtime-client-state'
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
-  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet' | 'workspaceCleanupRunFinished'
+  | 'reposChanged'
+  | 'worktreesChanged'
+  | 'workspaceMetadataSet'
+  | 'workspaceCleanupRunFinished'
+  | 'codexHistorySizeChanged'
 >
 
-export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
-  protected abstract pruneUnregisteredWorktreeScans(): void
-
+export abstract class RuntimeWorkspaceChangeEvents extends RuntimeClientState {
   notifyWorktreesChanged(
     repoId: string,
     options?: {
@@ -68,7 +70,7 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
   }
 
   protected notifyReposChanged(): void {
-    this.pruneUnregisteredWorktreeScans()
+    this.repoScans.pruneUnregistered()
     wakeFolderRepoGitUpgradeWatch()
     const desktop = this.notifier ?? this.catalogDesktopSink
     desktop?.reposChanged()
@@ -93,5 +95,12 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
     const desktop = this.notifier ?? this.catalogDesktopSink
     desktop?.workspaceCleanupRunFinished?.(run)
     this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
+  }
+
+  /** This host freed Codex history outside a cleanup run; clients showing its size re-read it. */
+  notifyCodexHistorySizeChanged(): void {
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.codexHistorySizeChanged?.()
+    this.emitClientEvent({ type: 'codexHistorySizeChanged' })
   }
 }

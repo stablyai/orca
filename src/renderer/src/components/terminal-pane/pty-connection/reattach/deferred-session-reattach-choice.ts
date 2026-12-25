@@ -8,18 +8,34 @@ import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagn
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
 import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
+import {
+  startDeferredSessionReattachUnlessHiddenAgentResume,
+  type HiddenAgentResumeDeferralSession
+} from '../spawn/hidden-agent-resume-deferral'
 
 import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
 import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
-import { attachMainStartedPane } from '../attach/main-pane-attach'
+import { attachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
 import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PanePtyIdentity } from '../pane-session-field-groups'
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 
+export type ExistingLivePtySession = PaneSessionBase &
+  PanePtyIdentity &
+  Pick<
+    ConnectPanePtySession,
+    | 'allowInitialIdleCacheSeed'
+    | 'clearPaneMode2031State'
+    | 'clearHiddenOutputRestoreState'
+    | 'captureTransportOutputCallbacks'
+    | 'reportError'
+    | 'startFreshSpawn'
+  >
+
 export function attachExistingLivePanePty(
-  session: ConnectPanePtySession,
+  session: ExistingLivePtySession,
   attachPtyId: string,
   registerSerializer: boolean
 ): void {
@@ -51,9 +67,26 @@ export function attachExistingLivePanePty(
   }
 }
 
-export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
+export type DeferredSessionReattachChoiceSession = HiddenAgentResumeDeferralSession &
+  ExistingLivePtySession &
+  MainPaneAttachSession &
+  Pick<
+    ConnectPanePtySession,
+    | 'hadExistingPaneTransportAtConnect'
+    | 'syncPanePtyLayoutBinding'
+    | 'mountFollowsTerminalPark'
+    | 'tabGeneration'
+    | 'unservedSshTargetId'
+    | 'legacyRelayBridgePtyId'
+  >
+
+export function runDeferredSessionReattachChoice(
+  session: DeferredSessionReattachChoiceSession
+): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
   if (session.pendingReplacedPtyId || session.deps.restartsPane) {
+    // A dead pane has no PTY to replace, but its Restart still owns deferred retries.
+    session.userRestart = true
     session.deps.restartsPane = undefined
     session.startFreshSpawn()
     return

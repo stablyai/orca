@@ -42,6 +42,6 @@ export function prepareQueuedMessageEditText(
       (hostSetsGoals && isStructuredAgentSessionGoalCommand(text)) ||
       /^\/resume(?:\s|$)/i.test(text) ||
       (opensMcpPanel && /^\/mcp(?:\s|$)/i.test(text)) ||
-      (startsNewHomeChat && /^\/new-chat(?:\s|$)/i.test(text))
+      (startsNewHomeChat && /^\s*\/new-chat(?:\s|$)/i.test(text))
     )
 }

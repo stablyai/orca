@@ -1,4 +1,6 @@
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { SKILL_NODE } from '../../composer/editor/native-chat-prompt-document-text'
+import type { JSONContent } from '@tiptap/react'
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
@@ -19,12 +21,39 @@ import { registerDictationComposerTarget } from '../../../dictation/dictation-in
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
 import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
+import {
+  textAfterPickedCommand,
+  type NativeChatComposerInput
+} from '../../composer/editor/native-chat-composer-input'
 import type { NativeChatComposerSendIntent } from '../../composer/submit/native-chat-composer-send-intent'
 import type {
   NativeChatComposerProps,
   NativeChatComposerHandle
 } from '../../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
+
+function hasLeadingSkillPill(text: string, document: JSONContent | undefined): boolean {
+  if (document?.type !== 'doc') {
+    return false
+  }
+  const leadingToken = /^\s*(\/\S+)/.exec(text)?.[1]?.toLowerCase()
+  if (!leadingToken) {
+    return false
+  }
+  for (const node of document.content?.[0]?.content ?? []) {
+    if (node.type === 'text') {
+      if ((node.text ?? '').trim() === '') {
+        continue
+      }
+      return false
+    }
+    const token = node.attrs?.token
+    return (
+      node.type === SKILL_NODE && typeof token === 'string' && token.toLowerCase() === leadingToken
+    )
+  }
+  return false
+}
 
 export function useNativeChatComposerEditSession({
   editSession,
@@ -41,6 +70,7 @@ export function useNativeChatComposerEditSession({
   sendHeld,
   submission,
   peekSendClassification,
+  isPickedSkill,
   completeItem
 }: {
   editSession: NativeChatComposerProps['editSession']
@@ -52,7 +82,9 @@ export function useNativeChatComposerEditSession({
   agent: AgentType
   structuredTransport: NativeChatStructuredComposerTransport | undefined
   sendStructured: (text: string) => void
-  ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0]
+  ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0] & {
+    textareaRef: RefObject<NativeChatComposerInput | null>
+  }
   setNotice: (text: string) => void
   disabled: boolean
   sendHeld: boolean
@@ -64,6 +96,7 @@ export function useNativeChatComposerEditSession({
     goalActive?: boolean
   }
   peekSendClassification: (draft: string) => NativeChatSendClassification
+  isPickedSkill?: (draft: string) => boolean
   completeItem: (item: NativeChatPickerItem) => void
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
@@ -144,11 +177,14 @@ export function useNativeChatComposerEditSession({
     if (!editSession) {
       return
     }
-    if (refuseEditCommand(readNativeChatComposerDraft(draftScopeKey).text)) {
+    const draft = readNativeChatComposerDraft(draftScopeKey)
+    const leadingSkill =
+      isPickedSkill?.(draft.text) === true || hasLeadingSkillPill(draft.text, draft.document)
+    if (!leadingSkill && refuseEditCommand(draft.text)) {
       return
     }
     editSession.save()
-  }, [draftScopeKey, editSession, refuseEditCommand])
+  }, [draftScopeKey, editSession, isPickedSkill, refuseEditCommand])
   const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
@@ -198,11 +234,20 @@ export function useNativeChatComposerEditSession({
     [completeItem, refuseEditCommand]
   )
 
+  const { textareaRef } = ptyCommandRouting
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
-    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) =>
-      structuredTransport ? sendStructured(`/${command.name}`) : dispatchPtyPickerCommand(command),
-    [structuredTransport, sendStructured, dispatchPtyPickerCommand]
+    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) => {
+      // A send clears the whole draft, so with text past the command Enter completes it, as Tab does.
+      if (textAfterPickedCommand(textareaRef.current, command).trim()) {
+        completeItem(command)
+      } else if (structuredTransport) {
+        sendStructured(`/${command.name}`)
+      } else {
+        dispatchPtyPickerCommand(command)
+      }
+    },
+    [textareaRef, completeItem, structuredTransport, sendStructured, dispatchPtyPickerCommand]
   )
   const fieldOverrides = editSession
     ? {

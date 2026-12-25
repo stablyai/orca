@@ -128,10 +128,11 @@ export function classifyDaemonBunAotFailure(error: unknown): {
 export function recordClassifiedDaemonBunAotFallback(
   error: unknown,
   attemptStartedAt: number,
-  entryPath: string
+  entryPath: string,
+  role: BunAotHealthRole = 'daemon'
 ): void {
   const classified = classifyDaemonBunAotFailure(error)
-  recordBunAotFallback('daemon', classified.reason, {
+  recordBunAotFallback(role, classified.reason, {
     elapsedMs: performance.now() - attemptStartedAt,
     exitCode: classified.exitCode,
     daemonKind: bunAotDaemonKind(entryPath)

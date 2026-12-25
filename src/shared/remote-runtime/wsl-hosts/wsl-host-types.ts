@@ -51,6 +51,8 @@ export type WslHostStatus = {
   detailParams?: WslHostCopyParams
   /** An app update the running server waits to take (e.g. live terminals); Update/Force retry it. */
   deferredUpdate?: WslHostDeferredUpdate | null
+  /** Failed because Orca couldn't tell whether an earlier server stopped: offer to set its files aside. */
+  leftoverServerFiles?: boolean
   /** A Remove that could not prove the server stopped; `detail` says why. Remove retries it. */
   removalPending?: boolean
 }
@@ -145,6 +147,8 @@ export type WslHostAddResult =
       /** `message`'s WSL_HOST_ADD_REFUSAL_COPY code; absent when `message` is verbatim error text. */
       errorCode?: string
       errorParams?: WslHostCopyParams
+      /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */
+      leftoverServerFiles?: boolean
     }
 
 export function wslHostEnvironmentLabel(distro: string): string {

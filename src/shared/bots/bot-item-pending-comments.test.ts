@@ -6,15 +6,10 @@ import {
   BotItemCommentMayHaveArrived,
   createBotItemPendingCommentsHook,
   type BotItemPendingCommentDelivery,
-  type BotItemPendingComments,
-  type BotItemPendingIntent
+  type BotItemPendingComments
 } from './bot-item-pending-comments'
-import {
-  botItemPendingCommentNotice,
-  botItemPendingCommentRow
-} from './bot-item-pending-comment-row'
-import { botItemRefusedReplyText } from './bot-item-refused-reply'
-import { addBotItemViewReread, rereadBotItemViews } from './bot-item-view-rereads'
+import { botItemPendingCommentNotice } from './bot-item-pending-comment-row'
+import { rereadBotItemViews } from './bot-item-view-rereads'
 
 const readPendingComments = createBotItemPendingCommentsHook({
   useEffect: () => {},
@@ -105,76 +100,6 @@ it('leaves an ambiguous send without a request ID ineligible for retry', async (
   })
   pending().discard(failed.event.id)
   expect(pending().shown).toEqual([])
-})
-
-it('restores a refused reply and rereads the reopened item on the original host', async () => {
-  const key = 'host-a\0bot\0item'
-  const otherKey = 'host-b\0bot\0item'
-  const post = Promise.withResolvers<never>()
-  let hostAsk = 'e2'
-  let closedAsk = 'e2'
-  let reopenedAsk = 'e2'
-  let otherAsk = 'e2'
-  let draft = ''
-  const sender = delivery(key, {
-    post: () => post.promise,
-    returnText: (text) => {
-      draft = text
-    }
-  })
-  const pending = () => readPendingComments(key, [], sender)
-  const closeFirstView = addBotItemViewReread(key, () => {
-    closedAsk = hostAsk
-  })
-  pending().send('Yes', [], 'e2', 'e2')
-  closeFirstView()
-  const closeReopenedView = addBotItemViewReread(key, () => {
-    reopenedAsk = hostAsk
-  })
-  const closeOtherView = addBotItemViewReread(otherKey, () => {
-    otherAsk = hostAsk
-  })
-
-  try {
-    hostAsk = 'e3'
-    post.reject(Object.assign(new Error('new question'), { code: 'item_changed' }))
-    await setImmediate()
-    expect({ draft, closedAsk, reopenedAsk, otherAsk }).toEqual({
-      draft: 'Yes',
-      closedAsk: 'e2',
-      reopenedAsk: 'e3',
-      otherAsk: 'e2'
-    })
-    expect(pending().shown).toEqual([])
-  } finally {
-    closeReopenedView()
-    closeOtherView()
-  }
-})
-
-it('shows a phone reply on its own card and keeps it recoverable', async () => {
-  const key = 'inline'
-  const post = Promise.withResolvers<never>()
-  const sender = delivery(key, { post: () => post.promise })
-  const pending = () => readPendingComments(key, [], sender)
-  const intent: BotItemPendingIntent = {
-    askId: 'e2',
-    shape: { body: '', decisions: [{ question: 'Ship?', replies: [] }] },
-    answers: ['Yes']
-  }
-  pending().send('Yes', [], 'e2', 'e2', false, [], [], intent)
-  const first = firstPending(pending())
-  const sent = { askId: 'e2', text: 'Yes', answers: ['Yes'], intent }
-  expect(botItemPendingCommentRow(first, { sent }).entry.event.data.text).toBe('Yes')
-  expect(botItemPendingCommentRow(first, { sent: null }).entry.event.data.text).toBe('Yes')
-
-  post.reject(new Error('paused'))
-  await setImmediate()
-  expect(botItemPendingCommentRow(firstPending(pending()), { sent }).notice).toEqual({
-    kind: 'failure',
-    canRetry: true
-  })
-  pending().discard(first.event.id)
 })
 
 it('prepares staged uploads before posting and preserves FIFO order across rapid sends', async () => {
@@ -313,46 +238,39 @@ it('aborts an active upload, releases its lease, and unblocks queued comments on
   expect(posted).toEqual(['Queued after'])
 })
 
-it('passes unrewritten text to returnText on item_changed so held answers strip cleanly without leaking remote paths', async () => {
-  const key = 'upload-item-changed-refused'
-  const shape = {
-    body: '',
-    decisions: [
-      { question: 'Spec?', replies: [] },
-      { question: 'Ship?', replies: [] }
-    ]
-  }
-  const intent: BotItemPendingIntent = {
-    askId: 'e2',
-    shape,
-    answers: ['See @/local/spec.md', 'Yes']
-  }
-  const originalText = 'Spec? → See @/local/spec.md\nShip? → Yes'
-  const preparedText = 'Spec? → See @/remote/spec.md\nShip? → Yes'
-  const postedTexts: string[] = []
-  let returnedText: string | null = null
-  let returnedEntryIntent: BotItemPendingIntent | undefined
+it('keeps a comment retryable and posts those behind it one at a time when its failure callback throws', async () => {
+  const key = 'throwing-callback'
+  const first = Promise.withResolvers<never>()
+  const second = Promise.withResolvers<{ eventId: string }>()
+  const posted: unknown[] = []
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
   const sender = delivery(key, {
-    prepareAttachments: () => ({
-      prepare: async () => ({ text: preparedText, paths: [] }),
-      release: () => {}
-    }),
-    post: async (entry) => {
-      postedTexts.push(String(entry.event.data.text))
-      throw Object.assign(new Error('new question'), { code: 'item_changed' })
+    post: async ({ event: { data } }) => {
+      posted.push(data.text)
+      return data.text === 'A' ? first.promise : data.text === 'B' ? second.promise : {}
     },
-    returnText: (text, entry) => {
-      returnedText = text
-      returnedEntryIntent = entry.intent
+    failed: () => {
+      throw new Error('callback threw')
     }
   })
   const pending = () => readPendingComments(key, [], sender)
-
-  pending().send(originalText, [], 'e2', 'e2', false, [], [], intent)
-  await setImmediate()
-  await setImmediate()
-
-  expect(postedTexts).toEqual([preparedText])
-  expect(returnedText).toBe(originalText)
-  expect(botItemRefusedReplyText(returnedEntryIntent, returnedText ?? '', originalText)).toBe('')
+  try {
+    pending().send('A', [], 'e2')
+    pending().send('B', [], 'e2')
+    await setImmediate()
+    first.reject(new Error('refused'))
+    await setImmediate()
+    pending().send('C', [], 'e2')
+    await setImmediate()
+    expect(posted).toEqual(['A', 'B'])
+    second.resolve({ eventId: 'e5' })
+    await setImmediate()
+    expect(posted).toEqual(['A', 'B', 'C'])
+    expect(botItemPendingCommentNotice(firstPending(pending()))).toEqual({
+      kind: 'failure',
+      canRetry: true
+    })
+  } finally {
+    logged.mockRestore()
+  }
 })

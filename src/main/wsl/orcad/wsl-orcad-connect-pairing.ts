@@ -24,9 +24,14 @@ export type WslConnectPairingOptions = WslOrcadConnectDeployOptions & {
   requireVerifiedIdentity?: boolean
 }
 
-/** Update/Force, a fresh pairing or a strict check needs its own connect, never a pending one's. */
+/** Update/Force, a set-aside, a fresh pairing or a strict check needs its own connect, never a pending one's. */
 export function joinsPendingConnect(options: WslConnectPairingOptions): boolean {
-  return !options.intent && !options.freshPairing && !options.requireVerifiedIdentity
+  return (
+    !options.intent &&
+    !options.setAsideLeftovers &&
+    !options.freshPairing &&
+    !options.requireVerifiedIdentity
+  )
 }
 
 export async function wslConnectPairing(
