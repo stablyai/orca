@@ -24,9 +24,9 @@ import {
   insertAdditionalAgentArgs,
   planAdditionalAgentArgs
 } from './commit-message-generation-options'
+import { codexGenerationPlanOptions } from './codex-recipe-options'
 import {
   taskPolicyRecipeArgs,
-  codexGenerationPlanOptions,
   applySingletonOptionOverrides
 } from './commit-message-recipe-options'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
@@ -181,6 +181,7 @@ export function planCommitMessageGeneration(
     thinkingLevel: input.thinkingLevel,
     toolFree: input.toolFree,
     systemPrompt: input.systemPrompt,
+    binary: command.binary,
     userArgs: [...prefixArgs, ...recipeArgs],
     prefixArgs,
     recipeArgs

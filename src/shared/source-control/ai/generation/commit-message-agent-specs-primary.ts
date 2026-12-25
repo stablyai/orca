@@ -12,7 +12,7 @@ import {
   CLAUDE_MODEL_LIST_ARGS,
   CLAUDE_MODEL_LIST_STDIN
 } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
-import { findCodexConfigKeyOccurrence } from './commit-message-recipe-options'
+import { findCodexConfigKeyOccurrence } from './codex-recipe-options'
 
 type PrimaryAgentSpecDeps = {
   CLAUDE_THINKING_LEVELS: ThinkingLevel[]
@@ -106,11 +106,11 @@ export function buildPrimaryCommitMessageAgentSpecs({
       binary: 'codex',
       // codex exec reads stdin without prompt argv, avoiding Windows/SSH/POSIX size limits for staged diffs.
       promptDelivery: 'stdin',
-      buildArgs: ({ model, thinkingLevel, userArgs, prefixArgs, recipeArgs }) => {
+      buildArgs: ({ model, thinkingLevel, binary, userArgs, prefixArgs, recipeArgs }) => {
         const hasConfig = (key: string): boolean =>
           prefixArgs || recipeArgs
             ? Boolean(
-                findCodexConfigKeyOccurrence(prefixArgs, key) ||
+                findCodexConfigKeyOccurrence(prefixArgs, key, { isPrefix: true, binary }) ||
                 findCodexConfigKeyOccurrence(recipeArgs, key)
               )
             : Boolean(findCodexConfigKeyOccurrence(userArgs, key))

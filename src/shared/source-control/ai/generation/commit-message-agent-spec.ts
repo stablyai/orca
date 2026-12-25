@@ -74,6 +74,7 @@ export type CommitMessageAgentSpec = {
       thinkingLevel?: string
       toolFree?: boolean
       systemPrompt?: string
+      binary?: string
       userArgs?: readonly string[]
       prefixArgs?: readonly string[]
       recipeArgs?: readonly string[]
