@@ -36,7 +36,7 @@ describe('terminals bound to a worker', () => {
     runningSetups.clear()
     directory = mkdtempSync(join(tmpdir(), 'orca-worker-bound-terminals-'))
     db = new OrchestrationDb(join(directory, 'orchestration.db'))
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'bound',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -53,8 +53,8 @@ describe('terminals bound to a worker', () => {
     creatorDispatchId?: string,
     chat = false
   ) {
-    const task = db.createTask({ runId, spec: 'work' })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId, spec: 'work' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'session', orcaSessionId: creatorChat },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -72,7 +72,7 @@ describe('terminals bound to a worker', () => {
     const agentPaneKey = chat
       ? mintStructuredWorkerPaneKey(session)
       : `tab_${dispatch.id}:leaf-agent-${dispatch.id}`
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: agentHandle,
       paneKey: agentPaneKey,
@@ -149,7 +149,7 @@ describe('terminals bound to a worker', () => {
 
     // Finishing later does not close it with a worker that is gone.
     runningSetups.clear()
-    db.updateWorkerSetupEvidence({
+    db.workerStages.updateWorkerSetupEvidence({
       dispatchId: worker.dispatchId,
       setupState: 'succeeded',
       effects: []

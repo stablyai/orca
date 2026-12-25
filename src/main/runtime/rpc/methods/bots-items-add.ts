@@ -182,7 +182,7 @@ export async function sendItemRequest(
       chatPicked: mail.chatPicked
     }
   )
-  const message = sent ? db.getMessageById(mail.messageId) : undefined
+  const message = sent ? db.inbox.getMessageById(mail.messageId) : undefined
   if (!sent) {
     throw new BotItemError('invalid_argument', `${mail.to} reaches no bot on this computer.`)
   }

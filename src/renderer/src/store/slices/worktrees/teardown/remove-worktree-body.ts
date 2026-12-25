@@ -25,6 +25,7 @@ import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritativ
 import * as branches from './preserved-branch-cleanup-target'
 import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-prune'
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
+import { forgetRemovedWorktreeContent } from './removed-workspace-kept-content'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
 import {
@@ -63,8 +64,7 @@ export function createCompleteWorktreeRemoval(
     deleteStateKey,
     outcome
   }) => {
-    const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
-      outcome && Object.assign(outcome, patch)
+    const setOut = (p: Partial<NonNullable<typeof outcome>>) => outcome && Object.assign(outcome, p)
     const repoId = getRepoIdFromWorktreeId(worktreeId)
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
@@ -217,6 +217,8 @@ export function createCompleteWorktreeRemoval(
     setOut({ phase: 'local_cleanup' })
 
     if (samePairing() && !(policy.forgetLocalOnly && !completionHostId && hasTwin())) {
+      const nested = options?.approvedNestedWorktrees
+      forgetRemovedWorktreeContent(runtimeEnvironmentId, worktreeId, nested)
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }

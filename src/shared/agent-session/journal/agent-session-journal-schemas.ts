@@ -58,6 +58,7 @@ const Block = openDiscriminatedUnion(
     z.object({
       type: z.literal('tool-result'),
       output: z.string(),
+      incompletePrEvidence: z.literal(true).optional(),
       isError: z.boolean().optional()
     }),
     z.object({
@@ -174,6 +175,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
     output: BoundedPayload.optional(),
+    incompletePrEvidence: z.literal(true).optional(),
+    verifiedPushEdges: z.literal(true).optional(),
     mcpApp: JournalMcpApp.optional(),
     editPatch: EditPatch.optional()
   }),

@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -10,17 +11,11 @@ import type {
   JiraSavedFilter,
   JiraSavedFilterState
 } from '../../../../../../shared/jira/jira-saved-filters'
-import type { TaskPageLinearViewStateModel } from '../../linear/use-task-page-linear-view-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_SAVED_FILTER_STATE: JiraSavedFilterState = { filters: [], activeFilterId: null }
-
-type JiraSavedFilterModel = Pick<
-  TaskPageLinearViewStateModel,
-  'jiraTaskSourceContext' | 'accountBackedTaskSourceHostId' | 'taskResumeApplied' | 'taskSource'
->
 
 type JiraSavedFilterOwner = { ownerKey: string; enabled: boolean }
 type JiraSavedFilterLifetime = {
@@ -31,11 +26,13 @@ type JiraSavedFilterLifetime = {
 }
 
 export function useTaskPageJiraSavedFilters(
-  model: JiraSavedFilterModel,
+  groups: Pick<TaskPageGroups, 'sourceState' | 'sourceHosts' | 'resumeState'>,
   setQuery: (jql: string) => void
 ) {
   const t = useTranslate()
-  const ownerKey = model.jiraTaskSourceContext?.hostId ?? model.accountBackedTaskSourceHostId
+  const ownerKey =
+    groups.sourceHosts.jiraTaskSourceContext?.hostId ??
+    groups.sourceHosts.accountBackedTaskSourceHostId
   const target = useMemo(() => ipcOrRuntimeTargetForHostId(ownerKey), [ownerKey])
   const [snapshot, setSnapshot] = useState<{
     owner: JiraSavedFilterOwner | null
@@ -49,7 +46,7 @@ export function useTaskPageJiraSavedFilters(
   const [error, setError] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
   const loadedOwnerRef = useRef<string | null>(null)
-  const enabled = model.taskResumeApplied && model.taskSource === 'jira'
+  const enabled = groups.resumeState.taskResumeApplied && groups.sourceState.taskSource === 'jira'
   const owner = useMemo(() => ({ ownerKey, enabled }), [ownerKey, enabled])
   const lifetimeRef = useRef<JiraSavedFilterLifetime | null>(null)
   const pending = pendingLifetime?.owner === owner

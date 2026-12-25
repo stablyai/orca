@@ -53,7 +53,7 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
       if (params.keep) {
         keepPaneOpen(db, paneKey)
       } else {
-        db.allowWorkerTerminalAutoClose(paneKey, (resource) =>
+        db.terminalListing.allowWorkerTerminalAutoClose(paneKey, (resource) =>
           runtime.isWorkerAgentInTurn(resource) ? null : Date.now()
         )
       }
