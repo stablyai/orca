@@ -292,7 +292,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     }
     // A window that shows the pane restarts it there, as its Resume button does; the host restarts the rest.
     const viaWindow = await requestWindowChatAgentRestart(
-      () => this.getAuthoritativeWindowId(),
+      () => this.graphAuthority.requireLiveWindowId(),
       pane,
       record
     )

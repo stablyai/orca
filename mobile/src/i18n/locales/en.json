@@ -2045,8 +2045,7 @@
         "waitOver": "Wait over",
         "ranTimes": "Ran {{count}} times",
         "didNotFinish": "{{count}} didn't finish",
-        "messages": "{{count}} messages",
-        "since": "since {{time}}"
+        "messages": "{{count}} messages"
       },
       "botRequest": {
         "asked": "Asked",
@@ -4339,6 +4338,7 @@
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
       "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",
+      "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",
       "signIn": "Sign in",
       "signInHint": "Opens a terminal on the computer running this chat",
       "notSignedIn": "{{agent}} isn't signed in.",

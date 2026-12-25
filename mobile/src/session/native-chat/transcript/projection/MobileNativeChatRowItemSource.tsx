@@ -8,6 +8,7 @@ import {
   MobileNativeChatCardRowContext,
   useMobileNativeChatCardRow
 } from '../kit/mobile-native-chat-open-cards'
+import { MobileNativeChatListedTimeContext } from '../kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatDisclosureContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
 import { View, type ViewStyle } from 'react-native'
@@ -101,6 +102,8 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
   const folded = useMobileFoldedIntoBotRequest(
     message.role === 'user' || message.agentStart ? message.from : undefined
   )
+  // The gap is from the row above it in the chat, so a row listed in a sheet keeps none.
+  const gap = useContext(MobileNativeChatListedTimeContext) || folded ? 0 : rowGap
   // The turn's last words end on their copy and ⋯, so the turn's changes sit above those, not below.
   // A row that draws no reply (folded, or only its turn line) keeps the diff on its own.
   const diffBeforeActions =
@@ -120,10 +123,10 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
           row's tag because the reading place reads it on the row box's direct children. */}
       <View
         style={
-          rowGap && !folded
+          gap
             ? WEB_ROW_CONTAIN_STYLE
-              ? [WEB_ROW_CONTAIN_STYLE, { paddingTop: rowGap }]
-              : { paddingTop: rowGap }
+              ? [WEB_ROW_CONTAIN_STYLE, { paddingTop: gap }]
+              : { paddingTop: gap }
             : WEB_ROW_CONTAIN_STYLE
         }
         testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}

@@ -16,7 +16,12 @@ export type BotTurnLinkedSkills = {
   launchScanned: (sessionId: string) => readonly string[] | null
   disabledSkills?: (botId: string) => ReadonlySet<string> | undefined
   launchDisabledSkills?: (sessionId: string) => ReadonlySet<string> | undefined
-  listed: (botId: string, projects: readonly string[], sessionId: string) => Promise<string | null>
+  listed: (
+    botId: string,
+    projects: readonly string[],
+    sessionId: string,
+    forWorker: boolean
+  ) => Promise<string | null>
 }
 
 export const NO_BOT_TURN_LINKED_SKILLS: BotTurnLinkedSkills = {
@@ -56,6 +61,10 @@ export function launchedLinkedSkills(section: string | null, delivered: boolean)
   return { skillsNow: section, skills, launchedSkills: skills }
 }
 
+/** A compaction keeps only what the launch's own prompt gave. */
+export const skillsAfterCompaction = (entry: BotTurnSkills): string | null =>
+  entry.skills === entry.launchedSkills ? entry.skills : null
+
 /** The linked-skills replacement the agent still needs: what it was given against what it should
  *  have now. An empty list is a replacement too, so an unlinked project's skills stop applying. */
 export function linkedSkillsUpdate(entry: BotTurnSkills): { text: string; skills: string } | null {
@@ -74,7 +83,8 @@ export function linkedSkillsUpdate(entry: BotTurnSkills): { text: string; skills
 export async function relinkedSkills(
   linkedSkills: BotTurnLinkedSkills,
   sessionId: string,
-  entry: BotTurnSkills
+  entry: BotTurnSkills,
+  forWorker = false
 ): Promise<Pick<BotTurnSkills, 'skillProjects' | 'skillsNow'> | null> {
   const ids = linkedSkills.projects(entry.botId)
   const skillProjects = linkedProjectsKey(ids, linkedSkills.disabledSkills?.(entry.botId))
@@ -82,7 +92,7 @@ export async function relinkedSkills(
     return null
   }
   const skillsNow = await linkedSkills
-    .listed(entry.botId, ids ?? [], sessionId)
+    .listed(entry.botId, ids ?? [], sessionId, forWorker)
     .catch(() => undefined)
   return skillsNow === undefined ? null : { skillProjects, skillsNow }
 }

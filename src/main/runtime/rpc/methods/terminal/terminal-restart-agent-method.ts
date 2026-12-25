@@ -59,7 +59,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       }
       let windowId: number | null = null
       try {
-        windowId = runtime.getAuthoritativeWindowId()
+        windowId = runtime.graphAuthority.requireLiveWindowId()
       } catch {
         // A serve host has no window: it restarts the pane itself.
       }

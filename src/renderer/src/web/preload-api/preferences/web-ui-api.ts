@@ -229,6 +229,7 @@ export function createWebUiApi(): WebUiApi {
     onToggleRightSidebar: () => noopUnsubscribe,
     onToggleWorktreePalette: () => noopUnsubscribe,
     onToggleFloatingTerminal: () => noopUnsubscribe,
+    onWindowShortcutConsumed: () => noopUnsubscribe,
     onTerminalShortcutCaptured: () => noopUnsubscribe,
     onToggleQuickOpen: () => noopUnsubscribe,
     onToggleQuickCommandsMenu: () => noopUnsubscribe,
