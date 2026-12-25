@@ -63,6 +63,11 @@ function markdownAfterTextReplace(content: string, search: string, replacement: 
 }
 
 describe('rich markdown round trip', () => {
+  it('keeps a paragraph that starts with a link whose text has a bracketed label', () => {
+    const markdown = 'Before\n\n[\\[RFC\\]: Auth](https://x.dev/12)\n\nAfter'
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it('keeps a checklist example inside inline code as text', () => {
     // Why: the task-list tokenizer found `- [ ]` after the backtick and turned the code into a checkbox.
     const markdown = '`- [ ] Run tests` means pending.\n\n- [ ] Write docs'
