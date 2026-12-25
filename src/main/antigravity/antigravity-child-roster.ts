@@ -22,6 +22,7 @@ type RetiredCursor = {
   stepCursor: number
   tokens: number
   label: string
+  lastNoticeAt?: number
 }
 
 export class AntigravityChildRoster {
@@ -77,6 +78,7 @@ export class AntigravityChildRoster {
       needsFinalDrain: false,
       finalDrainFailures: 0,
       pendingForceStarted: false,
+      lastNoticeAt: retired?.lastNoticeAt,
       tail: retired?.tail ?? emptyFileTail(),
       stepCursor: retired?.stepCursor ?? 0
     }
@@ -305,7 +307,8 @@ export class AntigravityChildRoster {
         tail: candidate.tail,
         stepCursor: candidate.stepCursor,
         tokens: candidate.tokens,
-        label: candidate.label
+        label: candidate.label,
+        lastNoticeAt: candidate.lastNoticeAt
       })
       return true
     }

@@ -57,7 +57,12 @@ function ensureChildTranscript(
   return logPath
 }
 
-function setupObserver(brainDir: string, rootId: string, isParentTurnOpen?: () => boolean) {
+function setupObserver(
+  brainDir: string,
+  rootId: string,
+  isParentTurnOpen?: () => boolean,
+  maxTrackedChildren?: number
+) {
   const parentLogDir = join(brainDir, rootId, '.system_generated', 'logs')
   mkdirSync(parentLogDir, { recursive: true })
   const parentTranscript = join(parentLogDir, 'transcript.jsonl')
@@ -80,7 +85,7 @@ function setupObserver(brainDir: string, rootId: string, isParentTurnOpen?: () =
       },
       now: () => 2_000
     },
-    { brainDir }
+    { brainDir, maxTrackedChildren }
   )
   return { parentTranscript, translator, evidence, observer: observer! }
 }
@@ -150,6 +155,59 @@ describe('Antigravity subagent system error notices', () => {
     await observer.flushForTest!()
     observer.dispose()
     expect(translator.subagents.openIds).toEqual([])
+  })
+
+  it('keeps an inbox idle notice through eviction and only restarts for a newer send', async () => {
+    const brain = makeTempBrain()
+    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent', undefined, 1)
+    await observer.readyForTest
+
+    appendJsonLines(parentTranscript, [
+      { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' },
+      {
+        step_index: 2,
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [{ name: 'send_message', args: { Recipient: '"child"' } }]
+      }
+    ])
+    queueNotice(brain, 'idle', 'Subagent child has gone idle.', '2026-12-24T10:05:00Z')
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([])
+
+    appendJsonLines(parentTranscript, [
+      { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"other"}' }
+    ])
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual(['other'])
+
+    appendJsonLines(parentTranscript, [
+      { type: 'SYSTEM_MESSAGE', content: systemMessage('system', 'Subagent other has gone idle.') },
+      {
+        step_index: 3,
+        type: 'GENERIC',
+        created_at: '2026-12-24T10:04:00Z',
+        content: 'Message sent'
+      }
+    ])
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([])
+
+    appendJsonLines(parentTranscript, [
+      {
+        step_index: 4,
+        type: 'PLANNER_RESPONSE',
+        tool_calls: [{ name: 'send_message', args: { Recipient: '"child"' } }]
+      },
+      {
+        step_index: 5,
+        type: 'GENERIC',
+        created_at: '2026-12-24T10:06:00Z',
+        content: 'Message sent'
+      }
+    ])
+    await observer.flushForTest!()
+    observer.dispose()
+    expect(translator.subagents.openIds).toEqual(['child'])
   })
 
   it('settles only undelivered failures after the parent stops without another turn', async () => {
