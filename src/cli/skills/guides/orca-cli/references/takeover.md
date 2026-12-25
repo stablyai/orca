@@ -81,6 +81,7 @@ Write it to a new file outside the repository and send the whole file back with 
   ORCA orchestration send --to bot:<name> --chat <id> --type question --subject '<topic>' --body-file <file>
   ```
   If more than one chat could match, ask your owner which one, naming them.
+- **Rename a chat**: when your owner asks, run `ORCA bot chats rename <chat-id> --title '<title>'` with an id `ORCA bot chats` prints (`--all` adds closed chats); `--bot <name>` renames another bot's.
 - **Separate job in a new chat**: add `--chat new` to a handoff or question to another bot or yourself (`--to bot:<your name>`): it starts a new chat titled from `--subject`. Without `--chat`, sending to yourself lands in your Home Chat (the chat you send from is refused; from a group room, sending to yourself is refused, so do the work in the room).
 
 ## Proposing a new bot, Look around, fresh Home Chat & forgetting work

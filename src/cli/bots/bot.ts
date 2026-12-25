@@ -12,7 +12,8 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag
+  getRepeatedStringFlag,
+  getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -183,6 +184,36 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       json,
       (value) =>
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
+    )
+  },
+  'bot chats rename': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const title = getRequiredStringFlag(flags, 'title')
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots<{
+      bot: string
+      chatId: string
+      title: string | null
+      applied: boolean
+    }>(client, 'bots.chats.rename', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatId,
+      title
+    })
+    if (!result.result.applied) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Not renamed: the title has no visible text.'
+      )
+    }
+    printResult(
+      result,
+      json,
+      (value) => `Renamed ${value.bot}'s chat ${value.chatId} to ${JSON.stringify(value.title)}.`
     )
   },
   'bot list': async ({ client, json }) => {
