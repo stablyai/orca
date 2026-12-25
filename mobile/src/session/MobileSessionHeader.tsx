@@ -19,7 +19,7 @@ import { MobileHostRunChip } from '../fleet/MobileHostRunChip'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
-import { useMobileTabIsWorker } from './tabs/mobile-worker-auto-close'
+import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import {
   useMobileSessionTabSummaries,
@@ -119,7 +119,7 @@ export function MobileSessionHeader({
   )
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
-  const isWorker = useMobileTabIsWorker(active?.tab)
+  const workerLabel = useMobileWorkerLabelPlace(active?.tab)
   const swipe = useMobileSessionTabSwipe(
     tabs,
     activeSessionTabId,
@@ -136,7 +136,11 @@ export function MobileSessionHeader({
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
-  const tabPlace = isWorker ? `${t('session.workerAutoClose.badge', 'Worker')} · ${place}` : place
+  const tabStatus = connectionIssue ? terminalSummary : place
+  const tabSubtitle =
+    workerLabel === 'header'
+      ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
+      : tabStatus
   const leading = (
     <>
       {revealSidebar ? (
@@ -160,12 +164,12 @@ export function MobileSessionHeader({
       title={active.title}
       forked={isForkedChatTab(active.tab)}
       leading={<MobileSessionTabMark row={active} size={16} />}
-      subtitle={connectionIssue ? terminalSummary : tabPlace}
+      subtitle={tabSubtitle}
       hostChip={connectionIssue || !hostId ? undefined : <MobileHostRunChip hostId={hostId} />}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={[
         isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title,
-        ...(isWorker ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
+        ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
       ].join(', ')}
       onPress={press(openMenu)}
       showConnectionRetry={showConnectionRetry}
