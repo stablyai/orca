@@ -24395,6 +24395,7 @@
         "workflowCount_many": "{{count}} flujos de trabajo",
         "workflowsRegion": "Flujos de trabajo",
         "tasksRegion": "Tareas en segundo plano",
+        "doneCount": "Completados: {{count}}",
         "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {

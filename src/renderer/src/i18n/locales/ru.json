@@ -26178,6 +26178,7 @@
         "workflowCount_many": "{{count}} рабочих процессов",
         "workflowsRegion": "Рабочие процессы",
         "tasksRegion": "Фоновые задачи",
+        "doneCount": "Завершено: {{count}}",
         "workflowAgentCount": "Агенты: {{done}}/{{total}}"
       },
       "webhookSetup": {

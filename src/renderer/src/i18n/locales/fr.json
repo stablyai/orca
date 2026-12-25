@@ -25051,6 +25051,7 @@
         "workflowCount_many": "{{count}} workflows",
         "workflowsRegion": "Workflows",
         "tasksRegion": "Tâches en arrière-plan",
+        "doneCount": "Terminés : {{count}}",
         "workflowAgentCount": "{{done}}/{{total}} agents"
       },
       "webhookSetup": {

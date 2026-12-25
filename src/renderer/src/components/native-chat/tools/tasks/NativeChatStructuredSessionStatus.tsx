@@ -1,4 +1,3 @@
-import { endedWorkflowRunsWithFailures } from '../../../../../../shared/agent-status/presentation/workflow-run-view'
 import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -79,12 +78,10 @@ export function NativeChatStructuredSessionStatus(props: {
   )
   const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
   const expandedHere = expanded?.sessionId === props.sessionId && expanded.expanded
-  // A run that ended well leaves the chip at once, but never a list someone has open.
-  const childViews = useMemo(() => {
-    const ended =
-      finishedRuns && !expandedHere ? endedWorkflowRunsWithFailures(finishedRuns) : finishedRuns
-    return ended?.length ? [...(children ?? []), ...ended] : children
-  }, [children, finishedRuns, expandedHere])
+  const childViews = useMemo(
+    () => (finishedRuns?.length ? [...(children ?? []), ...finishedRuns] : children),
+    [children, finishedRuns]
+  )
   const feed = useWorkerDockFeed(
     target,
     props.sessionId,
@@ -239,6 +236,7 @@ export function NativeChatStructuredSessionStatus(props: {
         tasks={backgroundTasks.tasks}
         settledTasks={backgroundTasks.settledTasks}
         {...(childViews ? { childViews, childRowContext } : {})}
+        lastSendAt={backgroundTasks.lastSendAt}
         indicatorActive={backgroundTasks.isMonitoring}
         supportsTaskStop={backgroundTasks.supportsStop}
         offersStopAll={backgroundTasks.offersStopAll}

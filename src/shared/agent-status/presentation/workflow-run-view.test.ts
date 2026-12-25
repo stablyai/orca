@@ -1,12 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
 import type { AgentChildWorkWorkflowAgentState } from '../child-work/agent-status-child-work-workflow'
-import {
-  endedWorkflowRunsWithFailures,
-  workflowRunFailureCount,
-  workflowRunReason,
-  workflowRunView
-} from './workflow-run-view'
+import { workflowRunFailureCount, workflowRunReason, workflowRunView } from './workflow-run-view'
 
 function view(
   ending: Pick<AgentChildWorkView, 'membership' | 'state' | 'outcome'>,
@@ -211,13 +206,4 @@ it('keeps only the message of a failed script', () => {
   ).toBe('The sample index is missing')
   expect(workflowRunReason('Look at step 2 (see notes)')).toBe('Look at step 2 (see notes)')
   expect(workflowRunReason('Error: ')).toBe('Error: ')
-})
-
-it('keeps only ended runs that hold a failure', () => {
-  const clean = view(ended, ['done', 'done'])
-  const partly = view(ended, ['done', 'failed'])
-  const failed = view({ ...ended, outcome: 'failed' }, ['done'])
-  const stopped = view({ ...ended, outcome: 'cancelled' }, ['done', 'failed'])
-
-  expect(endedWorkflowRunsWithFailures([clean, partly, failed, stopped])).toEqual([partly, failed])
 })

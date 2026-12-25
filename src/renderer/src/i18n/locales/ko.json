@@ -24103,6 +24103,7 @@
         "workflowCount_other": "워크플로 {{count}}개",
         "workflowsRegion": "워크플로",
         "tasksRegion": "백그라운드 작업",
+        "doneCount": "{{count}}개 완료",
         "workflowAgentCount": "에이전트 {{done}}/{{total}}"
       },
       "webhookSetup": {
