@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -7,6 +7,8 @@ import { ConnectorDeliveryAcks } from '../connector-cloud/connector-delivery-ack
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 import { WebhookCallEnds } from './webhook-call-ends'
 import { WebhookHostLedger, type LedgerCallState } from './webhook-host-ledger'
+import { StoredLedger } from './webhook-host-ledger-schemas'
+import { WebhookRecoverySweep } from './webhook-recovery-sweep'
 
 const callId = (name: string) => `call_${name.padEnd(20, '0')}`
 
@@ -14,7 +16,18 @@ let folder: string
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-webhook-ends-'))
 })
-afterEach(() => rmSync(folder, { recursive: true, force: true }))
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+/** The calls the file still says the cloud must hear of. */
+function owedOnDisk(): string[] {
+  const { calls } = StoredLedger.parse(
+    JSON.parse(readFileSync(join(folder, 'webhook-host.json'), 'utf8'))
+  )
+  return calls.filter((call) => call.over).map((call) => call.callId)
+}
 
 /** One process's ledger and connection over the same folder; `sent` is what the cloud took. */
 function launch(cloudTakes = true) {
@@ -102,9 +115,49 @@ it('says it again after a restart until the cloud has taken it', async () => {
   await Promise.resolve()
   expect(after.sent).toEqual([said('nobody', 'refused')])
 
-  // Taken and saved, with no other call since: the next start owes nothing.
+  // It quits before a save: the next start says it once more, and none after a save.
+  const again = launch()
+  again.hello()
+  await vi.waitFor(() => expect(again.ledger.call(callId('nobody'))?.over).toBeUndefined())
+  again.hello()
+  await Promise.resolve()
+  expect(again.sent).toEqual([said('nobody', 'refused')])
+  again.end('other')
+
   const later = launch()
   later.hello()
   await Promise.resolve()
   expect(later.sent).toEqual([])
+})
+
+it('saves what the cloud confirmed with the next save or the minute sweep, not by itself', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: 1 })
+  const { ledger, end, hello } = launch()
+  const confirmed = (name: string) =>
+    vi.waitFor(() => expect(ledger.call(callId(name))?.over).toBeUndefined())
+  hello()
+  end('first', 'refused')
+  await confirmed('first')
+  await new Promise(setImmediate)
+  expect(owedOnDisk()).toEqual([callId('first')])
+
+  end('second', 'refused')
+  expect(owedOnDisk()).toEqual([callId('second')])
+  await confirmed('second')
+
+  const sweep = new WebhookRecoverySweep({
+    ledger,
+    settleRuns: () => {},
+    reconcileHooks: () => {},
+    botFolders: () => []
+  })
+  await sweep.start()
+  expect(owedOnDisk()).toEqual([])
+  end('third', 'refused')
+  await confirmed('third')
+  await new Promise(setImmediate)
+  expect(owedOnDisk()).toEqual([callId('third')])
+  vi.advanceTimersByTime(60_000)
+  expect(owedOnDisk()).toEqual([])
+  sweep.stop()
 })

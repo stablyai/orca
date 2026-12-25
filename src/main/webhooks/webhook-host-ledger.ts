@@ -30,9 +30,8 @@ export class WebhookHostLedger {
   /** A call just ended without a run. */
   onOver: ((call: LedgerCall) => void) | null = null
   private stored: StoredLedger | null = null
-  // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
+  // Memory holds what disk lacks (a failed write, a confirmed end): the next save or sweep writes it.
   private unsaved = false
-  private savingTold: Promise<void> | null = null
   private readonly newerAgentHooks: NewerAgentHooks<LedgerHook>
 
   constructor(
@@ -106,6 +105,7 @@ export class WebhookHostLedger {
     change(next)
     this.newerAgentHooks.save(this.path, next, true)
     this.stored = next
+    this.unsaved = false
     return true
   }
 
@@ -231,17 +231,13 @@ export class WebhookHostLedger {
     return call
   }
 
-  /** The cloud knows the call is over. One write saves all that one answer confirms. */
+  /** The cloud knows the call is over. Not worth a write of its own: a restart before one only says it again. */
   told(callId: string): void {
     const call = this.call(callId)
-    if (!call?.over) {
-      return
+    if (call?.over) {
+      delete call.over
+      this.unsaved = true
     }
-    delete call.over
-    this.savingTold ??= Promise.resolve().then(() => {
-      this.savingTold = null
-      this.write()
-    })
   }
 
   /**
@@ -270,7 +266,7 @@ export class WebhookHostLedger {
     })
   }
 
-  /** Drops settled calls past retention, with their files, and retries failed deletes. */
+  /** Drops settled calls past retention, with their files, and saves what no write has yet. */
   prune(now: number, isSettled: (call: LedgerCall) => boolean): void {
     const ledger = this.ledger()
     if (!ledger) {
@@ -280,6 +276,9 @@ export class WebhookHostLedger {
       ledger,
       (call) => now - call.occurredAt > WEBHOOK_LEDGER_RETENTION_MS && isSettled(call)
     )
+    if (this.unsaved) {
+      this.write()
+    }
   }
 
   intents(): readonly LedgerIntent[] {
