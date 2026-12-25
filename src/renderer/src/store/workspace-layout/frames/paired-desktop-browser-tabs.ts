@@ -6,10 +6,19 @@ import {
   type RuntimeEnvironmentCatalogState
 } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 import { DESKTOP_CREATED_SERVER_TAB_HOLDS } from './desktop-created-server-tabs'
 import { eitherHeld, type HeldDrawnTabs } from './workspace-layout-frame-held-tabs'
+
+const PAGE_OWNER_FIELDS = [
+  'browserRuntimeEnvironmentId',
+  'remoteBrowserPageId',
+  'remoteBrowserPageClientHosted',
+  'remoteBrowserPagePlacedHere'
+] as const satisfies readonly (keyof BrowserPage)[]
 
 type StreamedRow = { tab: Tab; environmentId: string }
 
@@ -47,6 +56,30 @@ export function pairedDesktopBrowserTab(
     isLiveEnvironment(state, row.environmentId)
     ? row.tab
     : null
+}
+
+/** By browser tab: the pages of a tab `built` draws for its server but the store has from a paired
+ *  desktop. They no longer name that desktop, or its copy would be streamed and closed instead. */
+export function browserPagesServerTakesBack(
+  state: Pick<AppState, 'unifiedTabsByWorktree'> & RuntimeEnvironmentCatalogState,
+  built: Pick<AppState, 'browserPagesByWorkspace' | 'unifiedTabsByWorktree'>,
+  keys: readonly string[]
+): ReadonlyMap<string, BrowserPage[]> {
+  const takenBack = new Map<string, BrowserPage[]>()
+  for (const key of keys) {
+    for (const [id, { environmentId }] of streamedBrowserRows(
+      built.unifiedTabsByWorktree[key] ?? []
+    )) {
+      const pages = built.browserPagesByWorkspace[id]
+      if (pages && pairedDesktopBrowserTab(state, key, id, environmentId)) {
+        takenBack.set(
+          id,
+          pages.map((page) => omitStoredFields(page, PAGE_OWNER_FIELDS))
+        )
+      }
+    }
+  }
+  return takenBack
 }
 
 /** What a server's frames keep as drawn: this desktop's created tabs, and a paired desktop's until

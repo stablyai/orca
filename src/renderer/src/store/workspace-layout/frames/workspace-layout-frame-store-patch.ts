@@ -1,5 +1,3 @@
-import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
-import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
   pendingEditorEntityIds,
@@ -31,6 +29,8 @@ import {
   type RecordDraft
 } from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import type { RuntimeEnvironmentCatalogState } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
+import { browserPagesPatch } from './frame-browser-pages-patch'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import {
   buildLayoutFrameEditorDraftPatch,
@@ -40,8 +40,7 @@ import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-te
 import {
   advanceFrameOutsideIndexesIfWarm,
   shownEditorEntities,
-  shownEditorEntityOutside,
-  shownOutside
+  shownEditorEntityOutside
 } from './frame-records-shown-outside'
 
 export { terminalLayoutsPatch } from './frame-terminal-rows'
@@ -66,6 +65,7 @@ export type LayoutFrameStoreState = Pick<
   | 'browserPagesByWorkspace'
   | 'remoteBrowserPageHandlesByPageId'
 > &
+  RuntimeEnvironmentCatalogState &
   FrameEditorDraftStoreState
 
 /**
@@ -235,53 +235,7 @@ export function buildLayoutFrameStorePatch(
   }
   Object.assign(patch, editorPatch)
 
-  // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
-  // those of a tab main closed.
-  const builtBrowserTabIds = new Set(
-    keys.flatMap((key) => (built.browserTabsByWorktree[key] ?? []).map((tab) => tab.id))
-  )
-  const browserTabElsewhere = shownOutside(state.browserTabsByWorktree, keys)
-  const closedBrowserTabIds = keys.flatMap((key) =>
-    (state.browserTabsByWorktree[key] ?? [])
-      .filter((tab) => !builtBrowserTabIds.has(tab.id) && !browserTabElsewhere(tab.id))
-      .map((tab) => tab.id)
-  )
-  const closedBrowserTabIdSet = closedBrowserTabIds.length > 0 ? new Set(closedBrowserTabIds) : null
-  const closedPageIds = new Set(
-    closedBrowserTabIds.flatMap((id) =>
-      (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
-    )
-  )
-  closedPageIds.forEach(forgetBrowserAgentPage)
-  const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
-    ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
-  )
-  const addedHandles = Object.entries(built.remoteBrowserPageHandlesByPageId).filter(
-    ([id]) => !(id in state.remoteBrowserPageHandlesByPageId) || closedPageIds.has(id)
-  )
-  if (closedBrowserTabIds.length > 0 || addedPages.length > 0) {
-    const pages = { ...state.browserPagesByWorkspace }
-    for (const id of closedBrowserTabIds) {
-      delete pages[id]
-    }
-    for (const [id, list] of addedPages) {
-      pages[id] = list
-    }
-    patch.browserPagesByWorkspace = pages
-  }
-  if (closedPageIds.size > 0 || addedHandles.length > 0) {
-    const handles: AppState['remoteBrowserPageHandlesByPageId'] = Object.fromEntries([
-      ...Object.entries(state.remoteBrowserPageHandlesByPageId).filter(
-        ([id]) => !closedPageIds.has(id)
-      ),
-      ...addedHandles
-    ])
-    patch.remoteBrowserPageHandlesByPageId = annotateBrowserPageHandles(
-      handles,
-      [...closedPageIds, ...addedHandles.map(([id]) => id)],
-      state.remoteBrowserPageHandlesByPageId
-    )
-  }
+  Object.assign(patch, browserPagesPatch(state, built, keys))
   return patch
 }
 

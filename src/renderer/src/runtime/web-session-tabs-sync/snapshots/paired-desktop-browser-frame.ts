@@ -1,5 +1,6 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store/index'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import { otherRuntimeOwningWorktree } from '../identity/session-tabs-frame-owner'
 import type { WebSessionTabsSnapshotApplyOptions } from '../state'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
@@ -18,12 +19,19 @@ export function scopeSessionTabsFrame(
   environmentId: string,
   options: WebSessionTabsSnapshotApplyOptions | undefined
 ): ScopedSessionTabsFrame {
-  if (
-    options?.contentScope === 'agent-session' ||
-    !otherRuntimeOwningWorktree(useAppStore.getState(), environmentId, snapshot.worktree)
-  ) {
+  const server =
+    options?.contentScope === 'agent-session'
+      ? null
+      : otherRuntimeOwningWorktree(useAppStore.getState(), environmentId, snapshot.worktree)
+  if (!server) {
     return { snapshot, options, isPairedDesktopFrame: false }
   }
+  // Released desktops list the server's own tabs too, without naming the server.
+  const serverTabIds = new Set(
+    serverLayoutApplyRoute(server, snapshot.worktree)
+      ?.serverLayout?.()
+      ?.browserTabs.flatMap((tab) => (tab.clientHost?.desktopOnly ? [] : [tab.id]))
+  )
   const pages: RuntimeMobileSessionTabsResult = {
     ...snapshot,
     navigationIntent: undefined,
@@ -35,7 +43,12 @@ export function scopeSessionTabsFrame(
     retiredTerminalSurfaces: undefined,
     closedTerminalSurfaces: undefined,
     agentSessionsUnverifiable: true,
-    tabs: snapshot.tabs.filter((tab) => tab.type === 'browser' && tab.placement?.kind !== 'client')
+    tabs: snapshot.tabs.filter(
+      (tab) =>
+        tab.type === 'browser' &&
+        tab.placement?.kind !== 'client' &&
+        !serverTabIds.has(tab.browserWorkspaceId)
+    )
   }
   carryBrowserInitializationReceipt(snapshot, pages)
   return {
