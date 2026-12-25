@@ -130,17 +130,19 @@ export function ListenPortField(): React.JSX.Element | null {
             )}
           </p>
         ) : null}
-        {restartRequired ? (
-          <p>
-            {t(
-              'settings.listenPort.restart',
-              'Restart Orca to apply this. Devices paired on another port may need to pair again.'
-            )}{' '}
-            <Button variant="link" size="inlineText" onClick={() => restartOrcaFromUi(t)}>
-              {t('settings.listenPort.restartAction', 'Restart')}
-            </Button>
-          </p>
-        ) : null}
+        <div role="status">
+          {restartRequired ? (
+            <p>
+              {t(
+                'settings.listenPort.restart',
+                'Restart Orca to apply this. Devices paired on another port may need to pair again.'
+              )}{' '}
+              <Button variant="link" size="inlineText" onClick={() => restartOrcaFromUi(t)}>
+                {t('settings.listenPort.restartAction', 'Restart')}
+              </Button>
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   )
