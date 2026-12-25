@@ -495,13 +495,13 @@ describe('pure usage-limit notice rows in the main transcript', () => {
       )
 
       const { container, rerender } = render(renderPair(blockedView))
-      expect(container.textContent).toContain('Antigravity limit hit')
+      expect(container.textContent).toContain('Account limit hit')
       expect(container.textContent).toContain('This sign-in reached its usage limit.')
 
       rerender(renderPair(freedView))
       expect(container.textContent).toContain('Antigravity can continue now')
       expect(container.textContent).toContain('Continue')
-      expect(container.textContent).not.toContain('Antigravity limit hit')
+      expect(container.textContent).not.toContain('Account limit hit')
       expect(container.textContent).not.toContain('This sign-in reached its usage limit.')
     } finally {
       vi.useRealTimers()

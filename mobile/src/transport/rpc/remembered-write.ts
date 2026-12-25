@@ -29,26 +29,35 @@ export function isWriteUnconfirmed(error: unknown): boolean {
   return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
 }
 
+/** `recovered`: the host told it after the reply was lost, maybe minutes after the tap. */
+export type RememberedReply = { reply: RpcResponse; recovered: boolean }
+
 /**
  * Sends a write once. After a lost reply it asks the host for that write's answer, which never writes
  * again; it rejects with the lost reply when the host cannot say, as an older or restarted one can't.
  */
 export async function sendRememberedWrite(
   client: RpcClient,
-  write: { method: string; repo?: string; options?: SendRequestOptions },
+  write: {
+    method: string
+    repo?: string
+    options?: SendRequestOptions
+    /** Shorter where the wait keeps a sheet open that can't be closed. */
+    reconnectWaitMs?: number
+  },
   send: (host: RpcClient, clientWriteId: string) => Promise<RpcResponse>
-): Promise<RpcResponse> {
+): Promise<RememberedReply> {
   // Fixed before the write: a client that routes by repo forgets its servers when the connection drops.
   const host = client.requestRoute?.({ repo: write.repo }).client ?? client
   const clientWriteId = randomV4Uuid()
   try {
-    return await send(host, clientWriteId)
+    return { reply: await send(host, clientWriteId), recovered: false }
   } catch (lost) {
     if (!isWriteUnconfirmed(lost)) {
       throw lost
     }
     for (let asks = 0; asks < MAX_ASKS; asks += 1) {
-      if (!(await waitForRpcClientReconnected(host, RECONNECT_WAIT_MS))) {
+      if (!(await waitForRpcClientReconnected(host, write.reconnectWaitMs ?? RECONNECT_WAIT_MS))) {
         break
       }
       try {
@@ -58,7 +67,7 @@ export async function sendRememberedWrite(
           write.options
         )
         if (answer.ok) {
-          return answer
+          return { reply: answer, recovered: true }
         }
         break
       } catch (error) {
