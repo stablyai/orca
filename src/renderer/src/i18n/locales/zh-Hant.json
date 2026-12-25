@@ -2035,7 +2035,14 @@
       "vimMode": "Vim 模式",
       "title": "編輯器快速鍵",
       "description": "在可編輯的檔案和差異檢視中使用 Vim 移動鍵和指令。",
-      "default": "預設"
+      "default": "預設",
+      "clipboard": {
+        "title": "Vim 剪貼簿",
+        "description": "選擇哪些 Vim 指令也會複製到系統剪貼簿。\"+ 和 \"* 暫存器一律會複製。",
+        "off": "關閉",
+        "yank": "複製 (yank)",
+        "yankAndDelete": "複製 (yank) 和刪除"
+      }
     },
     "editorEndOfLine": {
       "title": "行尾字元",

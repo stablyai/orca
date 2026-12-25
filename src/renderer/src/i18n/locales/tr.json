@@ -2752,7 +2752,14 @@
       "vimMode": "Vim modu",
       "title": "Düzenleyici tuş atamaları",
       "description": "Düzenlenebilir dosyalarda ve fark görünümlerinde Vim hareketlerini ve komutlarını kullanın.",
-      "default": "Varsayılan"
+      "default": "Varsayılan",
+      "clipboard": {
+        "title": "Vim panosu",
+        "description": "Hangi Vim komutlarının sistem panosuna da kopyalayacağını seçin. \"+ ve \"* yazmaçları her zaman kopyalar.",
+        "off": "Kapalı",
+        "yank": "Yank",
+        "yankAndDelete": "Yank ve silme"
+      }
     },
     "editorEndOfLine": {
       "title": "Satır sonları",

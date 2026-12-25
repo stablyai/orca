@@ -3033,7 +3033,14 @@
       "vimMode": "Modo Vim",
       "title": "Atalhos do editor",
       "description": "Use os movimentos e comandos do Vim em arquivos e diffs editáveis.",
-      "default": "Padrão"
+      "default": "Padrão",
+      "clipboard": {
+        "title": "Área de transferência do Vim",
+        "description": "Escolha quais comandos do Vim também copiam para a área de transferência do sistema. Os registradores \"+ e \"* sempre copiam.",
+        "off": "Desativado",
+        "yank": "Yank",
+        "yankAndDelete": "Yank e exclusão"
+      }
     },
     "editorEndOfLine": {
       "title": "Finais de linha",

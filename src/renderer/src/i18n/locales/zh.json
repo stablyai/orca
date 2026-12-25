@@ -924,7 +924,14 @@
       "vimMode": "Vim 模式",
       "title": "编辑器快捷键",
       "description": "在可编辑的文件和差异视图中使用 Vim 移动键和命令。",
-      "default": "默认"
+      "default": "默认",
+      "clipboard": {
+        "title": "Vim 剪贴板",
+        "description": "选择哪些 Vim 命令同时复制到系统剪贴板。\"+ 和 \"* 寄存器始终会复制。",
+        "off": "关闭",
+        "yank": "复制 (yank)",
+        "yankAndDelete": "复制 (yank) 和删除"
+      }
     },
     "editorEndOfLine": {
       "title": "换行符",

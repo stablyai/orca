@@ -903,7 +903,14 @@
       "vimMode": "Vim 모드",
       "title": "편집기 키바인딩",
       "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
-      "default": "기본값"
+      "default": "기본값",
+      "clipboard": {
+        "title": "Vim 클립보드",
+        "description": "시스템 클립보드에도 복사할 Vim 명령을 선택합니다. \"+ 및 \"* 레지스터는 항상 복사합니다.",
+        "off": "끄기",
+        "yank": "Yank",
+        "yankAndDelete": "Yank 및 삭제"
+      }
     },
     "editorEndOfLine": {
       "title": "줄 끝 형식",

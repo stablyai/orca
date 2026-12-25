@@ -1130,7 +1130,14 @@
       "vimMode": "Vim モード",
       "title": "エディターのキーバインド",
       "description": "編集可能なファイルや差分で Vim の移動操作とコマンドを使います。",
-      "default": "デフォルト"
+      "default": "デフォルト",
+      "clipboard": {
+        "title": "Vim のクリップボード",
+        "description": "システムのクリップボードにもコピーする Vim コマンドを選びます。\"+ と \"* レジスタは常にコピーします。",
+        "off": "オフ",
+        "yank": "ヤンク",
+        "yankAndDelete": "ヤンクと削除"
+      }
     },
     "editorEndOfLine": {
       "title": "改行コード",

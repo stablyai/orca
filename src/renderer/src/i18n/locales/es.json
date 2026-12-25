@@ -933,7 +933,14 @@
       "vimMode": "Modo Vim",
       "title": "Atajos del editor",
       "description": "Usa los movimientos y comandos de Vim en archivos y diferencias editables.",
-      "default": "Predeterminados"
+      "default": "Predeterminados",
+      "clipboard": {
+        "title": "Portapapeles de Vim",
+        "description": "Elige qué comandos de Vim copian también al portapapeles del sistema. Los registros \"+ y \"* siempre lo hacen.",
+        "off": "Desactivado",
+        "yank": "Yank",
+        "yankAndDelete": "Yank y borrado"
+      }
     },
     "editorEndOfLine": {
       "title": "Finales de línea",

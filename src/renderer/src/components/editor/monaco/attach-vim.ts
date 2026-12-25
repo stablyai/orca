@@ -1,5 +1,6 @@
 import type { editor } from 'monaco-editor'
 import { StatusBar, VimMode } from 'monaco-vim'
+import './vim-register-clipboard'
 
 export function attachVim(
   editor: editor.IStandaloneCodeEditor,

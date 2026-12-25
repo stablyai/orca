@@ -2216,7 +2216,14 @@
       "vimMode": "Vim-Modus",
       "title": "Tastenbelegung im Editor",
       "description": "Vim-Navigation und -Befehle in bearbeitbaren Dateien und Diffs verwenden.",
-      "default": "Standard"
+      "default": "Standard",
+      "clipboard": {
+        "title": "Vim-Zwischenablage",
+        "description": "Wähle, welche Vim-Befehle auch in die Systemzwischenablage kopieren. Die Register \"+ und \"* tun das immer.",
+        "off": "Aus",
+        "yank": "Yank",
+        "yankAndDelete": "Yank und Löschen"
+      }
     },
     "editorEndOfLine": {
       "title": "Zeilenenden",

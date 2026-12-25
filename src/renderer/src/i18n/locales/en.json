@@ -2581,7 +2581,14 @@
       "vimMode": "Vim mode",
       "title": "Editor keybindings",
       "description": "Use Vim motions and commands in editable files and diffs.",
-      "default": "Default"
+      "default": "Default",
+      "clipboard": {
+        "title": "Vim clipboard",
+        "description": "Also copy to the system clipboard. \"+ and \"* always do.",
+        "off": "Off",
+        "yank": "Yank",
+        "yankAndDelete": "Yank and delete"
+      }
     },
     "editorEndOfLine": {
       "title": "Line endings",

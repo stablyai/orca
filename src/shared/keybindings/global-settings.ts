@@ -2,6 +2,8 @@ import type { KeybindingOverrides, TerminalShortcutPolicy } from './types'
 
 export type KeybindingGlobalSettings = {
   editorKeybindings?: 'default' | 'vim'
+  /** What Vim mode also copies to the system clipboard, besides `"+` and `"*`; unset means `yank`. */
+  vimClipboard?: 'off' | 'yank' | 'yank-and-delete'
   /** Orca-first keeps app shortcuts from TUIs; terminal-first is opt-in to let shell/TUI bindings win. */
   terminalShortcutPolicy?: TerminalShortcutPolicy
   /** Legacy shortcut overrides; new writes go to ~/.orca/keybindings.json. */
