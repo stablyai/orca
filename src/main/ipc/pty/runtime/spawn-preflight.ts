@@ -173,7 +173,7 @@ export async function prepareRuntimePtySpawn(
     emptySessionIdSkipsHostEnv: true,
     // The distro may stop after the hold read: a background start's prep must not wake it.
     wslPassiveRestore: args.wslUserAct !== true,
-    slowWslStartPaneKey: args.waitsForSlowWsl ? ptySpawnPaneFromIds(args)?.paneKey : undefined,
+    slowWslStartPane: args.waitsForSlowWsl ? (ptySpawnPaneFromIds(args) ?? undefined) : undefined,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
     deps:

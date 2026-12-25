@@ -71,7 +71,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const launchCommand = codexResumeLaunch.command
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
-  const launchContext = { launchesCodex, slowWslStartPaneKey: args.slowWslStartPaneKey }
+  const launchContext = { launchesCodex, slowWslStartPane: args.slowWslStartPane }
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, launchContext)) ?? null
   let selectedCodexHomePath = !args.preAdopted

@@ -77,7 +77,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       // Propagate home failures: null selects the system account, which could launch the wrong identity (STA-4422).
       const options: NamedLaunchOptions = {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
-        slowWslStartPaneKey: launchContext?.slowWslStartPaneKey,
+        slowWslStartPane: launchContext?.slowWslStartPane,
         assertHome: launchContext?.assertHome,
         reusePreparedLaunch: launchContext?.reusePreparedLaunch,
         deferConfigSync: launchContext?.reusePreparedLaunch

@@ -2,11 +2,14 @@ import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed
 import type { CodexSettingsPromotionHomes } from '../../codex/configuration/settings/config-settings-promotion'
 import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
+/** A pane that may wait for a slow WSL start, and the workspace whose sleep or removal ends that. */
+export type SlowWslStartPane = { paneKey: string | null; worktreeId?: string }
+
 export type CodexHomeLaunchOptions = {
   assertHome?: (home: string | null) => void | Promise<void>
   reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
-  slowWslStartPaneKey?: string
+  slowWslStartPane?: SlowWslStartPane
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
 }

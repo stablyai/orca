@@ -1,3 +1,4 @@
+import type { SlowWslStartPane } from '../../../codex-accounts/runtime-home/runtime-home-service-types'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -71,7 +72,7 @@ export type PtySpawnHostEnvArgs = {
   /** A restore no user act asked for (#35813): its prep must not start a stopped WSL distro. */
   wslPassiveRestore?: boolean
   /** The pane to say "Waiting for WSL" in; without one a slow WSL start fails the launch. */
-  slowWslStartPaneKey?: string
+  slowWslStartPane?: SlowWslStartPane
   requestedAgentTeamsPath: string | undefined
   provider: IPtyProvider
   deps: PtySpawnCodexResumeDeps & {

@@ -4,6 +4,7 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { ChatWorkerRelease, PtyList } from '../records/runtime-terminal-state-records'
+import { notifyWorkspaceSleep } from './workspace-sleep-signal'
 import { resolveSleepScope } from './worktree-terminal-sleep-key'
 
 export type SharedWorktreeSleepsHost = {
@@ -40,6 +41,7 @@ export class SharedWorktreeSleeps {
       return await this.terminalSleep.sleep(worktree, scope, options)
     }
 
+    notifyWorkspaceSleep(scope.listWorkspaceId)
     const sleeping = this.terminalSleep.sleep(worktree, scope)
     this.inFlight.set(scope.key, sleeping)
     try {

@@ -1,3 +1,4 @@
+import type { SlowWslStartPane } from './runtime-home-service-types'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { CodexCredentialAbsenceGrace } from '../credentials/codex-credential-absence-grace'
@@ -138,7 +139,7 @@ export abstract class CodexRuntimeHomeState {
   ): string | null
   protected abstract startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options?: { throwOnFailure?: boolean; slowWslStartPaneKey?: string }
+    options?: { throwOnFailure?: boolean; slowWslStartPane?: SlowWslStartPane }
   ): Promise<void>
   protected abstract resolveLegacyWslAuthDestination(
     distro: string,

@@ -11,10 +11,11 @@ import {
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { watchPaneStart, type PaneStartWatch } from '../../legacy-wsl-auth-drain/pane-start-watch'
 import type { LegacyWslRuntimeAuthDestination } from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 import type { WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
+import type { CodexRateLimitHomeResolution, SlowWslStartPane } from '../runtime-home-service-types'
 import { CodexRuntimeHomeState } from '../runtime-home-service-state'
 import { findManagedAccountForRuntimeAuth, getWslManagedHomeIdentity } from './wsl-managed-accounts'
 import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
@@ -111,7 +112,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
 
   protected startLegacyWslAuthDrain(
     target: CodexAccountSelectionTarget,
-    options: { throwOnFailure?: boolean; slowWslStartPaneKey?: string } = {}
+    options: { throwOnFailure?: boolean; slowWslStartPane?: SlowWslStartPane } = {}
   ): Promise<void> {
     if (process.platform !== 'win32') {
       return Promise.resolve()
@@ -132,8 +133,10 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
       // Unknown pane liveness preserves source auth while allowing promotion before direct-home launch.
       console.warn('[codex-wsl-auth-drain] Pane registry unavailable; preserving source:', error)
     }
-    return import('../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain').then(
-      ({ startLegacyWslRuntimeAuthDrain }) =>
+    const start = options.slowWslStartPane
+    const watch = start ? watchPaneStart(this.store, start) : null
+    return import('../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain')
+      .then(({ startLegacyWslRuntimeAuthDrain }) =>
         startLegacyWslRuntimeAuthDrain(
           {
             distro,
@@ -143,26 +146,39 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
               this.resolveLegacyWslAuthDestination(distro, runtimeAuthContents)
           },
           options
-        ).catch((error: unknown) => {
-          const paneKey = options.slowWslStartPaneKey
-          if (!paneKey) {
-            throw error
-          }
-          return this.drainAfterSlowWslStart(target, { paneKey, distro, guestHomeLinuxPath, error })
-        })
-    )
+        )
+      )
+      .catch((error: unknown) => {
+        if (!watch) {
+          throw error
+        }
+        return this.drainAfterSlowWslStart(target, { watch, distro, guestHomeLinuxPath, error })
+      })
+      .finally(() => watch?.stop())
   }
 
   /** Once WSL answers, does what a retry would, unless there is no old login to move. */
   private async drainAfterSlowWslStart(
     target: CodexAccountSelectionTarget,
-    failed: { paneKey: string; distro: string; guestHomeLinuxPath: string; error: unknown }
+    failed: { watch: PaneStartWatch; distro: string; guestHomeLinuxPath: string; error: unknown }
   ): Promise<void> {
     const { waitForSlowWslStart } = await import('../../legacy-wsl-auth-drain/slow-wsl-start-wait')
-    const { drainNeeded } = await waitForSlowWslStart({ store: this.store, ...failed })
+    let { drainNeeded } = await waitForSlowWslStart(failed)
+    if (!drainNeeded) {
+      const [{ runningLegacyWslRuntimeAuthDrain }, { LegacyWslInspectNotStartedError }] =
+        await Promise.all([
+          import('../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'),
+          import('../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-inspect-outcome')
+        ])
+      // Someone else's drain may still be moving the login that was not in its old place.
+      await runningLegacyWslRuntimeAuthDrain(failed.distro)?.catch((error: unknown) => {
+        drainNeeded = !(error instanceof LegacyWslInspectNotStartedError)
+      })
+    }
     if (drainNeeded) {
       await this.startLegacyWslAuthDrain(target, { throwOnFailure: true })
     }
+    failed.watch.signal.throwIfAborted()
   }
 
   protected async resolveLegacyWslAuthDestination(

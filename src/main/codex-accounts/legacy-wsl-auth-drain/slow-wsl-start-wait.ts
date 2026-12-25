@@ -1,22 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   WSL_SLOW_START_CHANNEL,
   type WslSlowStartNotice
 } from '../../../shared/terminal/pty/wsl-slow-start-notice'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
-import { refuseClosedPaneSpawn } from '../../ipc/pty/ipc/closed-pane-spawn-refusal'
-import { LocalPtyHostShuttingDownError } from '../../ipc/pty/provider/local-startup-promises'
-import type { Store } from '../../persistence/loading-store/store'
-import { onPaneFenced } from '../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import { WSL_CODEX_RUNTIME_HOME_SEGMENTS } from '../../pty/shell-startup/codex-home-wsl-env'
-import {
-  isCallerAwaitedTab,
-  onCallerAwaitedTab
-} from '../../runtime/terminal/view/caller-awaited-tabs'
-import { onHostShutdown } from '../../startup/quit/host-shutdown-state'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { LegacyWslInspectNotStartedError } from './legacy-wsl-runtime-auth-inspect-outcome'
+import type { PaneStartWatch } from './pane-start-watch'
 
 // With the inspect's own 5 s, 45 s. The slow starts reported in #53572 take about 30 s per wsl.exe.
 const WAIT_MS = 40_000
@@ -26,16 +17,19 @@ const DRAIN_NEEDED = 'ORCA_OLD_CODEX_LOGIN'
 // Reads only, the paths the drain reads. Anything it can't see into counts as a login to move.
 const FIND_OLD_LOGIN_SCRIPT = `
 answer() { echo "$1"; exit 0; }
-# has <dir> <name>...: whether that path below <dir> exists; a parent it can't search answers "drain".
+# has <dir> <name>...: whether that path below <dir> exists. Only a listing without the name proves
+# it does not; a folder that can't be listed answers "drain".
 has() {
   at=$1
   shift
   for name in "$@"; do
-    [ -d "$at" ] && [ -x "$at" ] || answer ${DRAIN_NEEDED}
+    names=$(ls -a "$at/" 2>/dev/null) || answer ${DRAIN_NEEDED}
+    printf '%s\\n' "$names" | grep -Fxiq -e "$name"
+    case $? in 0) ;; 1) return 1 ;; *) answer ${DRAIN_NEEDED} ;; esac
     at=$at/$name
-    [ -e "$at" ] || [ -L "$at" ] || return 1
   done
 }
+unset QUOTING_STYLE
 guest_home=$1
 shift
 has "$guest_home" "$@" || answer ${NOTHING_TO_MOVE}
@@ -52,38 +46,22 @@ answer ${NOTHING_TO_MOVE}
 /**
  * Waits for a slow WSL start in the pane that needs it, which says so. Resolves to whether an old
  * Codex login may need moving first; rejects with the drain's `error` when that was no slow start or
- * WSL never answers, and once the pane closes or Orca quits.
+ * WSL never answers, and as soon as `watch` ends the start.
  */
 export async function waitForSlowWslStart(args: {
-  store: Store
-  paneKey: string
+  watch: PaneStartWatch
   distro: string
   guestHomeLinuxPath: string
   error: unknown
 }): Promise<{ drainNeeded: boolean }> {
-  const { store, paneKey } = args
-  const pane = parsePaneKey(paneKey)
-  const slowStart = args.error instanceof LegacyWslInspectNotStartedError
-  if (!slowStart || !pane || isCallerAwaitedTab(pane.tabId)) {
+  const { paneKey, signal } = args.watch
+  if (!(args.error instanceof LegacyWslInspectNotStartedError)) {
     throw args.error
   }
-  const left = new AbortController()
-  const leaveIfClosed = (): void => {
-    try {
-      refuseClosedPaneSpawn(store, pane.tabId, pane.leafId)
-    } catch (error) {
-      left.abort(error)
-    }
-  }
-  const forgets = [
-    onPaneFenced((closed) => closed === paneKey && leaveIfClosed()),
-    onCallerAwaitedTab((tabId) => tabId === pane.tabId && left.abort(args.error)),
-    onHostShutdown(() => left.abort(new LocalPtyHostShuttingDownError()))
-  ]
+  signal.throwIfAborted()
   const notify = (waiting: boolean): void =>
     broadcastToAllWindows(WSL_SLOW_START_CHANNEL, { paneKey, waiting } satisfies WslSlowStartNotice)
   notify(true)
-  leaveIfClosed()
   try {
     const deadline = performance.now() + WAIT_MS
     for (;;) {
@@ -98,20 +76,20 @@ export async function waitForSlowWslStart(args: {
         args: [args.guestHomeLinuxPath, ...WSL_CODEX_RUNTIME_HOME_SEGMENTS.slice(0, -1)],
         timeoutMs,
         maxOutputBytes: 1024,
-        signal: left.signal
-      })
-      left.signal.throwIfAborted()
-      if (result.code === 0 && !result.timedOut) {
-        return { drainNeeded: result.stdout.trim() !== NOTHING_TO_MOVE }
+        signal
+      }).catch(() => null)
+      signal.throwIfAborted()
+      if (result?.code === 0 && !result.timedOut) {
+        const nothing = !result.outputTruncated && result.stdout.trim() === NOTHING_TO_MOVE
+        return { drainNeeded: !nothing }
       }
       // A distro whose wsl.exe was killed while it booted refuses calls for some seconds.
       await delay(Math.min(1_000, Math.max(0, deadline - performance.now())), undefined, {
-        signal: left.signal
+        signal
       }).catch(() => {})
-      left.signal.throwIfAborted()
+      signal.throwIfAborted()
     }
   } finally {
-    forgets.forEach((forget) => forget())
     notify(false)
   }
 }

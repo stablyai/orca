@@ -116,6 +116,11 @@ export function startLegacyWslRuntimeAuthDrain(
   return startOptions.throwOnFailure ? logInspectUnavailable(next) : logDrainFailure(next)
 }
 
+/** The drain now running for a distro, whoever asked for it. */
+export function runningLegacyWslRuntimeAuthDrain(distro: string): Promise<void> | undefined {
+  return drainQueueByDistro.get(distro.trim().toLowerCase())
+}
+
 function logInspectUnavailable(task: Promise<void>): Promise<void> {
   return task.catch((error) => {
     if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {

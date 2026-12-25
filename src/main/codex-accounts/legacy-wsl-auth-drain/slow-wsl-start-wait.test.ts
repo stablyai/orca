@@ -11,16 +11,27 @@ vi.mock('../../wsl/execution/wsl-runner', () => ({
 }))
 
 const { waitForSlowWslStart } = await import('./slow-wsl-start-wait')
+const { watchPaneStart } = await import('./pane-start-watch')
 const { LegacyWslInspectNotStartedError } =
   await import('./legacy-wsl-runtime-auth-inspect-outcome')
 const { fenceExitClosedPane } =
   await import('../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence')
 
+const { notifyWorkspaceSleep } = await import('../../runtime/terminal/stop/workspace-sleep-signal')
+const { notifyWorkspaceOwnershipGone } =
+  await import('../../persistence/window-ownership-item-gone')
+
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
+const worktreeId = 'repo::/work/app'
 let home: string
-const wait = (error: unknown = new LegacyWslInspectNotStartedError('timeout')) =>
+const wait = async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
-  waitForSlowWslStart({ store: {} as never, paneKey, distro: 'd', guestHomeLinuxPath: home, error })
+  const watch = watchPaneStart({} as never, { paneKey, worktreeId })!
+  const error = new LegacyWslInspectNotStartedError('timeout')
+  return waitForSlowWslStart({ watch, distro: 'd', guestHomeLinuxPath: home, error }).finally(
+    watch.stop
+  )
+}
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'slow-wsl-'))
@@ -47,15 +58,28 @@ it.skipIf(process.platform === 'win32')(
     mkdirSync(join(root, 'active/wsl/home'), { recursive: true })
     writeFileSync(join(root, 'active/wsl/home/auth.json'), '{}')
     expect(await drainNeeded()).toBe(true)
+    rmSync(join(root, 'active/wsl/home/auth.json'))
+    expect(await drainNeeded()).toBe(false)
     if (process.getuid?.() !== 0) {
-      chmodSync(join(root, 'active'), 0)
+      // Searchable but not listable: a lookup of the name would fail, or say absent, without proof.
+      chmodSync(join(root, 'active/wsl/home'), 0o300)
       expect(await drainNeeded()).toBe(true)
-      chmodSync(join(root, 'active'), 0o700)
+      chmodSync(join(root, 'active/wsl/home'), 0o700)
     }
   }
 )
 
-it('ends wsl.exe and refuses the start when the pane closes', async () => {
+const ends: [string, () => void, string][] = [
+  ['the workspace sleeps', () => notifyWorkspaceSleep(worktreeId), 'was put to sleep'],
+  [
+    'the workspace is removed',
+    () => notifyWorkspaceOwnershipGone('local', worktreeId),
+    'was removed'
+  ],
+  // Last: the fence it writes stays.
+  ['the pane closes', () => fenceExitClosedPane(paneKey), 'terminal_pane_closed']
+]
+it.each(ends)('ends wsl.exe and refuses the start when %s', async (_when, end, reason) => {
   let ended = false
   wsl = ({ signal }) =>
     new Promise((resolve) =>
@@ -65,7 +89,10 @@ it('ends wsl.exe and refuses the start when the pane closes', async () => {
       })
     )
   const waiting = wait()
-  fenceExitClosedPane(paneKey)
-  await expect(waiting).rejects.toThrow('terminal_pane_closed')
+  notifyWorkspaceSleep('repo::/work/other')
+  notifyWorkspaceOwnershipGone('local', 'repo::/work/other')
+  expect(ended).toBe(false)
+  end()
+  await expect(waiting).rejects.toThrow(reason)
   expect(ended).toBe(true)
 })
