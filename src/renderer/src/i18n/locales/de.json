@@ -28134,7 +28134,11 @@
       "turnOffAndStop": "Ausschalten und Server stoppen"
     },
     "paneMove": {
-      "failed": "Der Bereich konnte nicht in einen neuen Tab verschoben werden."
+      "failed": "Der Bereich konnte nicht in einen neuen Tab verschoben werden.",
+      "pending": "Bereich wird verschoben… Die Eingabe ist pausiert.",
+      "toTabFailed": "Der Bereich konnte nicht in diesen Tab verschoben werden.",
+      "unconfirmed": "Orca konnte das Verschieben des Bereichs nicht bestätigen. Vor einem erneuten Versuch die Tabs prüfen.",
+      "draftsUnavailable": "Dieser Bereich kann erst verschoben werden, wenn Orca die gespeicherten Chat-Entwürfe geladen hat."
     },
     "claudeOldTerminalBanner": {
       "title": "Dieses Terminal wurde vor Orcas Update für Claude-Konten geöffnet. Daher verwendet claude hier die Anmeldung von „Systemstandard“.",

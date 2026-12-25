@@ -28566,7 +28566,11 @@
       "turnOffAndStop": "共有をオフにしてサーバーを停止"
     },
     "paneMove": {
-      "failed": "ペインを新規タブに移動できませんでした。"
+      "failed": "ペインを新規タブに移動できませんでした。",
+      "pending": "ペインを移動中… 入力は一時停止中です。",
+      "toTabFailed": "ペインをこのタブに移動できませんでした。",
+      "unconfirmed": "Orca はペインの移動を確認できませんでした。再試行する前にタブを確認してください。",
+      "draftsUnavailable": "保存されたチャットの下書きを Orca が読み込むまで、このペインは移動できません。"
     },
     "paneTopBanner": {
       "openNewTerminal": "新規ターミナルを開く",
