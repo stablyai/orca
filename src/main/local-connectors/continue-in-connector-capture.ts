@@ -193,6 +193,7 @@ export function watchSessionTurnCompletion(
   const watched = new Set(sessionIds)
   return chatHost.subscribeTurnCompletions({
     id: `continue-in-connector-${++completionSubSeq}`,
+    includeHeld: true,
     emit: (event) => {
       if (event.type !== 'completion' || !watched.has(event.completion.sessionId)) {
         return

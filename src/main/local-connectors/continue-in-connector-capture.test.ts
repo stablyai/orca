@@ -18,7 +18,8 @@ import {
 import {
   enqueueCapturedSessionTurnReply,
   enqueueCapturedTurnRetry,
-  flushCapturedTurnRetries
+  flushCapturedTurnRetries,
+  watchSessionTurnCompletion
 } from './continue-in-connector-capture'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: valid UUID v4 literal for test OrcaSessionId.
@@ -378,5 +379,114 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
       new AbortController().signal
     )
     expect(outcome).toEqual({ ok: false, error: 'content_refused' })
+  })
+
+  it('subscribes with includeHeld, watches before summary reads, and isolates worker adoption failures', async () => {
+    let subOptions: Record<string, unknown> | null = null
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake host verifying subscribeTurnCompletions options.
+      {
+        subscribeTurnCompletions: (opts: Record<string, unknown>) => {
+          subOptions = opts
+          return () => {}
+        }
+      } as never
+    )
+    const stop = watchSessionTurnCompletion([SESSION_ID], () => {})
+    expect(subOptions).toMatchObject({ includeHeld: true })
+    stop()
+
+    const bot: Bot = makeTestBot({
+      id: 'bot_adopt_fail',
+      name: 'Atlas',
+      folderWorkspaceId: 'folder_adopt_fail',
+      larkApps: [{ appId: FEISHU_APP_ID, region: 'feishu', botName: 'Atlas' }]
+    })
+    const store = makeMemoryStore(bot.folderWorkspaceId)
+    const abort = new AbortController()
+    const seam = { signal: abort.signal, attachExistingLink: vi.fn() }
+    let emitCompletion:
+      | ((c: { sessionId: string; turnId: string; completedAt: number }) => void)
+      | null = null
+    const capturedTurns: string[] = []
+    let dbCalls = 0
+    const fakeDb = {
+      db: {
+        prepare: () => ({
+          run: () => {
+            dbCalls += 1
+            if (dbCalls === 1) {
+              throw new Error('sqlite_locked')
+            }
+            return { changes: 1 }
+          }
+        })
+      }
+    }
+    const fakeLarkHost = {
+      ownerPlace: async () => ({
+        externalId: `${FEISHU_APP_ID}:open_id:${OWNER_OPEN_ID}`,
+        lastUsedAt: 100
+      }),
+      getRestClient: () => ({
+        sendMessage: async () => ({ messageId: 'om_early_1', chatId: 'oc_dm_1' }),
+        replyMessage: async () => ({ messageId: 'om_early_open_1', threadId: 'omt_early_1' }),
+        deleteMessage: vi.fn(async () => {})
+      }),
+      wsManager: { getConnectionState: () => 'connected' as const },
+      stateStore: new LarkStateStore(':memory:'),
+      bridge: { startWatching: vi.fn() },
+      repliesFilled: vi.fn()
+    }
+    const runtime = {
+      store,
+      getSeam: () => seam,
+      larkHost: fakeLarkHost,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal failing-then-succeeding DB stub for worker adoption retry test.
+      getOrchestrationDb: () => fakeDb as never,
+      readJournal: async () => {
+        // Turn completes during summary read before openAnchorThread starts.
+        emitCompletion?.({ sessionId: SESSION_ID, turnId: 'turn_during_summary', completedAt: 10 })
+        return null
+      },
+      watchTurnCompletion: (
+        _ids: readonly string[],
+        onCompleted: (c: { sessionId: string; turnId: string; completedAt: number }) => void
+      ) => {
+        emitCompletion = onCompleted
+        return () => {
+          emitCompletion = null
+        }
+      },
+      enqueueCapturedTurnReply: async (
+        _link: ExternalConversationLink,
+        completion: { turnId: string }
+      ) => {
+        capturedTurns.push(completion.turnId)
+        return true
+      }
+    }
+
+    const first = await continueNativeChatInConnector(runtime, {
+      bot,
+      sessionId: SESSION_ID,
+      agent: 'claude',
+      channel: 'lark'
+    })
+    expect(first.status).toBe('continued')
+    expect(seam.attachExistingLink).toHaveBeenCalledTimes(1)
+    expect(capturedTurns).toEqual(['turn_during_summary'])
+    expect(dbCalls).toBe(1)
+
+    // Subsequent already_linked call retries the previously failed worker adoption cleanly.
+    const second = await continueNativeChatInConnector(runtime, {
+      bot,
+      sessionId: SESSION_ID,
+      agent: 'claude',
+      channel: 'lark'
+    })
+    expect(second.status).toBe('already_linked')
+    expect(dbCalls).toBe(3)
+    abort.abort()
   })
 })

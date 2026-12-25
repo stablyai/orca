@@ -29,6 +29,28 @@ export * from './continue-in-connector-contract'
 export * from './continue-in-connector-summary'
 
 const inFlightSessions = new Set<string>()
+const pendingWorkerAdoptions = new Map<string, readonly string[]>()
+
+function tryAdoptWorkers(
+  runtime: ContinueInConnectorRuntime,
+  externalId: string,
+  lineageIds: readonly string[]
+): void {
+  try {
+    adoptSessionWorkersForConnector(runtime.getOrchestrationDb?.(), lineageIds)
+    pendingWorkerAdoptions.delete(externalId)
+  } catch (error) {
+    pendingWorkerAdoptions.set(externalId, [...lineageIds])
+    console.warn('[continue-in-connector] worker adoption failed; queued for retry', error)
+  }
+}
+
+function retryPendingWorkerAdoption(runtime: ContinueInConnectorRuntime, externalId: string): void {
+  const pending = pendingWorkerAdoptions.get(externalId)
+  if (pending) {
+    tryAdoptWorkers(runtime, externalId, pending)
+  }
+}
 
 function findExistingLink(
   store: ExternalConversationLinkStore,
@@ -146,6 +168,7 @@ export async function continueNativeChatInConnector(
     await flushCapturedTurnRetries(existing.externalId, seam.signal)
     const current = findExistingLink(runtime.store, lineageIds)
     if (current) {
+      retryPendingWorkerAdoption(runtime, current.externalId)
       return alreadyLinkedResult(bot, current)
     }
   }
@@ -160,16 +183,16 @@ export async function continueNativeChatInConnector(
   const capturedCompletions: CapturedTurnCompletion[] = []
   let stopWatchingCompletions: (() => void) | undefined
   try {
+    // Watch turn completions before any async work so an in-flight turn finishing mid-handoff is never missed.
+    stopWatchingCompletions = runtime.watchTurnCompletion?.(lineageIds, (completion) => {
+      capturedCompletions.push(completion)
+    })
+
     const adapter = await resolveTargetAdapter(bot, runtime, channel, appId)
     const summary = await buildNativeChatSummary({
       botName: bot.name,
       record: input.record,
       readJournal: runtime.readJournal ? () => runtime.readJournal!(sessionId) : undefined
-    })
-
-    // Watch turn completions before network I/O so an in-flight turn finishing mid-handoff is never missed.
-    stopWatchingCompletions = runtime.watchTurnCompletion?.(lineageIds, (completion) => {
-      capturedCompletions.push(completion)
     })
 
     const anchor = await adapter.openAnchorThread({
@@ -186,6 +209,7 @@ export async function continueNativeChatInConnector(
       await flushCapturedTurnRetries(raced.externalId, seam.signal)
       const current = findExistingLink(runtime.store, lineageIds)
       if (current) {
+        retryPendingWorkerAdoption(runtime, current.externalId)
         return alreadyLinkedResult(bot, current)
       }
     }
@@ -217,7 +241,7 @@ export async function continueNativeChatInConnector(
     }
 
     writeLink(runtime.store, workspace, link)
-    adoptSessionWorkersForConnector(runtime.getOrchestrationDb?.(), lineageIds)
+    tryAdoptWorkers(runtime, link.externalId, lineageIds)
     // Detach temporary watcher before seam attaches live events so no completion is delivered twice.
     stopWatchingCompletions?.()
     stopWatchingCompletions = undefined

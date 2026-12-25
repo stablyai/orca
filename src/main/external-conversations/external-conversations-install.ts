@@ -53,6 +53,7 @@ import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
 import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
+import { flushCapturedTurnRetries } from '../local-connectors/continue-in-connector-capture'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -276,6 +277,7 @@ function connectorReplyOutbox(
     if (host) {
       void recovery.boot()
       void localTurnReplies.flush()
+      void flushCapturedTurnRetries(undefined, signal)
     }
   }
   const stop = onStructuredAgentSessionHostChanged(boot)
@@ -295,6 +297,9 @@ function connectorReplyOutbox(
     admitted: (sessionId: string) => recovery.admitted(sessionId),
     enqueueLocalTurnReply: (event: Parameters<EnqueueLocalTurnReply>[0], mode?: string) =>
       mode === 'watched' ? localTurnReplies.persistWatched(event) : localTurnReplies.enqueue(event),
-    flushLocalTurnReplies: () => void localTurnReplies.flush()
+    flushLocalTurnReplies: () => {
+      void localTurnReplies.flush()
+      void flushCapturedTurnRetries(undefined, signal)
+    }
   }
 }
