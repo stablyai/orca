@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkspaceLinkedItem } from '../../shared/worktree/types'
 import * as ghExecution from '../git/command-runner/hosted-cli/gh-exec-file'
+import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
+import { buildPullRequestFieldsPrompt } from '../../shared/source-control/ai/generation/pull-request-generation'
 import { loadPullRequestLinkedIssue } from './pull-request-linked-issue'
 
 let checkout: string
@@ -84,4 +86,74 @@ it('describes the issue the workspace is linked to, not the same number in anoth
   ])
   // Without a saved link, the upstream issue is still the one read.
   expect(await load({ linkedIssue: 12 })).toEqual(upstreamIssue)
+})
+
+it('names the linked GitLab issue so that a merge request cannot close another one', async () => {
+  const setRemote = (name: string, project: string) =>
+    execFileSync('git', [
+      '-C',
+      checkout,
+      'remote',
+      'set-url',
+      name,
+      `git@gitlab.com:${project}.git`
+    ])
+  setRemote('origin', 'me/old-fork')
+  setRemote('upstream', 'group/sub/app')
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockImplementation(async (args) => {
+    const [, path, number] = /^projects\/(.+)\/issues\/(\d+)$/.exec(args.at(-1) ?? '') ?? []
+    if (!path) {
+      return { stdout: 'gitlab.com\n  ✓ Logged in to gitlab.com as example', stderr: '' }
+    }
+    // GitLab answers for a renamed project with its current name.
+    const project = decodeURIComponent(path).replace('old-fork', 'fork')
+    const issue = {
+      iid: Number(number),
+      title: `Title of ${project}`,
+      description: `Body of ${project}`,
+      state: 'opened',
+      web_url: `https://gitlab.com/${project}/-/work_items/${number}`
+    }
+    return { stdout: JSON.stringify(issue), stderr: '' }
+  })
+  const mention = async (url?: string) => {
+    const linkedIssueDetails = await loadPullRequestLinkedIssue({
+      meta: {
+        linkedGitLabIssue: 12,
+        linkedItems: [{ provider: 'gitlab', type: 'issue', number: 12, url }]
+      },
+      provider: 'gitlab',
+      repoPath: checkout
+    })
+    const prompt = buildPullRequestFieldsPrompt(
+      {
+        branch: 'topic',
+        base: 'main',
+        branchChangedByPreparation: false,
+        currentTitle: '',
+        currentBody: '',
+        currentDraft: false,
+        commitSummary: '',
+        changeSummary: '',
+        patch: '',
+        provider: 'gitlab',
+        linkedIssueDetails
+      },
+      ''
+    )
+    return [linkedIssueDetails?.description, /`(Closes .+?)`/.exec(prompt)?.[1]]
+  }
+
+  // Orca opens the merge request in origin's project, so only its own issue is a bare `#12`.
+  expect(await mention('https://gitlab.com/me/fork/-/issues/12')).toEqual([
+    'Body of me/fork',
+    'Closes #12'
+  ])
+  const upstreamIssue = ['Body of group/sub/app', 'Closes group/sub/app#12']
+  expect(await mention('https://gitlab.com/group/sub/app/-/work_items/12')).toEqual(upstreamIssue)
+  expect(await mention()).toEqual(upstreamIssue)
+  expect(await mention('https://gitlab.com/group/planning/-/issues/12')).toEqual([
+    undefined,
+    undefined
+  ])
 })
