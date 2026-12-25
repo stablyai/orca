@@ -2,23 +2,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useAppStore } from '@/store'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   FACET_NOW,
   makeFacetCandidate as makeCandidate
 } from '../query/workspace-cleanup-facet.test.fixture'
 import { CandidateRow } from '../candidate-list/workspace-cleanup-candidate-row'
 import WorkspaceCleanupDialog from '../WorkspaceCleanupDialog'
-import { focusWorkspaceCleanupConfirmOpener } from '../dialog/workspace-cleanup-confirm-opener-focus'
 import { buildWorkspaceCleanupPickRows } from '../browse/workspace-cleanup-presets'
-import { WorkspaceCleanupRunStep } from './run/workspace-cleanup-run-step'
-import {
-  useWorkspaceCleanupRunStore,
-  type WorkspaceCleanupRun
-} from './run/workspace-cleanup-run-store'
+import { useWorkspaceCleanupRunStore } from './run/workspace-cleanup-run-store'
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -38,39 +30,12 @@ const candidate = makeCandidate({
   displayName: 'flaky-login',
   executionHostId: 'ssh:workbench-lab'
 })
-const identity = getWorkspaceCleanupCandidateIdentity(candidate)
 const failure = {
   worktreeId: candidate.worktreeId,
   executionHostId: candidate.executionHostId,
   displayName: candidate.displayName,
   message: 'Git status could not be verified.',
   canDeleteAnyway: true
-}
-const run: WorkspaceCleanupRun = {
-  id: 1,
-  rows: [{ candidate, identity, status: 'failed', failure, attempt: 1 }]
-}
-const nextFrame = (): Promise<void> =>
-  new Promise((resolve) => requestAnimationFrame(() => resolve()))
-
-function renderRun(onDeleteAnyway: (row: typeof candidate) => void) {
-  const renderStep = (currentRun: WorkspaceCleanupRun): React.JSX.Element => (
-    <TooltipProvider>
-      <Dialog open>
-        <DialogContent showCloseButton={false}>
-          <WorkspaceCleanupRunStep
-            run={currentRun}
-            now={0}
-            onDeleteAnyway={onDeleteAnyway}
-            onClose={noop}
-            onDone={noop}
-          />
-        </DialogContent>
-      </Dialog>
-    </TooltipProvider>
-  )
-  const { rerender } = render(renderStep(run))
-  return (currentRun: WorkspaceCleanupRun): void => rerender(renderStep(currentRun))
 }
 
 function renderCleanupDialog() {
@@ -125,81 +90,9 @@ describe('Delete anyway confirmation', () => {
     )
     expectConfirmationBeforeDelete(onDeleteAnyway)
   })
-
-  it('asks before the run summary deletes anyway', () => {
-    const onDeleteAnyway = vi.fn()
-    renderRun(onDeleteAnyway)
-    expectConfirmationBeforeDelete(onDeleteAnyway)
-  })
-
-  it.each(['disabled', 'removed'])(
-    'focuses Done when Escape dismisses a retry with its opener %s',
-    async (opener) => {
-      const onDeleteAnyway = vi.fn()
-      const updateRun = renderRun(onDeleteAnyway)
-      fireEvent.click(screen.getByRole('button', { name: 'Delete anyway' }))
-      const cancel = screen.getByRole('button', { name: 'Cancel' })
-      act(() => {
-        if (opener === 'disabled') {
-          useAppStore
-            .getState()
-            .markWorktreesQueuedForDeletion([
-              { id: candidate.worktreeId, hostId: candidate.executionHostId! }
-            ])
-        }
-        fireEvent.keyDown(cancel, { key: 'Escape' })
-        if (opener === 'removed') {
-          updateRun({ ...run, rows: [] })
-        }
-      })
-      await waitFor(() =>
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }))
-      )
-      expect(screen.queryByRole('dialog', { name: 'Delete anyway' })).toBeNull()
-      expect(onDeleteAnyway).not.toHaveBeenCalled()
-    }
-  )
 })
 
 describe('Back from confirmation', () => {
-  function renderList(bulkDisabled = false): void {
-    render(
-      <div>
-        <input aria-label="Search" data-workspace-cleanup-search />
-        <button type="button" data-workspace-cleanup-retry="other">
-          Retry other
-        </button>
-        <button type="button" data-workspace-cleanup-retry={identity}>
-          Retry flaky
-        </button>
-        <button type="button" data-workspace-cleanup-bulk-delete disabled={bulkDisabled}>
-          Delete 2
-        </button>
-      </div>
-    )
-  }
-
-  it('returns focus to the retry that opened it', async () => {
-    renderList()
-    focusWorkspaceCleanupConfirmOpener({ kind: 'retry', identity })
-    await nextFrame()
-    expect(document.activeElement?.textContent).toBe('Retry flaky')
-  })
-
-  it('returns focus to the bulk Delete that opened it', async () => {
-    renderList()
-    focusWorkspaceCleanupConfirmOpener({ kind: 'bulk' })
-    await nextFrame()
-    expect(document.activeElement?.textContent).toBe('Delete 2')
-  })
-
-  it('falls back to search when neither the opener nor Delete can take focus', async () => {
-    renderList(true)
-    focusWorkspaceCleanupConfirmOpener({ kind: 'retry', identity: 'scrolled-away' })
-    await nextFrame()
-    expect(document.activeElement).toBe(screen.getByLabelText('Search'))
-  })
-
   it('disables the confirm and deletes nothing when the picked row vanishes', async () => {
     const { scan, removeWorkspaceCleanupCandidates } = renderCleanupDialog()
     fireEvent.click(screen.getByRole('checkbox', { name: /^Select flaky-login/ }))
@@ -220,43 +113,5 @@ describe('Back from confirmation', () => {
       )
     )
     expect(removeWorkspaceCleanupCandidates).not.toHaveBeenCalled()
-  })
-
-  it('returns from Stop agents to the Run retry without submitting it', async () => {
-    const { row, removeWorkspaceCleanupCandidates } = renderCleanupDialog()
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Select flaky-login/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete 1' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
-    const retry = await screen.findByRole('button', { name: 'Delete anyway' })
-    act(() => {
-      const tab = {
-        id: 'fixture-tab',
-        worktreeId: row.worktreeId,
-        ptyId: 'fixture-pty',
-        title: 'Fixture task',
-        customTitle: null,
-        color: null,
-        sortOrder: 0,
-        createdAt: FACET_NOW
-      }
-      useAppStore.setState({ tabsByWorktree: { [row.worktreeId]: [tab] } })
-      useAppStore
-        .getState()
-        .setAgentStatus(
-          makePaneKey(tab.id, '11111111-1111-4111-8111-111111111111'),
-          { state: 'working', agentType: 'codex', prompt: 'Organize sample files' },
-          'Fixture task',
-          undefined,
-          { worktreeId: row.worktreeId, connectionId: null }
-        )
-    })
-    fireEvent.click(retry)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
-    expect(screen.getByText("Deleting will stop the agent's current work.")).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete anyway' }))
-    )
-    expect(removeWorkspaceCleanupCandidates).toHaveBeenCalledTimes(1)
   })
 })

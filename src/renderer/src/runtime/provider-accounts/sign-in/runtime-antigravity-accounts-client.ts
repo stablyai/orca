@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
@@ -102,7 +103,7 @@ export async function renameAntigravityAccount(
   hostLabel: string | null
 ): Promise<AntigravityAccountRenameResult> {
   try {
-    const result = await callRuntimeRpc<AntigravityAccountRenameResult>(
+    const result = await callRuntimeRpc(
       owner,
       'accounts.antigravityRename',
       { target, accountId, displayName },
@@ -126,18 +127,23 @@ export function reorderAntigravityAccounts(
   target: AntigravityAccountTarget,
   accountIds: readonly string[]
 ): Promise<AntigravityAccountState> {
-  return callRuntimeRpc<AntigravityAccountState>(owner, 'accounts.antigravityReorder', undefined, {
-    timeoutMs: 20_000,
-    paramsForStatus: (status) => {
-      if (
-        owner.kind === 'environment' &&
-        !status?.capabilities?.includes(ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY)
-      ) {
-        throw new Error('Update Orca on this host to reorder its saved Antigravity accounts.')
+  return callRuntimeRpc<RpcResultByMethod['accounts.antigravityReorder']>(
+    owner,
+    'accounts.antigravityReorder',
+    undefined,
+    {
+      timeoutMs: 20_000,
+      paramsForStatus: (status) => {
+        if (
+          owner.kind === 'environment' &&
+          !status?.capabilities?.includes(ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY)
+        ) {
+          throw new Error('Update Orca on this host to reorder its saved Antigravity accounts.')
+        }
+        return { target, accountIds }
       }
-      return { target, accountIds }
     }
-  })
+  )
 }
 
 /** Selects a saved account. This desktop window restarts its own agy terminals, so its host only
@@ -161,7 +167,7 @@ export async function selectAntigravityAccount(
       : { runningSessions }
   let resolvedDistro: string | null = target.wslDistro ?? null
   try {
-    const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
+    const result = await callRuntimeRpc(
       owner,
       'accounts.antigravitySelect',
       { target, accountId, ...terminals },
@@ -258,7 +264,9 @@ export async function callAntigravityChatAuthConfig(
       'Update Orca on this host to configure Gemini Enterprise for Antigravity chats.'
     )
   }
-  return callRuntimeRpc<AntigravityChatAuthConfig | null>(
+  return callRuntimeRpc<
+    RpcResultByMethod['accounts.antigravityChatAuthApply' | 'accounts.antigravityChatAuthGet']
+  >(
     owner,
     config ? 'accounts.antigravityChatAuthApply' : 'accounts.antigravityChatAuthGet',
     config,
@@ -279,7 +287,7 @@ export async function callAntigravityChatApiKey(
     )
   }
   return action.kind === 'save'
-    ? callRuntimeRpc<AntigravityChatApiKeyStatus>(
+    ? callRuntimeRpc(
         owner,
         'accounts.antigravityChatApiKeySave',
         { apiKey: action.apiKey },
@@ -287,7 +295,7 @@ export async function callAntigravityChatApiKey(
           timeoutMs: 20_000
         }
       )
-    : callRuntimeRpc<AntigravityChatApiKeyStatus>(
+    : callRuntimeRpc(
         owner,
         action.kind === 'clear'
           ? 'accounts.antigravityChatApiKeyClear'
@@ -310,12 +318,7 @@ export async function callAntigravityChatAuthDetect(
   ) {
     return null
   }
-  return callRuntimeRpc<AntigravityChatAuthDetection | null>(
-    owner,
-    'accounts.antigravityChatAuthDetect',
-    undefined,
-    {
-      timeoutMs: 10_000
-    }
-  )
+  return callRuntimeRpc(owner, 'accounts.antigravityChatAuthDetect', undefined, {
+    timeoutMs: 10_000
+  })
 }

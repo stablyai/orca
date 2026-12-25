@@ -46,6 +46,7 @@ export type SnapshotFreshness = {
   publicationEpoch: string
   snapshotVersion: number
   followApplied?: true
+  emptiedByUser?: true
 }
 
 export type ReceivedSessionTabsSnapshot = SnapshotFreshness & {
@@ -279,6 +280,7 @@ export type WebSessionTabsSyncState = Pick<
     Pick<
       AppState,
       | 'agentSenderPublicationsByHost'
+      | 'wslMovedProjects'
       | 'automaticAgentResumeClaimsByTabId'
       // Client draft proves dirty-flag ownership (#21392); without one, follow host save state.
       | 'editorDrafts'
@@ -288,6 +290,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'pendingStartupByTabId'
       | 'runtimePaneTitlesByTabId'
       | 'sleepingAgentSessionsByPaneKey'
+      | 'unverifiedPtyLossTabIds'
     >
   >
 

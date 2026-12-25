@@ -16,8 +16,10 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
 ] as const
 
-export const RENDERER_RECOVERY_WATCHDOG_SUFFIX =
-  '/src/main/window/renderer-recovery/renderer-recovery-reload-watchdog.ts'
+export const RENDERER_RECOVERY_ROOT_SUFFIXES = [
+  '/src/main/window/renderer-recovery/renderer-recovery-reload-watchdog.ts',
+  '/src/main/window/renderer-recovery/renderer-recovery-reload-policy.ts'
+] as const
 
 // The renderer's first agentSession RPCs; packed-backend-lazy-misc would also load every lazy domain.
 export const PACKED_BACKEND_AGENT_SESSION_CHUNK = 'packed-backend-lazy-agent-session'
@@ -159,7 +161,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/bots-access.ts',
   '/src/main/runtime/rpc/methods/mcp-stale-sessions.ts',
   // MCP connections and WSL uploads read these; inside packed-backend-lazy-bots they would load every bot module.
-  '/src/main/bots/bot-of-caller.ts',
+  '/src/main/bots/access/bot-of-caller.ts',
   '/src/main/archive/ustar-entry-header.ts',
   // A new profile opens the home folder and a terminal.
   '/src/main/ipc/filesystem/watchers/filesystem-watcher-local-subscription.ts',

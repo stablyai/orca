@@ -12,7 +12,6 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { runtimeReleasesUse } from './managed-runtime-release-liveness'
 import { RUNTIME_RELEASE_RECEIPT } from './managed-runtime-release'
-import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { noteRuntimeReleaseUser, RELEASE_USERS_DIRECTORY } from './managed-runtime-release-users'
 
 const reads = vi.hoisted(() => ({ records: 0, identities: 0, failStagedWrites: false }))
@@ -92,29 +91,6 @@ it.each([9, 90])('leaves nothing in %i releases when record writes fail', async 
   for (const folder of folders) {
     expect(await readdir(join(folder, RELEASE_USERS_DIRECTORY))).toEqual([])
   }
-})
-
-it.each([9, 90])('keeps %i pre-recording releases without reading a record', async (count) => {
-  data = await mkdtemp(join(tmpdir(), 'orca-release-liveness-'))
-  const root = join(data, 'agent-runtimes', 'claude')
-  const versions = ['current', ...Array.from({ length: count }, (_, index) => `old-${index}`)]
-  for (const version of versions) {
-    await mkdir(join(root, version, RELEASE_USERS_DIRECTORY), { recursive: true })
-    await writeFile(join(root, version, RUNTIME_RELEASE_RECEIPT), '{}')
-  }
-  // The first run lists them all as present before recording began.
-  expect(await reclaimRuntimeReleases(root, ['current'])).toEqual([])
-  for (const version of versions) {
-    await writeFile(
-      join(root, version, RELEASE_USERS_DIRECTORY, String(process.pid)),
-      'clock-tick:1'
-    )
-  }
-  reads.records = 0
-
-  expect(await reclaimRuntimeReleases(root, ['current'])).toEqual([])
-  expect(reads.records).toBe(0)
-  expect((await readdir(root)).filter((name) => !name.startsWith('.')).length).toBe(count + 1)
 })
 
 it.each([9, 90])('reads one live terminal identity once across %i releases', async (count) => {

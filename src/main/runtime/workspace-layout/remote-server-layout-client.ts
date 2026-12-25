@@ -31,6 +31,7 @@ import {
   remoteTabLabel
 } from './remote-server-layout-ownership-port'
 import {
+  listCachedWorkspaces,
   snapshotMapFromRemoteCache,
   type RemoteServerLayoutTransport,
   type RemoteSplitWorkspaceLayouts,
@@ -172,17 +173,12 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   hasWorkspace = (ws: WorkspaceIdentity): boolean =>
     this.activeSessionOf(ws)?.cache.get(getWorktreeIdFromHostIdentity(ws)) !== undefined
 
-  hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean => {
-    const envId = environmentIdOfHost(hostId)
-    return Boolean(
-      envId &&
-      this.pureClientEnvs.has(envId) &&
-      this.sessions
-        .get(envId)
-        ?.cache.keys()
-        .some((key) => key.startsWith(`${repoId}::`))
+  hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean =>
+    this.listWorkspaces().some(
+      (ws) => ws.hostId === hostId && ws.workspaceKey.startsWith(`${repoId}::`)
     )
-  }
+
+  listWorkspaces = () => listCachedWorkspaces(this.sessions, this.pureClientEnvs)
 
   hasLayoutPartition = (ws: WorkspaceIdentity): boolean =>
     Boolean(this.activeSessionOf(ws)?.cache.hadLiveSnapshot)

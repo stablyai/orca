@@ -21,6 +21,7 @@ export type HistoryCatchUpPlan = {
   settlementId: string
   /** Each staged mutation's JSON, as staging measured it; the writer receives only this. */
   serializedMutations: readonly string[]
+  toolTurns?: readonly [string, string][]
   keys: string[]
   reservedBytes: number
   expectedItems?: readonly ExpectedHistoryItem[]
@@ -122,7 +123,8 @@ export class HistoryCatchUpGroup {
 }
 
 /** Stage the whole bounded plan before any sink admission. */
-export function createHistoryCatchUpBatch() {
+export function createHistoryCatchUpBatch(revisions?: 'latest') {
+  const revised = revisions && new Map<string, number>()
   const serializedMutations: string[] = []
   const keys: string[] = []
   let compacted = false
@@ -159,6 +161,16 @@ export function createHistoryCatchUpBatch() {
     expected?: ExpectedHistoryItem
   ) => {
     const serialized = JSON.stringify(mutation)
+    if (expected && revised) {
+      const guard = JSON.stringify(expected)
+      const at = revised.get(guard)
+      if (at !== undefined) {
+        admit(serialized)
+        serializedMutations[at] = serialized
+        return
+      }
+      revised.set(guard, keys.length)
+    }
     admit(serialized, expected)
     compacted ||= importsCompaction(mutation, expected)
     serializedMutations.push(serialized)
@@ -206,7 +218,11 @@ export function createHistoryCatchUpBatch() {
       expectedItems.push(item)
     },
     /** Digest imported identity so retries share one settlement ID. */
-    finish(settlementPrefix: string, digestOf: readonly unknown[]): HistoryCatchUpPlan {
+    finish(
+      settlementPrefix: string,
+      digestOf: readonly unknown[],
+      toolTurns?: HistoryCatchUpPlan['toolTurns']
+    ): HistoryCatchUpPlan {
       // Hashes the staged text as the JSON of [digestOf, expectedItems, mutations], never joining it.
       const hash = createHash('sha256')
       if (expectedItems.length) {
@@ -221,16 +237,32 @@ export function createHistoryCatchUpBatch() {
       } else {
         hash.update(JSON.stringify(digestOf))
       }
+      if (toolTurns) {
+        let toolBytes = 0
+        for (const binding of toolTurns) {
+          const encoded = JSON.stringify(binding)
+          toolBytes += Buffer.byteLength(encoded) + 1
+          if (toolBytes > HISTORY_CATCH_UP_MAX_BYTES) {
+            throw new Error('too-large')
+          }
+          hash.update(encoded)
+        }
+      }
       const settlementId = `${settlementPrefix}:${hash.digest('hex')}`
       // Include batch-envelope cost and the transition’s publication byte.
       const reservedBytes =
-        journalHistoryResolutionBytes(settlementId, serializedMutations, expectedItems) + 512
+        journalHistoryResolutionBytes(settlementId, {
+          serializedMutations,
+          expectedItems,
+          toolTurns
+        }) + 512
       if (reservedBytes + 1 > HISTORY_CATCH_UP_MAX_BYTES) {
         throw new Error('too-large')
       }
       return {
         settlementId,
         serializedMutations,
+        ...(toolTurns ? { toolTurns } : {}),
         keys: [...keys],
         reservedBytes,
         ...(compacted ? { compacted } : {}),

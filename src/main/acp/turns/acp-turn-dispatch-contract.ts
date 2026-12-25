@@ -41,6 +41,8 @@ export type AcpStructuredTurnsDeps = {
     'prompt' | 'cancel' | 'requestExtension' | 'steerSession'
   >
   steering?: { sessionId: string; protocol: AcpSessionSteering }
+  /** The agent has yet to say whether it steers; a steer waits for the answer instead of cancelling. */
+  steeringUnconfirmed?: boolean
   withdrawRequests: () => void
   /** Withdraw requests the agent abandoned when this prompt answered. */
   withdrawPromptRequests: (clientMessageId: string) => void

@@ -29,7 +29,7 @@ export async function previewNestedWorktreeRemoval(
     return preview({ worktreeId: target.id, hostId })
   }
   const runtimeHostId = qualifyRuntimeCallHost(runtimeTarget, hostId)
-  return callRuntimeRpc<GitWorktreeInfo[]>(runtimeTarget, 'worktree.previewNestedRemoval', {
+  return callRuntimeRpc(runtimeTarget, 'worktree.previewNestedRemoval', {
     worktree: toRuntimeWorktreeSelector(target.id),
     ...(runtimeHostId ? { hostId: runtimeHostId } : {})
   })
