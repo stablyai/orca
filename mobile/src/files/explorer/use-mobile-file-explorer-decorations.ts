@@ -1,5 +1,4 @@
 import { useCallback, useMemo } from 'react'
-import * as z from 'zod'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { GitFileStatus } from '../../../../src/shared/git/status/git-status-types'
 import {
@@ -12,14 +11,11 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
-import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusSummaryQuery,
   serverGitStatusSummaryQuery
 } from '../../source-control/changes/mobile-git-status-query'
-import { isMobileGitUnavailableReply } from '../../source-control/changes/mobile-git-status'
 import {
   getDirectoryCacheState,
   joinRelativePath,
@@ -27,25 +23,12 @@ import {
   type DirectoryCache,
   type FileExplorerRow
 } from './file-tree'
+import { MAX_IGNORED_QUERY_PATHS, requestIgnoredPaths } from './mobile-ignored-paths-request'
 
 export type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
 export type DecorateFileRow = (relativePath: string, isDirectory: boolean) => MobileFileDecoration
 
-// The host's git.checkIgnored cap per call. A folder is asked in slices of this size in listing order, so
-// "Show more" appends a slice and the earlier ones keep their cached answers.
-const MAX_IGNORED_QUERY_PATHS = 2000
 const NO_DECORATION: MobileFileDecoration = { status: null, ignored: false }
-
-// Desktops before mobile could ask refuse it; the tree then shows no ignored dimming.
-const gitCheckIgnoredRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.check-ignored-or-skip',
-    method: 'git.checkIgnored',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('ignored-paths', z.array(z.string()))
-  })
-)
 
 // No file name holds a slash, so a folder's listed names travel as one key-safe string.
 const NAME_SEPARATOR = '/'
@@ -55,25 +38,12 @@ const ignoredPathsQuery = defineHostQuery({
   family: 'git.checkIgnored',
   staleTime: 30_000,
   refetchOnWindowFocus: true,
-  fetch: async (client: RpcClient, target, input: { folder: string; names: string }) => {
-    const outcome = await gitCheckIgnoredRead.request(client, {
-      worktree: `id:${target.worktree ?? ''}`,
-      paths: input.names.split(NAME_SEPARATOR).map((name) => joinRelativePath(input.folder, name))
-    })
-    const reply = gitCheckIgnoredRead.interpret(outcome)
-    if (reply.accepted) {
-      return reply.value
-    }
-    // Older desktops without git.checkIgnored return method_not_found; transient failures must retry, not cache [].
-    if (isMobileGitUnavailableReply(outcome)) {
-      return []
-    }
-    throw new Error(
-      outcome.ok
-        ? 'Invalid git.checkIgnored reply'
-        : outcome.error.message || 'git.checkIgnored failed'
+  fetch: (client: RpcClient, target, input: { folder: string; names: string }) =>
+    requestIgnoredPaths(
+      client,
+      `id:${target.worktree ?? ''}`,
+      input.names.split(NAME_SEPARATOR).map((name) => joinRelativePath(input.folder, name))
     )
-  }
 })
 
 function shownRowsByFolder(rows: readonly FileExplorerRow[]): Map<string, string[]> {
@@ -134,6 +104,7 @@ export function useMobileFileExplorerDecorations(args: {
         const names = cachedEntries
           ? cachedEntries.filter(shouldIncludeMobileFileExplorerEntry).map((entry) => entry.name)
           : visibleNames
+        // Slices follow listing order, so "Show more" appends one and the earlier ones keep their cached answers.
         const slices = []
         for (let start = 0; start < names.length; start += MAX_IGNORED_QUERY_PATHS) {
           const slice = names.slice(start, start + MAX_IGNORED_QUERY_PATHS)

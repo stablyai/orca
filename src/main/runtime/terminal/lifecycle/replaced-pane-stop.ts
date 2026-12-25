@@ -1,3 +1,8 @@
+import type {
+  AgentLaunchPaneAddress,
+  AgentLaunchPaneVerdict
+} from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { startPaneBehindLaunch } from '../recovery/start-pane-behind-launch'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
 import { capturePaneRestartWorker, paneDispatch } from './pane-restart-worker'
@@ -25,14 +30,26 @@ import type {
 } from '../recovery/restored-pane-start'
 import { stopReplacedTerminals } from '../recovery/layout-command-pane-starts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { launchStatement } from '../launch/launch-evidence'
+import { refusesPaneResume } from '../../../agent-hooks/server/panes/pane-agent-identity'
+import { isPaneLocalHookRow } from '../../session-lifecycle/projection/hook-row-pane-resume-record'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+
+type ReplacedPaneStopState = {
+  replacesCodexPtyId?: string
+  preKillResume?: NonNullable<RestoredPaneTrigger['preKillResume']>
+}
 
 /** Main's stop of a terminal it replaces in its pane, and the start that replaces it. */
 export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObservation {
-  /** The local Codex terminal each Restart stopped; held per command, so a refused write leaves nothing. */
-  private readonly replacedCodexPtyIds = new WeakMap<WindowLayoutCommand, string>()
+  /** Pre-kill restart facts per command, so a refused write leaves nothing behind. */
+  private readonly replacedPaneStopState = new WeakMap<WindowLayoutCommand, ReplacedPaneStopState>()
 
-  abstract waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean>
+  abstract reportAgentLaunchPaneVerdict(
+    pane: AgentLaunchPaneAddress,
+    verdict: AgentLaunchPaneVerdict
+  ): void
 
   isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean {
     return !!this.paneStarter().replacement(worktreeId, makePaneKey(tabId, leafId))
@@ -103,11 +120,13 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     if (command.type !== 'restartPane') {
       return this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true })
     }
-    const replacesPtyId = this.replacedCodexPtyIds.get(command)
+    const stopState = this.replacedPaneStopState.get(command)
     const started = this.ensureRestoredPaneStarted(pane, {
       byLayoutCommand: true,
       trackAsWindowStart: true,
-      ...(replacesPtyId ? { replacesPtyId } : {})
+      ...(stopState?.replacesCodexPtyId ? { replacesPtyId: stopState.replacesCodexPtyId } : {}),
+      ...(stopState?.preKillResume ? { preKillResume: stopState.preKillResume } : {}),
+      ...(command.launchAgent ? { fallbackLaunchAgent: command.launchAgent } : {})
     })
     const resumedNothing = (): void =>
       this.terminalWorkerRestartResume.releaseReplacedPane(command.paneKey, null)
@@ -130,7 +149,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
 
   /** A Restart's Codex replacement waits (bounded) for the stopped Codex's exit, then resumes on the
    *  selected account, as a window's replacing spawn does after its awaited stop. */
-  protected override async startRestoredPaneTerminal(
+  protected async startRestoredPaneTerminal(
     target: RestoredPane,
     plan: RestoredPaneStartPlan,
     { replacesPtyId, ...trigger }: RestoredPaneTrigger
@@ -146,7 +165,9 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
         })
       : undefined
     try {
-      return await super.startRestoredPaneTerminal(target, plan, trigger)
+      return await startPaneBehindLaunch(this, target, trigger, () =>
+        this.materializeRestoredPane(target, plan, trigger)
+      )
     } finally {
       releaseAccountRestart?.()
     }
@@ -170,26 +191,71 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
         ? this.holdWorkerAcrossRestart(pty, pty.incarnationId, restartedLocalPaneKey)
         : undefined
     // Read before the kill, whose exit clears the pane's hook rows.
-    const movesCodexAccount =
-      restartedLocalPaneKey !== undefined &&
-      pty !== undefined &&
-      canMoveReplacementCodexAccount() &&
-      this.paneResumesCodex(pty.worktreeId, restartedLocalPaneKey)
+    const preKill =
+      command.type === 'restartPane' && pty !== undefined
+        ? this.captureRestartPreKillFacts(pty, command.paneKey, restartedLocalPaneKey !== undefined)
+        : undefined
     return (stopped) => {
       if (!stopped) {
         releaseWorker?.()
-      } else if (movesCodexAccount) {
-        this.replacedCodexPtyIds.set(command, ptyId)
+      } else if (preKill) {
+        this.replacedPaneStopState.set(command, preKill)
       }
       settleStop(stopped)
     }
   }
 
-  /** Whether the pane's agent identity, the one its replacement resumes, is Codex. */
-  private paneResumesCodex(worktreeId: string, paneKey: string): boolean {
-    const saved =
-      this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
-    return this.readPaneAgentIdentity(paneKey, saved)?.status.agentType === 'codex'
+  /** Snapshot resume facts before kill clears live hook rows for the pane. */
+  private captureRestartPreKillFacts(
+    pty: RuntimePtyWorktreeRecord,
+    paneKey: string,
+    isLocalRestart: boolean
+  ): ReplacedPaneStopState | undefined {
+    const saved = this.getWorkspaceSessionForWorktree(pty.worktreeId)
+      ?.sleepingAgentSessionsByPaneKey?.[paneKey]
+    const identity = this.readPaneAgentIdentity(paneKey, saved)
+    if (refusesPaneResume(identity)) {
+      // Preserve refusal across PTY teardown so fallbackLaunchAgent cannot resurrect a user-ended agent.
+      return { preKillResume: { refused: true } }
+    }
+    const movesCodexAccount =
+      isLocalRestart && canMoveReplacementCodexAccount() && identity?.status.agentType === 'codex'
+    const localSessionRows = (this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? []).filter(
+      (row) =>
+        !row.paneSleep &&
+        row.providerSession !== undefined &&
+        isPaneLocalHookRow(row, pty.worktreeId)
+    )
+    const latestRow = localSessionRows.reduce<AgentStatusIpcPayload | null>(
+      (latest, candidate) =>
+        !latest || candidate.receivedAt > latest.receivedAt ? candidate : latest,
+      null
+    )
+    const preKillLaunchConfig = latestRow?.providerSession
+      ? (launchStatement(pty, latestRow.agentType) ?? undefined)
+      : undefined
+    const preKillResume =
+      localSessionRows.length > 0
+        ? {
+            rows: localSessionRows,
+            ...(preKillLaunchConfig && latestRow?.providerSession
+              ? {
+                  launchConfig: {
+                    agent: latestRow.agentType,
+                    providerSession: latestRow.providerSession,
+                    config: preKillLaunchConfig
+                  }
+                }
+              : {})
+          }
+        : undefined
+    if (!movesCodexAccount && !preKillResume) {
+      return undefined
+    }
+    return {
+      ...(movesCodexAccount ? { replacesCodexPtyId: pty.ptyId } : {}),
+      ...(preKillResume ? { preKillResume } : {})
+    }
   }
 
   paneRestartDispatchId(paneKey: string) {
@@ -197,7 +263,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       return undefined
     }
     try {
-      return this._orchestrationDb.getActiveDispatchForPane(paneKey)?.id ?? null
+      return this._orchestrationDb.dispatchLookup.getActiveDispatchForPane(paneKey)?.id ?? null
     } catch {
       // A dispatch visible at restart still vetoes the move.
       return null

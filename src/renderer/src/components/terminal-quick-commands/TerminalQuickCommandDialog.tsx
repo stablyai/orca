@@ -10,6 +10,7 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import { getTerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   Dialog,
@@ -33,6 +34,8 @@ import {
   switchTerminalQuickCommandDialogAction
 } from './terminal-quick-command-dialog-draft'
 import { useTranslate } from '@/i18n/use-translate'
+import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type TerminalQuickCommandDialogMode = 'add' | 'edit'
 
@@ -93,7 +96,19 @@ export function TerminalQuickCommandDialog({
       ? (repos.find((repo) => repo.id === selectedScope.repoId) ?? null)
       : null
   const selectedRepoId = selectedRepo?.id ?? ''
-  const selectedRepoMissing = selectedScope.type === 'repo' && selectedRepo === null
+  const selectedFolderId =
+    selectedScope.type === 'repo' ? folderIdOfSelector(selectedScope.repoId) : undefined
+  const selectedFolderName = useAppStoreKey('folderWorkspaces', (folders) =>
+    selectedFolderId
+      ? findFolderWorkspaceRecord(
+          folders,
+          selectedFolderId,
+          hostId?.startsWith('runtime:') ? hostId : undefined
+        )?.name
+      : undefined
+  )
+  const selectedRepoMissing =
+    selectedScope.type === 'repo' && selectedRepo === null && !selectedFolderName
 
   if (!open) {
     wasOpenRef.current = false
@@ -301,6 +316,7 @@ export function TerminalQuickCommandDialog({
               selectedRepo={selectedRepo}
               selectedRepoId={selectedRepoId}
               selectedRepoMissing={selectedRepoMissing}
+              selectedFolderName={selectedFolderName}
               lastRepoScopeIdRef={lastRepoScopeIdRef}
               setAdvancedOpen={setAdvancedOpen}
               setDraft={setDraft}

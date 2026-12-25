@@ -7,7 +7,6 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
-import type { RuntimeWorktreeScanResult } from '../../../workspaces/catalog/repo-worktree-resolution-scan'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
 import type {
   RestoredPane,
@@ -54,13 +53,13 @@ export function createBoundRun(
   objective: string,
   options: { rebind?: boolean } = {}
 ) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective,
     coordinatorHandle: TERMINAL_HANDLE,
     coordinatorPaneKey: PANE_KEY
   })
   return options.rebind
-    ? db.bindRun({
+    ? db.runBindings.bindRun({
         runId: run.id,
         coordinatorHandle: TERMINAL_HANDLE,
         coordinatorPaneKey: PANE_KEY
@@ -69,7 +68,7 @@ export function createBoundRun(
 }
 
 export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subject: string) {
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     from: 'term_worker',
     to: TERMINAL_HANDLE,
     subject,
@@ -80,7 +79,7 @@ export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subje
   sqliteFor(db)
     .prepare('UPDATE messages SET to_handle = ? WHERE id = ?')
     .run(TERMINAL_HANDLE, message.id)
-  return db.getMessageById(message.id)!
+  return db.inbox.getMessageById(message.id)!
 }
 
 class MailboxRuntime extends OrcaRuntimeService {
@@ -97,15 +96,18 @@ class MailboxRuntime extends OrcaRuntimeService {
     return this.terminalWorkerRestartResume
   }
 
-  /** The fixture repo's one checkout, as Git would list it: main's real starts resolve it. */
-  protected override async readRepoWorktreeCatalog(): Promise<RuntimeWorktreeScanResult> {
-    const checkout = {
-      head: 'HEAD',
-      branch: 'refs/heads/main',
-      isBare: false,
-      isMainWorktree: true
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
+    super(...args)
+    // The fixture repo's one checkout, as Git would list it: main's real starts resolve it.
+    this.repoScans.readCatalog = async () => {
+      const checkout = {
+        head: 'HEAD',
+        branch: 'refs/heads/main',
+        isBare: false,
+        isMainWorktree: true
+      }
+      return { ok: true, worktrees: [{ path: MAILBOX_REPO.path, ...checkout }] }
     }
-    return { ok: true, worktrees: [{ path: MAILBOX_REPO.path, ...checkout }] }
   }
 
   /** The one resume every slept-pane wake takes. */
@@ -114,7 +116,7 @@ class MailboxRuntime extends OrcaRuntimeService {
     paneKey: string,
     opts: SleptPaneResume
   ): Promise<boolean> {
-    return this.resumeSleptPaneTerminal(worktreeId, paneKey, opts)
+    return this.sleptPaneResumer.resume(worktreeId, paneKey, opts)
   }
 
   protected override async startRestoredPaneTerminal(
@@ -142,8 +144,12 @@ export async function createRuntime(
     getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     getPublicAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
+    /** A real hook server's bindings, for the pane agent and presence facts the options above stub. */
+    agentHookDeps?: Partial<NonNullable<ConstructorParameters<typeof OrcaRuntimeService>[2]>>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string | (() => Promise<string | null>)
+    /** The owner's fresh process-table name, which Command Code's mail needs. */
+    confirmForegroundProcess?: () => Promise<string | null>
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
@@ -158,7 +164,8 @@ export async function createRuntime(
     attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
       paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
         ? { paneKey, source: 'current_hook' }
-        : null
+        : null,
+    ...options.agentHookDeps
   })
   const write = vi.fn(() => true)
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
@@ -173,6 +180,9 @@ export async function createRuntime(
       typeof foregroundProcess === 'function'
         ? foregroundProcess
         : async () => foregroundProcess ?? null,
+    ...(options.confirmForegroundProcess
+      ? { confirmForegroundProcess: options.confirmForegroundProcess }
+      : {}),
     ...(size ? { getSize: () => size } : {}),
     requestRepaint
   })

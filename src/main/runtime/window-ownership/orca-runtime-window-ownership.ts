@@ -27,6 +27,7 @@ import {
   watchFallbackOwnershipRows,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
+import { reconcileServerProjects } from './server-project-rows'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -45,14 +46,14 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     {
       onQuitAborted: () =>
         resumeQuitAbortedRuntimeProjection(this, this.getOwnershipLayoutStream(), () =>
-          this.restoreHeadlessGraphIfDetached()
+          this.graphLifecycle.headlessFallback.restoreIfDetached()
         )
     }
   )
   readonly remoteServerLayouts = new RemoteServerLayoutManager((windowKey, ws) =>
     this.windowOwnership.shareOf(windowKey, ws)
   )
-  /** Split workspaces in main: layout reads, `layout.apply` shares, S6/S7 routing and placement (§4). */
+  /** Split workspaces in main: layout reads, `layout.apply` shares, command routing across owners and placement. */
   readonly splitWorkspaces = new RuntimeSplitWorkspaces({
     ownership: this.windowOwnership,
     sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
@@ -70,21 +71,18 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   protected abstract getOwnershipWorkspaceRows(): WorkspaceRowsProducer | null
   protected abstract getOwnershipPairedServerRows(): PairedServerRowsProducer | null
 
-  protected override isFrozenForQuit(): boolean {
+  protected isFrozenForQuit(): boolean {
     return this.windowOwnership.isFrozenForQuit()
   }
 
-  protected setOwnStoreInstallationId(id: string): void {
-    if (this.ownStoreInstallationId === id) {
-      return
-    }
-    this.ownStoreInstallationId = id
-    if (this.windowOwnership.claimsSnapshot().claims.length > 0) {
+  protected setOwnStoreInstallationId(id: string | undefined): void {
+    if (id && this.ownStoreInstallationId !== id) {
+      this.ownStoreInstallationId = id
       this.windowOwnership.scheduleMembershipReconcile()
     }
   }
 
-  protected override isPureClientPartitionExcluded(hostId: string): boolean {
+  protected isPureClientPartitionExcluded(hostId: string): boolean {
     return this.remoteServerLayouts.isPartitionExcludedFromLocalCaches(hostId)
   }
 
@@ -100,7 +98,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
           this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
-        reportedEditorFiles: (key, id) => this.windowPublishers.views.editorFilesForWindow(key, id),
+        reportedEditorFiles: (key, id) =>
+          this.graphAuthority.publishers.views.editorFilesForWindow(key, id),
         isOutdatedHost: this.remoteServerLayouts.isOutdatedHost,
         ...this.splitWorkspaces.layoutPort()
       },
@@ -152,9 +151,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           store: this.store
         })
       }
-      const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() =>
+      // A paired project can open before or without the sidebar feed that loads our identity.
+      let localId: Promise<void> | undefined
+      const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() => {
+        localId ??= this.readStoreInstallationId().then((id) => this.setOwnStoreInstallationId(id))
         this.windowOwnership.scheduleMembershipReconcile()
-      )
+      })
       const unsubGone = onOwnershipItemGone((event) => {
         if (!workspaceRows) {
           membershipScan.remove(event, this.resolvedWorktrees.peek()?.worktrees, this.store)
@@ -165,14 +167,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubBotsOff = watchBotsDisabledForOwnership({
         onClientEvent: (listener, options) => this.onClientEvent(listener, options),
         isBotsEnabled: () => this.bots.enabled(),
-        onBotsDisabled: () => {
-          void this.windowOwnership.dropAllBotClaims()
-        }
+        onBotsDisabled: () => void this.windowOwnership.dropAllBotClaims()
       })
-      // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
+      // Claim pruning and the strip-chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
-      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
+      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted((environmentId) => {
+        onCommitted()
+        reconcileServerProjects(this.windowOwnership, environmentId)
+      })
       stopMembershipWatches = () => {
         this.resolvedWorktrees.onInvalidate = undefined
         unsubRows?.()
@@ -189,7 +192,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
    * Register a newly created or re-created worktree with ownership immediately (before the async git scan
    * refreshes WorkspaceRowsProducer) so PTY binding and ownerWindowKey reflect its project window right away.
    */
-  override async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
+  async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
     if (!this.windowOwnership.hasSecondaryClaims()) {
       return
     }
@@ -211,22 +214,22 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
   }
 
-  /** Read this runtime's own ownership table (N1; overrides OrcaRuntimeWithSidebarTemporal when active). */
+  /** Read this runtime's own ownership table. */
   protected resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId?: string | null): string {
     return this.windowOwnership.groups.ownerOfTab(ws, tabId)
   }
 
-  protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
+  protected onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
-      // Only a split workspace needs the tab (§7); the lookup stays off every other spawn.
+      // Only a split workspace needs the tab; the lookup stays off every other spawn.
       const split = this.windowOwnership.groups.isSplitWorkspace(ws)
       const tabId = split ? this.paneOfPty(pty).tabId : null
       this.windowOwnership.bindPty(pty.ptyId, ws, tabId ?? undefined)
     }
   }
 
-  /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
+  /** Apply a window command; on a split workspace it is routed across owners and placement follows the owner. */
   applyLayoutCommand(
     command: WindowLayoutCommand,
     run?: RuntimeLayoutApplyRun
@@ -238,17 +241,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         (key) => this.resolveWorkspaceIdentity(key),
         command
       ) ??
-      this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
+      this.applyPlacingAwaitedChat(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )
   }
 
-  protected override ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
+  protected ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
     this.splitWorkspaces.withOwnerPlacement(command, undefined).visibility
-
-  protected abstract applyRoutedLayoutCommand(
-    command: WindowLayoutCommand,
-    run?: RuntimeLayoutApplyRun
-  ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {
     return (this.layoutReadyWindowCounts.get(windowKey) ?? 0) > 0
@@ -263,7 +261,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     const previous = this.layoutReadyWindowCounts.get(windowKey) ?? 0
     this.layoutReadyWindowCounts.set(windowKey, previous + 1)
     if (previous === 0) {
-      // Rebind PTYs whose workspace already belonged to this window before it opened (F9).
+      // Rebind PTYs whose workspace already belonged to this window before it opened.
       this.windowOwnership.syncWindowPtyHolders(windowKey)
     }
     for (const listener of this.layoutReadyListeners) {
@@ -280,7 +278,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     this.layoutReadyWindowCounts.set(windowKey, next)
   }
 
-  protected override getSecondaryWindowActiveWorkspaces() {
+  protected getSecondaryWindowActiveWorkspaces() {
     return this.windowOwnership
       .listWindows()
       .windows.flatMap((win) =>
@@ -294,14 +292,16 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.ptysById.get(ptyId)?.worktreeId ?? null
   }
 
-  override ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
+  ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
     return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
   }
 
-  override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
+  ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
-  override focusLaunchedChatInHostWindow(
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
     worktreeId: string,
     sessionId: string,
     options: FocusEditorTabOptions = { userInitiated: true }
@@ -318,7 +318,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   subscribeWorkspaceLayouts: WorkspaceLayouts.WorkspaceLayoutStream['subscribe'] = (...args) =>
     this.getOwnershipLayoutStream().subscribe(...args)
 
-  /** Per-window filtered layout subscription with its own gapless sequence (D7). */
+  /** Per-window filtered layout subscription with its own gapless sequence. */
   subscribeWorkspaceLayoutsForWindow(
     windowKey: string,
     listener: Parameters<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']>[0],

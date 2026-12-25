@@ -8,10 +8,11 @@ import {
   claudeLaunchExternalAuth,
   isCustomAnthropicBaseUrl
 } from '../../../claude/structured/startup/claude-external-auth'
-import { isPrivateHeader, isRecord } from './claude-profile-private-settings'
+import { isPrivateHeader } from './claude-profile-private-settings'
 import { CLAUDE_AUTH_ENV_VARS } from '../../runtime-auth/environment'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { readUserClaudeConfigDir, type ClaudeProfileDescriptor } from '../claude-profile-paths'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 function present(value: unknown) {
   return typeof value === 'string' ? !!value.trim() : value !== undefined
@@ -24,11 +25,15 @@ const keys = new Set<string>([
   'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
   'CLAUDE_CODE_CLIENT_KEY'
 ])
-const nameOf = (name: string) => (process.platform === 'win32' ? name.toUpperCase() : name)
+const nameOf = (name: string, platform = process.platform) =>
+  platform === 'win32' ? name.toUpperCase() : name
 
-function hasClaudeCredential(env: Record<string, unknown>): boolean {
+export function hasClaudeCredential(
+  env: Record<string, unknown>,
+  platform = process.platform
+): boolean {
   return Object.entries(env).some(([name, value]) => {
-    const key = nameOf(name)
+    const key = nameOf(name, platform)
     if (!present(value)) {
       return false
     }
@@ -43,7 +48,7 @@ function hasClaudeCredential(env: Record<string, unknown>): boolean {
     return (
       keys.has(key) ||
       (key.startsWith('CLAUDE_CODE_USE_') &&
-        Object.values(claudeLaunchExternalAuth({ [key]: String(value) })).some(Boolean))
+        Object.values(claudeLaunchExternalAuth({ [key]: String(value) }, platform)).some(Boolean))
     )
   })
 }
@@ -59,11 +64,11 @@ async function read(file: string) {
 
 function parse(raw: string | null) {
   const value = raw === null ? {} : parseJsonWithoutByteOrderMark(raw)
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new SyntaxError('Invalid account settings')
   }
   const { env = {} } = value
-  if (!isRecord(env)) {
+  if (!isPlainRecord(env)) {
     throw new SyntaxError('Invalid account settings')
   }
   const names = Object.keys(env).filter((name) => nameOf(name) === 'ANTHROPIC_BASE_URL')
@@ -81,12 +86,14 @@ export async function checkSavedAccounts(router: ClaudeProfileRouter) {
 }
 
 export async function checkCopiedAddress(
-  { home, accountId }: ClaudeProfileDescriptor,
+  profile: ClaudeProfileDescriptor,
   dataRoot: string,
   userHome: string,
-  shell: NodeJS.ProcessEnv,
+  shell: NodeJS.ProcessEnv | (() => Promise<NodeJS.ProcessEnv | null>),
   defaults: NodeJS.ProcessEnv = {}
-) {
+): Promise<string> {
+  const { home, accountId, target } = profile
+  const environment = typeof shell === 'function' ? {} : shell
   const file = join(home, 'settings.json')
   const stateFile = join(home, '.claude.json')
   const marker = join(dirname(home), 'address-checked.json')
@@ -96,7 +103,7 @@ export async function checkCopiedAddress(
     return 'done'
   }
   const env = overlayEnvironmentVariables(
-    shell,
+    environment,
     { ...defaults, CLAUDE_CODE_OAUTH_TOKEN: undefined },
     process.platform
   )
@@ -110,7 +117,7 @@ export async function checkCopiedAddress(
   for (const dir of [
     join(userHome, '.claude'),
     join(userHome, '.config', 'claude'),
-    readUserClaudeConfigDir(shell),
+    readUserClaudeConfigDir(environment),
     readUserClaudeConfigDir(defaults)
   ]) {
     if (dir && (await lstatIfPresent(dir)) && (await realpath(dir)) === actual) {
@@ -118,7 +125,14 @@ export async function checkCopiedAddress(
     }
   }
   const owner = parse((await read(join(dirname(home), 'profile.json'))).raw).value
-  if (owner.version !== 1 || owner.accountId !== accountId || owner.runtime !== 'host') {
+  if (
+    owner.version !== 1 ||
+    owner.accountId !== accountId ||
+    owner.runtime !== target.runtime ||
+    (target.runtime === 'wsl' &&
+      (typeof owner.distro !== 'string' ||
+        owner.distro.trim().toLowerCase() !== target.distro.trim().toLowerCase()))
+  ) {
     return 'done'
   }
   let settings: ReturnType<typeof parse> | undefined
@@ -146,6 +160,13 @@ export async function checkCopiedAddress(
         candidate = state?.paired ? undefined : (address ?? state?.address)
       }
       const custom = isCustomAnthropicBaseUrl(candidate)
+      if (custom && typeof shell === 'function') {
+        const captured = await shell().catch(() => null)
+        // Revalidate ownership, personal folders and settings after the login shell ran.
+        return captured
+          ? await checkCopiedAddress(profile, dataRoot, userHome, captured, defaults)
+          : 'retry'
+      }
       found ||= custom
       if (!(await unmarked())) {
         return 'done'

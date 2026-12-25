@@ -1,4 +1,4 @@
-/** D2: each accepted loopback socket owns a pinned-Node wsl.exe stdio bridge. Avoid WSL localhost forwarding, whose startup refusal window and network-mode dependence make it unreliable. */
+/** Each accepted loopback socket owns a pinned-Node wsl.exe stdio bridge. Avoid WSL localhost forwarding, whose startup refusal window and network-mode dependence make it unreliable. */
 import {
   noteWslOrcadBridgeKilledUnasked,
   observeWslOrcadBridgeChannel,
@@ -21,7 +21,7 @@ const WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 64
 
 export type WslOrcadStdioBridgeOptions = {
   environmentId: string
-  /** The distro each bridge child runs in; a dial is refused while it is stopped (E9). */
+  /** The distro each bridge child runs in; a dial is refused while it is stopped. */
   distro: string
   /** orcad's loopback port inside the distro. */
   remotePort: number

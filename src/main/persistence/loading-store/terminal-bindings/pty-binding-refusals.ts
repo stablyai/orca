@@ -2,10 +2,16 @@ import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { TerminalSessionPartition } from '../../../../shared/workspace-layout/terminal-topology/terminal-owner-invariants'
-import '../../restoring-sessions/terminal-layout-normalization'
 import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { PtyBindingSourceExpectation } from '../store'
 import { isClosedPaneFenced } from '../../terminal-topology/pane-ownership/closed-pane-binding-fence'
+
+export type PtyBindingSourceExpectation = {
+  worktreeId?: string
+  tabId: string
+  leafId: string
+  ptyId: string
+  incarnationId?: string
+}
 
 export type PtyBindingRefusalRequest = {
   tabId: string

@@ -6,7 +6,7 @@ import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
   BotCreateOfferSchema,
   type BotCreateOfferRecord
-} from '../../bots/bot-proposal'
+} from '../../bots/create/bot-proposal'
 import type { NativeChatTextBlock } from '../native-chat-types'
 import type {
   NativeChatBotCardFieldValues,

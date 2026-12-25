@@ -44,27 +44,20 @@ function getFileExplorerWatchOwner(
   return owner
 }
 
-export function getFileExplorerWatchRuntimeEnvironmentId(
+export function getFileExplorerWatchTarget(
   state: FileExplorerWatchOwnerState,
   activeWorktreeId: string | null,
   expectedOwner?: FileExplorerOperationOwner
-): string | null | undefined {
+): { runtimeEnvironmentId: string | null | undefined; watchConnectionId: string | null } {
   const owner = getFileExplorerWatchOwner(state, activeWorktreeId, expectedOwner)
-  return !owner || owner.kind === 'unresolved'
-    ? undefined
-    : owner.kind === 'runtime'
-      ? owner.environmentId
-      : null
-}
-
-/** IPC payloads name the SSH connection they were watched on; a local and an SSH root can share a path. */
-export function getFileExplorerWatchConnectionId(
-  state: FileExplorerWatchOwnerState,
-  activeWorktreeId: string | null,
-  expectedOwner?: FileExplorerOperationOwner
-): string | null {
-  const owner = getFileExplorerWatchOwner(state, activeWorktreeId, expectedOwner)
-  return owner?.kind === 'ssh' ? owner.connectionId : null
+  if (!owner || owner.kind === 'unresolved') {
+    return { runtimeEnvironmentId: undefined, watchConnectionId: null }
+  }
+  return {
+    runtimeEnvironmentId: owner.kind === 'runtime' ? owner.environmentId : null,
+    // Local and SSH roots can share a path.
+    watchConnectionId: owner?.kind === 'ssh' ? owner.connectionId : null
+  }
 }
 
 export function subscribeFileExplorerWatch(

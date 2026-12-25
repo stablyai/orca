@@ -6,25 +6,14 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLinkRoutingPreferenceDialog } from '@/components/link-actions/link-routing-preference-dialog-context'
 import { isWindowsUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
-import type { TerminalPaneChatController } from '../chat/use-terminal-pane-chat-state'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
-export function useTerminalPaneStoreBindings(controller: TerminalPaneChatController) {
-  const { expectedLayoutLeafIds, isVisible, measureWhileHidden, restoredLayout, tabId } = controller
-  const {
-    clearRuntimePaneTitle,
-    clearTabPtyId,
-    consumeTabIssueCommandSplit,
-    consumeTabStartupCommand,
-    markTerminalBell,
-    openSpacePage,
-    refreshWorkspaceSpace,
-    setRuntimePaneTitle,
-    setTabLayout,
-    setTabLocalOnlyScrollback,
-    updateSettings,
-    updateTabPtyId,
-    updateTabTitle
-  } = useTerminalPaneStoreActions()
+export function useTerminalPaneStoreBindings({
+  tabSurface,
+  savedTab
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'savedTab'>) {
+  const { expectedLayoutLeafIds, restoredLayout } = savedTab
+  const storeActions = useTerminalPaneStoreActions()
   const expectedLayoutLeafIdsAttr =
     expectedLayoutLeafIds.length > 0 ? expectedLayoutLeafIds.join(' ') : undefined
   const initialLayoutRef = useRef(restoredLayout)
@@ -35,42 +24,33 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   const forceBracketedMultilineTextPaste = isWindowsUserAgent()
 
   const { startup, shouldMeasureHiddenStartup, setShouldMeasureHiddenStartup } =
-    useTerminalStartupMeasurementState({ isVisible, measureWhileHidden, tabId })
+    useTerminalStartupMeasurementState({ tabSurface })
 
   const { sessionRestoredBannerPaneIds, setSessionRestoredBannerPaneIds } =
     useRestoredBannerPaneState()
 
-  const { issueCommandSplit } = useQueuedIssueCommandSplit({ tabId })
+  const { issueCommandSplit } = useQueuedIssueCommandSplit({ tabSurface })
 
   return {
-    setTabLayout,
-    setTabLocalOnlyScrollback,
-    expectedLayoutLeafIdsAttr,
-    initialLayoutRef,
-    updateTabTitle,
-    setRuntimePaneTitle,
-    clearRuntimePaneTitle,
-    updateTabPtyId,
-    clearTabPtyId,
-    markTerminalBell,
-    openSpacePage,
-    refreshWorkspaceSpace,
-    settings,
-    updateSettings,
-    requestLinkRoutingPreference,
-    keybindings,
-    rightClickToPaste,
-    forceBracketedMultilineTextPaste,
-    startup,
-    shouldMeasureHiddenStartup,
-    setShouldMeasureHiddenStartup,
-    sessionRestoredBannerPaneIds,
-    setSessionRestoredBannerPaneIds,
-    consumeTabStartupCommand,
-    issueCommandSplit,
-    consumeTabIssueCommandSplit
+    storeActions,
+    config: {
+      settings,
+      requestLinkRoutingPreference,
+      keybindings,
+      rightClickToPaste,
+      forceBracketedMultilineTextPaste
+    },
+    launch: {
+      expectedLayoutLeafIdsAttr,
+      initialLayoutRef,
+      startup,
+      shouldMeasureHiddenStartup,
+      setShouldMeasureHiddenStartup,
+      issueCommandSplit
+    },
+    restoredBanner: {
+      sessionRestoredBannerPaneIds,
+      setSessionRestoredBannerPaneIds
+    }
   }
 }
-
-export type TerminalPaneStoreController = TerminalPaneChatController &
-  ReturnType<typeof useTerminalPaneStoreBindings>
