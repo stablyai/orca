@@ -13,8 +13,8 @@ import {
 } from './checks-panel-git-status-snapshot'
 
 import { checksPanelAsyncResultKey } from './checks-panel-async-result-key'
-import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
-import { recordChecksPanelPRRefreshBreadcrumb } from './checks-panel-pr-refresh-breadcrumb'
+import { loadRefreshedPullRequestDetails } from './manual-refresh-pull-request-details'
+import { recordManualRefreshBreadcrumb } from './manual-refresh-breadcrumb'
 import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-actions/github-refresh-error-copy'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import {
@@ -35,7 +35,6 @@ const MANUAL_STATUS_READ = {
 export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput) {
   const {
     activeConnectionId,
-    activeGitLabReview,
     activeWorktreeId,
     activeWorktreePath,
     activeWorktreePushTarget,
@@ -43,8 +42,6 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     branch,
     expireGitHubPRRefreshState,
     fallbackGitHubPRNumber,
-    fetchPRChecks,
-    fetchPRComments,
     fetchPRForBranch,
     gitStatusSnapshot,
     hostedReviewCacheKey,
@@ -55,19 +52,12 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     ownerTarget,
     panelContextKey,
     panelContextKeyRef,
-    pollIntervalRef,
     pr,
     prCacheKey,
     prNumber,
-    prevChecksRef,
     refreshInFlightRef,
     refreshRequestKeyRef,
     repo,
-    setChecks,
-    setChecksError,
-    setChecksLoading,
-    setComments,
-    setCommentsLoading,
     setEligibilityRefreshNonce,
     setGitStatusSnapshot,
     setIsRefreshing,
@@ -103,18 +93,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     const refreshProvider = checksPanelManualRefreshProvider(model)
     let refreshOutcome = 'started'
     setIsRefreshing(true)
-    recordChecksPanelPRRefreshBreadcrumb({
-      event: 'start',
-      provider: refreshProvider,
-      repoId: repo.id,
-      worktreeId: activeWorktreeId,
-      branch,
-      prCacheKey,
-      prNumber: activeGitLabReview?.number ?? prNumber,
-      prState: activeGitLabReview?.state ?? pr?.state,
-      prChecksStatus: pr?.checksStatus,
-      refreshState: prCacheKey ? useAppStore.getState().prRefreshStates[prCacheKey] : null
-    })
+    recordManualRefreshBreadcrumb(model, repo.id, refreshProvider, { event: 'start' })
     await runWithFinally(
       async () => {
         try {
@@ -255,78 +234,13 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
             }
             // Forced refresh may discover the number before React repaints; mark these checks current now.
             asyncResultKeyRef.current = prRequestKey
-            // Pass fresh headSha directly; the closure predates force-pushes and PR-number changes.
-            const refreshedChecks = fetchPRChecks(
-              repo.path,
-              refreshedPR.number,
+            await loadRefreshedPullRequestDetails(
+              model,
+              repo,
               branch,
-              refreshedPR.headSha,
-              refreshedPR.prRepo,
-              {
-                force: true,
-                ...repoOptions,
-                throwOnError: true,
-                wakeWslDistro: true,
-                userRefresh: true
-              }
-            ).then(
-              (result) => {
-                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
-                  return
-                }
-                setChecks(result)
-                const signature = JSON.stringify(
-                  result.map((c) => `${c.name}:${c.status}:${c.conclusion}`)
-                )
-                pollIntervalRef.current =
-                  signature === prevChecksRef.current
-                    ? Math.min(pollIntervalRef.current * 2, 120_000)
-                    : 30_000
-                prevChecksRef.current = signature
-              },
-              (err) => {
-                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
-                  return
-                }
-                console.warn('Failed to fetch PR checks:', err)
-                setChecksError(
-                  checksPanelLoadErrorMessage(err, repoOptions.repoOwnerExecutionHostId)
-                )
-              }
+              refreshedPR,
+              () => isCurrentRequest() && isCurrentAsyncResult(prRequestKey)
             )
-            setChecksLoading(true)
-            setCommentsLoading(true)
-            const refreshedComments = fetchPRComments(repo.path, refreshedPR.number, {
-              ...repoOptions,
-              prRepo: refreshedPR.prRepo,
-              userRefresh: true,
-              wakeWslDistro: true
-            }).then(
-              (result) => {
-                if (isCurrentRequest() && isCurrentAsyncResult(prRequestKey)) {
-                  setComments(result)
-                }
-              },
-              (err) => {
-                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
-                  return
-                }
-                console.warn('Failed to fetch PR comments:', err)
-                setComments(null)
-              }
-            )
-            await Promise.all([
-              refreshedChecks.finally(() => {
-                if (isCurrentRequest() && isCurrentAsyncResult(prRequestKey)) {
-                  setChecksLoading(false)
-                }
-              }),
-              refreshedComments.finally(() => {
-                if (isCurrentRequest() && isCurrentAsyncResult(prRequestKey)) {
-                  setCommentsLoading(false)
-                }
-              })
-            ])
           } else if (isCurrentRequest()) {
             // A superseded or inconclusive lookup must not clear results no read will settle. A PR
             // that is really gone changes the read identity, and the section owners reset and re-read.
@@ -341,17 +255,8 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
         }
       },
       () => {
-        recordChecksPanelPRRefreshBreadcrumb({
+        recordManualRefreshBreadcrumb(model, repo.id, refreshProvider, {
           event: 'done',
-          provider: refreshProvider,
-          repoId: repo.id,
-          worktreeId: activeWorktreeId,
-          branch,
-          prCacheKey,
-          prNumber: activeGitLabReview?.number ?? prNumber,
-          prState: activeGitLabReview?.state ?? pr?.state,
-          prChecksStatus: pr?.checksStatus,
-          refreshState: prCacheKey ? useAppStore.getState().prRefreshStates[prCacheKey] : null,
           outcome: refreshOutcome,
           durationMs: Date.now() - refreshStartedAt,
           currentRequest: isCurrentRequest()
@@ -375,12 +280,9 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     activeWorktreeId,
     activeWorktreePath,
     activeWorktreePushTarget,
-    activeGitLabReview,
     prNumber,
-    pr?.checksStatus,
     pr?.headSha,
     pr?.prRepo,
-    pr?.state,
     prCacheKey,
     linkedPR,
     fallbackGitHubPRNumber,
@@ -388,8 +290,6 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     gitStatusSnapshot,
     panelContextKey,
     fetchPRForBranch,
-    fetchPRChecks,
-    fetchPRComments,
     expireGitHubPRRefreshState,
     isCurrentAsyncResult,
     ownerCopyHostId,
@@ -397,18 +297,11 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     updateWorktreeGitIdentity,
     panelContextKeyRef,
     asyncResultKeyRef,
-    setCommentsLoading,
     setEligibilityRefreshNonce,
-    prevChecksRef,
     setIsRefreshing,
-    setChecksLoading,
     refreshRequestKeyRef,
-    setChecks,
-    setChecksError,
-    setComments,
     setGitStatusSnapshot,
     setManualFailure,
-    pollIntervalRef,
     refreshInFlightRef
   ])
   return { handleRefresh, manualRefreshError }

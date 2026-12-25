@@ -13,14 +13,14 @@ Shared code is in [`ratchet-baseline.mjs`](ratchet-baseline/ratchet-baseline.mjs
 
 ```sh
 pnpm check:ratchets                          # every ratchet CI's ratchets job runs
-pnpm check:<name>-ratchet                    # one
-pnpm check:<name>-ratchet --prune            # drop what you fixed, then commit the list
-node config/scripts/static-analysis/<script> --prune   # scripts without a pnpm alias
+pnpm check:ratchets <name>                   # one: `max-lines` runs check-max-lines-ratchet.mjs
+pnpm check:ratchets <name> --prune           # drop what you fixed, then commit the list
 ```
 
 `--prune` never adds an allowance. In count lists it also carries a renamed file's row to its new path.
 
-CI finds scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no workflow step.
+CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
+workflow step or `package.json` script.
 
 ## Strict checks
 
@@ -56,7 +56,7 @@ Each list is `config/<list>-baseline.txt`.
 | `main-sync-fs`                                                        | synchronous file calls on an event loop                                                                   | [script](ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs)            |
 | `main-sync-spawn`                                                     | synchronous process launches, which freeze every window (own CI step)                                     | [script](process-boundaries/check-main-sync-spawn-ratchet.mjs)                 |
 | `max-lines`                                                           | files that bypass the size limit                                                                          | [script](ratchets/source-budget/check-max-lines-ratchet.mjs)                   |
-| `path-literal`                                                        | `src/...` paths in config and tests that name no file                                                     | [script](ratchets/source-budget/check-path-literal-ratchet.mjs)                |
+| `path-literal`                                                        | `src/...` paths in config and tests, and docs named in `src` comments, that no longer exist               | [script](ratchets/source-budget/check-path-literal-ratchet.mjs)                |
 | `person-workspace-key-check`                                          | hand-routed checks for a teammate's workspace; each row needs a why                                       | [script](ratchets/renderer-state/check-person-workspace-key-check-ratchet.mjs) |
 | `process-host-direct-import`                                          | `child_process` imports outside `@orca/process-host` (not a `-ratchet` script; delete stale rows by hand) | [script](process-boundaries/check-process-host-imports.mjs)                    |
 | `raw-tab-list-read`                                                   | reads that mix one person's tabs with another's; each row needs a why                                     | [script](ratchets/runtime-lifecycle/check-raw-tab-list-read-ratchet.mjs)       |
@@ -70,3 +70,27 @@ Each list is `config/<list>-baseline.txt`.
 | `workspace-record-read`                                               | raw workspace record reads outside the selectors                                                          | [script](ratchets/renderer-state/check-workspace-record-read-ratchet.mjs)      |
 | `worktree-id-composer`                                                | hand-built worktree ids                                                                                   | [script](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)       |
 | `zod-prefer-lazy`                                                     | schemas built at startup even when never used                                                             | [script](ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs)              |
+
+## Function length
+
+Not a ratchet, so it has no list. The changed-code check
+([script](../preflight/changed-checks/function-length-growth.mjs)) compares the change with its base and
+fails when a function over 200 code lines is new or grew by more than 25. Splitting, shrinking, renaming,
+moving or restoring one passes. Tests, fixtures and generated files are skipped.
+
+## Class chains and upward imports
+
+Also part of the changed-code check, with no list. A change fails when it
+
+- makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
+  in `src/main` and `src/shared`;
+- makes a layer import more modules of the layer above ([script](../preflight/changed-checks/upward-import-growth.mjs)):
+  renderer `lib/`, `store/`, `hooks/` or `runtime/` importing `components/` (except `components/ui/`), or
+  `src/main/runtime` importing `src/main/ipc`.
+
+If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
+above the import.
+
+These checks and function length fail only pull requests opened from the date in
+[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs). Older ones and local runs get
+warnings.

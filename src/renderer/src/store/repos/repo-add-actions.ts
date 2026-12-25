@@ -1,6 +1,5 @@
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRepoKind, isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
@@ -29,14 +28,15 @@ import {
 } from './pending-runtime-repo-removals'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { selectWslHostEnvironmentUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
 import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'
 import { showAddProjectFailure } from './wsl-host-ready-for-add'
 
 export function createRepoAddActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'addRepoPath' | 'addRepo' | 'addNonGitFolder'> {
   return {
     addRepoPath: async (path, kind = 'git', options) => {
@@ -84,7 +84,7 @@ export function createRepoAddActions(
             })
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           if (kind !== 'git' || !message.includes('Not a valid git repository')) {
             throw err
           }

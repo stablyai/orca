@@ -40,3 +40,11 @@ export type ClaudeDispatchWaiter = {
   /** Bounded digest/summary for compatibility CLIs that mint UUIDs. */
   replayContentKey: string
 }
+
+export type ClaudeHeldSendState = {
+  dispatchWaiters: ClaudeDispatchWaiter[]
+  /** Sends the frame being handled settled, until their settlements reach the host. */
+  unreportedSettlements?: ReadonlySet<string>
+  /** Called by whatever moves either of them. */
+  noteHeldSendsMoved?: () => void
+}

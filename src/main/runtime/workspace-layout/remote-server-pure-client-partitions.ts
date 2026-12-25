@@ -34,7 +34,7 @@ export type { PureClientPartitionsHooks }
 
 export class RemoteServerPureClientPartitions {
   private readonly lastSeen = new RemoteServerLastSeenStore()
-  private readonly overlay = new RemoteServerDesktopOverlayStore()
+  private readonly overlay = new RemoteServerDesktopOverlayStore(undefined, this.lastSeen.hasGroup)
   readonly activePureEnvs = new Set<string>()
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
@@ -84,7 +84,7 @@ export class RemoteServerPureClientPartitions {
     }
   }
 
-  /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze (S6). */
+  /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze. */
   onPureClientDowngraded(environmentId: string, stillApplies?: () => boolean): void {
     if (this.verifiedNonPureEnvs.has(environmentId)) {
       return

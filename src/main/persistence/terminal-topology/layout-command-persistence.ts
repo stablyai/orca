@@ -86,7 +86,7 @@ const layoutCommandPersistenceContext = Symbol('LayoutCommandPersistence')
 type LayoutCommandPersistenceContext = {
   runtime: LayoutCommandRuntime
   sessions: SessionHostPartitionOperations
-  /** Retry failed profile writes later in layout-owner builds. */
+  /** Retries the profile write of a terminal close that failed to save. */
   writeLater?: () => void
   leadChatOf?: LayoutLiveContext['leadChatOf']
 }

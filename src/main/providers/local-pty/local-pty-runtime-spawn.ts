@@ -6,6 +6,7 @@ import { isAbsolute } from 'node:path'
 import type * as pty from 'node-pty'
 import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getSharedRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
 import { trackLocalPtySpawnRetirement } from './local-pty-spawn-state'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
@@ -88,7 +89,7 @@ async function spawnWithRustHost(
       }
     } catch (err) {
       signal?.throwIfAborted()
-      primaryError = err instanceof Error ? err.message : String(err)
+      primaryError = errorMessage(err)
     }
   }
 
