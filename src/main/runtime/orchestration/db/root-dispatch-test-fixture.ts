@@ -10,7 +10,7 @@ export function createRootDispatch(
   launchTokenHash?: string,
   processIncarnation?: string
 ): DispatchContextRow {
-  return db.createDispatchContext({
+  return db.dispatches.createDispatchContext({
     taskId,
     assigneeHandle,
     assigneePaneKey,
@@ -34,5 +34,5 @@ export function reattachDispatchConsumer(
        WHERE id = ?`
     )
     .run(params.paneKey, params.processIncarnation, params.dispatchId)
-  db.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
+  db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
 }

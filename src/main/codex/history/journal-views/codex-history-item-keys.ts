@@ -96,7 +96,7 @@ export async function readCodexHistoryItems(
     ordinal
   })
   const key = (slot: number) => agentJournalItemKey(identity(slot))
-  const shortened = last !== undefined && ordinal <= last
+  const shortened = last !== undefined && (ordinal <= last || input.helper?.snapshots?.has(turnId))
   if (shortened) {
     for (const [index, message] of messages) {
       if (message.type === 'agentMessage') {
@@ -106,7 +106,9 @@ export async function readCodexHistoryItems(
   }
   journal.adopt(await input.reads.historyItems([...keys], { signal: input.signal }))
   input.check()
-  if (!shortened) {
+  const first = messages.get(0)?.type === 'userMessage' ? journal.item(key(0))?.body : null
+  const inserted = first?.kind === 'message' && first.role === 'assistant'
+  if (last === undefined || (!shortened && !inserted)) {
     return
   }
   const slots = new Map<number, AgentJournalItemIdentity | null>()
@@ -137,9 +139,10 @@ export async function readCodexHistoryItems(
     ordinal,
     last
   )
+  const limit = input.helper?.partial ? last : Infinity
   const added: string[] = []
   for (const { index, slot, preserve, structured } of replies) {
-    if (!preserve || structured) {
+    if (slot <= limit && (!preserve || structured)) {
       slots.set(index, identity(slot))
       added.push(key(slot))
     }

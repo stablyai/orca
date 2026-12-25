@@ -12,10 +12,7 @@ import {
   workerDockSummary,
   type SummaryIdentity
 } from './worker-dock-summary'
-import {
-  workerDockEmptyCopy,
-  workerDockRegionLabel
-} from './worker-dock-labels'
+import { workerDockEmptyCopy, workerDockRegionLabel } from './worker-dock-labels'
 import { workerDockGlyph } from './worker-dock-card-order'
 import {
   useWorkerDockGroupedOrder,

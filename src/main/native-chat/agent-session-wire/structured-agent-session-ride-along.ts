@@ -16,7 +16,7 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AutomationResultNote } from '../../../shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../shared/bots/automations/bot-automation-result-note'
 import {
   automationResultsRideAlong,
   carriedAutomationResults,

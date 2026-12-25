@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithForegroundInspection } from './workspace-foreground-inspection'
+import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -44,7 +44,7 @@ import type {
   ManagedWorktreeActivationResult
 } from './managed-worktree-activation-contract'
 
-export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntimeWithForegroundInspection {
+export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntimeWithListManagedWorktrees {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   protected abstract applyRoutedLayoutCommand(
     command: WindowLayoutCommand,
@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
 
   private readonly activation = new ManagedWorktreeActivation(
     {
-      assertGraphReady: () => this.assertGraphReady(),
+      assertGraphReady: () => this.graphAuthority.assertReady(),
       getStore: () => this.store,
       resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
       wakeWorkspaceVm: (worktreeId) => this.wakeWorkspaceVm(worktreeId),
@@ -140,7 +140,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
         readiness: this.getWorktreeStartupReadinessHost(),
         waiters: this.terminalWaiters,
         readPty: (ptyId) => this.ptysById.get(ptyId),
-        lifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),
+        lifecycleSignal: (ptyId) => this.ptyGenerations.signal(ptyId),
         isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
         readForeground: (ptyId, agent) =>
           this.ptysById.get(ptyId)?.connectionId

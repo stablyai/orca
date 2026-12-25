@@ -58,6 +58,6 @@ export function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): strin
     return []
   }
   return deps.filter(
-    (dep): dep is string => typeof dep === 'string' && db.getTask(dep)?.status !== 'completed'
+    (dep): dep is string => typeof dep === 'string' && db.tasks.getTask(dep)?.status !== 'completed'
   )
 }

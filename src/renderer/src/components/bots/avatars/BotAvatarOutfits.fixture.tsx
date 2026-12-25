@@ -1,6 +1,6 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { BOT_MASCOT_IDS } from '../../../../../shared/bot-avatar'
-import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { BotAvatar } from './BotAvatar'
 
 // One outfit on every mascot, at the profile size (128 px) and the sidebar's (36 px), on the default

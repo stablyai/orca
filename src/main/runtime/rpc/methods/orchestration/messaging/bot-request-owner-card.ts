@@ -1,7 +1,7 @@
 // The card a request to a bot leaves in the chat that sent it: Orca's line of what was sent and to whom,
 // or why it wasn't, never the bot's. Connector conversations' turns, workers' requests, group rooms
 // and status mail get none.
-import { writeInChat } from '../../../../../bots/bot-chat-status-line'
+import { writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import {
   answeredOnCard,
   type BotRequestRecord
@@ -10,7 +10,7 @@ import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-po
 import {
   botRequestCardBody,
   type BotRequestCard
-} from '../../../../../../shared/bots/bot-request-card'
+} from '../../../../../../shared/bots/requests/bot-request-card'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { toOtherChat, type ActingSender, type ReceivingBot } from './bot-recipient'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'

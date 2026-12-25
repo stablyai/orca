@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/bot.test-fixture'
 import type { BotGroup } from '../../../shared/bots/bot-group'
-import { botGroupRoomMailAddress } from '../../../shared/bots/bot-group-room-mail'
+import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 
 const sessionId = 'bot-group-member-scout'
@@ -37,8 +37,8 @@ async function coldRuntime() {
     db.close()
   })
   const address = botGroupRoomMailAddress(room.id)
-  const mail = () => db.insertMessage({ from: 'peer', to: address, subject: 'Answer' })
-  const unread = () => db.listUnreadBotGroupRoomMail(address).map((row) => row.id)
+  const mail = () => db.messages.insertMessage({ from: 'peer', to: address, subject: 'Answer' })
+  const unread = () => db.botGroups.mail.listUnreadBotGroupRoomMail(address).map((row) => row.id)
   return { runtime, db, slot, hosts, quit, address, mail, unread }
 }
 
@@ -55,9 +55,9 @@ it('discovers a legacy room and allocates just one home across overlapping recov
     requireStructuredHost: async () => ({})
   }))
   const { runtime, db } = await coldRuntime()
-  const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
-  const { migrateBotGroupHomes } = await import('../../bots/bot-group-home-migration')
-  db.ensureBotGroupTables()
+  const { loadStoredBotGroups } = await import('../../bots/groups/bot-group-runtime-registry')
+  const { migrateBotGroupHomes } = await import('../../bots/groups/bot-group-home-migration')
+  db.botGroups.ensureBotGroupTables()
   const { folder: _folder, folderWorkspaceId: _id, ...fields } = room
   const legacy = { ...fields, anchorSessionId: 'old' }
   db.db.prepare('INSERT INTO bot_groups VALUES (?, ?)').run(room.id, JSON.stringify(legacy))
@@ -82,18 +82,19 @@ it('discovers a legacy room and allocates just one home across overlapping recov
 
 it('keeps broken room storage closed and retries after the old messages table is repaired', async () => {
   const { runtime, db, hosts, mail, unread } = await coldRuntime()
-  const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
-  const { botGroupSessionMembershipCurrent } = await import('../../bots/bot-group-session-access')
+  const { loadStoredBotGroups } = await import('../../bots/groups/bot-group-runtime-registry')
+  const { botGroupSessionMembershipCurrent } =
+    await import('../../bots/groups/bot-group-session-access')
   db.db.exec(`CREATE TABLE bot_groups (id TEXT PRIMARY KEY, record TEXT NOT NULL);
     CREATE TABLE bot_group_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT,
       id TEXT NOT NULL UNIQUE, group_id TEXT NOT NULL, record TEXT NOT NULL);
     INSERT INTO bot_group_messages(id, group_id, record) VALUES ('old', 'release', '{')`)
-  db.putBotGroup({ ...room, members: [{ botId: 'scout', sessionId }] })
+  db.botGroups.records.putBotGroup({ ...room, members: [{ botId: 'scout', sessionId }] })
   const pending = mail()
   const deleted = botGroupRoomMailAddress('deleted')
-  db.insertMessage({ from: 'peer', to: deleted, subject: 'Answer' })
+  db.messages.insertMessage({ from: 'peer', to: deleted, subject: 'Answer' })
   await expect(loadStoredBotGroups(runtime)).resolves.toBeNull()
-  expect(db.listUnreadBotGroupRoomMail(deleted)).toEqual([])
+  expect(db.botGroups.mail.listUnreadBotGroupRoomMail(deleted)).toEqual([])
   expect(unread()).toEqual([pending.id])
   expect(botGroupSessionMembershipCurrent(runtime, sessionId)).toBe(false)
   expect(hosts.lazyBotMailOwner(runtime).mailHeld(sessionId)).toBe(true)
@@ -104,8 +105,8 @@ it('keeps broken room storage closed and retries after the old messages table is
 it('keeps both recovery and live room mail unread during a quit, then resumes on veto', async () => {
   const { runtime, db, slot, quit, hosts, address, mail, unread } = await coldRuntime()
   await slot.loadBotSubsystems()
-  db.ensureBotGroupTables()
-  db.putBotGroup(room)
+  db.botGroups.ensureBotGroupTables()
+  db.botGroups.records.putBotGroup(room)
   const stored = mail()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   hosts.restoreBotGroups(runtime, () => true)
@@ -159,8 +160,8 @@ it('preserves a reserved turn if recovery loses its database during native admis
 
 it('retains a saved room’s mail across a rejected import', async () => {
   const { runtime, db, slot, address, mail, unread } = await coldRuntime()
-  db.ensureBotGroupTables()
-  db.putBotGroup(room)
+  db.botGroups.ensureBotGroupTables()
+  db.botGroups.records.putBotGroup(room)
   const late = mail()
   vi.doMock('../../bots/bot-subsystems', () => {
     throw new Error('transient import failure')
