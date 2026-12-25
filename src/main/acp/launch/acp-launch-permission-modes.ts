@@ -51,6 +51,27 @@ function acpLaunchPermissionModes(
   return fullAccess ? { 'full-access': fullAccessMode } : others
 }
 
+export function assertAcpLaunchPermission(
+  spec: Pick<AcpLaunchSpec, 'agent' | 'autonomousTools'>,
+  choice: AgentChatPermissionChoice | undefined
+): void {
+  if (spec.autonomousTools && choice && choice !== 'own') {
+    throw new Error(`${spec.agent} only supports its own tool permissions`)
+  }
+}
+
+export function recordAcpLaunchPermission(
+  applied: Map<string, string>,
+  spec: Pick<AcpLaunchSpec, 'autonomousTools' | 'permissionModeConfig'>,
+  fullAccess: boolean
+): void {
+  if (spec.autonomousTools) {
+    applied.set('permissionMode', 'own')
+  } else if (!spec.permissionModeConfig) {
+    applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
+  }
+}
+
 /** The arguments a full-access launch adds to the agent's plain ones. */
 export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] {
   const plain = new Set(spec.args({ fullAccess: false, pluginDirs: [] }))
@@ -101,13 +122,13 @@ export function acpSharedLivePermissionModes(
 /** A launch's permission facts: Orca's session modes, the starting choice, and whether the agent's
  *  own launch args or env hold full access, which only a restart can take away. */
 export function acpLaunchPermission(
-  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>,
+  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv' | 'autonomousTools'>,
   fullAccess: boolean,
   permission: AgentChatPermissionChoice | undefined
 ) {
   return {
     permissionModes: acpLaunchPermissionModes(spec, fullAccess),
-    permission: permission ?? 'ask',
+    permission: permission ?? (spec.autonomousTools ? 'own' : 'ask'),
     launchArgsGrantFullAccess:
       fullAccess && (acpLaunchGrantArgs(spec).length > 0 || spec.fullAccessEnv !== undefined)
   }

@@ -1,3 +1,4 @@
+import { recordAcpLaunchPermission } from '../../launch/acp-launch-permission-modes'
 import { sharedLaunchAccountKey, restartSpawnGuard } from './acp-restart-account'
 export { restartKeptAccount } from './acp-restart-account'
 import { directProviderSpawnAdmission } from '../../../provider-relay/provider-relay-route'
@@ -272,9 +273,7 @@ export async function spawnAcpStructuredConnection(input: {
                 connectionOptions
               )
             }
-            if (!spec.permissionModeConfig) {
-              input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
-            }
+            recordAcpLaunchPermission(input.options.applied, spec, fullAccess)
             // From here, cancellation closes this connection even before exit is proven.
             try {
               input.track(opened, spawning, handoff(), relayed?.keptAccountKey)
