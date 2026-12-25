@@ -156,7 +156,10 @@ async function fetchHistory(
   const prepare = (msg: LarkListedMessage) => {
     const { messageId } = msg
     // The chat of a new chain knows nothing the assistant said before; its quote is handed over apart.
-    const known = inStream ? messageId === event.parentId : isOwnSender(msg.senderId)
+    // So does that of a new thread, except of the answer it was opened on.
+    const known = inStream
+      ? messageId === event.parentId
+      : isOwnSender(msg.senderId) && (messageId !== event.rootId || wmMs !== undefined)
     if (msg.deleted || messageId === event.messageId || known) {
       return null
     }
@@ -180,10 +183,11 @@ async function fetchHistory(
       (page.hasMore && (parseMs(chrono[0]?.createTime) ?? Infinity) > wmMs)
   } else {
     const eligible = toEntries(beforeCur)
-    const rootMsg =
-      fetchedRoot ??
-      (event.rootId ? beforeCur.find((m) => m.messageId === event.rootId) : undefined) ??
-      (inStream ? undefined : beforeCur[0])
+    const rootMsg = inStream
+      ? undefined
+      : (fetchedRoot ??
+        (event.rootId ? beforeCur.find((m) => m.messageId === event.rootId) : undefined) ??
+        beforeCur[0])
     const rootEntry = rootMsg ? prepare(rootMsg) : null
     if (!page.hasMore && eligible.length <= TOPIC_HISTORY_MAX_MESSAGES) {
       selected = eligible

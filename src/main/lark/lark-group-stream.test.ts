@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
@@ -5,6 +8,8 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { noteLarkReport } from './lark-own-answers'
+import { LarkStateStore } from './lark-state-store'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import {
   APP_SCOUT,
   cleanupTopicHarness,
@@ -17,6 +22,15 @@ const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
 const GROUP = 'oc_topic_grp'
 const SAM = 'ou_member_sam'
 const STOP = '"action":"stop"'
+const APPROVAL = {
+  promptId: 'p1',
+  kind: 'approval',
+  tool: 'Bash',
+  options: [{ id: 'allow', label: 'Allow' }],
+  raisedBy: 'conversation'
+}
+const LIN = 'ou_teammate_lin'
+const STRANGER = 'ou_stranger'
 const chatOf = (request: string) => larkConversationExternalId(APP_SCOUT, request)
 
 const messageBy = (id: string, sender: string, type: 'user' | 'app', text: string) => [
@@ -59,13 +73,19 @@ async function group({
   return {
     ...h,
     emit,
+    row,
     say,
     /** A request the chat takes, its turn begun; `chain` is the request its chain of quotes began with. */
     ask: async (
       id: string,
-      { chain = id, parentId, plain }: { chain?: string; parentId?: string; plain?: true } = {}
+      {
+        chain = id,
+        rootId = chain === id ? undefined : chain,
+        parentId,
+        plain
+      }: { chain?: string; rootId?: string; parentId?: string; plain?: true } = {}
     ) => {
-      const place = { ...(chain === id ? {} : { rootId: chain }), parentId }
+      const place = { ...(rootId ? { rootId } : {}), parentId }
       await (plain
         ? say({ id, text: id, ...place })
         : h.push(APP_SCOUT, { id, text: `@_user_1 ${id}`, ...place }))
@@ -113,6 +133,7 @@ async function group({
 describe('answers in the message stream of a Feishu/Lark group', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
+    installLocalThreadMute('lark', null)
     await cleanupTopicHarness(tracker)
   })
 
@@ -277,15 +298,195 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     expect(g.fake.turns).toHaveLength(1)
   })
 
-  it('posts the answer once without its quote when the question was taken back', async () => {
+  it('lets a person who may ask only as part of the group stop, and starts nothing by it', async () => {
+    const g = await group({
+      quietMs: 60_000,
+      messagesById: { om_lin: messageBy('om_lin', LIN, 'user', 'count') }
+    })
+    const cancel = vi.spyOn(g.fake.seam, 'cancel')
+    const stopBy = (id: string, senderOpenId: string) =>
+      g.say({ id, text: 'Stop!', rootId: 'om_lin', parentId: 'om_lin', senderOpenId })
+    g.bots[0]!.members.push({
+      id: GROUP,
+      name: 'Release Room',
+      kind: 'group',
+      source: 'lark',
+      workspaceId: APP_SCOUT
+    })
+    await g.push(APP_SCOUT, { id: 'om_lin', text: '@_user_1 count', senderOpenId: LIN })
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(1))
+    g.outbox.rows.push(g.row('om_lin', 'om_lin'))
+    await stopBy('om_stop', LIN)
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))
+
+    // With nothing left to stop, the word to a colleague is no question.
+    await g.answer('om_lin', 'Counted.')
+    await stopBy('om_late_stop', SAM)
+    await g.ask('om_after')
+    expect(g.fake.turns.map((turn) => turn.deliveryId)).toEqual(['om_lin', 'om_after'])
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the card for work that goes on after a button was tapped', async () => {
+    const g = await group()
+    await g.ask('om_allow')
+    g.emit('om_allow', { kind: 'prompt', prompt: APPROVAL, answers: ['om_allow'] })
+    await vi.waitFor(() => expect(g.posted()).toHaveLength(1))
+    // Another request's card is there: this one's time is over, and the question held it.
+    await g.ask('om_later')
+    await vi.waitFor(() => expect(g.posted()).toHaveLength(2))
+    expect(g.posted().map(({ to, card }) => [to, card])).toEqual([
+      ['om_allow', false],
+      ['om_later', true]
+    ])
+    await g.server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+      operator: { open_id: 'ou_owner_ada' },
+      context: { open_message_id: g.posted()[0]!.id, open_chat_id: GROUP },
+      action: { value: { action: 'answer', optionId: 'allow', promptId: 'p1' } }
+    })
+    await vi.waitFor(() => expect(g.posted()[2]).toMatchObject({ to: 'om_allow', card: true }))
+  })
+
+  it('posts no card behind an answer that was saved while the card was looked up', async () => {
+    const g = await group()
+    const read = g.outbox.journal.read
+    let looked = () => {}
+    const lookup = new Promise<void>((resolve) => (looked = resolve))
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    g.outbox.journal.read = async (...args) => {
+      const rows = structuredClone(await read(...args))
+      if (args[1]?.unfilledOnly) {
+        looked()
+        await held
+      }
+      return rows
+    }
+    await g.ask('om_race')
+    await lookup
+    const answered = g.answer('om_race', 'Quick after all.')
+    await g.ask('om_next')
+    void g.answer('om_next', 'Sent meanwhile.')
+    await vi.waitFor(() => expect(g.posted().some(({ to }) => to === 'om_next')).toBe(true))
+    release()
+    await answered
+    // Shown in the chain's order, so whatever card was looked up is there before it.
+    g.emit('om_race', { kind: 'prompt', prompt: APPROVAL, answers: ['om_race'] })
+    const inRace = () => g.posted().filter(({ to }) => to === 'om_race')
+    await vi.waitFor(() => expect(inRace().at(-1)!.words).toContain('Approve Bash'))
+    const words = inRace().slice(0, -1)
+    expect(words.at(-1)!.words).toContain('Quick after all.')
+    for (const { id } of words.filter(({ card }) => card)) {
+      expect(g.server.ops.findLast((op) => op.messageId === id)?.content).toContain('Done')
+    }
+  })
+
+  it('keeps one chat for two people who quote one post at the same moment', async () => {
+    const g = await group({
+      messagesById: { om_post: messageBy('om_post', LIN, 'user', 'Party on Friday.') }
+    })
+    const quote = (id: string, senderOpenId?: string) =>
+      g.push(APP_SCOUT, {
+        id,
+        text: '@_user_1 when?',
+        rootId: 'om_post',
+        parentId: 'om_post',
+        senderOpenId
+      })
+    await Promise.all([quote('om_ada'), quote('om_sam', SAM)])
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(2))
+    expect(new Set(g.fake.turns.map((turn) => turn.externalId)).size).toBe(1)
+  })
+
+  it('takes a quote Lark cannot read as nobody spoken to', async () => {
+    const g = await group({ scout: { getMessageError: { httpStatus: 429, code: 1, msg: 'busy' } } })
+    await g.ask('om_left')
+    await g.answer('om_left', 'Yes.')
+    const unmute = vi.fn(async () => undefined)
+    installLocalThreadMute('lark', { isMuted: (id) => id === chatOf('om_left'), unmute })
+    const say = (id: string, chain: string, senderOpenId: string) =>
+      g.say({ id, text: 'really?', rootId: chain, parentId: 'om_unread', senderOpenId })
+    await say('om_colleague', 'om_left', SAM)
+    await g.ask('om_open')
+    await say('om_unknown', 'om_open', STRANGER)
+    // Somebody invited is still heard there, so no follow-up is lost.
+    await say('om_invited', 'om_open', SAM)
+    await vi.waitFor(() =>
+      expect(g.fake.turns.map((turn) => turn.deliveryId)).toEqual([
+        'om_left',
+        'om_open',
+        'om_invited'
+      ])
+    )
+    expect(unmute).not.toHaveBeenCalled()
+    expect(g.posted().map(({ to }) => to)).not.toContain('om_unknown')
+  })
+
+  it('tells a new thread on an answer what that answer said', async () => {
+    const answer = {
+      ...messageBy('om_said', APP_SCOUT, 'app', 'Hojicha, a roasted green tea.')[0],
+      thread_id: 'omt_new',
+      create_time: '1700000000000'
+    }
+    const g = await group({ threadMessages: { omt_new: [answer] } })
+    await g.push(APP_SCOUT, {
+      id: 'om_shorter',
+      text: '@_user_1 shorter',
+      threadId: 'omt_new',
+      rootId: 'om_said',
+      parentId: 'om_said',
+      createTime: '1700000001000'
+    })
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(1))
+    expect(g.fake.turns[0]!.asker?.context).toMatchObject([
+      { kind: 'bot', text: 'Hojicha, a roasted green tea.' }
+    ])
+  })
+
+  it('posts the answer once without its quote when the question was taken back, and goes on from it', async () => {
     const recalledMessageIds: string[] = []
-    const g = await group({ scout: { recalledMessageIds } })
+    const messagesById: Record<string, Record<string, unknown>[]> = {}
+    const dir = mkdtempSync(join(tmpdir(), 'lark-stream-test-'))
+    tracker.dirs.push(dir)
+    const stateFile = join(dir, 'state.json')
+    const g = await group({ scout: { recalledMessageIds }, messagesById, stateFile })
     await g.ask('om_gone')
     recalledMessageIds.push('om_gone')
     await g.answer('om_gone', 'Ginger.')
     expect(g.posted().filter(({ words }) => words.includes('Ginger.'))).toMatchObject([
       { to: GROUP }
     ])
+    const { id } = g.posted().at(-1)!
+    messagesById[id] = messageBy(id, APP_SCOUT, 'app', 'Ginger.')
+    await g.ask('om_on', { chain: 'om_gone', rootId: id, parentId: id, plain: true })
+    expect(g.fake.turns.at(-1)).toMatchObject({ kind: 'send', externalId: chatOf('om_gone') })
+    // Also after a restart.
+    await g.stateStore.flush()
+    const reloaded = new LarkStateStore(stateFile)
+    await reloaded.load()
+    expect(reloaded.findChain(APP_SCOUT, id)?.threadId).toBe('om_gone')
+    reloaded.close()
+  })
+
+  it('gives no warning on a quote of its own file, and never calls the group a thread', async () => {
+    const file = {
+      ...messageBy('om_file', APP_SCOUT, 'app', '')[0],
+      msg_type: 'file',
+      body: { content: JSON.stringify({ file_key: 'file_1', file_name: 'reply.md' }) }
+    }
+    const chatter = Array.from({ length: 25 }, (_, n) => ({
+      ...messageBy(`om_c${n}`, SAM, 'user', `Line ${n}`)[0],
+      create_time: String(1_700_000_000_000 + n)
+    }))
+    const g = await group({
+      messagesById: { om_file: [file] },
+      threadMessages: { [GROUP]: chatter }
+    })
+    await g.ask('om_about', { rootId: 'om_c2', parentId: 'om_file' })
+    const kinds = g.fake.turns[0]!.asker!.context!.map(({ kind }) => kind)
+    expect(kinds).toContain('quoted')
+    expect(kinds).not.toContain('more')
+    expect(g.posted().filter(({ words }) => words.includes('Skipped'))).toEqual([])
   })
 
   it('starts a new chain from the last group messages, and without them when it may not read', async () => {
@@ -366,6 +567,19 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     await vi.waitFor(() => expect(g.outbox.rows).toHaveLength(0), closed ? 4_000 : 1_000)
     const [card] = g.posted()
     expect(g.server.ops.findLast((op) => op.messageId === card!.id)?.content).not.toContain(STOP)
+  })
+
+  it('says that work goes on also when the first try fails', async () => {
+    const g = await group({
+      quietMs: 60_000,
+      scout: { replyFaults: ['failed'], replyFaultsFor: /om_retry/ }
+    })
+    await g.ask('om_retry')
+    g.emit('om_retry', { kind: 'workers', running: false, open: 0, active: 0, tasks: 1 })
+    await g.answer('om_retry', null)
+    expect(g.posted()).toMatchObject([
+      { to: 'om_retry', words: expect.stringContaining('Working in the background') }
+    ])
   })
 
   it('says that work goes on after a turn without words, and quotes its question with the result', async () => {

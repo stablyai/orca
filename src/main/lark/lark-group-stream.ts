@@ -9,6 +9,8 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
+type PromptEvent = Extract<ConversationEvent, { kind: 'prompt' }>
+
 /** How long a request in the stream has only its reaction: a quick answer leaves one message. */
 export const LARK_QUIET_MS = 20_000
 const QUOTE_READ_MS = 1_500
@@ -32,15 +34,15 @@ export const isSilentLarkStreamTurn = (
   fill.turnStartedAt === turnId &&
   isLarkStreamConversation(conversation.externalId)
 
-/** Whether a quote is of the assistant's own message, as a reply to a Telegram bot; true when unreadable, so none is lost. */
+/** Whether a quote is of the assistant's own message, as a reply to a Telegram bot; undefined when it can't be read. */
 export async function quotesLarkAssistant(
   client: Pick<LarkRestClient, 'getMessage'> | undefined,
   { appId, botOpenId }: Pick<LarkAppCredential, 'appId' | 'botOpenId'>,
   { parentId }: LarkInboundMessageEvent
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   const read = { maxRateLimitRetries: 0, timeoutMs: QUOTE_READ_MS }
   const [quoted] = (parentId && (await client?.getMessage(parentId, read).catch(() => []))) || []
-  return !quoted || isOwnLarkMessage(quoted, appId, botOpenId)
+  return quoted && isOwnLarkMessage(quoted, appId, botOpenId)
 }
 
 const STOP_WORDS = new Set(Object.values(table).map(({ stop }) => stop.toLowerCase()))
@@ -57,7 +59,7 @@ export const isLarkStopWord = (text: string): boolean =>
 /** Requests in the stream whose card comes once they take long. */
 export class LarkQuietRequests {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
-  private readonly asking = new Set<string>()
+  private readonly asking = new Map<string, PromptEvent>()
 
   constructor(
     private readonly delayMs: number,
@@ -70,7 +72,7 @@ export class LarkQuietRequests {
       if (!this.timers.has(key)) {
         const timer = setTimeout(() => {
           this.timers.delete(key)
-          // An open question says enough; its answer arms this again.
+          // An open question says enough; `answered` arms this again.
           void (this.asking.has(externalId) || this.due(externalId, id))
         }, this.delayMs)
         timer.unref?.()
@@ -83,9 +85,18 @@ export class LarkQuietRequests {
   note(event: ConversationEvent): void {
     const { externalId } = event.conversation
     if (event.kind === 'prompt' && !event.answered && !event.closed) {
-      this.asking.add(externalId)
-    } else if (event.kind === 'prompt' || event.kind === 'turn-ended') {
-      void (this.asking.delete(externalId) && this.arm(externalId, event.answers ?? []))
+      this.asking.set(externalId, event)
+    } else if (event.kind !== 'workers' && event.kind !== 'activity') {
+      this.answered(externalId)
+    }
+  }
+
+  /** The open question is gone; `promptId`: the one tapped here, which no event tells of. */
+  answered(externalId: string, promptId?: string): void {
+    const asked = this.asking.get(externalId)
+    if (asked && (!promptId || asked.prompt.promptId === promptId)) {
+      this.asking.delete(externalId)
+      this.arm(externalId, asked.answers ?? [])
     }
   }
 
@@ -97,7 +108,7 @@ export class LarkQuietRequests {
         this.timers.delete(key)
       }
     }
-    ;[...this.asking].filter(gone).forEach((id) => this.asking.delete(id))
+    ;[...this.asking.keys()].filter(gone).forEach((id) => this.asking.delete(id))
   }
 }
 
@@ -114,8 +125,8 @@ export class LarkBackgroundWork {
     this.counts.set(externalId, count)
   }
 
-  /** True once for work the group doesn't know of. */
-  readonly takeUntold = (externalId: string): boolean => this.untold.delete(externalId)
+  readonly isUntold = (externalId: string): boolean => this.untold.has(externalId)
+  readonly told = (externalId: string): boolean => this.untold.delete(externalId)
 
   clear(appId?: string): void {
     for (const known of [this.counts, this.untold]) {

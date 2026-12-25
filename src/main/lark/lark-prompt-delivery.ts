@@ -261,6 +261,7 @@ export async function answerLarkPrompt(input: {
   actorOpenId: string
   role?: 'owner' | 'member'
   bindingId?: string
+  onAccepted?: () => void
 }): Promise<boolean> {
   const { seam, prompt, optionId, actorOpenId, role, bindingId, router } = input
   const cardKey = `${prompt.appId}:${prompt.openMessageId}`
@@ -306,6 +307,7 @@ export async function answerLarkPrompt(input: {
       }
       return false
     }
+    input.onAccepted?.()
     if (prompt.answeredByMessage) {
       noteLarkRequest(prompt.externalId, deliveryId)
     }

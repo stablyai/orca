@@ -57,19 +57,22 @@ export async function openOrReuseLarkContainer(params: {
   now: number
 }) {
   const { client, routed, stateStore, replyInThreadDisabled, now } = params
-  const existingThreadId = routed.existingThreadId ?? routed.event.threadId
+  const { messageId, threadId, rootId, chatId } = routed.event
+  // Read again: another quote of the same post may have begun the chain since this one was routed.
+  const chain = !threadId && rootId ? stateStore.findChain(routed.app.appId, rootId) : null
+  const knownThreadId = routed.existingThreadId ?? chain?.threadId
+  const existingThreadId = knownThreadId ?? threadId
   const existingThread =
     routed.isGroup && existingThreadId
       ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
       : null
-  const { messageId, threadId, rootId, chatId } = routed.event
   let containerId = chatId
   let statusMessageId: string | undefined
   let replyToMessageId: string | undefined
   let rootMessageId: string | undefined
-  if (routed.isGroup && routed.existingThreadId) {
-    containerId = routed.existingThreadId
-    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
+  if (routed.isGroup && knownThreadId) {
+    containerId = knownThreadId
+    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? rootId ?? messageId
   } else if (routed.isGroup) {
     // In the stream the reaction says the assistant is on it.
     statusMessageId =

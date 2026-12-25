@@ -215,6 +215,12 @@ export class LarkStateStore {
     return null
   }
 
+  /** The chain of quotes that began with a message, or with an answer sent without its quote. */
+  findChain(appId: string, id: string): LarkThreadRecord | null {
+    const chains = this.listThreadsForApp(appId).filter((t) => !t.threadId.startsWith('omt_'))
+    return chains.find((t) => [t.rootMessageId, ...(t.unquotedIds ?? [])].includes(id)) ?? null
+  }
+
   listThreadsForApp(appId: string): LarkThreadRecord[] {
     return listForApp(this.threads.values(), appId, (entry) => entry.updatedAt)
   }

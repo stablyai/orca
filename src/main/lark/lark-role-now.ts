@@ -17,7 +17,13 @@ export function larkConnectionNow(deps: Connections, { appId, installationId }: 
 }
 
 /** Null once the sender may no longer ask, or their app was disconnected. */
-export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): SenderRole | null {
+export function larkRoleNow(
+  deps: Connections,
+  routed: Pick<
+    LarkRoutedMessage,
+    'app' | 'bot' | 'event' | 'isGroup' | 'mentionedBot' | 'quotedBot'
+  >
+): SenderRole | null {
   const now = larkConnectionNow(deps, routed.app)
   if (!now || now.bot.id !== routed.bot.id) {
     return null

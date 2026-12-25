@@ -210,7 +210,6 @@ export class LarkReplyDrainer {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false
     }
-    const work = this.deps.takeUntoldWork?.(externalId) && row.fill.outcome === 'quiet'
     const claimed = this.deps.claimStatusCard
       ? await this.deps.claimStatusCard(client, externalId, deliveryIds, row.fill.answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
@@ -225,11 +224,13 @@ export class LarkReplyDrainer {
         target,
         fill: row.fill,
         markdown,
-        worksOn: work && target.inStream,
+        worksOn:
+          target.inStream && row.fill.outcome === 'quiet' && this.deps.work?.isUntold(externalId),
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed,
         requests
       })
+      this.deps.work?.told(externalId)
       return markdown !== null
     } finally {
       claimed?.release()

@@ -44,7 +44,8 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
 
   const { senderName, text, attachments } = await readLarkFetchedMessage(input, items, parent)
   const { app, bot, event } = routed
-  const access = isOwnLarkMessage(parent, app.appId, app.botOpenId)
+  const own = isOwnLarkMessage(parent, app.appId, app.botOpenId)
+  const access = own
     ? {}
     : quotedAuthorAccess(bot, 'lark', app.appId, app.ownerOpenId, event.chatId, {
         id: parent.senderId,
@@ -64,7 +65,9 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
       requesterOpenId: routed.event.senderOpenId
     })
   ) {
-    return { extraContext, note: SKIPPED_ATTACHMENTS_NOTE, attachments: [] }
+    // In a group a follow-up quotes the assistant, whose own file needs no warning.
+    const note = own && routed.isGroup ? undefined : SKIPPED_ATTACHMENTS_NOTE
+    return { extraContext, note, attachments: [] }
   }
   return { extraContext, attachments }
 }

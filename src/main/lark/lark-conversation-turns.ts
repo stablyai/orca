@@ -6,20 +6,13 @@ import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import {
   LARK_QUIET_MS,
   LarkBackgroundWork,
-  isLarkStopWord,
   isLarkStreamConversation,
-  isLarkStreamMessage,
   isSilentLarkStreamTurn,
   LarkQuietRequests
 } from './lark-group-stream'
-import {
-  larkConversationExternalId,
-  larkReplyAccount,
-  parseLarkConversationExternalId
-} from './lark-message-text'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import { noteLarkTurn } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
 import { releaseLarkTurn, type LarkTurnSlot, type LarkTurnUi } from './lark-status-cards'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -134,12 +127,13 @@ export class LarkConversationTurns {
 
   /** A request in the stream took long: its card with Stop comes, unless it was answered meanwhile. */
   private async showLate(run: LarkRun, id: string): Promise<void> {
+    // Before the read: an answer saved after it waits for the card.
+    run.opening = true
     const open = idsOf(await this.unanswered(run.externalId, { unfilledOnly: true }))
     if (!open.includes(id) || this.slotOf(run, [id])) {
       return
     }
     const live = this.joinable(run.externalId)
-    run.opening = true
     await (live
       ? this.standFor(live, [id])
       : this.openCard(run, [id], this.running.get(run.externalId)))
@@ -150,17 +144,9 @@ export class LarkConversationTurns {
     return delivering.finally(() => this.starting.delete(externalId))
   }
 
-  /** Before its card comes, a request in the stream has no Stop button, so the word does the same. */
-  async stoppedByWord(
-    { app, event, isGroup, existingThreadId, text }: LarkRoutedMessage,
-    stop: (appId: string, externalId: string) => Promise<boolean>
-  ): Promise<boolean> {
-    if (!existingThreadId || !isLarkStreamMessage({ isGroup, event }) || !isLarkStopWord(text)) {
-      return false
-    }
-    const externalId = larkConversationExternalId(app.appId, existingThreadId)
+  async hasOpen(externalId: string): Promise<boolean> {
     const open = await this.unanswered(externalId, { unfilledOnly: true })
-    return (open.length > 0 || this.starting.has(externalId)) && stop(app.appId, externalId)
+    return open.length > 0 || this.starting.has(externalId)
   }
 
   /** Follows a conversation's turn, open question and background work. */

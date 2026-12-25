@@ -69,7 +69,7 @@ export class LarkBridge {
       ...bindStatusCardDrainerCallbacks(this.turnUi, deps.stateStore),
       isBusy: this.turns.busy,
       awaitsEnd: this.turns.awaitsEnd,
-      takeUntoldWork: this.turns.work.takeUntold,
+      work: this.turns.work,
       clearAckReactions: (appId, messageIds) => this.ackReactions.clear(appId, messageIds),
       onQuotaResume: () => void (this.unwatch && this.startWatching(true)),
       retryBaseMs: deps.outboxRetryBaseMs
@@ -150,9 +150,6 @@ export class LarkBridge {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
-      return
-    }
-    if (await this.turns.stoppedByWord(routed, this.cancelConversation)) {
       return
     }
     const prepared = await prepareLarkDispatchInput({
@@ -241,12 +238,15 @@ export class LarkBridge {
       seam: this.deps.seam(),
       client: this.deps.getClient(prompt.appId),
       router: this.deps.getRouter(),
+      onAccepted: () => this.turns.quiet.answered(prompt.externalId, prompt.promptId),
       prompt,
       optionId,
       actorOpenId: actor
     })
 
-  cancelConversation = (appId: string, extId: string, msgId?: string, turnId?: number) =>
+  /** By its button, or without `msgId` by its word, which stops only what is still open. */
+  cancelConversation = async (appId: string, extId: string, msgId?: string, turnId?: number) =>
+    (msgId !== undefined || (await this.turns.hasOpen(extId))) &&
     cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {

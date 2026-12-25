@@ -19,6 +19,8 @@ import type { LarkRoutedMessage } from './lark-router'
 import { isLarkPermanentSendFailure, isLarkQuoteRefusal } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
+const MAX_UNQUOTED_IDS = 20
+
 export type LarkDeliveryTarget = {
   appId: string
   botName: string
@@ -30,6 +32,8 @@ export type LarkDeliveryTarget = {
   isGroup: boolean
   /** Quotes `replyToMessageId` in the group's stream, never in a thread. */
   inStream?: true
+  /** Keeps a message sent there without its quote, as only a quote says which chain it is of. */
+  onUnquoted?: (messageId: string) => void
 }
 
 export type ActiveLarkTurnUi = LarkDeliveryTarget &
@@ -68,7 +72,12 @@ export function resolveLarkDeliveryTarget(
       chatId: thread.chatId,
       replyToMessageId,
       isGroup: true,
-      inStream: true
+      inStream: true,
+      onUnquoted: (messageId) => {
+        const now = stateStore.findThread(appId, { threadId: thread.threadId }) ?? thread
+        const unquotedIds = [...(now.unquotedIds ?? []), messageId].slice(-MAX_UNQUOTED_IDS)
+        stateStore.upsertThread({ ...now, unquotedIds })
+      }
     }
   }
   return thread
@@ -199,11 +208,13 @@ export async function deliverLarkMessage(
   }
   if (target.inStream) {
     const quote = { messageId: replyToMessageId, msgType, content, replyInThread: false, uuid }
-    return client.replyMessage(quote).catch((error: unknown) => {
-      if (isLarkQuoteRefusal(error)) {
-        return post()
+    return client.replyMessage(quote).catch(async (error: unknown) => {
+      if (!isLarkQuoteRefusal(error)) {
+        throw error
       }
-      throw error
+      const sent = await post()
+      target.onUnquoted?.(sent.messageId)
+      return sent
     })
   }
   const replyTo = (messageId: string) =>

@@ -46,7 +46,10 @@ export type LarkRouterDeps = {
   getBot: (botId: string) => Bot | null
   /** A bot's message as the person our own assistant wrote it for, if it did. */
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
-  quotesAssistant?: (app: LarkAppCredential, event: LarkInboundMessageEvent) => Promise<boolean>
+  quotesAssistant?: (
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent
+  ) => Promise<boolean | undefined>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,

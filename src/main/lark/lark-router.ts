@@ -148,22 +148,23 @@ export class LarkRouter {
       isGroup && event.threadId
         ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
         : null
-    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+    // Also a thread opened on a chain's message: its people speak to that chain.
     if (isGroup && !thread && event.rootId) {
-      const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
-      if (byRoot) {
-        thread = !byRoot.threadId.startsWith('omt_')
-          ? byRoot
-          : (this.deps.stateStore
-              .listThreadsForApp(app.appId)
-              .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
-            null)
+      thread = this.deps.stateStore.findChain(app.appId, event.rootId)
+    }
+    const inChain = event.threadId ? null : thread
+    // People also quote each other. When Lark can't say whom, it counts as neither: like a follow-up
+    // in a thread, which never wakes a chat that was left nor answers a stranger.
+    const quotedBot =
+      inChain && !mentionedBot ? await this.deps.quotesAssistant?.(app, event) : undefined
+    const asker = { app, bot, event, isGroup, mentionedBot: true }
+    if (inChain && isLarkStopWord(text ?? '') && larkRoleNow(this.deps, asker)) {
+      const id = larkConversationExternalId(app.appId, inChain.threadId)
+      // To a colleague the word is no question, so it only stops.
+      if ((await this.deps.onStopRequested?.(app.appId, id)) || !(mentionedBot || quotedBot)) {
+        return
       }
     }
-    // In the stream people also quote each other: only a quote of the assistant, or a Stop, is for it.
-    const inChain = thread && !event.threadId && !mentionedBot
-    const quotedBot = inChain ? await this.deps.quotesAssistant?.(app, event) : undefined
-    const forOther = quotedBot === false && !isLarkStopWord(text ?? '')
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
@@ -181,7 +182,7 @@ export class LarkRouter {
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot || quotedBot === true,
       addressedToOther:
-        isGroup && (forOther || isLarkAddressedToOther(event.mentions, app.botOpenId)),
+        isGroup && (quotedBot === false || isLarkAddressedToOther(event.mentions, app.botOpenId)),
       bufferTeammate: Boolean(thread),
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
