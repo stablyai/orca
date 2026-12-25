@@ -2,6 +2,7 @@ import {
   retainOpenCodeWriterTopology,
   retainTmuxHookWriterTopology
 } from './cli-writer-observation'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import { OpenCodeSessionBindingLoop } from './opencode-session-binding-loop'
 import { TmuxPaneStatus } from './tmux-pane-status'
@@ -177,6 +178,15 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     }
   }
 
+  protected observeHook(event: AgentHookEventPayload, disposition: 'accept' | 'restart'): void {
+    if (disposition === 'restart') {
+      // A reused shell can report a conversation without restoring retired authority.
+      this.observations.rebind(event.paneKey)
+    } else {
+      this.launchAuthority.observe(event)
+    }
+  }
+
   /** Normalizes and applies one local hook; returns the row that owns its tool call, if any. */
   protected ingestLocalHook(
     source: AgentHookSource,
@@ -201,24 +211,14 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         statusDisposition === 'restart' && source === 'omp'
           ? this.paneGate.restartRetired(normalized.event.paneKey)
           : undefined
-      const event =
-        statusDisposition === 'restart'
-          ? {
-              ...normalized.event,
-              launchToken: undefined,
-              ...(restartedAuthority
-                ? {
-                    ...restartedAuthority,
-                    tabId: parsePaneKey(restartedAuthority.paneKey)?.tabId
-                  }
-                : {})
-            }
-          : normalized.event
-      if (statusDisposition === 'restart') {
-        // A new session must not inherit the retired one's observation order.
-        this.observations.rebind(event.paneKey)
-      }
-      this.launchAuthority.observe(event)
+      const event = restartedAuthority
+        ? {
+            ...normalized.event,
+            ...restartedAuthority,
+            tabId: parsePaneKey(restartedAuthority.paneKey)?.tabId
+          }
+        : normalized.event
+      this.observeHook(event, statusDisposition)
       const enriched = this.applyLocalHookAndReply(
         source,
         aliasedBody,
@@ -291,21 +291,17 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       hasExplicitPrompt: replay.hasExplicitPrompt,
       launchToken: replay.launchToken
     })
-    if (statusDisposition === 'suppress') {
+    if (statusDisposition !== 'accept') {
       return
     }
-    const event = statusDisposition === 'restart' ? { ...replay, launchToken: undefined } : replay
-    if (statusDisposition === 'restart') {
-      this.observations.rebind(event.paneKey)
-    }
-    this.launchAuthority.observe(event)
-    const row = this.applyReplayAndReply(record.source, body, event, normalized, record.receivedAt)
+    this.launchAuthority.observe(replay)
+    const row = this.applyReplayAndReply(record.source, body, replay, normalized, record.receivedAt)
     // Replay defers children whose rollout path is unresolved; only the poll finds and reads them.
     if (row && record.source === 'codex') {
       this.transcriptPolls.requestAfterReplay(body, row)
     }
-    if (event.payload.state !== 'done') {
-      this.withdrawReplayObservation(this.paneKeyAliases.resolve(event.paneKey))
+    if (replay.payload.state !== 'done') {
+      this.withdrawReplayObservation(this.paneKeyAliases.resolve(replay.paneKey))
     }
   }
 }

@@ -198,10 +198,6 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       paneKey = restartedAuthority.paneKey
       tabId = parsePaneKey(paneKey)?.tabId
     }
-    if (statusDisposition === 'restart') {
-      // Rebind the resolved stable key so a new session cannot inherit retired observation order.
-      this.observations.rebind(paneKey)
-    }
     const previousStatus = this.state.lastStatusByPaneKey.get(paneKey)
     let acceptedCompactCompletion = false
     if (hookEventName === 'PreCompact' || hookEventName === 'PostCompact') {
@@ -275,7 +271,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         ? { authorityRestartId: restartedAuthority.authorityRestartId }
         : {}),
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
-      launchToken: statusDisposition === 'restart' ? undefined : owner.launchToken,
+      launchToken: owner.launchToken,
       tabId,
       worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
@@ -294,7 +290,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       ),
       payload: normalizedPayload
     }
-    this.launchAuthority.observe(event)
+    this.observeHook(event, statusDisposition)
     const tasks = this.state.claudeRunningNonAgentTasksByPaneKey
     const applied = this.applyNormalizedStatus(
       event,
