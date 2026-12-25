@@ -167,21 +167,22 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     }
   }
 
-  /** Browser pages and failed-launch records of a removed project's workspaces on this host. */
+  /** Browser pages, emulators and failed-launch records of a removed project's workspaces on this host. */
   private releaseProjectHostSessions(repoId: string, knownWorktreeIds: readonly string[]): void {
     // Why: page records carry no host, so a surviving same-id row's pages are indistinguishable.
     if (this.rowsRunHere().some((row) => row.id === repoId)) {
       return
     }
-    const pageOwners = [
+    const sessionOwners = [
       ...getRuntimeBrowserPageRegistry(this)
         .everyPage()
         .map((page) => page.workspaceId),
       ...listFailedAgentLaunchWorktreeIds(),
+      ...this.edgeCommands.emulatorWorktreeIds(),
       ...(this.agentBrowserBridge?.tabWorktreeIds?.() ?? []).map((id) => id ?? '')
     ]
     const worktreeIds = new Set(
-      [...knownWorktreeIds, ...pageOwners].filter((id) => getRepoIdFromWorktreeId(id) === repoId)
+      [...knownWorktreeIds, ...sessionOwners].filter((id) => getRepoIdFromWorktreeId(id) === repoId)
     )
     for (const worktreeId of worktreeIds) {
       this.releaseRemovedWorktreeHostSessions(worktreeId, 'project-removal')
