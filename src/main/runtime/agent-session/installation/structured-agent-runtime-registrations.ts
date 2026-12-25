@@ -187,6 +187,7 @@ function createClaudeAdapter(
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       host()?.publishChildWorkEvidence(sessionId, evidence, producer),
     onDispatchSettledLate: followUps.onDispatchSettledLate,
+    onHeldSendsChanged: ({ sessionId }) => host()?.publishWorkChanged(sessionId),
     onUserRenamed: nameChatFromClaudeRename({
       naming: deps.conversationNaming,
       logger: deps.logger

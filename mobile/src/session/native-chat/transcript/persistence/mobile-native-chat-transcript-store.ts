@@ -24,7 +24,7 @@ export type StoredTerminalChatTranscript = {
   beforeOffset: number | null
 }
 
-// Only the journal: what the agent is doing now (K1) comes from the live read.
+// Only the journal: what the agent is doing now comes from the live read.
 export type StoredStructuredJournal = Pick<
   StructuredAgentSessionState,
   'epoch' | 'cursor' | 'fence' | 'items' | 'submissions' | 'hasOlder'

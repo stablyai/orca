@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalFiniteNumber,
+  OptionalString,
+  ClientWriteId,
+  requiredString
+} from '../rpc-param-primitives'
 
 export const VALID_CUSTOM_VIEW_MODELS = ['issue', 'project'] as const
 
@@ -53,7 +58,8 @@ export const CreateIssue = lazyZodSchema(() =>
     stateId: OptionalString,
     priority: LinearPriority,
     assigneeId: z.union([z.string(), z.null()]).optional(),
-    labelIds: LinearLabelIds
+    labelIds: LinearLabelIds,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

@@ -1,4 +1,4 @@
-/** Rig for R38's Move to a replaced distro's host: the real plan, journal and host record. */
+/** Rig for Move to a replaced distro's host: the real plan, journal and host record. */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -108,7 +108,8 @@ export function useNewHostRig() {
     const state = {
       repos: options.rows ?? [rowOf('repo-1')],
       folderWorkspaces: [],
-      projectGroups: []
+      projectGroups: [],
+      savedTabs: { tabsByWorktree: {} }
     }
     const automations = options.automations ?? []
     let lastPlan: unknown

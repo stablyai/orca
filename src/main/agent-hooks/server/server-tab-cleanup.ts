@@ -204,7 +204,7 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
         paneKeysToClear.add(paneKey)
       }
     }
-    for (const paneKey of this.promptSentDedupeByPaneKey.keys()) {
+    for (const paneKey of this.promptSentTelemetry.trackedPaneKeys()) {
       if (paneCacheKeyMatchesTab(paneKey, tabId)) {
         paneKeysToClear.add(paneKey)
       }
@@ -237,7 +237,7 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
       this.activeHookTurnCompletedAtByPaneKey.delete(paneKey)
       this.runtimeObservedStatusPaneKeys.delete(paneKey)
       this.currentAuthorityObservations.delete(paneKey)
-      this.promptSentDedupeByPaneKey.delete(paneKey)
+      this.promptSentTelemetry.forget(paneKey)
       this.restartedStatusLaunchTokenHashByPaneKey.delete(paneKey)
       this.evidenceObservedAtByPaneKey.delete(paneKey)
       this.programStatusFacets.delete(paneKey)

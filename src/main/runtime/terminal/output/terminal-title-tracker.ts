@@ -1,4 +1,7 @@
 import { OrcaRuntimeWithEmitDaemonPtyTransientFact } from './terminal-transient-facts'
+import { CommandCodeCompletion } from './command-code-completion'
+import { TerminalScreenIdle } from './terminal-screen-idle'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { shouldEmitTitleFactForFrame } from './decorative-title-fact-emission'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
@@ -19,14 +22,12 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     ptyId: string,
     rawTitle: string,
     normalizedTitle: string,
-    meta?: TerminalTitleFactMeta
+    meta?: TerminalTitleFactMeta,
+    options?: { statusOnly?: boolean }
   ): boolean
   protected abstract confirmPtyAgentExit(ptyId: string, recoverCompletedHook?: boolean): void
   protected abstract classifyPtyTitleStatus(ptyId: string, rawTitle: string): AgentStatus | null
   protected abstract applyPtyProgramActivity(ptyId: string, activity: AgentStatus | null): void
-  protected abstract createTerminalSideEffectCommandCodeDetector(
-    ptyId: string
-  ): NonNullable<RuntimePtyTitleTrackerEntry['commandCodeDetector']>
 
   protected abstract onTitleAgentStatusChanged(): void
   protected abstract nextTitleObservationSequence(): number
@@ -34,6 +35,31 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     ptyId: string,
     agent: TuiAgent | null
   ): Promise<LaunchedAgentForeground>
+
+  protected readonly commandCodeCompletion = new CommandCodeCompletion({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    targetsOf: (ptyId) => this.paneAttribution.statusTargets(ptyId),
+    isStoppedReversibly: (ptyId) => this.isStoppedReversibly(ptyId),
+    readStatusRow: (paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey)[0],
+    publishStatus: (event) => this.onTerminalAgentStatus?.(event),
+    recordFact: (ptyId, fact) => this.recordTerminalSideEffectFact(ptyId, fact)
+  })
+
+  protected readonly screenIdle = new TerminalScreenIdle({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    isHandingMailTo: (ptyId) =>
+      this.orchestrationMailboxPointerDelivery.hasFlight(ptyId) ||
+      this.orchestrationMailboxDeliveryTarget.isProbing(ptyId),
+    reapplyTitleStatus: (ptyId, title) => {
+      if (this.applyTrackedPtyTitle(ptyId, title, title, undefined, { statusOnly: true })) {
+        this.touchMobileSessionSnapshotsForPty(ptyId)
+      }
+    }
+  })
+
+  protected releaseScreenIdle(ptyId: string, inFront: TerminalAgent | null): void {
+    this.screenIdle.release(ptyId, inFront)
+  }
 
   /** An exited agent can leave its title behind; with the shell proven in front, the pane shows its
    *  tab's default title until the next title arrives. */
@@ -240,7 +266,10 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
       chunkTouchedSessionTabs: false,
       pendingFacts: [],
       afterFacts: [],
-      commandCodeDetector: this.createTerminalSideEffectCommandCodeDetector(ptyId),
+      commandCodeDetector: this.commandCodeCompletion.createDetector(
+        ptyId,
+        this.terminalSpawnCommandsByPtyId.get(ptyId) ?? null
+      ),
       programActivity: null,
       // The persisted title is already normalized, so it stands for both forms.
       lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null
