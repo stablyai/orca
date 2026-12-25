@@ -1,3 +1,4 @@
+import { recomputeOn } from '@/lib/recompute-on'
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
@@ -30,10 +31,24 @@ import {
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
+
+const readLocalizedOptions = () => ({
+  sourceOptions: getSourceOptions(),
+  githubModeButtons: getGitHubModeButtons(),
+  linearModeOptions: getLinearModeOptions(),
+  jiraPresets: getJiraPresets(),
+  gitLabIssueFilters: getGitLabIssueFilters(),
+  gitLabMRFilters: getGitLabMRFilters(),
+  linearViewOptions: getLinearViewOptions(),
+  linearGroupOptions: getLinearGroupOptions(),
+  linearOrderOptions: getLinearOrderOptions(),
+  linearDisplayPropertyOptions: getLinearDisplayProperties()
+})
+
 export function useTaskPageRepoSelection(
   groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'providerStatus'>
 ) {
-  const { settings, pageData } = groups.taskPage
+  const { languageRevision, settings, pageData } = groups.taskPage
   const { repos } = groups.repoCatalog
   const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
     groups.providerStatus
@@ -139,16 +154,8 @@ export function useTaskPageRepoSelection(
       preflightStatus?.glab?.installed
     ]
   )
-  const sourceOptions = getSourceOptions()
-  const githubModeButtons = getGitHubModeButtons()
-  const linearModeOptions = getLinearModeOptions()
-  const jiraPresets = getJiraPresets()
-  const gitLabIssueFilters = getGitLabIssueFilters()
-  const gitLabMRFilters = getGitLabMRFilters()
-  const linearViewOptions = getLinearViewOptions()
-  const linearGroupOptions = getLinearGroupOptions()
-  const linearOrderOptions = getLinearOrderOptions()
-  const linearDisplayPropertyOptions = getLinearDisplayProperties()
+  const localizedOptions = recomputeOn([languageRevision], readLocalizedOptions)
+  const { sourceOptions } = localizedOptions
   const visibleSourceOptions = useMemo(
     () => sourceOptions.filter((source) => visibleTaskProviders.includes(source.id)),
     [sourceOptions, visibleTaskProviders]
@@ -202,16 +209,7 @@ export function useTaskPageRepoSelection(
     listOptions: {
       defaultTaskSource,
       visibleTaskProviders,
-      sourceOptions,
-      githubModeButtons,
-      linearModeOptions,
-      jiraPresets,
-      gitLabIssueFilters,
-      gitLabMRFilters,
-      linearViewOptions,
-      linearGroupOptions,
-      linearOrderOptions,
-      linearDisplayPropertyOptions,
+      ...localizedOptions,
       visibleSourceOptions,
       hideTaskSource
     }

@@ -1,3 +1,4 @@
+import { recomputeOn } from '@/lib/recompute-on'
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
@@ -46,7 +47,7 @@ export function useTaskPageLinearContextState(
     ]),
     linearCustomViewIssueLimit,
     { items: [] },
-    getLinearSourceScope(source)
+    recomputeOn([scopeKey], () => getLinearSourceScope(source))
   )
   const {
     data: linearCustomViewIssuesResult,

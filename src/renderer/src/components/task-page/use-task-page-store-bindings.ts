@@ -15,7 +15,7 @@ import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-short
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export function useTaskPageStoreBindings() {
-  useUiLanguageRevision()
+  const languageRevision = useUiLanguageRevision()
   const settings = useAppStoreKey('settings')
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   const taskResumeState = useAppStoreKey('taskResumeState')
@@ -61,6 +61,7 @@ export function useTaskPageStoreBindings() {
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   return {
     taskPage: {
+      languageRevision,
       settings,
       persistedUIReady,
       taskResumeState,

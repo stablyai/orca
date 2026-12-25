@@ -1,3 +1,4 @@
+import { recomputeOn } from '@/lib/recompute-on'
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
@@ -97,7 +98,7 @@ export function useTaskPageLinearViewState(
   const source =
     groups.sourceHosts.linearTaskSourceContext ?? defaultScopeSource(groups.taskPage.settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
-  const scope = getLinearSourceScope(source)
+  const scope = recomputeOn([scopeKey], () => getLinearSourceScope(source))
   const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(
     JSON.stringify([
       scopeKey,
