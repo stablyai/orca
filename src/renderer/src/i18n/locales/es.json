@@ -40,6 +40,27 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Secciones de la barra lateral",
+      "hide": "Ocultar esta sección",
+      "customize": "Personalizar la barra lateral",
+      "open": "Ajustes de la barra lateral",
+      "intro": {
+        "title": "Haz tuya la barra lateral",
+        "body": "Muestra solo las secciones que usas: Proyectos, Bots o la nueva vista Hilos.",
+        "notNow": "Ahora no",
+        "preview": "Probar",
+        "previewTitle": "Elige tus secciones",
+        "previewBody": "La barra lateral se actualiza mientras cambias las opciones. Elige Volver para deshacer tus cambios.",
+        "failed": "No se pudieron guardar los ajustes de la barra lateral. Inténtalo de nuevo.",
+        "laterTitle": "La barra lateral sigue como estaba",
+        "laterDescription": "Puedes mostrar u ocultar secciones cuando quieras en Ajustes › Apariencia.",
+        "keptTitle": "Secciones de la barra lateral guardadas",
+        "keptDescription": "Puedes cambiarlas cuando quieras en Ajustes › Apariencia."
+      },
+      "description": "Mantén visible al menos una sección.",
+      "botsUnavailable": "Los Bots están desactivados."
+    },
     "pages": {
       "groups": {
         "agents": "Agentes",
@@ -3914,9 +3935,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "No volver a mostrar",
-        "titleOne": "macOS acaba de mostrar un aviso de archivos",
+        "fileAccessTitle": "macOS solicitó acceso a archivos",
         "titleMany": "macOS mostró {{count}} avisos de archivos",
-        "subtitle": "El Acceso total al disco detiene estos avisos.",
+        "subtitle": "El Acceso total al disco puede reducir estos avisos.",
         "enable": "Activar Acceso total al disco",
         "close": "Cerrar"
       },
@@ -15211,6 +15232,7 @@
           "forceUpdate": "Forzar actualización",
           "chip": "WSL",
           "notStartedAsWslHost": "Un host SSH inició este servidor, así que los proyectos no pueden moverse aquí. Reinícialo como host WSL para solucionarlo.",
+          "distroIdUnproven": "Este servidor se inició sin el ID que Windows asigna a esta distribución, así que los proyectos no pueden moverse aquí. Reinícialo para solucionarlo.",
           "restartAsWslHost": {
             "button": "Reiniciar como host WSL",
             "title": "¿Reiniciar como host WSL?",
@@ -23424,6 +23446,22 @@
         "last-check": "Última comprobación del objetivo",
         "set": "Objetivo"
       },
+      "piGoal": {
+        "label": "Objetivo",
+        "statusLabel": "Estado",
+        "objectiveLabel": "Objetivo",
+        "usageLabel": "Uso",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "activo",
+          "continuation": "continúa",
+          "paused": "en pausa",
+          "resumed": "reanudado",
+          "cleared": "borrado",
+          "budgetLimited": "presupuesto alcanzado",
+          "complete": "logrado"
+        }
+      },
       "structuredSessionHostDeclined": "Se abrió {{value0}} en una terminal",
       "structuredSessionHostDeclinedDescription": "Este servidor no puede ejecutar un chat de {{value0}} en este espacio de trabajo.",
       "structuredSessionHostUnreachable": "No se pudo contactar con {{value0}}",
@@ -30859,6 +30897,7 @@
       "automationsPendingMany": "{{n}} automatizaciones están desactivadas en el host por ahora. Orca sigue pidiendo al host que las vuelva a activar.",
       "reset": "El traslado se detuvo y todo volvió a su sitio. Los proyectos funcionan en este equipo como antes; las terminales en pausa se reinician al abrirlas.",
       "resetReason": "Por qué se detuvo: {{detail}}",
+      "resetHostNotProven": "El servidor de Orca en {{distro}} no pudo confirmar que se ejecuta en esta distribución. Cierra Orca y vuelve a abrirlo, y luego conecta el host {{distro}} en Ajustes. Si el host ofrece Reiniciar como host WSL, elígelo. Después, vuelve a intentarlo.",
       "waiting": "Puede que el traslado haya llegado al host {{distro}}, pero el host no responde. Estos proyectos siguen en solo lectura aquí hasta que responda. Conecta el host en Configuración, vuelve a abrir este diálogo e inicia un traslado: Orca primero termina o deshace este.",
       "reloading": "Recargando…",
       "reload": "Recargar ahora",
@@ -30907,13 +30946,16 @@
       "unknownTerminalService": "No se movió nada porque Orca no puede determinar si otra versión de su servicio de terminales sigue en ejecución. Vuelve a intentarlo en un minuto. Si sigue ocurriendo, reinicia el equipo.",
       "scopeChanged": "Un proyecto cambió mientras se preparaba el traslado, así que no se movió nada. Revisa los proyectos e inténtalo de nuevo.",
       "cancelled": "Traslado cancelado. No se movió nada.",
+      "cancelledAfterPause": "Traslado cancelado. No se movió nada. Las terminales en pausa se reinician al abrirlas.",
       "finishedEarlierMove": "Orca terminó primero un traslado anterior a {{distro}}. Recarga la ventana y vuelve a iniciar este traslado.",
       "hostLaunchUnproven": "El servidor de Orca en {{distro}} ejecuta esta versión de Orca, pero no puede aceptar estos proyectos, así que actualizar no servirá. Puede que se iniciara fuera de los hosts WSL, por ejemplo desde un host SSH. Quita el host {{distro}} en Ajustes y vuelve a agregarlo.",
       "hostNotWslLaunched": "El servidor de Orca en {{distro}} no se inició como host WSL (normalmente lo inició un host SSH para esta distribución), así que no puede aceptar estos proyectos. Actualizar no servirá. Elige Reiniciar como host WSL en el host {{distro}} en Ajustes y vuelve a intentarlo.",
+      "hostDistroIdUnproven": "El servidor de Orca en {{distro}} se inició sin el ID que Windows asigna a esta distribución, así que no puede aceptar estos proyectos. Elige Reiniciar como host WSL en el host {{distro}} en Ajustes y vuelve a intentarlo.",
       "mappedDriveUnverifiable": "Orca no pudo comprobar una letra de unidad en la que están guardados algunos proyectos. Asegúrate de que la unidad esté conectada y vuelve a intentarlo.",
       "nothingMovable": "Ninguno de estos proyectos puede moverse todavía al host {{distro}}. Cada uno indica por qué.",
       "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de estos archivos. Guárdalos o ciérralos e inténtalo de nuevo:",
-      "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo."
+      "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo.",
+      "windowNotPaused": "No se movió nada, porque Orca no pudo pausar su ventana «{{window}}». Inténtalo de nuevo. Si sigue ocurriendo, cierra antes esa ventana."
     },
     "step": {
       "preparing": "Preparando",
@@ -35432,6 +35474,7 @@
         "step2Title": "Agregar a Discord",
         "step2Desc": "Instala la aplicación de Orca en un servidor o comparte una invitación de un solo uso con un administrador del servidor.",
         "existingServers": "Ya instalado en",
+        "newServers": "Nuevos desde tu invitación",
         "addToServer": "Agregar",
         "step2InviteHint": "Solo instala la aplicación de Orca: nunca vincula la cuenta de Discord de nadie. Apruébala tú mismo o envía esta invitación de un solo uso a un administrador del servidor.",
         "preparingLink": "Preparando enlace de invitación…",
@@ -35909,7 +35952,6 @@
       "add": "Añadir bots o chats de grupo",
       "delete": "Eliminar carpeta",
       "keep": "¿Eliminar “{{name}}”? Los bots y los chats de grupo vuelven al nivel superior. Se conservan todas las conversaciones.",
-      "destination": "Mover a",
       "moveInto": "Mueve los elementos seleccionados a “{{name}}”.",
       "moveCount": "Mueve la selección a una carpeta nueva ({{count}}).",
       "explain": "Mantén juntos en la barra lateral los bots y chats de grupo relacionados.",
@@ -35929,7 +35971,6 @@
       "imageError": "No se pudo cargar esta imagen. Prueba con otro archivo.",
       "formats": "PNG, JPEG o WebP, hasta 10 MB",
       "local": "Este equipo",
-      "find": "Buscar bots y chats de grupo",
       "noMore": "No hay otros bots ni chats de grupo disponibles.",
       "move": "Mover a una carpeta",
       "up": "Subir",
@@ -36436,7 +36477,7 @@
     "accessRequest": "{{name}} solicitó acceso",
     "accessContext": "Solicitud de acceso · {{source}}",
     "caughtUp": "Estás al día",
-    "caughtUpDetail": "Los agentes que te esperan, los bots con tareas para ti y el trabajo terminado aparecen aquí. Los agentes en ejecución permanecen en sus tarjetas de espacio de trabajo.",
+    "caughtUpDetail": "Las notificaciones de agentes aparecen aquí.",
     "itemNeedsYou": "Te necesita",
     "itemNoLongerNeedsYou": "Ya no te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",

@@ -1,6 +1,6 @@
 // Whose work a chat is, from its acts-for and list-holder stamp: the one teammate it acts for alone,
 // or the teammate whose request made a chat that acts for someone else too; else the owner.
-import { soleTeammateOfActsFor } from '../../../shared/bots/bot-acts-for'
+import { soleTeammateOfActsFor } from '../../../shared/bots/access/bot-acts-for'
 import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { isTeammateTabList, tabListTeammate } from './teammate-rules'

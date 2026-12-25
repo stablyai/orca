@@ -7,7 +7,7 @@ import {
 } from '../pane/spawn-pane-coordinates'
 import { consumeExitedPaneOperation } from '../pane/adopt-stable'
 import { codexReattachedHomeRouteField, snapshotCodexPaneHomeRoutes } from '../host-env/codex-home'
-import { allocatePtyLifecycleSequence } from '../host-env/types'
+import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { getAppPtyId } from '../../../providers/pty/registry'
 import { ptyOwnership, ptyIncarnationById } from '../../../providers/pty/ownership-state'
