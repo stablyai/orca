@@ -19,6 +19,8 @@ export function systemSshForwardBuildArgsOptions(conn: SshConnection): SystemSsh
 }
 
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {
+  constructor(private readonly buildArgsOptions = systemSshForwardBuildArgsOptions) {}
+
   canHandle(conn: SshConnection): boolean {
     return conn.getClient() === null && conn.usesSystemSshTransport()
   }
@@ -30,7 +32,7 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
       options.localPort,
       options.remoteHost,
       options.remotePort,
-      systemSshForwardBuildArgsOptions(conn)
+      this.buildArgsOptions(conn)
     )
 
     await forward.waitForStartup()
