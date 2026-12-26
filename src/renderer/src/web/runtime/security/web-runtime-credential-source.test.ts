@@ -1,6 +1,7 @@
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryWebDeviceKeyStore, type WebDeviceKeyStore } from './web-device-key-store'
+import { resolveWebRuntimeAuthRejection } from './web-runtime-auth-verdict'
 import {
   createWebRuntimeCredentialSource,
   withWebRuntimeAuthPlan,
@@ -75,5 +76,23 @@ describe('a migrated pairing whose code is already forgotten', () => {
       get: () => Promise.reject(new Error('IndexedDB open failed'))
     }
     expect(await openWith(sourceFor({ store, ...pairing }))).toBe('retry-later')
+  })
+})
+
+describe('a paired browser that opens a used pairing link', () => {
+  // Losing this key locks the browser out until someone makes a new link on the host.
+  it('keeps the key it signs in with and uses it once the link is refused', async () => {
+    const store = createMemoryWebDeviceKeyStore()
+    await migrateOnce(store, 1)
+    const source = sourceFor({ store, deviceToken: 'used-code', pairingRevision: 2 })
+    const linkPlan = await source.nextPlan(true)
+    expect(linkPlan).toMatchObject({ kind: 'migrate', deviceToken: 'used-code' })
+    const outcome = await resolveWebRuntimeAuthRejection(
+      linkPlan,
+      { kind: 'rejected', type: 'e2ee_error', errorCode: 'unauthorized' },
+      source
+    )
+    expect(outcome).toEqual({ kind: 'retry' })
+    expect(await source.nextPlan(true)).toMatchObject({ kind: 'device-key', deviceId: 'keyed-1' })
   })
 })

@@ -37,6 +37,8 @@ export type WebRuntimeCredentialSource = {
   migrated(plan: Extract<WebRuntimeAuthPlan, { kind: 'migrate' }>, deviceId: string): Promise<void>
   /** This host cannot take a key right now; stay on the token for this page load. */
   migrationUnavailable(): void
+  /** The host refused the pairing code. True when a key from an earlier pairing can sign in instead. */
+  codeRefused(): Promise<boolean>
   /** A sealed device_revoked naming `deviceId`: delete the key only if it is ours. */
   deviceRevoked(deviceId: string): Promise<boolean>
   /** Send the token over v2 to hosts that take it (falling back for older hosts); keyed pages use keys instead. */
@@ -53,6 +55,7 @@ export function tokenOnlyCredentialSource(
     nextPlan: () => ({ kind: 'legacy-token', deviceToken }),
     migrated: async () => {},
     migrationUnavailable: () => {},
+    codeRefused: async () => false,
     deviceRevoked: async () => false
   }
 }
@@ -78,6 +81,8 @@ export function createWebRuntimeCredentialSource(args: {
 }): WebRuntimeCredentialSource {
   const { environment, support, store, subtle } = args
   const recordId = webDeviceKeyId(environment.hostPublicKeyB64, environment.environmentId)
+  // Why apart: this code may be used or expired, so it must not cost the browser a key that works.
+  const pendingId = `${recordId}|pending`
   let unavailable = false
   let tokenForgotten = environment.deviceToken.startsWith(MIGRATED_DEVICE_TOKEN_PREFIX)
   let sessionKey: { key: WebDeviceSigningKey; deviceId?: string } | null = null
@@ -95,18 +100,15 @@ export function createWebRuntimeCredentialSource(args: {
       : storedKeyPlan(subtle)
 
   const storedKeyPlan = async (keySubtle: SubtleCrypto): Promise<WebRuntimeAuthPlan> => {
-    let existing = await store.get(recordId)
+    const existing = await store.get(recordId)
     const recordRevision = existing?.pairingRevision ?? -Infinity
     // Why: another tab re-paired since this tab loaded; its key is not ours to use or delete.
     if (existing && recordRevision > environment.pairingRevision) {
       return legacy()
     }
     // Why: a re-pair saved a fresh code; a key from an earlier pairing may be refused for good.
-    if (existing && recordRevision < environment.pairingRevision && !tokenForgotten) {
-      await store.remove(recordId)
-      existing = undefined
-    }
-    if (existing?.state === 'active' && existing.deviceId) {
+    const hasFreshCode = recordRevision < environment.pairingRevision && !tokenForgotten
+    if (existing?.state === 'active' && existing.deviceId && !hasFreshCode) {
       // Why: another tab (or a run that closed mid-migration) activated the key; drop the code.
       if (!tokenForgotten) {
         tokenForgotten = true
@@ -122,10 +124,19 @@ export function createWebRuntimeCredentialSource(args: {
       // Why: hosts always refuse the placeholder, so only a new pairing code can sign in again.
       throw createWebRuntimeUnauthorizedError('device-revoked')
     }
+    const pending = await store.get(pendingId)
+    const pendingRevision = pending?.pairingRevision ?? -Infinity
+    // Why: another tab is pairing with a newer code; same rule as for its active key above.
+    if (pending && pendingRevision > environment.pairingRevision) {
+      return legacy()
+    }
+    if (pending && pendingRevision < environment.pairingRevision) {
+      await store.remove(pendingId)
+    }
     const record = await getOrCreatePendingWebDeviceKey(
       store,
       keySubtle,
-      recordId,
+      pendingId,
       environment.pairingRevision
     )
     return {
@@ -162,18 +173,34 @@ export function createWebRuntimeCredentialSource(args: {
       if (plan.ephemeral) {
         sessionKey = { key: plan.key, deviceId }
       } else {
-        const record = await store.get(recordId)
+        // Another tab may have activated this key already.
+        const record = (await store.get(pendingId)) ?? (await store.get(recordId))
         if (!record || record.publicKeyB64 !== plan.key.publicKeyB64) {
           throw new Error('The device key changed while it was being registered')
         }
         // Why first: the token is deleted only after the key record is durably active.
-        await store.put({ ...record, state: 'active', deviceId })
+        await store.put({ ...record, id: recordId, state: 'active', deviceId })
+        await store.remove(pendingId)
       }
       tokenForgotten = true
       args.forgetStoredToken(deviceId)
     },
     migrationUnavailable: () => {
       unavailable = true
+    },
+    codeRefused: async () => {
+      const existing = await store.get(recordId).catch(() => undefined)
+      if (
+        existing?.state !== 'active' ||
+        !existing.deviceId ||
+        // Another tab's newer pairing is not ours to use.
+        (existing.pairingRevision ?? -Infinity) > environment.pairingRevision
+      ) {
+        return false
+      }
+      tokenForgotten = true
+      args.forgetStoredToken(existing.deviceId)
+      return true
     },
     deviceRevoked: async (deviceId) => {
       if (sessionKey?.deviceId === deviceId) {

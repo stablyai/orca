@@ -8,7 +8,7 @@ import type {
 
 export type WebRuntimeAuthOutcome =
   | { kind: 'failed'; reason: WebRuntimeAuthFailureReason }
-  // Storage trouble on the host: keep everything and reconnect with backoff.
+  // Storage trouble on the host, or a refused code beside a key that still works: reconnect.
   | { kind: 'retry' }
 
 /**
@@ -24,7 +24,10 @@ export async function resolveWebRuntimeAuthRejection(
     return { kind: 'failed', reason: 'insecure-origin' }
   }
   if (plan?.kind !== 'device-key') {
-    return { kind: 'failed', reason: 'unauthorized' }
+    // Why: opening a used or expired link must not lock out a browser that is already paired.
+    return (await source.codeRefused())
+      ? { kind: 'retry' }
+      : { kind: 'failed', reason: 'unauthorized' }
   }
   if (reply.errorCode === 'registry_unavailable') {
     return { kind: 'retry' }
