@@ -188,7 +188,16 @@ export class JournalSqlReaderLine {
       }
       return
     }
-    this.failUpTo(cutoff, error)
+    let floor = 0
+    for (const s of this.slots) {
+      if (this.canServe(s) && s.opening && s.pendingCount === 0) {
+        const seq = this.startedSeq.get(s)
+        if (seq !== undefined && seq < cutoff && seq > floor) {
+          floor = seq
+        }
+      }
+    }
+    this.failUpTo(cutoff, error, floor)
     if (this.waitingCount > 0) {
       this.serve()
     }
@@ -210,10 +219,10 @@ export class JournalSqlReaderLine {
     return true
   }
 
-  private failUpTo(cutoff: number, error: Error): void {
+  private failUpTo(cutoff: number, error: Error, after = 0): void {
     for (const queue of [this.priority, this.queued]) {
       for (const entry of queue) {
-        if (entry.seq <= cutoff) {
+        if (entry.seq > after && entry.seq <= cutoff) {
           this.drop(queue, entry)
           entry.reject(error)
         }
