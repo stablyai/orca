@@ -18,6 +18,7 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { antigravityCarriedLevel } from '../catalog-providers/agent-session-option-catalog-antigravity'
+import { kiroModelPickClearsEffort } from '../catalog-providers/agent-session-option-catalog-kiro'
 import { catalogEffortLevels } from '../reconciliation/structured-agent-session-effective-effort'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
@@ -196,7 +197,16 @@ function modelOptionView(
     }
     view = commitStructuredAgentSessionOptionValues(view, initial, 'seeded')
   }
-  return commitStructuredAgentSessionOptionValues(view, held)
+  const previousModel = structuredAgentSessionModelId(view.record, 'own')
+  view = commitStructuredAgentSessionOptionValues(view, held)
+  // A send can capture the pending pick before the host returns the updated record.
+  if (kiroModelPickClearsEffort(view.record.agent, previousModel, held)) {
+    delete view.record.values.effort
+    if (view.acceptedInputSources) {
+      delete view.acceptedInputSources.effort
+    }
+  }
+  return view
 }
 
 /** Claude keeps the legacy baseline for older hosts; current hosts never send a shown default or a report. */
