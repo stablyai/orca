@@ -10,7 +10,6 @@ import type { AgentJournalTurnScope } from '../../../../shared/agent-session/jou
 import type { AgentSessionPromptSuggestion } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import * as dispatch from './structured-agent-session-dispatch'
-export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'

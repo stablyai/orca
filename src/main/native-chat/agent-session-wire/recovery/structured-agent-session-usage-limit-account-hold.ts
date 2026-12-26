@@ -1,4 +1,4 @@
-import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
+import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   isSignedOutReSignInMove,
   signedOutCutFence
@@ -16,7 +16,8 @@ import {
   switchFreeIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut,
-  type SwitchReset
+  type SwitchReset,
+  type UsageLimitHoldCut
 } from './structured-agent-session-usage-limit-chain'
 import {
   sameAccountHome,
@@ -45,10 +46,8 @@ import {
 } from './structured-agent-session-usage-limit-account-verdict'
 import type {
   UsageLimitAccountScope,
-  UsageLimitAccountUsage,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
-export type { UsageLimitAccountScope, UsageLimitAccountUsage, UsageLimitAccountVerdict }
 type AttributionHost = Pick<
   StructuredAgentSessionHostDeps,
   'launchAccountHome' | 'usageLimitAutoContinue'
@@ -231,12 +230,7 @@ export class UsageLimitAccountHolds {
   ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
-  verdict(
-    id: string,
-    limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
-      Pick<HostUsageLimitCut, 'window'>,
-    now: number
-  ): UsageLimitAccountVerdict {
+  verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
       this.movedSince.get(id),
       limited,
@@ -295,9 +289,7 @@ export class UsageLimitAccountHolds {
 
   readiness(
     id: string,
-    cut: Pick<HostUsageLimitCut, 'turnItemId' | 'turnEndedAt' | 'signedOut' | 'window'> & {
-      resetsAt: number
-    } & SwitchReset,
+    cut: UsageLimitHoldCut & Pick<HostUsageLimitCut, 'signedOut'>,
     now: number,
     notBefore = 0
   ) {

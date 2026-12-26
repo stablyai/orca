@@ -6,11 +6,10 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
-import { githubAvatarIcon, type RepoIcon } from '../../../shared/repository/appearance/repo-icon'
-import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { getProjectProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
 import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
 import { probeGitRemoteIdentity } from './repo-git-remote-identity'
+import { getAutomaticGitHubIconRefresh } from './github-icon-refresh'
+import { withGlabWebOrigin } from '../../gitlab/projects/glab-remote-web-origin'
 import { getProjectRuntimeReadGitOptions } from '../execution-host/project-runtime-git-options'
 import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
@@ -88,34 +87,12 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
     return !(probed === null && existing === null)
   }
   // Missing identities permit access; retain resolved identities when probes find nothing.
-  return !!probed && probed.canonicalKey !== existing.canonicalKey
-}
-
-function getAutomaticGitHubIconRefresh(
-  current: Repo,
-  probed: NonNullable<Repo['gitRemoteIdentity']>
-): RepoIcon | undefined {
-  if (
-    (current.upstream?.owner && current.upstream.repo) ||
-    current.repoIcon?.type !== 'image' ||
-    current.repoIcon.source !== 'github'
-  ) {
-    return undefined
-  }
-  const identity = getProjectProviderIdentity({
-    upstream: null,
-    repoIcon: undefined,
-    gitRemoteIdentity: probed
-  })
-  if (!identity || (identity.host && isUnresolvedSshHostAlias(identity.host))) {
-    return undefined
-  }
-  const icon = githubAvatarIcon(identity)
-  return icon.type === 'image' &&
-    current.repoIcon.src === icon.src &&
-    current.repoIcon.label === icon.label
-    ? undefined
-    : icon
+  return (
+    !!probed &&
+    (probed.canonicalKey !== existing.canonicalKey ||
+      probed.webOrigin !== existing.webOrigin ||
+      probed.remoteName !== existing.remoteName)
+  )
 }
 
 function writeIdentity(
@@ -181,6 +158,10 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {}),
       ...git
     })
+    const identity =
+      result.status === 'resolved'
+        ? await withGlabWebOrigin(result.identity, repo.gitRemoteIdentity, git)
+        : null
     // Aborted probes resolve as unavailable; prevent retired probes from re-seeding deadlines.
     if (controller.signal.aborted) {
       return false
@@ -189,14 +170,14 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       probeRetryAfterByLocation.delete(locationKey)
       return false
     }
-    if (result.status !== 'resolved') {
+    if (!identity) {
       probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
       // Unreachable hosts leave identity pending; only a successful git read can settle no-remote.
       return result.status === 'no-remote' ? writeIdentity(store, repo, null) : false
     }
 
     probeRetryAfterByLocation.set(locationKey, Date.now() + RESOLVED_IDENTITY_REFRESH_TTL_MS)
-    return writeIdentity(store, repo, result.identity)
+    return writeIdentity(store, repo, identity)
   })().finally(() => {
     // Retirement may have replaced this entry while the probe was running.
     if (inFlightProbesByLocation.get(locationKey)?.controller === controller) {

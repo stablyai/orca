@@ -4,7 +4,6 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { journalSqlReads, type JournalSqlReads } from '../journal-sql-reads'
 import { readJournalSqlPoint, type JournalSqlPointReadResult } from '../journal-sql-point-read'
-import type { StructuredAgentSessionHistoryJournal } from '../../agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 
 export const PREVIEW_TARGET = { sessionId: 'chat', epoch: 'epoch' }
 export const PREVIEW_PREFIX: readonly [sessionId: string, epoch: string] = [
@@ -72,16 +71,5 @@ export function wholeItemReads(reads: JournalSqlReads): JournalSqlReads {
       const { outputs: _outputs, ...whole } = filter
       return reads.visitItems(whole, visit)
     }
-  }
-}
-
-export function previewHistoryJournal(
-  reads: JournalSqlReads
-): StructuredAgentSessionHistoryJournal {
-  return {
-    cursor: () => ({ epoch: PREVIEW_TARGET.epoch, sequence: 1000000 }),
-    reads,
-    readInOrder: async <T>(read: (held: JournalSqlReads) => T | Promise<T>): Promise<T> =>
-      await read(reads)
   }
 }

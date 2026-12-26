@@ -14,7 +14,7 @@ import {
 } from '../status/journal-domain-status-inputs'
 import { journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { automationResultNoteOf } from '../../../../shared/bots/automations/bot-automation-result-note'
-import type { BotMemorySources, BotMemoryAfter } from '../../../../shared/bots/bot-memory-source'
+import type { BotMemorySources, BotMemoryAfter } from '#shared/bots/turns/bot-memory-source'
 import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
@@ -39,7 +39,7 @@ import {
 } from './journal-domain-first-submitted-prompt'
 
 import {
-  readJournalDomainTurnAttribution,
+  readJournalDomainTurnAttributions,
   type JournalTurnAttribution
 } from './journal-domain-turn-attribution'
 export type JournalConsumerRead =
@@ -50,7 +50,7 @@ export type JournalConsumerRead =
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
-  | { kind: 'turn-attribution'; turnId: string; through: number }
+  | { kind: 'turn-attribution'; turnIds: readonly string[]; through: number }
   | { kind: 'prompt-item'; end: 'first' | 'last' }
   | { kind: 'latest-task-list' }
   | { kind: 'run-mentions'; runId: string }
@@ -69,7 +69,7 @@ export type JournalConsumerReadResult =
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
   | { kind: 'operation-window'; window: JournalOperationWindow }
-  | { kind: 'turn-attribution'; attribution: JournalTurnAttribution }
+  | { kind: 'turn-attribution'; attributions: JournalTurnAttribution[] }
   | { kind: 'prompt-item'; item: AgentJournalRenderItem | null }
   | { kind: 'latest-task-list'; list: NativeChatTaskList | null }
   | {
@@ -93,7 +93,7 @@ export function readJournalDomainConsumer(
   if (operation.kind === 'turn-attribution') {
     return {
       kind: operation.kind,
-      attribution: readJournalDomainTurnAttribution(scope, operation.turnId, operation.through)
+      attributions: readJournalDomainTurnAttributions(scope, operation)
     }
   }
   if (operation.kind === 'first-submitted-prompt') {
@@ -287,8 +287,10 @@ function namingPrompt(scope: JournalSqlScope, floor: number, hostStartedAt?: num
 
 /** Status rows since the clear that are automation-result notes, and each reading send. */
 function readAutomationResultNotes(scope: JournalSqlScope, floor: number): AgentJournalSnapshot {
+  // Unnamed, SQLite walks every row since the clear to find the few status rows.
   const items = scope.db
-    .prepare(`SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND hidden=0
+    .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_kind
+    WHERE session_id=? AND epoch=? AND hidden=0
     AND kind='status' AND sequence>? ORDER BY sequence,sequence_index,ordinal`)
     .all(...scope.prefix, floor)
     .map((row) => scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json))

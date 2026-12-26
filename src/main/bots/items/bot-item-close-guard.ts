@@ -24,7 +24,7 @@ import {
 } from './bot-item-pr-refresh-pool'
 import type { BotItemRecord } from './bot-items-schema'
 
-export { disposePrRefreshPool, type LivePrCheckResult, type LivePrRefresher }
+export { disposePrRefreshPool, type LivePrCheckResult }
 
 const PR_TIMEOUT_MS = 8_000
 const PR_MAX_REFRESHES = 10

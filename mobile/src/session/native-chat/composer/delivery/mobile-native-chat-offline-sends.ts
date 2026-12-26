@@ -262,6 +262,17 @@ export function restoreMobileNativeChatOfflineSends(
   })
 }
 
+/** The messages keep their ids, so one on its way still settles once. */
+export function moveMobileNativeChatOfflineSends(from: string, to: string): void {
+  const moved = readMobileNativeChatOfflineSends(from)
+  if (moved.length > 0) {
+    updateMobileNativeChatOfflineQueue(from, () => [])
+    updateMobileNativeChatOfflineQueue(to, (current) =>
+      [...current, ...moved].sort((a, b) => a.seq - b.seq)
+    )
+  }
+}
+
 /** A closed tab's queue goes with it, as its draft does. */
 export function dropMobileNativeChatOfflineSends(scope: string): void {
   updateMobileNativeChatOfflineQueue(scope, () => [])

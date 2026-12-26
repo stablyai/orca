@@ -9,7 +9,7 @@ import {
   preWorkAgent
 } from './mobile-structured-agent-session-working'
 import { runningStructuredAgentSessionTurnId } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
-import { mobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
+import { useMobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
 import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
 import type {
@@ -101,10 +101,8 @@ export function useMobileStructuredAgentSession(
   })
   const { contextUsageSupport, accountUsageReported, ...optionFields } = options
 
-  const { approvalPrompt, questionPrompt, navigation, promptIdentity } = useMemo(
-    () => mobileStructuredLinkedPrompts(state, args.itemLink, sessionId),
-    [state, args.itemLink, sessionId]
-  )
+  const { approvalPrompt, questionPrompt, navigation, promptIdentity } =
+    useMobileStructuredLinkedPrompts(sessionState, args, sessionKey)
 
   const sends = useMobileStructuredSends({
     ...common,
@@ -223,6 +221,7 @@ export function useMobileStructuredAgentSession(
     queueCurrent: state.status !== 'loading' && savedAt === null,
     nextWhileMonitoring:
       liveQueue && backgroundTasks.view.isMonitoring ? state.nextQueuedMessageId : null,
+    commandStop: { state, stateRef },
     batchWorking: sendsWait,
     batchTurn: { turnId, queueSendsNext, sendsOut, sends },
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
@@ -271,8 +270,8 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: useMobileStructuredPermission(approvalPrompt, args),
-    question: projectStructuredQuestion(questionPrompt),
+    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
+    question: projectStructuredQuestion(questionPrompt, sessionKey),
     ...promptResponses,
     queued,
     commandRefusalCauses: useMemo(

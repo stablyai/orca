@@ -1,7 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { getNativeChatAgentProfile } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
@@ -23,20 +22,6 @@ export type MobileNativeChatDraftInputs = {
   unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 
-export function mobileNativeChatQueuedDraftChange(
-  change: (text: string) => void,
-  scope: string | null | undefined,
-  agent: string | null
-): (text: string) => void {
-  if (!scope) {
-    return change
-  }
-  const prefix = getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
-  return (text) => {
-    pruneMobileNativeChatDraftSkills(scope, text, prefix)
-    change(text)
-  }
-}
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()
 const listeners = new Map<string, Set<() => void>>()
@@ -48,6 +33,10 @@ export function mobileNativeChatDraftDestination(scope: string): MobileNativeCha
     destinations.set(scope, destination)
   }
   return destination
+}
+/** Whether anything was written or sent from this scope since the page opened. */
+export function hasMobileNativeChatDraftDestination(scope: string): boolean {
+  return destinations.has(scope)
 }
 export function readMobileNativeChatDraftInputs(scope: string | null): MobileNativeChatDraftInputs {
   return scope ? (drafts.get(scope) ?? empty) : empty
@@ -151,6 +140,8 @@ export function closeMobileNativeChatEditInputs(
   const target = typeof to === 'string' ? mobileNativeChatDraftDestination(to) : to
   if (target?.active) {
     updateMobileNativeChatDraftInputs(target, (current) => ({
+      ...input,
+      ...current,
       images: [
         ...current.images,
         ...input.images.filter(
@@ -200,7 +191,6 @@ export type {
 export {
   registerMobileNativeChatTextDestination,
   focusMobileNativeChatTextDestination,
-  blurMobileNativeChatTextDestination,
   captureMobileNativeChatTextDestination
 } from './mobile-composer-focus'
 export {
