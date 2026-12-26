@@ -25008,6 +25008,7 @@
       "keptAccount": {
         "removed": "Compte supprimé",
         "sendWith": "Envoyer avec {{account}}",
+        "continueWith": "Continuer avec {{account}}",
         "signInOnHost": "Connectez-vous à {{account}} sur {{host}}."
       },
       "antigravityAuth": {

@@ -25396,6 +25396,7 @@
       "keptAccount": {
         "removed": "Account removed",
         "sendWith": "Send with {{account}}",
+        "continueWith": "Continue with {{account}}",
         "signInOnHost": "Sign in to {{account}} on {{host}}."
       },
       "antigravityAuth": {

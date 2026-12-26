@@ -24187,6 +24187,7 @@
       "keptAccount": {
         "removed": "アカウントが削除されました",
         "sendWith": "{{account}} で送信",
+        "continueWith": "{{account}} で続行",
         "signInOnHost": "{{host}} で {{account}} にサインインしてください。"
       },
       "antigravityAuth": {

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -19,14 +20,35 @@ const ACCOUNT = '{account}'
 const HOST = '{host}'
 
 /** One line in which the names give way first, then the words around them. */
-function NamedText({ text, names }: { text: string; names: Record<string, string> }) {
+function NamedText({
+  text,
+  names,
+  place
+}: {
+  text: string
+  names: Record<string, string>
+  place: KeptAccountWordsProps['place']
+}) {
   return text.split(/(\{account\}|\{host\})/).map((part) =>
     part in names ? (
-      <bdi key={part} className="min-w-[8ch] shrink-[999] truncate" title={names[part]}>
+      <bdi
+        key={part}
+        className={cn(
+          'min-w-[8ch]',
+          // The title bar sizes the line by its shortest form, so this one may break anywhere.
+          place === 'chat'
+            ? 'shrink-[999] truncate'
+            : 'line-clamp-1 shrink-[99999] break-all whitespace-normal'
+        )}
+        title={names[part]}
+      >
         {names[part]}
       </bdi>
     ) : (
-      <span key={part} className="min-w-0 truncate whitespace-pre">
+      <span
+        key={part}
+        className={cn('whitespace-pre', place === 'chat' ? 'min-w-0 truncate' : 'shrink-0')}
+      >
         {part}
       </span>
     )
@@ -43,12 +65,13 @@ export function NativeChatKeptAccountDock({
   const card = account ? (
     <NativeChatDockJoinedCardFrame>
       <div className="flex min-h-8 min-w-0 items-center gap-2 py-[3px] pr-2.5 pl-3.5">
-        <AlertCircle aria-hidden className="size-3.5 shrink-0 text-status-warning-foreground" />
-        {account.state === 'removed' ? (
-          <Removed {...kept} account={account} />
-        ) : (
-          <SignedOut account={account} target={dock.pane.target} />
-        )}
+        <KeptAccountWords
+          account={account}
+          target={dock.pane.target}
+          place="chat"
+          busy={kept.sending}
+          onUse={kept.send}
+        />
       </div>
     </NativeChatDockJoinedCardFrame>
   ) : null
@@ -68,29 +91,72 @@ function JoinedCard({ card, children }: { card: React.ReactNode; children: React
   return <NativeChatDockJoinedCardContext value={value}>{children}</NativeChatDockJoinedCardContext>
 }
 
-function Removed({ account, sending, send }: KeptChat & { account: KeptChatAccount }) {
+type KeptAccountWordsProps = {
+  account: KeptChatAccount
+  target: RuntimeClientTarget
+  /** Above a chat's message box, or in a terminal's title bar. */
+  place: 'chat' | 'terminal'
+  busy: boolean
+  onUse: () => void
+}
+
+/** What is wrong with the account a conversation kept, and the one thing that fixes it. */
+export function KeptAccountWords(props: KeptAccountWordsProps): React.JSX.Element {
+  return (
+    <>
+      <span data-kept-account-icon="" className="shrink-0 text-status-warning-foreground">
+        <AlertCircle aria-hidden className={props.place === 'chat' ? 'size-3.5' : 'size-3'} />
+      </span>
+      {props.account.state === 'removed' ? <Removed {...props} /> : <SignedOut {...props} />}
+    </>
+  )
+}
+
+const textClass = (place: KeptAccountWordsProps['place']): string =>
+  place === 'chat' ? 'py-px leading-5 text-foreground' : ''
+const buttonSize = (place: KeptAccountWordsProps['place']) =>
+  place === 'chat' ? 'xs' : 'xs-compact'
+
+function Removed({ account, place, busy, onUse }: KeptAccountWordsProps): React.JSX.Element {
   const t = useTranslate()
   const name = account.label ?? t('accounts.claude.systemDefault', 'System default')
   return (
     <>
-      <p className="min-w-0 grow shrink-[0.01] truncate select-text py-px leading-5 whitespace-nowrap text-foreground">
+      <p
+        data-kept-account-text=""
+        className={cn(
+          'grow select-text whitespace-nowrap',
+          place === 'chat' ? 'min-w-0 shrink-[0.01] truncate' : 'shrink-0',
+          textClass(place)
+        )}
+      >
         {t('components.native-chat.keptAccount.removed', 'Account removed')}
       </p>
       <Button
         type="button"
-        size="xs"
+        size={buttonSize(place)}
         variant="outline-strong"
-        className="min-w-0 shrink"
-        disabled={sending}
-        onClick={send}
+        // In the title bar never narrower than its words and a short address.
+        className={place === 'chat' ? 'min-w-0 shrink' : 'shrink-[99999]'}
+        disabled={busy}
+        onClick={onUse}
       >
-        {sending ? <LoadingSpinner className="size-3" /> : null}
+        {busy ? <LoadingSpinner className="size-3" /> : null}
         <span className="flex min-w-0">
           <NamedText
-            text={t('components.native-chat.keptAccount.sendWith', 'Send with {{account}}', {
-              account: ACCOUNT
-            })}
+            text={
+              place === 'chat'
+                ? t('components.native-chat.keptAccount.sendWith', 'Send with {{account}}', {
+                    account: ACCOUNT
+                  })
+                : t(
+                    'components.native-chat.keptAccount.continueWith',
+                    'Continue with {{account}}',
+                    { account: ACCOUNT }
+                  )
+            }
             names={{ [ACCOUNT]: name }}
+            place={place}
           />
         </span>
       </Button>
@@ -98,7 +164,7 @@ function Removed({ account, sending, send }: KeptChat & { account: KeptChatAccou
   )
 }
 
-function SignedOut({ account, target }: { account: KeptChatAccount; target: RuntimeClientTarget }) {
+function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX.Element {
   const t = useTranslate()
   const local = target.kind === 'local'
   const host = useStructuredAgentSessionHostPlace(target)
@@ -113,15 +179,26 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
       })
   return (
     <>
-      <p className="flex min-w-0 flex-1 overflow-hidden select-text py-px leading-5 text-foreground">
-        <NamedText text={text} names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }} />
+      <p
+        data-kept-account-text=""
+        className={cn(
+          'flex flex-1 select-text',
+          place === 'chat' ? 'min-w-0 overflow-hidden' : 'basis-auto',
+          textClass(place)
+        )}
+      >
+        <NamedText
+          text={text}
+          names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }}
+          place={place}
+        />
       </p>
       {signIn ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
-              size="xs"
+              size={buttonSize(place)}
               variant="outline-strong"
               disabled={signIn.signingIn}
               onClick={signIn.signIn}

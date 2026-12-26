@@ -25194,6 +25194,7 @@
       "keptAccount": {
         "removed": "帳戶已移除",
         "sendWith": "使用 {{account}} 傳送",
+        "continueWith": "使用 {{account}} 繼續",
         "signInOnHost": "請在 {{host}} 上登入 {{account}}。"
       },
       "antigravityAuth": {

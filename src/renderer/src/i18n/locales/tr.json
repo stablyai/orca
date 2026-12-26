@@ -25045,6 +25045,7 @@
       "keptAccount": {
         "removed": "Hesap kaldırıldı",
         "sendWith": "{{account}} ile gönder",
+        "continueWith": "{{account}} ile devam et",
         "signInOnHost": "{{host}} üzerinde {{account}} hesabında oturum açın."
       },
       "antigravityAuth": {

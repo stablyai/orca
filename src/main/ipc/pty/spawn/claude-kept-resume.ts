@@ -1,13 +1,8 @@
-import {
-  RESUME_COMMAND_REQUIRED,
-  resumeAccountErrors
-} from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { RESUME_COMMAND_REQUIRED } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import type { PtySpawnOperationState } from './spawn-operation-state'
-import { dirname } from 'node:path'
-import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   tokenizeStartupCommand,
   quoteStartupArg,
@@ -16,102 +11,51 @@ import {
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
 import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import * as profiles from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import * as chats from '../../../claude/structured/launch/claude-chat-account'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import {
+  ClaudeResumeAccountError,
+  namedPaneStart,
+  ownerOf,
+  type NamedPaneStart
+} from '../../../runtime/terminal/launch/claude-kept-pane'
+import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import type { PtyIpcSpawnState } from '../ipc/spawn-state'
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
 type State = PtyIpcSpawnState | RuntimePtySpawnState
-type Reason = keyof typeof resumeAccountErrors
-
-class ClaudeResumeAccountError extends Error {
-  constructor(readonly reason: Reason) {
-    super(resumeAccountErrors[reason])
-  }
-}
-
-function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
-  const dir = folders.claudeTranscriptConfigDir(path)
-  if (!dir) {
-    return
-  }
-  const id = claudeProfileHomeAccountId(dirname(dirname(router.pointerPath)), dir)
-  const matches = router.savedAccounts().filter((row) => {
-    const folder = folders.resolveClaudePaneFolder(path, [row], undefined, process.platform)
-    return row.managedAuthRuntime !== 'wsl' && (row.id === id || folder?.kind === 'account')
-  })
-  if (matches.length > 1) {
-    return
-  }
-  const system =
-    folders.claudeConfigFolderKey(dir) === folders.claudeConfigFolderKey(router.systemDefaultHome())
-  return matches[0]?.id ?? id ?? (system ? null : undefined)
-}
-
-async function ownerOf(
-  router: ClaudeProfileRouter,
-  runtime: OrcaRuntimeService | undefined,
-  session: sessions.AgentProviderSessionMetadata
-) {
-  const rows = runtime?.getAgentRowsForProviderSession('claude', session) ?? []
-  const owners = new Set<string | null | undefined>()
-  if (rows.length && runtime) {
-    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('claude')?.terminal
-    if ((await terminal?.warm?.()) === false) {
-      throw new ClaudeResumeAccountError('cannot_check')
-    }
-    for (const row of rows) {
-      if (row.connectionId || row.structuredHost || row.providerSession?.id !== session.id) {
-        continue
-      }
-      const pane = terminal?.paneForKey?.(row.paneKey)
-      const identity =
-        pane?.session?.id === session.id
-          ? pane
-          : row.paneSleep && {
-              paneKey: row.paneKey,
-              pty: { ...row.paneSleep, incarnationId: row.paneSleep.incarnationId ?? null },
-              session: row.providerSession
-            }
-      const path = identity?.session?.transcriptPath ?? row.providerSession.transcriptPath
-      const known = identity && terminal?.resumePaneAccount?.(identity)
-      owners.add(known === undefined ? transcriptOwner(router, path) : known)
-    }
-  }
-  owners.delete(undefined)
-  return owners.size
-    ? owners.size === 1
-      ? [...owners][0]
-      : undefined
-    : transcriptOwner(router, session.transcriptPath)
-}
-
 async function prepareKept(
   runtime: OrcaRuntimeService | undefined,
   router: ClaudeProfileRouter,
   session: sessions.AgentProviderSessionMetadata,
   env: Record<string, string> = {},
+  /** Only ever this account: anything else by now, or one that cannot be checked, starts nothing. */
+  named?: NamedPaneStart,
   retry = true
 ): Promise<State['claudeAuth'] | undefined> {
   const { host, hostPick } = router.hostSelection()
-  if (!hostPick?.keep) {
+  if (!hostPick?.keep || (named && named.sessionId !== session.id)) {
     return
   }
   try {
-    const terminalOwner = await ownerOf(router, runtime, session)
+    const terminalOwner = named ? named.accountId : await ownerOf(router, runtime, session)
     if (terminalOwner === undefined) {
       return
     }
     const source = { terminalOwner }
     const inherited = withoutInheritedClaudeConfigDir(process.env)
-    const prepared = await chats.claudeChatSidecar(source, { ...inherited, ...env }).catch(() => {
-      throw new ClaudeResumeAccountError(chats.claudeChatAccount(source)?.reason ?? 'cannot_check')
-    })
+    const prepared = await chats
+      .claudeChatSidecar(source, { ...inherited, ...env }, !!named)
+      .catch(async () => {
+        const reason = chats.claudeChatAccount(source)?.reason
+        const login = await chats.claudeLoginState(router, terminalOwner)
+        const known = reason ?? (login === 'signed_out' ? login : 'cannot_check')
+        throw new ClaudeResumeAccountError(known)
+      })
     if (!prepared) {
       return
     }
@@ -122,7 +66,10 @@ async function prepareKept(
       envPatch: router.terminalEnv(),
       validateResume: () => {
         const next = chats.claudeChatAccount(source)
-        if (!next || next.selected) {
+        if (named && (!next || (named.selected && !next.selected))) {
+          throw new ClaudeResumeAccountError(next ? 'removed' : 'cannot_check')
+        }
+        if (!next || (next.selected && !named)) {
           return undefined
         }
         if (next.reason || next.home() !== configDir) {
@@ -132,8 +79,8 @@ async function prepareKept(
       }
     }
   } catch (error) {
-    if (retry && router.hostSelection().host !== host) {
-      return prepareKept(runtime, router, session, env, false)
+    if (retry && !named && router.hostSelection().host !== host) {
+      return prepareKept(runtime, router, session, env, undefined, false)
     }
     throw error instanceof ClaudeResumeAccountError
       ? error
@@ -153,15 +100,20 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
   const saved = savedResumeRecord(store, paneKey)
   const source = coldRestoreSource(runtime, paneKey, saved)
   if (router && source?.agent === 'claude') {
-    const auth = await prepareKept(runtime, router, source.providerSession, args.env)
+    const named = namedPaneStart(paneKey)
+    const auth = await prepareKept(runtime, router, source.providerSession, args.env, named)
     if (auth) {
       throw new Error(RESUME_COMMAND_REQUIRED)
     }
+  }
+  if (namedPaneStart(paneKey)) {
+    throw new ClaudeResumeAccountError('cannot_check')
   }
 }
 
 export async function prepareClaudeTerminal(ctx: State) {
   const { args, codexSelectionTarget: target } = ctx
+  const named = namedPaneStart(resolveEarlyPaneKey(args))
   if (
     args.launchAgent === 'claude' &&
     args.resumeProviderSession &&
@@ -175,11 +127,15 @@ export async function prepareClaudeTerminal(ctx: State) {
     const router = profiles.getClaudeProfileRouter()
     const session = sessions.normalizeAgentProviderSession(args.resumeProviderSession)
     const kept =
-      router && session && (await prepareKept(ctx.deps.runtime, router, session, args.env))
+      router && session && (await prepareKept(ctx.deps.runtime, router, session, args.env, named))
     if (kept) {
       ctx.claudeAuth = kept
       return
     }
+  }
+  // Named, but not pinned above: the ordinary start would run on whatever is selected.
+  if (named) {
+    throw new ClaudeResumeAccountError('cannot_check')
   }
   args.env = profiles.withClaudeProfileTerminalEnv(args.env, target)
   ctx.claudeAuth =

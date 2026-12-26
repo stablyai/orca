@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
@@ -80,6 +81,7 @@ type CachedLoginEntry = {
   signature: string
   readAt: number
   login: ClaudeFolderLogin | null
+  loggedOut?: boolean
   retryAfter?: number
 }
 const logins = new Map<string, CachedLoginEntry>()
@@ -117,6 +119,23 @@ export function claudeStateLogin(state: Record<string, unknown>): ClaudeFolderLo
     ...(id && organizationUuid && { claudeUser: { id, organizationUuid } })
   }
 }
+
+/** What Claude's own sign-out leaves: its used state file with no login or key; any other shape proves nothing. */
+function claudeStateLoggedOut(state: Record<string, unknown>): boolean {
+  const keys = state.customApiKeyResponses
+  return (
+    typeof state.userID === 'string' &&
+    typeof state.numStartups === 'number' &&
+    !('oauthAccount' in state) &&
+    !('primaryApiKey' in state) &&
+    // Orca copies the keys a person declined into every account's folder.
+    (keys === undefined || (isPlainRecord(keys) && !('approved' in keys)))
+  )
+}
+
+/** Whether the last read of that file, which everyone asking at once shares, proves a sign-out. */
+export const isClaudeFolderLoggedOut = (stateFile: string): boolean =>
+  logins.get(stateFile)?.loggedOut === true
 
 /** `maxAgeMs` also skips stat calls while the cached login is fresh. */
 export function readClaudeFolderLogin(stateFile: string, maxAgeMs = 0): ClaudeFolderLogin | null {
@@ -159,12 +178,13 @@ export function readClaudeFolderLogin(stateFile: string, maxAgeMs = 0): ClaudeFo
     return null
   }
   const login = read.kind === 'present' ? claudeStateLogin(read.value) : null
-  logins.set(stateFile, { signature, readAt, login })
+  const loggedOut = read.kind === 'present' && claudeStateLoggedOut(read.value)
+  logins.set(stateFile, { signature, readAt, login, loggedOut })
   return login
 }
 
 type StateLoginReadResult =
-  | { kind: 'parsed'; login: ClaudeFolderLogin | null }
+  | { kind: 'parsed'; login: ClaudeFolderLogin | null; loggedOut: boolean }
   | { kind: 'absent' }
   | { kind: 'io-error' }
 
@@ -229,7 +249,11 @@ async function readObservedLogin(
     generation,
     result: readClaudeStateObjectAsync(stateFile).then((outcome): StateLoginReadResult =>
       outcome.kind === 'parsed'
-        ? { kind: 'parsed', login: outcome.value ? claudeStateLogin(outcome.value) : null }
+        ? {
+            kind: 'parsed',
+            login: outcome.value && claudeStateLogin(outcome.value),
+            loggedOut: outcome.value !== null && claudeStateLoggedOut(outcome.value)
+          }
         : outcome
     )
   }
@@ -245,7 +269,7 @@ async function readObservedLogin(
       logins.set(
         stateFile,
         outcome.kind === 'parsed'
-          ? { signature: read.signature, readAt, login: outcome.login }
+          ? { ...outcome, signature: read.signature, readAt }
           : {
               signature: read.signature,
               readAt,

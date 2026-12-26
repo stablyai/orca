@@ -4,7 +4,6 @@ import {
   UseAccountParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
-import { getManagedAccountDisplayName } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import {
   readAgentSessionFailureFact,
@@ -30,10 +29,14 @@ import {
   requireInstalledStructuredHost,
   structuredSendCallerFor
 } from '../structured-sessions/creation/structured-agent-session-gate'
+import { continueKeptPane, keptPaneAccount, namedKeptAccount } from './kept-pane-account'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineMethod, notShared, type RpcContext } from '../../core'
 
-export type KeptSend = ReturnType<(typeof UseAccountParams)['parse']> & {
+export type KeptSend = Extract<
+  ReturnType<(typeof UseAccountParams)['parse']>,
+  { sessionId: string }
+> & {
   caller: StructuredAgentSessionCaller
   operationId: string
   workerActive: (sessionId: string) => boolean
@@ -172,8 +175,12 @@ export const KEPT_CHAT_METHODS = [
     name: 'accounts.keptChat',
     ...notShared('accounts-admin'),
     params: KeptChatParams,
-    handler: async ({ sessionId, messageId }, ctx): Promise<KeptChatAccount | null> => {
+    handler: async (params, ctx): Promise<KeptChatAccount | null> => {
       requirePerson(ctx)
+      if ('paneKey' in params) {
+        return keptPaneAccount(ctx.runtime, params.paneKey)
+      }
+      const { sessionId, messageId } = params
       const host = await requireInstalledStructuredHost(ctx, sessionId, true)
       const record = host.deps.store.getRecord(sessionId)
       const chat = record && claudeChatAccount(record)
@@ -202,13 +209,7 @@ export const KEPT_CHAT_METHODS = [
       if (!signedOut && !removed) {
         return null
       }
-      const names = ctx.runtime.requireStore().getSettings().managedAccountDisplayNames
-      const name = accountId && getManagedAccountDisplayName(names, 'claude', accountId)
-      return {
-        state: signedOut ? 'signed_out' : 'removed',
-        accountId,
-        label: name || account?.email
-      }
+      return namedKeptAccount(ctx.runtime, signedOut ? 'signed_out' : 'removed', chat, accountId)
     }
   }),
   defineMethod({
@@ -217,8 +218,13 @@ export const KEPT_CHAT_METHODS = [
     params: UseAccountParams,
     handler: async (params, ctx) => {
       requirePerson(ctx)
-      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const spent = ctx.runtime.getAutomaticSwitchRuntime().adapters.get('claude')?.targetHold
+      if ('paneKey' in params) {
+        const full = spent?.(params.accountId, undefined, Date.now()) !== undefined
+        await continueKeptPane(ctx.runtime, params, full)
+        return {}
+      }
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       await sendKeptMessages(host, {
         ...params,
         caller: structuredSendCallerFor(ctx),

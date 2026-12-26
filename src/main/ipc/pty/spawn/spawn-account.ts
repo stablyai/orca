@@ -1,3 +1,4 @@
+import { namedPaneStart } from '../../../runtime/terminal/launch/claude-kept-pane'
 import { needsResumeCommand } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { terminalStart } from '../../../telemetry/existing-session-start'
@@ -39,7 +40,9 @@ export function publishSpawnAccount(
       ? resume.id
       : undefined
   if (resume && !args.connectionId) {
-    terminalStart(provider, resume.transcriptPath, launchToken, undefined, resume.id)
+    // Continued on the selected account by a person: the old account is no longer the one it wants.
+    const path = namedPaneStart(paneKey)?.selected ? undefined : resume.transcriptPath
+    terminalStart(provider, path, launchToken, undefined, resume.id)
   }
   let accountId: string | null | undefined
   if (
