@@ -9,6 +9,7 @@ import {
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
+import type { DaemonPtyColdRestores } from './daemon-pty-cold-restores'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
 import type { DaemonPtyHistoryLocks } from './daemon-pty-history-locks'
 import { isolatesHistory, withHistoryIsolation } from './daemon-pty-history-isolation'
@@ -21,7 +22,10 @@ import type { DaemonPtyProducers } from './daemon-pty-producers'
 import type { DaemonPtySessionProbes } from './daemon-pty-session-probes'
 import type { DaemonPtySpawnContext, DaemonPtySpawnRequest } from './daemon-pty-spawn-request'
 import type { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
-import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import {
+  withStartupCommandNotice,
+  type ColdRestoreInfo
+} from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
@@ -59,6 +63,7 @@ type SessionSpawnParts = {
   probes: Pick<DaemonPtySessionProbes, 'canGetSize' | 'getAppliedSize' | 'readAppliedSize'>
   requests: Pick<DaemonPtySpawnRequest, 'createOrAttachSpawn'>
   results: Pick<DaemonPtySpawnResult, 'finishSpawn'>
+  coldRestores: Pick<DaemonPtyColdRestores, 'isAsleep'>
 }
 
 /** Spawns or attaches a session, reading what history can restore before the daemon is asked. */
@@ -191,7 +196,7 @@ export class DaemonPtySessionSpawn {
         requestedCwd,
         wslDistro: recoveryWslDistro
       })
-      return {
+      const restored = {
         ...restoreInfo,
         cwd: await resolveColdRestoreStartupCwd({
           recoveredCwd,
@@ -199,6 +204,11 @@ export class DaemonPtySessionSpawn {
           command: opts.command
         })
       }
+      return restoreInfo.startupCommandSent &&
+        !opts.command &&
+        !this.parts.coldRestores.isAsleep(recoverySessionId)
+        ? withStartupCommandNotice(restored)
+        : restored
     }
 
     if (this.parts.shutdowns.wasKilled(sessionId)) {

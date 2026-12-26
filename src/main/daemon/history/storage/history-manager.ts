@@ -172,7 +172,8 @@ export class HistoryManager {
   /** A restored shell can start elsewhere than the one it replaces; its writer may be suspended. */
   recordRestoredStart(sessionId: string, cwd: string): void {
     // The probed folder too: it outranks the checkpoint the old shell left.
-    this.updateMeta(sessionId, { cwd, lastProbedCwd: cwd })
+    // The new shell was sent no startup command that a later restore could miss.
+    this.updateMeta(sessionId, { cwd, lastProbedCwd: cwd, startupCommandSent: undefined })
   }
 
   suspendSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {

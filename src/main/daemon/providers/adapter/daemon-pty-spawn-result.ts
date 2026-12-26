@@ -263,6 +263,8 @@ export class DaemonPtySpawnResult {
         cwd: effectiveCwd ?? '',
         cols: effectiveCols,
         rows: effectiveRows,
+        // An agent pane has its own resume.
+        startupCommandSent: Boolean(opts.command && !opts.launchAgent),
         ...(recoveryFreeze ? { recoveryFreeze } : {}),
         ...(historyRecovery.unreadableSessionId === sessionId
           ? { quarantineUnreadableRecovery: true }

@@ -7,6 +7,7 @@ import type { TerminalHistoryLogContents } from '../storage/terminal-history-log
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
+import { RESET_GRAPHIC_RENDITION } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
 import type { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
@@ -25,6 +26,7 @@ export type ColdRestoreInfo = {
   pendingEscapeTailAnsi?: string
   lastTitle?: string
   terminalOwner?: TerminalOwner
+  startupCommandSent?: boolean
 }
 
 export type ColdRestoreDetection =
@@ -99,7 +101,37 @@ export function coldRestoreInfoFromSnapshot(
       ? { pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi }
       : {}),
     ...(snapshot.lastTitle ? { lastTitle: snapshot.lastTitle } : {}),
-    ...(snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {})
+    ...(snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {}),
+    ...(meta.startupCommandSent ? { startupCommandSent: true } : {})
+  }
+}
+
+/** Restored text looks like the old session, so say below it that its startup command is gone. */
+export async function withStartupCommandNotice(info: ColdRestoreInfo): Promise<ColdRestoreInfo> {
+  // An alternate-screen session restores its normal buffer when it has one.
+  const field =
+    info.modes.alternateScreen && info.scrollbackAnsi ? 'scrollbackAnsi' : 'snapshotAnsi'
+  const emulation = await loadHeadlessEmulator().catch(() => null)
+  if (!emulation) {
+    return info
+  }
+  const { cols, rows } = info
+  const emulator = new emulation.DurableHistoryReplayEmulator({ cols, rows, scrollback: 0 })
+  try {
+    const modes = info.modes.alternateScreen ? '' : info.rehydrateSequences
+    if (!(await new ColdRestoreReplayWriter(emulator).write(modes + info[field]))) {
+      return info
+    }
+    // Start below the last row: the dead process's cursor and margins can sit on rows that must stay.
+    // Turn wrapping back on, or a narrow terminal cuts off "was not run again".
+    const start = `${emulator.freshShellAfterHistorySequence()}${RESET_GRAPHIC_RENDITION}\x1b[?7h\x1b]8;;\x1b\\`
+    const notice = `${start}--- session restored, startup command was not run again ---\r\n`
+    return { ...info, [field]: info[field] + notice }
+  } catch {
+    // The old text without the line beats no terminal.
+    return info
+  } finally {
+    emulator.dispose()
   }
 }
 
