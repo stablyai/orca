@@ -7,6 +7,7 @@ import {
 import { openReleasedHolder } from './agent-launch-resume-holder'
 
 const hostMock = vi.hoisted(() => ({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: types an initial value that the tests replace.
   record: null as AgentSessionRecord | null,
   onReveal: () => ({})
 }))
@@ -49,6 +50,7 @@ function open(record: AgentSessionRecord, onReveal = () => ({})) {
   hostMock.record = record
   hostMock.onReveal = onReveal
   const context = { runtime: { publishStructuredAgentSessionTab: vi.fn(async () => {}) } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
   const run = openReleasedHolder(context as never, refusal as never, {
     beforeCommit: true,
     worktreeId: 'workspace-1',
