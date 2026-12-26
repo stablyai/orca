@@ -18,6 +18,7 @@ import type {
 import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-usage-limit-onward'
 
 export type TerminalOutcomeEntry = {
+  isClaude?: true
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
   dispatchId?: string | null
   onward?: ActiveTerminalOnward | null
@@ -49,7 +50,7 @@ export function trackTerminalWorkingTurn(
       : undefined
   if (
     change.kind === 'observed' &&
-    (!previousStop?.resolvedAccount || previousStop.opening) &&
+    (!previousStop?.isClaude || !previousStop.resolvedAccount || previousStop.opening) &&
     (pending?.provider !== 'claude' || pending.opening)
   ) {
     return
@@ -157,12 +158,13 @@ export function trackTerminalOutcome(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
+  row: { agentType?: string; stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
   run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {
   let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
   const entry: TerminalOutcomeEntry = {
+    isClaude: row.agentType === 'claude' ? true : undefined,
     stateStartedAt: row.stateStartedAt,
     turnEndedAt: terminalRowTurnEndedAt(row),
     promise: new Promise<TerminalLimitSwitchOutcome>((resolve) => {
