@@ -213,10 +213,14 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
   const runtime = {
     readStoreInstallationId: async () => a.instId ?? INST,
-    getWorktreePs: async () => ({
-      truncated: false,
-      worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
-    }),
+    parts: {
+      overview: {
+        getWorktreePs: async () => ({
+          truncated: false,
+          worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
+        })
+      }
+    },
     getExistingOrchestrationDb: () => a.db ?? null,
     ...(a.botItems ? { botItems: a.botItems } : {}),
     ...(hostPRCache ? { hostPRCache } : {})
