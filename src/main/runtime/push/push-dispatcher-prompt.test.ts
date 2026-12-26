@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attachMobilePushPrompt } from '../../../shared/mobile-push-prompt'
-import type { MobilePushPrompt } from '../../../shared/notifications/mobile-push-contract'
+import { attachMobilePushPrompt } from '#shared/mobile-push-prompt'
+import type { MobilePushPrompt } from '#shared/notifications/mobile-push-contract'
 import type { PushSendNotification } from './push-gateway-client'
 import { PushPromptCategoryGate } from './push-prompt-category-gate'
 import {

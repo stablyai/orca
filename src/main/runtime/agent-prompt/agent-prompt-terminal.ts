@@ -1,14 +1,14 @@
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
 import {
   mapTerminalPrompt,
   parseTerminalPromptId,
   terminalInternalPromptId
-} from '../../../shared/agent-prompt/pending-agent-prompt'
+} from '#shared/agent-prompt/pending-agent-prompt'
 import type {
   AgentPromptRespondResult,
   PendingAgentPrompt
-} from '../../../shared/rpc-contract/agent-prompt-params'
+} from '#shared/rpc-contract/agent-prompt-params'
 import {
   TerminalAgentPromptAnswers,
   type TerminalAgentPromptAnswerRuntime

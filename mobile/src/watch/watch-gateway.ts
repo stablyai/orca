@@ -5,9 +5,7 @@ import {
   buildWatchSnapshot,
   parseWatchSessionKey,
   watchSessionKey,
-  type WatchSnapshotChat,
-  type WatchSnapshotInput,
-  type WatchSnapshotTerminal
+  type WatchSnapshotInput
 } from './watch-snapshot'
 
 export const WATCH_PUSH_INTERVAL_MS = 2_000
@@ -273,5 +271,3 @@ export function createWatchGatewayController(handlers: WatchGatewayHandlers) {
 }
 
 export type WatchGatewayController = ReturnType<typeof createWatchGatewayController>
-
-export type { WatchSnapshotChat, WatchSnapshotTerminal }

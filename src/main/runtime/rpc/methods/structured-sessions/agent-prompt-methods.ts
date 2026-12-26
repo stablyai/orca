@@ -3,7 +3,7 @@ import { structuredCallerFor } from './creation/structured-agent-session-gate'
 import {
   AgentPromptListPendingParams,
   AgentPromptRespondParams
-} from '../../../../../shared/rpc-contract/agent-prompt-params'
+} from '#shared/rpc-contract/agent-prompt-params'
 import { AgentPromptService } from '../../../agent-prompt/agent-prompt-service'
 import {
   createAgentPromptDirectory,
