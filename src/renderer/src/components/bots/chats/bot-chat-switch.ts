@@ -8,7 +8,7 @@ import {
   type NativeChatHarnessSwitchControl
 } from '../../native-chat/session/options/structured/use-native-chat-harness-switch'
 import { useConfirmBotHomeAgentSwitch } from '../home-chat/bot-home-agent-switch-confirm'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 
 /** Set in a bot's chat other than its Home Chat, where a switch leaves the bot's default alone. */
 export type BotChatSwitchScope = { botName: string; defaultAgent: string }

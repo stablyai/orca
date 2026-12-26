@@ -141,7 +141,7 @@ export class BotRequestStore {
     if (blocked) {
       return blocked
     }
-    const message = this.orchestration.insertMessage(input.message)
+    const message = this.orchestration.messages.insertMessage(input.message)
     this.insertRequestRow(message.id, input)
     return { kind: 'sent', message }
   }
@@ -171,7 +171,7 @@ export class BotRequestStore {
       throw new Error(`bot request ${message.id} is not reserved`)
     }
     return this.withinAdmission(() => {
-      const stored = this.orchestration.insertMessage(message)
+      const stored = this.orchestration.messages.insertMessage(message)
       onAdmitted?.()
       return stored
     })
@@ -179,7 +179,7 @@ export class BotRequestStore {
 
   /** Gives back a reserved place whose mail was never stored. */
   releaseBotRequest(messageId: string): void {
-    if (this.orchestration.getMessageById(messageId)) {
+    if (this.orchestration.inbox.getMessageById(messageId)) {
       return
     }
     this.db.prepare('DELETE FROM bot_requests WHERE message_id = ?').run(messageId)
