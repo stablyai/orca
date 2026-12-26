@@ -20,6 +20,7 @@ import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { modelCatalogWorkerSpawner } from '../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
@@ -150,6 +151,8 @@ export function createAcpModelCatalogProbe(
             spec.launchesWithModel && usesModelSpecificAcpEfforts(spec.agent)
               ? selectedModels?.[0]
               : undefined
+          const connectAcp = (target: ProviderProcessLaunch, opts: AcpAgentConnectionOptions) =>
+            createAcpAgentConnection(target, opts, modelCatalogWorkerSpawner())
           if (listing.kind === 'command') {
             const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
               {
@@ -200,7 +203,7 @@ export function createAcpModelCatalogProbe(
                 return await runAgentModelCatalogSession(
                   () =>
                     (listingProcess = gate.retain(
-                      (deps.connectSession ?? createAcpAgentConnection)(
+                      (deps.connectSession ?? connectAcp)(
                         { ...launch, args, env: { ...launch.env, ...folderEnv } },
                         connectionOptions
                       )
@@ -262,8 +265,7 @@ export function createAcpModelCatalogProbe(
             configured = result.configured
           } else {
             models = await runAgentModelCatalogSession(
-              () =>
-                gate.retain((deps.connect ?? createAcpAgentConnection)(launch, connectionOptions)),
+              () => gate.retain((deps.connect ?? connectAcp)(launch, connectionOptions)),
               async (connection) => {
                 const initialized = await connection.initialize()
                 assertStructuredAgentResolutionCurrent(operation)

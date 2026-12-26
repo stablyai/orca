@@ -6,7 +6,7 @@ import { MAX_BATCHED_WATCHER_EVENTS } from '../../watchers/filesystem-watcher-ev
 import type {
   WatcherProcessDeliveryOptions,
   WatcherProcessEvent
-} from '../parcel-watcher-process-protocol'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 
 const DIRECTORY_STAT_CONCURRENCY = 8
 const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)

@@ -16,19 +16,10 @@ import { isTopLevelView } from '../../../../../shared/ui-chrome/top-level-view'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
-import '../../../../../shared/orca-profiles/constants'
 import type { UISlice } from './ui-slice-contract'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
 import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-
-export {
-  sanitizeActivityBarArrangement,
-  sanitizeActivityBarPosition
-} from './ui-slice-hydration-activity-bar'
-export { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
-
-export { isSafePersistedRecordKey }
 
 export function sanitizePersistedRepoIds(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -68,7 +59,7 @@ export function hydrateTrustedOrcaHooks(
   return next
 }
 
-export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
+function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {}
   }

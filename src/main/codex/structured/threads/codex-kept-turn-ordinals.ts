@@ -257,8 +257,9 @@ export function settleKeptCodexHelperTurns(
     if (threadId === primaryThreadId || status === null || status === 'inProgress') {
       continue
     }
-    const notify = (method: string, params: Record<string, unknown>) =>
-      translator.handle({ type: 'notification', sessionId, threadId, method, params })
+    const event = { type: 'notification', sessionId, threadId, helperSnapshot: true } as const
+    const notify = (method: string, params: unknown) =>
+      translator.handle({ ...event, method, params })
     notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } })
     // A background command still running was seeded as such; its end arrives live.
     for (const item of items.filter((entry) => entry.status !== 'inProgress')) {
@@ -321,6 +322,7 @@ export async function savedRunningCodexRows(
 ): Promise<{
   helpers: string[]
   commands: string[][]
+  running: ReadonlySet<string>
   historyRows: Map<string, AgentJournalItemIdentity>
 }> {
   const helpers = new Set<string>()
@@ -352,7 +354,8 @@ export async function savedRunningCodexRows(
       .filter(([at]) => !live.has(at))
       .map(([, { turnItemKey, identity }]) => [turnItemKey, identity])
   )
-  return { helpers: [...helpers], commands, historyRows }
+  history.forEach(([at]) => live.add(at))
+  return { helpers: [...helpers], commands, historyRows, running: live }
 }
 
 /** The saved running commands still open: on a thread Codex just read (an older row it can't

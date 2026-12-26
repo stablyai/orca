@@ -30,7 +30,7 @@ export const openWorkspaceHttpLink: WorkspaceHttpLinkBrowserOpener = async (requ
       (outcome.status === 'refused' || outcome.status === 'unsupported')
     ) {
       const { showLinkOpenInGroupRefusedToast } =
-        await import('@/components/terminal-pane/links/files/terminal-file-open-in-group-toast')
+        await import('@/lib/files/open/terminal-file-open-in-group-toast')
       showLinkOpenInGroupRefusedToast()
     }
     return outcome.status === 'opened' ? outcome.result.browserPageId : null

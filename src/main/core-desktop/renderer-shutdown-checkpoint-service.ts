@@ -10,14 +10,17 @@ import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-s
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
-import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import {
+  isWslMoveUnsavedTextSaved,
+  isWslMoveWindowWriteHeld
+} from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { openFilesWithUnsavedText } from '../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { WrittenWorkspaceScope } from '../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { parseWindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
 import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from './renderer-shutdown-checkpoint-constants'
 import { stagedSessionForMain, type QuitResumeRecordsFor } from './renderer-shutdown-main-stage'
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
 import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
 import {
   MAIN_WINDOW_KEY,
@@ -107,17 +110,8 @@ export function createRendererShutdownCheckpointService(
       const attribution: WindowWriteAttribution = writer ?? { windowKey: senderWindowKey }
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
-        const sessions = isWslMoveWindowWriteHeld()
-          ? []
-          : capture.sessions.map(({ state, hostId, view }) => ({
-              state: windowSaveKeepingRelayOwnership(
-                store.getWorkspaceSession(hostId),
-                state,
-                'set'
-              ),
-              hostId,
-              view
-            }))
+        const textOnly = isWslMoveUnsavedTextSaved()
+        const sessions = isWslMoveWindowWriteHeld() && !textOnly ? [] : capture.sessions
         // Prepare distinct partitions before staging so staging partition i does not invalidate
         // TerminalSurfaceIndex or saved-partition caches before partition i+1 captures quit records.
         type PendingStage = {
@@ -130,7 +124,11 @@ export function createRendererShutdownCheckpointService(
         const seenHosts = new Set<ExecutionHostId>()
         const flushPending = (): void => {
           for (const item of pending) {
-            store.stageWorkspaceSessionBeforeUnload(item.session, item.hostId, item.written)
+            store.parts.sessionSnapshots.stageWorkspaceSessionBeforeUnload(
+              item.session,
+              item.hostId,
+              item.written
+            )
             recordSessionWriteTrace({
               op: 'shutdown-stage',
               hostId: item.hostId,
@@ -222,7 +220,15 @@ export function createRendererShutdownCheckpointService(
             seenHosts.add(resolvedHost)
             pending.push({
               hostId,
-              session: staged.session,
+              session: textOnly
+                ? {
+                    ...stored,
+                    openFilesByWorktree: openFilesWithUnsavedText(
+                      stored.openFilesByWorktree,
+                      staged.session.openFilesByWorktree
+                    )
+                  }
+                : staged.session,
               written: staged.written,
               rejectedForeign
             })
