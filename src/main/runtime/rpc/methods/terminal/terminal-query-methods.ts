@@ -3,6 +3,7 @@ import {
   resolveTabListTarget
 } from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
+import { showTerminalWithShellLifecycle } from '../../../runtime-shell-lifecycle-observation'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -15,6 +16,7 @@ import {
   TerminalAgentId,
   TerminalAgentStatus,
   TerminalHandle,
+  TerminalShow,
   TerminalInspectProcess,
   TerminalListParams,
   TerminalRead,
@@ -123,9 +125,11 @@ export const TERMINAL_QUERY_METHODS = [
     name: 'terminal.show',
     permission: 'workspace',
     share: 'not-shared',
-    params: TerminalHandle,
+    params: TerminalShow,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.showTerminal(params.terminal)
+      terminal: params.includeShellLifecycle
+        ? await showTerminalWithShellLifecycle(runtime, params.terminal)
+        : await runtime.showTerminal(params.terminal)
     })
   }),
   defineMethod({

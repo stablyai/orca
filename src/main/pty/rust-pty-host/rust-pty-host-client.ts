@@ -16,6 +16,7 @@ import {
 import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import { spawnRustPtyOverRpc } from './rust-pty-spawn-rpc'
 import {
+  notifyRustPtyResumeOutputGaps,
   parseHostEventMessage,
   resolveBundledConptyDllPath,
   RustPtyFrameDecoder,
@@ -49,6 +50,7 @@ export class RustPtyHostClient {
   private shuttingDown = false
   private detaching = false
   private handoverPrepared = false
+  private onOutputGap?: (ptyId: number) => void
   private readonly onClosed: () => void
   private readonly exitHook: () => void
 
@@ -163,15 +165,15 @@ export class RustPtyHostClient {
     return payload.handoverId === handoverId
   }
 
-  async abortHandover(timeoutMs = 5_000): Promise<void> {
+  async abortHandover(timeoutMs = 5_000, onOutputGap?: (ptyId: number) => void): Promise<void> {
+    this.onOutputGap = onOutputGap ?? this.onOutputGap
     await this.rpc.call({ op: 'abortHandover' }, timeoutMs)
     this.handoverPrepared = false
   }
-
-  async resumeStream(timeoutMs = 5_000): Promise<void> {
+  async resumeStream(timeoutMs = 5000, onOutputGap?: (ptyId: number) => void): Promise<void> {
+    this.onOutputGap = onOutputGap ?? this.onOutputGap
     await this.rpc.call({ op: 'resumeStream' }, timeoutMs)
   }
-
   async getReplayBuffer(ptyId: number, timeoutMs = 5_000): Promise<Buffer> {
     const payload = await this.rpc.call({ op: 'getReplayBuffer', ptyId }, timeoutMs)
     if (!isRecord(payload) || typeof payload.dataBase64 !== 'string') {
@@ -198,15 +200,7 @@ export class RustPtyHostClient {
     this.nextPtyId = Math.max(this.nextPtyId, params.ptyId + 1)
     const handle = new RustPtyHandle({
       handleId: params.ptyId,
-      pid: params.pid,
-      cols: params.cols,
-      rows: params.rows,
-      shellPath: params.shellPath,
-      ptsName: params.ptsName,
-      hasJob: params.hasJob,
-      usesSystemConpty: params.usesSystemConpty,
-      initialFgPgid: params.initialFgPgid,
-      initialUtf8Carry: params.initialUtf8Carry,
+      ...params,
       transport: this.transport
     })
     this.handles.set(params.ptyId, handle)
@@ -277,6 +271,7 @@ export class RustPtyHostClient {
       return
     }
     if (typeof message.id === 'number') {
+      notifyRustPtyResumeOutputGaps(message, this.handles, this.onOutputGap)
       this.rpc.resolveReply(message.id, message.ok === true, message.payload, message.error)
       return
     }
@@ -291,6 +286,7 @@ export class RustPtyHostClient {
       return
     }
     this.closed = true
+    this.onOutputGap = undefined
     process.removeListener('exit', this.exitHook)
     this.onClosed()
     this.rpc.rejectAll(error)

@@ -1,3 +1,8 @@
+import { SHELL_LIFECYCLE_BINDING_ENV } from '../../managed-shell-lifecycle'
+import {
+  SHELL_LIFECYCLE_STATE_ENV,
+  withShellLifecycleStateFile
+} from '../../managed-shell-lifecycle-state-file'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
@@ -74,6 +79,8 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
   try {
     const size = normalizePtySize(opts.cols, opts.rows)
     const env = createDaemonPtyEnvironment(opts, await isInheritedVsCodeGitAskpassDead())
+    delete env[SHELL_LIFECYCLE_BINDING_ENV]
+    delete env[SHELL_LIFECYCLE_STATE_ENV]
     const launch = createPtyShellLaunchPlan(opts, env)
 
     await preflightPtySpawn({
@@ -86,62 +93,64 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       throw new TerminalAttachCanceledError(opts.sessionId)
     }
 
-    let spawned: SpawnedDaemonPty
-    try {
-      spawned = await spawnNativeDaemonPty({
-        creationWork: work,
-        assertCreateAllowed: opts.assertCreateAllowed,
-        shellPath: launch.shellPath,
-        shellArgs: launch.shellArgs,
-        spawnCwd: launch.spawnCwd,
-        env,
-        cols: size.cols,
-        rows: size.rows,
-        cell: opts.cell,
-        windowsFallbackAttempts: launch.windowsFallbackAttempts,
-        // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
-        primaryArgsRespawnSafe:
-          !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
-        onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
-        ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
-      })
-    } catch (error) {
-      // A cancel that lands while ConPTY's startup is awaited is a cancel, not a spawn failure.
-      if (opts.cancelSignal?.aborted) {
-        throw new TerminalAttachCanceledError(opts.sessionId)
+    return await withShellLifecycleStateFile(env, async () => {
+      let spawned: SpawnedDaemonPty
+      try {
+        spawned = await spawnNativeDaemonPty({
+          creationWork: work,
+          assertCreateAllowed: opts.assertCreateAllowed,
+          shellPath: launch.shellPath,
+          shellArgs: launch.shellArgs,
+          spawnCwd: launch.spawnCwd,
+          env,
+          cols: size.cols,
+          rows: size.rows,
+          cell: opts.cell,
+          windowsFallbackAttempts: launch.windowsFallbackAttempts,
+          // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
+          primaryArgsRespawnSafe:
+            !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
+          onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
+          ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
+        })
+      } catch (error) {
+        // A cancel that lands while ConPTY's startup is awaited is a cancel, not a spawn failure.
+        if (opts.cancelSignal?.aborted) {
+          throw new TerminalAttachCanceledError(opts.sessionId)
+        }
+        if (process.platform === 'win32') {
+          throw formatPtySpawnError(error, launch.shellPath, launch.spawnCwd)
+        }
+        throw error
       }
-      if (process.platform === 'win32') {
-        throw formatPtySpawnError(error, launch.shellPath, launch.spawnCwd)
-      }
-      throw error
-    }
 
-    // Recorded here too: the shell outlives an app that quits before writing its own record.
-    noteTerminalRuntimeReleaseUser(
-      env,
-      [spawned.shellPath, ...launch.shellArgs],
-      spawned.process.pid
-    )
-    const handle = createDaemonPtySubprocessHandle({
-      process: spawned.process,
-      physicalOwner: spawned.physicalOwner,
-      shellPath: spawned.shellPath,
-      spawnCwd: spawned.spawnCwd,
-      env,
-      startupCommandDeliveredInShellArgs:
-        spawned.startupCommandDeliveredInShellArgs ?? launch.startupCommandDeliveredInShellArgs,
-      reportsChildExitStatus: spawned.reportsChildExitStatus,
-      requestedCwd: opts.cwd,
-      sessionId: opts.sessionId,
-      startupAgentRecognition: launch.startupAgentRecognition,
-      // Claimed here, synchronously with the handle's own subscription, so no event falls between.
-      ...(spawned.claimStartupEvents ? { startupEvents: spawned.claimStartupEvents() } : {})
+      // Recorded here too: the shell outlives an app that quits before writing its own record.
+      noteTerminalRuntimeReleaseUser(
+        env,
+        [spawned.shellPath, ...launch.shellArgs],
+        spawned.process.pid
+      )
+      const handle = createDaemonPtySubprocessHandle({
+        process: spawned.process,
+        physicalOwner: spawned.physicalOwner,
+        shellPath: spawned.shellPath,
+        spawnCwd: spawned.spawnCwd,
+        env,
+        startupCommandDeliveredInShellArgs:
+          spawned.startupCommandDeliveredInShellArgs ?? launch.startupCommandDeliveredInShellArgs,
+        reportsChildExitStatus: spawned.reportsChildExitStatus,
+        requestedCwd: opts.cwd,
+        sessionId: opts.sessionId,
+        startupAgentRecognition: launch.startupAgentRecognition,
+        // Claimed here, synchronously with the handle's own subscription, so no event falls between.
+        ...(spawned.claimStartupEvents ? { startupEvents: spawned.claimStartupEvents() } : {})
+      })
+      const startupCommand = windowsAttemptStartupCommand(
+        launch.windowsFallbackAttempts,
+        spawned.shellPath
+      )
+      return startupCommand === undefined ? handle : { ...handle, startupCommand }
     })
-    const startupCommand = windowsAttemptStartupCommand(
-      launch.windowsFallbackAttempts,
-      spawned.shellPath
-    )
-    return startupCommand === undefined ? handle : { ...handle, startupCommand }
   } finally {
     await work.finish()
     opts.onCreationDisposition?.(await work.completion)

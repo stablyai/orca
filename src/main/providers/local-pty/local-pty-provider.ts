@@ -15,7 +15,8 @@ import {
   confirmLocalPtyShellForeground,
   getLocalPtyForegroundProcess,
   hasLocalPtyChildProcesses,
-  inspectLocalPtyChildProcesses
+  inspectLocalPtyChildProcesses,
+  inspectLifecycleChildren
 } from './local-pty-foreground-inspection'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
@@ -29,6 +30,7 @@ import {
   advanceLoadGeneration,
   getLoadGeneration,
   ptyIncarnations,
+  ptyShellLifecycles,
   ptyLoadGeneration,
   ptyProcesses,
   ptyShutdownOperations,
@@ -57,6 +59,7 @@ import {
 import { spawnLocalPty } from './local-pty-spawn'
 import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
+const SHELL_LIFECYCLE_AUTHORITY = randomUUID()
 export class LocalPtyProvider implements IPtyProvider {
   private readonly foregroundAuthority = randomUUID()
   private foregroundEpoch = 0
@@ -161,6 +164,8 @@ export class LocalPtyProvider implements IPtyProvider {
   ): Promise<PtyProcessInspection> {
     const proc = ptyProcesses.get(id)
     const incarnation = ptyIncarnations.get(id)
+    const lifecycle = ptyShellLifecycles.get(id)
+    const lifecycleGeneration = lifecycle?.generation
     if (
       !proc ||
       !incarnation ||
@@ -169,7 +174,19 @@ export class LocalPtyProvider implements IPtyProvider {
       return {
         foregroundProcess: null,
         hasChildProcesses: true,
-        childProcessEvidence: 'unverifiable'
+        childProcessEvidence: 'unverifiable',
+        ...(options?.includeShellLifecycle && incarnation && lifecycle
+          ? {
+              shellLifecycle: {
+                ...(await lifecycle.observe('unverifiable')),
+                phase: 'unknown' as const,
+                confidence: 'none' as const,
+                reason: 'incarnation-mismatch',
+                ptyIncarnationId: incarnation,
+                authorityGeneration: SHELL_LIFECYCLE_AUTHORITY
+              }
+            }
+          : {})
       }
     }
     if (options?.foregroundOnly === true) {
@@ -196,26 +213,53 @@ export class LocalPtyProvider implements IPtyProvider {
       ? confirmLocalPtyForegroundProcess(id, true)
       : getLocalPtyForegroundProcess(id))
     // A steady-state poll never decides adoption or close, so it may read the cached process table.
-    const childProcessEvidence = await inspectLocalPtyChildProcesses(
-      id,
-      options?.steadyState !== true,
-      options?.ignoreDetached === true,
-      // This provider never proves a shell idle, so the pane re-checks anyway; keep the cheap job-only read.
-      options?.jobMembershipOnly === true ||
-        steadyPollJudgesByJobMembership(options, foregroundProcess)
-    )
-    // Neither asynchronous inspection may publish a replacement pane's identity.
+    const childProcessEvidence =
+      options?.includeShellLifecycle && process.platform !== 'win32'
+        ? await inspectLifecycleChildren(proc.pid)
+        : await inspectLocalPtyChildProcesses(
+            id,
+            options?.steadyState !== true,
+            options?.ignoreDetached === true,
+            options?.jobMembershipOnly === true ||
+              steadyPollJudgesByJobMembership(options, foregroundProcess)
+          )
+    const shellLifecycle =
+      options?.includeShellLifecycle && lifecycle
+        ? await lifecycle.observe(childProcessEvidence, lifecycleGeneration)
+        : undefined
+    // No asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
       return {
         foregroundProcess: null,
         hasChildProcesses: true,
-        childProcessEvidence: 'unverifiable'
+        childProcessEvidence: 'unverifiable',
+        ...(shellLifecycle
+          ? {
+              shellLifecycle: {
+                ...shellLifecycle,
+                phase: 'unknown' as const,
+                confidence: 'none' as const,
+                reason: 'incarnation-changed',
+                ptyIncarnationId: incarnation,
+                authorityGeneration: SHELL_LIFECYCLE_AUTHORITY
+              }
+            }
+          : {})
       }
     }
     return {
       foregroundProcess,
       hasChildProcesses: childProcessEvidence !== 'no-children',
-      childProcessEvidence
+      childProcessEvidence,
+      ...(shellLifecycle
+        ? {
+            shellLifecycle: {
+              ...shellLifecycle,
+              ptyIncarnationId: incarnation,
+              authorityGeneration: SHELL_LIFECYCLE_AUTHORITY
+            }
+          }
+        : {})
     }
   }
 

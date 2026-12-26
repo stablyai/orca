@@ -234,7 +234,7 @@ export class DaemonHandoverController {
     }
     let rolledBack: boolean
     try {
-      rolledBack = await abortTerminalHostHandover(client)
+      rolledBack = await abortTerminalHostHandover(client, ctx.hostHandover())
     } catch (error) {
       if (this.lease === lease) {
         this.armExportLease()

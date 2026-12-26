@@ -3,6 +3,12 @@ import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/p
 import { withInitialOutputDiagnostic } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 
 import type * as pty from 'node-pty'
+import { ManagedShellLifecycle, SHELL_LIFECYCLE_BINDING_ENV } from '../../managed-shell-lifecycle'
+import {
+  SHELL_LIFECYCLE_STATE_ENV,
+  claimShellLifecycleStateFile,
+  releaseShellLifecycleStateFile
+} from '../../managed-shell-lifecycle-state-file'
 import { isBracketedPasteSafeShell } from '../../../shared/shell/launch/startup-command-submission'
 import {
   discardStagedStartupCommand,
@@ -35,6 +41,7 @@ import {
   ptyDisposables,
   ptyExitDisposables,
   ptyIncarnations,
+  ptyShellLifecycles,
   ptyInitialCwd,
   ptyLoadGeneration,
   ptyPhysicalExits,
@@ -93,6 +100,17 @@ export function activateLocalPtySession(args: {
   )
   ptyLoadGeneration.set(id, getLoadGeneration())
   ptyIncarnations.set(id, incarnationId)
+  const shellLifecycleStatePath = env[SHELL_LIFECYCLE_STATE_ENV]
+  if (shellLifecycleStatePath) {
+    void ptyPhysicalExits
+      .get(id)
+      ?.exitedPromise.then(() => releaseShellLifecycleStateFile(shellLifecycleStatePath))
+  }
+  const shellLifecycle = new ManagedShellLifecycle(
+    env[SHELL_LIFECYCLE_BINDING_ENV],
+    shellLifecycleStatePath
+  )
+  ptyShellLifecycles.set(id, shellLifecycle)
   getOptions().onSpawned?.(id, incarnationId)
 
   const emitIngressData = (emission: PtyIngressEmission): void => {
@@ -158,9 +176,10 @@ export function activateLocalPtySession(args: {
     ? createWslGuestRootObserver((root) => ptyWslGuestRootById.set(id, root))
     : undefined
   const onDataDisposable = proc.onData((rawData) => {
-    initialOutput?.observe(rawData)
-    observeGuestRoot?.(rawData)
-    readiness.acceptData(rawData)
+    const data = shellLifecycle.accept(rawData)
+    initialOutput?.observe(data)
+    observeGuestRoot?.(data)
+    readiness.acceptData(data)
   })
   if (onDataDisposable) {
     disposables.push(onDataDisposable)
@@ -172,6 +191,7 @@ export function activateLocalPtySession(args: {
   let staging: StartupCommandStaging | undefined
   const onExitDisposable = proc.onExit(({ exitCode, signal }) => {
     exitedBeforeSpawnReply = true
+    void releaseShellLifecycleStateFile(shellLifecycleStatePath)
     discardStagedStartupCommand(staging)
     // node-pty may pair exitCode 0 with a fatal signal; classify while signal and spawn provenance are available.
     let cause = resolveProcessExitCause({
@@ -260,7 +280,13 @@ export function activateLocalPtySession(args: {
     }
     writeStartupCommandWhenShellReady(
       readiness.shellReadyPromise,
-      proc,
+      {
+        onData: proc.onData.bind(proc),
+        write: (data) => {
+          shellLifecycle.invalidateInput()
+          proc.write(data)
+        }
+      },
       staging.command,
       (cleanup) => {
         readiness.setStartupCommandCleanup(cleanup)
@@ -274,6 +300,7 @@ export function activateLocalPtySession(args: {
   // Memory collection needs a proven positive OS PID; node-pty can briefly publish zero during spawn.
   const rawPid = proc.pid
   const pid = typeof rawPid === 'number' && Number.isFinite(rawPid) && rawPid > 0 ? rawPid : null
+  claimShellLifecycleStateFile(shellLifecycleStatePath)
   return {
     id,
     incarnationId,

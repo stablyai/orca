@@ -63,6 +63,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       'inspectProcess',
       {
         sessionId: id,
+        ...(options?.includeShellLifecycle === true ? { includeShellLifecycle: true } : {}),
         ...(options?.expectedIncarnationId
           ? { expectedIncarnationId: options.expectedIncarnationId }
           : {}),

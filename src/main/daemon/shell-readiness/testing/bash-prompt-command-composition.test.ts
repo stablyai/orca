@@ -8,6 +8,7 @@ import { getBashShellReadyRcfileContent } from '../../../providers/local-pty/loc
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../../pty/shell-startup/posix-shell-startup-command'
 
 const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
+const LEGACY_GATE = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
 const itWithBash = hasBash ? it : it.skip
 const bashMajor = hasBash
   ? Number(spawnSync('bash', ['-lc', 'printf %s "${BASH_VERSINFO[0]}"']).stdout)
@@ -30,7 +31,7 @@ function runInteractiveBash(
   extraEnv: NodeJS.ProcessEnv = {}
 ): string {
   const rcfile = join(tempHome, 'rcfile')
-  writeFileSync(join(tempHome, '.bash_profile'), profile)
+  writeFileSync(join(tempHome, '.bash_profile'), `unset PROMPT_COMMAND; PS0=''\n${profile}`)
   writeFileSync(rcfile, rcfileContent)
   // Why: the launcher must not source the test profile or a runner's BASH_ENV itself.
   const { BASH_ENV: _bashEnv, ENV: _env, ...inheritedEnv } = process.env
@@ -78,6 +79,63 @@ describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND compos
 
   afterEach(() => {
     rmSync(tempHome, { recursive: true, force: true })
+  })
+
+  itWithBash.each([
+    ['codex', false, false],
+    ['codex', true, false],
+    ['ready', false, false],
+    ['ready', true, false],
+    ['codex', false, true],
+    ['codex', true, true]
+  ] as const)(
+    'preserves incoming DEBUG status (%s legacy=%s functrace=%s)',
+    (features, legacy, functrace) => {
+      const profile = `unset HISTFILE; PS1='DEBUG_PROMPT> '\n${functrace ? 'set -T' : ''}\ntrap 'printf "DEBUG_STATUS:%s:%s\\n" "$?" "$BASH_COMMAND"' DEBUG`
+      const wrapper = getDaemonBashShellReadyRcfileContent()
+      const output = runInteractiveBash(
+        profile,
+        tempHome,
+        'false; : __orca_nonzero_probe\ntrue; : __orca_zero_probe\nexit 0\n',
+        legacy ? wrapper.replaceAll(LEGACY_GATE, '0') : wrapper,
+        'bash',
+        {
+          ORCA_SHELL_FEATURES: features,
+          _ORCA_SHELL_LIFECYCLE_BINDING: 'debug-status-fixture',
+          _ORCA_SHELL_LIFECYCLE_STATE: join(tempHome, 'state')
+        }
+      )
+      expect(output).toContain('DEBUG_STATUS:1:: __orca_nonzero_probe')
+      expect(output).toContain('DEBUG_STATUS:0:: __orca_zero_probe')
+    }
+  )
+
+  itWithBash('normalizes trailing separators with errexit enabled', () => {
+    const output = runInteractiveBash(
+      'set -e\nPROMPT_COMMAND=\'printf "PROMPT_ERREXIT\\n"; ;\t\n;;  \'\n',
+      tempHome,
+      'true\ntrue\nexit 0\n'
+    )
+
+    expect(output.match(/PROMPT_ERREXIT\r?\n/g)).toHaveLength(3)
+    expectLifecycle(output, 0)
+  })
+
+  itWithBash('finishes lifecycle after a top-level return in an inherited hook', () => {
+    const output = runInteractiveBash(
+      'PROMPT_COMMAND=\'printf "PROMPT_RETURN\\n"; true && return 0\'\n',
+      tempHome
+    )
+
+    expect(output.match(/PROMPT_RETURN\r?\n/g)).toHaveLength(3)
+    expectLifecycle(output)
+  })
+
+  itWithBash('composes an unset PROMPT_COMMAND with nounset enabled', () => {
+    const output = runInteractiveBash('set -u\nunset PROMPT_COMMAND\n', tempHome)
+
+    expect(output).not.toContain('unbound variable')
+    expectLifecycle(output)
   })
 
   itWithBash('passes the foreground status to every array element', () => {
