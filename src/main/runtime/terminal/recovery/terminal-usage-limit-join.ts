@@ -10,8 +10,7 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticSwitchProvider,
-  AutomaticSwitchTerminalAdapter,
-  RefusalCache
+  AutomaticSwitchTerminalAdapter
 } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   isTerminalAccountSpent,
@@ -26,7 +25,7 @@ import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-out
 export type InFlightTerminalSwitch = {
   account: string | null
   group?: string
-  excluded?: RefusalCache
+  excluded?: { at: number; ids: Set<string | null> }
   spentHost: boolean
   promise: Promise<AutomaticAccountSwitchResult | undefined>
 }
@@ -79,7 +78,6 @@ async function joinOrRunTerminalSwitch(
     spent(account, now)
   const scopeOf = (g?: string) =>
     provider === 'claude' ? deriveAccountQuotaDemand({ provider, model: g }).scope : g
-  const mine: RefusalCache = {}
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = deps.now()
     const host = terminal.hostAccount()
@@ -113,10 +111,9 @@ async function joinOrRunTerminalSwitch(
         const other = value.reasons[0]?.cut.cut.refused
         const standing = adapter.standing
         if (other && standing) {
-          const exclusions = (cache: RefusalCache, refused: typeof limit.refused) =>
-            cache.read?.(now) ?? standing(refused, now, cache)
-          const excluded = exclusions((inFlight.excluded ??= {}), other)
-          if (!excluded.isSubsetOf(exclusions(mine, limit.refused))) {
+          const at = deps.now()
+          const excluded = (inFlight.excluded ??= { at, ids: standing(other, at) })
+          if (!excluded.ids.isSubsetOf(standing(limit.refused, excluded.at))) {
             // Waiting for another message's exclusions doesn't consume our retry.
             attempt--
             continue

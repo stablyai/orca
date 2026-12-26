@@ -265,8 +265,6 @@ export type AutomaticSwitchTerminalAdapter = {
   ): void
 }
 
-export type RefusalCache = { read?: (now: number) => Set<string | null> | undefined }
-
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
   /** Undefined when available, null when spent with no known reset. */
@@ -275,11 +273,7 @@ export type AutomaticSwitchAdapter = {
     group: string | AccountQuotaDemand | undefined,
     now: number
   ): number | null | undefined
-  standing?(
-    refused: HostUsageLimitCut['refused'],
-    now: number,
-    cache?: RefusalCache
-  ): Set<string | null>
+  standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
   after(): number
   idle(): boolean
