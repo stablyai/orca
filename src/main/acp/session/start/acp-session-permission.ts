@@ -1,9 +1,6 @@
-import {
-  hasReachedAppVersion,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { hasReachedAppVersion, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { AgentCliInstallationError } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'

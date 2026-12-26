@@ -1,5 +1,5 @@
 import type { AcpLaunchSpec } from './acp-launch-contract'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   acpSessionPermissionMeta,
   assertAcpSessionPermissionAvailable
@@ -14,7 +14,7 @@ function appendedPrompt(antigravity: Record<string, unknown>): string | undefine
 export function acpSessionPermissionOpen(
   launch: { spec: Pick<AcpLaunchSpec, 'agent'>; version?: string },
   acquire: { permissionMode?: AgentChatPermissionChoice },
-  initialized: { agentInfo?: { version?: string } }
+  initialized: { agentInfo?: { version?: string } | null }
 ): { permissionMode?: AgentChatPermissionChoice } {
   assertAcpSessionPermissionAvailable(
     launch.spec.agent,
@@ -61,7 +61,7 @@ function withoutAntigravitySystemPrompt(
 /** Session-open `_meta` and `additionalDirectories` for `session/new`, `load`, and `resume`. */
 export function acpSessionOpenFields(
   launch: {
-    spec: Pick<AcpLaunchSpec, 'sessionMeta'>
+    spec: Pick<AcpLaunchSpec, 'agent' | 'sessionMeta'>
     sessionMeta?: Readonly<Record<string, unknown>>
     resumeSessionMeta?: Readonly<Record<string, unknown>>
     sessionMetaOptional?: true
@@ -71,7 +71,8 @@ export function acpSessionOpenFields(
   },
   resolvedMeta: Readonly<Record<string, unknown>> | undefined,
   sessionMetaRefused: boolean,
-  resume: boolean
+  resume: boolean,
+  permissionOpen?: { permissionMode?: AgentChatPermissionChoice }
 ): { _meta?: Record<string, unknown>; additionalDirectories?: string[] } {
   const launchMeta = sessionMetaRefused
     ? undefined
@@ -82,7 +83,9 @@ export function acpSessionOpenFields(
     ? undefined
     : acpSessionPermissionMeta(
         launch.spec.agent,
-        launch.permissionMode ?? (launch.fullAccess ? 'full-access' : 'ask')
+        permissionOpen?.permissionMode ??
+          launch.permissionMode ??
+          (launch.fullAccess ? 'full-access' : 'ask')
       )
   const openResolvedMeta = resume ? withoutAntigravitySystemPrompt(resolvedMeta) : resolvedMeta
   return {
