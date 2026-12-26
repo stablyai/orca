@@ -2,7 +2,8 @@
 import {
   GUEST_HELPERS_PROGRAM,
   guestHelpersIdentity,
-  type GuestHelperName
+  type GuestHelperName,
+  type GuestTaskName
 } from '../../../shared/runtime/guest-program'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import type { GuestHelpersFile } from './guest-program-delivery'
@@ -60,6 +61,34 @@ export function afterHungGuestHelperCommand(options: {
     assignPaths(options.homeDir, options.file),
     `[ "/proc/${options.pid}/exe" -ef "$f" ] && kill -9 ${options.pid}`,
     options.fallback
+  ].join('; ')
+}
+
+export const GUEST_HELPERS_ABSENT_EXIT_CODE = 70
+
+/** Runs the program when it is installed; the task's own arguments follow as `$1` and up. */
+export function guestTaskScript(options: {
+  homeDir: string
+  file: GuestHelpersFile
+  task: GuestTaskName
+}): string {
+  return [
+    assignPaths(options.homeDir, options.file),
+    `[ -x "$f" ] || exit ${GUEST_HELPERS_ABSENT_EXIT_CODE}`,
+    'touch -c "$f" 2>/dev/null',
+    `echo "${STARTED} $$"`,
+    'unset NODE_OPTIONS BUN_OPTIONS BUN_BE_BUN',
+    `exec "$f" ${options.task} "$@"`
+  ].join('; ')
+}
+
+/** Kills a hung task; succeeds only once it is gone, so another run can never overlap it. */
+export function endGuestTaskScript(homeDir: string, file: GuestHelpersFile, pid: number): string {
+  return [
+    assignPaths(homeDir, file),
+    `runs() { [ "/proc/${pid}/exe" -ef "$f" ]; }`,
+    `runs || exit 0; kill -9 ${pid}`,
+    'for i in 1 2 3 4 5 6 7 8 9 10; do runs || exit 0; sleep 0.1; done; exit 1'
   ].join('; ')
 }
 
