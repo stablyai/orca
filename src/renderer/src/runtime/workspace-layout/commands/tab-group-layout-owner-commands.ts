@@ -12,11 +12,7 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import {
-  equalizedRunRatios,
-  splitRatioIntentAt,
-  type SplitRatioIntent
-} from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
+import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 
@@ -198,15 +194,6 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   return moved
 }
 
-function sendDrawnGroupRatios(worktreeId: string, ratios: SplitRatioIntent[]): void {
-  const keep = (): void => {}
-  sendLayoutCommandToOwner(
-    worktreeId,
-    { type: 'setGroupRatios', ratios },
-    { apply: keep, asToday: keep, drawn: true }
-  )
-}
-
 /** Draw the ratio locally, then ask main to persist it. */
 export function setGroupRatioThroughLayoutOwner(
   worktreeId: string,
@@ -219,20 +206,11 @@ export function setGroupRatioThroughLayoutOwner(
   // Send split identity with the ratio so main refuses it if this path now names another split.
   const intent = layout && splitRatioIntentAt(layout, nodePath, ratio)
   if (intent && layout !== state.layoutByWorktree[worktreeId]) {
-    sendDrawnGroupRatios(worktreeId, [intent])
+    const keep = (): void => {}
+    sendLayoutCommandToOwner(
+      worktreeId,
+      { type: 'setGroupRatios', ratios: [intent] },
+      { apply: keep, asToday: keep, drawn: true }
+    )
   }
-}
-
-/** Even out the row or column of groups holding the split at `nodePath`, in one command so main takes all or none. */
-export function equalizeGroupRunThroughLayoutOwner(worktreeId: string, nodePath: string): void {
-  const state = useAppStore.getState()
-  const layout = state.layoutByWorktree[worktreeId]
-  const ratios = layout ? equalizedRunRatios(layout, nodePath) : []
-  if (ratios.length === 0) {
-    return
-  }
-  for (const { path, ratio } of ratios) {
-    state.setTabGroupSplitRatio(worktreeId, path, ratio)
-  }
-  sendDrawnGroupRatios(worktreeId, ratios)
 }

@@ -2,7 +2,7 @@
 
 import type { TabGroupLayoutNode } from './tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
-import { equalizeWeight, SPLIT_RATIO_TOLERANCE } from '../terminal-topology/terminal-pane-tree'
+import { SPLIT_RATIO_TOLERANCE } from '../terminal-topology/terminal-pane-tree'
 import type { BrowserTabVisibility } from '../../browser/client-hosting/browser-tab-visibility'
 
 /** A split by its direction and the first pane (or group) on each side. */
@@ -87,38 +87,6 @@ export function allSplitRatios(root: SplitTree, path = ''): SplitRatioIntent[] {
     ...allSplitRatios(root.first, childPath(path, 'first')),
     ...allSplitRatios(root.second, childPath(path, 'second'))
   ]
-}
-
-function equalRunRatios(node: SplitTree, direction: string, path: string): SplitRatioIntent[] {
-  if (node.type !== 'split' || node.direction !== direction) {
-    return []
-  }
-  const first = equalizeWeight(node.first, direction)
-  const ratio = first / (first + equalizeWeight(node.second, direction))
-  return [
-    ...((node.ratio ?? 0.5) !== ratio ? [{ path, ratio, split: identityOf(node) }] : []),
-    ...equalRunRatios(node.first, direction, childPath(path, 'first')),
-    ...equalRunRatios(node.second, direction, childPath(path, 'second'))
-  ]
-}
-
-/** Changes that even out the whole row or column holding the split at `path`; cross-axis splits keep theirs. */
-export function equalizedRunRatios(root: SplitTree, path: string): SplitRatioIntent[] {
-  let node = root
-  let nodePath = ''
-  let run = { node, path: nodePath }
-  for (const segment of segmentsOf(path)) {
-    if (node.type !== 'split' || (segment !== 'first' && segment !== 'second')) {
-      return []
-    }
-    const child: SplitTree = node[segment]
-    nodePath = childPath(nodePath, segment)
-    if (child.type !== 'split' || child.direction !== node.direction) {
-      run = { node: child, path: nodePath }
-    }
-    node = child
-  }
-  return node.type === 'split' ? equalRunRatios(run.node, node.direction, run.path) : []
 }
 
 export function splitRatioIntentAt(

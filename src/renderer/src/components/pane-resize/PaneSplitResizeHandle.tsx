@@ -154,8 +154,7 @@ export function ResizeHandle({
   layoutKey,
   onResizeStart,
   onResizeEnd,
-  onRatioChange,
-  onDoubleClick
+  onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
   /** The first pane's share of the split, as rendered; read out to assistive tech. */
@@ -171,7 +170,6 @@ export function ResizeHandle({
   onResizeStart: () => void
   onResizeEnd?: () => void
   onRatioChange: (ratio: number) => void
-  onDoubleClick?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const isHorizontal = direction === 'horizontal'
@@ -432,7 +430,6 @@ export function ResizeHandle({
       aria-valuetext={`${valueNow}%`}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      onDoubleClick={onDoubleClick}
     >
       {grabSegments?.map((style, index) => (
         <div key={index} className="tab-group-split-grab" style={style} />

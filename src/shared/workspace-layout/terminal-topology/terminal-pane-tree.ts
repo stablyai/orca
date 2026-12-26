@@ -147,12 +147,10 @@ export function samePanesIgnoringRatios(
   )
 }
 
-type SplitTreeShape =
-  | { type: 'leaf' }
-  | { type: 'split'; direction: string; first: SplitTreeShape; second: SplitTreeShape }
-
-/** Panes (or groups) laid out along `direction` under `node`; a cross-axis split counts as one. */
-export function equalizeWeight(node: SplitTreeShape, direction: string): number {
+function equalizeWeight(
+  node: TerminalPaneLayoutNode,
+  direction: 'vertical' | 'horizontal'
+): number {
   return node.type === 'split' && node.direction === direction
     ? equalizeWeight(node.first, direction) + equalizeWeight(node.second, direction)
     : 1

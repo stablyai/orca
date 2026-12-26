@@ -6,10 +6,7 @@ import {
   type TabGroupEdgeTouch
 } from './panel/tab-group-frame'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
-import {
-  equalizeGroupRunThroughLayoutOwner,
-  setGroupRatioThroughLayoutOwner
-} from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
@@ -117,7 +114,6 @@ function SplitNode({
         onRatioChange={(nextRatio) =>
           setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
         }
-        onDoubleClick={() => equalizeGroupRunThroughLayoutOwner(worktreeId, nodePath)}
       />
       <div
         className="flex min-w-0 min-h-0 overflow-hidden"
