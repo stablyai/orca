@@ -51,10 +51,11 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
   }
 }
 
-/** Keep the target pinned through both the transcript and the expanded fold's measurements. */
-function settleFoldLanding(
+/** Keep the target pinned while the transcript, just shown again or unfolding, measures its rows. */
+function settleLanding(
   root: HTMLDivElement,
-  member: () => HTMLElement | null,
+  find: () => HTMLElement | null,
+  clearance: number,
   align: (target: HTMLElement) => void,
   finish: (target: HTMLElement | null) => void
 ): () => void {
@@ -62,11 +63,11 @@ function settleFoldLanding(
   let alignedFrames = -1
   let frame = requestAnimationFrame(check)
   function check(): void {
-    const target = member()
+    const target = find()
     if (target) {
       const top = target.getBoundingClientRect().top - root.getBoundingClientRect().top
       const end = Math.max(0, root.scrollHeight - root.clientHeight)
-      const goal = Math.min(Math.max(0, root.scrollTop + top - FOLDED_RAIL_TOP_CLEARANCE_PX), end)
+      const goal = Math.min(Math.max(0, root.scrollTop + top - clearance), end)
       if (alignedFrames >= 0 && Math.abs(root.scrollTop - goal) <= 1) {
         alignedFrames += 1
       } else {
@@ -240,7 +241,7 @@ export function useNativeChatRailJumpLanding({
       }
       complete(railJump, target !== null)
     }
-    let cancelFoldLanding: (() => void) | undefined
+    let cancelSettling: (() => void) | undefined
     const align = (target: HTMLElement): void =>
       alignRow(target, memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : railJump.offset)
     const land = (): boolean => {
@@ -249,8 +250,9 @@ export function useNativeChatRailJumpLanding({
         return false
       }
       notifyScroll()
-      if (memberId) {
-        cancelFoldLanding = settleFoldLanding(root, targetOf, align, finish)
+      if (memberId || questionSelector) {
+        const clearance = memberId ? FOLDED_RAIL_TOP_CLEARANCE_PX : 0
+        cancelSettling = settleLanding(root, targetOf, clearance, align, finish)
       } else {
         align(target)
         finish(target)
@@ -269,7 +271,7 @@ export function useNativeChatRailJumpLanding({
         )
     const cancel = (): void => {
       stopWait?.()
-      cancelFoldLanding?.()
+      cancelSettling?.()
     }
     railJump.signal.addEventListener('abort', cancel, { once: true })
     return () => {
