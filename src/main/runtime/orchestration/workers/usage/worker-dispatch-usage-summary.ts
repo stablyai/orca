@@ -1,12 +1,12 @@
 // What main reads about worker Dispatch usage; the SQLite reads stay in worker-dispatch-usage.ts,
 // which only the orchestration reader thread loads.
 
-import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import {
   promptCacheTokens,
   summarizePromptCache,
   type PromptCacheSummary
-} from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+} from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 
 /** What one settled Dispatch cost, as its row stores it. */

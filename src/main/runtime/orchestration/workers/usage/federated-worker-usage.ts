@@ -1,4 +1,4 @@
-import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import {
   agentUsageProvider,
   unavailableAgentUsage

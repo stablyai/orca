@@ -1,5 +1,5 @@
-import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
 import type { RpcContext } from '../../core'
 
 export function mutationOwner(

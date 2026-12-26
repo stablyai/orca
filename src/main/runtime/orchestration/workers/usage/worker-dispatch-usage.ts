@@ -2,8 +2,8 @@
 // Electron-free: only the orchestration reader thread runs these reads.
 
 import type { OrchestrationDbConnection } from '../../db/orchestration-db'
-import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
-import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { WORKER_DISPATCH_WORKTREE_EXPR } from '../../db/worker-dispatch/worker-created-worktrees'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../../db/utc-timestamp'
 import {

@@ -1,6 +1,6 @@
 import { defineOrchestrationMethod } from '../../rpc/methods/orchestration/access/orchestration-method-access'
-import { FederationWorkerUsageParams } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-control-params'
-import type { AutomationRunUsage } from '../../../../shared/automations/history/automation-run'
+import { FederationWorkerUsageParams } from '#shared/rpc-contract/orchestration/orchestration-federation-control-params'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import {
   agentUsageProvider,
   collectAgentWindowUsage,

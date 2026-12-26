@@ -1,5 +1,5 @@
 import type { OrchestrationDbConnection } from '../../db/orchestration-db'
-import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
 import {
   agentUsageProvider,
