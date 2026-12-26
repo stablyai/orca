@@ -16,20 +16,13 @@ import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/work
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
-import {
-  statusEpisodeChangedAt,
-  statusEpisodeStart,
-  statusRawEpisodeStart
-} from './worker-dock-episode-start'
 
 export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
-  /** The status timestamp that dated this episode, when the row carried one. */
-  episodeStart?: number | null
-  /** The raw working-state start this episode was dated against, when the row carried one. */
-  episodeRawStart?: number | null
+  /** A running worker's turn start, as its chat tab counts it. */
+  startedAt?: number
   /** The pane a fresh status was read from. */
   paneKey?: string
   /** Clean idle eviction; still ages out of the dock like an unverified row. */
@@ -101,6 +94,7 @@ export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: numbe
     rows.map((row) => [
       row.state,
       row.stateStartedAt,
+      row.turnStartedAt,
       row.structuredHost,
       statusFresh(row, now),
       Boolean(agentBackgroundWait(row))
@@ -144,6 +138,15 @@ export function workerDockActivitySource(
         wake()
       })
   }
+}
+
+/** When a new episode began; one dated no later than the look it replaces began when it was seen. */
+function episodeChangedAt(
+  since: number,
+  replaced: WorkerDockActivity | undefined,
+  now: number
+): number {
+  return since > now || (replaced && since <= replaced.changedAt) ? now : since
 }
 
 /** A ready worker's dispatch row: id, assignee_pane_key, assignee_handle, process_incarnation. */
@@ -245,12 +248,15 @@ export function deriveActivity(
         : (badge ??
           // Clients label both alike; only `waiting` means it asked its coordinator something.
           (db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'))
+    const since = fresh ? (backgroundWait?.since ?? status.stateStartedAt) : now
+    const episode = fresh ? JSON.stringify([row.process_incarnation, since, state]) : state
     const kept = previous?.get(id)
-    const episodeStart = fresh && status ? statusEpisodeStart(status, backgroundWait, kept) : null
-    const episodeRawStart = fresh ? statusRawEpisodeStart(status) : null
-    const episode = fresh ? JSON.stringify([row.process_incarnation, episodeStart, state]) : state
     const paneKey = fresh && pane ? pane : undefined
-    if (kept?.episode === episode && kept.paneKey === paneKey) {
+    const startedAt =
+      fresh && state === 'running'
+        ? Math.min(status.turnStartedAt ?? status.stateStartedAt, now)
+        : undefined
+    if (kept?.episode === episode && kept.paneKey === paneKey && kept.startedAt === startedAt) {
       next.set(id, kept)
     } else {
       next.set(id, {
@@ -259,9 +265,11 @@ export function deriveActivity(
         changedAt:
           kept?.episode === episode
             ? kept.changedAt
-            : statusEpisodeChangedAt(status, episodeStart, now, kept),
-        episodeStart,
-        episodeRawStart,
+            : // A relayed agent dates its wait on its own computer's clock.
+              backgroundWait && status?.connectionId !== null
+              ? now
+              : episodeChangedAt(since, kept, now),
+        ...(startedAt !== undefined ? { startedAt } : {}),
         ...(paneKey ? { paneKey } : {}),
         ...(evictedIdle ? { exited: true } : {})
       })

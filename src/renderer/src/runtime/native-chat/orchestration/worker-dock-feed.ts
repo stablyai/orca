@@ -40,6 +40,7 @@ class WorkerDockFeed {
   private aging: ReturnType<typeof setTimeout> | undefined
   private generation = 0
   private active = false
+  private clockOffsetMs = 0
   get unused(): boolean {
     return this.listeners.size === 0
   }
@@ -48,6 +49,37 @@ class WorkerDockFeed {
     readonly target: RuntimeClientTarget,
     readonly party: string
   ) {}
+  /** Dates a paired host's rows on this computer's clock. */
+  private onClientClock(snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
+    if (this.target.kind === 'local' || snapshot.hostNow === undefined) {
+      return snapshot
+    }
+    const offset = Date.now() - snapshot.hostNow
+    // Delivery jitter must not date unchanged rows anew.
+    if (Math.abs(offset - this.clockOffsetMs) >= 1000) {
+      this.clockOffsetMs = offset
+    }
+    const shift = this.clockOffsetMs
+    if (shift === 0) {
+      return snapshot
+    }
+    const shifted = (at: number | null) => (at === null ? null : at + shift)
+    return {
+      ...snapshot,
+      identities: snapshot.identities.map((row) => ({
+        ...row,
+        changedAt: shifted(row.changedAt)
+      })),
+      rows: snapshot.rows.map((row) => ({
+        ...row,
+        changedAt: shifted(row.changedAt),
+        startedAt: shifted(row.startedAt),
+        ...(row.progressUpdatedAt === undefined
+          ? {}
+          : { progressUpdatedAt: row.progressUpdatedAt + shift })
+      }))
+    }
+  }
   private publish(snapshot: WorkerDockSnapshot | null, available: boolean): void {
     if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
       return
@@ -148,7 +180,7 @@ class WorkerDockFeed {
           }
           const parsed = WorkerDockSnapshot.safeParse(value)
           if (parsed.success) {
-            this.publish(parsed.data, !parsed.data.unavailable)
+            this.publish(this.onClientClock(parsed.data), !parsed.data.unavailable)
           } else {
             lose({ code: 'invalid_runtime_response' })
           }
@@ -227,7 +259,7 @@ class WorkerDockFeed {
         currentOnly: true
       })
       if (generation === this.generation && this.listeners.size) {
-        this.publish(WorkerDockSnapshot.parse(result), true)
+        this.publish(this.onClientClock(WorkerDockSnapshot.parse(result)), true)
       }
     } catch {
       if (generation === this.generation && this.state.snapshot?.revision === revision) {

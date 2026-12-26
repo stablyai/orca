@@ -24,6 +24,16 @@ function resolveTurnStartedAt(
   payload: AgentHookEventPayload,
   at: number
 ): number | undefined {
+  // Antigravity announces every model call; only the first opens the turn.
+  if (
+    payload.source === 'antigravity' &&
+    payload.hookEventName === 'PreInvocation' &&
+    previous?.turnStartedAt !== undefined &&
+    mainAgentState(previous.payload) !== 'done' &&
+    previous.payload.prompt === payload.payload.prompt
+  ) {
+    return previous.turnStartedAt
+  }
   if (
     payload.source !== undefined &&
     payload.toolAgentId === undefined &&
