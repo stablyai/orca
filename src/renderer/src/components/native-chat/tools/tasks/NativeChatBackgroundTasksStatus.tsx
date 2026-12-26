@@ -130,6 +130,10 @@ function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
   return [row, ...row.owned.flatMap(workerChildren)]
 }
 
+function childInvocationKey(id: string, view: AgentChildWorkView): string {
+  return `${id}:${view.invocation.invocationId}:${view.invocation.generation}`
+}
+
 export function NativeChatBackgroundTasksStatus(liveProps: {
   tasks: readonly AgentSessionBackgroundTask[]
   settledTasks: readonly AgentSessionBackgroundTask[]
@@ -232,10 +236,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         held = undefined
       } else if (held) {
         const { view, finished } = found
-        const { invocationId, generation } = view.invocation
         // Same session for every row, so only the last two parts of the card key break ties.
         const candidate: WorkerDockIdentity = {
-          id: `${row.kind}:${JSON.stringify(`${row.id}:${invocationId}:${generation}`)}`,
+          id: `${row.kind}:${JSON.stringify(childInvocationKey(row.id, view))}`,
           state: finished?.seen && state === 'failed' ? 'idle' : state,
           changedAt: view.settledAt ?? row.firstObservedAt
         }
@@ -280,9 +283,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             id: JSON.stringify([
               props.sessionId ?? '',
               row.kind,
-              view
-                ? `${row.id}:${view.invocation.invocationId}:${view.invocation.generation}`
-                : row.id
+              view ? childInvocationKey(row.id, view) : row.id
             ]),
             dispatchId: row.id,
             source: props.sessionId ?? '',
