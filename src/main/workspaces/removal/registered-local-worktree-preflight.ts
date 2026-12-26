@@ -225,7 +225,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     )
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
-    await assertCheckoutDeletable(canonicalWorktreePath)
+    // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
+    if (!guard.markerOptions.forbidAnyMarker) {
+      await assertCheckoutDeletable(canonicalWorktreePath)
+    }
   } catch (error) {
     if (error instanceof CheckoutIdentityRefusal) {
       throw error
