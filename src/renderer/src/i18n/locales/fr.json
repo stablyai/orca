@@ -11570,7 +11570,7 @@
           "issueCommandWslStopped": "La distribution WSL {{distro}} est arrêtée. Ouvrez-y un terminal pour afficher ou modifier cette commande.",
           "bfdb1266ce": "Script d'archivage",
           "1c17e751c4": "Quand exécuter le setup",
-          "da00f141c2": "Commande d'issue GitHub personnalisée",
+          "da00f141c2": "Commande d'issue personnalisée",
           "88c6d1e54a": "Source des commandes",
           "01bdba296f": "Hooks de worktree",
           "1ecf0b115a": "Script de setup",
@@ -11578,7 +11578,7 @@
           "yamlNotDetected": "Aucun <yaml>orca.yaml</yaml> détecté",
           "yamlNotDetectedDescription": "Ajoutez-en un pour partager des scripts avec votre équipe.",
           "copyTemplate": "Copier le modèle",
-          "saveIssueCommandFailed": "Échec de l'enregistrement de la commande d'issue GitHub."
+          "saveIssueCommandFailed": "Échec de l'enregistrement de la commande d'issue."
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "Utiliser la couleur de dépôt {{value0}}",
@@ -13865,7 +13865,7 @@
             "355868ac19": "Préréglages de sparse checkout",
             "2e216fbad2": "Emplacement des worktrees",
             "ea22e2187e": "Chemins partagés des worktrees",
-            "aced2fc1be": "Commande d'issue GitHub personnalisée",
+            "aced2fc1be": "Commande d'issue personnalisée",
             "7a89e2dc09": "Runtime des projets",
             "b1b5a4139d": "Configurations MCP",
             "7f380f89ea": "Nom d'affichage",
@@ -28185,8 +28185,7 @@
       "changedFiles": "Un résumé des fichiers modifiés entre la branche et sa base.",
       "patch": "Le diff de la branche par rapport à sa base utilisé pour générer les détails du PR.",
       "firstPrompt": "La première demande de l’utilisateur dans cet espace de travail ou ce chat.",
-      "assistantMessage": "La réponse initiale de l’agent, lorsqu’Orca en dispose.",
-      "linkedIssue": "Le numéro de l’issue GitHub liée à cet espace de travail. Vide si aucune issue GitHub n’est liée (y compris pour les espaces liés à GitLab). Préférez les modèles avec instructions : « Fixes #{linkedIssue} » seul devient « Fixes # » sans lien."
+      "assistantMessage": "La réponse initiale de l’agent, lorsqu’Orca en dispose."
     },
     "model": {
       "configDefault": "Valeur par défaut de la configuration",

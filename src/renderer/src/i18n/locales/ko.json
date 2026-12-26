@@ -10635,7 +10635,7 @@
           "issueCommandWslStopped": "WSL 배포판 {{distro}}이(가) 중지되었습니다. 이 명령을 보거나 편집하려면 해당 배포판에서 터미널을 여세요.",
           "bfdb1266ce": "아카이브 스크립트",
           "1c17e751c4": "설정 스크립트 실행 시기",
-          "da00f141c2": "사용자 지정 GitHub 이슈 명령",
+          "da00f141c2": "사용자 지정 이슈 명령",
           "88c6d1e54a": "명령 소스",
           "01bdba296f": "워크트리 훅",
           "1ecf0b115a": "설정 스크립트",
@@ -10643,7 +10643,7 @@
           "yamlNotDetected": "<yaml>orca.yaml</yaml>이 감지되지 않음",
           "yamlNotDetectedDescription": "팀과 스크립트를 공유하려면 추가하세요.",
           "copyTemplate": "템플릿 복사",
-          "saveIssueCommandFailed": "GitHub 이슈 명령을 저장하지 못했습니다."
+          "saveIssueCommandFailed": "이슈 명령을 저장하지 못했습니다."
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} 저장소 색상 사용",
@@ -12928,7 +12928,7 @@
             "355868ac19": "스파스 체크아웃 사전 설정",
             "2e216fbad2": "워크트리 위치",
             "ea22e2187e": "워크트리 공유 경로",
-            "aced2fc1be": "사용자 지정 GitHub 이슈 명령",
+            "aced2fc1be": "사용자 지정 이슈 명령",
             "7a89e2dc09": "프로젝트 런타임",
             "b1b5a4139d": "MCP 구성",
             "7f380f89ea": "표시 이름",
@@ -27699,8 +27699,7 @@
       "changedFiles": "현재 브랜치와 기준 브랜치 간에 변경된 파일의 요약입니다.",
       "patch": "PR 세부 정보 생성에 사용할 현재 브랜치와 기준 브랜치 간의 diff입니다.",
       "firstPrompt": "이 워크스페이스 또는 채팅의 첫 번째 사용자 요청입니다.",
-      "assistantMessage": "Orca에서 사용할 수 있는 경우 에이전트의 첫 번째 응답입니다.",
-      "linkedIssue": "이 워크스페이스에 연결된 GitHub 이슈 번호입니다. GitHub 이슈가 연결되지 않으면 비어 있습니다(GitLab에 연결된 워크스페이스 포함). 지시문이 있는 템플릿을 사용하세요. 연결이 없으면 단독 \"Fixes #{linkedIssue}\"는 \"Fixes #\"가 됩니다."
+      "assistantMessage": "Orca에서 사용할 수 있는 경우 에이전트의 첫 번째 응답입니다."
     },
     "textGeneration": {
       "errors": {

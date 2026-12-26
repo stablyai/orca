@@ -11834,7 +11834,7 @@
           "issueCommandWslStopped": "Die WSL-Distribution {{distro}} ist gestoppt. Öffne darin ein Terminal, um diesen Befehl anzuzeigen oder zu bearbeiten.",
           "bfdb1266ce": "Archivierungsskript",
           "1c17e751c4": "Zeitpunkt der Einrichtung",
-          "da00f141c2": "Benutzerdefinierter Befehl für GitHub-Issues",
+          "da00f141c2": "Benutzerdefinierter Befehl für Issues",
           "88c6d1e54a": "Befehlsquelle",
           "01bdba296f": "Worktree-Hooks",
           "1ecf0b115a": "Einrichtungsskript",
@@ -11842,7 +11842,7 @@
           "yamlNotDetected": "Keine <yaml>orca.yaml</yaml> erkannt",
           "yamlNotDetectedDescription": "Füge eine hinzu, um Skripte mit deinem Team zu teilen.",
           "copyTemplate": "Vorlage kopieren",
-          "saveIssueCommandFailed": "GitHub-Issue-Befehl konnte nicht gespeichert werden."
+          "saveIssueCommandFailed": "Issue-Befehl konnte nicht gespeichert werden."
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "Repository-Farbe {{value0}} verwenden",
@@ -14129,7 +14129,7 @@
             "355868ac19": "Sparse-Checkout-Vorlagen",
             "2e216fbad2": "Worktree-Speicherort",
             "ea22e2187e": "Gemeinsam genutzte Worktree-Pfade",
-            "aced2fc1be": "Benutzerdefinierter Befehl für GitHub-Issues",
+            "aced2fc1be": "Benutzerdefinierter Befehl für Issues",
             "7a89e2dc09": "Projektlaufzeitumgebung",
             "b1b5a4139d": "MCP-Konfigurationen",
             "7f380f89ea": "Anzeigename",
@@ -27708,7 +27708,6 @@
       "currentBody": "Die aktuell im Editor eingegebene PR-Beschreibung vor Beginn der Generierung.",
       "currentTitle": "Der aktuell im Editor eingegebene PR-Titel vor Beginn der Generierung.",
       "firstPrompt": "Die erste Nutzeranfrage für diesen Arbeitsbereich oder Chat.",
-      "linkedIssue": "Die Nummer des mit diesem Arbeitsbereich verknüpften GitHub-Issues. Leer, wenn kein GitHub-Issue verknüpft ist (auch bei mit GitLab verknüpften Arbeitsbereichen). Vorlagen mit Anweisungen bevorzugen: Ein bloßes „Fixes #{linkedIssue}“ wird ohne Verknüpfung zu „Fixes #“.",
       "patch": "Der Diff zwischen dem Branch und dem Basis-Branch für die Generierung der PR-Details.",
       "stagedFiles": "Eine durch Zeilenumbrüche getrennte Liste der vorgemerkten Dateien für die Generierung der Commit-Nachricht.",
       "stagedPatch": "Der vorgemerkte Git-Patch für die Generierung der Commit-Nachricht."

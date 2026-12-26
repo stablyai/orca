@@ -1,11 +1,15 @@
 import type { GitLabIssueInfo } from '../../../shared/gitlab/gitlab-types'
 import { foldComparableGitLabHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import { assertRemoteUrlReadable } from '../../git/remotes/remote-url-probe'
 import { parseGitLabIssueOrMRLink } from '../../../shared/new-workspace/gitlab-links'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import { getProjectRefForRemote } from '../projects/gitlab-project-ref-resolution'
+import {
+  getProjectRefForRemote,
+  getProjectResolutionForRemote
+} from '../projects/gitlab-project-ref-resolution'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
-import type { ProjectRef } from '../projects/project-ref-parser'
+import type { ProjectRef, ProjectRefResolution } from '../projects/project-ref-parser'
 import { getIssue } from './gitlab-issue-queries'
 
 type LinkedGitLabIssue = {
@@ -26,6 +30,67 @@ function isSameProject(a: ProjectRef | null, b: ProjectRef | null): boolean {
   )
 }
 
+/** Two explicit web ports are two GitLab servers. A missing port says nothing: SSH remotes never name one. */
+function hasOtherWebPort(a: ProjectRef, b: ProjectRef): boolean {
+  const [portA, portB] = [a, b].map(({ host }) => /:\d+$/.exec(host)?.[0])
+  return portA !== undefined && portB !== undefined && portA !== portB
+}
+
+function issueProject(
+  url: string | undefined,
+  number: number,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): ProjectRef | null {
+  const link = url ? parseGitLabIssueOrMRLink(url) : null
+  return url && link?.type === 'issue' && link.number === number
+    ? resolveGitLabRemoteProjectPath(link.slug, url, connectionId, localGitOptions)
+    : null
+}
+
+/** Whether a bare `#number` written in this checkout means the linked issue: GitLab reads it in origin's project. */
+export async function isLinkedGitLabIssueInOriginProject(
+  repoPath: string,
+  number: number,
+  linkedItems: readonly (WorkspaceAttachment | null | undefined)[],
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<boolean> {
+  const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
+  const linked = linkedItems
+    .map((item) =>
+      item?.provider === 'gitlab'
+        ? issueProject(item.url, number, connectionId, localGitOptions)
+        : null
+    )
+    .find((project) => project !== null)
+  // The saved link proves its host is GitLab, even when glab is missing or signed out.
+  const hosts = linked ? [...knownHosts, linked.host.replace(/:\d+$/, '')] : knownHosts
+  const resolveRemote = (remote: string): Promise<ProjectRefResolution> =>
+    getProjectResolutionForRemote(repoPath, remote, hosts, connectionId, localGitOptions)
+  const { project: origin } = await resolveRemote('origin')
+  let target: ProjectRef | null = linked ?? null
+  if (!target) {
+    // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
+    // It reports a timed-out read as no project, so throw on that first: it must not count as origin.
+    await assertRemoteUrlReadable({ repoPath, connectionId, ...localGitOptions }, 'upstream')
+    const upstream = await resolveRemote('upstream')
+    target = upstream.project ?? (upstream.settled ? origin : null)
+  }
+  if (!origin || !target || hasOtherWebPort(target, origin)) {
+    return false
+  }
+  if (isSameProject(target, origin)) {
+    return true
+  }
+  if (!linked || comparableHost(linked) !== comparableHost(origin)) {
+    return false
+  }
+  // Origin can hold a project's old name; GitLab answers with the current one.
+  const issue = await getIssue(repoPath, number, connectionId, localGitOptions, origin)
+  return isSameProject(linked, issueProject(issue?.url, number, connectionId, localGitOptions))
+}
+
 /** `undefined` when the linked issue belongs to a project that is not a remote of this checkout. */
 export async function getLinkedGitLabIssue(
   repoPath: string,
@@ -40,12 +105,8 @@ export async function getLinkedGitLabIssue(
       getProjectRefForRemote(repoPath, remote, knownHosts, connectionId, localGitOptions)
     )
   )
-  const projectOf = (url: string | undefined): ProjectRef | null => {
-    const link = url ? parseGitLabIssueOrMRLink(url) : null
-    return url && link?.type === 'issue' && link.number === number
-      ? resolveGitLabRemoteProjectPath(link.slug, url, connectionId, localGitOptions)
-      : null
-  }
+  const projectOf = (url: string | undefined): ProjectRef | null =>
+    issueProject(url, number, connectionId, localGitOptions)
   const read = (project?: ProjectRef): Promise<GitLabIssueInfo | null> =>
     getIssue(repoPath, number, connectionId, localGitOptions, project)
 

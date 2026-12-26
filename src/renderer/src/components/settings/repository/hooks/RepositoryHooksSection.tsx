@@ -304,7 +304,7 @@ function RepositoryIssueCommandRow({
     <SearchableSetting
       title={t(
         'auto.components.settings.RepositoryHooksSection.da00f141c2',
-        'Custom GitHub issue command'
+        'Custom issue command'
       )}
       description={t(
         'auto.components.settings.RepositoryHooksSection.2cc27dc12b',

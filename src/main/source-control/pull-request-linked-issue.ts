@@ -1,48 +1,23 @@
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PullRequestLinkedIssue } from '../../shared/source-control/ai/generation/pull-request-generation'
-import { isLinkedIssueNumber } from '../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { githubRepoIdentityKey } from '../../shared/github/repositories/repository-identity-key'
 import {
   getGitHubIssueUrlRepository,
   getWorktreeGitHubIssueRepository
 } from '../../shared/worktree/github-issue-repository'
 import type { GitHubRepositoryIdentity } from '../../shared/github/repositories/repository-identity'
-import type { WorkspaceAttachment, WorkspaceLinkedItem } from '../../shared/worktree/types'
 import type { GitLabIssueInfo } from '../../shared/gitlab/gitlab-types'
 import type { IssueInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { getIssue as getGitHubIssue } from '../github/issues/issues'
 import { resolveGitHubApiRepositoryCandidates } from '../github/repositories/github-api-repository'
-
-export type PullRequestLinkedIssueMeta = {
-  linkedIssue?: number | null
-  linkedGitLabIssue?: number | null
-  linkedWorkItem?: WorkspaceLinkedItem | null
-  linkedItems?: WorkspaceAttachment[]
-}
+import {
+  inferIssueProvider,
+  linkedForgeIssueNumber,
+  type PullRequestLinkedIssueMeta
+} from './linked-issue-provider'
 
 type LocalGitOptions = Pick<GitRuntimeOptions, 'wslDistro' | 'admissionTier'>
-
-function inferIssueProvider(
-  meta: PullRequestLinkedIssueMeta,
-  provider?: HostedReviewProvider | null
-): 'github' | 'gitlab' | null {
-  if (provider === 'github' || provider === 'gitlab') {
-    return provider
-  }
-  if (provider) {
-    return null
-  }
-  if (
-    meta.linkedWorkItem?.type === 'issue' &&
-    (meta.linkedWorkItem.provider === 'github' || meta.linkedWorkItem.provider === 'gitlab')
-  ) {
-    return meta.linkedWorkItem.provider
-  }
-  const hasGitHub = isLinkedIssueNumber(meta.linkedIssue)
-  const hasGitLab = isLinkedIssueNumber(meta.linkedGitLabIssue)
-  return hasGitHub === hasGitLab ? null : hasGitHub ? 'github' : 'gitlab'
-}
 
 function fallbackTitle(
   meta: PullRequestLinkedIssueMeta,
@@ -55,7 +30,7 @@ function fallbackTitle(
     : '(title unavailable)'
 }
 
-type LinkedIssueRequest = {
+export type LinkedIssueRequest = {
   meta: PullRequestLinkedIssueMeta | null | undefined
   provider?: HostedReviewProvider | null
   repoPath: string
@@ -101,6 +76,31 @@ async function readGitHubIssue(
   return undefined
 }
 
+/** The number {linkedIssue} expands to; null for a GitLab issue of another project, where `Fixes #N` closes the wrong one. */
+export async function linkedIssueNumberForTemplate({
+  meta,
+  provider,
+  repoPath,
+  connectionId,
+  localGitOptions
+}: LinkedIssueRequest): Promise<number | null> {
+  const number = linkedForgeIssueNumber(meta, provider)
+  if (!meta || number === null || inferIssueProvider(meta, provider) !== 'gitlab') {
+    return number
+  }
+  const { isLinkedGitLabIssueInOriginProject } =
+    await import('../gitlab/issues/linked-gitlab-issue')
+  const isBareNumberSafe = await isLinkedGitLabIssueInOriginProject(
+    repoPath,
+    number,
+    [meta.linkedWorkItem, ...(meta.linkedItems ?? [])],
+    connectionId,
+    localGitOptions
+    // A lookup that timed out in the queue must not stop the message from being generated.
+  ).catch(() => false)
+  return isBareNumberSafe ? number : null
+}
+
 export async function loadPullRequestLinkedIssue(
   args: LinkedIssueRequest
 ): Promise<PullRequestLinkedIssue | null> {
@@ -108,13 +108,8 @@ export async function loadPullRequestLinkedIssue(
     return null
   }
   const provider = inferIssueProvider(args.meta, args.provider)
-  const number =
-    provider === 'github'
-      ? args.meta.linkedIssue
-      : provider === 'gitlab'
-        ? args.meta.linkedGitLabIssue
-        : null
-  if (!provider || !isLinkedIssueNumber(number)) {
+  const number = linkedForgeIssueNumber(args.meta, args.provider)
+  if (!provider || number === null) {
     return null
   }
 

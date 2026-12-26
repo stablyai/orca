@@ -32,7 +32,7 @@ import type {
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
 import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
-import type { PullRequestLinkedIssueMeta } from '../../../source-control/pull-request-linked-issue'
+import type { PullRequestLinkedIssueMeta } from '../../../source-control/linked-issue-provider'
 import { normalizeRuntimeRelativePath } from '../../files/paths/runtime-relative-paths'
 
 export type ResolvedRuntimeGitWorktree = Worktree & { git: GitWorktreeInfo }

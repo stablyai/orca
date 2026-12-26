@@ -3,13 +3,19 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as gitExecution from '../git/command-runner/git-exec-file'
 import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
+import { _resetKnownHostsCache } from '../gitlab/projects/gitlab-known-host-probe'
 import { buildPullRequestFieldsPrompt } from '../../shared/source-control/ai/generation/pull-request-generation'
-import { loadPullRequestLinkedIssue } from './pull-request-linked-issue'
+import {
+  linkedIssueNumberForTemplate,
+  loadPullRequestLinkedIssue
+} from './pull-request-linked-issue'
 
 let checkout: string
 
 beforeEach(() => {
+  _resetKnownHostsCache()
   checkout = mkdtempSync(join(tmpdir(), 'orca-mr-linked-issue-'))
   const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
   git('init', '-q')
@@ -39,15 +45,16 @@ it('names the linked GitLab issue so that a merge request cannot close another o
     }
     return { stdout: JSON.stringify(issue), stderr: '' }
   })
+  const requestFor = (url?: string) => ({
+    meta: {
+      linkedGitLabIssue: 12,
+      linkedItems: [{ provider: 'gitlab' as const, type: 'issue' as const, number: 12, url }]
+    },
+    provider: 'gitlab' as const,
+    repoPath: checkout
+  })
   const mention = async (url?: string) => {
-    const linkedIssueDetails = await loadPullRequestLinkedIssue({
-      meta: {
-        linkedGitLabIssue: 12,
-        linkedItems: [{ provider: 'gitlab', type: 'issue', number: 12, url }]
-      },
-      provider: 'gitlab',
-      repoPath: checkout
-    })
+    const linkedIssueDetails = await loadPullRequestLinkedIssue(requestFor(url))
     const prompt = buildPullRequestFieldsPrompt(
       {
         branch: 'topic',
@@ -79,4 +86,83 @@ it('names the linked GitLab issue so that a merge request cannot close another o
     undefined,
     undefined
   ])
+
+  const templateNumber = (project: string) =>
+    linkedIssueNumberForTemplate(requestFor(`https://gitlab.com/${project}/-/issues/12`))
+  expect(await templateNumber('me/fork')).toBe(12)
+  expect(await templateNumber('group/planning')).toBeNull()
+})
+
+it('leaves {linkedIssue} empty unless a bare number means the linked GitLab issue', async () => {
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockRejectedValue(new Error('glab is not installed'))
+  const numberFor = (url?: string) =>
+    linkedIssueNumberForTemplate({
+      meta: {
+        linkedGitLabIssue: 12,
+        linkedItems: [{ provider: 'gitlab', type: 'issue', number: 12, url }]
+      },
+      repoPath: checkout
+    })
+
+  expect(await numberFor('https://gitlab.com/me/old-fork/-/issues/12')).toBe(12)
+  expect(await numberFor('https://gitlab.com/group/planning/-/issues/12')).toBeNull()
+  // The checkout is a fork, so the upstream issue is not `#12` in a merge request of origin.
+  expect(await numberFor('https://gitlab.com/group/sub/app/-/issues/12')).toBeNull()
+  expect(await numberFor()).toBeNull()
+
+  const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
+  git('remote', 'remove', 'upstream')
+  expect(await numberFor()).toBe(12)
+  git('remote', 'set-url', 'origin', 'git@git.acme.dev:team/app.git')
+  expect(await numberFor('https://git.acme.dev:8443/team/app/-/issues/12')).toBe(12)
+  expect(await numberFor('https://git.acme.dev:8443/team/planning/-/issues/12')).toBeNull()
+  git('remote', 'set-url', 'origin', 'https://git.acme.dev:8443/team/app.git')
+  expect(await numberFor('https://git.acme.dev:8443/team/app/-/issues/12')).toBe(12)
+  expect(await numberFor('https://git.acme.dev:9443/team/app/-/issues/12')).toBeNull()
+})
+
+it('leaves {linkedIssue} empty while the upstream project cannot be read', async () => {
+  const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
+  git('remote', 'set-url', 'upstream', 'git@ssh.acme.dev:group/app.git')
+  let failure = '502 Bad Gateway'
+  // Two GitLab servers share the SSH host, so only reading the project tells which one it is on.
+  const servers = ['one.acme.dev', 'two.acme.dev']
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockImplementation(async (args) => {
+    if (args[0] !== 'auth') {
+      throw new Error(failure)
+    }
+    if (args.includes('ssh.acme.dev')) {
+      throw new Error('ssh.acme.dev has not been authenticated with glab')
+    }
+    const stdout = servers
+      .map((host) => `${host}\n  ✓ Logged in to ${host} as example\n  ✓ SSH Host: ssh.acme.dev`)
+      .join('\n')
+    return { stdout, stderr: '' }
+  })
+  const number = () =>
+    linkedIssueNumberForTemplate({ meta: { linkedGitLabIssue: 12 }, repoPath: checkout })
+
+  expect(await number()).toBeNull()
+  // Once both servers answer that they do not have it, upstream is not a GitLab project.
+  _resetKnownHostsCache()
+  failure = '404 Project Not Found'
+  expect(await number()).toBe(12)
+})
+
+it('leaves {linkedIssue} empty when reading the upstream remote times out', async () => {
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockRejectedValue(new Error('glab is not installed'))
+  const runGit = gitExecution.gitExecFileAsync
+  const upstreamRead = vi
+    .spyOn(gitExecution, 'gitExecFileAsync')
+    .mockImplementation(async (args, options) => {
+      if (args.includes('upstream')) {
+        throw new Error('git timed out')
+      }
+      return runGit(args, options)
+    })
+
+  expect(
+    await linkedIssueNumberForTemplate({ meta: { linkedGitLabIssue: 12 }, repoPath: checkout })
+  ).toBeNull()
+  expect(upstreamRead.mock.calls.some(([args]) => args.includes('upstream'))).toBe(true)
 })

@@ -22,7 +22,10 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssueMeta } from '../../source-control/source-control-ai-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
-import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
+import {
+  linkedIssueNumberForTemplate,
+  loadPullRequestLinkedIssue
+} from '../../../source-control/pull-request-linked-issue'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {
   getLocalAgentRuntimeTarget,
@@ -91,12 +94,13 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
         worktreePath
       )
       const issueMeta = resolveSourceControlAiLinkedIssueMeta(store, args, worktreePath)
-      const linkedIssueDetailsPromise = loadPullRequestLinkedIssue({
+      const linkedIssueRequest = {
         meta: issueMeta,
         provider: args.provider,
         repoPath: worktreePath,
         localGitOptions: gitOptions
-      })
+      }
+      const linkedIssueDetailsPromise = loadPullRequestLinkedIssue(linkedIssueRequest)
       // Preparation can return before this lookup settles; retain its error for the later await.
       void linkedIssueDetailsPromise.catch(() => undefined)
       let context: Awaited<ReturnType<typeof getPullRequestDraftContext>>
@@ -135,7 +139,10 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
       }
       const linkedIssueDetails = await linkedIssueDetailsPromise
       context = {
-        ...withLinkedIssueDraftContext(context, issueMeta?.linkedIssue),
+        ...withLinkedIssueDraftContext(
+          context,
+          await linkedIssueNumberForTemplate(linkedIssueRequest)
+        ),
         ...(args.provider ? { provider: args.provider } : {}),
         ...(linkedIssueDetails ? { linkedIssueDetails } : {})
       }

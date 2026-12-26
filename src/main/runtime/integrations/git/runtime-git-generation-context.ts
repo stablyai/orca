@@ -11,7 +11,9 @@ import type {
 import type { SourceControlAiOperation } from '../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
-import type { PullRequestLinkedIssueMeta } from '../../../source-control/pull-request-linked-issue'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { PullRequestLinkedIssueMeta } from '../../../source-control/linked-issue-provider'
+import type { LinkedIssueRequest } from '../../../source-control/pull-request-linked-issue'
 import {
   localGitOptionsForTarget,
   type RuntimeGitCommandHost,
@@ -94,16 +96,20 @@ export function localTextGenerationTargetForTarget(
   }
 }
 
-export function linkedIssueForTarget(
+export function linkedIssueRequestForTarget(
   host: RuntimeGitCommandHost,
-  target: RuntimeGitTarget
-): number | null | undefined {
-  const live = host.getWorktreeLinkedIssue?.(target.worktree.id)
-  // Why: `undefined` means the host could not answer, not "unlinked".
-  return live === undefined ? target.worktree.linkedIssue : live
+  target: RuntimeGitTarget,
+  provider?: HostedReviewProvider
+): LinkedIssueRequest {
+  return {
+    meta: linkedIssueMetaForTarget(host, target),
+    provider,
+    repoPath: target.worktree.path,
+    localGitOptions: { ...localGitOptionsForTarget(target), admissionTier: 'interactive' }
+  }
 }
 
-export function linkedIssueMetaForTarget(
+function linkedIssueMetaForTarget(
   host: RuntimeGitCommandHost,
   target: RuntimeGitTarget
 ): PullRequestLinkedIssueMeta | null {

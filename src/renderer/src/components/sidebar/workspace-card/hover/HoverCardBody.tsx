@@ -9,6 +9,7 @@ import {
   WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR,
   WorktreeContextMenuPortalScope
 } from '../../workspace-actions/context-menu/worktree-context-menu-policy'
+import { resolveWorkspaceIssueReferenceProps } from '../details/workspace-issue-reference-target'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { hasComment } from '../metadata/WorktreeCardMetaBadges'
@@ -145,6 +146,7 @@ export function HoverCardBody({
           </HoverCardGlyph>
           <CommentMarkdownAsync
             content={comment ?? ''}
+            {...resolveWorkspaceIssueReferenceProps(workspace, props.review)}
             className="min-w-0 flex-1 break-words text-xs leading-4 text-foreground [&_.comment-md-p+.comment-md-p]:mt-1 [&_.comment-md-p]:block"
             // Mirrors remark-breaks so the fallback keeps the note's line count.
             fallbackClassName="whitespace-pre-wrap"
