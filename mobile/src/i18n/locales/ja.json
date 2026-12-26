@@ -9676,6 +9676,7 @@
       "noAgent": "なし",
       "noChatAgents": "{{host}} で利用できるチャット Agent はありません。",
       "botsOffOn": "{{host}} のボットはオフです",
+      "unconfirmed": "作成を確認できませんでした。再作成する前にボットの一覧を確認してください。",
       "updateDesktopFirst": "先に {{host}} の Orca を更新",
       "checking": "確認中…",
       "longerPurposeNeedsNewerOrca": "用途が 200 文字を超えています。短くするか、更新して長い用途を使えるようにしてください。",

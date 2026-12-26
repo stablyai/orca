@@ -9887,6 +9887,7 @@
       "noAgent": "Ninguno",
       "noChatAgents": "No hay agentes de chat disponibles en {{host}}.",
       "botsOffOn": "Los bots están desactivados en {{host}}",
+      "unconfirmed": "Sin confirmar. Revisa la lista de bots antes de volver a crearlo.",
       "updateDesktopFirst": "Primero actualiza Orca en {{host}}",
       "checking": "Comprobando…",
       "longerPurposeNeedsNewerOrca": "Para qué sirve supera los 200 caracteres. Acórtalo o actualiza para permitir textos más largos.",

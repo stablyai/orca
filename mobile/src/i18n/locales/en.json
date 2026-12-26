@@ -7091,6 +7091,7 @@
       "noAgent": "None",
       "noChatAgents": "No chat agents available on {{host}}.",
       "botsOffOn": "Bots are off on {{host}}",
+      "unconfirmed": "Not confirmed. Check the Bots list before creating it again.",
       "updateDesktopFirst": "Update Orca on {{host}} first",
       "checking": "Checking…",
       "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones.",

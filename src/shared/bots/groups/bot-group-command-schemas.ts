@@ -7,6 +7,7 @@ import {
   BotGroupReplyMode
 } from './bot-group-schema'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { ClientWriteId } from '../../rpc-contract/rpc-param-primitives'
 
 const GroupId = lazyZodSchema(() => z.object({ groupId: z.string().min(1) }))
 /** A room in the group: one of its threads, or the original room when absent. */
@@ -18,7 +19,8 @@ export const BotGroupCreate = lazyZodSchema(() =>
     name: BotNameSchema,
     botIds: z.array(z.string().min(1)).min(1).max(32),
     remoteBots: RemoteBots.optional(),
-    openTab: z.boolean().optional()
+    openTab: z.boolean().optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

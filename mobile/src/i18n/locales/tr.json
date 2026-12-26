@@ -9905,6 +9905,7 @@
       "noAgent": "Yok",
       "noChatAgents": "{{host}} üzerinde kullanılabilir sohbet ajanı yok.",
       "botsOffOn": "{{host}} üzerinde botlar kapalı",
+      "unconfirmed": "Doğrulanamadı. Tekrar oluşturmadan önce bot listesini kontrol edin.",
       "updateDesktopFirst": "Önce {{host}} üzerinde Orca’yı güncelleyin",
       "checking": "Kontrol ediliyor…",
       "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin.",

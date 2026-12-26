@@ -9821,6 +9821,7 @@
       "computerMessage": "Где работает бот.",
       "agentOn": "На {{host}}.",
       "botsOffOn": "Боты выключены на {{host}}",
+      "unconfirmed": "Не подтверждено. Проверьте список ботов перед повторным созданием.",
       "updateDesktopFirst": "Сначала обновите Orca на {{host}}",
       "checking": "Проверка…",
       "purposeLabel": "Описание бота",
