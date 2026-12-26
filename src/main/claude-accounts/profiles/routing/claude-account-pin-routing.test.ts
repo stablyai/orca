@@ -258,6 +258,7 @@ it('refuses --account for an unknown account or one with no sign-in of its own',
   expect(() => assertClaudeLaunchAccountUsable('personal', router)).not.toThrow()
   refused('work', 'signed out')
   refused('missing-account', 'No saved Claude account')
+  refused('not@a.folder', 'No saved Claude account')
   // Its folder holds another account's login.
   await writeFile(
     claudeStateFile(router.accountHome('work'), root),
