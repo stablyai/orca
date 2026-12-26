@@ -32,7 +32,7 @@ export type TerminalComposerDraft = {
 
 type TerminalComposerMatch = TerminalComposerDraft & { placeholder: boolean }
 
-const COMPOSER_PROMPT_PREFIX = /^\s*[\u276F\u203A\u00BB]\s?/
+const COMPOSER_PROMPT_PREFIX = /^(?:\s*[\u276F\u203A\u00BB]\s?|! )/
 export const COMPOSER_FRAME_LINE = /^[\u2500\u2501-]{8,}\s*$/
 export const COMPOSER_TOP_FRAME_PREFIX = /^[\u2500\u2501-]{8,}/
 // Codex can follow the model with reasoning effort and service tier (`gpt-5.4 high Fast`).
@@ -45,6 +45,26 @@ function isCodexScrolledPromptRow(context: TerminalCursorContext, index: number)
     CODEX_SCROLL_INDICATOR_END.test(context.rows[index] ?? '') &&
     !CODEX_SCROLL_INDICATOR_END.test(context.typedRows[index] ?? '')
   )
+}
+
+function isCodexPrompt(
+  context: TerminalCursorContext,
+  index: number,
+  footerIndex: number,
+  closedByFrame: boolean,
+  typedOnly: boolean
+): boolean {
+  if (context.cursorHidden || context.promptGlyphBoldRows[index] !== true) {
+    return false
+  }
+  if (
+    footerIndex !== -1 ||
+    (closedByFrame && COMPOSER_FRAME_LINE.test(context.rows[index - 1] ?? ''))
+  ) {
+    return true
+  }
+  // A tall draft can displace the footer. Only its tail shows, so typed reads stay null (#51750).
+  return !typedOnly && isCodexScrolledPromptRow(context, index)
 }
 
 function composerContinuationRows(
@@ -108,16 +128,17 @@ function findCodexFooterIndex(context: TerminalCursorContext): number {
   if (last === -1 || isCodexFooterRow(context, last)) {
     return last
   }
-  // Why: Codex's separate status line keeps its hint row (`? for shortcuts`) directly below it.
-  const status = last - 1
-  if (
-    COMPOSER_FRAME_LINE.test(context.rowsBelow[last] ?? '') ||
-    !(context.rowsBelow[status] ?? '').trim() ||
-    !hasFooterGap(context, status)
-  ) {
-    return -1
+  // Codex shares up to four rows between wrapped status and hints.
+  for (let index = last; index >= 0 && index > last - 4; index -= 1) {
+    const row = context.rowsBelow[index] ?? ''
+    if (!row.trim() || COMPOSER_FRAME_LINE.test(row)) {
+      break
+    }
+    if (hasFooterGap(context, index)) {
+      return isCodexFooterRow(context, index) ? index : -1
+    }
   }
-  return isCodexFooterRow(context, status) ? status : -1
+  return -1
 }
 
 // Why: Claude's default caret hides the native cursor and parks it at a painted caret cell. That paint
@@ -183,7 +204,9 @@ function detectTerminalComposer(
   const cursorText = `${context.beforeCursor}${afterCursor}`
   for (let index = cursorIndex; index >= 0; index -= 1) {
     const row = context.rows[index] ?? ''
-    const matched = row.match(/^\s*([\u276F\u203A\u00BB])/)?.[1]
+    // Codex paints the typed ! as a bold prompt. Keep it in the draft under the regular prompt.
+    const shell = row.startsWith('! ') && context.promptGlyphBoldRows[index] === true
+    const matched = shell ? '›' : row.match(/^\s*([\u276F\u203A\u00BB])/)?.[1]
     const glyph = (['❯', '›', '»'] as const).find((candidate) => candidate === matched)
     if (glyph) {
       if (glyph === '❯') {
@@ -196,13 +219,7 @@ function detectTerminalComposer(
         ) {
           return null
         }
-      } else if (
-        context.cursorHidden ||
-        context.promptGlyphBoldRows[index] !== true ||
-        // Why: a draft taller than the composer's cap takes the footer's rows (#51750). Typed reads
-        // stay null there: callers take their text as the whole draft, and only its tail shows.
-        (codexFooterIndex === -1 && (typedOnly || !isCodexScrolledPromptRow(context, index)))
-      ) {
+      } else if (!isCodexPrompt(context, index, codexFooterIndex, closedByFrame, typedOnly)) {
         return null
       }
       const lines: { text: string; wrapped: boolean }[] =
@@ -246,7 +263,7 @@ function detectTerminalComposer(
         return null
       }
       return {
-        text,
+        text: shell && text ? `!${text}` : text,
         promptRow: context.cursorViewportRow - (cursorIndex - index),
         cursorRow: context.cursorViewportRow,
         endRow: context.cursorViewportRow + continuationRows.length,

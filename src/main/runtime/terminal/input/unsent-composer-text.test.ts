@@ -17,6 +17,13 @@ const CODEX_TALL_DRAFT =
   '\x1b[?25h\x1b[H\x1b[2J\x1b[10;1H\x1b[1m›\x1b[22m fourth line\x1b[10;97H\x1b[2m↑\x1b[22m' +
   '\x1b[11;1H  fifth line'
 
+// Codex 0.177.3 after a usage limit, with background fill or a pair of rules.
+const CODEX_WRAPPED_STATUS =
+  '\r\n\r\n  gpt-5.4 default · ~/long-path-for-local-qa-\r\n  example/one-two-three-four-five-six-seven-' +
+  '\r\n  eight-nine · LIMITTEST example\r\n  ⚠ 1 warning · f2 to view'
+const CODEX_RULE = `\x1b[38;5;244m${'─'.repeat(100)}\x1b[39m`
+const CODEX_PROMPT = '\x1b[1m›\x1b[0m '
+
 const at = (accountId: string) => ({
   state: { accounts: [], activeAccountId: accountId },
   accountId
@@ -107,6 +114,22 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     ['claude-draft', 'claude', CLAUDE_DRAFT],
     ['claude-empty', 'claude', CLAUDE_EMPTY],
     ['claude-suggestion', 'claude', CLAUDE_SUGGESTION],
+    ['codex-wrapped', 'codex', `${CODEX_PROMPT}my unsent note\x1b7${CODEX_WRAPPED_STATUS}\x1b8`],
+    [
+      'codex-sent',
+      'codex',
+      `${CODEX_PROMPT}\x1b7\x1b[2mAsk Codex to do anything\x1b[0m${CODEX_WRAPPED_STATUS}\x1b8`
+    ],
+    [
+      'codex-ruled',
+      'codex',
+      `${CODEX_RULE}\r\n${CODEX_PROMPT}retain it\x1b7\r\n${CODEX_RULE}\r\n  100% context left\x1b8`
+    ],
+    [
+      'codex-shell',
+      'codex',
+      '\x1b[1m!\x1b[0m ls -la\x1b7\r\n\r\n  gpt-5.4 default · ~\r\n  Shell mode\x1b8'
+    ],
     ['codex-tall-draft', 'codex', CODEX_TALL_DRAFT],
     ['codex-placeholder', 'codex', capture('codex-0-137-0-rotating-placeholder')],
     ['agy-draft', 'antigravity', capture('antigravity-1-4-11-draft-with-background-task')],
@@ -115,9 +138,13 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
   ])
   expect(shown.filter((ptyId) => panes.parts.input.composerHoldsUnsentText(ptyId))).toEqual([
     'claude-draft',
+    'codex-wrapped',
+    'codex-ruled',
+    'codex-shell',
     'codex-tall-draft',
     'agy-draft'
   ])
+  expect(panes.parts.screens.readCaughtUpComposerTypedText('codex-shell')).toBe('!ls -la')
 })
 
 it('keeps text typed while a terminal waits for the host to restart it, unless a person chose to', async () => {
