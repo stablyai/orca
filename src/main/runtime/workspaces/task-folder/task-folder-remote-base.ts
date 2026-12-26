@@ -1,8 +1,11 @@
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { readLiveRemoteDefaultBranch } from '../../../../shared/git/remotes/git-configured-branch-target'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { readLiveRemoteDefaultBranch } from '#shared/git/remotes/git-configured-branch-target'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
-import { hasWorktreeBaseCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import {
+  hasLocalWorktreeBaseRef,
+  hasWorktreeBaseCommitRef
+} from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
 
@@ -22,30 +25,19 @@ export function taskFolderBaseCandidates(ref: string | undefined, remote: string
     : [`${remote}/${trimmed}`, trimmed]
 }
 
-/** Like taskFolderBaseCandidates, but a chosen remote comes first unless the name has its own. */
-export async function chosenRemoteBaseCandidates(
-  repoPath: string,
-  ref: string | undefined,
-  remote: string,
-  options: LocalGitExecOptions
-): Promise<string[]> {
-  const candidates = taskFolderBaseCandidates(ref, remote)
-  if (candidates.length < 2 || !ref?.includes('/')) {
-    return candidates
-  }
-  return (await resolveRemoteTrackingBase(repoPath, candidates[0], options))
-    ? candidates
-    : candidates.toReversed()
-}
-
 /** The remote's default branch; Git before 2.48 records none for an added remote, so ask it. */
 export async function chosenRemoteDefaultBase(
   repoPath: string,
   remote: string,
   options: LocalGitExecOptions
 ): Promise<string | null> {
-  if (await hasWorktreeBaseCommitRef(repoPath, `refs/remotes/${remote}/HEAD`, options)) {
-    return `${remote}/HEAD`
+  const recorded = await resolveRemoteTrackingBase(repoPath, `${remote}/HEAD`, options)
+  // The setting is free text; never contact a URL or path that is not a configured remote.
+  if (recorded?.remote !== remote) {
+    return null
+  }
+  if (await hasWorktreeBaseCommitRef(repoPath, recorded.ref, options)) {
+    return recorded.base
   }
   const branch = await readLiveRemoteDefaultBranch(
     (args) =>
@@ -71,16 +63,10 @@ export async function chosenRemoteDefaultBase(
   return base.base
 }
 
-export function unknownRemoteDefaultMessage(remote: string, memberDisplayName: string): string {
-  return `Choose a base branch for "${memberDisplayName}". Could not read the default branch of remote "${remote}".`
-}
-
 /** The main repo's bases, read from its chosen remote like those of the other repos. */
 export async function taskFolderAnchorBases(
   repoPath: string,
-  anchor:
-    | { memberId: string; displayName: string; defaultBaseBranch?: string; defaultRemote?: string }
-    | undefined,
+  anchor: { memberId: string; defaultBaseBranch?: string; defaultRemote?: string } | undefined,
   request: { memberBaseBranches?: Record<string, string>; baseBranch?: string }
 ): Promise<{ anchorOverrideBase?: string; anchorDefaultBase?: string }> {
   if (!anchor) {
@@ -89,50 +75,46 @@ export async function taskFolderAnchorBases(
   const remote = optionalGitArg(anchor.defaultRemote)
   const override = optionalGitArg(request.memberBaseBranches?.[anchor.memberId])
   if (override) {
-    return { anchorOverrideBase: await anchorBase(repoPath, override, remote) }
+    return {
+      anchorOverrideBase: await anchorBase(repoPath, override, remote, hasWorktreeBaseCommitRef)
+    }
   }
   const name = optionalGitArg(anchor.defaultBaseBranch ?? (remote && 'HEAD'))
   // An explicit base wins over the project default, so don't ask the remote for one.
   if (!name || request.baseBranch) {
     return {}
   }
-  if (remote && name === 'HEAD') {
-    const base = await chosenRemoteDefaultBase(repoPath, remote, gitOptionsFor(repoPath))
-    if (!base) {
-      throw new Error(unknownRemoteDefaultMessage(remote, anchor.displayName))
-    }
-    return { anchorDefaultBase: base }
-  }
-  return { anchorDefaultBase: await anchorBase(repoPath, name, remote) }
+  // Creation ignores a tag as a saved base, so a tag must not hide the remote's branch here.
+  return { anchorDefaultBase: await anchorBase(repoPath, name, remote, hasLocalWorktreeBaseRef) }
 }
 
 async function anchorBase(
   repoPath: string,
   name: string,
-  remote: string | undefined
+  remote: string | undefined,
+  existsLocally: typeof hasWorktreeBaseCommitRef
 ): Promise<string> {
   if (!remote) {
     return name
   }
-  const options = gitOptionsFor(repoPath)
-  const candidates = await chosenRemoteBaseCandidates(repoPath, name, remote, options)
-  // Creation fetches a missing remote branch itself; only an existing local one may take its place.
-  if (name.includes('/')) {
-    for (const candidate of candidates) {
-      if (await hasWorktreeBaseCommitRef(repoPath, candidate, options)) {
-        return candidate
-      }
-    }
+  const wslDistro = parseWslUncPath(repoPath)?.distro
+  const options = wslDistro ? { wslDistro } : {}
+  const [first, onChosenRemote] = taskFolderBaseCandidates(name, remote)
+  if (first === `${remote}/HEAD`) {
+    return (await chosenRemoteDefaultBase(repoPath, remote, options)) ?? first
   }
-  return candidates[0]
+  if (
+    first !== name ||
+    !onChosenRemote ||
+    (await resolveRemoteTrackingBase(repoPath, name, options)) ||
+    (await existsLocally(repoPath, name, options))
+  ) {
+    return first
+  }
+  return onChosenRemote
 }
 
 function optionalGitArg(value: string | undefined): string | undefined {
   const trimmed = value?.trim()
   return trimmed && !trimmed.startsWith('-') && !trimmed.includes('\0') ? trimmed : undefined
-}
-
-function gitOptionsFor(repoPath: string): LocalGitExecOptions {
-  const wslDistro = parseWslUncPath(repoPath)?.distro
-  return wslDistro ? { wslDistro } : {}
 }

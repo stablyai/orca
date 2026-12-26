@@ -12,12 +12,7 @@ import {
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
 import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
-import {
-  chosenRemoteBaseCandidates,
-  chosenRemoteDefaultBase,
-  taskFolderBaseCandidates,
-  unknownRemoteDefaultMessage
-} from './task-folder-remote-base'
+import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder-remote-base'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
@@ -177,18 +172,15 @@ async function refreshedMemberUpstream(args: MemberBase): Promise<string | undef
 async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string | undefined> {
   const rawRemote = args.memberDefaultRemote?.trim()
   const remote = assertSafeGitArg(rawRemote || 'origin', 'remote')
-  const wslDistro = parseWslUncPath(args.repoPath)?.distro
-  const options = wslDistro ? { wslDistro } : {}
-  const expand = async (ref: string | undefined): Promise<string[]> =>
-    rawRemote
-      ? chosenRemoteBaseCandidates(args.repoPath, ref, remote, options)
-      : taskFolderBaseCandidates(ref, remote)
+  const expand = (ref: string | undefined): string[] => taskFolderBaseCandidates(ref, remote)
   const override = args.memberOverrideBase?.trim()
   const remoteDefault = rawRemote && `${remote}/HEAD`
   const projectBase = args.memberDefaultBase?.trim() || remoteDefault
   const candidates = override
-    ? await expand(override)
-    : [...(await expand(args.requestedBaseBranch)), ...(await expand(projectBase))]
+    ? expand(override)
+    : [...expand(args.requestedBaseBranch), ...expand(projectBase)]
+  const wslDistro = parseWslUncPath(args.repoPath)?.distro
+  const options = wslDistro ? { wslDistro } : {}
   for (const name of candidates) {
     const ref =
       name === remoteDefault
@@ -233,9 +225,6 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
     return candidate
   }
   const required = override || projectBase
-  if (remoteDefault && required === remoteDefault) {
-    throw new Error(unknownRemoteDefaultMessage(remote, args.memberDisplayName))
-  }
   if (required) {
     throw new Error(
       `Base branch "${required}" was not found in project member "${args.memberDisplayName}"`
