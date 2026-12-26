@@ -24,6 +24,7 @@ export class AcpContextTimeline {
   private window?: { tokens: number; capturedAt: number }
   private spend?: AgentSessionLiveSpend
   private missingBaseline = false
+  private spendGap = false
   private replayed?: { usage: AgentSessionContextUsage; join: ProviderTimelineJoin }
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
   private responded = false
@@ -34,6 +35,7 @@ export class AcpContextTimeline {
   // A failed read (null) must not replace journal totals with partial post-resume counts.
   restoreSpend(spend: AgentSessionLiveSpend | undefined | null): void {
     this.missingBaseline = spend === null
+    this.spendGap = false
     this.spend = spend ?? undefined
   }
 
@@ -169,12 +171,15 @@ export class AcpContextTimeline {
     if (usage.sessionSpend) {
       this.spend = usage.sessionSpend
     }
+    // Replay alone does not create a gap. Mark the first unaccounted live request.
+    this.spendGap ||= this.missingBaseline && (this.spend?.requestCount ?? 0) > 0
     const merged: AgentSessionContextUsage = {
+      ...(this.spendGap ? { sessionSpendGap: true } : {}),
       ...(usage.used ? { used: usage.used } : {}),
       ...(this.window ? { window: this.window } : {}),
       ...(!this.missingBaseline && this.spend ? { sessionSpend: this.spend } : {})
     }
-    if (!merged.used && !merged.window && !merged.sessionSpend) {
+    if (!merged.used && !merged.window && !merged.sessionSpend && !merged.sessionSpendGap) {
       return []
     }
     if (

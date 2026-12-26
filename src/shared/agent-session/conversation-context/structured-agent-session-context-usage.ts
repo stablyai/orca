@@ -2,6 +2,7 @@
 
 import {
   contextTokensFromUsage,
+  restorableSessionSpend,
   type AgentSessionContextUsage,
   type AgentSessionContextUsageCategory,
   type AgentSessionContextUsed,
@@ -41,7 +42,7 @@ export function latestStructuredAgentContextFacts(
 ): AgentSessionContextUsage {
   let used: { sequence: number; fact: AgentSessionContextUsed } | null = null
   let window: { sequence: number; fact: AgentSessionContextWindow } | null = null
-  let sessionSpend: { sequence: number; fact: AgentSessionLiveSpend } | null = null
+  let sessionSpend: { sequence: number; fact: AgentSessionLiveSpend | null } | null = null
   for (const item of items) {
     if (isAgentSessionContextClear(item.body) && item.sequence > minimumSequence) {
       minimumSequence = item.sequence
@@ -65,14 +66,19 @@ export function latestStructuredAgentContextFacts(
     if (facts?.window && (window === null || item.sequence >= window.sequence)) {
       window = { sequence: item.sequence, fact: facts.window }
     }
-    if (facts?.sessionSpend && (sessionSpend === null || item.sequence >= sessionSpend.sequence)) {
-      sessionSpend = { sequence: item.sequence, fact: facts.sessionSpend }
+    const spend = restorableSessionSpend(facts)
+    if (spend !== undefined && (sessionSpend === null || item.sequence >= sessionSpend.sequence)) {
+      sessionSpend = { sequence: item.sequence, fact: spend }
     }
   }
   return {
     ...(used ? { used: used.fact } : {}),
     ...(window ? { window: window.fact } : {}),
-    ...(sessionSpend ? { sessionSpend: sessionSpend.fact } : {})
+    ...(sessionSpend?.fact === null
+      ? { sessionSpendGap: true }
+      : sessionSpend
+        ? { sessionSpend: sessionSpend.fact }
+        : {})
   }
 }
 
@@ -133,15 +139,21 @@ function mergeLiveContextUsage(
   return {
     ...(used ? { used } : {}),
     ...(window ? { window } : {}),
-    ...(sessionSpend ? { sessionSpend } : {})
+    ...(live.sessionSpendGap || persisted.sessionSpendGap
+      ? { sessionSpendGap: true }
+      : sessionSpend
+        ? { sessionSpend }
+        : {})
   }
 }
 
 function summarizeStructuredAgentContextFacts({
   used: fact,
   window,
-  sessionSpend
+  sessionSpend: savedSpend,
+  sessionSpendGap
 }: AgentSessionContextUsage): StructuredAgentContextUsage | null {
+  const sessionSpend = sessionSpendGap ? undefined : savedSpend
   const spendPart = sessionSpend ? { sessionSpend } : {}
   if (fact?.kind === 'report') {
     return {

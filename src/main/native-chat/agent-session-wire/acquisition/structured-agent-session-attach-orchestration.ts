@@ -1,3 +1,4 @@
+import { restorableSessionSpend } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { noteStructuredAgentSessionCompacted } from '../host/structured-agent-session-compacted-context'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { withAttachAbort } from './structured-agent-session-acquisition'
@@ -143,8 +144,8 @@ async function runAttachUnderAbort(
   if (priorRecord) {
     attemptSink.sink.readSessionSpend = async () => {
       const conversation = await context.openConversation(sessionId, { acquisition: true })
-      const saved = await conversation?.journal.reads.optionsContext(true)
-      return saved?.contextUsage?.sessionSpend
+      const saved = await conversation?.journal.reads.optionsContext('spend')
+      return saved ? restorableSessionSpend(saved.contextUsage) : null
     }
   }
   const attempt: AttachAttempt = {

@@ -1,3 +1,5 @@
+import { restorableSessionSpend } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { describe, expect, it } from 'vitest'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpContextTimeline } from './acp-context-usage'
@@ -133,6 +135,22 @@ describe('AcpContextTimeline live session spend tracking', () => {
     )
     expect(event).toMatchObject({ type: 'context.usage', usage: { window: { tokens: 100 } } })
     expect(event).not.toHaveProperty('usage.sessionSpend')
+    const old = new AcpContextTimeline().usageUpdate({ used: 1, size: 100 }, 1, { thread: 's' })[0]
+    if (event?.type !== 'context.usage' || old?.type !== 'context.usage') {
+      throw new Error('Expected usage')
+    }
+    const facts = latestStructuredAgentContextFacts(
+      [old, event].map(({ usage }, index) => ({
+        sequence: index + 1,
+        body: { kind: 'turn', turnId: String(index), state: 'running', contextUsage: usage }
+      }))
+    )
+    expect(restorableSessionSpend(facts)).toBeNull()
+    const resumed = new AcpContextTimeline()
+    resumed.restoreSpend(restorableSessionSpend(facts))
+    const [next] = resumed.usageUpdate({ used: 10, size: 100 }, 3, { thread: 's' })
+    expect(next).toMatchObject({ usage: { sessionSpendGap: true, window: { tokens: 100 } } })
+    expect(next).not.toHaveProperty('usage.sessionSpend')
   })
 
   it('does not substitute dollars for an invalid currency', () => {

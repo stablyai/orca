@@ -85,6 +85,14 @@ export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
   sessionSpend?: AgentSessionLiveSpend
+  /** Usage accrued without a readable baseline. Older totals cannot safely resume. */
+  sessionSpendGap?: true
+}
+
+export function restorableSessionSpend(
+  usage?: AgentSessionContextUsage
+): AgentSessionLiveSpend | null | undefined {
+  return usage?.sessionSpendGap ? null : usage?.sessionSpend
 }
 
 function sameSessionSpend(
@@ -176,6 +184,7 @@ export function sameAgentSessionContextUsage(
     left.window?.tokens === right.window?.tokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
     sameContextUsed(left.used, right.used, true) &&
+    left.sessionSpendGap === right.sessionSpendGap &&
     sameSessionSpend(left.sessionSpend, right.sessionSpend, true)
   )
 }
@@ -194,6 +203,7 @@ export function sameAgentSessionContextUsageFacts(
   return (
     left.window?.tokens === right.window?.tokens &&
     sameContextUsed(left.used, right.used, false) &&
+    left.sessionSpendGap === right.sessionSpendGap &&
     sameSessionSpend(left.sessionSpend, right.sessionSpend, false)
   )
 }
