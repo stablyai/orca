@@ -2,7 +2,7 @@
  * Before the profile loads: finishes the worktree moves that journaled themselves. Git is settled
  * first, then the profile and the other stores follow the branches to their new folders.
  */
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { getHistoryRoot, listWslHistoryRoots } from '../../../pty/history/terminal-history-paths'
 import { journalDomainDatabasePath } from '../../../native-chat/agent-session-journal/database/journal-host-database'
 import { orchestrationDbFile } from '../../../runtime/orchestration/db/orchestration-db-file'

@@ -3,20 +3,38 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import { getOrcaProfileDataFile } from '../../orca-profiles/profile-storage-paths'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import {
+  getOrcaProfileDataFile,
+  getOrcaProfileStateDatabaseFile
+} from '../../orca-profiles/profile-storage-paths'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
+import {
+  openWritableProfileStateDatabase,
+  type OpenProfileStateDatabase
+} from '../../persistence/profile-state/database/profile-state-database'
 import { worktreeMeta } from '../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { commitSavedStateRekey } from './saved-state-rekey-commit'
 
 let folder: string
+let openProfile: OpenProfileStateDatabase | undefined
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'rekey-commit-'))
 })
-afterEach(() => rmSync(folder, { recursive: true, force: true }))
+afterEach(() => {
+  openProfile?.db.close()
+  openProfile = undefined
+  rmSync(folder, { recursive: true, force: true })
+})
 
-const savedIds = (): string[] =>
-  Object.keys(readProfileProjectTransferState('p1', folder).state.worktreeMeta)
+function savedIds(): string[] {
+  // Stays open: Bun on macOS loads Apple's SQLite, which can't open a closed WAL database read-only.
+  openProfile ??= openWritableProfileStateDatabase(
+    getOrcaProfileStateDatabaseFile('p1', folder),
+    'p1'
+  )
+  return Object.keys(readProfileProjectTransferState('p1', folder).state.worktreeMeta)
+}
 
 it('hands over the ids while the profile still has the old ones', () => {
   const file = getOrcaProfileDataFile('p1', folder)

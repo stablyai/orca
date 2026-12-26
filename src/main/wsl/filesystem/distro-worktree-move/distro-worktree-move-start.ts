@@ -3,20 +3,20 @@
  * sleep, gives each branch its new folder and restarts. The next startup lets saved state follow and
  * switches the project to Git for Windows (distro-worktree-move-startup.ts) before the window opens.
  */
-import { errorMessage } from '../../../../shared/errors/error-message'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type {
   DistroWorktreeMoveCheck,
   DistroWorktreeMoveRequest,
   DistroWorktreeMoveResult,
   MovedDistroWorktreeOutcome
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import type {
   WslDriveProjectBlocker,
   WslDriveProjectPreview
-} from '../../../../shared/wsl-move/wsl-drive-project-types'
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/wsl-move/wsl-drive-project-types'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { WslMoveTerminalScope } from '../../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
   isDistroWorktreeMoveSettled,

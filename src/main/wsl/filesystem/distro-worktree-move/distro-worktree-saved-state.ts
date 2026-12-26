@@ -1,20 +1,20 @@
 /** What the saved profile knows of worktrees in a distro: their chats, and checkouts inside them. */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { wslUncPathToLinux } from '#shared/file-access/wsl-paths'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   movedFolderInDistro,
   movedFolderPath,
   type MovedFolder,
   type MovedFolders
-} from '../../../../shared/wsl-move/moved-folder-path'
+} from '#shared/wsl-move/moved-folder-path'
 import { isLocalFolderWorkspace, isLocalRepo } from '../wsl-drive-unc-project-scope'
 import type { DistroWorktreeMove } from './distro-worktree-move-journal'
 

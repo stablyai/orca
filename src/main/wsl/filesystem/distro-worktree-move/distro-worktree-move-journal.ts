@@ -8,8 +8,8 @@
  * - `profile-rewritten`: the profile names the new folders and Git for Windows; other stores follow.
  * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
  */
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import type { MovedFolder } from '../../../../shared/wsl-move/moved-folder-path'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import type { MovedFolder } from '#shared/wsl-move/moved-folder-path'
 import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 
 const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished'] as const

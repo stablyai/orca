@@ -10,7 +10,7 @@ import {
   onWslMoveJournalChange,
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
 import type {
   WslMappedDrive,

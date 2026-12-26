@@ -1,6 +1,6 @@
 /** The old folders of finished moves: still recorded in their repos, no longer the project's. */
 import { join, win32 } from 'node:path'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { isKeptOldRecord } from './distro-worktree-move-git'
 import {

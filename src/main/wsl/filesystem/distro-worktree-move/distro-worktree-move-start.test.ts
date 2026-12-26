@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { DistroWorktreeMoveCheck } from '../../../../shared/wsl-move/distro-worktree-move-types'
-import type { WslDriveProjectBlocker } from '../../../../shared/wsl-move/wsl-drive-project-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { DistroWorktreeMoveCheck } from '#shared/wsl-move/distro-worktree-move-types'
+import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
 import {
   repo,
   terminalTab,

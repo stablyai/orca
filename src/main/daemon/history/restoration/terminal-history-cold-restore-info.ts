@@ -1,5 +1,5 @@
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
-import { movedFolderInDistro, movedFolderPath } from '../../../../shared/wsl-move/moved-folder-path'
+import { movedFolderInDistro, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'

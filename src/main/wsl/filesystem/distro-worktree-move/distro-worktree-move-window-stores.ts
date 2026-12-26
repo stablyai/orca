@@ -1,9 +1,9 @@
 /** The window's own stores of a worktree that moved: it copies them once it opens and records each. */
-import type { WslDriveUncPendingRendererRewrite } from '../../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
+import type { WslDriveUncPendingRendererRewrite } from '#shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import {
   WSL_MOVE_RENDERER_REWRITE_STORE_IDS,
   type WslMoveRecordStoreRewrittenResult
-} from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
 import { WSL_DRIVE_UNC_MAIN_STORE_IDS } from '../wsl-drive-unc-conversion-stores'
 import { movedFoldersOf } from './distro-worktree-move-rekey'
 import {

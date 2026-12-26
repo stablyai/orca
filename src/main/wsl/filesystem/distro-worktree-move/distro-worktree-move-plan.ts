@@ -15,8 +15,8 @@ import type {
   DistroWorktreeMoveCheck,
   DistroWorktreeMovePlan
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
-import { gitVersionOlderThan } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { gitVersionOlderThan } from '#shared/wsl-move/wsl-worktree-repair-types'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   isForeignLink,
   readWorktreeLinks
