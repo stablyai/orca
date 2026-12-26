@@ -87,7 +87,7 @@ export const TERMINAL_SEND_METHODS = [
         }
         // A slept agent resumes in place first, so every check below reads its woken process.
         if (params.inputKind !== 'query-reply' && (params.text || params.enter)) {
-          await runtime.wakeSleptAgentHandle(params.terminal, { signal })
+          await runtime.parts.resume.wakeSleptAgentHandle(params.terminal, { signal })
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
         const leaf = runtime.resolveLiveLeafForHandle(params.terminal)

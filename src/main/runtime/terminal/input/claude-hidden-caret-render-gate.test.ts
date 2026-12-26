@@ -35,7 +35,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const writes: { data: string; at: number }[] = []
   const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
-    runtime.onPtyData('pty-claude', chunk, Date.now())
+    runtime.parts.ingestion.onPtyData('pty-claude', chunk, Date.now())
   }
   runtime.setPtyController({
     write: (_ptyId: string, data: string) => {
@@ -96,7 +96,7 @@ async function sendToClaudePane(
 /** Sends while Claude boots: a cursor-show at 500 ms, then silence until the composer draws at 5 s. */
 async function sendToBootingClaudePane(observer?: AbortController) {
   const pane = openClaudePane([FIRST_ROW_FRAME, WRAPPED_DRAFT_FRAME], 'launchCommandAgent')
-  pane.runtime.watchLaunchComposer('pty-claude', 'claude')
+  pane.runtime.parts.startupPrompts.watchLaunchComposer('pty-claude', 'claude')
   const startedAt = Date.now()
   const send = pane.send(PROMPT, observer?.signal).catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(500)

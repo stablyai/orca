@@ -17,6 +17,7 @@ import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
+import { sendBotCreate } from './core/send-bot-create'
 import { useBotPurposes } from './create/use-bot-purposes'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
@@ -114,7 +115,11 @@ export function MobileBotGroupMembers({
               botIds
             })
           )
-        : groupCreate.interpret(await groupCreate.request(client, { name: name.trim(), botIds }))
+        : groupCreate.interpret(
+            await sendBotCreate(client, groupCreate.operation.method, (host, clientWriteId) =>
+              groupCreate.request(host, { name: name.trim(), botIds, clientWriteId })
+            )
+          )
       onSaved(result.group)
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))
@@ -123,14 +128,7 @@ export function MobileBotGroupMembers({
     }
   }
   return (
-    <BottomDrawer
-      visible
-      onClose={() => {
-        if (!busy) {
-          onClose()
-        }
-      }}
-    >
+    <BottomDrawer visible dismissible={!busy} onClose={onClose}>
       <SheetHeader
         title={
           group
