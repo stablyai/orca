@@ -27,13 +27,17 @@ export const BotAgentEffortRangeSchema = lazyZodSchema(() =>
 )
 export type BotAgentEffortRange = z.infer<typeof BotAgentEffortRangeSchema>
 
-/** Ultracode is Claude's workflow mode at xhigh, and persistent is Codex's level past ultra. */
+/** Ultracode is Claude's workflow mode at xhigh, `extra-high` is Cursor's xhigh, and persistent is
+ *  Codex's level past ultra. */
 function rankOf(level: string): number {
   if (level === 'persistent') {
     return Infinity
   }
-  return effortRank(level === 'ultracode' ? 'xhigh' : level) ?? Number.NaN
+  return effortRank(level === 'ultracode' || level === 'extra-high' ? 'xhigh' : level) ?? Number.NaN
 }
+
+/** False for a name that is no strength, such as OpenCode's `default`. */
+export const effortIsRanked = (level: string): boolean => !Number.isNaN(rankOf(level))
 
 const ends = (range: BotAgentEffortRange) => ({
   low: range.lowest ? rankOf(range.lowest) : -Infinity,
@@ -45,7 +49,9 @@ export function effortIsInRange(level: string, range: BotAgentEffortRange): bool
   return rankOf(level) >= low && rankOf(level) <= high
 }
 
-/** The level nearest `wanted` that a model offers inside the range; undefined when it offers none. */
+/** `wanted` if the range has it. Otherwise the highest level a model offers inside the range that is
+ *  not above `wanted`, so it costs no more than asked, or else the lowest above it. Undefined when
+ *  the model offers none inside. */
 export function effortWithinRange(
   offered: readonly string[],
   wanted: string,

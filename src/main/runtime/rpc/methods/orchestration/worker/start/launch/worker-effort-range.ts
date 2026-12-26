@@ -14,6 +14,8 @@ import {
 import { structuredModelEfforts } from '../../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import {
   describeEffortRange,
+  effortIsInRange,
+  effortIsRanked,
   effortWithinRange,
   type BotAgentEffortRange
 } from '../../../../../../../../shared/bots/settings/bot-agent-effort-range'
@@ -77,7 +79,7 @@ export async function withWorkerEffortInRange(args: {
     : { ...explicitStructuredLaunchSeedOptions(settings, agent), ...asked }
   const offered = await offeredEfforts(args.runtime, agent, surface, seed.model)
   const effort =
-    offered && effortWithinRange(offered.levels, seed.effort ?? offered.standard ?? 'medium', range)
+    offered && effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range)
   if (!effort || !launchTakesEffort(agent, surface, asked.model, effort, offered.levels)) {
     return {
       launch,
@@ -118,7 +120,10 @@ export function withEffortForOlderServer<
   }
   const { agent, model, effort: asked } = params
   const offered = agent && model && asked ? builtInEfforts(agent, model) : undefined
-  const effort = offered && asked ? effortWithinRange(offered.levels, asked, range) : undefined
+  const effort =
+    offered && asked
+      ? effortWithinRange(offered.levels, startingEffort(asked, offered), range)
+      : undefined
   if (!effort) {
     return {
       params,
@@ -130,8 +135,15 @@ export function withEffortForOlderServer<
     : { params: { ...params, effort }, warning: movedEffortWarning(asked!, effort, range) }
 }
 
+/** A name that is no strength can't be placed in a range, so it counts as leaving the effort to the model. */
+const startingEffort = (named: string | undefined, offered: OfferedEfforts): string =>
+  [named, offered.standard].find((level) => level !== undefined && effortIsRanked(level)) ??
+  'medium'
+
 const movedEffortWarning = (asked: string, effort: string, range: BotAgentEffortRange): string =>
-  `Effort ${asked} is outside this bot's effort range (${describeEffortRange(range)}), so the worker started at ${effort}.`
+  effortIsInRange(asked, range)
+    ? `The chosen model has no effort ${asked}, so the worker started at ${effort}, inside this bot's effort range (${describeEffortRange(range)}).`
+    : `Effort ${asked} is not in this bot's effort range (${describeEffortRange(range)}), so the worker started at ${effort}.`
 
 async function offeredEfforts(
   runtime: Pick<OrcaRuntimeService, 'structuredAgentModelCatalog'>,

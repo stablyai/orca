@@ -217,6 +217,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     ownerEffort?: true
     inheritedLaunchPreferences?: boolean
   }
+  /** What the caller asked for, when `params.effort` was moved into a range here. */
+  askedEffort?: string
   createsWorktree: boolean
   capabilities?: readonly string[]
   serverName: string
@@ -264,22 +266,32 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     model,
     effort,
     requestedLaunch: withOwnerEffort(
-      createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+      createPendingWorkerLaunchReceipt({
+        agent: tuiAgent,
+        model,
+        effort: effort && (args.askedEffort ?? effort)
+      }),
       params.ownerEffort
     ),
     ...(warning ? { warning } : {})
   }
 }
 
+/** What ran comes from the server; what was asked for is known only here, where a range moved it. */
 export function resolveFederatedWorkerLaunchReceipt(
-  remote: OrchestrationWorkerLaunchReceipt | undefined,
-  requested: OrchestrationWorkerLaunchReceipt,
-  remoteReady: boolean
+  remote: { state: string; launch?: OrchestrationWorkerLaunchReceipt },
+  local: OrchestrationWorkerLaunchReceipt,
+  sentEffort: string | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  if (remote) {
-    return remote
+  const { requested } = local
+  const { agent, model, effort } = requested
+  if (remote.launch) {
+    return {
+      ...remote.launch,
+      requested: { ...requested, agent: agent ?? remote.launch.requested?.agent ?? null }
+    }
   }
-  return remoteReady
-    ? { requested: requested.requested, effective: { ...requested.requested } }
-    : requested
+  return remote.state === 'ready'
+    ? { requested, effective: { agent, model, effort: (effort && sentEffort) ?? null } }
+    : local
 }
