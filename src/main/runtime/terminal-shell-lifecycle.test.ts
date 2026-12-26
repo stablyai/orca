@@ -9,7 +9,11 @@ import type { TerminalProcessInspection as PtyProcessInspection } from '../../sh
 import { registerBoundPty } from './terminal/layout/bind-first-pane.test-fixture'
 import type { HostShellLifecycleObservation } from '../../shared/terminal-shell-lifecycle'
 import { terminalShellLifecycleObservation } from './terminal-shell-lifecycle-observation'
-import { DaemonConnectionLostError, SessionNotFoundError } from '../daemon/protocol/daemon-errors'
+import {
+  DaemonConnectionLostError,
+  DaemonRequestNotWrittenError,
+  SessionNotFoundError
+} from '../daemon/protocol/daemon-errors'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: () => null },
@@ -82,20 +86,21 @@ describe('terminal show shell lifecycle', () => {
       shellLifecycle: { phase: 'unknown', reason: 'terminal_gone' }
     })
   })
-  it.each(['Not connected', 'Disconnected'])(
-    'keeps a lost daemon transport unknown (%s)',
-    async (message) => {
-      const { runtime, handle } = await createPane({
-        processInspection: { foregroundProcess: null, hasChildProcesses: false },
-        inspect: async () => {
-          throw new DaemonConnectionLostError(message)
-        }
-      })
-      expect(await showTerminalWithShellLifecycle(runtime, handle)).toMatchObject({
-        shellLifecycle: { phase: 'unknown', reason: 'transport_loss' }
-      })
-    }
-  )
+  it.each([
+    new DaemonConnectionLostError('Not connected'),
+    new DaemonConnectionLostError('Disconnected'),
+    new DaemonRequestNotWrittenError()
+  ])('keeps a lost daemon transport unknown (%s)', async (error) => {
+    const { runtime, handle } = await createPane({
+      processInspection: { foregroundProcess: null, hasChildProcesses: false },
+      inspect: async () => {
+        throw error
+      }
+    })
+    expect(await showTerminalWithShellLifecycle(runtime, handle)).toMatchObject({
+      shellLifecycle: { phase: 'unknown', reason: 'transport_loss' }
+    })
+  })
   it('preserves unexpected inspection errors instead of reporting a timeout', async () => {
     const error = new TypeError('invalid inspection result')
     const { runtime, handle } = await createPane({

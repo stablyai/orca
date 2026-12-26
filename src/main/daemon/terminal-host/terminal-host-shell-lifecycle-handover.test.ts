@@ -201,7 +201,50 @@ describe.skipIf(process.platform === 'win32')('private lifecycle handover', () =
     }
   })
 
-  it('leaves the source cleanup owner intact when adoption fails', async () => {
+  it('cleans up a failed adoption even when the exporter retires', async () => {
+    const f = await fixture()
+    try {
+      const bundle = await f.export()
+      f.receiver.adoptPty = () => {
+        throw new Error('receiver bridge closed')
+      }
+      expect(await f.import(bundle)).toEqual({ importedCount: 0, failedCount: 1 })
+      detachTerminalHostSessionsForHandover(f.oldAccess)
+      expect(existsSync(dirname(f.path!))).toBe(false)
+    } finally {
+      await f.dispose()
+    }
+  })
+
+  it('rolls back a lease prepared after disconnect during bundle writing', async () => {
+    const f = await fixture()
+    try {
+      const exportRecord = f.oldSession.exportHandoverRecord
+      const started = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      f.oldSession.exportHandoverRecord = async () => {
+        started.resolve()
+        await resume.promise
+        return exportRecord()
+      }
+      const exporting = exportTerminalHostHandover(f.oldAccess, f.home, false)
+      await started.promise
+      const aborting = f.abort()
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      resume.resolve()
+      expect(await Promise.all([exporting, aborting])).toEqual([
+        { ok: false, reason: 'handover_aborted' },
+        true
+      ])
+      f.oldPty.handleExit(0)
+      await f.oldSession.physicalCompletion
+      await vi.waitFor(() => expect(existsSync(dirname(f.path!))).toBe(false))
+    } finally {
+      await f.dispose()
+    }
+  })
+
+  it('does not leak state if the exporter aborts after a failed adoption', async () => {
     const f = await fixture()
     try {
       const bundle = await f.export()

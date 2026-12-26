@@ -119,7 +119,9 @@ export function classifyTerminalProcessInspectionFailure(
     return 'old_host'
   }
   if (
-    (error instanceof Error && error.name === 'DaemonConnectionLostError') ||
+    (error instanceof Error &&
+      (error.name === 'DaemonConnectionLostError' ||
+        error.name === 'DaemonRequestNotWrittenError')) ||
     code === 'CONNECTION_LOST' ||
     code === 'DISPOSED' ||
     code === 'socket_closed' ||

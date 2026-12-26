@@ -1,4 +1,6 @@
 import {
+  type PreparedExport,
+  exportPreparedRecord,
   preparedSessions,
   invalidateLifecycleOnGap,
   abortTerminalHostHandover
@@ -105,7 +107,8 @@ export async function exportTerminalHostHandover(
   }
 
   const handoverId = randomBytes(16).toString('hex')
-  preparedSessions.set(access.sessions, liveSessions)
+  const prepared: PreparedExport = { sessions: liveSessions }
+  preparedSessions.set(access.sessions, prepared)
   const fenced = await rustClient.prepareHandover(handoverId)
   if (requireFence && !fenced) {
     await abortTerminalHostHandover(rustClient, access)
@@ -130,10 +133,13 @@ export async function exportTerminalHostHandover(
   try {
     await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
     for (const session of liveSessions) {
-      const record = await session.exportHandoverRecord()
-      if (!record) {
+      const { record, cancelled } = await exportPreparedRecord(access, prepared, session)
+      if (!record || cancelled) {
         await handle.close().catch(() => {})
         await removeExportedBundle(bundlePath)
+        if (cancelled) {
+          return { ok: false, reason: 'handover_aborted' }
+        }
         await abortTerminalHostHandover(rustClient, access)
         return { ok: false, reason: 'session_export_incomplete' }
       }
@@ -210,7 +216,7 @@ export async function importTerminalHostHandover(
   const scrollback = resolveDaemonSessionScrollbackRows()
   const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
   let importedCount = 0
-  const reaped: ShellLifecycleLeaseReceipt[] = []
+  const unadopted: ShellLifecycleLeaseReceipt[] = []
   let failedCount = 0
   const adoptRecord = (record: HandoverSessionRecord): void => {
     const outcome = adoptHandoverSessionRecord({
@@ -227,14 +233,15 @@ export async function importTerminalHostHandover(
         automatic: automaticSessions.has(record.sessionId)
       })
       importedCount += 1
-    } else if (
-      outcome === 'skipped' &&
-      !access.sessions.has(record.sessionId) &&
-      record.shellLifecycle?.lease
-    ) {
-      reaped.push(record.shellLifecycle.lease)
-    } else if (outcome === 'failed') {
-      failedCount += 1
+    } else {
+      if (outcome === 'failed') {
+        failedCount += 1
+      }
+      // After the controller claim the exporter can retire even on partial failure.
+      // No receiver session will run exit cleanup for this private state file.
+      if (!access.sessions.has(record.sessionId) && record.shellLifecycle?.lease) {
+        unadopted.push(record.shellLifecycle.lease)
+      }
     }
   }
   try {
@@ -272,7 +279,7 @@ export async function importTerminalHostHandover(
   } catch (error) {
     console.warn('[daemon] Failed to notify adopted handover sessions:', error)
   }
-  for (const lease of reaped) {
+  for (const lease of unadopted) {
     registerImportedShellLifecycleStateLease(lease)
     await releaseShellLifecycleStateFile(lease.path)
   }
