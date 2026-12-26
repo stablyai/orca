@@ -165,7 +165,8 @@ export function reopenPlaces(
   return [
     ...(sibling && isReachable(state, sibling.executionHostId) ? [sibling] : []),
     ...(state.activeWorktreeId &&
-    state.activeWorktreeId !== sibling?.worktreeId &&
+    (state.activeWorktreeId !== sibling?.worktreeId ||
+      (activeHostId ?? sibling.executionHostId) !== sibling.executionHostId) &&
     isReachable(state, activeHostId)
       ? (['active'] as const)
       : [])
