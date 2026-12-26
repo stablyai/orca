@@ -837,6 +837,7 @@
       "ambiguousCharactersKeywordHighlight": "強調表示",
       "settingsFile": {
         "edit": "ファイルを編集",
+        "footer": "移行可能な設定は <path /> に保存されます。",
         "unreadable": "Orca がこのファイルを読み取れないため、これまでの設定を引き続き使用します。",
         "unwritable": "Orca がこのファイルに変更を保存できません。",
         "pending": "ここでの変更はこのコンピュータに保存されます。",
@@ -2842,7 +2843,8 @@
           "pendingRemovalRefused": "オフライン中に削除したプロジェクトがサーバーに残っています",
           "removeProjectHostUnreachable": "サーバーに接続できません。今すぐこのデスクトップから削除すると、再接続時に Orca がサーバーからも削除します。",
           "removeProjectLocallyNow": "今すぐこのデスクトップから削除",
-          "removeProjectHostDisconnected": "サーバーとの接続が切断されています。今すぐこのデスクトップから削除すると、再接続時に Orca がサーバーからも削除します。"
+          "removeProjectHostDisconnected": "サーバーとの接続が切断されています。今すぐこのデスクトップから削除すると、再接続時に Orca がサーバーからも削除します。",
+          "actionNotLoaded": "もう一度お試しください。それでも失敗する場合は、Orca を再起動してください。"
         },
         "settings": {
           "e12dab333b": "サーバーの切り替えに失敗しました"
@@ -7888,6 +7890,7 @@
           "folder": "フォルダー",
           "projectType": "プロジェクトのタイプ",
           "gitRequiredForGitRepo": "Git リポジトリには Git が必要です。Git なしで作成するには「フォルダー」を選択してください。",
+          "insideGitRepo": "この場所は Git リポジトリ {{repo}} の中にあります。プロジェクトはその中にネストされた別のリポジトリになります。独自のリポジトリなしで作成するには「フォルダー」を選択してください。",
           "5e97f0c4b9": "プロジェクトが作成されました",
           "2c12db1511": "プロジェクトはすでに追加されています",
           "875dda0995": "ホストの親パスを入力します。",
@@ -26954,6 +26957,7 @@
       "fullPageView": "このページにはサイドバーの行がありません",
       "archived": "アーカイブされたワークスペースはサイドバーに表示されません",
       "botsOff": "サイドバーで Bots が非表示のため、このボットは一覧に表示されません",
+      "projectsHidden": "このワークスペースを表示するには「プロジェクト」セクションを表示してください",
       "botHidden": "この bot は一時停止中で、「ボットのオプション」により非表示になっています",
       "renameBotPage": "ボットやグループのページはワークツリーではありません。名前を変更するには、その行のメニューの「名前を変更」を使ってください。",
       "renameUnlisted": "このワークスペースは現在サイドバーに表示されていないため、そこで名前を変更できません。"
@@ -27248,7 +27252,8 @@
     "workspaceDelete": {
       "startFailed": "削除を開始できませんでした",
       "startFailedDetail": "何も削除されませんでした。もう一度お試しください。"
-    }
+    },
+    "workspaceChangeNotSaved": "変更を保存できませんでした。もう一度お試しください。"
   },
   "editor": {
     "richMarkdown": {
@@ -28330,6 +28335,7 @@
       "systemDefaultNamed": "システムのデフォルト: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
       "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
+      "systemDefaultSignInHelp": "{{value0}} の新規ターミナルで claude auth login を実行してから、使用状況を更新してください。",
       "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をシステムのデフォルトにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
