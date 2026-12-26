@@ -559,6 +559,7 @@
         "cookieCount_other": "{{count}} cookies",
         "cookieCount_many": "{{count}} cookies"
       },
+      "detectFailed": "Impossible de rechercher les navigateurs installés.",
       "canceled": "L'importation a été annulée.",
       "closeBrowserFirst": "Assurez-vous que {{browser}} est complètement fermé",
       "cookiesAppBound": "{{count}} cookies utilisent un chiffrement lié à l'application et n'ont pas pu être déchiffrés.",
@@ -6565,6 +6566,9 @@
             "capacityDetail": "Git Bash a atteint sa limite de 128 consoles. Fermez les terminaux Git Bash inutilisés, puis redémarrez ce terminal.",
             "failedTitle": "Terminal terminé",
             "endedDetail": "Le terminal ne s'exécute plus.",
+            "inputClosedTitle": "Le terminal n'accepte plus de saisie",
+            "inputClosedDetail": "Son programme est peut-être encore en cours d'exécution, mais la saisie ne lui parvient plus. Le redémarrage arrête ce programme et ouvre un nouveau terminal ici.",
+            "dismiss": "Ignorer",
             "close": "Fermer",
             "restart": "Redémarrer"
           },
@@ -7557,6 +7561,11 @@
             "87b5bda4d3_many": "{{value0}} crédits disponibles",
             "87b5bda4d3_other": "{{value0}} crédits disponibles",
             "remoteOwnerManagedByDesktop": "Les comptes pour {{server}} sont gérés par son ordinateur hôte.",
+            "copilot": {
+              "cached": {
+                "label": "Utilisation en cache"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Lancez Vibe pour actualiser",
@@ -8244,7 +8253,7 @@
           "updateAction_many": "Mettre à jour {{count}} skills"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Remplacer par la copie d’Orca (conserve une sauvegarde)"
+          "replaceWithOrca": "Remplacer par la copie de cette version d’Orca (conserve une sauvegarde)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Mise à jour disponible",
@@ -15526,8 +15535,8 @@
           "updateServerDefaults": "Mettez à jour ce serveur pour configurer les visibilités par défaut."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Arrêter le nettoyage ?",
-          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez relancer le nettoyage plus tard.",
+          "title": "Arrêter le nettoyage de {{name}} ?",
+          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez réessayer plus tard.",
           "cancel": "Continuer le nettoyage",
           "stopping": "Arrêt…",
           "confirm": "Arrêter le nettoyage"
@@ -16041,7 +16050,11 @@
           "title": "Restaurer les hôtes supprimés ?",
           "description": "Rétablissez les hôtes ~/.ssh/config supprimés dans les paramètres et tous les sélecteurs d’hôtes.",
           "none": "Aucun hôte de ~/.ssh/config supprimé.",
-          "confirm": "Restaurer"
+          "confirm": "Restaurer",
+          "showHosts": "Afficher les hôtes",
+          "titleCount_one": "Restaurer {{count}} hôte supprimé ?",
+          "titleCount_many": "Restaurer {{count}} hôtes supprimés ?",
+          "titleCount_other": "Restaurer {{count}} hôtes supprimés ?"
         },
         "SshTargetList": {
           "addedInOrca": "Ajoutés dans Orca",
@@ -21245,7 +21258,6 @@
           "2faecab10b": "Exécuter maintenant",
           "13118faadf": "Projet inconnu",
           "73f630b49d": "Annuler",
-          "1e2e41392f": "Ne plus demander",
           "19a6e30eae": "Actualiser les automatisations",
           "77c2778945": "Automatisations",
           "e1bf9b1512": "L'espace de travail n'est pas disponible.",
@@ -21265,8 +21277,6 @@
           "2430fecf53": "Choisissez un lieu d'exécution et saisissez un prompt avant d'enregistrer.",
           "376631ef2b": "Reprendre",
           "b457436d6a": "Pause",
-          "8500baacb4": "source externe",
-          "36f71740a7": "Espace de travail sélectionné",
           "cd8397cc32": "Nouvel espace de travail à chaque exécution",
           "paused": "En pause",
           "missingWorkspace": "Espace de travail manquant",
@@ -21288,8 +21298,8 @@
           "tableHost": "Hôte",
           "ownerChanged": "Cette automatisation a changé d'hôtes. Actualisez et réessayez.",
           "setupSkippedChanged": "La configuration n'a pas été exécutée : la branche de cette exécution a des commandes de configuration orca.yaml différentes de celles approuvées lors de l'enregistrement de l'automatisation. Enregistrez à nouveau l'automatisation pour vérifier les commandes actuelles.",
-          "deleteAutomationDescription": "Supprimer <name/> et son historique d’exécution. Les espaces de travail créés par les exécutions précédentes ne seront pas supprimés.",
-          "deleteExternalAutomationDescription": "Supprimer <name/> de <provider/> sur <host/>.",
+          "deleteAutomationDescription": "Supprime aussi son historique d’exécution. Les espaces de travail sont conservés.",
+          "deleteExternalAutomationDescription": "De {{provider}} sur {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} (est.) · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} (est.) · {{tokens}} tokens",
           "runUsageSummaryTokens_many": "{{cost}} (est.) · {{tokens}} tokens"
@@ -21540,19 +21550,19 @@
           "runs": "Fonctionne"
         },
         "AutomationRunsDashboard": {
-          "search": "La recherche s'exécute…",
+          "search": "Rechercher des exécutions…",
           "filters": "Filtres",
           "host": "Hôte",
           "status": "Statut",
-          "refresh": "Actualisation des exécutions",
+          "refresh": "Actualiser les exécutions",
           "successful24h": "Réussi · 24h",
           "failed24h": "Échec · 24h",
           "successful7d": "Réussi · 7j",
           "failed7d": "Échec · 7j",
           "automation": "Automation",
           "triggered": "Déclenché",
-          "loading": "Chargement des courses…",
-          "noRuns": "Aucune course pour l'instant",
+          "loading": "Chargement des exécutions…",
+          "noRuns": "Aucune exécution pour l'instant",
           "emptyDescription": "Les exécutions apparaissent ici après le déclenchement d'une automatisation.",
           "runs": "Fonctionne",
           "local": "Locale",
@@ -21560,7 +21570,9 @@
           "historyUnavailable_one": "L’historique d’exécution est indisponible pour {{count}} automatisation. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_other": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_many": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
-          "searchLabel": "Rechercher des exécutions"
+          "searchLabel": "Rechercher des exécutions",
+          "noLoadedMatches": "Aucun résultat dans les exécutions chargées",
+          "loadMore": "Charger plus d'exécutions"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Fil d'Ariane des automatisations"
@@ -26046,6 +26058,8 @@
         "promptSuggestionsPredictorCopy": "Choisissez quel agent activé génère les suggestions via une requête supplémentaire lorsqu’il est disponible. Les chats Claude et Codex conservent toujours leurs propres suggestions.",
         "promptSuggestionsPredictorAuto": "Automatique (le plus rapide disponible)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (désactivé)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} est désactivé. Les suggestions via une requête supplémentaire sont en pause jusqu’à ce que vous le réactiviez ou choisissiez un autre agent de suggestion.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} est désactivé sur {{host}}. Les suggestions via une requête supplémentaire sont en pause jusqu’à ce que vous le réactiviez ou choisissiez un autre agent de suggestion.",
         "promptSuggestionsSearchNext": "prochain prompt",
         "promptSuggestionsSearchGhost": "texte fantôme",
         "usageLimitContinueForcedBySwitching": "Toujours activé tant que Changer de compte automatiquement est activé.",
@@ -28542,7 +28556,8 @@
     "delete": "Supprimer",
     "close": "Fermer",
     "save": "Enregistrer",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "deleteNamed": "Supprimer « {{name}} » ?"
   },
   "fileExplorer": {
     "root": {
@@ -29164,6 +29179,10 @@
       "copyUploadedPathsFailed": "Impossible de copier les chemins des fichiers téléversés.",
       "skippedControlPaths": "Ce terminal Windows a ignoré les chemins contenant des caractères de contrôle.",
       "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal."
+    },
+    "manualRecoveryBanner": {
+      "title": "Ce terminal ne répond plus",
+      "body": "Orca l'a déjà reconnecté plusieurs fois au cours des dernières minutes."
     },
     "newerDaemonBanner": {
       "failedTitle": "Impossible de réouvrir ce terminal",
@@ -30974,7 +30993,8 @@
       "changed": "Déplacé auparavant, puis modifié ici par une version plus ancienne d'Orca. Il n'est pas déplacé à nouveau.",
       "chatsStay": "Les chats existants restent sur cet ordinateur. Les nouveaux chats de ce projet démarrent sur l'hôte WSL.",
       "browserLoginsConflict": "Les connexions du navigateur ne seront pas transférées, car le profil de navigateur de l'hôte est déjà utilisé. Reconnectez-vous dans les onglets de navigateur de l'hôte après le déplacement.",
-      "browserLoginsNotCarried": "Les connexions du navigateur ne seront pas transférées vers cet hôte. Reconnectez-vous dans ses onglets de navigateur après le déplacement."
+      "browserLoginsNotCarried": "Les connexions du navigateur ne seront pas transférées vers cet hôte. Reconnectez-vous dans ses onglets de navigateur après le déplacement.",
+      "relayedPhones": "Les téléphones connectés via un autre ordinateur ne verront plus ces projets après le déplacement."
     },
     "cancel": "Annuler",
     "progress": {
@@ -31120,6 +31140,16 @@
       "title": "Rechargez pour terminer le déplacement"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Rien n’a été déplacé. Vérifiez les modifications non enregistrées dans chaque fenêtre et conservez une copie de chaque version avant de choisir à nouveau Déplacer vers l’hôte.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} projet ({{names}}) est resté sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de ses données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_many": "{{count}} projets ({{names}}) sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} projets ({{names}}) sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_one": "{{count}} projet est resté sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de ses données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_many": "{{count}} projets sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeBlocked_other": "{{count}} projets sont restés sur cet ordinateur, car Orca ne peut pas encore déplacer une partie de leurs données enregistrées. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_one": "{{count}} projet supplémentaire est aussi resté sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_many": "{{count}} projets supplémentaires sont aussi restés sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
+      "autoMovedNoticeUnlisted_other": "{{count}} projets supplémentaires sont aussi restés sur cet ordinateur. Pour savoir pourquoi, choisissez Déplacer des projets pour l’hôte {{distro}} dans les Paramètres.",
       "chatNotOpened": "Orca n’a pas pu ouvrir ce chat. Vérifiez à nouveau pour actualiser.",
       "showChat": "Afficher le chat",
       "showTerminal": "Afficher le terminal",
@@ -33287,6 +33317,7 @@
         "replyingTo": "En réponse à :",
         "hideReplyingTo": "Masquer",
         "replyingToShow": "En réponse à : {{question}}. Afficher la question",
+        "replyingToSelected": "« En réponse à » sélectionné. Appuyez à nouveau sur Backspace pour le masquer.",
         "showQuestion": "Afficher la question",
         "replyTo": "Répondre à {{name}}…"
       },
@@ -33317,6 +33348,7 @@
       "group": {
         "closed": "Fermés",
         "new": "Nouveautés : {{count}}",
+        "showFewer": "Afficher moins",
         "showMore": "Afficher {{count}} de plus",
         "stale": "Inactifs",
         "snoozed": "Reportés"
@@ -33688,7 +33720,7 @@
       "resumeShort": "Reprendre",
       "deleting": "Suppression…",
       "deleteFailed": "Impossible de supprimer {{name}}",
-      "deleteDescription": "Supprimer <name/> et son historique d’exécution.",
+      "deleteDescription": "Supprime aussi son historique d’exécution.",
       "on": {
         "slackMentioned": "Quand vous êtes mentionné dans Slack",
         "slackMessage": "À chaque message Slack",
@@ -34884,8 +34916,10 @@
       "signInFailure": {
         "unsupported": "Cette app n’est pas encore prise en charge.",
         "unavailable": "Impossible de joindre cette app. Vérifiez l’adresse, puis réessayez.",
+        "privateSignInServer": "Le serveur de connexion de cette app, {{origin}}, se trouve à une adresse privée. Orca le bloque pour une app à une adresse publique.",
         "noTool": "Ce bot n’a plus cet outil.",
         "desktopOnly": "Connectez-vous depuis Orca sur {{host}}.",
+        "noKeyring": "Cet ordinateur n’a pas de trousseau système, donc Orca ne peut pas enregistrer de connexion ici.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
         "couldNotSignIn": "Connexion impossible. Réessayez."
@@ -36113,13 +36147,21 @@
       "usePrevious": "Revenir à l’ancien réglage",
       "keepNew": "Garder le nouveau réglage"
     },
+    "pins": {
+      "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",
+      "removed": "{{name}} désépinglé",
+      "position": "{{name}}, {{at}} sur {{count}}",
+      "last": "Dernière décision en attente"
+    },
     "folders": {
       "none": "Aucun dossier",
       "invalid": "Dossier de bots non valide",
       "new": "Nouveau dossier",
       "rename": "Renommer le dossier",
       "icon": "Changer l’icône",
+      "hiddenByHost": "Le filtre Hôtes masque {{name}}.",
       "add": "Ajouter des bots ou des chats de groupe",
+      "addTo": "Ajouter à {{name}}",
       "delete": "Supprimer le dossier",
       "keep": "Supprimer « {{name}} » ? Les bots et les chats de groupe reviennent au niveau supérieur. Toutes les conversations sont conservées.",
       "moveInto": "Déplacez les éléments sélectionnés dans « {{name}} ».",
@@ -36130,6 +36172,7 @@
       "stale": "Impossible d’appliquer la modification. Rouvrez le dossier et réessayez.",
       "moveSelected": "Déplacer ({{count}})",
       "moveEmpty": "Déplacer",
+      "fromFolder": "Depuis {{name}}",
       "create": "Créer le dossier",
       "noColor": "Aucune couleur",
       "missing": "Le dossier de destination n’existe plus.",

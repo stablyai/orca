@@ -959,6 +959,7 @@
         "cookieCount_one": "{{count}} Cookie",
         "cookieCount_other": "{{count}} Cookies"
       },
+      "detectFailed": "Installierte Browser konnten nicht gesucht werden.",
       "canceled": "Import wurde abgebrochen.",
       "closeBrowserFirst": "Stelle sicher, dass {{browser}} vollständig geschlossen ist",
       "cookiesAppBound": "{{count}} Cookies verwenden App-gebundene Verschlüsselung und konnten nicht entschlüsselt werden.",
@@ -6940,6 +6941,9 @@
             "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
             "endedDetail": "Das Terminal läuft nicht mehr.",
+            "inputClosedTitle": "Terminal nimmt keine Eingaben mehr an",
+            "inputClosedDetail": "Das Programm darin läuft möglicherweise noch, aber Eingaben erreichen es nicht mehr. Ein Neustart beendet dieses Programm und öffnet hier ein neues Terminal.",
+            "dismiss": "Ausblenden",
             "close": "Schließen",
             "restart": "Neu starten"
           },
@@ -7910,6 +7914,11 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet.",
+            "copilot": {
+              "cached": {
+                "label": "Zwischengespeicherte Nutzung"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Vibe zum Aktualisieren starten",
@@ -8562,7 +8571,7 @@
           "updateAction_other": "{{count}} Skills aktualisieren"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Durch die Kopie von Orca ersetzen (Sicherungskopie wird beibehalten)"
+          "replaceWithOrca": "Durch die Kopie dieser Orca-Version ersetzen (Sicherungskopie wird beibehalten)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Aktualisierung verfügbar",
@@ -15742,8 +15751,8 @@
           "updateServerDefaults": "Diesen Server aktualisieren, um Sichtbarkeitsvorgaben zu konfigurieren."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Bereinigung stoppen?",
-          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Die Bereinigung kann später erneut versucht werden.",
+          "title": "Bereinigung von {{name}} stoppen?",
+          "description": "Die VM läuft möglicherweise weiter und verursacht Kosten. Du kannst es später erneut versuchen.",
           "cancel": "Bereinigung fortsetzen",
           "stopping": "Wird gestoppt…",
           "confirm": "Bereinigung stoppen"
@@ -16229,7 +16238,10 @@
           "title": "Entfernte Hosts wiederherstellen?",
           "description": "Entfernte Hosts aus ~/.ssh/config in den Einstellungen und allen Host-Auswahllisten wiederherstellen.",
           "none": "Keine entfernten Hosts aus ~/.ssh/config.",
-          "confirm": "Wiederherstellen"
+          "confirm": "Wiederherstellen",
+          "showHosts": "Hosts anzeigen",
+          "titleCount_one": "{{count}} entfernten Host wiederherstellen?",
+          "titleCount_other": "{{count}} entfernte Hosts wiederherstellen?"
         },
         "SshTargetList": {
           "addedInOrca": "In Orca hinzugefügt",
@@ -21409,7 +21421,6 @@
           "2faecab10b": "Jetzt ausführen",
           "13118faadf": "Unbekanntes Projekt",
           "73f630b49d": "Abbrechen",
-          "1e2e41392f": "Nicht erneut fragen",
           "19a6e30eae": "Automatisierungen aktualisieren",
           "77c2778945": "Automatisierungen",
           "e1bf9b1512": "Der Arbeitsbereich ist nicht verfügbar.",
@@ -21432,8 +21443,6 @@
           "2430fecf53": "Vor dem Speichern einen Ausführungsort auswählen und einen Prompt eingeben.",
           "376631ef2b": "Fortsetzen",
           "b457436d6a": "Pausieren",
-          "8500baacb4": "externe Quelle",
-          "36f71740a7": "Ausgewählter Arbeitsbereich",
           "cd8397cc32": "Neuer Arbeitsbereich pro Ausführung",
           "paused": "Pausiert",
           "missingWorkspace": "Arbeitsbereich fehlt",
@@ -21451,8 +21460,8 @@
           "rowActions": "Automatisierungsaktionen",
           "tableLastRun": "Letzte Ausführung",
           "ownerChanged": "Der Host dieser Automatisierung hat sich geändert. Aktualisieren und erneut versuchen.",
-          "deleteAutomationDescription": "<name/> und den Ausführungsverlauf löschen. Arbeitsbereiche aus früheren Ausführungen werden nicht gelöscht.",
-          "deleteExternalAutomationDescription": "<name/> aus <provider/> auf <host/> löschen.",
+          "deleteAutomationDescription": "Löscht auch den Ausführungsverlauf. Arbeitsbereiche bleiben erhalten.",
+          "deleteExternalAutomationDescription": "Aus {{provider}} auf {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "ca. {{cost}} · {{tokens}} Token",
           "runUsageSummaryTokens_other": "ca. {{cost}} · {{tokens}} Tokens",
           "setupSkippedChanged": "Die Einrichtung wurde nicht ausgeführt: Der Branch dieser Ausführung enthält andere orca.yaml-Einrichtungsbefehle als die, die beim Speichern der Automatisierung genehmigt wurden. Speichere die Automatisierung erneut, um die aktuellen Befehle zu prüfen."
@@ -21720,7 +21729,9 @@
           "remote": "Entfernt",
           "historyUnavailable_one": "Für {{count}} Automatisierung ist kein Ausführungsverlauf verfügbar. Die Zählwerte berücksichtigen nur den verfügbaren Verlauf.",
           "historyUnavailable_other": "Für {{count}} Automatisierungen ist kein Ausführungsverlauf verfügbar. Die Zählwerte berücksichtigen nur den verfügbaren Verlauf.",
-          "searchLabel": "Ausführungen durchsuchen"
+          "searchLabel": "Ausführungen durchsuchen",
+          "noLoadedMatches": "Keine Treffer in den geladenen Ausführungen",
+          "loadMore": "Weitere Ausführungen laden"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Navigationspfad für Automatisierungen"
@@ -26066,6 +26077,8 @@
         "promptSuggestionsPredictorCopy": "Welcher aktivierte Agent bei Verfügbarkeit über eine zusätzliche Anfrage Vorschläge erstellt. Claude- und Codex-Chats verwenden immer ihre eigenen Vorschläge.",
         "promptSuggestionsPredictorAuto": "Automatisch (schnellster verfügbarer Agent)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (deaktiviert)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} ist deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} ist auf {{host}} deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
         "promptSuggestionsSearchNext": "nächster Prompt",
         "promptSuggestionsSearchGhost": "Geistertext",
         "linkPreviewsToggleLabel": "Linkvorschauen ein-/ausschalten",
@@ -28094,7 +28107,8 @@
     "delete": "Löschen",
     "close": "Schließen",
     "save": "Speichern",
-    "undo": "Rückgängig"
+    "undo": "Rückgängig",
+    "deleteNamed": "„{{name}}“ löschen?"
   },
   "terminal": {
     "codexRestart": {
@@ -28189,6 +28203,10 @@
       "copyUploadedPathsFailed": "Die Pfade der hochgeladenen Dateien konnten nicht kopiert werden.",
       "skippedControlPaths": "Dieses Windows-Terminal hat Pfade mit Steuerzeichen übersprungen.",
       "uploadedWithoutPaste": "Upload abgeschlossen, aber die Pfade konnten nicht in das Terminal eingefügt werden."
+    },
+    "manualRecoveryBanner": {
+      "title": "Dieses Terminal reagiert nicht mehr",
+      "body": "Orca hat es in den letzten Minuten bereits mehrmals erneut verbunden."
     },
     "newerDaemonBanner": {
       "failedTitle": "Dieses Terminal konnte nicht erneut geöffnet werden",
@@ -29536,7 +29554,8 @@
       "changed": "Zuvor verschoben, dann hier durch eine ältere Version von Orca geändert. Es wird nicht erneut verschoben.",
       "chatsStay": "Bestehende Chats bleiben auf diesem Computer. Neue Chats in diesem Projekt starten auf dem WSL-Host.",
       "browserLoginsConflict": "Browser-Anmeldungen werden nicht übernommen, da das Browser-Profil des Hosts bereits verwendet wird. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
-      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden."
+      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
+      "relayedPhones": "Smartphones, die über einen anderen Computer verbunden sind, sehen diese Projekte nach dem Verschieben nicht mehr."
     },
     "cancel": "Abbrechen",
     "progress": {
@@ -29682,6 +29701,13 @@
       "title": "Neu laden, um das Verschieben abzuschließen"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "Es wurde nichts verschoben. Prüfe in jedem Fenster die nicht gespeicherten Änderungen und bewahre eine Kopie jeder Version auf, bevor du erneut „Auf Host verschieben“ wählst.",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} Projekt ({{names}}) blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} Projekte ({{names}}) blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_one": "{{count}} Projekt blieb auf diesem Computer, weil Orca einen Teil seiner gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeBlocked_other": "{{count}} Projekte blieben auf diesem Computer, weil Orca einen Teil ihrer gespeicherten Daten noch nicht verschieben kann. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_one": "Auch {{count}} weiteres Projekt blieb auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
+      "autoMovedNoticeUnlisted_other": "Auch {{count}} weitere Projekte blieben auf diesem Computer. Den Grund findest du in den Einstellungen beim {{distro}}-Host unter „Projekte verschieben“.",
       "chatNotOpened": "Orca konnte diesen Chat nicht öffnen. Prüfe erneut, um zu aktualisieren.",
       "showChat": "Chat anzeigen",
       "showTerminal": "Terminal anzeigen",
@@ -32675,6 +32701,7 @@
         "replyingTo": "Antwort auf:",
         "hideReplyingTo": "Ausblenden",
         "replyingToShow": "Antwort auf: {{question}}. Frage anzeigen",
+        "replyingToSelected": "„Antwort auf“ ausgewählt. Zum Ausblenden erneut Backspace drücken.",
         "showQuestion": "Frage anzeigen",
         "replyTo": "Antwort an {{name}}…"
       },
@@ -32705,6 +32732,7 @@
       "group": {
         "closed": "Geschlossen",
         "new": "{{count}} neu",
+        "showFewer": "Weniger anzeigen",
         "showMore": "{{count}} weitere anzeigen",
         "stale": "Veraltet",
         "snoozed": "Zurückgestellt"
@@ -33350,7 +33378,7 @@
       "nextAt": "Nächster Lauf: {{time}}",
       "deleting": "Wird gelöscht…",
       "deleteFailed": "{{name}} konnte nicht gelöscht werden",
-      "deleteDescription": "<name/> und den Ausführungsverlauf löschen."
+      "deleteDescription": "Löscht auch den Ausführungsverlauf."
     },
     "access": {
       "thisComputer": "diesem Computer",
@@ -34776,8 +34804,10 @@
       "signInFailure": {
         "unsupported": "Diese App wird noch nicht unterstützt.",
         "unavailable": "Diese App ist nicht erreichbar. Prüfe die Adresse und versuche es dann erneut.",
+        "privateSignInServer": "Der Anmeldeserver dieser App, {{origin}}, hat eine private Adresse. Orca blockiert das bei einer App mit öffentlicher Adresse.",
         "noTool": "Dieser Bot hat dieses Tool nicht mehr.",
         "desktopOnly": "Melde dich in Orca auf {{host}} an.",
+        "noKeyring": "Dieser Computer hat keinen System-Schlüsselbund, daher kann Orca hier keine Anmeldung speichern.",
         "denied": "Der Zugriff wurde nicht erlaubt.",
         "expired": "Die Anmeldung ist abgelaufen. Versuche es erneut.",
         "couldNotSignIn": "Anmeldung nicht möglich. Versuche es erneut."
@@ -35354,13 +35384,21 @@
       "usePrevious": "Bisherige Option verwenden",
       "keepNew": "Neuen Standard behalten"
     },
+    "pins": {
+      "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",
+      "removed": "Anheftung von {{name}} aufgehoben",
+      "position": "{{name}}, {{at}} von {{count}}",
+      "last": "Letzte ausstehende Entscheidung"
+    },
     "folders": {
       "none": "Kein Ordner",
       "invalid": "Ungültiger Bot-Ordner",
       "new": "Neuer Ordner",
       "rename": "Ordner umbenennen",
       "icon": "Symbol ändern",
+      "hiddenByHost": "Der Hosts-Filter blendet {{name}} aus.",
       "add": "Bots oder Gruppenchats hinzufügen",
+      "addTo": "Zu {{name}} hinzufügen",
       "delete": "Ordner löschen",
       "keep": "„{{name}}“ löschen? Bots und Gruppenchats kehren auf die oberste Ebene zurück. Alle Unterhaltungen bleiben erhalten.",
       "moveInto": "Ausgewählte Einträge in „{{name}}“ verschieben.",
@@ -35371,6 +35409,7 @@
       "stale": "Die Änderung konnte nicht übernommen werden. Öffne den Ordner erneut und versuche es noch einmal.",
       "moveSelected": "Verschieben ({{count}})",
       "moveEmpty": "Verschieben",
+      "fromFolder": "Aus {{name}}",
       "create": "Ordner erstellen",
       "noColor": "Keine Farbe",
       "missing": "Der Zielordner existiert nicht mehr.",

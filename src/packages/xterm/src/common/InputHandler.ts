@@ -8,6 +8,7 @@ import { IInputHandler, IDisposable, IWindowOptions, IColorEvent, IParseStack, C
 import { IAttributeData, IBuffer } from './buffer/Types';
 import { C0, C1 } from './data/EscapeSequences';
 import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
+import { isFastPathOn } from './fast/FastPath';
 import { EscapeSequenceParser } from './parser/EscapeSequenceParser';
 import { Disposable } from './Lifecycle';
 import { StringToUtf32, stringFromCodePoint, Utf8ToUtf32 } from './input/TextDecoder';
@@ -102,11 +103,11 @@ export class InputHandler extends Disposable implements IInputHandler {
   private _utf8Decoder: Utf8ToUtf32 = new Utf8ToUtf32();
   private _windowTitle = '';
   private _iconName = '';
-  private _dirtyRowTracker: IDirtyRowTracker;
+  public _dirtyRowTracker: IDirtyRowTracker;
   protected _windowTitleStack: string[] = [];
   protected _iconNameStack: string[] = [];
 
-  private _curAttrData: IAttributeData = DEFAULT_ATTR_DATA.clone();
+  public _curAttrData: IAttributeData = DEFAULT_ATTR_DATA.clone();
   public getAttrData(): IAttributeData { return this._curAttrData; }
   private _eraseAttrDataInternal: IAttributeData = DEFAULT_ATTR_DATA.clone();
 
@@ -159,7 +160,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     private readonly _oscLinkService: IOscLinkService,
     private readonly _mouseStateService: IMouseStateService,
     private readonly _unicodeService: IUnicodeService,
-    private readonly _parser: IEscapeSequenceParser = new EscapeSequenceParser()
+    public readonly _parser: IEscapeSequenceParser = new EscapeSequenceParser()
   ) {
     super();
     this._register(this._parser);
@@ -1111,7 +1112,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     if (param === 0) {
       delete this._activeBuffer.tabs[this._activeBuffer.x];
     } else if (param === 3) {
-      this._activeBuffer.tabs = {};
+      this._activeBuffer.tabs = __HEADLESS_FAST_PATH__ ? [] : {};
     }
     return true;
   }
@@ -1674,6 +1675,13 @@ export class InputHandler extends Disposable implements IInputHandler {
     for (let i = 1; i < length; ++i) {
       data.copyWithin(tlength, 0, idata);
       tlength += idata;
+    }
+    if (__HEADLESS_FAST_PATH__ && isFastPathOn && this._parser.groundRun) {
+      const done = this._parser.groundRun(data, 0, tlength);
+      if (done < tlength) {
+        this.print(data, done, tlength);
+      }
+      return true;
     }
     this.print(data, 0, tlength);
     return true;
@@ -3440,7 +3448,7 @@ export class InputHandler extends Disposable implements IInputHandler {
   /**
    * back_color_erase feature for xterm.
    */
-  private _eraseAttrData(): IAttributeData {
+  public _eraseAttrData(): IAttributeData {
     this._eraseAttrDataInternal.bg &= ~(Attributes.CM_MASK | 0xFFFFFF);
     this._eraseAttrDataInternal.bg |= this._curAttrData.bg & ~0xFC000000;
     return this._eraseAttrDataInternal;
