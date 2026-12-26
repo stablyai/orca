@@ -15711,7 +15711,10 @@
           "hostKeepsWorkspaces_many": "Remove {{host}} e suas credenciais deste computador. Seus {{count}} espaços de trabalho permanecem no Orca — os arquivos remotos não são alterados.",
           "alsoRemoveWorkspaces_one": "Também remover este espaço de trabalho do Orca",
           "alsoRemoveWorkspaces_other": "Também remover estes {{count}} espaços de trabalho do Orca",
-          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca"
+          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca",
+          "automationsStop_one": "{{count}} automação deixará de ser executada.",
+          "automationsStop_other": "{{count}} automações deixarão de ser executadas.",
+          "automationsStop_many": "{{count}} automações deixarão de ser executadas."
         },
         "AddRepoSteps": {
           "569326d9cc": "Escolher pasta",
@@ -16554,6 +16557,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Essa pasta está em {{value0}}, não em {{value1}}.",
           "outsideDistro": "Escolha uma pasta dentro de {{value0}}.",
+          "typedPath": "Insira um caminho do Linux ou um caminho em \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Este host só pode adicionar pastas em \\\\wsl.localhost\\{{value0}}."
         },
         "RemoteFileBrowserEntryList": {
@@ -31072,7 +31076,9 @@
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
       "remove": "Remover do Orca…",
-      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "noLongerOpens": "O Orca não abre mais projetos do WSL pelo Windows. Seus arquivos continuam onde estão.",
+      "finishRemoval": "O Orca não conseguiu concluir a remoção do host {{distro}}. Remova-o novamente nas configurações de hosts do WSL e depois mova este projeto.",
+      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a primeiro: {{command}}",
       "driveRefusal": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "driveProjectRefusal": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. Remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
       "hostRefusal": "O Orca no computador host não consegue abrir este workspace enquanto {{distro}} estiver offline lá. Remova-o do Orca nesse computador.",
@@ -31144,7 +31150,7 @@
       "agentInterrupted": "O agente foi interrompido antes de terminar esta execução.",
       "watchTimedOut": "O Orca parou de monitorar esta execução após 6 horas sem um sinal de conclusão.",
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
-      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a primeiro: {{command}}",
       "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "projectSetupState": {
         "notSetUp": "O projeto não está configurado no host selecionado para a automação.",
@@ -33021,6 +33027,9 @@
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "Não foi possível mostrar os anteriores.",
+        "readFailed": "Não foi possível ler este item.",
+        "activityFailed": "Não foi possível ler.",
         "place": "{{index}} / {{total}}",
         "deleted": "Este item foi excluído.",
         "moreLinks": "Mais {{count}} links"

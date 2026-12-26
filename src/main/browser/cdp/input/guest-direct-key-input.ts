@@ -11,16 +11,10 @@ import {
   sendFrameSessionInput
 } from './guest-frame-input-sessions'
 import { planCdpKeyEvent, type GuestEditCommand } from './guest-key-event-plan'
-import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
-import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
-import { normalizeCdpPointerButton } from './cdp-pointer-targets'
-import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
 import { guestHtmlFullscreenExit } from '../../../window/presentation/webview-html-fullscreen-escape'
 import {
   assertRemoteCliPageAccess,
-  forgetRemoteCliHeldMousePress,
-  trackRemoteCliInput,
-  type HeldInputRelease
+  trackRemoteCliInput
 } from '../../routing/input-ownership/remote-cli-page-admission'
 
 // Main-session CDP keys follow window focus; guest widget events protect the user's input (#20595).
@@ -226,49 +220,6 @@ export async function dispatchPageKeyEvents(
     return {}
   }
   throw pageInputRouteUnavailableError()
-}
-
-/** Release input held by a revoked host, routing keys to the focused frame. */
-export async function releaseHeldPageInput(
-  webContents: WebContents,
-  release: HeldInputRelease,
-  guardFocus: AgentInputFocusGuard
-): Promise<unknown> {
-  const send: GuestSessionCdpSender = (method, params, sessionId) =>
-    sendGuestCdpCommand(webContents, method, params, sessionId)
-  // The command's debugger lease may already have detached.
-  const lease = acquireElectronDebugger(webContents)
-  try {
-    if (release.method === 'Input.dispatchKeyEvent') {
-      return await dispatchPageKeyEvent(webContents, release.params, send, guardFocus)
-    }
-    if (release.method !== 'Input.dispatchMouseEvent') {
-      return await send(release.method, release.params)
-    }
-    const button = normalizeCdpPointerButton(String(release.releaseButton ?? release.params.button))
-    // Held input belongs to an SSH host's orca CLI, an agent.
-    const state = cdpPointerStateFor(webContents, 'agent')
-    const remaining = { ...state }
-    releaseCdpPointerButton(remaining, button)
-    // Preserve other callers' held buttons when releasing this one.
-    const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
-    // Neutral cancel sends button:'none', so retire the original press ID explicitly to prevent duplicate teardown.
-    forgetRemoteCliHeldMousePress(webContents.id, button)
-    if (remaining.buttons === 0) {
-      // Clear implicit pointer capture in Chromium without delivering a click to the captured control.
-      await send('Input.dispatchMouseEvent', {
-        type: 'mouseMoved',
-        x: -1,
-        y: -1,
-        button: 'none',
-        buttons: 0
-      }).catch(() => {})
-    }
-    releaseCdpPointerButton(state, button)
-    return result
-  } finally {
-    lease.release()
-  }
 }
 
 export type TextInsertionRoute = {

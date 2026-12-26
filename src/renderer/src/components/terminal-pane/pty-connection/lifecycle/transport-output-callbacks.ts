@@ -47,7 +47,7 @@ export type TransportOutputCallbacksSession = PaneSessionBase &
     | 'transportStreamGeneration'
     | 'createProcessExitState'
     | 'currentProcessExitState'
-    | 'beginReattachLiveDataDeferralIfUnowned'
+    | 'reattachDeferral'
     | 'predictiveEcho'
     | 'reportRemoteRendererSerializerReady'
     | 'syncHiddenRendererPtyDelivery'
@@ -112,7 +112,7 @@ export function bindCaptureTransportOutputCallbacks(
         },
         onReattachDetermined: (): void => {
           if (isCurrent()) {
-            session.beginReattachLiveDataDeferralIfUnowned(generation)
+            session.reattachDeferral.beginIfUnowned(generation)
           }
         },
         onConnect: (): void => {

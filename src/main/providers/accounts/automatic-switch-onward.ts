@@ -19,6 +19,8 @@ import {
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import { cutMarks, renewals } from './automatic-switch-adapter'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 import type {
@@ -169,7 +171,7 @@ export function onwardAdapterMethods(
   provider: OrderedAccountProvider | 'antigravity',
   settings: () => AccountSwitchSettings,
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
-): Pick<AutomaticSwitchAdapter, 'holdsAcquire' | 'onwardAccount' | 'isSignedOutContinueBlocked'> {
+): Partial<AutomaticSwitchAdapter> {
   const readSelected = (s: AccountSwitchSettings, record?: AgentSessionRecord) => {
     if (provider === 'antigravity') {
       const selectedId = record ? launchAccountId?.(record) : undefined
@@ -189,6 +191,14 @@ export function onwardAdapterMethods(
   }
   return {
     ...(provider === 'antigravity' ? { holdsAcquire: true } : {}),
+    isRenewed: (id, cut, now) => {
+      const stop = { ...cut, turnEndedAt: cut.turnEndedAt ?? Infinity }
+      const payer = codec.hostCooldownPayer(provider, id)
+      const renewed = renewals(readAutomaticAccountSwitchHandledCuts(settings(), provider))
+      const marks = payer && Object.values(cutMarks(provider, payer, stop, now, renewed))
+      const covered = marks?.every((m) => Object.keys(m).length === 0) === true
+      return covered && codec.effectiveCutCooldownResetAt(stop, now) > now
+    },
     onwardAccount: (cutId, record, failedId) => {
       const s = settings()
       const target =
