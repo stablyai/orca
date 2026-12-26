@@ -2533,7 +2533,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: 'refused',
     viewWindow: 'own-fact'
   },
-  'settings.mutateAgentLaunch': { phone: 'refused', teammate: 'refused' },
+  'settings.mutateAgentLaunch': { phone: 'execution-host', teammate: 'refused' },
   'settings.mutateNativeChatSessionOptions': { phone: 'paired-desktop', teammate: 'refused' },
   'settings.update': { phone: 'paired-desktop', teammate: 'refused' },
   'settings.updatePRBotAuthorOverride': { phone: 'refused', teammate: 'refused' },
