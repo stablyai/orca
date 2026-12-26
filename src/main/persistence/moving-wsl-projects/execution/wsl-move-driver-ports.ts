@@ -191,6 +191,11 @@ export type WslMoveDriverDeps = {
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
   initiator?: WslMoveInitiator
   /**
+   * Waits a while for terminals still starting in these workspaces, which no gate sees yet. The
+   * workspaces it returns hold the move: nothing is paused, and it looks again later.
+   */
+  settleTerminalStarts?: (workspaceIds: readonly string[], distro: string) => Promise<string[]>
+  /**
    * Asked once the move is prepared, right before it pauses any terminal: false ends it as
    * cancelled, nothing slept. Orca's own move asks whether the user is still away.
    */

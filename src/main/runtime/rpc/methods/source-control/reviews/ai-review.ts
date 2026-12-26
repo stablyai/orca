@@ -17,6 +17,7 @@ export const AI_REVIEW_METHODS = [
     name: 'review.reviewers',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -35,6 +36,7 @@ export const AI_REVIEW_METHODS = [
     name: 'review.run',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewRunParams,
     handler: async (params, { runtime }) => {
       const [{ startAiReview }, { runtimeAiReviewHost }] = await Promise.all([
@@ -56,6 +58,7 @@ export const AI_REVIEW_METHODS = [
     name: 'review.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewStatusParams,
     handler: async (params, { runtime }): Promise<AiReviewStatusResult> => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -72,6 +75,7 @@ export const AI_REVIEW_METHODS = [
     name: 'review.findings',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewFindingsParams,
     handler: async (params, { runtime }) => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -92,6 +96,7 @@ export const AI_REVIEW_METHODS = [
     name: 'review.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewCancelParams,
     handler: async (params, { runtime }) => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
@@ -104,6 +109,7 @@ export const AI_REVIEW_METHODS = [
     name: 'review.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiReviewStatusParams,
     handler: async (params, ctx, emit) => {
       const target = await ctx.runtime.resolveAiReviewTarget(params.worktree)

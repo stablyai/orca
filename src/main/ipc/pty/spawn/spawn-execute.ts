@@ -22,7 +22,7 @@ import {
   suppressSavedResumeLaunch,
   type ResumeSpawnRefusal
 } from '../../../pty/host-env/saved-resume-admission'
-import { failPtySpawnExecute } from './spawn-execute-failure'
+import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
@@ -34,6 +34,7 @@ import {
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
@@ -111,6 +112,7 @@ export async function executePtySpawn(
         throw new LocalPtyProviderChangedError()
       }
       if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
+        assertNoMoveMetPtyStart(ctx.deps.store, args, ctx.startAdmission)
         ctx.validateCodexResumeDispatch?.()
       }
       facts.beforeProviderSpawn?.()
@@ -121,13 +123,7 @@ export async function executePtySpawn(
       await reconcileAgentSessionOwnerListings()
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
-        if (ctx.pendingRegistrationPtyId) {
-          ctx.deps.runtime?.cancelPendingPtyRegistration?.(
-            ctx.pendingRegistrationPtyId,
-            undefined,
-            ctx.pendingRegistrationClaim
-          )
-        }
+        cancelRegistration(ctx)
         ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
           recoveredOwner.ptyId,
           ptyIncarnationById.get(recoveredOwner.ptyId)
@@ -209,6 +205,7 @@ export async function executePtySpawn(
         await chooseFresh()
       }
       validateDispatch()
+      ctx.providerSpawnRequested = true
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
         : await ctx.provider.spawn(ctx.spawnOptions)
