@@ -2,11 +2,11 @@ import { RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
-import { describeNetworkAddress } from './network-address-label'
 import { AddressPicker, type AddressOption } from '../../../network/AddressPicker'
 import { parseServerShareAddress } from '../../../../../../shared/network/server-share-address'
 import type { RuntimePairingInterface } from './runtime-pairing-link-state'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 
 /** Picks one of this computer's reachable addresses for a link another device opens. */
 export function RuntimePairingInterfacePicker({
@@ -144,4 +144,31 @@ export function RuntimePairingInterfacePicker({
       ) : null}
     </div>
   )
+}
+
+/** "Tailscale · 100.x.y.z" instead of the interface name ("utun6"), which means nothing to most people. */
+function describeNetworkAddress(
+  networkInterface: { name: string; address: string; tailscale?: boolean },
+  t: Translate
+): string {
+  const { name: interfaceName, address } = networkInterface
+  // Why: 100.64/10 is Tailscale only on an adapter main verified; Twingate and WARP share the range.
+  switch (networkInterface.tailscale ? 'tailscale' : classifyRemotePairingHostname(address)) {
+    case 'tailscale':
+      return t('auto.components.settings.networkAddress.tailscale', 'Tailscale · {{address}}', {
+        address
+      })
+    case 'lan':
+      return t('auto.components.settings.networkAddress.lan', 'Local network · {{address}}', {
+        address
+      })
+    case 'loopback':
+      return t('auto.components.settings.networkAddress.loopback', 'This computer · {{address}}', {
+        address
+      })
+    case 'vpn':
+    case 'public':
+    case 'custom':
+      return `${interfaceName} · ${address}`
+  }
 }

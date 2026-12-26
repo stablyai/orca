@@ -59,8 +59,8 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
     children: new Set()
   }
 
-  /** The turn running across the attach (the agent's own, or an adopted prompt's) until it ends or
-   *  a prompt is sent: a later prompt's messages are new, so none it streams was moved. */
+  /** The turn running across the attach (the agent's own, or an adopted prompt's) until the agent
+   *  answers a prompt: a later one's messages are new, so none it streams was moved. */
   private agentTurnOpen = true
 
   /** A moved message may still resume: while the turn running at attach goes on. */

@@ -13,7 +13,7 @@ import {
   peekOpenedAgentSessionRecordStore
 } from '../records/agent-session-record-store-slot'
 import { hasPersistedStructuredAgentSessionDatabaseFile } from '../records/persisted-agent-session-database-file'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 
 export type PRWatchRuntimeDeps = {
   stateDirectory: string

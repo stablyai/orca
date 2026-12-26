@@ -3,8 +3,8 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import {
   continuesInterruptedMessage,
   endInterruptedMessage
-} from './native-chat-prompt-card-draft-handoff'
-import { isInNativeChatPaneOf } from './use-native-chat-prompt-card-focus'
+} from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { isInNativeChatPaneOf } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 
 /** Keep question shortcuts scoped to its pane, including when a replaced row drops focus. */
 export function useNativeChatQuestionKeys(
@@ -82,9 +82,7 @@ export function useNativeChatQuestionKeys(
     } else if (
       (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
       // The card itself holds focus as it opens, so ←/→ step from there too.
-      (focusedIndex !== -1 ||
-        target === card ||
-        target?.closest('[data-native-chat-question-step]')) &&
+      (focusedIndex !== -1 || target === card) &&
       onStep(event.key === 'ArrowRight' ? 1 : -1)
     ) {
       event.preventDefault()

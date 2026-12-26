@@ -11,8 +11,6 @@ import { wslApi } from './api/wsl/wsl-bridge'
 import { wslMoveApi } from './api/wsl/wsl-move-bridge'
 import { wslDriveProjectApi } from './api/wsl/wsl-drive-project-bridge'
 import { wslDriveUncConversionApi } from './api/wsl/wsl-drive-unc-conversion-bridge'
-import { pwshApi } from './api/terminal/pwsh-bridge'
-import { gitBashApi } from './api/terminal/git-bash-bridge'
 import { pluginsApi } from './api/plugins/plugins-bridge'
 import { reposApi } from './api/projects/repos-bridge'
 import { projectsApi } from './api/projects/projects-bridge'
@@ -119,6 +117,10 @@ const telemetryAssignBrowserExtensionsBannerApi: PreloadApi['telemetryAssignBrow
   () => ipcRenderer.invoke('telemetry:assignBrowserExtensionsBanner')
 const telemetryGetConsentStateApi: PreloadApi['telemetryGetConsentState'] = () =>
   ipcRenderer.invoke('telemetry:getConsentState')
+const healthSampled = process.argv.includes('--orca-health-sample')
+const telemetryCountOpenApi: NonNullable<PreloadApi['telemetryCountOpen']> = (count) => {
+  void ipcRenderer.invoke('telemetry:countOpen', count).catch(() => {})
+}
 
 const api = {
   app: appApi,
@@ -128,8 +130,6 @@ const api = {
   wslMove: wslMoveApi,
   wslDriveProject: wslDriveProjectApi,
   wslDriveUnc: wslDriveUncConversionApi,
-  pwsh: pwshApi,
-  gitBash: gitBashApi,
   plugins: pluginsApi,
   repos: reposApi,
   projects: projectsApi,
@@ -157,6 +157,7 @@ const api = {
   telemetryAcknowledgeBanner: telemetryAcknowledgeBannerApi,
   telemetryGetConsentState: telemetryGetConsentStateApi,
   telemetryAssignBrowserExtensionsBanner: telemetryAssignBrowserExtensionsBannerApi,
+  ...(healthSampled ? { telemetryCountOpen: telemetryCountOpenApi } : {}),
   diagnostics: diagnosticsApi,
   agentCliAutoUpdate: agentCliAutoUpdateApi,
   settings: settingsApi,

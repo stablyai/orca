@@ -235,7 +235,8 @@ export default function WebConnect({
             ) : (
               <Cable size={15} aria-hidden />
             )}
-            {t('auto.web.WebConnect.b411ec0069', 'Connect')}
+            {/* Page translation replaces bare text nodes, which crashes the icon swap beside them. */}
+            <span>{t('auto.web.WebConnect.b411ec0069', 'Connect')}</span>
           </Button>
         </div>
       </div>

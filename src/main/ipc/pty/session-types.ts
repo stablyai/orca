@@ -1,5 +1,9 @@
 import type { BrowserWindow, WebContents } from 'electron'
-import type { CodexHomePtySpawnedLifecycleArgs, PrepareCodexSessionResume } from './host-env/types'
+import type { IPtyProvider } from '../../providers/pty/provider-contract'
+import type {
+  CodexHomePtySpawnedLifecycleArgs,
+  PrepareCodexSessionResume
+} from '../../pty/host-env/types'
 
 export type PtyDataPayload = {
   id: string
@@ -37,6 +41,11 @@ export type PtyIpcSessionOptions = {
   isRecoveryReloadInFlight?: (webContentsId: number) => boolean
   onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
   onPtyExit?: (id: string, exitSequence: number) => void
+  onRuntimePtyAttached?: (
+    id: string,
+    incarnationId: string | undefined,
+    provider: IPtyProvider
+  ) => void
   /** The OS appearance, for a 'system' theme; absent on a host with no display. */
   systemPrefersDark?: () => boolean
 }

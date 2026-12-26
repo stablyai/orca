@@ -1,8 +1,8 @@
-import type { BotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
+import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import {
   createBotWorkerStampsLookup,
   getBotWorkerWorktrees
-} from '../../../../src/shared/bots/bot-homes'
+} from '../../../../src/shared/bots/workspaces/bot-homes'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
 import type {
@@ -18,7 +18,7 @@ import {
   botOthersWorkScope,
   botStatusWorkers,
   type BotOthersWork
-} from '../../../../src/shared/bots/bot-others-work'
+} from '../../../../src/shared/bots/sharing/bot-others-work'
 import {
   getWorktreeDotStatus,
   getWorktreeStatus
@@ -26,8 +26,8 @@ import {
 import {
   countLiveBotWorkspaces,
   type BotWorkspaceLiveCounts
-} from '../../../../src/shared/bots/bot-sidebar-workspaces'
-import { botLineLanes, lanesNeedingYouFirst } from '../../../../src/shared/bots/bot-line-lanes'
+} from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+import { botLineLanes, lanesNeedingYouFirst } from '../../../../src/shared/bots/work/bot-line-lanes'
 import { asHostWorktree } from '../../worktree/catalog/host-worktree-from-row'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
@@ -181,7 +181,7 @@ export function hostBotWorkerLines(args: {
   allLines: WorkspaceListItem[]
   lines: WorkspaceListItem[]
   /** The shown workers, each with its line and its children's, which a chat lists together. */
-  branches: HostBotWorkerBranch[]
+  chatBranches: (place: (line: WorkspaceListItem) => WorkspaceListItem) => HostBotWorkerBranch[]
 } {
   const { listing, lineage } = args
   const { rowByIdentity, hostOf } = lineage
@@ -255,10 +255,13 @@ export function hostBotWorkerLines(args: {
     ),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) =>
-      root
-        ? [{ id: root.worktreeId, botOwner: root.botOwner && { how: root.botOwner.how }, lines }]
-        : []
-    )
+    chatBranches: (place) =>
+      shown.flatMap(({ root, lines }) => {
+        if (!root) {
+          return []
+        }
+        const botOwner = root.botOwner && { how: root.botOwner.how }
+        return { id: root.worktreeId, botOwner, lines: lines.map(place) }
+      })
   }
 }

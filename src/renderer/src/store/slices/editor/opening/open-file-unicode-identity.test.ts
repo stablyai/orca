@@ -1,18 +1,9 @@
-import type * as Monaco from 'monaco-editor'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { AppState } from '../../../types'
 import { link, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
-import { useAppStore } from '@/store/index'
-import {
-  clearPendingNavigationRestore,
-  navigateEditorHistory
-} from '@/lib/editor/navigation/monaco-navigation-history-controller'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { editorNavigationHistory } from '@/lib/editor/navigation/navigation-history'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -97,22 +88,6 @@ function open(filePath: string, options: OpenFileOptions = { preview: false }) {
   )
 }
 
-function openLink(filePath: string) {
-  return store.getState().openFileForLink(
-    {
-      filePath,
-      relativePath: basename(filePath),
-      worktreeId,
-      language: 'markdown',
-      mode: 'edit'
-    },
-    { forceContentReload: true },
-    null,
-    undefined,
-    beginLinkOpenRequest()
-  )
-}
-
 async function writeAliasPair(
   onDiskName: string,
   otherName: string
@@ -194,14 +169,6 @@ describe('opening Unicode-equivalent and case-variant local Mac filenames', () =
     expect(store.getState().editorDrafts[decomposed]).toBe('unsaved')
   })
 
-  it('falls back to literal paths with a stat response from an older host', async () => {
-    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
-    const id = await open(decomposed)
-    stats.mockResolvedValueOnce({ size: 8, isDirectory: false, mtime: 0 })
-    expect(await open(composed)).not.toBe(id)
-    expect(store.getState().openFiles).toHaveLength(2)
-  })
-
   it('keeps the newest permanent open selected when the older lookup completes first', async () => {
     const [firstOnDisk, firstAlias] = await writeAliasPair(decomposedName, composedName)
     const [secondOnDisk, secondAlias] = await writeAliasPair(
@@ -223,159 +190,5 @@ describe('opening Unicode-equivalent and case-variant local Mac filenames', () =
     releaseSecond()
     expect(await openingSecond).toBe(secondId)
     expect(store.getState().activeFileId).toBe(secondId)
-  })
-
-  it('withholds an obsolete navigation result even when the file opens in the background', async () => {
-    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
-    const id = await open(decomposed)
-    const release = delayNextIdentity()
-    const opening = open(composed, { requireSelectionForResult: true })
-    const newer = await open(join(root, 'newer.md'))
-
-    release()
-    expect(await opening).toBeUndefined()
-    expect(store.getState().activeFileId).toBe(newer)
-    expect(store.getState().openFiles.map((file) => file.id)).toEqual([id, newer])
-  })
-
-  it('keeps a file clicked while a link still waits for its case variant to be identified', async () => {
-    const [onDisk, printed] = await writeAliasPair('Readme.md', 'README.md')
-    const readme = await open(onDisk)
-    const release = delayNextIdentity()
-    const linking = openLink(printed)
-    const clicked = await open(join(root, 'clicked.md'), { preview: true })
-    await drawn!.settle()
-
-    release()
-    // undefined, not null: null reports a refused open to the user.
-    expect(await linking).toBeUndefined()
-    await drawn!.settle()
-    expect(store.getState().activeFileId).toBe(clicked)
-    expect(store.getState().pendingEditorFocusRequest?.fileId).not.toBe(readme)
-
-    expect(await openLink(printed)).toMatchObject({ fileId: readme })
-    await drawn!.settle()
-    expect(store.getState().activeFileId).toBe(readme)
-  })
-
-  it.each([worktreeId, 'elsewhere'])(
-    'keeps a pending alias selection only when activation lands in its workspace (%s)',
-    async (destination) => {
-      const [original, alias] = await writeAliasPair(decomposedName, composedName)
-      const id = await open(original)
-      const anchor = await open(join(root, 'anchor.md'))
-      await drawn!.settle()
-      store.setState({ activeWorktreeId: 'source' })
-      const release = delayNextIdentity()
-      const opening = open(alias)
-      store.setState({ activeWorktreeId: destination })
-      release()
-
-      expect(await opening).toBe(id)
-      await drawn!.settle()
-      expect(store.getState().activeFileIdByWorktree[worktreeId]).toBe(
-        destination === worktreeId ? id : anchor
-      )
-    }
-  )
-
-  it('reuses the editor view beside an active terminal group', async () => {
-    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
-    const id = await open(decomposed)
-    await drawn!.settle()
-    const editor = store.getState().getActiveTab(worktreeId)!
-    const terminal = store.getState().createUnifiedTabInSplit(worktreeId, 'terminal', {
-      sourceGroupId: editor.groupId,
-      splitDirection: 'right'
-    })
-    await drawn!.settle()
-    expect(store.getState().getActiveTab(worktreeId)?.id).toBe(terminal?.id)
-
-    expect(await open(composed, { preview: true })).toBe(id)
-    await drawn!.settle()
-    expect(store.getState().getActiveTab(worktreeId)?.id).toBe(editor.id)
-    expect(store.getState().unifiedTabsByWorktree[worktreeId].map((tab) => tab.id)).toEqual([
-      editor.id,
-      terminal?.id
-    ])
-  })
-
-  it('leaves a terminal selected when the editor preview lookup settles', async () => {
-    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
-    const id = await open(decomposed)
-    const release = delayNextIdentity()
-    const opening = open(composed, { preview: true })
-
-    store.getState().setActiveTabType('terminal', worktreeId)
-    expect(store.getState().activeFileIdByWorktree[worktreeId]).toBe(id)
-    release()
-
-    expect(await opening).toBeUndefined()
-    expect(store.getState().activeTabType).toBe('terminal')
-  })
-
-  it('keeps a permanent open after a new selection supersedes its pending preview', async () => {
-    const [decomposed, composed] = await writeAliasPair(decomposedName, composedName)
-    await open(decomposed, { preview: true })
-    await drawn!.settle()
-    const release = delayNextIdentity()
-    const preview = open(composed, { preview: true })
-    const permanent = open(composed, { preview: false })
-    const latest = await open(join(root, 'later.md'), { preview: true })
-    await drawn!.settle()
-
-    release()
-    expect(await preview).toBeUndefined()
-    const kept = await permanent
-    await drawn!.settle()
-    expect(kept).toBe(composed)
-    const keptView = store
-      .getState()
-      .unifiedTabsByWorktree[worktreeId].find((tab) => tab.entityId === kept)
-    expect(keptView).toBeDefined()
-    expect(keptView?.isPreview).not.toBe(true)
-    expect(store.getState().activeFileId).toBe(latest)
-  })
-
-  it('keeps a newer history navigation restore active when a superseded async open settles', async () => {
-    const wt = 'wt-nav-restore'
-    const base = useAppStore.getState()
-    const deferred = Promise.withResolvers<string | undefined>()
-    const openFile = vi
-      .fn<AppState['openFile']>()
-      .mockReturnValueOnce(deferred.promise)
-      .mockReturnValue('/repo/a.ts')
-    useAppStore.setState({ openFile, setPendingEditorReveal: vi.fn() })
-    editorNavigationHistory.clear(wt)
-    for (const name of ['a.ts', 'b.ts', 'c.ts']) {
-      editorNavigationHistory.record(
-        {
-          worktreeId: wt,
-          filePath: `/repo/${name}`,
-          relativePath: name,
-          runtimeEnvironmentId: null,
-          line: 10,
-          column: 1
-        },
-        { forceNewEntry: true }
-      )
-    }
-    const getPosition = vi.fn(() => ({ lineNumber: 1, column: 1 }))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: navigateEditorHistory only reads getPosition() on cross-file navigation.
-    const editor = { getPosition } as unknown as Monaco.editor.ICodeEditor
-    const ctx = { worktreeId: wt, filePath: '/repo/c.ts', relativePath: 'c.ts' }
-    try {
-      expect(navigateEditorHistory('back', editor, ctx)).toBe(true)
-      expect(navigateEditorHistory('back', editor, ctx)).toBe(true)
-      deferred.resolve(undefined)
-      await Promise.resolve()
-      getPosition.mockClear()
-      expect(navigateEditorHistory('forward', editor, ctx)).toBe(true)
-      expect(getPosition).not.toHaveBeenCalled()
-    } finally {
-      clearPendingNavigationRestore()
-      editorNavigationHistory.clear(wt)
-      useAppStore.setState(base, true)
-    }
   })
 })

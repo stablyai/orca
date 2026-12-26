@@ -9,7 +9,10 @@ import {
   resolveLocalProjectRuntimesForRepos,
   type ProjectRuntimeResolutionStore
 } from './local-project-runtime-resolution'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
+import {
+  wslGitDistroOfRuntime,
+  type ProjectExecutionRuntimeResolution
+} from '../../../shared/execution-host/project-execution-runtime'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { isWslDriveLegacyGitRepo } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import {
@@ -198,11 +201,5 @@ export function getWorktreeCreationMirrorDistro(
 export function getWorktreeMirrorDistroForRuntime(
   projectRuntime: ProjectExecutionRuntimeResolution | undefined
 ): string | undefined {
-  if (!projectRuntime || projectRuntime.status !== 'resolved') {
-    return undefined
-  }
-  // Windows Git can't use a worktree WSL Git would create inside the distro.
-  return projectRuntime.runtime.kind === 'wsl' && projectRuntime.runtime.git !== 'windows-host'
-    ? projectRuntime.runtime.distro
-    : undefined
+  return wslGitDistroOfRuntime(projectRuntime)
 }

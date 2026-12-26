@@ -24,7 +24,7 @@ export type RunTerminalRetentionDeps = {
   /** Close only this run's pane and PTY; preserve user-created splits. */
   closeRunTerminal: (run: AutomationRun) => Promise<boolean>
   runOwnsWorkspace: (run: AutomationRun) => boolean
-  /** Preserve the resumable tab; return false if another terminal is live or sleep fails. */
+  /** Preserve the resumable tab and other live terminals; return false if the sleep fails. */
   sleepRunWorkspace: (run: AutomationRun) => Promise<boolean>
   /** Clear terminal references while preserving status, error and output; keepPane clears only the PTY. */
   forgetRunTerminal: (run: AutomationRun, keepPane?: boolean) => Promise<void>

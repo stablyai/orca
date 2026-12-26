@@ -15,7 +15,7 @@ import {
 import type { RequestDelivery } from './connector-deliveries'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
-import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import { parseDiscordGuildThread } from '../external-conversations/external-conversation-leave-eligibility'
 
 /** What a request to a bot's thread does: a muted thread silences a known-unmentioned request; a

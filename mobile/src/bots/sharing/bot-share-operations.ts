@@ -1,12 +1,12 @@
 // Sharing a bot by link from the phone: the desktop's bots.share.* calls, on the bot's own computer,
 // whose Orca account publishes and lists its links.
 import * as z from 'zod'
-import { BotShareOutsidePickSchema } from '../../../../src/shared/bots/bot-share-skill-picks'
+import { BotShareOutsidePickSchema } from '../../../../src/shared/bots/sharing/bot-share-skill-picks'
 import {
   BOT_SHARE_ERRORS,
   type BotShareErrorCode
-} from '../../../../src/shared/bots/bot-share-errors'
-import type { BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
+} from '../../../../src/shared/bots/sharing/bot-share-errors'
+import type { BotOwnedShare } from '../../../../src/shared/bots/sharing/bot-share-status'
 import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'

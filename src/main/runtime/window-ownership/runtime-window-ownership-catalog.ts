@@ -71,9 +71,9 @@ export function createRuntimeWindowOwnershipCatalog(
     getMembershipInput() {
       const { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees } =
         collectUnfilteredCatalogRows(deps, deps.membershipScan)
-      const lineageById = store?.getAllWorktreeLineage?.() ?? {}
-      const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
-      const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
+      const lineageById = store?.getAllWorktreeLineage() ?? {}
+      const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage() ?? {}
+      const ownWorkspaceLineage = store?.getAllWorkspaceLineage() ?? {}
       const pairedMetaOf = (row: Worktree) =>
         pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
       const ownOf = <T>(map: Record<string, T>, id: string): T | undefined =>
@@ -89,6 +89,7 @@ export function createRuntimeWindowOwnershipCatalog(
       return {
         rows,
         unavailableWorktrees,
+        listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {
@@ -116,7 +117,7 @@ export function createRuntimeWindowOwnershipCatalog(
           registeredProjects.add(projectIdentityOf(hostId, repo.id))
           repoHostIds.add(hostId)
         }
-        for (const folder of store.getFolderWorkspaces?.() ?? []) {
+        for (const folder of store.getFolderWorkspaces()) {
           const identity = workspaceIdentityOf(
             rowHostOf(folder.executionHostId),
             folderWorkspaceKey(folder.id)
@@ -217,7 +218,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveWorkspace() {
-      const session = deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+      const session = deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
       const workspaceKey = getActiveSidebarWorkspaceId(
         session?.activeWorkspaceKey ?? null,
         session?.activeWorktreeId ?? null
@@ -228,7 +229,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveRepoId: () =>
-      deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null,
+      deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).activeRepoId ?? null,
     describeClaimTitle: (claim, options) =>
       describeWindowClaimTitle({ claim, ...titleContext(), options }),
     describeClaimTitles: (claims, options) =>

@@ -16,7 +16,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
-import { botsRootFolder, isBotsProjectGroup } from '../../bots/bot-home'
+import { botsRootFolder, isBotsProjectGroup } from '../../bots/workspaces/bot-home'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -77,7 +77,7 @@ export function collectLocalBotGroupHomes(
     return homes
   }
   const knownBotFolderIds = new Set((store.getBots?.() ?? []).map((bot) => bot.folderWorkspaceId))
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces()) {
     if (
       !folder.isArchived &&
       folder.projectGroupId &&

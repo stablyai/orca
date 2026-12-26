@@ -8,8 +8,8 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRunningAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { personSendsOf, typedInOrcaByPerson, type PersonSends } from '../bot-typed-in-orca'
-import { isRootTurnRecord, turnMessages } from '../bot-turn-messages'
+import { personSendsOf, typedInOrcaByPerson, type PersonSends } from '../turns/bot-typed-in-orca'
+import { isRootTurnRecord, turnMessages } from '../turns/bot-turn-messages'
 import {
   askedInThread,
   type LeaveThreadConversation

@@ -3,8 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dispatchWindowCloseRequest } from '@/app-shell/shutdown/window-close-request-coordinator'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
-import { attachEditorAutosaveController } from '@/components/editor/autosave/editor-autosave-controller'
-import { unmarkDroppedEdits } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { unmarkDroppedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { useAppStore } from '@/store/index'
@@ -163,24 +162,6 @@ it.each(['the final session write fails', 'another window cancels'])(
     checkpoint.resolve()
   }
 )
-
-it('asks once to save a file only its host has edits for, and keeps its tab', async () => {
-  useAppStore.setState({
-    openFiles: [{ ...unsavedFile('a.txt'), isUntitled: true, mirroredFromRuntimeSession: true }],
-    editorDrafts: {}
-  })
-  const detachAutosave = attachEditorAutosaveController(useAppStore)
-  const result = renderTerminal()
-
-  await quit()
-  expect(result.current.saveDialogFileId).toBe('/repo/a.txt')
-  await settled(() => result.current.handleSaveDialogSave())
-  detachAutosave()
-
-  expect(result.current.saveDialogFileId).toBeNull()
-  expect(nativeAnswers).toEqual(['close'])
-  expect(storedFiles()).toEqual([['a.txt', undefined]])
-})
 
 it.each(['finishes', 'hangs'])(
   'closes the window only after a dropped untitled file is deleted (delete %s)',

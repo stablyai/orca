@@ -15,7 +15,10 @@ import { relaySocketNameForInstanceId } from './ssh-relay-instance-id'
 import { windowsRelayConnectCommand } from './ssh-relay-windows-launch-command'
 import { listRemoteInstallBaseDirsCommand } from '../../../managed-server/install/remote-install-gc-listing-command'
 import { joinRemotePath, type RemoteHostPlatform } from '../../remote-host/ssh-remote-platform'
-import { isNodeRuntimeTarget } from '../../../../shared/node-runtime/node-runtime-pin'
+import {
+  isNodeRuntimeTarget,
+  NODE_RUNTIME_PIN
+} from '../../../../shared/node-runtime/node-runtime-pin'
 import { orcadNodeRuntimeExecutable } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   nodeRuntimeStoreDir,
@@ -115,7 +118,8 @@ export async function windowsCensusNodePath(
   conn: SshConnection,
   host: RemoteHostPlatform,
   remoteHome: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onResolvedNodeMajor?: (major: number) => void
 ): Promise<string | null> {
   const target = `${host.os}-${host.arch}`
   if (isNodeRuntimeTarget(target)) {
@@ -129,8 +133,10 @@ export async function windowsCensusNodePath(
       signal
     }).catch(() => '')
     if (present.trim() === REMOTE_NODE_RUNTIME_READY) {
+      const pinnedMajor = Number.parseInt(NODE_RUNTIME_PIN.version.split('.')[0]!, 10)
+      onResolvedNodeMajor?.(pinnedMajor)
       return joinRemotePath(host, runtimeDir, orcadNodeRuntimeExecutable(target))
     }
   }
-  return resolveRemoteNodePath(conn, host, { signal }).catch(() => null)
+  return resolveRemoteNodePath(conn, host, { signal, onResolvedNodeMajor }).catch(() => null)
 }

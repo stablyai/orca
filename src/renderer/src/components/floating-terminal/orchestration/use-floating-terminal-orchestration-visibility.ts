@@ -4,7 +4,7 @@ import {
   ORCHESTRATION_SETUP_STATE_EVENT,
   isOrchestrationSetupEnabled,
   isOrchestrationSetupDismissed
-} from '@/components/orchestration/setup/orchestration-setup-state'
+} from '@/lib/skills/orchestration-setup-state'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 
 type FloatingTerminalOrchestrationVisibilityInput = Pick<

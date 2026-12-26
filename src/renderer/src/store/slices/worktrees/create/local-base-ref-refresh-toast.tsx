@@ -2,7 +2,7 @@ import { Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getKeepLocalMainUpToDateTitle } from '@/components/settings/source-control/keep-local-main-up-to-date-setting'
+import { getKeepLocalMainUpToDateTitle } from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
 import { translate } from '@/i18n/i18n'
 import {
   LocalBaseRefCardDetailText,

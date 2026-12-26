@@ -39,17 +39,23 @@ export class PushObservability {
   }
 
   start(intervalMs = 60_000): void {
-    if (this.timer) return
+    if (this.timer) {
+      return
+    }
     this.timer = setInterval(() => {
       const counters = this.consume()
-      if (Object.values(counters).every((value) => value === 0)) return
+      if (Object.values(counters).every((value) => value === 0)) {
+        return
+      }
       console.warn(JSON.stringify({ event: 'orca_push_counters', ...counters }))
     }, intervalMs)
     this.timer.unref()
   }
 
   stop(): void {
-    if (!this.timer) return
+    if (!this.timer) {
+      return
+    }
     clearInterval(this.timer)
     this.timer = null
   }

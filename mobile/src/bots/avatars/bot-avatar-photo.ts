@@ -6,7 +6,7 @@ import {
   BOT_AVATAR_TOO_SMALL,
   drawSquareBotAvatar,
   fitBotAvatarPng
-} from '../../../../src/shared/bots/bot-avatar-square'
+} from '../../../../src/shared/bots/avatars/bot-avatar-square'
 import { detectImageFileSignature } from '../../../../src/shared/file-content/image-file-signature'
 import type { PickedMobileImage } from '../../platform/media-picking/media-picker-contract'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'

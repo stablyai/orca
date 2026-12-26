@@ -16,7 +16,7 @@ import type {
   RepoOption,
   RowEntry,
   SmartWorkspaceNameFieldProps
-} from './smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { getRepoSlugCached, sameSlug } from '../source-search/smart-workspace-repo-slug'
 import type { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import type { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'

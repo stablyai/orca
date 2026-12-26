@@ -23,15 +23,32 @@ export type PureClientDesktopOverlay = {
   readonly tabSelectionByWorktree?: Readonly<Record<string, PureClientTabSelection>>
 }
 
+/**
+ * `startedHere`: typed into a clean copy, by a window that never had the text main stores for the file.
+ * `waiting`: no tab shows it; it waits to be reopened.
+ */
+export type PureClientDraft = PersistedOpenFile & {
+  readonly startedHere?: true
+  readonly waiting?: true
+}
+
 /** Incremental per-window delta sent from a renderer to main's desktop overlay store. */
 export type PureClientDesktopOverlayPatch = {
   readonly browserPagesSet?: Readonly<Record<string, readonly BrowserPage[]>>
   readonly browserPagesRemove?: readonly string[]
   readonly browserTabMetaSet?: Readonly<Record<string, PureClientDesktopBrowserTabMeta>>
   readonly browserTabMetaRemove?: readonly string[]
-  readonly draftsSet?: Readonly<Record<string, PersistedOpenFile>>
+  readonly draftsSet?: Readonly<Record<string, PureClientDraft>>
   readonly draftsRemove?: readonly string[]
+  /** Of `draftsRemove`: saved or discarded here, so no other window's tab takes the text over. */
+  readonly draftsEnded?: readonly string[]
+  /** Texts this window reopened as files of their own, by the file they were typed in. */
+  readonly draftsRecovered?: Readonly<Record<string, readonly string[]>>
   readonly tabSelectionSet?: Readonly<Record<string, PureClientTabSelection>>
+  /** Workspaces this window no longer has at all: nobody closed their tabs, so main keeps what they held. */
+  readonly workspacesGone?: readonly string[]
+  /** Workspaces the user removed here: the only thing that deletes what they held. */
+  readonly workspacesRemoved?: readonly string[]
 }
 
 /** Stable per-tab key for an editor draft inside a pure-client desktop overlay patch. */

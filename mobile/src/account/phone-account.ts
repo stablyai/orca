@@ -66,6 +66,13 @@ export type PhoneAccount = {
    * to show, once, when no open sheet is waiting to show it.
    */
   takeReturn: (url: string) => Promise<SignInProblem | null>
+  /**
+   * Names this phone's sign-in by its public key, which no later one ever has again. Null when signed
+   * out; undefined while that can't be told, as before `load` or after the phone lost what it stored.
+   */
+  signInKey: () => string | null | undefined
+  /** False while the stored sign-in can't be read. */
+  load: () => Promise<boolean>
   /** Runs while the app does; returns its stop. */
   start: () => () => void
 }
@@ -78,6 +85,8 @@ const OFF: PhoneAccount = {
   ...noAccountDeletion,
   freshToken: async () => ({ status: 'unavailable' }),
   takeReturn: async () => null,
+  signInKey: () => undefined,
+  load: async () => false,
   start: () => () => {}
 }
 

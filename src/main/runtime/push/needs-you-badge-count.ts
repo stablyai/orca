@@ -1,6 +1,6 @@
 // Counts items on this host that need the owner for the mobile app icon badge.
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
+import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AgentPaneChange } from '../../agent-hooks/observations/agent-transition-detector'
 import {

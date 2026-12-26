@@ -3,7 +3,7 @@ import {
   lookAroundOrchestrationAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../bots/bot-look-around-policy'
-import type { BotLookAroundStore } from '../../bots/bot-look-around-store'
+import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
 import { InvalidArgumentError } from './core'
 
 /** Posts whose own handlers don't refuse a look-around run. */

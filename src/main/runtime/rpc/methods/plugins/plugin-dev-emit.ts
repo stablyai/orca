@@ -13,6 +13,7 @@ export const PLUGIN_DEV_EMIT_METHODS = [
     name: 'plugins.devEmit',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevEmitParams,
     handler: async (params) => {
       const service = await requirePluginServiceReady()
@@ -32,6 +33,7 @@ export const PLUGIN_DEV_EMIT_METHODS = [
     name: 'plugins.devHook',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevHookParams,
     handler: async (params) => {
       const service = await requirePluginServiceReady()

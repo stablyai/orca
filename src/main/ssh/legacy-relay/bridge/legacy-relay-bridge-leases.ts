@@ -122,7 +122,7 @@ export function relistedPane(
   listedRows: readonly ListedRow[],
   owners: LegacyRelayPaneOwners,
   complete: boolean
-): Pane | { exited: number | null } {
+): Pane | { exited: number | null; endpoint?: string } {
   const rows = listedRows.filter((row) => row.relayPtyId === relayPtyId)
   if (owners.owner(relayPtyId) === undefined && rows.length > 1) {
     owners.claimContested(relayPtyId)
@@ -146,7 +146,10 @@ export function relistedPane(
   const exitedFirst = exitEndpoint ? owners.exitBeforeListing(relayPtyId, exitEndpoint) : undefined
   if (exitedFirst !== undefined || (!listed && complete && ownerSilent)) {
     owners.forget(relayPtyId)
-    return { exited: exitedFirst ?? null }
+    return {
+      exited: exitedFirst ?? null,
+      ...(exitedFirst !== undefined && exitEndpoint ? { endpoint: exitEndpoint } : {})
+    }
   }
   if (listed) {
     owners.bind(relayPtyId, listed)
