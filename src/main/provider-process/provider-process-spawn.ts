@@ -3,7 +3,7 @@ import {
   assertProviderSpawnAllowed,
   getHostDaemonLaunchSignal,
   isHostShuttingDown
-} from '../startup/quit/host-shutdown-state'
+} from '../host/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
