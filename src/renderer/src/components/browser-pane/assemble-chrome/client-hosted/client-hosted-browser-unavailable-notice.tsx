@@ -137,9 +137,11 @@ function RetryBrowserHost({ environmentId }: { environmentId: string }): React.J
       aria-busy={pending}
       onClick={() => {
         setPending(true)
-        void ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), environmentId).finally(
-          () => setPending(false)
-        )
+        void ensureBrowserClientHostOnRuntimeContact(
+          useAppStore.getState(),
+          environmentId,
+          'client'
+        ).finally(() => setPending(false))
       }}
     >
       {t('common.retry', 'Retry')}

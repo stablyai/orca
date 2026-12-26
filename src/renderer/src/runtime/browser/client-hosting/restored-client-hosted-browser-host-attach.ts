@@ -177,7 +177,9 @@ export async function ensureBrowserClientHostsForRestoredPages(
 /** Reclaim hosting on runtime restart/contact return. replaceAuthority preserves live guests and inventories them to new authority; past lease grace, fresh hosting lets runtime re-place destroyed guests at last URLs. Nothing else observes these recovery edges. */
 export async function ensureBrowserClientHostOnRuntimeContact(
   state: RestoredBrowserHandleSource,
-  environmentId: string
+  environmentId: string,
+  // Explicit Retry also covers adopted client tabs with no local placement marker.
+  preference: 'auto' | 'client' = 'auto'
 ): Promise<void> {
   if (!hasLiveClientHostedPage(state, environmentId)) {
     return
@@ -185,7 +187,7 @@ export async function ensureBrowserClientHostOnRuntimeContact(
   // Why re-prepare: an in-flight preparation began before this contact, so it may have failed.
   await prepareBrowserClientHost(
     environmentId,
-    hasOwnClientHostedPage(state, environmentId) ? 'client' : 'auto',
+    hasOwnClientHostedPage(state, environmentId) ? 'client' : preference,
     true
   )
 }
