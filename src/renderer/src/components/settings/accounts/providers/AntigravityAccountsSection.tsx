@@ -40,6 +40,7 @@ import {
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
+import { focusNearestCard } from '../account-card-focus'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
@@ -214,6 +215,9 @@ export function AntigravityAccountsSection({
                 )
               : await callAntigravityAccounts(owner, target, action, accountId)
           apply(next, startedAt)
+          if (action === 'Remove' && accountId && mounted.current) {
+            focusNearestCard(ACCOUNTS_SECTION_IDS.antigravity, accountId, state?.accounts)
+          }
         } catch (cause) {
           if (action === 'Select') {
             announceAntigravityAccountSwitchFailure(cause)

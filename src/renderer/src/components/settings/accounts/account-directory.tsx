@@ -175,6 +175,7 @@ export function AccountDirectory({
             <Search className="size-3.5 shrink-0" />
             <ImeInput
               ref={input}
+              data-account-search=""
               placeholder={narrow ? t('accounts.directory.searchShort', 'Search accounts') : label}
               aria-label={label}
               value={query}
