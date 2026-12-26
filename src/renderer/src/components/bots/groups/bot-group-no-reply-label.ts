@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { botGroupSavedTurnNoReplyKind } from '../../../../../shared/bots/groups/bot-group'
+import type { botGroupSavedTurnNoReplyKind } from '#shared/bots/groups/bot-group'
 
 export function botGroupNoReplyLabel(
   kind: ReturnType<typeof botGroupSavedTurnNoReplyKind>,

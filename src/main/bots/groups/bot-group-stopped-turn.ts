@@ -1,4 +1,4 @@
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { requireStructuredHost } from '../hosts/bot-structured-host'
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'

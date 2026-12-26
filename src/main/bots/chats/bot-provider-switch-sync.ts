@@ -6,7 +6,7 @@ import {
   resolveAgentPermission
 } from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
