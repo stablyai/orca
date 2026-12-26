@@ -209,18 +209,18 @@ export function useMobileNativeChatImageUpload(args: {
       if (uploadError !== null && destination.active) {
         const message = errorMessage(uploadError)
         onError?.()
-        if (connStateRef.current !== 'connected') {
-          showToast(
-            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
-            1500
-          )
-          return
-        }
         if (uploadError instanceof ImageLibraryPermissionError) {
           showToast(
             uploadError instanceof CameraPermissionError
               ? translate('chat.useImageUpload.cameraPermissionDenied', 'Camera permission denied')
               : translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
+            1500
+          )
+          return
+        }
+        if (connStateRef.current !== 'connected') {
+          showToast(
+            translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
             1500
           )
           return
