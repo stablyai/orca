@@ -401,7 +401,7 @@
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
 3 src/main/runtime/rpc/transports/websocket/ws-fallback-port-store.ts
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
-1 src/main/runtime/workspace-layout/per-server-json-file.ts # one-shot at quit, only after a failed read: reads the file a last time
+2 src/main/runtime/workspace-layout/per-server-file-copies.ts # one-shot at quit, only after a failed read: reads the file a last time, and again after the rename
 1 src/main/server/serve-pairing-output.ts
 1 src/main/speech/model-manager.ts
 2 src/main/speech/speech-model-http-download.ts

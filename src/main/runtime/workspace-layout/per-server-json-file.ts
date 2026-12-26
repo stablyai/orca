@@ -101,7 +101,6 @@ export class PerServerJsonFile<Entry> {
     }
     this.writer.writeSync(() => this.serialize())
     this.dirty = false
-    removeFileCopiesNow(this.readCopies.splice(0))
   }
 
   assertLoaded(): void {
@@ -130,6 +129,7 @@ export class PerServerJsonFile<Entry> {
     this.loadGeneration += 1
     try {
       this.flushAtLast()
+      removeFileCopiesNow(this.readCopies.splice(0))
     } finally {
       this.writer?.close()
     }
