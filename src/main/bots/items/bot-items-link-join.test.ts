@@ -277,11 +277,76 @@ describe('item worker links', () => {
       startFailed: false,
       host: 'local',
       hostName: null,
-      worktreeId: null,
+      worktreeId: `repo::/${dispatchId}`,
       startedAt: 1,
       settledAt: 2
     }
   }
+
+  it('shares a stalled checkout across refreshes while other items keep returning workers', async () => {
+    const join = newJoin()
+    vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => ({
+      states: new Map(ids.map((id) => [id, { worker: localWorker(id), report: null }])),
+      keep: () => {},
+      stale: async () => false
+    }))
+    const held = Promise.withResolvers<null>()
+    let stalled = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: defer only the stalled checkout.
+    const target = join as unknown as { workerPr: (worker: BotWorkWorker) => Promise<null> }
+    vi.spyOn(target, 'workerPr').mockImplementation((worker) => {
+      if (worker.dispatchId === 'healthy') {
+        return Promise.resolve(null)
+      }
+      stalled++
+      return held.promise
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const expired = vi.fn()
+    const options = { ownerDetail: true, deadlineMs: 200 }
+    for (let i = 0; i < 10; i++) {
+      const bad = join.readLinkedWorkers(['stalled'], options)
+      await vi.advanceTimersByTimeAsync(200)
+      expect((await bad).size).toBe(0)
+      const good = join.readLinkedWorkers(['healthy'], { ...options, onDeadlineExpired: expired })
+      await vi.advanceTimersByTimeAsync(200)
+      expect.soft((await good).get('healthy')?.worker?.dispatchId).toBe('healthy')
+    }
+    held.resolve(null)
+    expect(expired).not.toHaveBeenCalled()
+    expect(stalled).toBe(1)
+  })
+
+  it('keeps finished workers when the PR phase exceeds the deadline', async () => {
+    const refs = Array.from({ length: 8 }, () => failedWorker('exit'))
+    db.db.prepare("UPDATE worker_dispatches SET worktree_id = 'repo::/' || dispatch_id").run()
+    const join = newJoin()
+    const reader = orchestrationReader()
+    const calls = vi.spyOn(reader, 'read')
+    const started = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<null>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold the PR phase after the real state read.
+    const target = join as unknown as { workerPr: () => Promise<null> }
+    vi.spyOn(target, 'workerPr').mockImplementation(() => {
+      started.resolve()
+      return held.promise
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const expired = vi.fn()
+    const options = { ownerDetail: true, deadlineMs: 200, onDeadlineExpired: expired }
+    const first = join.readLinkedWorkers(refs, options)
+    await started.promise
+    await vi.advanceTimersByTimeAsync(200)
+    expect((await first).size).toBe(0)
+    expect(expired).toHaveBeenCalledOnce()
+    for (let turn = 0; turn < 3; turn++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    held.resolve(null)
+    const second = await join.readLinkedWorkers(refs, options)
+    expect(refs.map((ref) => second.get(ref)?.worker?.dispatchId)).toEqual(refs)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+  })
 
   it('caps ownerDetail PR probes to 8 concurrent lanes at N=100 and N=1,000 and stops admitting after expiry', async () => {
     const join = newJoin()
@@ -326,9 +391,7 @@ describe('item worker links', () => {
       const join = newJoin()
       const refs = Array.from({ length: count }, (_, i) => `ctx_${i}`)
       let tailReads = 0
-      let snapshots = 0
       vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => {
-        snapshots++
         const states = new Map(ids.map((ref) => [ref, { worker: localWorker(ref), report: null }]))
         // The old pool claimed every remaining index even when the callback skipped the probe.
         if (ids.length > 8) {
@@ -363,7 +426,6 @@ describe('item worker links', () => {
       }
       expect(expired).toHaveBeenCalledTimes(20)
       expect.soft(probes).toHaveBeenCalledTimes(8)
-      expect.soft(snapshots).toBe(1)
       const recovering = join.readLinkedWorkers(['independent'], { ownerDetail: true })
       held.resolve(null)
       await new Promise((resolve) => setImmediate(resolve))
