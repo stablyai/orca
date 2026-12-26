@@ -305,7 +305,7 @@ export async function runWindow() {
     await press('Start qarun', 25000); q.hold('qarun'); const card = await see('check after Start'); verdict('Start', { 'the distro runs': q.running().split(',').includes('qarun'), 'the move is offered': /Move to Windows/.test(card.page) })
     const { targets } = await ask(name); await press('Move to Windows…'); const box = await see('confirmation')
     verdict('confirmation', { 'names both new folders': ENDS.every((end) => String(box.dialog).replaceAll('/', '\\').includes(String(targets[end]).replaceAll('/', '\\'))), 'names the ignored files that stay': /ignored/.test(String(box.dialog)) })
-    await press('Move and restart', 2000); await see('right after the click'); await comesBack(name); await finished(name); await sleep(15000)
+    await press('Move and restart', 2000); await see('right after the click'); await comesBack(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name); await sleep(10000)
     await moved('m-go moved from its settings', name, before[name], targets); await returned('m-ctl untouched', 'm-ctl', before['m-ctl'], null, {}, false)
     await settings(); const notice = await see('notice after the restart'); verdict('notice after the restart', { 'says the workspaces are on the Windows drive': /now on your Windows drive/.test(notice.page), 'names the files only in the old folders': /ignored/.test(notice.page) })
     await press('Dismiss', 3000); await settings(); verdict('notice dismissed', { 'gone when the settings open again': !/now on your Windows drive/.test((await see('after Dismiss')).page) })
