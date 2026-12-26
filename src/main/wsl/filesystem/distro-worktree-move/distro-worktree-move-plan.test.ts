@@ -299,7 +299,7 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
         newWorktreePath: (_repo, name) => `C:\\orca\\app\\${name}`,
         isTaken: async (_repo, path) => taken.includes(path),
         listChats: async () => [],
-        readProfileState: async () => saved
+        readSavedState: () => saved
       }
     })
 

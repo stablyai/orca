@@ -7,6 +7,8 @@ import type {
 } from '../../../shared/wsl-move/distro-worktree-move-types'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
 import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
@@ -22,7 +24,7 @@ import {
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { distroWorktreeMovePlanDeps, readSavedProfileState } from './distro-worktree-move-wiring'
+import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
 import { restartToFinishMove } from './restart-to-finish-move'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
 
@@ -58,7 +60,10 @@ export function registerDistroWorktreeMoveHandler(
             }
             return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
           },
-          readProfileState: () => readSavedProfileState(store),
+          readProfileState: async () => {
+            await store.flushPendingOrThrowAsync()
+            return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
+          },
           hasAgentTerminal: async (scope) =>
             (await pauseDeps.gateInputs(scope)).panes.some(({ agent }) => agent?.ownsForeground),
           pause: (scope) => pauseWslMoveScope(pauseDeps, scope),

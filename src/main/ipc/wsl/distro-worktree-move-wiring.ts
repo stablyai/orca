@@ -5,10 +5,6 @@ import { join } from 'node:path'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   isWslDistroRunning,
@@ -72,12 +68,6 @@ export function distroWorktreeMovePlanDeps(
     isTaken: async (repo, path) =>
       isWorktreePathReserved(store, repo, path) || (await isThere(path))
   }
-}
-
-export async function readSavedProfileState(store: Store): Promise<PersistedState> {
-  await store.flushPendingOrThrowAsync()
-  const { activeProfileId } = getOrcaProfileListState()
-  return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
 }
 
 /** Windows allows it only to administrators or in developer mode, so it is tried in a temp folder. */

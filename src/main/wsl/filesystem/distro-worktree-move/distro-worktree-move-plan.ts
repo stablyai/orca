@@ -8,7 +8,6 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type {
@@ -28,7 +27,7 @@ import {
 import type { WslDistroRunningState } from '../../discovery/wsl-background-distro-gate'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
-import { openChatIds, savedCheckouts } from './distro-worktree-saved-state'
+import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
 
 export type DistroWorktreeMovePlanDeps = Pick<
   WslDriveProjectDeps,
@@ -77,8 +76,7 @@ export async function planDistroWorktreeMoves(
     listChats: () => Promise<
       readonly { sessionId: string; workspaceId: string; name: string | null }[]
     >
-    /** The saved profile, flushed first. */
-    readProfileState: () => Promise<PersistedState>
+    readSavedState: () => SavedWorktreeState
   },
   projectId: string
 ): Promise<DistroWorktreeMovePlan> {
@@ -88,7 +86,7 @@ export async function planDistroWorktreeMoves(
   }
   const { distro } = checks
   const worktrees = checks.worktrees.map(({ check }) => check)
-  const saved = await deps.readProfileState()
+  const saved = deps.readSavedState()
   const openIds = openChatIds(saved)
   const chats = await deps.listChats().catch((error: unknown) => {
     console.warn('[distro-worktree-move] Could not read the saved chats:', error)

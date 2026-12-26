@@ -5,6 +5,8 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 
+export type SavedWorktreeState = Pick<PersistedState, 'repos' | 'worktreeMeta' | 'workspaceSession'>
+
 /**
  * Agents look their conversation up by folder, so one that sleeps, or a chat, could not go on in
  * the new one. Null when there is none; otherwise the open chats by name.
@@ -28,7 +30,7 @@ export function findResumableAgents(
  * Every checkout saved state names in the distro, also hidden or forgotten ones Git no longer
  * lists: one inside the old folder stays there with its files.
  */
-export function savedCheckouts(saved: PersistedState, distro: string): string[] {
+export function savedCheckouts(saved: SavedWorktreeState, distro: string): string[] {
   const { tabsByWorktree, unifiedTabs, openFilesByWorktree } = saved.workspaceSession
   const ids = [
     ...Object.keys(saved.worktreeMeta),
@@ -52,7 +54,7 @@ export function savedCheckouts(saved: PersistedState, distro: string): string[] 
 }
 
 /** The conversations open in a tab of any workspace. */
-export function openChatIds({ workspaceSession }: PersistedState): Set<string> {
+export function openChatIds({ workspaceSession }: SavedWorktreeState): Set<string> {
   return new Set(
     Object.values(workspaceSession.unifiedTabs ?? {})
       .flat()

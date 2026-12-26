@@ -105,6 +105,7 @@ describe.skipIf(process.platform === 'win32')('moving worktrees together', () =>
     await expectAllMoved()
   })
 
+  // Sets up a real repository again for every crash point, which can exceed the default timeout.
   it('has all or none moved after a crash at any step, also between the two', async () => {
     let steps = 0
     await start(async (args, cwd) => {

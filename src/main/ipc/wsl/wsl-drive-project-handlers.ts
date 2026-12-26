@@ -1,12 +1,12 @@
 // WSL-runtime Windows-drive project -> Windows Git or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_PROJECT_HANDLER_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { registerWslDriveUncConversionHandlers } from './wsl-drive-unc-conversion-handlers'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { readWorktreeLinks, readWorktreeRecords } from './wsl-drive-worktree-links'
+import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
@@ -27,9 +27,10 @@ import {
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
+import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
-import { distroWorktreeMovePlanDeps, readSavedProfileState } from './distro-worktree-move-wiring'
+import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export function registerWslDriveProjectHandlers(
@@ -86,7 +87,11 @@ function registerWindowsTargetHandlers(
       {
         ...distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
         listChats: () => runtime.workspaceChatRecords.listContinuable(),
-        readProfileState: () => readSavedProfileState(store)
+        readSavedState: () => ({
+          repos: store.getRepos(),
+          worktreeMeta: store.getAllWorktreeMeta(),
+          workspaceSession: store.getWorkspaceSession()
+        })
       },
       requireId('projectId' in request ? request.projectId : undefined)
     )
@@ -171,8 +176,9 @@ function gatedDeps(store: Store, target: WslDriveProjectTarget): WslDriveProject
     // Host Git on purpose: this checks whether Git for Windows can take the project over.
     runWindowsGit: async (args, cwd) =>
       (await gitExecFileAsync(args, { cwd, hostGit: true })).stdout,
-    readWorktreeLinks,
-    readWorktreeRecords,
+    readWorktreeLinks: (commonDir) => readWorktreeLinks(app.getPath('userData'), commonDir),
+    readWorktreeRecords: (commonDir) =>
+      readWorktreeRecordsInUse(app.getPath('userData'), commonDir),
     driveMapsIntoWsl: (path) => isWslMappedDriveLastKnownInWsl(path.slice(0, 1))
   }
 }
