@@ -152,6 +152,14 @@ describe('structured agent session message sender', () => {
     expect(sendCalls()).toBe(1)
   })
 
+  it('warns when a refused message is restored in memory only', async () => {
+    mocks.call.mockResolvedValueOnce(refusedSend)
+    mocks.handBack.mockReturnValueOnce(false)
+    const sent = send('Keep this draft')
+    expect(await sent.outcome).toBe('returned')
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
+  })
+
   it('gives back a message that never went out by the deadline, without sending it', async () => {
     const hang = new Promise(() => {})
     // Reading the fence hangs (an unreachable host): nothing was ever sent.

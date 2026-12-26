@@ -275,6 +275,12 @@ export function NativeChatResolvedView({
     [contextMenuActions]
   )
   const surface = useNativeChatSurface({
+    annotationScopeKey: JSON.stringify([
+      'terminal',
+      runtimeEnvironmentId,
+      agent,
+      sessionId ?? paneKey
+    ]),
     tabId: terminalTabId,
     sessionId,
     isVisible,
@@ -363,6 +369,7 @@ export function NativeChatResolvedView({
             className="contents"
           >
             <NativeChatComposer
+              {...surface.annotationProps}
               ref={shownPromptCard ? undefined : composerRef}
               inputOwnedByCard={shownPromptCard !== null}
               terminalTabId={terminalTabId}

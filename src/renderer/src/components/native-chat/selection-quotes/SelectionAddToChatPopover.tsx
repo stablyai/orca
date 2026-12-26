@@ -1,5 +1,6 @@
+import { nativeChatAnnotationCopy } from '../annotations/native-chat-annotation-copy'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
-import { Quote } from 'lucide-react'
+import { MessageSquarePlus, Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
@@ -11,11 +12,13 @@ import { isSameSelection, readSelectionEnds } from './selection-ends'
 const DOUBLE_CLICK_SETTLE_MS = 500
 
 type QuoteRequest = {
+  canAddToChat: boolean
+  annotate?: () => void
   text: string
   anchor: { getBoundingClientRect: () => DOMRect; contextElement?: Element }
 }
 
-export type QuotableSelection = { text: string; range: Range }
+export type QuotableSelection = { text: string; range: Range; canAddToChat?: boolean }
 
 /** Offers "Add to chat" beside a settled selection inside `rootRef` that `readQuotable` accepts. */
 export function SelectionAddToChatPopover({
@@ -23,6 +26,7 @@ export function SelectionAddToChatPopover({
   enabled,
   readQuotable,
   onSelectionSettled,
+  annotationAction,
   onAdd
 }: {
   rootRef: RefObject<HTMLElement | null>
@@ -30,7 +34,7 @@ export function SelectionAddToChatPopover({
   readQuotable: (root: HTMLElement) => QuotableSelection | null
   /** Runs once per changed selection, before the offer is read. */
   onSelectionSettled?: (root: HTMLElement) => void
-  /** `button` is where the offer was clicked, for a surface that opens a menu from it. */
+  annotationAction?: (root: HTMLElement, range: Range) => (() => void) | undefined
   onAdd: (text: string, button: DOMRect) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -38,6 +42,9 @@ export function SelectionAddToChatPopover({
   const contentRef = useRef<HTMLDivElement>(null)
   const virtualRef = useMemo(() => ({ current: request?.anchor ?? null }), [request])
   // Why: inline callbacks must not re-install the document listeners every render.
+  const readAnnotation = useEffectEvent((root: HTMLElement, range: Range) =>
+    annotationAction?.(root, range)
+  )
   const readLatestQuotable = useEffectEvent(readQuotable)
   const settleSelection = useEffectEvent((root: HTMLElement) => onSelectionSettled?.(root))
 
@@ -88,12 +95,19 @@ export function SelectionAddToChatPopover({
           show(null)
           return
         }
-        const { text, range } = quotable
+        const { text, range, canAddToChat = true } = quotable
+        const annotate = readAnnotation(root, range)
+        if (!canAddToChat && !annotate) {
+          show(null)
+          return
+        }
         const held = range.getBoundingClientRect()
         const end = [...range.getClientRects()].at(-1) ?? held
         const dx = (point?.x ?? end.right) - held.left
         const dy = (point?.y ?? end.top) - held.top
         show({
+          canAddToChat,
+          annotate,
           text,
           anchor: {
             getBoundingClientRect: () => {
@@ -163,18 +177,33 @@ export function SelectionAddToChatPopover({
           data-focus-behavior="page"
         >
           <div className="p-0.5">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={(event) => {
-                // Taken or not (the composer may have locked since), the offer is spent.
-                setRequest(null)
-                onAdd(request.text, event.currentTarget.getBoundingClientRect())
-              }}
-            >
-              <Quote />
-              {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
-            </Button>
+            {request.canAddToChat ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={(event) => {
+                  // Taken or not (the composer may have locked since), the offer is spent.
+                  setRequest(null)
+                  onAdd(request.text, event.currentTarget.getBoundingClientRect())
+                }}
+              >
+                <Quote />
+                {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
+              </Button>
+            ) : null}
+            {request.annotate ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  setRequest(null)
+                  request.annotate?.()
+                }}
+              >
+                <MessageSquarePlus />
+                {nativeChatAnnotationCopy(t).add}
+              </Button>
+            ) : null}
           </div>
         </PopoverContent>
       ) : null}

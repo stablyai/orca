@@ -14,6 +14,8 @@ import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestrat
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { runBotsDbWorkerInProcess } from '../../../../bots/work/bot-work-worker.test-fixture'
+import { closeBotsDbStores } from '../../../../bots/db-worker/bots-db-worker-entry'
 
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import '../../../orchestration/db/contract-constants'
@@ -80,6 +82,7 @@ export function createSessionCallerHarness(
   })
 ): SessionCallerHarness {
   const db = new OrchestrationDb(':memory:')
+  runBotsDbWorkerInProcess()
   const runtime = new OrcaRuntimeService()
   runtime.setOrchestrationDb(db)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
@@ -169,6 +172,7 @@ export function createSessionCallerHarness(
     close: () => {
       hostRef.current = null
       structuredWorkerIdentities.clear()
+      closeBotsDbStores()
       db.close()
     }
   }

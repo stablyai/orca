@@ -1,3 +1,5 @@
+import { readNativeChatAnnotationAnchor } from '../annotations/native-chat-annotation-anchor'
+import type { NativeChatAnnotationAnchor } from '@/store/native-chat/annotations/native-chat-annotations-store'
 import type { RefObject } from 'react'
 import { copySelectedTextFromUserInput } from '@/lib/clipboard/copy-selected-text-from-user-input'
 import { useAppStore } from '../../../store/index'
@@ -36,19 +38,31 @@ export function composerQuoteTarget(
 export function NativeChatSelectionQuote({
   rootRef,
   composerRef,
+  onAnnotate,
   enabled
 }: {
   rootRef: RefObject<HTMLElement | null>
   composerRef: RefObject<NativeChatQuoteTarget | null>
+  onAnnotate?: (anchor: NativeChatAnnotationAnchor) => void
   enabled: boolean
 }): React.JSX.Element {
   return (
     <SelectionAddToChatPopover
       rootRef={rootRef}
       enabled={enabled}
-      readQuotable={(root) =>
-        composerRef.current?.acceptsText() ? readNativeChatQuotableSelection(root) : null
+      annotationAction={
+        onAnnotate
+          ? (root, range) => {
+              const anchor = readNativeChatAnnotationAnchor(root, range)
+              return anchor ? () => onAnnotate(anchor) : undefined
+            }
+          : undefined
       }
+      readQuotable={(root) => {
+        const canAddToChat = composerRef.current?.acceptsText() === true
+        const selection = canAddToChat || onAnnotate ? readNativeChatQuotableSelection(root) : null
+        return selection ? { ...selection, canAddToChat } : null
+      }}
       onSelectionSettled={copyTranscriptSelectionOnSelect}
       onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
     />
