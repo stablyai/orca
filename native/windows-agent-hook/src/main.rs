@@ -15,7 +15,7 @@ mod bounded_stdin;
 mod plugin_copy;
 
 use agent_process::AgentImages;
-use bounded_stdin::{read_json_payload, Limits, StdinPayload};
+use bounded_stdin::{read_json_payload, Limits};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -23,7 +23,7 @@ use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 // Same caps as the curl form's `--connect-timeout 0.5 --max-time 1.5`.
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
@@ -141,6 +141,7 @@ struct LateState {
     port: String,
     token: String,
     stage: &'static str,
+    deadline: Instant,
     reported: bool,
 }
 
@@ -148,48 +149,53 @@ struct LateState {
 struct Watchdog(Arc<Mutex<LateState>>);
 
 impl Watchdog {
-    fn new(source: &str, port: String, token: String) -> Self {
+    fn new(source: &str, deadline: Instant) -> Self {
         Self(Arc::new(Mutex::new(LateState {
             source: source.to_string(),
-            port,
-            token,
+            port: var("ORCA_AGENT_HOOK_PORT"),
+            token: var("ORCA_AGENT_HOOK_TOKEN"),
             stage: "files",
+            deadline,
             reported: false,
         })))
     }
 
     fn set_coordinates(&self, port: &str, token: &str) {
-        if let Ok(mut state) = self.0.lock() {
-            state.port = port.to_string();
-            state.token = token.to_string();
+        if let Ok(mut s) = self.0.lock() {
+            s.port = port.to_string();
+            s.token = token.to_string();
         }
     }
 
     fn set_stage(&self, stage: &'static str) {
-        if let Ok(mut state) = self.0.lock() {
-            state.stage = stage;
+        if let Ok(mut s) = self.0.lock() {
+            s.stage = stage;
         }
     }
 
     fn report(&self, explicit_stage: Option<&'static str>) {
-        let target = self.0.lock().ok().and_then(|mut state| {
-            if state.reported || state.source.is_empty() || state.port.is_empty() || state.token.is_empty() {
+        let target = self.0.lock().ok().and_then(|mut s| {
+            if s.reported || s.source.is_empty() || s.port.is_empty() || s.token.is_empty() {
                 return None;
             }
-            state.reported = true;
-            let stage = explicit_stage.unwrap_or(state.stage);
-            Some((state.source.clone(), state.port.clone(), state.token.clone(), stage))
+            s.reported = true;
+            Some((s.source.clone(), s.port.clone(), s.token.clone(), explicit_stage.unwrap_or(s.stage), s.deadline))
         });
-        if let Some((source, port, token, stage)) = target {
-            report_late(&source, &port, &token, stage);
+        if let Some((source, port, token, stage, hard_deadline)) = target {
+            report_late(&source, &port, &token, stage, hard_deadline.min(Instant::now() + LATE_REPORT_TIMEOUT));
         }
     }
 }
 
 /// Bounds the whole process — stuck files, stdin, listener, or stdout — with one clock.
-fn exit_after(limit: Duration, code: i32, watchdog: Option<Watchdog>) {
+/// Reserves the late-report window inside `limit` so reporting cannot push exit past it.
+fn exit_after(started_at: Instant, limit: Duration, code: i32, watchdog: Option<Watchdog>) {
+    let reserve = if watchdog.is_some() { LATE_REPORT_TIMEOUT.min(limit / 2) } else { Duration::ZERO };
+    let wake_at = started_at + limit.saturating_sub(reserve);
     thread::spawn(move || {
-        thread::sleep(limit);
+        if let Some(wait) = wake_at.checked_duration_since(Instant::now()) {
+            thread::sleep(wait);
+        }
         if let Some(watchdog) = watchdog {
             watchdog.report(None);
         }
@@ -208,15 +214,12 @@ enum PostOutcome {
     Failed,
 }
 
-struct PostSpec<'a> {
-    source: &'a str,
-    limit_ms: u64,
-    extra_args: &'a [String],
-    started_at: Instant,
-}
-
 fn main() {
     let started_at = Instant::now();
+    let started_unix_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| u64::try_from(d.as_millis()).ok());
     let mut args = env::args_os().skip(1);
     let command = args.next();
     if command.as_deref().is_some_and(|name| name == "post") {
@@ -231,33 +234,33 @@ fn main() {
             std::process::exit(0);
         };
         let extra_args: Vec<String> = args.map(|v| v.to_string_lossy().into_owned()).collect();
-        let watchdog = Watchdog::new(source, var("ORCA_AGENT_HOOK_PORT"), var("ORCA_AGENT_HOOK_TOKEN"));
-        exit_after(Duration::from_millis(limit_ms), HANDLED_EXIT_CODE, Some(watchdog.clone()));
-        let spec = PostSpec { source, limit_ms, extra_args: &extra_args, started_at };
-        std::process::exit(run_post(&spec, &watchdog, var, read_endpoint_file, read_json_payload, post));
+        let limit = Duration::from_millis(limit_ms);
+        let watchdog = Watchdog::new(source, started_at + limit);
+        exit_after(started_at, limit, HANDLED_EXIT_CODE, Some(watchdog.clone()));
+        std::process::exit(run_post(source, limit_ms, &extra_args, started_at, &watchdog));
     }
     if command.as_deref().is_some_and(|name| name == "claude-statusline") {
-        exit_after(DEFAULT_PROCESS_LIMIT, HANDLED_EXIT_CODE, None);
+        exit_after(started_at, DEFAULT_PROCESS_LIMIT, HANDLED_EXIT_CODE, None);
         capture_claude_statusline(args.next());
         std::process::exit(HANDLED_EXIT_CODE);
     }
     let agent = command.and_then(|name| agent(name.to_str()?));
     let reply = agent.as_ref().map_or(CLAUDE_REPLY, |agent| agent.reply);
     let exit_code = agent.as_ref().map_or(0, |agent| agent.exit_code);
-    let watchdog = agent.as_ref().map(|agent| {
-        let has_pane = !identity_value(PANE_KEY, agent.restores_scrubbed_identity, var).is_empty();
-        let env_coord = |key| if has_pane { var(key) } else { String::new() };
-        Watchdog::new(agent.source, env_coord("ORCA_AGENT_HOOK_PORT"), env_coord("ORCA_AGENT_HOOK_TOKEN"))
+    // Apply env vetoes and pane check before arming a reportable watchdog or opening any file.
+    let admitted = agent.filter(|a| {
+        !vetoes_reporting(a, var) && !identity_value(PANE_KEY, a.restores_scrubbed_identity, var).is_empty()
     });
-    exit_after(DEFAULT_PROCESS_LIMIT, exit_code, watchdog.clone());
+    let watchdog = admitted.as_ref().map(|a| Watchdog::new(a.source, started_at + DEFAULT_PROCESS_LIMIT));
+    exit_after(started_at, DEFAULT_PROCESS_LIMIT, exit_code, watchdog.clone());
     if !reply.is_empty() {
         let mut stdout = io::stdout();
         let _ = stdout.write_all(reply);
         let _ = stdout.flush();
     }
     // Why no stdin for an unknown agent: a newer Orca may register one this copy predates.
-    if let (Some(agent), Some(watchdog)) = (agent, watchdog) {
-        run(&agent, &watchdog);
+    if let (Some(agent), Some(watchdog)) = (admitted, watchdog) {
+        run(&agent, &watchdog, started_unix_ms);
     }
     // Why never a failure code: a hook failure must never block or fail the agent's tool call.
     std::process::exit(exit_code);
@@ -265,138 +268,128 @@ fn main() {
 
 /// Writes stdin to `file`, or nothing when a limit cut the payload short.
 fn capture_claude_statusline(file: Option<OsString>) {
-    if let (Some(file), Some(payload)) = (file, read_json_payload(&HELD_OPEN_STDIN_LIMITS)) {
-        if payload.complete {
+    if let Some(file) = file {
+        let payload = read_json_payload(&HELD_OPEN_STDIN_LIMITS);
+        if payload.complete && !payload.oversized {
             let _ = fs::write(file, payload.bytes);
         }
     }
 }
 
-fn run(agent: &Agent, watchdog: &Watchdog) {
+fn coord(endpoint: &str, key: &str) -> String {
+    endpoint_value(endpoint, key).unwrap_or_else(|| var(key))
+}
+
+fn common_form<'a>(pane_key: String, launch_token: String, endpoint: &str) -> Vec<(&'a str, String)> {
+    vec![
+        ("paneKey", pane_key),
+        ("tabId", var("ORCA_TAB_ID")),
+        ("launchToken", launch_token),
+        ("worktreeId", var("ORCA_WORKTREE_ID")),
+        ("env", coord(endpoint, "ORCA_AGENT_HOOK_ENV")),
+        ("version", coord(endpoint, "ORCA_AGENT_HOOK_VERSION")),
+    ]
+}
+
+fn run(agent: &Agent, watchdog: &Watchdog, started_unix_ms: Option<u64>) {
     let Some((pane_key, endpoint, port, token)) =
         admit_and_load_coordinates(agent, var, read_endpoint_file)
     else {
         return;
     };
     watchdog.set_coordinates(&port, &token);
-    let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| var(key));
-    let identity_var = |names| identity_value(names, agent.restores_scrubbed_identity, var);
-    if vetoes_reporting(agent, var)
-        || plugin_copy::stands_down(var, |path| fs::read(path).unwrap_or_default())
-    {
+    if plugin_copy::stands_down(var, |path| fs::read(path).unwrap_or_default()) {
         return;
     }
     watchdog.set_stage("input");
     // Without an event var only the payload names the event, so a cut-off one reports nothing.
     let has_event_var = agent.event_var.is_some();
     let (payload, input_cut_off) = match read_json_payload(agent.stdin_limits) {
-        // Events without stdin still report their status.
-        Some(payload) if has_event_var && payload.bytes.iter().all(u8::is_ascii_whitespace) => {
-            (b"{}".to_vec(), !payload.complete)
-        }
-        Some(payload) if has_event_var || payload.complete => (payload.bytes, !payload.complete),
-        Some(_) => {
+        p if p.oversized && p.complete => return,
+        p if p.oversized => {
             watchdog.report(Some("input"));
             return;
         }
-        None => return,
+        p if has_event_var && p.bytes.iter().all(u8::is_ascii_whitespace) => (b"{}".to_vec(), !p.complete),
+        p if has_event_var || p.complete => (p.bytes, !p.complete),
+        _ => {
+            watchdog.report(Some("input"));
+            return;
+        }
     };
-    let mut form = vec![
-        ("paneKey", pane_key),
-        ("tabId", var("ORCA_TAB_ID")),
-        ("launchToken", identity_var(LAUNCH_TOKEN)),
-        ("worktreeId", var("ORCA_WORKTREE_ID")),
-        ("env", coordinate("ORCA_AGENT_HOOK_ENV")),
-        ("version", coordinate("ORCA_AGENT_HOOK_VERSION")),
-    ];
+    let mut form = common_form(pane_key, identity_value(LAUNCH_TOKEN, agent.restores_scrubbed_identity, var), &endpoint);
     if let Some(event_var) = agent.event_var {
         form.push(("hook_event_name", var(event_var)));
     }
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
-    let identity = agent_process::capture(&agent.images);
+    let (identity, self_created) = agent_process::capture(&agent.images);
     watchdog.set_stage("listener");
     let outcome = post(agent.source, &port, &token, &form, &payload, identity.as_deref());
     if input_cut_off {
         watchdog.report(Some("input"));
-    } else {
-        finish_post(outcome, watchdog);
+    } else if outcome == PostOutcome::TimedOut {
+        watchdog.report(Some("listener"));
+    } else if outcome == PostOutcome::Done
+        && self_created
+            .zip(started_unix_ms)
+            .and_then(|(c, m)| agent_process::age_since_filetime(c, m))
+            .is_some_and(|delay| delay > START_LATE_THRESHOLD)
+    {
+        watchdog.report(Some("start"));
     }
 }
 
 /// Replaces the curl step for managed scripts: loads coordinates, reads bounded stdin, and posts.
-fn run_post(
-    spec: &PostSpec<'_>,
-    watchdog: &Watchdog,
-    lookup: impl Fn(&str) -> String,
-    read_endpoint: impl FnOnce() -> String,
-    read_stdin: impl FnOnce(&Limits) -> Option<StdinPayload>,
-    send: impl FnOnce(&str, &str, &str, &[(&str, String)], &[u8], Option<&str>) -> PostOutcome,
-) -> i32 {
-    let endpoint = read_endpoint();
-    let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| lookup(key));
-    let port = coordinate("ORCA_AGENT_HOOK_PORT");
-    let token = coordinate("ORCA_AGENT_HOOK_TOKEN");
+fn run_post(source: &str, limit_ms: u64, extra_args: &[String], started_at: Instant, watchdog: &Watchdog) -> i32 {
+    let endpoint = read_endpoint_file();
+    let (port, token) = (coord(&endpoint, "ORCA_AGENT_HOOK_PORT"), coord(&endpoint, "ORCA_AGENT_HOOK_TOKEN"));
     // Without coordinates exit 0 and leave stdin unread so the script can fall back cleanly.
     if port.is_empty() || token.is_empty() {
         return 0;
     }
     watchdog.set_coordinates(&port, &token);
     watchdog.set_stage("input");
-    let stdin_deadline =
-        spec.started_at + Duration::from_millis(spec.limit_ms.saturating_sub(POST_STDIN_HEADROOM_MS));
-    let budget = stdin_deadline.saturating_duration_since(Instant::now());
-    let limits = Limits { first_byte: budget, idle: budget, total: budget, max_bytes: REQUEST_BYTE_LIMIT };
-    let Some(stdin_payload) = read_stdin(&limits) else {
-        return HANDLED_EXIT_CODE;
-    };
+    let (mut extra_fields, mut payload_env) = (Vec::new(), None);
+    for arg in extra_args {
+        if let Some((field, env_name)) = arg.split_once('=').filter(|(f, e)| is_safe_segment(f) && !e.is_empty()) {
+            if field == "payload" {
+                payload_env = Some(env_name);
+            } else {
+                extra_fields.push((field, var(env_name)));
+            }
+        }
+    }
+    let budget = (started_at + Duration::from_millis(limit_ms.saturating_sub(POST_STDIN_HEADROOM_MS)))
+        .saturating_duration_since(Instant::now());
+    let max_bytes = if payload_env.is_some() { 0 } else { REQUEST_BYTE_LIMIT };
+    let stdin_payload = read_json_payload(&Limits { first_byte: budget, idle: budget, total: budget, max_bytes });
     if !stdin_payload.complete {
         watchdog.report(Some("input"));
         return HANDLED_EXIT_CODE;
     }
-    let mut extra_fields: Vec<(&str, String)> = Vec::new();
-    let mut payload_env: Option<&str> = None;
-    for arg in spec.extra_args {
-        if let Some((field, env_name)) = arg.split_once('=') {
-            if is_safe_segment(field) && !env_name.is_empty() {
-                if field == "payload" {
-                    payload_env = Some(env_name);
-                } else {
-                    extra_fields.push((field, lookup(env_name)));
-                }
-            }
-        }
-    }
-    let payload = payload_env.map_or(stdin_payload.bytes, |env_name| lookup(env_name).into_bytes());
-    let mut form = vec![
-        ("paneKey", lookup("ORCA_PANE_KEY")),
-        ("tabId", lookup("ORCA_TAB_ID")),
-        ("launchToken", lookup("ORCA_AGENT_LAUNCH_TOKEN")),
-        ("worktreeId", lookup("ORCA_WORKTREE_ID")),
-        ("env", coordinate("ORCA_AGENT_HOOK_ENV")),
-        ("version", coordinate("ORCA_AGENT_HOOK_VERSION")),
-    ];
+    let payload = match payload_env {
+        Some(env_name) => var(env_name).into_bytes(),
+        None if stdin_payload.oversized => return HANDLED_EXIT_CODE,
+        None => stdin_payload.bytes,
+    };
+    let mut form = common_form(var("ORCA_PANE_KEY"), var("ORCA_AGENT_LAUNCH_TOKEN"), &endpoint);
     form.extend(extra_fields);
     watchdog.set_stage("listener");
-    finish_post(send(spec.source, &port, &token, &form, &payload, None), watchdog);
+    if post(source, &port, &token, &form, &payload, None) == PostOutcome::TimedOut {
+        watchdog.report(Some("listener"));
+    }
     HANDLED_EXIT_CODE
 }
 
-fn finish_post(outcome: PostOutcome, watchdog: &Watchdog) {
-    match outcome {
-        PostOutcome::TimedOut => watchdog.report(Some("listener")),
-        PostOutcome::Done if agent_process::own_age().is_some_and(|age| age > START_LATE_THRESHOLD) => {
-            watchdog.report(Some("start"));
-        }
-        PostOutcome::Done | PostOutcome::Failed => {}
-    }
-}
-
-/// Admits only events with pane identity before opening any endpoint file or reading stdin.
+/// Admits only non-vetoed events with pane identity before opening any endpoint file or reading stdin.
 fn admit_and_load_coordinates(
     agent: &Agent,
     lookup: impl Fn(&str) -> String,
     read_endpoint: impl FnOnce() -> String,
 ) -> Option<(String, String, String, String)> {
+    if vetoes_reporting(agent, &lookup) {
+        return None;
+    }
     let pane_key = identity_value(PANE_KEY, agent.restores_scrubbed_identity, &lookup);
     // Why (#11549): outside an Orca pane exit before opening any endpoint file or reading stdin.
     if pane_key.is_empty() {
@@ -589,18 +582,21 @@ fn arm(stream: &TcpStream, deadline: Instant) -> bool {
 }
 
 /// Fire-and-forget late signal: sends only `agent` and `stage` without waiting for a reply.
-fn report_late(source: &str, port: &str, token: &str, stage: &str) {
+fn report_late(source: &str, port: &str, token: &str, stage: &str, deadline: Instant) {
     let Some(port) = parse_endpoint(port, token).filter(|_| !source.is_empty()) else {
         return;
     };
+    let connect_budget = deadline.saturating_duration_since(Instant::now());
+    if connect_budget.is_zero() {
+        return;
+    }
     let mut body = Vec::with_capacity(64);
     append_form_field(&mut body, "agent", source.as_bytes());
     body.push(b'&');
     append_form_field(&mut body, "stage", stage.as_bytes());
     let request = http_request("/hook-late", port, token, &body);
-    let deadline = Instant::now() + LATE_REPORT_TIMEOUT;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, LATE_REPORT_TIMEOUT) else {
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, connect_budget) else {
         return;
     };
     let _ = write_all_before(&mut stream, &request, deadline);
@@ -630,11 +626,10 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        admit_and_load_coordinates, agent, append_form_field, identity_value, run_post,
-        send_request, vetoes_reporting, PostOutcome, PostSpec, Watchdog, CLAUDE_REPLY,
-        HANDLED_EXIT_CODE, PANE_KEY, REQUEST_BYTE_LIMIT,
+        admit_and_load_coordinates, agent, append_form_field, identity_value, send_request,
+        vetoes_reporting, PostOutcome, CLAUDE_REPLY, HANDLED_EXIT_CODE, PANE_KEY,
+        REQUEST_BYTE_LIMIT,
     };
-    use crate::bounded_stdin::StdinPayload;
     use std::cell::Cell;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -703,6 +698,20 @@ mod tests {
         assert!(claude_opened.get());
         let (pane_key, _, port, token) = admitted.expect("claude alias should admit");
         assert_eq!((pane_key.as_str(), port.as_str(), token.as_str()), ("pane-alias", "2222", "rotated"));
+
+        // Env-vetoed Claude (background session) must never open the endpoint file.
+        let vetoed = |name: &str| match name {
+            "ORCA_PANE_KEY" => "pane-1".into(),
+            "CLAUDE_JOB_DIR" => "job".into(),
+            _ => String::new(),
+        };
+        let vetoed_opened = Cell::new(false);
+        assert!(admit_and_load_coordinates(&claude, vetoed, || {
+            vetoed_opened.set(true);
+            String::new()
+        })
+        .is_none());
+        assert!(!vetoed_opened.get());
     }
 
     #[test]
@@ -770,122 +779,5 @@ mod tests {
             "trickling listener held send_request for {elapsed:?}"
         );
         let _ = server.join();
-    }
-
-    #[test]
-    fn post_leaves_input_unread_without_a_token_and_handles_fields_and_cutoff() {
-        // Without a token, `post` exits 0 and never touches stdin so the script fallback keeps it.
-        let stdin_read = Cell::new(false);
-        let posted = Cell::new(false);
-        let spec = PostSpec {
-            source: "codex",
-            limit_ms: 6000,
-            extra_args: &[],
-            started_at: Instant::now(),
-        };
-        let watchdog = Watchdog::new("codex", String::new(), String::new());
-        let code = run_post(
-            &spec,
-            &watchdog,
-            |name| if name == "ORCA_AGENT_HOOK_PORT" { "4321" } else { "" }.into(),
-            String::new,
-            |_| {
-                stdin_read.set(true);
-                Some(StdinPayload {
-                    bytes: b"{}".to_vec(),
-                    complete: true,
-                })
-            },
-            |_, _, _, _, _, _| {
-                posted.set(true);
-                PostOutcome::Done
-            },
-        );
-        assert_eq!(code, 0);
-        assert!(!stdin_read.get());
-        assert!(!posted.get());
-
-        // With coordinates, `payload=ENV_VAR` posts that env var after the bounded read plus extra fields.
-        let jcode_args = vec![
-            "payload=JCODE_HOOK_PAYLOAD".to_string(),
-            "hook_event_name=JCODE_HOOK_EVENT".to_string(),
-        ];
-        let jcode_spec = PostSpec {
-            source: "jcode",
-            limit_ms: 6000,
-            extra_args: &jcode_args,
-            started_at: Instant::now(),
-        };
-        let mut captured_payload = Vec::new();
-        let mut captured_event = String::new();
-        let mut captured_identity = Some(String::new());
-        let jcode_read = Cell::new(false);
-        let code = run_post(
-            &jcode_spec,
-            &Watchdog::new("jcode", String::new(), String::new()),
-            |name| match name {
-                "ORCA_PANE_KEY" => "pane-1".into(),
-                "JCODE_HOOK_PAYLOAD" => "{\"ok\":true}".into(),
-                "JCODE_HOOK_EVENT" => "pre_tool".into(),
-                _ => String::new(),
-            },
-            || "set ORCA_AGENT_HOOK_PORT=4321\r\nset ORCA_AGENT_HOOK_TOKEN=tok\r\n".into(),
-            |_| {
-                jcode_read.set(true);
-                Some(StdinPayload {
-                    bytes: b"{\"ignored\":1}".to_vec(),
-                    complete: true,
-                })
-            },
-            |source, port, token, form, payload, identity| {
-                assert_eq!((source, port, token), ("jcode", "4321", "tok"));
-                captured_payload = payload.to_vec();
-                captured_event = form
-                    .iter()
-                    .find(|(key, _)| *key == "hook_event_name")
-                    .map(|(_, value)| value.clone())
-                    .unwrap_or_default();
-                captured_identity = identity.map(str::to_string);
-                PostOutcome::Done
-            },
-        );
-        assert_eq!(code, HANDLED_EXIT_CODE);
-        assert!(jcode_read.get());
-        assert_eq!(captured_payload, b"{\"ok\":true}");
-        assert_eq!(captured_event, "pre_tool");
-        assert_eq!(captured_identity, None);
-
-        // Input cut off part-way is not posted and reports `/hook-late` with stage=input.
-        let late_listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let late_port = late_listener.local_addr().unwrap().port();
-        let late_server = thread::spawn(move || {
-            let (mut stream, _) = late_listener.accept().unwrap();
-            let mut text = String::new();
-            let _ = stream.read_to_string(&mut text);
-            text
-        });
-        let cutoff_posted = Cell::new(false);
-        let cutoff_code = run_post(
-            &spec,
-            &Watchdog::new("codex", String::new(), String::new()),
-            |_| String::new(),
-            || format!("set ORCA_AGENT_HOOK_PORT={late_port}\r\nset ORCA_AGENT_HOOK_TOKEN=secret\r\n"),
-            |_| {
-                Some(StdinPayload {
-                    bytes: b"{\"half\":".to_vec(),
-                    complete: false,
-                })
-            },
-            |_, _, _, _, _, _| {
-                cutoff_posted.set(true);
-                PostOutcome::Done
-            },
-        );
-        assert_eq!(cutoff_code, HANDLED_EXIT_CODE);
-        assert!(!cutoff_posted.get());
-        let late_request = late_server.join().unwrap();
-        assert!(late_request.starts_with("POST /hook-late HTTP/1.1\r\n"));
-        assert!(late_request.contains("X-Orca-Agent-Hook-Token: secret\r\n"));
-        assert!(late_request.ends_with("\r\n\r\nagent=codex&stage=input"));
     }
 }

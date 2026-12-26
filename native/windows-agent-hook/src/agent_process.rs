@@ -150,34 +150,26 @@ pub fn age_since_filetime(filetime: u64, now_unix_ms: u64) -> Option<Duration> {
 }
 
 #[cfg(windows)]
-pub fn capture(agent: &AgentImages) -> Option<String> {
-    let query = ffi::Query::resolve()?;
-    let (pid, created) = find_agent(std::process::id(), agent, |pid| {
-        query.inspect(pid, agent.runtimes)
-    })?;
-    identity_json(pid, created)
+pub fn capture(agent: &AgentImages) -> (Option<String>, Option<u64>) {
+    let Some(query) = ffi::Query::resolve() else {
+        return (None, None);
+    };
+    let self_pid = std::process::id();
+    let self_created = std::cell::Cell::new(None);
+    let identity = find_agent(self_pid, agent, |pid| {
+        let info = query.inspect(pid, agent.runtimes)?;
+        if pid == self_pid {
+            self_created.set(Some(info.created));
+        }
+        Some(info)
+    })
+    .and_then(|(pid, created)| identity_json(pid, created));
+    (identity, self_created.get())
 }
 
 #[cfg(not(windows))]
-pub fn capture(_agent: &AgentImages) -> Option<String> {
-    None
-}
-
-/// How long ago Windows created this process, through `Query::inspect`.
-#[cfg(windows)]
-pub fn own_age() -> Option<Duration> {
-    let query = ffi::Query::resolve()?;
-    let created = query.inspect(std::process::id(), &[])?.created;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?;
-    let now_ms = u64::try_from(now.as_millis()).ok()?;
-    age_since_filetime(created, now_ms)
-}
-
-#[cfg(not(windows))]
-pub fn own_age() -> Option<Duration> {
-    None
+pub fn capture(_agent: &AgentImages) -> (Option<String>, Option<u64>) {
+    (None, None)
 }
 
 /// Reads only this hook's ancestors, one query-only handle each, never a whole-host process list

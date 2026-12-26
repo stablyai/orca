@@ -46,7 +46,7 @@ export class HookRequestHandler {
       run: Pick<HookServerRun, 'acceptsToken' | 'hooksFence'>
       owner: Pick<StatusHookOwner, 'load'>
       aliases: Pick<PaneKeyAliases, 'normalizeHookBody'>
-      localHooks: Pick<LocalHookAdmission, 'filter' | 'acceptsClaudeRoute'>
+      localHooks: Pick<LocalHookAdmission, 'filter' | 'accepts' | 'acceptsClaudeRoute'>
       subscribers: Pick<StatusSubscribers, 'claimStartupPrompt' | 'emitLateHook'>
       claudeViews: Pick<PaneClaudeAgentViews, 'bridge' | 'mayGoQuiet'>
       claudeStatusLine: Pick<ClaudeStatusLineIngest, 'ingest'>
@@ -111,10 +111,6 @@ export class HookRequestHandler {
         respond(res, disabledHookStatus)
         return
       }
-      if (pathname === HOOK_LATE_PATH) {
-        this.answerHookLate(res, body)
-        return
-      }
       if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
         const form =
           this.parts.localHooks.acceptsClaudeRoute(body) && readClaudeStatusLineForm(body)
@@ -144,7 +140,7 @@ export class HookRequestHandler {
 
   private answerHookLate(res: ServerResponse, body: unknown): void {
     const report = parseLateHookReport(body)
-    if (report) {
+    if (report && this.parts.localHooks.accepts(report.agent, null)) {
       this.parts.subscribers.emitLateHook(report)
     }
     respond(res, 204)
