@@ -7191,8 +7191,8 @@
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
       "nextRun": "Läuft bei Ereignissen"
     },
-    "eventsWontFire": "Läuft nur nach Zeitplan: braucht den {{connectors}}-Connector",
-    "wontFire": "Läuft nicht: braucht den {{connectors}}-Connector"
+    "eventsWontFire": "Läuft nur nach Zeitplan: braucht den Konnektor {{connectors}}",
+    "wontFire": "Läuft nicht: braucht den Konnektor {{connectors}}"
   },
   "auto": {
     "components": {
@@ -8727,7 +8727,7 @@
       "resume": "Fortsetzen",
       "pause": "Pausieren",
       "more": "Weitere Aktionen",
-      "orphanedNote": "Das Orca von {{bot}} führt diese Automatisierung nicht mehr, daher werden Aufrufe nicht ausgeführt.",
+      "orphanedNote": "Das Orca von {{bot}} listet diese Automatisierung nicht mehr auf, daher werden Aufrufe nicht ausgeführt.",
       "url": "URL",
       "copy": "Kopieren",
       "copyUrl": "URL kopieren",
@@ -8765,7 +8765,7 @@
         "addTitle": "Signatur-Secret hinzufügen",
         "sender": "Absender",
         "modeGenerate": "Orca erzeugt eins",
-        "modePaste": "Das des Absenders einfügen",
+        "modePaste": "Secret einfügen",
         "generateNote": "Orca erzeugt dieses Secret. Als Nächstes kopierst du es in {{sender}}.",
         "paste": "{{sender}}-Secret",
         "save": "Speichern",
@@ -9102,11 +9102,11 @@
     },
     "import": {
       "oldBot": "Alter Bot",
-      "importedAs": "bereits importiert als {{bot}}",
+      "importedAs": "Bereits importiert als {{bot}}",
       "defaultProfile": "Standardprofil",
       "profile": "Profil",
       "agent": "Agent",
-      "rowDetail": "{{app}} {{kind}}",
+      "rowDetail": "{{app}}-{{kind}}",
       "bringOver": "Übernehmen",
       "otherApp": "Andere App…",
       "noneFoundNote": "Keine Bots in OpenClaw (~/.openclaw), Hermes (~/.hermes) oder OpenBot gefunden.",
@@ -9122,7 +9122,7 @@
       "nameAnother": "Neuen Bot benennen",
       "update": "{{bot}} aktualisieren",
       "updateDraft": "Übernimm alles Neue von {{name}} aus {{app}}.",
-      "keysStay": "Schlüssel und Logins bleiben zurück",
+      "keysStay": "Schlüssel und Anmeldedaten bleiben zurück",
       "lookingOn": "Suche auf {{host}}…",
       "foundOn": "{{count}} auf {{host}} gefunden",
       "copyAgain": "Erneut kopieren",
@@ -10081,7 +10081,7 @@
         "pickSubtitle": "Wähle die Repositorys, in denen er arbeiten kann",
         "ipAllowList": "Die IP-Allowlist deiner Organisation blockiert Orca. Aktiviere in den Einstellungen deiner GitHub-Organisation unter IP allow list die Option „Enable IP allow list configuration for installed GitHub Apps“."
       },
-      "allRepositoriesShort": "alle Repositorys",
+      "allRepositoriesShort": "Alle Repositorys",
       "ghSignedOut": {
         "line": "gh ist auf {{host}} abgemeldet. Führe dort gh auth login aus.",
         "copy": "{{text}} kopieren"
