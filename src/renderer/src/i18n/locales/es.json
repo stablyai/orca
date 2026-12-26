@@ -5657,6 +5657,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "Abriendo {{agent}} en terminal",
+            "queueInChat": "Pon mensajes en cola mientras esperas.",
+            "switchToChat": "Cambiar a chat",
             "dabd226118": "Descartar",
             "34dd5ee38b": "Reintentar",
             "ed2a664f8b": "No se pudo crear el worktree",
