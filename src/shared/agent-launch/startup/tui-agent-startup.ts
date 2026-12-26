@@ -238,21 +238,22 @@ export type AgentDraftLaunchPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-export function buildAgentDraftLaunchPlan(
-  requested: AgentLaunchOptionInputs & {
-    agent: TuiAgent
-    draft: string
-    cmdOverrides: Partial<Record<TuiAgent, string>>
-    platform: NodeJS.Platform
-    shell?: AgentStartupShell
-    agentArgs?: string | null
-    agentEnv?: Record<string, string> | null
-    isRemote?: boolean
-  }
-): AgentDraftLaunchPlan | null {
+export function buildAgentDraftLaunchPlan(requested: {
+  agent: TuiAgent
+  draft: string
+  cmdOverrides: Partial<Record<TuiAgent, string>>
+  platform: NodeJS.Platform
+  shell?: AgentStartupShell
+  agentArgs?: string | null
+  agentEnv?: Record<string, string> | null
+  sessionOptions?: Record<string, SessionOptionValue>
+  sessionOptionsOverrideAgentArgs?: boolean
+  isRemote?: boolean
+}): AgentDraftLaunchPlan | null {
   const { agent, draft, platform } = requested
   const shell = resolveStartupShell(platform, requested.shell)
   const args = withoutBlockedFullAccess(requested, { agent, platform, shell })
+  const { cmdOverrides } = args
   const config = TUI_AGENT_CONFIG[agent]
   const trimmed = draft.trim()
   if (!trimmed) {
@@ -260,12 +261,11 @@ export function buildAgentDraftLaunchPlan(
   }
   const baseCommand = resolveAgentLaunchCommand({
     agent,
-    cmdOverrides: args.cmdOverrides,
+    cmdOverrides,
     platform,
     shell,
     agentArgs: args.agentArgs,
     sessionOptions: args.sessionOptions,
-    listedEfforts: args.listedEfforts,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote
   })

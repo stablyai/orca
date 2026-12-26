@@ -100,7 +100,6 @@ export class GroupFolderCreation {
             sessionOptions:
               inputs?.startupSessionOptions ??
               toAgentSessionOptions(inputs?.startupLaunchPreferences),
-            listedEfforts: inputs?.startupLaunchPreferences?.listedEfforts,
             launchSource,
             settings: store.getSettings(),
             getLaunchRuntime: (agent) => resolveStartupAgentLaunchRuntime(store, scope, agent)

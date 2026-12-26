@@ -84,10 +84,9 @@ export const AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY =
 // structured chats at rest without submitting. Older hosts drop terminal drafts on agent.launch.
 export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-prompt.v1' as const
 
-// Host-advertised: verifies Antigravity discovered efforts against the account catalog and emits
-// them on terminal argv; older hosts drop non-static Antigravity efforts on terminal launches.
-export const AGENT_LAUNCH_ANTIGRAVITY_DISCOVERED_EFFORT_RUNTIME_CAPABILITY =
-  'agent.launch.antigravity-discovered-effort.v1' as const
+// The host checks an Antigravity effort against its own listing; older hosts drop levels outside the built-in list.
+export const AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY =
+  'agent.launch.antigravity-listed-effort.v1' as const
 
 export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
@@ -111,5 +110,5 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_ANTIGRAVITY_DISCOVERED_EFFORT_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
 ] as const

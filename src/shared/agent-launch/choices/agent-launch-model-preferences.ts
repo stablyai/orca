@@ -6,7 +6,6 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
-import { isAntigravityDiscoveredOnlyEffort } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
@@ -49,8 +48,6 @@ export function checkAgentLaunchModelPreferences(args: {
   effort?: string
   /** Efforts the launching host's own listing offers this model; absent when it could not be read. */
   listedEfforts?: readonly string[]
-  /** Defer Antigravity discovered-only efforts (xhigh/max/none/minimal) to the execution host. */
-  deferAntigravityDiscoveredEffort?: boolean
 }): AgentLaunchModelPreferenceCheck {
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
@@ -88,7 +85,6 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', piRefusal)
   }
 
-  const effectiveListedEfforts = resolveEffectiveListedEfforts(args)
   if (args.effort) {
     const supported = args.listedEfforts
       ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
@@ -106,7 +102,7 @@ export function checkAgentLaunchModelPreferences(args: {
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
     const accepted = option
-      ? launchAcceptsChoice(catalog, model, option, args.effort, effectiveListedEfforts)
+      ? launchAcceptsChoice(catalog, model, option, args.effort, args.listedEfforts)
       : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
     if (!accepted) {
       return refuse(
@@ -131,7 +127,7 @@ export function checkAgentLaunchModelPreferences(args: {
     [],
     undefined,
     undefined,
-    effectiveListedEfforts
+    args.listedEfforts
   )
   // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (
@@ -144,23 +140,6 @@ export function checkAgentLaunchModelPreferences(args: {
     )
   }
   return { preferences: requested }
-}
-
-function resolveEffectiveListedEfforts(args: {
-  agent: TuiAgent
-  effort?: string
-  listedEfforts?: readonly string[]
-  deferAntigravityDiscoveredEffort?: boolean
-}): readonly string[] | undefined {
-  if (
-    !args.listedEfforts &&
-    args.agent === 'antigravity' &&
-    args.deferAntigravityDiscoveredEffort === true &&
-    isAntigravityDiscoveredOnlyEffort(args.effort)
-  ) {
-    return [args.effort]
-  }
-  return args.listedEfforts
 }
 
 function refuse(

@@ -56,8 +56,6 @@ type StartupEnvironment = {
   suppressStartupUpdatePrompt?: boolean
   /** Caller-supplied telemetry attribution, validated leniently at the host boundary. */
   launchSource?: string
-  /** Host-only: efforts this host's own listing offers this launch's model. */
-  listedEfforts?: readonly string[]
 }
 
 /** Choose requested, default or execution-host-detected agent; null means no agent. */
@@ -125,7 +123,6 @@ export async function buildWorktreeStartupForDraft(
     ...(agent === (environment.originalAgent ?? environment.requestedAgent)
       ? {
           ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
-          listedEfforts: environment.listedEfforts,
           sessionOptions: environment.sessionOptions
         }
       : {})
@@ -275,13 +272,6 @@ export async function buildWorktreeStartupForAgent(
   }
 }
 
-type BuiltWorktreeAgentStartup = {
-  agent: TuiAgent
-  startup: WorktreeStartupLaunch
-  followup?: WorktreeStartupFollowup
-  launchRuntime: AgentLaunchRuntime | Error
-}
-
 export async function resolveWorktreeCreateAgentStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   build: (
@@ -297,7 +287,19 @@ export async function resolveWorktreeCreateAgentStartup(
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
     }
-  ) => Promise<BuiltWorktreeAgentStartup> | BuiltWorktreeAgentStartup
+  ) =>
+    | Promise<{
+        agent: TuiAgent
+        startup: WorktreeStartupLaunch
+        followup?: WorktreeStartupFollowup
+        launchRuntime: AgentLaunchRuntime | Error
+      }>
+    | {
+        agent: TuiAgent
+        startup: WorktreeStartupLaunch
+        followup?: WorktreeStartupFollowup
+        launchRuntime: AgentLaunchRuntime | Error
+      }
 ) {
   if (args.startup || !args.startupAgent) {
     return null

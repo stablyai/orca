@@ -4,6 +4,7 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { ANTIGRAVITY_EFFORT_LEVELS } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -224,7 +225,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       createsWorktree,
       model,
       effort,
-      deferAntigravityDiscoveredEffort: true
+      // The connected server checks the level against its own listing.
+      listedEfforts: tuiAgent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {

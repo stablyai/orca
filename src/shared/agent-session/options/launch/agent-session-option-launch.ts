@@ -264,8 +264,7 @@ function resolveModelOptionLaunch(
 /** The model id a launch passes, with the options its argv composes into it (Cursor) folded in. */
 export function composeAgentLaunchModel(
   agent: AgentType,
-  values: Readonly<Record<string, unknown>>,
-  listedEfforts?: readonly string[]
+  values: Readonly<Record<string, unknown>>
 ): string | undefined {
   const modelId = typeof values.model === 'string' ? values.model.trim() : ''
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
@@ -275,6 +274,6 @@ export function composeAgentLaunchModel(
   const { model, options } = launchOptionsFor(catalog, modelId, values)
   return catalog.composeModelValue(
     modelId,
-    launchModelValues(catalog, model, options, values, false, listedEfforts)
+    launchModelValues(catalog, model, options, values, false)
   )
 }

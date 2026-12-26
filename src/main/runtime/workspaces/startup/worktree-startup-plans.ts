@@ -60,7 +60,6 @@ export class WorktreeStartupPlans {
       agentArgs: inputs?.startupAgentArgs,
       sessionOptions:
         inputs?.startupSessionOptions ?? toAgentSessionOptions(inputs?.startupLaunchPreferences),
-      listedEfforts: inputs?.startupLaunchPreferences?.listedEfforts,
       ...(requestedAgent ? { requestedAgent } : {}),
       ...(launchSource ? { launchSource } : {}),
       settings: store.getSettings(),

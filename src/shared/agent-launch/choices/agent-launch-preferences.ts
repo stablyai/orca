@@ -19,12 +19,13 @@ import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-sessi
 export function toAgentLaunchPreferences(
   sessionOptions: Readonly<Record<string, unknown>> | null | undefined,
   agent: AgentType,
+  /** Efforts this host's own listing admitted, which the command builder needs to keep the flag. */
   listedEfforts?: readonly string[]
 ): AgentLaunchPreferences | undefined {
   if (!sessionOptions) {
     return undefined
   }
-  const model = composeAgentLaunchModel(agent, sessionOptions, listedEfforts)
+  const model = composeAgentLaunchModel(agent, sessionOptions)
   const effort =
     typeof sessionOptions.effort === 'string' &&
     sessionOptions.effort.trim() &&
