@@ -42,6 +42,7 @@ function NativeChatBridgeView({
   isVisible,
   isFocusedGroup,
   paneKey: preferredPaneKey,
+  paneId,
   targetPtyId = null,
   launchAgent,
   resolvedAgent,
@@ -70,6 +71,7 @@ function NativeChatBridgeView({
         >
           <NativeChatResolvedView
             paneKey={resolution.paneKey}
+            paneId={paneId}
             agent={resolution.agent}
             sessionId={resolution.sessionId}
             transcriptPath={resolution.transcriptPath}

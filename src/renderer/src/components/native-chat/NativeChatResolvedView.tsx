@@ -10,6 +10,7 @@ import { selectNativeChatViewState } from './session/status/native-chat-view-sta
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
 import { NativeChatDock, NativeChatDockTranscript } from './pane/dock/NativeChatDock'
+import { NativeChatSessionTitle } from './pane/title/NativeChatSessionTitle'
 import {
   useNativeChatInteractiveSendReveal,
   useNativeChatRevealLatest
@@ -59,6 +60,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export function NativeChatResolvedView({
   paneKey,
+  paneId,
   agent,
   sessionId,
   transcriptPath,
@@ -326,6 +328,15 @@ export function NativeChatResolvedView({
               runtimeContext={imageRuntimeContext}
             />
           )}
+          {isConversation ? (
+            <NativeChatSessionTitle
+              tabId={terminalTabId}
+              paneId={paneId}
+              agent={agent}
+              sessionId={sessionId}
+              belowPaneHeader
+            />
+          ) : null}
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
           {/* A collapsed card stays mounted but hidden, so a partly answered question survives. */}

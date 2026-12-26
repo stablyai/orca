@@ -50,6 +50,7 @@ import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/h
 import { useNativeChatStartingActivity } from './session/status/use-native-chat-starting-activity'
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
+import { NativeChatSessionTitle } from './pane/title/NativeChatSessionTitle'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/chats/bot-chat-switch'
@@ -337,6 +338,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   )}
                 </NativeChatContextClearFade>
               </NativeChatWorkerChipHost>
+              {viewState.kind === 'ready' ? <NativeChatSessionTitle tabId={props.tabId} /> : null}
             </NativeChatDockTranscript>
             <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
               {subagents.dock}

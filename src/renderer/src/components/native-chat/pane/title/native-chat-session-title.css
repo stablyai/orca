@@ -1,0 +1,28 @@
+/* A bot's Home pill already names the chat in this spot. The header is the transcript's sibling. */
+.pane-title-bar:has(> [data-bot-home-banner])
+  ~ [data-native-chat-dock-transcript]
+  > [data-native-chat-title] {
+  display: none;
+}
+
+/* The find bar opens over the same strip. */
+[data-native-chat-dock-transcript]:has([data-native-chat-find-bar]) > [data-native-chat-title] {
+  display: none;
+}
+
+/* At the top of the conversation, older history and the first message start below the title. */
+[data-native-chat-dock-transcript]:has(> [data-native-chat-title]):not(
+    .pane-title-bar:has(> [data-bot-home-banner]) ~ *
+  ) {
+  [data-native-chat-older-history] {
+    top: calc(var(--spacing) * 12);
+  }
+
+  .native-chat-transcript-inset {
+    padding-top: calc(var(--spacing) * 14);
+  }
+
+  [data-native-chat-older-history] + .native-chat-transcript-inset {
+    padding-top: calc(var(--spacing) * 22);
+  }
+}
