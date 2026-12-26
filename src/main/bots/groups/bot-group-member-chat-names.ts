@@ -53,7 +53,7 @@ export async function nameBotGroupMemberChats(
     if (!title || !name || (named && record.conversationName === name)) {
       continue
     }
-    await host
+    await host.mutations
       .setUserConversationName(sessionId, title, 'rename')
       .catch((error: unknown) => console.warn('[bot-groups] naming a member chat failed', error))
   }

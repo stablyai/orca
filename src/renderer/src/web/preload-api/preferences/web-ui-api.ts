@@ -3,6 +3,7 @@ import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-no
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
+import { sendNewHostUiKeysApart, type UIUpdates } from './web-new-host-ui-keys'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
@@ -40,7 +41,6 @@ import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-c
 
 import * as webRouting from './web-ui-routing-events'
 
-type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
 export type WebUiApi = NonNullable<PreloadApi['ui']> & {
   setPersistedUIWithAck: (
     updates: UIUpdates,
@@ -61,10 +61,12 @@ export function createWebUiApi(): WebUiApi {
     return { environmentId, hostKey: activeHostKey(), hostUpdates }
   }
   const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
-    statusBarCompat.send(hostKey, hostUpdates, {
-      sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
-      isStillActive: () => activeHostKey() === hostKey
-    })
+    sendNewHostUiKeysApart(hostUpdates, (updates) =>
+      statusBarCompat.send(hostKey, updates, {
+        sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
+        isStillActive: () => activeHostKey() === hostKey
+      })
+    )
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
     await sendHostUiSet(hostKey, hostUpdates)

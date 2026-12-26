@@ -120,7 +120,10 @@ export function registerPersistedPtySpawn(
   ...args: Parameters<OrcaRuntimeService['registerPty']>
 ): Promise<never> | undefined {
   try {
-    if (claim && !runtime?.narrowPtyRegistration(args[0], claim, args[3]?.incarnationId)) {
+    if (
+      claim &&
+      !runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(args[0], claim, args[3]?.incarnationId)
+    ) {
       throw new PaneOwnerContentionError()
     }
     runtime?.registerPty(...args)
