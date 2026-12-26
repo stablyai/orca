@@ -5,10 +5,18 @@ import {
   type StructuredAgentSessionComposerOptions
 } from './structured-agent-session-composer'
 
-/** Structured picker Enter runs only bare host actions; agent commands like /swarm complete so the user can type a prompt (#78695). */
+// Antigravity omits ACP input hints for built-ins that expect a prompt (#78695).
+const ANTIGRAVITY_PROMPT_COMMANDS: ReadonlySet<string> = new Set([
+  'swarm',
+  'teamwork',
+  'grill-me',
+  'boost'
+])
+
+/** Structured picker Enter dispatches host actions and argument-free commands; hinted commands and Antigravity prompt built-ins complete (#78695). */
 export function shouldDispatchStructuredPickerCommand(args: {
   commandName: string
-  draftText: string
+  argumentHint?: string
   hostSetsGoals: boolean
   agent: AgentType | undefined
   snapshot: readonly SessionOptionDescriptor[]
@@ -18,15 +26,22 @@ export function shouldDispatchStructuredPickerCommand(args: {
     'conversationCommands' | 'sessionCommands'
   >
 }): boolean {
-  if (/\s/.test(args.draftText.trim())) {
+  if (
+    isStructuredAgentSessionHostCommand(
+      `/${args.commandName}`,
+      args.hostSetsGoals,
+      args.agent,
+      args.snapshot,
+      args.opensMcpPanel,
+      args.ownership
+    )
+  ) {
+    return true
+  }
+  if (args.argumentHint?.trim()) {
     return false
   }
-  return isStructuredAgentSessionHostCommand(
-    `/${args.commandName}`,
-    args.hostSetsGoals,
-    args.agent,
-    args.snapshot,
-    args.opensMcpPanel,
-    args.ownership
+  return !(
+    args.agent === 'antigravity' && ANTIGRAVITY_PROMPT_COMMANDS.has(args.commandName.toLowerCase())
   )
 }

@@ -29,7 +29,7 @@ import type { NativeChatComposerSendIntent } from '../../composer/submit/native-
 import type { NativeChatComposerProps } from '../../composer/native-chat-composer-types'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
-import { shouldDispatchStructuredPickerCommand } from '../../../../../../shared/agent-session/view/structured-picker-command-dispatch'
+import { shouldDispatchStructuredPickerCommand } from '#shared/agent-session/view/structured-picker-command-dispatch'
 
 export function useNativeChatComposerEditSession({
   editSession,
@@ -208,11 +208,10 @@ export function useNativeChatComposerEditSession({
         dispatchPtyPickerCommand(command)
         return
       }
-      const draftText = readNativeChatComposerDraft(draftScopeKey).text
       if (
         shouldDispatchStructuredPickerCommand({
           commandName: command.name,
-          draftText,
+          argumentHint: command.argumentHint,
           hostSetsGoals,
           agent,
           snapshot: structuredTransport.optionSnapshot,
@@ -230,7 +229,6 @@ export function useNativeChatComposerEditSession({
       completeItem,
       structuredTransport,
       dispatchPtyPickerCommand,
-      draftScopeKey,
       hostSetsGoals,
       agent,
       opensMcpPanel,

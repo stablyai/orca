@@ -9,12 +9,49 @@ describe('shouldDispatchStructuredPickerCommand (#78695)', () => {
     interactionModeSupported: true
   })
 
-  it('completes agent-reported slash commands instead of dispatching them bare', () => {
+  it('dispatches argument-free agent commands on the first Enter', () => {
+    for (const agent of ['claude', 'codex', 'antigravity'] as const) {
+      for (const argumentHint of [undefined, '', '   ']) {
+        expect(
+          shouldDispatchStructuredPickerCommand({
+            commandName: 'init',
+            argumentHint,
+            hostSetsGoals: false,
+            agent,
+            snapshot: [],
+            ownership: {
+              conversationCommands: ['clear'],
+              sessionCommands: [{ name: 'init', kind: 'command', description: 'Init' }]
+            }
+          })
+        ).toBe(true)
+      }
+    }
+  })
+
+  it('completes agent commands that declare an argument hint', () => {
+    for (const agent of ['claude', 'grok', 'antigravity'] as const) {
+      expect(
+        shouldDispatchStructuredPickerCommand({
+          commandName: 'deep-research',
+          argumentHint: '<query>',
+          hostSetsGoals: false,
+          agent,
+          snapshot: [],
+          ownership: {
+            conversationCommands: ['clear'],
+            sessionCommands: [{ name: 'deep-research', kind: 'command', argumentHint: '<query>' }]
+          }
+        })
+      ).toBe(false)
+    }
+  })
+
+  it('completes Antigravity prompt built-ins lacking hints without blocking other agents', () => {
     for (const commandName of ['swarm', 'teamwork', 'grill-me', 'boost']) {
       expect(
         shouldDispatchStructuredPickerCommand({
           commandName,
-          draftText: `/${commandName}`,
           hostSetsGoals: true,
           agent: 'antigravity',
           snapshot: interactionSnapshot,
@@ -25,10 +62,22 @@ describe('shouldDispatchStructuredPickerCommand (#78695)', () => {
           }
         })
       ).toBe(false)
+      expect(
+        shouldDispatchStructuredPickerCommand({
+          commandName,
+          hostSetsGoals: false,
+          agent: 'claude',
+          snapshot: [],
+          ownership: {
+            conversationCommands: ['clear'],
+            sessionCommands: [{ name: commandName, kind: 'command', description: 'Custom' }]
+          }
+        })
+      ).toBe(true)
     }
   })
 
-  it('dispatches bare host actions and completes agent-owned compact or drafts with trailing text', () => {
+  it('dispatches host actions even with optional hints and respects agent-owned compact hints', () => {
     const base = {
       hostSetsGoals: false,
       agent: 'antigravity' as const,
@@ -41,20 +90,17 @@ describe('shouldDispatchStructuredPickerCommand (#78695)', () => {
     }
     for (const commandName of ['clear', 'new', 'model', 'effort', 'compact', 'plan']) {
       expect(
-        shouldDispatchStructuredPickerCommand({ ...base, commandName, draftText: '/cl' })
+        shouldDispatchStructuredPickerCommand({
+          ...base,
+          commandName,
+          argumentHint: commandName === 'compact' ? '[instructions]' : undefined
+        })
       ).toBe(true)
-      expect(
-        shouldDispatchStructuredPickerCommand({ ...base, commandName, draftText: '/cl ' })
-      ).toBe(true)
-      expect(
-        shouldDispatchStructuredPickerCommand({ ...base, commandName, draftText: '/cl fix bug' })
-      ).toBe(false)
     }
     expect(
       shouldDispatchStructuredPickerCommand({
         ...base,
         commandName: 'goal',
-        draftText: '/goal',
         hostSetsGoals: true
       })
     ).toBe(true)
@@ -62,7 +108,6 @@ describe('shouldDispatchStructuredPickerCommand (#78695)', () => {
       shouldDispatchStructuredPickerCommand({
         ...base,
         commandName: 'mcp',
-        draftText: '/mcp',
         opensMcpPanel: true
       })
     ).toBe(true)
@@ -70,10 +115,27 @@ describe('shouldDispatchStructuredPickerCommand (#78695)', () => {
       shouldDispatchStructuredPickerCommand({
         ...base,
         commandName: 'compact',
-        draftText: '/compact',
         ownership: {
           conversationCommands: ['clear'],
           sessionCommands: [{ name: 'compact', kind: 'command', description: 'Compact' }]
+        }
+      })
+    ).toBe(true)
+    expect(
+      shouldDispatchStructuredPickerCommand({
+        ...base,
+        commandName: 'compact',
+        argumentHint: '<instructions>',
+        ownership: {
+          conversationCommands: ['clear'],
+          sessionCommands: [
+            {
+              name: 'compact',
+              kind: 'command',
+              description: 'Compact',
+              argumentHint: '<instructions>'
+            }
+          ]
         }
       })
     ).toBe(false)
