@@ -40,6 +40,7 @@ export function getExternalWorktreeNoticeFilterRepoIds(
 
 export function buildImportedWorktreesCardCandidates(args: {
   repos: readonly Repo[]
+  allRepos: readonly Repo[]
   visibleWorktrees?: readonly Worktree[]
   detectedWorktreesByRepo: Readonly<Record<string, DetectedWorktreeListResult | undefined>>
   filterRepoIds?: readonly string[]
@@ -87,7 +88,7 @@ export function buildImportedWorktreesCardCandidates(args: {
       continue
     }
     const hiddenWorktrees = getHiddenImportedWorktrees(
-      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo)
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos)
     )
     if (hiddenWorktrees.length > 0) {
       candidates.set(repoKey, { repo, hiddenWorktrees })

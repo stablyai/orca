@@ -21,6 +21,7 @@ import type { NewExternalWorktreesInboxCandidate } from '../../../../../../share
 
 export function buildNewExternalWorktreesInboxCandidates(args: {
   repos: readonly Repo[]
+  allRepos: readonly Repo[]
   visibleWorktrees?: readonly Worktree[]
   detectedWorktreesByRepo: Readonly<Record<string, DetectedWorktreeListResult | undefined>>
   filterRepoIds?: readonly string[]
@@ -52,7 +53,7 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
       continue
     }
     const inboxWorktrees = getNewExternalWorktreeInboxWorktrees(
-      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo),
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos),
       repo,
       getRepoOwnerWorktreeVisibilityDefaults(
         repo,

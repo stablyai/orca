@@ -77,6 +77,7 @@ export function useSidebarExternalWorktreeCards(args: {
     }
     return buildImportedWorktreesCardCandidates({
       repos: visibleReposForRows,
+      allRepos: repos,
       detectedWorktreesByRepo,
       filterRepoIds,
       forceVisibleRepoIds,
@@ -87,6 +88,7 @@ export function useSidebarExternalWorktreeCards(args: {
     detectedWorktreesByRepo,
     filterRepoIds,
     importedWorktreeCardActionState,
+    repos,
     visibilitySettings,
     visibilityDefaultsByHost,
     visibleReposForRows
@@ -95,6 +97,7 @@ export function useSidebarExternalWorktreeCards(args: {
     () =>
       buildNewExternalWorktreesInboxCandidates({
         repos: visibleReposForRows,
+        allRepos: repos,
         detectedWorktreesByRepo,
         filterRepoIds,
         settings: visibilitySettings,
@@ -103,6 +106,7 @@ export function useSidebarExternalWorktreeCards(args: {
     [
       detectedWorktreesByRepo,
       filterRepoIds,
+      repos,
       visibilitySettings,
       visibilityDefaultsByHost,
       visibleReposForRows
@@ -148,7 +152,7 @@ export function useSidebarExternalWorktreeCards(args: {
       const hasTwin = repos.some(
         (candidate) => candidate.id === projectId && getRepoExecutionHostId(candidate) !== hostId
       )
-      let detected = detectedWorktreesForNotice(detectedWorktreesByRepo[projectId], repo)
+      let detected = detectedWorktreesForNotice(detectedWorktreesByRepo[projectId], repo, repos)
       // Why: baseline seeding needs authoritative hidden paths, so don't dismiss on a stale snapshot.
       if (hasTwin || detected?.authoritative !== true) {
         const refreshed = await fetchWorktrees(projectId, {
@@ -164,7 +168,8 @@ export function useSidebarExternalWorktreeCards(args: {
         }
         detected = detectedWorktreesForNotice(
           selectDetectedWorktreesByRepo(useAppStore.getState())[projectId],
-          repo
+          repo,
+          repos
         )
       }
       if (detected?.authoritative !== true) {
