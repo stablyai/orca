@@ -71,6 +71,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'wsl_hook_install',
   'guest_helper_runtime',
   'wsl_usage_snapshot',
+  'existing_session_started',
   'automatic_account_switch_attempt',
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',

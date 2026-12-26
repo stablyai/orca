@@ -1,3 +1,5 @@
+import { measureClaudeAccount } from './claude-account-measurement'
+import { runningAccount } from '../../../telemetry/existing-session-start'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { claudePermissionPickedWhileStarting } from '../permissions/claude-permission-picks'
 import { usableJournalHistoryOrigin } from '../../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
@@ -62,21 +64,25 @@ async function openStartingClaudeSession(
   const { request, session, sessions, deps, emit } = input
   const { proof, account, launchSendsCustomAuthHeader, resumesTranscript, onLateRefusal, startup } =
     session.initialization
+  const facts =
+    session.initialization.facts ??
+    readClaudeStartupFacts({
+      connection: session.connection,
+      initProof: proof,
+      sessionId: request.sessionId,
+      providerSessionId: session.providerSessionId,
+      resumesTranscript,
+      account,
+      launchSendsCustomAuthHeader,
+      requestTimeoutMs: deps.requestTimeoutMs,
+      emit: (event) => emit(session, event)
+    })
+  runningAccount(request.sessionId, request.fence, async () =>
+    measureClaudeAccount(session.initialization, await facts)
+  )
   const opened = openClaudeSession({
     session,
-    facts:
-      session.initialization.facts ??
-      readClaudeStartupFacts({
-        connection: session.connection,
-        initProof: proof,
-        sessionId: request.sessionId,
-        providerSessionId: session.providerSessionId,
-        resumesTranscript,
-        account,
-        launchSendsCustomAuthHeader,
-        requestTimeoutMs: deps.requestTimeoutMs,
-        emit: (event) => emit(session, event)
-      }),
+    facts,
     readSettings: () =>
       readClaudeStructuredSessionSettings(session.connection, deps.requestTimeoutMs),
     isCurrent: () => sessions.get(request.sessionId) === session,

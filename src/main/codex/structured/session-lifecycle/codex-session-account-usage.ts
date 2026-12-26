@@ -1,3 +1,5 @@
+import { measureCodexAccount } from '../../../telemetry/session-account-measurement'
+import { runningAccount } from '../../../telemetry/existing-session-start'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -22,9 +24,13 @@ const USAGE_RPC_TIMEOUT_MS = 10_000
 const COLD_USAGE_TIMEOUT_MS = 30_000
 
 async function readUsage(
-  request: CodexAppServerRpc['request']
+  request: CodexAppServerRpc['request'],
+  live?: { id: string; fence: number }
 ): Promise<Omit<CodexAccountUsageRead, 'live'>> {
   const accountReply = await request('account/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
+  if (live) {
+    runningAccount(live.id, live.fence, async () => measureCodexAccount(accountReply))
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Codex's account/read response owns the account envelope.
   const { account } = (accountReply ?? {}) as Pick<CodexAccountUsageRead, 'account'>
   if (account?.type === 'apiKey') {
@@ -52,8 +58,9 @@ export function readCodexSessionAccountUsage(
       normalizeRuntimePathForComparison(live.codexHome) ===
         normalizeRuntimePathForComparison(codexHome)
     ) {
-      const usage = await readUsage((method, params, options) =>
-        connection.request(method, params, options)
+      const usage = await readUsage(
+        (method, params, options) => connection.request(method, params, options),
+        { id: record.sessionId, fence: live.fence }
       )
       return { ...usage, live: true }
     }

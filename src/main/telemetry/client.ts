@@ -30,6 +30,7 @@ import {
   shouldSkipPersistedDashboardActiveDay,
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
+import { flushSessionStarts } from './pending-session-starts'
 import { commonPropsSchema, validate } from './validator'
 import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
@@ -161,6 +162,8 @@ function ensurePostHogClient(): PostHog | null {
   return posthog
 }
 
+export const sessionStartStore = (): Pick<Store, 'getSettings' | 'updateSettings'> | null =>
+  storeRef
 export const isTelemetryInitialized = (): boolean => storeRef !== null
 
 export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
@@ -179,7 +182,11 @@ export function isTelemetryEnabled(): boolean {
 
 export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
-export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+export function track<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>,
+  priority?: 'kept-mismatch'
+): boolean {
   const id = activeInstallId()
   if (!id || !storeRef) {
     return false
@@ -196,7 +203,13 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return result && result.ok && remote.rollUpRemoteOutcome(result.props)
   }
   const now = Date.now()
-  const sampleRate = sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
+  const sampleRate = sampling.telemetryEventSampleRate(
+    name,
+    props,
+    now,
+    telemetrySettings,
+    priority
+  )
   const sampledOut = sampleRate < 1 && Math.random() >= sampleRate
   // Milestones derive from every observation, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
@@ -281,6 +294,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     return
   }
   optOutPending ||= !optedIn
+  void (!optedIn && flushSessionStarts())
   void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
   void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
@@ -344,6 +358,7 @@ export async function shutdownTelemetry(): Promise<void> {
   // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
   openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
+  flushSessionStarts()
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0

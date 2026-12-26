@@ -253,6 +253,26 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
 export const automaticAccountSwitchEventSchemas = {
+  existing_session_started: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(['claude', 'codex']),
+      surface: automaticAccountSwitchSurfaceSchema,
+      last_pick: z.enum(['person', 'automatic', 'none']),
+      wanted: z.enum(['own', 'current']),
+      ran_on: z.enum(['own', 'current', 'other', 'system_default', 'unknown', 'not_started']),
+      reason: z
+        .enum([
+          'removed',
+          'signed_out',
+          'cannot_check',
+          'old_cli',
+          'account_unreported',
+          'unknown_owner'
+        ])
+        .optional(),
+      first_turn: z.enum(['completed', 'limited', 'refused', 'failed', 'running', 'none'])
+    })
+  ),
   automatic_account_switch_attempt: lazyZodSchema(() =>
     z.union([
       automaticAccountSwitchAttemptSchema,

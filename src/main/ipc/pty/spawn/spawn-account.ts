@@ -1,3 +1,6 @@
+import { needsResumeCommand } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import type { PtySpawnOperationState } from './spawn-operation-state'
+import { terminalStart } from '../../../telemetry/existing-session-start'
 import { launchTokenHash } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
@@ -35,6 +38,9 @@ export function publishSpawnAccount(
     resume?.key === (provider === 'antigravity' ? 'conversation_id' : 'session_id')
       ? resume.id
       : undefined
+  if (resume && !args.connectionId) {
+    terminalStart(provider, resume.transcriptPath, launchToken, undefined, resume.id)
+  }
   let accountId: string | null | undefined
   if (
     provider === 'antigravity' &&
@@ -61,5 +67,14 @@ export function publishSpawnAccount(
           }
         : null
     )
+  }
+}
+
+export function terminalRefused(args: PtySpawnOperationState['args'], error: unknown) {
+  if (error instanceof Error && needsResumeCommand(error.message)) {
+    return
+  }
+  if (args.resumeProviderSession && !args.connectionId) {
+    terminalStart(args.launchAgent, args.resumeProviderSession.transcriptPath, undefined, error)
   }
 }

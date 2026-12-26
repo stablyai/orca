@@ -1,3 +1,6 @@
+import { completeContinue } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
+import * as telemetry from '../../../telemetry/client'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { isLaunchAccountFenced } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import {
@@ -16,7 +19,10 @@ import {
 } from '../../../claude-accounts/selection/runtime-selection'
 import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
-import { HOST_TEST_SESSION as id } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION as id
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
 import { reconcileAccountMove } from '../records/agent-session-account-move'
@@ -109,6 +115,12 @@ it.each([false, true])(
           .spyOn(moves, 'manualAccountMovesEnabled')
           .mockImplementation((provider) => provider === 'claude')
       : undefined
+    const capture = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+    const consent = vi.spyOn(telemetry, 'isTelemetryEnabled').mockReturnValue(true)
+    const store = vi.spyOn(telemetry, 'sessionStartStore').mockReturnValue({
+      getSettings: () => ({ ...getDefaultSettings('/test'), ...accounts.settings }),
+      updateSettings: () => getDefaultSettings('/test')
+    })
     const routing = createClaudeAccountRouting()
     let accounts!: ReturnType<typeof routing.install>
     let host!: StructuredAgentSessionHost
@@ -224,8 +236,28 @@ it.each([false, true])(
           expect(claudeChatAccount(kept)?.accountId).toBe('a')
           duringStart = () => pick('person')
         }
-        await send()
+        const messageId = await rig.workingSend({ fence: fence() })
+        await completeContinue(
+          { current: rig, journal: rig.journal(), fence },
+          messageId,
+          HOST_TEST_NOW
+        )
         await sleep()
+        const events = capture.mock.calls.filter(([name]) => name === 'existing_session_started')
+        expect(events).toEqual(
+          on
+            ? [
+                [
+                  'existing_session_started',
+                  expect.objectContaining({
+                    provider: 'claude',
+                    surface: 'chat',
+                    first_turn: 'completed'
+                  })
+                ]
+              ]
+            : []
+        )
         await rig.crashRestartHostFromDisk()
         host = rig.host
         await send()
@@ -269,6 +301,13 @@ it.each([false, true])(
           expect(await rig.drafts()).toEqual([])
         }
         const waiting = await refused('signed_out')
+        expect(
+          capture.mock.calls.findLast(([name]) => name === 'existing_session_started')?.[1]
+        ).toMatchObject({
+          ran_on: 'not_started',
+          first_turn: 'refused',
+          reason: 'signed_out'
+        })
         delete saved.signedOutAt
         await retry(waiting, 4)
         expect(accounts.launches.at(-1)).toBe(accounts.homeA.path)
@@ -288,6 +327,9 @@ it.each([false, true])(
         await rig.dispose()
       }
     } finally {
+      store.mockRestore()
+      consent.mockRestore()
+      capture.mockRestore()
       accounts?.uninstall()
       enabled?.mockRestore()
     }
