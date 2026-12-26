@@ -108,8 +108,7 @@ export async function checkDistroWorktrees(
     (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
   )
   const readRecords =
-    deps.readWorktreeRecords ??
-    ((dir: string) => readWorktreeLinks(join(dir, 'worktrees'), 'throw'))
+    deps.readWorktreeRecords ?? ((dir: string) => readWorktreeLinks(join(dir, 'worktrees')))
   let records: Awaited<ReturnType<typeof readRecords>>
   try {
     records = await readRecords(commonDir)
