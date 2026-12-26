@@ -23,6 +23,7 @@ import {
 } from './bot-github-state'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
+import type { ConnectorBrowser } from './connector-page-browser-policy'
 import {
   GITHUB_INSTALL_STORAGE_KEY as STORAGE_KEY,
   noteGitHubInstallStarted
@@ -183,13 +184,15 @@ export function addGitHubAccount(bot: BotRef & { name: string; github: unknown }
 
 /** More GitHub access for a bot already on GitHub (Add org): the same sign-in, then GitHub's install
  *  page only if the login picked can't reach `workspace`, or none is named. `onOlderHost`: the host
- *  can't, so the setup closes for the install page alone. */
+ *  can't, so the setup closes for the install page alone. `destination`: the browser picked. */
 export function addGitHubAccess(
   bot: BotRef & { name: string; github: unknown },
   workspace: string | undefined,
-  onOlderHost: () => void
+  onOlderHost: () => void,
+  destination?: ConnectorBrowser
 ): void {
   signInToGitHub(bot, {
+    destination,
     addAccess: workspace && GITHUB_LOGIN_PATTERN.test(workspace) ? { workspace } : {},
     onOlderHost: () => {
       closeGitHubInstall()
@@ -200,7 +203,10 @@ export function addGitHubAccess(
 
 function signInToGitHub(
   bot: BotRef & { name: string; github: unknown },
-  options: Pick<Parameters<typeof startConnectorConnect>[2] & object, 'addAccess' | 'onOlderHost'>
+  options: Pick<
+    Parameters<typeof startConnectorConnect>[2] & object,
+    'addAccess' | 'onOlderHost' | 'destination'
+  >
 ): void {
   openGitHubInstall(bot)
   update({ turnedOn: bot.github !== null })

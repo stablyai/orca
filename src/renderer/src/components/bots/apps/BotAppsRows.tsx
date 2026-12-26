@@ -9,7 +9,10 @@ import {
   type Bot
 } from '../../../../../shared/bot-types'
 import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import type { BotConnector } from '../connectors/bot-connectors'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
@@ -118,7 +121,7 @@ export function DirectAppRow({
   row: DirectRow
   onAdd: (row: DirectRow) => void
   /** Another workspace or org for a connector the bot has. */
-  onAnother: (connector: BotConnector['id']) => void
+  onAnother: (connector: BotConnector['id'], options?: ConnectorSetupOptions) => void
   onManage: (row: DirectRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -157,7 +160,31 @@ export function DirectAppRow({
         action={
           row.added ? (
             <span className="flex min-w-0 max-w-1/2 shrink items-center gap-1">
-              {another && connector ? (
+              {another && connector?.id === 'github' ? (
+                <ConnectorPageBrowserPicker
+                  bot={bot}
+                  service={connector.label}
+                  label={
+                    <>
+                      <span
+                        title={another.label}
+                        className="hidden @max-[380px]/app-row:inline-flex"
+                      >
+                        <Plus aria-hidden />
+                      </span>
+                      <span className="@max-[380px]/app-row:hidden">{another.label}</span>
+                    </>
+                  }
+                  ariaLabel={another.aria}
+                  size="xs"
+                  className="w-auto shrink-0 @max-[380px]/app-row:[&_.lucide-external-link]:hidden"
+                  choices={connectorBrowserChoices('loopback', {
+                    hostId: bot.hostId,
+                    pairedFallback: true
+                  })}
+                  onChoose={(destination) => onAnother('github', { destination })}
+                />
+              ) : another && connector ? (
                 <AddAnotherButton
                   label={another.label}
                   ariaLabel={another.aria}

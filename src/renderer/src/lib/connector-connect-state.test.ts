@@ -14,6 +14,10 @@ import {
   startConnectorConnect,
   useConnectorConnect
 } from './connector-connect-state'
+import { refreshBotGitHub } from './bot-github-state'
+import { closeGitHubInstall } from './bot-github-install-record'
+import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
+import { makeBot } from '../components/automations/automations-page-fixtures'
 
 const { rpc, readStatus, openHostPage, openPairedPage } = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -309,3 +313,46 @@ it('does not forward a loopback callback to another window’s newer paired host
     outcome: { ok: false }
   })
 })
+
+it.each([
+  { host: 'current', destination: 'regular' },
+  { host: 'current', destination: 'paired' },
+  { host: 'older', destination: 'paired' }
+] as const)(
+  'opens Add org in the chosen browser ($host host, $destination)',
+  async ({ host, destination }) => {
+    const installUrl = 'https://example.test/install'
+    const start = host === 'current' ? { addAccess: true } : {}
+    rpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'bots.github.state':
+          return { ok: true, value: { installUrl, account: null, installations: [] } }
+        case 'bots.connect.start':
+          return { ok: true, value: { tripId: 'trip', authorizeUrl: url, ...start } }
+        case 'bots.connect.wait':
+          return { state: 'done', result: { ok: true, value: null } }
+        default:
+          return { ok: true, value: null }
+      }
+    })
+    await refreshBotGitHub(bot.hostId)
+    const connected = makeBot({ github: {} })
+    Object.assign(connected, bot)
+    const { result } = renderHook(() => useConnectorSetup(connected))
+
+    act(() => result.current.start('github', { workspace: 'acme-labs', destination }))
+
+    const page = host === 'current' ? url : installUrl
+    if (destination === 'regular') {
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalledWith(page))
+      expect(openPairedPage).not.toHaveBeenCalled()
+    } else {
+      await vi.waitFor(() =>
+        expect(openPairedPage).toHaveBeenCalledWith(bot.hostId, page, expect.anything())
+      )
+      expect(openUrl).not.toHaveBeenCalled()
+    }
+    expect(openHostPage).not.toHaveBeenCalled()
+    act(() => closeGitHubInstall())
+  }
+)
