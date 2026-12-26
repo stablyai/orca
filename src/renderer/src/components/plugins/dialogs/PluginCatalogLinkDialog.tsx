@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import { DialogError } from '../../ui/dialog-parts'
+import { DialogError } from '@/components/ui/dialog-parts'
 import type { PluginCatalogToAdd } from '../state/use-plugin-install-link'
 
 /** A plugin link named a catalog the user doesn't have; nothing is fetched until they add it. */

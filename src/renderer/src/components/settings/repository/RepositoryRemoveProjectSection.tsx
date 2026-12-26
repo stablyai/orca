@@ -266,11 +266,6 @@ export function RepositoryRemoveProjectSection({
                 <p>
                   {description} {filesNote}
                 </p>
-                {groups.length > 0 ? (
-                  <div className="scrollbar-sleek max-h-64 overflow-y-auto rounded-md border border-border p-3">
-                    <RemovedCheckoutList groups={groups} />
-                  </div>
-                ) : null}
                 {openTerminalCount > 0 ? (
                   <p className="font-medium text-foreground">
                     {t(
@@ -286,6 +281,11 @@ export function RepositoryRemoveProjectSection({
               </div>
             </DialogDescription>
           </DialogHeader>
+          {groups.length > 0 ? (
+            <div className="scrollbar-sleek max-h-64 overflow-y-auto rounded-md border border-border p-3">
+              <RemovedCheckoutList groups={groups} />
+            </div>
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" size="sm" onClick={closeDialog}>
               {t('auto.components.settings.RepositoryRemoveProjectSection.cancel', 'Cancel')}

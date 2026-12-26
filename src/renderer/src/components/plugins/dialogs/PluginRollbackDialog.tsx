@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import { DialogError } from '../../ui/dialog-parts'
+import { DialogError } from '@/components/ui/dialog-parts'
 
 type PluginRollbackDialogProps = {
   plugin: PluginHostListEntry | null
