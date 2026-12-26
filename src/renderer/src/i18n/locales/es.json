@@ -27153,6 +27153,7 @@
         "cookieCount_other": "{{count}} cookies",
         "cookieCount_many": "{{count}} cookies"
       },
+      "detectFailed": "No se pudieron buscar los navegadores instalados.",
       "canceled": "Se canceló la importación.",
       "closeBrowserFirst": "Asegúrate de que {{browser}} esté completamente cerrado",
       "cookiesAppBound": "{{count}} cookies usan cifrado vinculado a la aplicación y no se pudieron descifrar.",

@@ -26685,6 +26685,7 @@
         "count_one": "{{count}} 件のサイトを選択しました。",
         "cookieCount_one": "Cookie {{count}} 件"
       },
+      "detectFailed": "インストール済みのブラウザを検索できませんでした。",
       "canceled": "インポートがキャンセルされました。",
       "closeBrowserFirst": "{{browser}} が完全に終了していることを確認してください",
       "cookiesAppBound": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",

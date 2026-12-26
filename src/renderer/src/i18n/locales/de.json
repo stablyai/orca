@@ -959,6 +959,7 @@
         "cookieCount_one": "{{count}} Cookie",
         "cookieCount_other": "{{count}} Cookies"
       },
+      "detectFailed": "Installierte Browser konnten nicht gesucht werden.",
       "canceled": "Import wurde abgebrochen.",
       "closeBrowserFirst": "Stelle sicher, dass {{browser}} vollständig geschlossen ist",
       "cookiesAppBound": "{{count}} Cookies verwenden App-gebundene Verschlüsselung und konnten nicht entschlüsselt werden.",
