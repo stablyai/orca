@@ -1,44 +1,39 @@
-import { runProcess } from '@orca/process-host'
-import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
-
-const UNPROTECT_SCRIPT = [
-  'try { Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction Stop }',
-  'catch { try { Add-Type -AssemblyName System.Security -ErrorAction Stop } catch {} };',
-  '$in=[Convert]::FromBase64String([Console]::In.ReadLine());',
-  '$out=[System.Security.Cryptography.ProtectedData]::Unprotect($in,$null,',
-  '[System.Security.Cryptography.DataProtectionScope]::CurrentUser);',
-  '[Convert]::ToBase64String($out)'
-].join('')
+import { loadWindowsSecurityAsync } from '../../shared/secure-storage/windows-security-addon'
 
 /**
  * Decrypts a current-user DPAPI blob (no entropy) given as single-line base64. Resolves null when
- * DPAPI refuses it; rejects when PowerShell could not start or finish, so callers can retry.
+ * DPAPI refuses the blob; rejects when the native addon is unavailable. Each call runs DPAPI again;
+ * the addon load itself is cached for the session, as for every windows-security consumer.
+ *
+ * Uses the windows-security native addon (CryptUnprotectData). An earlier PowerShell Add-Type path
+ * failed outright on Constrained Language Mode and locked-down corporate hosts (#18670).
  */
 export async function unprotectWindowsDpapiCurrentUser(blobBase64: string): Promise<Buffer | null> {
-  // Ciphertext and plaintext travel over stdin/stdout, never argv; the system path avoids Electron's PATH.
-  const result = await runProcess({
-    program: windowsPowerShellPath(),
-    args: ['-NoProfile', '-NonInteractive', '-Command', UNPROTECT_SCRIPT],
-    timeoutMs: 10_000,
-    input: blobBase64
-  })
-  if (result.timedOut || result.code === null) {
-    throw new Error('PowerShell DPAPI decryption did not finish')
+  const loaded = await loadWindowsSecurityAsync()
+  if ('error' in loaded) {
+    throw new Error(`Windows DPAPI decryption unavailable: ${loaded.error}`)
   }
-  return result.code === 0 ? Buffer.from(result.stdout.trim(), 'base64') : null
+  const plaintext = loaded.addon.dpapiUnprotectData(Buffer.from(blobBase64, 'base64'))
+  return plaintext === null ? null : Buffer.from(plaintext)
 }
 
-/** Shares one PowerShell run per distinct latest blob; a run that never finished is dropped so the next call retries. */
+/** Shares one in-flight or successful result per latest blob; a settled null or rejection is retried. */
 export function createLatestBlobDpapiUnprotect(): (blobBase64: string) => Promise<Buffer | null> {
   let latest: { blobBase64: string; result: Promise<Buffer | null> } | null = null
   return (blobBase64) => {
     if (latest?.blobBase64 !== blobBase64) {
       const entry = { blobBase64, result: unprotectWindowsDpapiCurrentUser(blobBase64) }
-      void entry.result.catch(() => {
+      const evict = (): void => {
         if (latest === entry) {
           latest = null
         }
-      })
+      }
+      // A null can be a transient CryptUnprotectData refusal, so it must not stick until restart.
+      void entry.result.then((plaintext) => {
+        if (plaintext === null) {
+          evict()
+        }
+      }, evict)
       latest = entry
     }
     return latest.result

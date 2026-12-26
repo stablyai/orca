@@ -1,36 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type GitHubSubmitResolutionInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'branchAutoNameRef'
-  | 'folderSourceRepos'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'selectedRepo'
-  | 'selectedRepoGitHubSourceContext'
-  | 'selectedRepoIsGit'
-  | 'setBaseBranch'
-  | 'setBaseBranchNamesWorkspace'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setStartFromResetHint'
-  | 'settings'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
@@ -55,20 +23,29 @@ import {
   getGitHubLinkedWorkItemIdentity
 } from './source-selection-decisions'
 
-import { resolveAndApplyGitLabMrSubmit } from './gitlab-submit-resolution'
+import { resolveGitLabMrSubmit } from './gitlab-submit-resolution'
 import { getUnresolvedSmartGitHubSubmitMessage } from './github-submit-unresolved-message'
 
-export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
+export function useGitHubSubmitResolution(
+  groups: Pick<
+    ComposerGroups,
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { folderSourceRepos, isProjectGroupTarget, selectedRepo, selectedRepoIsGit } =
+    groups.runtimeTargetSelection
   const {
-    branchAutoNameRef,
-    folderSourceRepos,
-    isProjectGroupTarget,
-    lastAutoNameRef,
     linkedWorkItem,
     name,
-    selectedRepo,
     selectedRepoGitHubSourceContext,
-    selectedRepoIsGit,
+    setLinkedTaskSourceContext,
+    setLinkedWorkItem,
+    setName
+  } = groups.sourceContextState
+  const {
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
@@ -79,21 +56,22 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
     setPushTarget,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
 
   const resolvePendingSmartGitHubSubmit =
     useCallback(async (): Promise<PendingSmartGitHubSubmitResolution> => {
       if (linkedWorkItem) {
         const reviewSelection = smartSourceSelectionRef.current
-        const gitlabResolution = await resolveAndApplyGitLabMrSubmit(input, reviewSelection)
-        if (gitlabResolution) {
-          return gitlabResolution
+        if (
+          linkedWorkItem.type === 'mr' &&
+          !isProjectGroupTarget &&
+          selectedRepo &&
+          selectedRepoIsGit
+        ) {
+          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection)
         }
         const startPointSelection = reviewSelection?.kind === 'github-pr' ? reviewSelection : null
         const linkedWorkItemIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItem)
@@ -182,6 +160,7 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
                     repo
                   }),
                   intent,
+                  wakeWslDistro: true,
                   workItem: lookupGitHubWorkItemForSource,
                   workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
                 }).catch(() => null)
@@ -196,6 +175,7 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
               repoId: selectedRepo.id,
               sourceContext: selectedRepoGitHubSourceContext,
               intent,
+              wakeWslDistro: true,
               workItem: lookupGitHubWorkItemForSource,
               workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
             })
@@ -274,7 +254,6 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
       setStartFromResetHint(null)
       return resolution
     }, [
-      input,
       folderSourceRepos,
       isProjectGroupTarget,
       linkedWorkItem,

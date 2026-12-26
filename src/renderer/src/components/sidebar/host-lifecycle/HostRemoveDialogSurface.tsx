@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
@@ -14,8 +14,10 @@ import { Button } from '@/components/ui/button'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   toSshExecutionHostId,
   type ExecutionHostId
@@ -23,10 +25,12 @@ import {
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
+import { ServerUnsavedTextsNotice } from './ServerUnsavedTextsNotice'
 import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
+import { removeSshHostAndWorkspaces } from './ssh-host-removal'
 import { removeWslHost } from './wsl-host-removal'
 import {
   selectDetectedWorktreesByRepo,
@@ -41,14 +45,37 @@ export type HostRemoveDialogProps = {
   label: string
   /** `wsl`: a WSL host, removed in place (Settings → Orca servers → WSL hosts). */
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
+  /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
+  onCloseAutoFocus?: (event: Event) => void
+  /** False hides "Also remove these workspaces" for callers with a potentially stale host view. */
+  allowWorkspaceCleanup?: boolean
 }
 
 export function HostRemoveDialog(props: HostRemoveDialogProps): React.JSX.Element {
   const [busy, setBusy] = useState(false)
+  // Bumped by every close (Escape, backdrop, Cancel), so a removal waiting on main's check is
+  // dropped synchronously, without waiting on React state.
+  const attemptRef = useRef(0)
+  const onOpenChange = (open: boolean): void => {
+    if (!open) {
+      attemptRef.current += 1
+    }
+    props.onOpenChange(open)
+  }
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent surface="security" className="sm:max-w-md">
-        <HostRemoveDialogBody {...props} busy={busy} setBusy={setBusy} />
+    <Dialog open={props.open} onOpenChange={onOpenChange}>
+      <DialogContent
+        surface="security"
+        className="sm:max-w-md"
+        onCloseAutoFocus={props.onCloseAutoFocus}
+      >
+        <HostRemoveDialogBody
+          {...props}
+          onOpenChange={onOpenChange}
+          busy={busy}
+          setBusy={setBusy}
+          attemptRef={attemptRef}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -61,11 +88,14 @@ function HostRemoveDialogBody({
   hostId,
   label,
   target,
+  allowWorkspaceCleanup = true,
   busy,
-  setBusy
+  setBusy,
+  attemptRef
 }: HostRemoveDialogProps & {
   busy: boolean
   setBusy: (busy: boolean) => void
+  attemptRef: React.MutableRefObject<number>
 }): React.JSX.Element {
   const t = useTranslate()
   // Keep workspaces by default; destructive remote removal requires explicit Advanced opt-in.
@@ -73,7 +103,7 @@ function HostRemoveDialogBody({
   const [deleteWorkspaces, setDeleteWorkspaces] = useState(false)
   const mountedRef = useMountedRef()
 
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const detectedWorktreesByRepo = useAppStore(selectDetectedWorktreesByRepo)
 
@@ -126,32 +156,43 @@ function HostRemoveDialogBody({
       return
     }
     setBusy(true)
+    attemptRef.current += 1
+    const attempt = attemptRef.current
+    // Closed, reopened or unmounted (Settings) since this attempt started: its outcome is stale.
+    const isStale = (): boolean => attemptRef.current !== attempt || !mountedRef.current
     await runWithFinally(
       async () => {
         try {
-          if (target.kind === 'ssh' && deleteWorkspaces && sshResolution) {
-            const { failedIds } = await clearSshHostWorkspaces(
-              sshResolution,
-              confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
-            )
-            // Keep the host if workspace cleanup fails so stranded rows remain reachable for retry.
-            if (failedIds.length > 0) {
-              toast.error(
-                t(
-                  'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
-                  'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
-                  { count: failedIds.length }
-                )
-              )
-              return
-            }
-          }
           if (target.kind === 'wsl') {
             await removeWslHost(target.environmentId)
             dropOverridesForHost()
           } else {
-            // Main refuses a managed server's host, and on success clears the target's live state and rename.
-            await window.api.ssh.removeTarget({ id: target.targetId })
+            const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
+            // Main refuses a managed server's host before any workspace is forgotten, and on
+            // success clears the target's live state and rename.
+            const result = await removeSshHostAndWorkspaces({
+              targetId: target.targetId,
+              clearWorkspaces:
+                allowWorkspaceCleanup && deleteWorkspaces && sshResolution
+                  ? () => clearSshHostWorkspaces(sshResolution, confirmedDiscards)
+                  : null,
+              isCancelled: isStale,
+              api: window.api.ssh
+            })
+            if ('cancelled' in result) {
+              return
+            }
+            if (!result.removed) {
+              toast.error(
+                t(
+                  'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
+                  'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
+                  { count: result.failedIds.length }
+                ),
+                { description: result.cleanupError }
+              )
+              return
+            }
           }
           if (mountedRef.current) {
             onOpenChange(false)
@@ -163,9 +204,8 @@ function HostRemoveDialogBody({
           )
         } catch (err) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host')
+            readIpcErrorDetail(err) ??
+              t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host')
           )
         }
       },
@@ -218,7 +258,7 @@ function HostRemoveDialogBody({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
 
-      {target.kind === 'ssh' && hasWorkspaces ? (
+      {target.kind === 'ssh' && hasWorkspaces && allowWorkspaceCleanup ? (
         <div>
           <Button
             type="button"
@@ -239,12 +279,14 @@ function HostRemoveDialogBody({
               advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
             )}
             aria-hidden={!advancedOpen}
+            inert={!advancedOpen}
           >
             <div className="min-h-0">
               <div className="flex items-start gap-3 px-1 pt-1">
                 <button
                   type="button"
                   role="switch"
+                  aria-label={deleteOptionLabel}
                   aria-checked={deleteWorkspaces}
                   onClick={() => setDeleteWorkspaces((v) => !v)}
                   className="group mt-0.5 flex shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -267,6 +309,9 @@ function HostRemoveDialogBody({
       ) : null}
 
       <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={open} />
+      {target.kind === 'wsl' ? (
+        <ServerUnsavedTextsNotice environmentId={target.environmentId} />
+      ) : null}
 
       <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>

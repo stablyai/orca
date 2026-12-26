@@ -29,22 +29,21 @@ export type SmartGitHubPrStartPointSelection = {
   repoId: string
   item: GitHubWorkItem
   resolved?: GitHubPrStartPoint
-  // In-flight lookup; submit awaits it instead of starting a second parallel fetch of the same refs.
+  /** This pick's lookup, which submit awaits instead of fetching twice; dropped on failure so submit retries. */
   pending?: Promise<GitHubPrStartPoint>
+}
+
+export type SmartGitLabMrStartPointSelection = {
+  kind: 'gitlab-mr'
+  repoId: string
+  item: GitLabWorkItem
+  pending?: Promise<GitLabMrStartPoint>
 }
 
 export type SmartSourceSelection =
   | SmartGitHubPrStartPointSelection
-  | {
-      kind: 'gitlab-mr'
-      repoId: string
-      item: GitLabWorkItem
-      resolved?: GitLabMrStartPoint
-      pending?: Promise<GitLabMrStartPoint>
-    }
+  | SmartGitLabMrStartPointSelection
   | { kind: 'github-submit-lookup'; query: string }
-  // Marks an unseeded GitLab MR submit in flight; any base change clears the ref and cancels the apply.
-  | { kind: 'gitlab-mr-submit' }
 
 export function getGitHubLinkedWorkItemIdentity(
   item: LinkedWorkItemSummary | null | undefined

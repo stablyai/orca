@@ -160,15 +160,15 @@ export function renderMobileTasksGitHubProjectList(
                 })
               }
             >
+              <Text style={styles.projectGroupTitle} numberOfLines={1}>
+                {entry.group.label || t('tasks.githubProjectList.items', 'Items')}
+              </Text>
+              <Text style={styles.projectGroupMeta}>{projectGroupMeta(entry.group)}</Text>
               <ChevronDown
                 size={14}
                 color={colors.textMuted}
                 style={entry.collapsed ? styles.projectGroupChevronCollapsed : undefined}
               />
-              <Text style={styles.projectGroupTitle} numberOfLines={1}>
-                {entry.group.label || t('tasks.githubProjectList.items', 'Items')}
-              </Text>
-              <Text style={styles.projectGroupMeta}>{projectGroupMeta(entry.group)}</Text>
             </Pressable>
           )
         }
@@ -189,7 +189,7 @@ export function renderMobileTasksGitHubProjectList(
                 <Text style={styles.taskTitle} numberOfLines={2}>
                   {row.content.title}
                 </Text>
-                <Text style={styles.updatedAt}>{formatUpdatedAt(row.updatedAt)}</Text>
+                <Text style={styles.updatedAt}>{formatUpdatedAt(row.updatedAt, t)}</Text>
               </View>
               <View style={styles.metaRow}>
                 <View
@@ -265,7 +265,7 @@ export function renderMobileTasksGitHubProjectList(
             </View>
             <View style={styles.statusPill}>
               <Text style={styles.statusText} numberOfLines={1}>
-                {projectRowStatusLabel(row)}
+                {projectRowStatusLabel(row, t)}
               </Text>
             </View>
           </Pressable>

@@ -47,12 +47,6 @@
   "auto.components.GitHubItemDialog.829674460a": {
     "ko": "PR 커밋 SHA가 누락되어 diff를 사용할 수 없습니다."
   },
-  "auto.components.GitHubItemDialog.8b15a5e91c": {
-    "ko": "리뷰어 삭제 {{value0}}"
-  },
-  "auto.components.GitHubItemDialog.8c45901789": {
-    "ko": "리뷰어 요청 {{value0}}"
-  },
   "auto.components.GitHubItemDialog.9157d48ddb": {
     "ko": "체크 수정"
   },
@@ -63,7 +57,7 @@
     "ko": "체크를 다시 실행하지 못했습니다."
   },
   "auto.components.GitHubItemDialog.af924014f8": {
-    "ko": "봤음"
+    "ko": "확인함"
   },
   "auto.components.GitHubItemDialog.b7bf31b8de": {
     "ko": "본 상태를 GitHub와 동기화하지 못했습니다."
@@ -78,7 +72,7 @@
     "ko": "댓글 L"
   },
   "auto.components.GitHubItemDialog.c0253318d6": {
-    "ko": "이 PR의 조회 상태를 동기화할 수 없습니다."
+    "ko": "이 PR의 본 상태를 동기화할 수 없습니다."
   },
   "auto.components.GitHubItemDialog.d23bbb6416": {
     "ko": "{{value0}} 건너뜀"
@@ -107,14 +101,8 @@
   "auto.components.GitHubItemDialog.f4b1292569": {
     "ko": "이 체크에 기본 AI 에이전트 시작"
   },
-  "auto.components.GitHubItemDialog.fedc09eeb9": {
-    "ko": "리뷰어 요청 취소 {{value0}}"
-  },
   "auto.components.GitLabItemDialog.00d0d25825": {
     "ko": "파일, 줄, 댓글이 필요합니다."
-  },
-  "auto.components.GitLabItemDialog.1b19cdc510": {
-    "ko": "리뷰어 삭제 {{value0}}"
   },
   "auto.components.GitLabItemDialog.4168eb2c51": {
     "ko": "해결"
@@ -138,7 +126,7 @@
     "ko": "이 MR에 실행된 파이프라인이 없습니다."
   },
   "auto.components.GitLabItemDialog.ffdd9a78e1": {
-    "ko": "인라인 댓글에는 MR diff 참조를 사용할 수 없습니다."
+    "ko": "인라인 댓글에 필요한 MR diff 참조를 사용할 수 없습니다."
   },
   "auto.components.JiraIssueWorkspace.666cfdd835": {
     "ko": "알 수 없음"
@@ -236,17 +224,8 @@
   "auto.components.PullRequestPage.246b2c6456": {
     "ko": "체크를 새로고침하지 못했습니다."
   },
-  "auto.components.PullRequestPage.36b514a457": {
-    "ko": "{{value0}} 리뷰 요청 취소"
-  },
-  "auto.components.PullRequestPage.41d275d3ec": {
-    "ko": "리뷰어 {{value0}} 요청"
-  },
   "auto.components.PullRequestPage.45877f5089": {
     "ko": "체크를 찾을 수 없습니다."
-  },
-  "auto.components.PullRequestPage.4d18310d55": {
-    "ko": "변경된 파일"
   },
   "auto.components.PullRequestPage.51c65c0265": {
     "ko": "수정할 실패한 체크가 없습니다."
@@ -281,12 +260,6 @@
   "auto.components.PullRequestPage.a053bdd082": {
     "ko": "AI로 실패한 체크 수정"
   },
-  "auto.components.PullRequestPage.a4541fd3db": {
-    "ko": "실패한 체크 수정"
-  },
-  "auto.components.PullRequestPage.ae9a38fd4a": {
-    "ko": "리뷰어 {{value0}} 삭제"
-  },
   "auto.components.PullRequestPage.b8c6cbb8c4": {
     "ko": "PR {{value0}}에 실패했습니다."
   },
@@ -305,12 +278,6 @@
   "auto.components.PullRequestPage.e04c027d98": {
     "ko": "체크 세부 정보를 로드하지 못했습니다."
   },
-  "auto.components.PullRequestPage.eca289e593": {
-    "ko": "병합하려면 등록된 로컬 저장소가 필요합니다."
-  },
-  "auto.components.PullRequestPage.f119e5f5ef": {
-    "ko": "답장"
-  },
   "auto.components.QuickOpen.1cf8561ab4": {
     "ko": "빠르고 gitignore를 인식하는 목록을 활성화하려면 원격 호스트에서 다음을 수행하세요:"
   },
@@ -324,7 +291,7 @@
     "ko": "{{value0}} 두 번 누르기"
   },
   "auto.components.TaskPage.0c11ca0b6d": {
-    "ko": "새 Jira 이슈"
+    "ko": "Jira 이슈 새로 만들기"
   },
   "auto.components.TaskPage.1301d376f1": {
     "ko": "할당됨"
@@ -345,10 +312,10 @@
     "ko": "보기"
   },
   "auto.components.TaskPage.3f9604efc7": {
-    "ko": "이슈 #{{value0}}을 열었습니다"
+    "ko": "이슈 #{{value0}}을(를) 열었습니다"
   },
   "auto.components.TaskPage.3feb524d42": {
-    "ko": "새 Linear 이슈"
+    "ko": "Linear 이슈 새로 만들기"
   },
   "auto.components.TaskPage.4b6e40e42c": {
     "ko": "열린 항목 모두"
@@ -381,7 +348,7 @@
     "ko": "/"
   },
   "auto.components.TaskPage.8a07f21e76": {
-    "ko": "건강도"
+    "ko": "진행 현황"
   },
   "auto.components.TaskPage.8f06dbb9e5": {
     "ko": "리뷰어가 요청됨"
@@ -420,7 +387,7 @@
     "ko": "GitHub에서 열 GitHub 프로젝트 하나를 선택하세요."
   },
   "auto.components.TaskPage.d3d0998b7d": {
-    "ko": "새 GitHub 이슈"
+    "ko": "GitHub 이슈 새로 만들기"
   },
   "auto.components.TaskPage.d6cda23ef1": {
     "ko": "멤버"
@@ -460,9 +427,6 @@
   },
   "auto.components.WorktreeJumpPalette.50a1d11d5b": {
     "ko": "열린 탭"
-  },
-  "auto.components.WorktreeJumpPalette.684e8d7bc2": {
-    "ko": "최근 워크트리와 열린 탭을 불러오는 중입니다."
   },
   "auto.components.WorktreeJumpPalette.739bda980c": {
     "ko": "기본"
@@ -848,9 +812,6 @@
   "auto.components.feature.wall.BrowserAnimatedVisual.0ce7c24b4d": {
     "ko": "작업 중…"
   },
-  "auto.components.feature.wall.BrowserAnimatedVisual.1bec24acc1": {
-    "ko": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }"
-  },
   "auto.components.feature.wall.BrowserAnimatedVisual.25f15c2219": {
     "ko": "Pro"
   },
@@ -864,7 +825,7 @@
     "ko": "localhost:3000"
   },
   "auto.components.feature.wall.BrowserAnimatedVisual.eb88125c6f": {
-    "ko": "✓ 검증됨 — 무료 체험판은 여전히 작동합니다."
+    "ko": "✓ 확인됨 — '무료로 체험'이 여전히 정상 작동합니다."
   },
   "auto.components.feature.wall.BrowserAnimatedVisual.f39be6ca14": {
     "ko": "/signup"
@@ -896,9 +857,6 @@
   "auto.components.feature.wall.EditorAnimatedVisual.95f0c3a46f": {
     "ko": "새 머신에서 설치 흐름을 스모크 테스트합니다."
   },
-  "auto.components.feature.wall.EditorAnimatedVisual.e16479c1c5": {
-    "ko": "[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role=\"active\"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role=\"h1\"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking=\"1\"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }"
-  },
   "auto.components.feature.wall.FeatureWallSetupChecklist.713cc529a5": {
     "ko": "마일스톤"
   },
@@ -921,7 +879,7 @@
     "ko": "탐색기"
   },
   "auto.components.feature.wall.ReviewPRViewAnimatedVisual.6f4c2d7cb7": {
-    "ko": "다음에 대한 커버리지 케이스 추가:"
+    "ko": "병합 전"
   },
   "auto.components.feature.wall.ReviewPRViewAnimatedVisual.8ed213397c": {
     "ko": "실행 중"
@@ -1010,9 +968,6 @@
   "auto.components.github.PRFilterDropdowns.01f3f3d161": {
     "ko": "작성자"
   },
-  "auto.components.github.PRFilterDropdowns.7f1ba66c3e": {
-    "ko": "리뷰한 사람"
-  },
   "auto.components.github.PRFilterDropdowns.9d0f2eda6d": {
     "ko": "라벨"
   },
@@ -1024,9 +979,6 @@
   },
   "auto.components.github.PRFilterSections.b1d9fdea08": {
     "ko": "라벨"
-  },
-  "auto.components.github.github.rate.limit.display.budget_scope_prefix": {
-    "ko": "예산 범위"
   },
   "auto.components.github.pr.merge.state.039c072f94": {
     "ko": "뒤처짐"
@@ -1047,7 +999,7 @@
     "ko": "체크 통과"
   },
   "auto.components.github.pr.merge.state.b289646bcd": {
-    "ko": "GitHub가 이 PR에 대해 변경을 요청했다고 보고합니다."
+    "ko": "GitHub에 따르면 이 PR에 변경 요청이 있습니다."
   },
   "auto.components.github.pr.merge.state.fbd4f57f0a": {
     "ko": "체크를 통과했습니다. 병합 전에 병합 가능 여부를 다시 확인합니다."
@@ -1081,9 +1033,6 @@
   },
   "auto.components.gitlab.gitlab.rate.limit.display.3e2c982cfa": {
     "ko": "남음, 재설정까지"
-  },
-  "auto.components.gitlab.gitlab.rate.limit.display.budget_scope_prefix": {
-    "ko": "예산 범위"
   },
   "auto.components.gitlab.gitlab.rate.limit.display.ea8ad0bae8": {
     "ko": "/"
@@ -1164,7 +1113,7 @@
     "ko": "비공개"
   },
   "auto.components.linear.project.view.surfaces.f5ef24cf46": {
-    "ko": "건강도"
+    "ko": "진행 현황"
   },
   "auto.components.linear.scope.selector.89f6580dbf": {
     "ko": "팀 검색..."
@@ -1380,10 +1329,10 @@
     "ko": "프로토콜"
   },
   "auto.components.right.sidebar.PortsPanel.c9d106547a": {
-    "ko": "포워드"
+    "ko": "전달"
   },
   "auto.components.right.sidebar.SourceControl.6d7f2a47e5": {
-    "ko": "폴더의 변경 사항 취소"
+    "ko": "폴더 변경 사항 버리기"
   },
   "auto.components.right.sidebar.SourceControl.812cb992ee": {
     "ko": "{{value0}}에서 열기"
@@ -1393,9 +1342,6 @@
   },
   "auto.components.right.sidebar.SourceControl.8cde1a2fb0": {
     "ko": "스테이징"
-  },
-  "auto.components.right.sidebar.SourceControl.a5e5a11090": {
-    "ko": "모든 변경 사항 취소 실패 — 취소 전에 파일의 스테이징을 해제하지 못했습니다."
   },
   "auto.components.right.sidebar.SourceControl.aaf1451654": {
     "ko": "초안 {{value0}} 만들기"
@@ -1416,7 +1362,7 @@
     "ko": "나중에 소스 제어 AI 설정에서 변경할 수 있습니다."
   },
   "auto.components.right.sidebar.SourceControlAgentActionDialogForm.c29f9cf266": {
-    "ko": "이 프롬프트를 저장하고 다음에는 이 리뷰를 표시하지 않기"
+    "ko": "이 프롬프트를 저장하고 다음에는 이 확인 화면을 표시하지 않기"
   },
   "auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a": {
     "ko": "프롬프트 템플릿"
@@ -1446,7 +1392,7 @@
     "ko": "아래 체크와 댓글은 현재 가져온 컨텍스트를 보여줍니다."
   },
   "auto.components.right.sidebar.checks.panel.content.d7a2f9c401": {
-    "ko": "해결되지 않은 댓글 {{value0}}개 보내기"
+    "ko": "해결되지 않은 {{value0}} 댓글 보내기"
   },
   "auto.components.right.sidebar.checks.panel.content.ee07b33924": {
     "ko": "알 수 없음"
@@ -1494,13 +1440,10 @@
     "ko": "워크스페이스 연결을 확인할 수 없습니다."
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.2ae5a785b3": {
-    "ko": "스테이징되지 않은 변경 사항을 모두 삭제하시겠습니까?"
+    "ko": "스테이징되지 않은 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.5ddd8cac7f": {
-    "ko": "스테이징된 변경 사항을 모두 삭제하시겠습니까?"
-  },
-  "auto.components.right.sidebar.source.control.discard.confirmation.ddf36f291c": {
-    "ko": "그러면 모든 스테이징된 변경 사항이 언스테이징되고 되돌려집니다. 스테이징된 새 파일이 삭제됩니다. 이 작업은 취소할 수 없습니다."
+    "ko": "스테이징된 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.dropdown.items.226b85a3a7": {
     "ko": "가져오기"
@@ -1596,7 +1539,7 @@
     "ko": "에이전트 권한 정보"
   },
   "auto.components.settings.AgentsPane.f9f127d664": {
-    "ko": "이 에이전트의 바이너리 경로나 이름을 재정의하고 기본 실행 인수 또는 환경을 편집합니다."
+    "ko": "실행 파일, 실행 인수 및 환경을 사용자 지정합니다."
   },
   "auto.components.settings.AppearancePane.932ff1fbff": {
     "ko": "테마"
@@ -1608,7 +1551,7 @@
     "ko": "라이트"
   },
   "auto.components.settings.AutoRenameBranchFromWorkSetting.d9b65054ef": {
-    "ko": " 대신 작업을 요약하는 짧은 이름으로). Orca가 직접 이름 붙인 브랜치만 이름을 바꾸며, 푸시된 후에는 이름을 바꾸지 않습니다."
+    "ko": ")의 이름을 작업에 맞게 바꿉니다. 푸시했거나 직접 이름을 지정한 브랜치는 유지됩니다."
   },
   "auto.components.settings.BaseRefPicker.a5c16712c1": {
     "ko": "여러 개의 원격이 감지되었습니다. 결과를 좁히려면 원격 이름(예:"
@@ -1652,9 +1595,6 @@
   "auto.components.settings.CommitMessageAiPane.15b60d54b2": {
     "ko": "예: ollama run llama3.1 {prompt}"
   },
-  "auto.components.settings.CommitMessageAiPane.6c84ba6de3": {
-    "ko": "템플릿"
-  },
   "auto.components.settings.CommitMessageAiPane.a69e1fe91a": {
     "ko": "프롬프트"
   },
@@ -1692,10 +1632,10 @@
     "ko": "자동화"
   },
   "auto.components.settings.DeveloperPermissionsPane.f903bf20b5": {
-    "ko": "터미널과 개발 도구가 로컬 네트워크의 서비스에 연결할 수 있도록 허용합니다. macOS는 이 권한의 현재 상태를 Orca에 보고하지 않습니다."
+    "ko": "터미널과 도구가 로컬 네트워크의 서비스에 연결하도록 허용합니다. macOS는 이 권한의 상태를 보고하지 않습니다."
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.idleMinutesDescription": {
-    "ko": "완료된 백그라운드 에이전트를 Orca가 절전 모드로 전환하기 전에 기다릴 유휴 시간(분)입니다."
+    "ko": "백그라운드 에이전트 완료 후 기다릴 유휴 시간입니다."
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.idleMinutesLabel": {
     "ko": "절전까지"
@@ -1704,7 +1644,7 @@
     "ko": "분"
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.title": {
-    "ko": "에이전트 절전"
+    "ko": "유휴 에이전트 절전"
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.toggleLabel": {
     "ko": "에이전트 절전 전환"
@@ -1739,23 +1679,17 @@
   "auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f": {
     "ko": "워크스페이스 중첩"
   },
-  "auto.components.settings.GitPane.2351aa5a31": {
-    "ko": "Git 사용자 이름"
-  },
-  "auto.components.settings.GitPane.b9c011fbc2": {
-    "ko": "속도 제한"
-  },
   "auto.components.settings.IntegrationsPane.1683acbac4": {
-    "ko": "Orca가 PR, MR, 체크, 리뷰 상태에 사용할 소스 호스트를 연결합니다."
+    "ko": "풀 리퀘스트, MR, 검사 및 리뷰에 사용할 호스트를 연결합니다."
   },
   "auto.components.settings.IntegrationsPane.3ba07f933b": {
-    "ko": "Orca가 작업을 탐색하고 연결된 컨텍스트로 워크스페이스를 시작하는 데 사용할 이슈 트래커를 연결합니다."
+    "ko": "작업을 탐색하고 연결된 이슈 세부 정보로 워크스페이스를 시작합니다."
   },
   "auto.components.settings.LinearAgentSkillGuide.noteLinkedBody": {
     "ko": "작업에서 만든 워크트리는 이슈가 컨텍스트로 연결되어 있어 이슈 작업이 가장 원활합니다."
   },
   "auto.components.settings.LinearAgentSkillPane.howToUseDescription": {
-    "ko": "카드를 클릭해 프롬프트를 복사하세요. 스킬을 설치한 후 Linear에 연결된 워크트리에서 사용하세요."
+    "ko": "클릭하면 Linear 스킬이 설치된 연결 워크트리용 프롬프트를 복사합니다."
   },
   "auto.components.settings.ManageSessionsSection.2896a50f50": {
     "ko": "터미널 {{value0}}(으)로 이동"
@@ -1821,7 +1755,7 @@
     "ko": "이 프로젝트는 WSL을 통해 {{value0}}에서 실행됩니다."
   },
   "auto.components.settings.ProjectWindowsRuntimeSetting.runtimeChangeHelp": {
-    "ko": "런타임 변경은 이 프로젝트의 새 터미널, 에이전트 확인 및 스킬 탐색에 적용됩니다. 기존 터미널은 현재 런타임을 유지합니다."
+    "ko": "새 터미널, 에이전트 확인 및 스킬 탐색에 적용됩니다. 기존 터미널은 런타임을 유지합니다."
   },
   "auto.components.settings.ProjectWindowsRuntimeSetting.selectDistro": {
     "ko": "배포판 선택"
@@ -1874,44 +1808,8 @@
   "auto.components.settings.RepositoryIconPicker.b2d7fd2116": {
     "ko": "아이콘"
   },
-  "auto.components.settings.RepositoryPane.addPlannedHost": {
-    "ko": "호스트 자리표시자 추가"
-  },
-  "auto.components.settings.RepositoryPane.addPlannedHostConfirm": {
-    "ko": "이 프로젝트를 이 호스트에서 사용할 예정이라는 사실만 기록합니다. 폴더 추가나 복제는 나중에 할 수 있습니다."
-  },
-  "auto.components.settings.RepositoryPane.addPlannedHostHelp": {
-    "ko": "이 호스트를 기억해 두고 나중에 프로젝트 추가를 완료합니다."
-  },
-  "auto.components.settings.RepositoryPane.addPlannedHostToHost": {
-    "ko": "{{host}} 추가"
-  },
-  "auto.components.settings.RepositoryPane.addProjectHost": {
-    "ko": "프로젝트를 호스트에 추가"
-  },
-  "auto.components.settings.RepositoryPane.addProjectHostHelp": {
-    "ko": "이 프로젝트를 추가로 사용할 위치를 선택하세요."
-  },
-  "auto.components.settings.RepositoryPane.addToAnotherHost": {
-    "ko": "다른 호스트에 추가"
-  },
-  "auto.components.settings.RepositoryPane.availableHostsDescription": {
-    "ko": "이 프로젝트가 설정된 호스트입니다."
-  },
-  "auto.components.settings.RepositoryPane.availableHostsHelp": {
-    "ko": "프로젝트 경로와 워크트리 설정은 호스트별로 다릅니다. 워크스페이스를 만들 때 준비된 설정 중 하나를 대상으로 지정할 수 있습니다."
-  },
-  "auto.components.settings.RepositoryPane.browseFolder": {
-    "ko": "폴더 찾아보기"
-  },
-  "auto.components.settings.RepositoryPane.browseFolderHelp": {
-    "ko": "이 호스트의 기존 체크아웃 또는 폴더를 사용합니다."
-  },
   "auto.components.settings.RepositoryPane.cloneFromUrl": {
     "ko": "URL에서 복제"
-  },
-  "auto.components.settings.RepositoryPane.cloneFromUrlHelp": {
-    "ko": "이 저장소를 선택한 호스트에 복제합니다."
   },
   "auto.components.settings.RepositoryPane.cloneHost": {
     "ko": "복제"
@@ -1922,17 +1820,8 @@
   "auto.components.settings.RepositoryPane.cloningHost": {
     "ko": "복제 중..."
   },
-  "auto.components.settings.RepositoryPane.creatingPendingSetup": {
-    "ko": "추가 중..."
-  },
   "auto.components.settings.RepositoryPane.existingFolder": {
     "ko": "기존 폴더"
-  },
-  "auto.components.settings.RepositoryPane.hostAvailability": {
-    "ko": "호스트 사용 가능 여부"
-  },
-  "auto.components.settings.RepositoryPane.hostAvailabilityHelp": {
-    "ko": "같은 프로젝트를 연결된 다른 호스트에도 추가합니다."
   },
   "auto.components.settings.RepositoryPane.hostSetupBlockedVersion": {
     "ko": "Orca 서버 버전이 호환되지 않습니다."
@@ -1942,21 +1831,6 @@
   },
   "auto.components.settings.RepositoryPane.hostSetupMissingCapability": {
     "ko": "프로젝트를 설정하려면 이 호스트의 Orca를 업데이트하세요."
-  },
-  "auto.components.settings.RepositoryPane.hostSetupStateError": {
-    "ko": "오류"
-  },
-  "auto.components.settings.RepositoryPane.hostSetupStateNotSetUp": {
-    "ko": "설정되지 않음"
-  },
-  "auto.components.settings.RepositoryPane.hostSetupStateSettingUp": {
-    "ko": "설정 중"
-  },
-  "auto.components.settings.RepositoryPane.hostSetupStateUnsupported": {
-    "ko": "지원되지 않음"
-  },
-  "auto.components.settings.RepositoryPane.otherWaysToAdd": {
-    "ko": "다른 추가 방법"
   },
   "auto.components.settings.RepositoryPane.projectRuntime": {
     "ko": "프로젝트 런타임"
@@ -1970,12 +1844,6 @@
   "auto.components.settings.RepositoryPane.setupKindGit": {
     "ko": "Git 저장소"
   },
-  "auto.components.settings.RepositoryPane.setupPathPending": {
-    "ko": "경로 대기 중"
-  },
-  "auto.components.settings.RepositoryPane.viewingHost": {
-    "ko": "보고 있는 호스트"
-  },
   "auto.components.settings.RepositorySourceControlAiCustomCommand.f9941f0caf": {
     "ko": "예: ollama run llama3.1 {prompt}"
   },
@@ -1983,16 +1851,13 @@
     "ko": "끄기"
   },
   "auto.components.settings.RepositorySourceControlAiHostedReviewDefaults.629ed8a9d3": {
-    "ko": "생성 후 호스팅 리뷰 열기"
+    "ko": "생성 후 호스팅 PR 열기"
   },
   "auto.components.settings.RepositorySourceControlAiHostedReviewDefaults.777443bf89": {
     "ko": "켜기"
   },
   "auto.components.settings.RepositorySourceControlAiHostedReviewDefaults.d32b87e754": {
     "ko": "가능한 경우 리뷰 템플릿 사용"
-  },
-  "auto.components.settings.Settings.23931df7e8": {
-    "ko": "원격 호스트"
   },
   "auto.components.settings.Settings.3d9adfe6a5": {
     "ko": "전역 터미널, 브라우저, Markdown 탭."
@@ -2019,7 +1884,7 @@
     "ko": "명령 또는 키 검색"
   },
   "auto.components.settings.ShortcutTerminalPolicyControl.0f55c6f15c": {
-    "ko": "단축키가 겹칠 때 Orca와 포커스된 터미널 중 어느 쪽이 우선할지 선택합니다."
+    "ko": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
   },
   "auto.components.settings.ShortcutsPane.4b7ae34062": {
     "ko": "파일을 직접 편집하세요."
@@ -2094,7 +1959,7 @@
     "ko": "구분선 두께"
   },
   "auto.components.settings.TerminalPane.09bf02de9a": {
-    "ko": "새 터미널 창을 열 때 사용할 셸입니다. 새 터미널에 적용됩니다."
+    "ko": "새 터미널 창에 적용됩니다."
   },
   "auto.components.settings.TerminalPane.0a10420e1a": {
     "ko": "Option을 Alt로 사용"
@@ -2112,10 +1977,10 @@
     "ko": "JIS 엔(¥) 키를 누르면 대신 백슬래시(\\\\)가 전송됩니다."
   },
   "auto.components.settings.TerminalPane.5336c096af": {
-    "ko": "{{value0}} 메가바이트"
+    "ko": "{{value0}} 행"
   },
   "auto.components.settings.TerminalPane.6e6480a7df": {
-    "ko": "터미널의 프로그램(Zellij, tmux, Neovim, fzf, Grok, SSH)이 시스템 클립보드에 복사할 수 있게 합니다."
+    "ko": "SSH 연결을 포함해 터미널 앱이 시스템 클립보드에 쓰도록 허용합니다."
   },
   "auto.components.settings.TerminalPane.8eefeaa3da": {
     "ko": "마우스를 따라 포커스 이동"
@@ -2130,7 +1995,7 @@
     "ko": "켜짐"
   },
   "auto.components.settings.TerminalPane.a016ffbeed": {
-    "ko": "자동은 현재 Windows PowerShell을 사용하고, PowerShell 7+가 설치되면 전환합니다."
+    "ko": "자동은 PowerShell 7+가 설치되어 있으면 사용하고, 없으면 Windows PowerShell을 사용합니다."
   },
   "auto.components.settings.TerminalPane.d26174e1dd": {
     "ko": "Windows PowerShell"
@@ -2199,13 +2064,13 @@
     "ko": " ({{value0}})"
   },
   "auto.components.settings.WarpThemeImportModal.found_theme_one": {
-    "ko": "테마 1개를 찾았습니다."
+    "ko": "테마 {{value0}}개를 찾았습니다."
   },
   "auto.components.settings.WarpThemeImportModal.found_theme_other": {
     "ko": "테마 {{value0}}개를 찾았습니다"
   },
   "auto.components.settings.WarpThemeImportModal.import_theme_one": {
-    "ko": "테마 1개 가져오기"
+    "ko": "테마 {{value0}}개 가져오기"
   },
   "auto.components.settings.WarpThemeImportModal.import_theme_other": {
     "ko": "테마 {{value0}}개 가져오기"
@@ -2242,18 +2107,6 @@
   },
   "auto.components.settings.WarpThemeImportModal.found_theme": {
     "ko": "테마 {{value0}}개를 찾았습니다"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.1a2b3c4d5e": {
-    "ko": "클라이언트 기본값"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.2b3c4d5e6f": {
-    "ko": "적용 대상"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.3c4d5e6f7a": {
-    "ko": "클라이언트 기본값 재정의"
-  },
-  "auto.components.settings.WorkspaceDirectorySetting.4d5e6f7a8b": {
-    "ko": "클라이언트 기본값 상속"
   },
   "auto.components.settings.WorktreeSymlinksSection.d72ba8dc68": {
     "ko": "경로 {{value0}}개"
@@ -2435,12 +2288,6 @@
   "auto.components.settings.browser.use.search.d5afa54d21": {
     "ko": "Edge 프로필"
   },
-  "auto.components.settings.cli.source.control.integration.cards.2e44dda68a": {
-    "ko": "GitHub CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요."
-  },
-  "auto.components.settings.cli.source.control.integration.cards.4be0616873": {
-    "ko": "GitLab CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요."
-  },
   "auto.components.settings.cli.source.control.integration.cards.54a640af7a": {
     "ko": "GitLab CLI 설치"
   },
@@ -2519,17 +2366,8 @@
   "auto.components.settings.developer.permissions.search.f061f08b7b": {
     "ko": "sox"
   },
-  "auto.components.settings.experimental.search.268e99d957": {
-    "ko": "강조 표시"
-  },
   "auto.components.settings.experimental.search.65df471ab2": {
     "ko": "애니메이션"
-  },
-  "auto.components.settings.experimental.search.7695fd30e9": {
-    "ko": "알림"
-  },
-  "auto.components.settings.experimental.search.7b79081695": {
-    "ko": "읽지 않음"
   },
   "auto.components.settings.experimental.search.9af7a518db": {
     "ko": "캐릭터"
@@ -2540,17 +2378,11 @@
   "auto.components.settings.experimental.search.b54cea709b": {
     "ko": "사이드킥"
   },
-  "auto.components.settings.experimental.search.edc49480a1": {
-    "ko": "창"
-  },
-  "auto.components.settings.experimental.search.f10d307468": {
-    "ko": "완료"
-  },
   "auto.components.settings.experimental.search.agentHibernation.hibernate": {
     "ko": "최대 절전"
   },
   "auto.components.settings.experimental.search.agentHibernation.title": {
-    "ko": "에이전트 절전"
+    "ko": "유휴 에이전트 절전"
   },
   "auto.components.settings.general.search.12ecc640a8": {
     "ko": "mru"
@@ -2613,7 +2445,7 @@
     "ko": "전환"
   },
   "auto.components.settings.git.search.0e993bf00f": {
-    "ko": "워크스페이스를 만들면 Orca가 원격 기준 브랜치를 새로고침하고 main 또는 master 등 일치하는 로컬 브랜치를 안전하게 fast-forward합니다. git diff main...HEAD 같은 명령이 오래된 이력과 비교하지 않도록 하기 위한 동작입니다. 해당 브랜치에 커밋되지 않은 변경 사항이나 로컬에만 있는 커밋이 있으면 Orca가 업데이트를 건너뜁니다."
+    "ko": "워크스페이스 생성 시 원격 기준 브랜치를 새로고침하고 일치하는 로컬 브랜치를 fast-forward 합니다. 커밋하지 않은 변경 사항이나 로컬 전용 커밋이 있는 브랜치는 건너뜁니다."
   },
   "auto.components.settings.git.search.1d2fae1fa2": {
     "ko": "Git 사용자 이름"
@@ -2795,14 +2627,8 @@
   "auto.components.settings.privacy.search.79c319948b": {
     "ko": "사용량"
   },
-  "auto.components.settings.providerAccountScope.localRateLimit": {
-    "ko": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버 소유 예산을 보려면 설정 > 원격 Orca 서버 > 고급을 사용하세요."
-  },
   "auto.components.settings.providerAccountScope.remoteServer": {
     "ko": "원격 서버: {{value0}}"
-  },
-  "auto.components.settings.providerAccountScope.remoteServerRateLimit": {
-    "ko": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 기본 런타임 예산을 보려면 설정 > 원격 Orca 서버 > 고급을 사용하세요."
   },
   "auto.components.settings.quick.commands.search.2d8aff42be": {
     "ko": "실행"
@@ -2874,31 +2700,25 @@
     "ko": "클라이언트"
   },
   "auto.components.settings.settingOwnership.agentLaunchDefaults": {
-    "ko": "기본 에이전트, 명령 재정의, CLI 인수 및 실행 환경은 선택한 호스트에 저장됩니다."
+    "ko": "선택한 호스트가 에이전트 기본값, 명령, 인수 및 실행 변수를 저장합니다."
   },
   "auto.components.settings.settingOwnership.clientDefault": {
     "ko": "클라이언트 기본값"
-  },
-  "auto.components.settings.settingOwnership.hostOverride": {
-    "ko": "호스트 재정의"
   },
   "auto.components.settings.settingOwnership.projectOnThisHost": {
     "ko": "이 호스트의 프로젝트"
   },
   "auto.components.settings.settingOwnership.providerAccounts": {
-    "ko": "자격 증명과 계정 확인은 공급자 연동을 소유한 로컬 클라이언트 또는 선택한 원격 서버에 속합니다."
+    "ko": "각 통합을 관리하는 호스트가 자격 증명을 저장하고 계정을 확인합니다."
   },
   "auto.components.settings.settingOwnership.providerHost": {
     "ko": "공급자 호스트"
   },
   "auto.components.settings.settingOwnership.repositorySourceControlAi": {
-    "ko": "이 재정의는 이 프로젝트 설정에 적용되며, 사용자 지정하기 전까지 클라이언트의 소스 제어 AI 기본값을 상속합니다."
+    "ko": "이 프로젝트는 변경할 때까지 이 기기의 소스 제어 AI 기본값을 상속합니다."
   },
   "auto.components.settings.settingOwnership.sourceControlAiDefaults": {
-    "ko": "레시피, 프롬프트, 호스팅 리뷰 기본값은 이 클라이언트에서 공유됩니다. 모델 선택과 탐색은 에이전트가 실행되는 호스트 범위에 유지됩니다."
-  },
-  "auto.components.settings.settingOwnership.workspaceDirectory": {
-    "ko": "호스트에 자체 워크트리 디렉터리가 필요하기 전까지 클라이언트 기본값을 상속합니다."
+    "ko": "이 기기는 호스트 간 레시피, 프롬프트 및 리뷰 기본값을 공유합니다. 각 호스트는 자체 모델 선택과 탐색 설정을 유지합니다."
   },
   "auto.components.settings.shortcuts.search.0ecba9aa5f": {
     "ko": "키보드"
@@ -2913,7 +2733,7 @@
     "ko": "단축키"
   },
   "auto.components.settings.shortcuts.search.ebd7d81e1d": {
-    "ko": "단축키가 겹칠 때 Orca와 포커스된 터미널 중 어느 쪽이 우선할지 선택합니다."
+    "ko": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
   },
   "auto.components.settings.shortcuts.search.f1adebbe8c": {
     "ko": "셸"
@@ -2942,20 +2762,11 @@
   "auto.components.settings.task.tracker.integration.cards.60996beda6": {
     "ko": "Jira 사이트 추가"
   },
-  "auto.components.settings.task.tracker.integration.cards.6224fe9d34": {
-    "ko": "연결된 각 Linear 워크스페이스에는 활성 런타임에 저장되는 키가 하나씩 있습니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀에 적용될 수 있으며, 제한된 키는 언제든 교체할 수 있습니다."
-  },
   "auto.components.settings.task.tracker.integration.cards.622c224082": {
     "ko": "워크스페이스 액세스 추가"
   },
   "auto.components.settings.task.tracker.integration.cards.7ca5ffffdb": {
     "ko": "Jira Cloud 이슈를 탐색하고 생성하며, 이슈에서 작업을 시작합니다."
-  },
-  "auto.components.settings.task.tracker.integration.cards.8b2408a8e5": {
-    "ko": "이 런타임에 Jira가 연결되어 있습니다. 연결된 사이트 목록이 오래된 것 같으면 다시 확인하세요."
-  },
-  "auto.components.settings.task.tracker.integration.cards.8c20e76308": {
-    "ko": "연결된 각 Jira 사이트에는 활성 런타임이 저장한 토큰이 하나씩 있습니다."
   },
   "auto.components.settings.task.tracker.integration.cards.a1093a06c7": {
     "ko": "설정 작업을 표시하기 전에 Jira 액세스를 확인하는 중입니다."
@@ -2963,14 +2774,8 @@
   "auto.components.settings.task.tracker.integration.cards.a2c0015fb8": {
     "ko": "확인됨"
   },
-  "auto.components.settings.task.tracker.integration.cards.account_scope_prefix": {
-    "ko": "계정 범위"
-  },
   "auto.components.settings.task.tracker.integration.cards.c90f2ef419": {
     "ko": "다시 확인"
-  },
-  "auto.components.settings.task.tracker.integration.cards.cef18762a2": {
-    "ko": "Linear 설정의 개인 API 키로 액세스를 추가합니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀을 볼 수 있습니다."
   },
   "auto.components.settings.task.tracker.integration.cards.dd3529015d": {
     "ko": "{{value0}} 연결 해제"
@@ -2988,7 +2793,7 @@
     "ko": "neovim"
   },
   "auto.components.settings.terminal.clipboard.search.459fea094a": {
-    "ko": "SSH를 포함하여 OSC 52를 통해 터미널의 프로그램이 시스템 클립보드에 복사할 수 있도록 허용합니다."
+    "ko": "SSH 연결을 포함해 터미널 앱이 OSC 52로 복사하도록 허용합니다."
   },
   "auto.components.settings.terminal.clipboard.search.5fb3512e8c": {
     "ko": "붙여넣기"
@@ -3012,7 +2817,7 @@
     "ko": "ANSI"
   },
   "auto.components.settings.terminal.search.17cc3ea102": {
-    "ko": "터미널 창 위에 마우스를 올리면 클릭하지 않고도 활성화됩니다. Ghostty의 focus-follows-mouse 설정과 같은 동작입니다. 선택 및 창 전환은 안전하게 유지됩니다."
+    "ko": "터미널 창 위에 마우스를 올리면 클릭하지 않고 포커스를 옮깁니다."
   },
   "auto.components.settings.terminal.search.18ce996647": {
     "ko": "수직"
@@ -3108,13 +2913,13 @@
     "ko": "키보드"
   },
   "auto.components.settings.terminal.search.ask_before_closing_running_terminals_description": {
-    "ko": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인을 표시합니다."
+    "ko": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인합니다."
   },
   "auto.components.settings.terminal.search.ask_before_closing_running_terminals_title": {
     "ko": "실행 중인 터미널을 닫기 전에 확인"
   },
   "auto.components.settings.terminal.search.b03d01fd49": {
-    "ko": "깜박이는 커서"
+    "ko": "커서 깜박임"
   },
   "auto.components.settings.terminal.search.b0bb76ae6b": {
     "ko": "글꼴"
@@ -3255,7 +3060,7 @@
     "ko": "환경 변수를 설정하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.b8a10b07c1": {
-    "ko": ". Orca가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만"
+    "ko": ". Azure DevOps Server를 직접 호스팅하거나 Orca가 Git 원격 저장소에서 API 기본 URL을 알아낼 수 없는 경우"
   },
   "auto.components.settings.token.source.control.integration.cards.ea204f5e03": {
     "ko": "{{value0}} · PR 및 빌드 상태"
@@ -3263,20 +3068,17 @@
   "auto.components.settings.token.source.control.integration.cards.f3f47dc7de": {
     "ko": "이 런타임에서는 아직 Azure DevOps 상태를 사용할 수 없습니다."
   },
-  "auto.components.settings.token.source.control.integration.cards.fcbe0469fd": {
-    "ko": "공개 저장소는 Git 원격에서 감지됩니다. 비공개 저장소에는"
-  },
   "auto.components.settings.useWarpThemeImport.import_failed": {
     "ko": "테마를 가져오지 못했습니다."
   },
   "auto.components.settings.useWarpThemeImport.imported_one": {
-    "ko": "테마 1개를 가져왔습니다."
+    "ko": "테마 {{value0}}개를 가져왔습니다."
   },
   "auto.components.settings.useWarpThemeImport.imported_other": {
     "ko": "테마 {{value0}}개를 가져왔습니다."
   },
   "auto.components.settings.useWarpThemeImport.over_limit_one": {
-    "ko": "이 테마를 가져오면 사용자 지정 터미널 테마 {{value0}}개 제한을 초과합니다. 새 테마 1개를 선택 해제하고 다시 시도하세요."
+    "ko": "이 테마를 가져오면 사용자 지정 터미널 테마 {{value0}}개 제한을 초과합니다. 새 테마 {{value1}}개를 선택 해제하고 다시 시도하세요."
   },
   "auto.components.settings.useWarpThemeImport.over_limit_other": {
     "ko": "이 테마들을 가져오면 사용자 지정 터미널 테마 {{value0}}개 제한을 초과합니다. 새 테마 {{value1}}개를 선택 해제하고 다시 시도하세요."
@@ -3465,7 +3267,7 @@
     "ko": "도움말"
   },
   "auto.components.sidebar.SidebarWorkspaceOptionsMenu.activeRuntimeHost": {
-    "ko": "활성 서버"
+    "ko": "새 프로젝트 기본값"
   },
   "auto.components.sidebar.SidebarWorkspaceOptionsMenu.allHostsDetail": {
     "ko": "모든 호스트 표시"
@@ -3629,30 +3431,6 @@
   "auto.components.source.control.SourceControlActionVariableChips.4bf6d88039": {
     "ko": "(비어 있음)"
   },
-  "auto.components.star.nag.StarNagToastHost.body": {
-    "ko": "Orca가 마음에 드신다면 GitHub 별표가 다른 개발자가 Orca를 발견하는 데 도움이 됩니다."
-  },
-  "auto.components.star.nag.StarNagToastHost.githubOpened": {
-    "ko": "GitHub 열림"
-  },
-  "auto.components.star.nag.StarNagToastHost.onboardingCompleted": {
-    "ko": "온보딩 완료!"
-  },
-  "auto.components.star.nag.StarNagToastHost.openGithub": {
-    "ko": "GitHub 열기"
-  },
-  "auto.components.star.nag.StarNagToastHost.opening": {
-    "ko": "여는 중…"
-  },
-  "auto.components.star.nag.StarNagToastHost.starOnGithub": {
-    "ko": "GitHub에서 별표 누르기"
-  },
-  "auto.components.star.nag.StarNagToastHost.starredThanks": {
-    "ko": "별표를 눌러주셔서 감사합니다!"
-  },
-  "auto.components.star.nag.StarNagToastHost.starring": {
-    "ko": "별표 누르는 중…"
-  },
   "auto.components.stats.ClaudeUsagePane.cfe2282ffa": {
     "ko": "알 수 없음"
   },
@@ -3729,7 +3507,7 @@
     "ko": "추론"
   },
   "auto.components.stats.stats.search.26bb901fcd": {
-    "ko": "Orca 통계, Claude/Codex/OpenCode 통합 사용량 분석, 토큰, 캐시, 모델, 세션"
+    "ko": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량."
   },
   "auto.components.stats.usage.overview.sections.1dd166c920": {
     "ko": "적음"
@@ -3968,9 +3746,6 @@
   "auto.components.terminal.pane.TerminalErrorToast.5c8ce20be6": {
     "ko": "문제가 계속되면"
   },
-  "auto.components.terminal.pane.TerminalSessionStateSaveFailureDialog.6bee0c8f17": {
-    "ko": "디스크 공간 분석기 열기"
-  },
   "auto.components.terminal.pane.TerminalSshReconnectOverlay.removeWorkspaceButton": {
     "ko": "워크스페이스 제거"
   },
@@ -4062,10 +3837,10 @@
     "ko": "거부"
   },
   "settings.appearance.statusBar.resourceUsageToggleDescription": {
-    "ko": "리소스 관리자를 표시합니다. 클릭하면 CPU, 메모리, 세션, 데몬 제어, 워크스페이스 디스크 스캔을 볼 수 있습니다."
+    "ko": "리소스 관리자에서 CPU, 메모리, 세션, 데몬 제어 및 디스크 스캔을 확인합니다."
   },
   "settings.appearance.statusBar.sshToggleDescription": {
-    "ko": "사용 가능한 SSH 및 원격 Orca 호스트가 있으면 표시합니다."
+    "ko": "SSH 및 원격 Orca 호스트의 연결 상태입니다."
   },
   "auto.components.right.sidebar.AiVaultPanelControls.selectAllAgents": {
     "ko": "모두 선택"
@@ -4112,15 +3887,6 @@
   "dashboardPopout.terminal.close": {
     "ko": "닫기"
   },
-  "components.native-chat.backgroundTasks.countShellCommandOne": {
-    "ko": "셸 명령 1개"
-  },
-  "components.native-chat.backgroundTasks.countShellMany": {
-    "ko": "셸 {{value0}}개"
-  },
-  "components.native-chat.backgroundTasks.countShellOne": {
-    "ko": "셸 1개"
-  },
   "components.native-chat.backgroundTasks.groupShell": {
     "ko": "셸"
   },
@@ -4131,9 +3897,6 @@
     "ko": "작업 중…"
   },
   "components.native-chat.subagents.state.working": {
-    "ko": "작업 중"
-  },
-  "components.workspace.cleanup.browse.agent.working": {
     "ko": "작업 중"
   },
   "auto.lib.orchestration.usage.examples.ab0e9803b7": {
@@ -4149,7 +3912,7 @@
     "ko": "Orca를 통해 여러 코딩 에이전트를 조율합니다."
   },
   "auto.components.settings.OrchestrationPane.52e0634e2c": {
-    "ko": "핸드오프, 워크트리 핸드오버, 순차 또는 병렬 하위 에이전트 작업에 오케스트레이션을 사용하도록 조율 에이전트에게 요청하세요."
+    "ko": "코디네이터에게 워크트리를 인계하거나 에이전트를 순차 또는 병렬로 배정하도록 요청하세요."
   },
   "auto.components.settings.OrchestrationPane.9bedd2a6e5": {
     "ko": "에이전트가 Orca를 통해 컨텍스트를 인계하고 작업을 조율할 수 있습니다."
@@ -4161,10 +3924,10 @@
     "ko": "에이전트 오케스트레이션"
   },
   "auto.components.settings.OrchestrationPane.nestedWorkerDepthTitle": {
-    "ko": "하위 에이전트 최대 생성 단계"
+    "ko": "워커 중첩 제한"
   },
   "auto.components.settings.OrchestrationPane.nestedWorkerDepthDescription": {
-    "ko": "하위 에이전트를 몇 단계까지 생성할 수 있는지 설정합니다. 1이면 조율 에이전트만 하위 에이전트를 생성할 수 있고, 생성된 하위 에이전트는 자신의 하위 에이전트를 생성할 수 없습니다."
+    "ko": "워커가 실행될 수 있는 단계 수를 설정합니다. 1이면 코디네이터만 워커를 시작할 수 있습니다."
   },
   "auto.components.settings.OrchestrationSkillAgentCoverage.6dec5ce2d2": {
     "ko": "에이전트별 스킬 설치 상태"
@@ -4182,10 +3945,10 @@
     "ko": "Orca를 통해 여러 코딩 에이전트를 조율합니다."
   },
   "sessionHistory.settings.computersConsent": {
-    "ko": "각 컴퓨터는 자체 에이전트 대화와 도구 출력의 검색 가능한 사본을 보관합니다. 이 데이터는 해당 컴퓨터 밖으로 전송되지 않습니다."
+    "ko": "각 컴퓨터는 자체 에이전트 채팅을 인덱싱합니다. 인증된 페어링 기기는 결과를 받을 수 있습니다."
   },
   "settings.appearance.statusBar.zcodeToggleDescription": {
-    "ko": "ZCode Coding Plan 할당량 사용량을 표시합니다."
+    "ko": "Coding Plan 할당량 사용량입니다."
   },
   "auto.components.settings.AppearancePane.ef89200c1f": {
     "ko": "터미널 창에 없을 때."
@@ -4224,13 +3987,13 @@
     "ko": "개별 터미널 색상을 재정의합니다."
   },
   "auto.components.settings.TerminalWindowSection.1846f6ee6a": {
-    "ko": "터미널 그리드 주변의 수직 패딩(픽셀)입니다."
+    "ko": "터미널 위아래 여백(픽셀)입니다."
   },
   "auto.components.settings.TerminalWindowSection.25e2f8e8e1": {
-    "ko": "터미널 그리드 주변의 수평 패딩(픽셀)입니다."
+    "ko": "터미널 양옆 여백(픽셀)입니다."
   },
   "auto.components.settings.TerminalWindowSection.809f37738d": {
-    "ko": "터미널 배경의 투명도를 제어합니다. 1은 완전히 불투명하고, 0은 완전히 투명합니다."
+    "ko": "0은 완전 투명, 1은 불투명입니다."
   },
   "auto.components.settings.TerminalWindowSection.03acb60aa0": {
     "ko": "터미널 배경의 투명도를 제어합니다."
@@ -4257,10 +4020,10 @@
     "ko": "개별 터미널 색상을 재정의합니다."
   },
   "auto.components.settings.terminal.search.4655567c37": {
-    "ko": "터미널 그리드 주변의 수직 패딩(픽셀)입니다."
+    "ko": "터미널 위아래 여백(픽셀)입니다."
   },
   "auto.components.settings.terminal.search.75691e4911": {
-    "ko": "터미널 그리드 주변의 수평 패딩(픽셀)입니다."
+    "ko": "터미널 양옆 여백(픽셀)입니다."
   },
   "auto.components.settings.terminal.search.4c643695aa": {
     "ko": "터미널 배경의 투명도를 제어합니다."
@@ -4293,7 +4056,7 @@
     "ko": "새 터미널 창을 위해 Windows PowerShell과 PowerShell 7+ 중에서 선택하세요."
   },
   "auto.components.settings.TerminalPane.3d88af864d": {
-    "ko": "PowerShell 셸 옵션이 새 터미널 창에 대해 Windows PowerShell을 시작할지 아니면 PowerShell 7+를 시작할지 선택합니다."
+    "ko": "새 PowerShell 창에 Windows PowerShell 또는 PowerShell 7+를 사용할지 선택하세요."
   },
   "auto.components.settings.TerminalPane.81d86b2dd2": {
     "ko": "새 창과 열린 창에 보관할 데스크톱 터미널 행입니다."
@@ -4362,7 +4125,7 @@
     "ko": "색상"
   },
   "auto.components.settings.terminal.windows.search.41a69bc24d": {
-    "ko": "PowerShell 셸 옵션이 새 터미널 창에 대해 Windows PowerShell을 시작할지 아니면 PowerShell 7+를 시작할지 선택합니다."
+    "ko": "새 PowerShell 창에 Windows PowerShell 또는 PowerShell 7+를 사용할지 선택하세요."
   },
   "auto.components.settings.terminal.windows.search.713c4a2f92": {
     "ko": "Windows의 새 터미널 창에 대한 기본 셸을 선택합니다."
@@ -4377,7 +4140,7 @@
     "ko": "사용자 지정"
   },
   "components.settings.TerminalInteraction.copyTrimsGutterDescription": {
-    "ko": "복사한 텍스트에서 에이전트 출력의 왼쪽 여백을 제거합니다. 선택한 모든 줄에 공통된 들여쓰기만 제거됩니다."
+    "ko": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다."
   },
   "components.settings.terminal.clipboard.search.gutter": {
     "ko": "여백"
@@ -4422,7 +4185,7 @@
     "ko": "터미널 호스트: "
   },
   "auto.components.settings.DeveloperPermissionsPane.terminalHostRecovery": {
-    "ko": "터미널이 보호된 파일을 읽지 못하면 작업을 저장한 뒤 터미널 → 세션 관리에서 닫으세요. 새 터미널도 영향을 받는다면 데몬을 다시 시작하세요. 다시 시작하면 현재 터미널이 모두 닫힙니다."
+    "ko": "작업을 저장하고 터미널 → 세션 관리에서 문제가 있는 터미널을 닫으세요. 새 터미널도 작동하지 않으면 데몬을 다시 시작하세요. 해당 데몬의 터미널이 닫힙니다."
   },
   "auto.components.settings.CliSection.e8012c03a1": {
     "ko": "에이전트가 Orca 워크스페이스, 터미널 및 진행 명령을 사용할 수 있도록 합니다."
@@ -4487,9 +4250,6 @@
   "auto.components.settings.GeneralRemoteServerUpdates.serverCount": {
     "ko": "페어링된 서버 {{value0}}개"
   },
-  "auto.components.settings.GeneralRemoteServerUpdates.availableCount": {
-    "ko": "{{value0}}개 업데이트 가능"
-  },
   "auto.components.settings.GeneralRemoteServerUpdates.currentCount": {
     "ko": "{{value0}}개 최신 상태"
   },
@@ -4504,9 +4264,6 @@
   },
   "auto.components.settings.GeneralRemoteServerUpdates.description": {
     "ko": "이 클라이언트에서 페어링된 Orca 서버를 확인하고 업데이트합니다."
-  },
-  "auto.components.settings.GeneralRemoteServerUpdates.updating": {
-    "ko": "서버 업데이트 중…"
   },
   "auto.components.settings.GeneralRemoteServerUpdates.reviewServers": {
     "ko": "서버 업데이트 확인"
@@ -4547,12 +4304,6 @@
   "auto.components.settings.AccountsPane.codexConfigSyncUnreadableSource": {
     "ko": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요."
   },
-  "auto.components.settings.AccountsPane.d5267cce63": {
-    "ko": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다."
-  },
-  "auto.components.settings.AccountsPane.37b4b4a3f7": {
-    "ko": "auth=…; __Host-console_session=…"
-  },
   "auto.components.settings.AccountsPane.codexLoginLinkOpen": {
     "ko": "열기"
   },
@@ -4563,10 +4314,10 @@
     "ko": "선택한 콘솔을 열고 로그인한 뒤 DevTools에서 Cookie 요청 헤더를 복사하세요(Network → 임의의 remains 요청 → Cookie)."
   },
   "auto.components.settings.AccountsPane.apiKeyInstructions": {
-    "ko": "MiniMax 콘솔 → API 키에서 API 키를 복사하세요. 저장된 API 키가 쿠키보다 우선합니다. 쿠키로 다시 전환하려면 저장된 키 삭제를 사용하세요."
+    "ko": "MiniMax → API 키에서 키를 복사하세요. 키 삭제를 선택할 때까지 쿠키보다 우선합니다."
   },
   "auto.components.settings.accounts.search.f8374c3151": {
-    "ko": "MiniMax 사용량 추적을 설정합니다. 해외 또는 중국 엔드포인트를 선택한 다음, 세션 쿠키를 붙여넣거나 두 호스트 모두에서 작동하는 API 키를 저장하세요."
+    "ko": "해외 또는 중국 엔드포인트를 선택하고 세션 쿠키 또는 API 키를 추가하세요."
   },
   "auto.components.settings.accounts.search.d16378a88f": {
     "ko": "minimax"
@@ -4578,7 +4329,7 @@
     "ko": "GLM Coding Plan"
   },
   "auto.components.settings.accounts.search.zcodePlan.description": {
-    "ko": "Z.AI 또는 Zhipu(BigModel) GLM Coding Plan 사용량을 추적합니다. 사이트를 선택하고 요금제 API 키를 저장하세요."
+    "ko": "Z.AI 또는 Zhipu(BigModel)를 선택하고 GLM Coding Plan API 키를 입력하세요."
   },
   "auto.components.settings.accounts.search.zcodePlan.kw.rateLimit": {
     "ko": "속도 제한"
@@ -4605,7 +4356,7 @@
     "ko": "GLM Coding Plan"
   },
   "auto.components.settings.ZcodePlanAccountsSection.subtitle": {
-    "ko": "상태 표시줄에서 Z.AI 또는 Zhipu(BigModel) GLM Coding Plan 사용량을 추적합니다. 여기에 요금제 API 키를 저장하면 ZCode CLI 설정이 필요하지 않습니다."
+    "ko": "Z.AI 또는 Zhipu API 키로 상태 표시줄에 GLM Coding Plan 사용량을 표시합니다. ZCode CLI는 필요하지 않습니다."
   },
   "auto.components.settings.ZcodePlanAccountsSection.consoleLink": {
     "ko": "API 키 받기"
@@ -4620,7 +4371,7 @@
     "ko": "요금제 사이트"
   },
   "auto.components.settings.ZcodePlanAccountsSection.siteDescription": {
-    "ko": "Coding Plan이 속한 콘솔을 선택하세요. 국제 사이트는 Z.AI, 중국 본토 사이트는 Zhipu BigModel입니다."
+    "ko": "국제 플랜은 Z.AI, 중국 본토는 Zhipu BigModel을 선택하세요."
   },
   "auto.components.settings.ZcodePlanAccountsSection.keyPlaceholder": {
     "ko": "GLM Coding Plan API 키를 붙여넣으세요"
@@ -4629,7 +4380,7 @@
     "ko": "저장된 키 삭제"
   },
   "auto.components.settings.ZcodePlanAccountsSection.keyHelp": {
-    "ko": "코딩 도구가 이 요금제에 사용하는 것과 같은 키입니다(예: ANTHROPIC_BASE_URL을 해당 사이트로 지정한 Claude Code). 위에서 사이트를 바꾸면 키를 받는 호스트도 바뀝니다."
+    "ko": "코딩 도구의 플랜 키를 사용하세요. 사이트를 바꾸면 Orca가 키를 전송하는 위치도 바뀝니다."
   },
   "auto.components.settings.ZcodePlanAccountsSection.usageTitle": {
     "ko": "요금제 사용량"
@@ -4655,9 +4406,6 @@
   "accounts.antigravity.keyword.accounts": {
     "ko": "계정"
   },
-  "auto.components.settings.AccountsPane.remoteScopeLocalAccountsKeptHostPicker": {
-    "ko": "이 데스크톱에서 관리하는 계정은 그대로 유지됩니다. 확인하려면 설정 상단의 호스트 메뉴에서 이 컴퓨터를 선택하세요."
-  },
   "auto.components.settings.ZcodeCliSetupSection.apiKey": {
     "ko": "ZCode API 키 설정"
   },
@@ -4671,10 +4419,10 @@
     "ko": "설정 터미널 닫기"
   },
   "auto.components.settings.ZcodeCliSetupSection.description": {
-    "ko": "GLM을 코딩 에이전트로 사용하려면 로그인하세요. 위의 할당량 API 키는 사용량 조회에만 사용되며, 로그인과 모델 선택은 ZCode에서 별도로 관리합니다."
+    "ko": "GLM을 사용하려면 ZCode에 로그인하세요. 할당량 키는 사용량만 추적합니다."
   },
   "auto.components.settings.ZcodeCliSetupSection.help": {
-    "ko": "이용 중인 요금제 사이트의 브라우저 로그인을 선택하거나, 입력 내용이 가려지는 ZCode API 키 설정을 사용하세요. 로그인 후 ZCode를 시작하고 /model로 GLM 모델을 선택하세요."
+    "ko": "브라우저 또는 입력 내용이 가려지는 ZCode의 API 키 입력창에서 로그인하세요. ZCode에서 /model을 실행해 GLM 모델을 선택하세요."
   },
   "auto.components.settings.ZcodeCliSetupSection.loading": {
     "ko": "로그인 터미널 불러오는 중…"
@@ -4694,35 +4442,17 @@
   "auto.components.settings.ZcodeCliSetupSection.zai": {
     "ko": "Z.AI 브라우저 로그인"
   },
-  "auto.components.settings.ExperimentalPane.a20d5ea365": {
-    "ko": "해당 창과 상호 작용할 때까지 터미널 벨 또는 에이전트 완료 이벤트 후에 창 수준 강조 표시를 유지합니다. 신호를 조정하는 동안 실험적입니다."
-  },
-  "auto.components.settings.ExperimentalPane.ec897e8d89": {
-    "ko": "터미널 강조 표시"
-  },
-  "auto.components.settings.ExperimentalPane.88b7613afb": {
-    "ko": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다."
-  },
   "auto.components.settings.ExperimentalPane.agentHibernation.copy": {
-    "ko": "설정된 유휴 시간이 지난 백그라운드 에이전트 터미널을 중지하고, 다시 열 때 지원되는 세션을 재개합니다. 에이전트 절전은 Orca에서 시작한 에이전트의 시작 옵션을 보존합니다. 수동으로 시작한 에이전트는 현재 Orca 기본값으로 재개될 수 있습니다. 안전 모델을 조정하는 동안 제공되는 실험적 기능입니다."
+    "ko": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다. Orca가 시작한 에이전트는 실행 옵션을 유지합니다. 그 외에는 현재 기본값을 사용할 수 있습니다. 실험적 기능입니다."
   },
   "auto.components.settings.ExperimentalPane.agentHibernation.description": {
-    "ko": "설정된 유휴 시간이 지난 백그라운드 에이전트 터미널을 중지하고, 다시 열 때 지원되는 세션을 재개합니다."
-  },
-  "auto.components.settings.experimental.search.5f067ba0f9": {
-    "ko": "에이전트"
-  },
-  "auto.components.settings.experimental.search.11877246fc": {
-    "ko": "터미널 벨 및 에이전트 완료 이벤트에 대한 지속적인 창 강조 표시입니다."
-  },
-  "auto.components.settings.experimental.search.9e4ddf776d": {
-    "ko": "터미널 강조 표시"
+    "ko": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다."
   },
   "auto.components.settings.experimental.search.agentHibernation.agent": {
     "ko": "에이전트"
   },
   "auto.components.settings.experimental.search.agentHibernation.description": {
-    "ko": "설정된 유휴 시간이 지난 백그라운드 에이전트 터미널을 중지하고, 다시 열 때 지원되는 세션을 재개합니다. 에이전트 절전은 Orca에서 시작한 에이전트의 시작 옵션을 보존합니다. 수동으로 시작한 에이전트는 현재 Orca 기본값으로 재개될 수 있습니다."
+    "ko": "유휴 백그라운드 에이전트 터미널을 중지합니다. 다시 열면 지원되는 세션을 재개합니다. 수동으로 시작한 에이전트는 현재 기본값을 사용할 수 있습니다."
   },
   "auto.components.settings.experimental.search.newWorktreeCardStyle.worktree": {
     "ko": "워크트리"
@@ -4802,14 +4532,11 @@
   "auto.components.settings.CommitMessageAiPane.1ef29f8c29": {
     "ko": "텍스트 레시피에서 '사용자 지정 명령'을 사용할 때 Orca가 실행할 명령줄입니다."
   },
-  "auto.components.settings.CommitMessageAiPane.4ec89c319e": {
-    "ko": "에이전트"
-  },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48": {
     "ko": "기본 에이전트 사용"
   },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.bf84dea6af": {
-    "ko": "Orca가 컨텍스트를 삽입하도록 하려는 경우에만 변수를 사용하세요. 일반 에이전트 기본 설정을 따르려면 에이전트를 기본값으로 두세요."
+    "ko": "변수를 사용해 문맥을 포함하세요. 기본값은 선호하는 에이전트를 따릅니다."
   },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.cf01d41bce": {
     "ko": "각 소스 제어 AI 버튼에서 사용되는 에이전트, CLI 인수 및 명령 템플릿입니다."
@@ -4842,7 +4569,7 @@
     "ko": "{{value0}}은(는) 이 텍스트 생성 레시피를 실행할 수 없습니다. 아래에서 지원되는 에이전트 중 하나를 선택하세요."
   },
   "settings.agents.codexTerminalServerIsolation.description": {
-    "ko": "Orca의 상태 표시와 탭 닫기가 올바르게 동작하도록 합니다. Codex의 공유 서버와 에이전트 개요를 사용하려면 끄세요. 새 터미널에 적용됩니다."
+    "ko": "새 터미널은 상태를 추적하고 독립적으로 닫힙니다. Codex의 에이전트 개요를 사용하려면 끄세요."
   },
   "auto.components.settings.AgentsPane.d83834f5e6": {
     "ko": "설치된 에이전트 감지 중…"
@@ -4887,7 +4614,7 @@
     "ko": "에이전트"
   },
   "auto.components.settings.agents.search.01926b9d8c": {
-    "ko": "AI 코딩 에이전트, 기본 에이전트 및 명령 재정의를 구성합니다."
+    "ko": "기본 에이전트를 선택하고 실행 명령을 사용자 지정합니다."
   },
   "auto.components.settings.agents.search.agentRuntime": {
     "ko": "에이전트 런타임"
@@ -4941,7 +4668,7 @@
     "ko": "에이전트 모바일 에뮬레이터 제어"
   },
   "auto.components.settings.MobileEmulatorSettingsPane.f9af91ea26": {
-    "ko": "새 모바일 에뮬레이터 작업을 표시하고 에이전트가 활성 에뮬레이터에 연결할 수 있도록 합니다."
+    "ko": "새 모바일 에뮬레이터를 표시하고 에이전트가 활성 에뮬레이터에 연결하도록 허용합니다."
   },
   "auto.components.settings.MobileEmulatorSettingsPane.bc39d0f115": {
     "ko": "Orca 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다."
@@ -4988,12 +4715,6 @@
   "auto.components.settings.RepositoryPane.8984d06520": {
     "ko": "워크트리를 생성할 때 사용할 기본 기준 브랜치 또는 참조입니다."
   },
-  "auto.components.settings.RepositoryPane.hostStateDisconnected": {
-    "ko": "연결 끊김"
-  },
-  "auto.components.settings.RepositoryPane.hostStateUnknown": {
-    "ko": "알 수 없음"
-  },
   "auto.components.settings.RepositoryPane.nestedHostLabel": {
     "ko": "{{value0}} ({{value1}} 경유)"
   },
@@ -5031,7 +4752,7 @@
     "ko": "origin에 upstream에 없는 커밋이 있습니다."
   },
   "auto.components.settings.RepositoryForkSyncSection.longDescription": {
-    "ko": "이 포크가 upstream보다 뒤처져 있으면 Orca가 기본 브랜치를 안전하게 fast-forward 할 수 있습니다. 브랜치에 로컬에만 있는 커밋이나 충돌이 있으면 업데이트를 건너뜁니다."
+    "ko": "로컬 전용 커밋이나 충돌이 없으면 포크의 기본 브랜치를 업스트림에서 fast-forward 합니다."
   },
   "auto.components.settings.ProjectWindowsRuntimeSetting.liveTerminalSingular": {
     "ko": "{{count}}개의 실행 중인 터미널"
@@ -5052,7 +4773,7 @@
     "ko": "저장소"
   },
   "auto.components.settings.quick.commands.search.d691c4e8d8": {
-    "ko": "전역적으로 또는 특정 프로젝트로 범위가 지정된 모든 터미널에서 실행할 수 있는 저장된 터미널 명령입니다."
+    "ko": "저장된 명령을 어느 터미널에서든 실행합니다. 전역 또는 프로젝트별로 설정할 수 있습니다."
   },
   "auto.components.settings.QuickCommandsToolbar.searchLabel": {
     "ko": "명령 검색"
@@ -5088,16 +4809,16 @@
     "ko": "Shift를 누른 채 클릭하면 Orca에서 열기"
   },
   "auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionSystem": {
-    "ko": "링크가 Orca에서 열리므로, {{chord}}+클릭 시 시스템 기본 브라우저에서 대신 열립니다."
+    "ko": "{{chord}}+클릭하면 링크를 시스템 브라우저에서 엽니다."
   },
   "auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionOrca": {
-    "ko": "링크가 시스템 기본 브라우저에서 열립니다. 활성화하면 {{chord}}+클릭 시 Orca 내장 브라우저에서 대신 열립니다."
+    "ko": "{{chord}}+클릭하면 링크를 시스템 브라우저 대신 Orca에서 엽니다."
   },
-  "auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabel": {
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabelV2": {
     "ko": "동작 메뉴 표시"
   },
-  "auto.components.settings.BrowserTerminalLinkActionsSetting.leaveToTerminalLabel": {
-    "ko": "터미널에 맡기기"
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.defaultBehaviorLabel": {
+    "ko": "기본 동작 사용"
   },
   "auto.components.settings.shareSkills.description": {
     "ko": "공개 목록에 표시되지 않는 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다."
@@ -5106,7 +4827,7 @@
     "ko": "에이전트와 Orca CLI의 스킬 링크 게시 허용"
   },
   "auto.components.settings.shareSkills.allowAgentPublishingDescription": {
-    "ko": "설치된 스킬 중 명령에 이름을 명시한 스킬을 게시하도록 허용합니다. 스킬 폴더에는 스크립트, 설정 또는 비밀정보가 포함될 수 있으므로 기본적으로 꺼져 있습니다."
+    "ko": "명령에서 이름을 지정한 스킬을 게시하도록 허용합니다. 폴더에 스크립트, 설정 또는 시크릿이 포함될 수 있어 기본적으로 꺼져 있습니다."
   },
   "auto.components.settings.shareSkills.selectTitle": {
     "ko": "스킬을 하나 이상 선택하세요."
@@ -5196,7 +4917,7 @@
     "ko": "에이전트 작업 완료"
   },
   "auto.components.settings.FloatingWorkspacePane.81afb79785": {
-    "ko": "새로운 플로팅 터미널 탭이 여기에서 시작됩니다. Markdown 메모는 Orca의 앱 소유 플로팅 워크스페이스에 저장됩니다."
+    "ko": "새 플로팅 터미널이 여기서 시작됩니다. 메모는 Orca의 플로팅 워크스페이스에 유지됩니다."
   },
   "auto.components.settings.FloatingWorkspacePane.12aa09f10c": {
     "ko": "터미널 디렉터리"
@@ -5264,12 +4985,6 @@
   "auto.components.settings.SshPassphraseDialog.c624f64b86": {
     "ko": "계속"
   },
-  "auto.components.settings.SshTargetForm.allowRemoteCliControl": {
-    "ko": "이 호스트가 워크스페이스의 Orca 브라우저 탭을 제어하도록 허용"
-  },
-  "auto.components.settings.SshTargetForm.allowRemoteCliControlHelp": {
-    "ko": "새 호스트에서는 기본적으로 켜져 있습니다. 이 호스트의 에이전트와 orca 명령은 이 호스트의 워크스페이스에서만, 연결되어 있는 동안에만 이 데스크톱의 Orca 브라우저 탭을 열고 읽고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 이 호스트에서 이전 버전의 Orca가 시작한 터미널에서 orca 오케스트레이션 명령을 실행하려면 이 설정도 켜져 있어야 합니다. 파일, 클립보드, 쿠키는 읽을 수 없습니다."
-  },
   "auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5": {
     "ko": "localhost, 127.0.0.1, *.internal"
   },
@@ -5334,7 +5049,7 @@
     "ko": "기본"
   },
   "auto.components.settings.appearance.search.81ef5abc2f": {
-    "ko": "상태 표시줄에 CPU, 메모리, 터미널 세션 및 워크스페이스 디스크 사용량을 표시합니다."
+    "ko": "상태 표시줄에서 CPU, 메모리, 터미널 및 워크스페이스 디스크 사용량을 확인합니다."
   },
   "auto.components.settings.terminal.search.6c2f9f05c8": {
     "ko": "배경 흐림 효과"
@@ -5343,7 +5058,7 @@
     "ko": "글꼴 패밀리"
   },
   "auto.components.settings.PrivacyDiagnosticBundleControls.19ec5e29b3": {
-    "ko": "최근 앱 활동과 오류를 민감 정보가 가려진 파일로 모아, 보내기 전에 검토할 수 있게 합니다. 보내기를 선택하기 전까지는 아무것도 업로드되지 않습니다."
+    "ko": "민감 정보를 가린 최근 활동 및 오류 파일을 검토합니다. 전송을 선택하기 전에는 아무것도 업로드되지 않습니다."
   },
   "auto.components.settings.privacy.search.2b5a5c312f": {
     "ko": "PostHog"
@@ -5361,7 +5076,7 @@
     "ko": "기기의 연결 권한을 해제했습니다."
   },
   "auto.components.settings.MobilePane.5e2c7a1f84": {
-    "ko": "휴대폰에서 터미널을 사용하는 동안 Orca는 휴대폰 화면에 맞게 터미널을 축소합니다. 앱을 닫거나 다른 앱으로 전환할 때, 휴대폰 화면 크기를 유지할지(대화형 CLI 도구의 레이아웃 재배치 방지) 아니면 데스크톱 크기로 다시 조정할지 제어합니다. 배너에서 언제든지 '복원' 또는 '모두 복원'을 사용해 수동으로 크기를 조정할 수 있습니다."
+    "ko": "레이아웃 재배치를 방지하려면 휴대폰 크기를 유지하거나 데스크톱 크기로 복원하세요. 나중에 배너의 복원 또는 모두 복원으로 크기를 조절할 수 있습니다."
   },
   "auto.components.settings.Settings.c6c01ac209": {
     "ko": "휴대폰에서 터미널과 에이전트를 제어하세요."
@@ -5380,12 +5095,6 @@
   },
   "auto.components.settings.SshPassphraseDialog.981352fb42": {
     "ko": "다음 연결 대상의 인증 요청을 완료하세요:"
-  },
-  "components.workspace.cleanup.browse.review.open": {
-    "ko": "열림"
-  },
-  "components.workspace.cleanup.browse.review.unknown": {
-    "ko": "알 수 없음"
   },
   "auto.components.right.sidebar.GitHubPRStackMap.e6cb964305": {
     "ko": "열림"
@@ -5456,8 +5165,8 @@
   "auto.components.settings.EphemeralVmsPane.skillDescription": {
     "ko": "저장소에 포함된 환경 레시피를 설정, 빌드, 인증 및 검증합니다."
   },
-  "auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescription": {
-    "ko": "왼쪽 클릭 시 동작 메뉴를 표시할지, URL을 열지, 터미널에 맡길지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다."
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescriptionV2": {
+    "ko": "클릭 동작을 선택하세요. Cmd/Ctrl+클릭은 항상 링크를 바로 엽니다."
   },
   "auto.components.settings.NotificationsPane.2772d2f257": {
     "ko": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다."
@@ -5472,10 +5181,10 @@
     "ko": "암호 문구를 입력하세요"
   },
   "auto.components.settings.AutoRenameBranchFromWorkSetting.commandTemplateDescription": {
-    "ko": "<basePrompt>{basePrompt}</basePrompt> 변수를 사용하면 Orca의 <promptLink>내장 브랜치 이름 프롬프트</promptLink>를 포함할 수 있습니다. <firstPrompt>{firstPrompt}</firstPrompt>와 <assistantMessage>{assistantMessage}</assistantMessage> 변수도 참조할 수 있습니다. Orca는 <example>fix-login-flow</example> 같은 마지막 세그먼트만 생성하며, 브랜치 접두사 설정은 계속 적용됩니다."
+    "ko": "<basePrompt>{basePrompt}</basePrompt>로 <promptLink>내장 프롬프트</promptLink>를 포함하세요. 문맥에는 <firstPrompt>{firstPrompt}</firstPrompt>와 <assistantMessage>{assistantMessage}</assistantMessage>를 사용하세요. Orca가 생성한 이름(예: <example>fix-login-flow</example>)에 접두사를 추가합니다."
   },
   "auto.components.settings.GitPane.refreshLocalBaseDescription": {
-    "ko": "워크스페이스를 만들면 Orca가 원격 기준 브랜치를 새로고침하고 <mainBranch>main</mainBranch>이나 <masterBranch>master</masterBranch> 같은 해당 로컬 브랜치를 안전하게 앞으로 이동(fast-forward)합니다. 그러면 <diffCommand>git diff main...HEAD</diffCommand> 같은 명령이 오래된 이력과 비교하지 않습니다. 해당 브랜치에 커밋되지 않은 변경 사항이나 로컬에만 있는 커밋이 있으면 Orca는 업데이트를 건너뜁니다."
+    "ko": "워크스페이스 생성 시 원격 기준 브랜치를 새로고침하고 로컬 브랜치(예: <mainBranch>main</mainBranch> 또는 <masterBranch>master</masterBranch>)를 fast-forward 하여 <diffCommand>git diff main...HEAD</diffCommand> 등의 비교를 정확하게 합니다. 커밋하지 않은 변경 사항이나 로컬 전용 커밋이 있는 브랜치는 건너뜁니다."
   },
   "auto.components.settings.RepositoryHooksSection.issueCommandDescription": {
     "ko": "필요하면 기본 명령을 재정의할 수 있습니다. 연결된 이슈 또는 PR의 URL에는 <artifactUrl>{{artifact_url}}</artifactUrl> 변수를 사용하세요."
@@ -5555,15 +5264,6 @@
   "auto.components.artifacts.ArtifactListTableHeader.actions": {
     "ko": "작업"
   },
-  "components.workspace.cleanup.browse.host": {
-    "ko": "호스트"
-  },
-  "components.workspace.cleanup.browse.sort.host": {
-    "ko": "호스트"
-  },
-  "components.workspace.cleanup.browse.agent.idle": {
-    "ko": "유휴 상태"
-  },
   "auto.components.activity.clearCompleted.undo": {
     "ko": "실행 취소"
   },
@@ -5593,5 +5293,122 @@
   },
   "components.native-chat.subagents.state.idle": {
     "ko": "유휴"
+  },
+  "auto.components.settings.RuntimeAccessGrantList.revoke": {
+    "ko": "무효화"
+  },
+  "auto.components.settings.RuntimeAccessGrantList.6f6d5188ed": {
+    "ko": "{{value0}} 무효화"
+  },
+  "auto.components.settings.RuntimeAccessGrantList.sshAccessCaveat": {
+    "ko": "링크를 무효화하면 그 링크가 연 터미널에서 만든 링크도 무효화됩니다. SSH 또는 링크를 통해 이 컴퓨터의 터미널을 쓸 수 있는 사람은 여전히 다시 페어링할 수 있습니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.ff80904fc4": {
+    "ko": "브라우저 또는 데스크톱 클라이언트용으로 나중에 무효화할 수 있는 액세스 권한을 만듭니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.e8d83f2b0f": {
+    "ko": "공유 액세스 권한을 무효화하지 못했습니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.9f8e037c4a": {
+    "ko": "공유 액세스 권한을 무효화했습니다."
+  },
+  "auto.components.settings.RuntimePairingUrlGenerator.d797f516b1": {
+    "ko": "공유 액세스 권한이 이미 무효화되었습니다."
+  },
+  "auto.components.settings.serverList.shareDialogDescriptionRuns": {
+    "ko": "링크가 있는 사람은 링크를 무효화할 때까지 이 컴퓨터에서 사용자 권한으로 명령을 실행할 수 있습니다."
+  },
+  "auto.components.status.bar.RuntimeHostStatusRow.access_revoked": {
+    "ko": "액세스 권한 해제됨"
+  },
+  "auto.components.settings.RuntimeEnvironmentsPane.serverAccessRevoked": {
+    "ko": "액세스 권한 해제됨"
+  },
+  "auto.components.status.bar.RuntimeHostStatusRow.access_revoked_summary": {
+    "ko": "이 서버가 이 컴퓨터의 액세스 권한을 해제했습니다."
+  },
+  "auto.components.settings.mobile.pane.search.905c65a308": {
+    "ko": "해제"
+  },
+  "auto.components.settings.shareSkills.manageTitle": {
+    "ko": "링크 관리 또는 무효화"
+  },
+  "auto.components.settings.shareSkills.manageDescription": {
+    "ko": "링크를 무효화하면 이후 액세스가 차단됩니다. 다른 컴퓨터에 이미 설치된 스킬은 그대로 유지됩니다."
+  },
+  "auto.components.settings.shareSkills.linkRevoked": {
+    "ko": "링크를 무효화했습니다."
+  },
+  "auto.components.settings.shareSkills.revokeFailed": {
+    "ko": "Orca가 이 링크를 무효화하지 못했습니다."
+  },
+  "auto.components.settings.shareSkills.keywordRevoke": {
+    "ko": "무효화"
+  },
+  "auto.components.skills.install.shareUnavailable": {
+    "ko": "이 공유를 사용할 수 없습니다. 링크가 유효하지 않거나 만료되었거나 무효화되었을 수 있습니다."
+  },
+  "auto.components.sidebar.AddRemoteHostDialog.identityFile": {
+    "ko": "개인 키 파일"
+  },
+  "auto.components.settings.RepositoryPane.499a437335": {
+    "ko": "표시 정보"
+  },
+  "auto.components.settings.browser.search.userAgent.identity": {
+    "ko": "ID"
+  },
+  "auto.components.PullRequestPage.03282ff3b9": {
+    "ko": "리뷰어가 요청됨"
+  },
+  "auto.components.settings.PluginContributionActionSyntax.openExtension": {
+    "ko": "{{value0}} 파일을 열면 적용됩니다"
+  },
+  "auto.components.settings.PluginContributionActionSyntax.openFilename": {
+    "ko": "{{value0}}을(를) 열면 적용됩니다"
+  },
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3": {
+    "ko": "터미널과 채팅에서 링크 및 파일 경로를 여는 방식을 선택하세요."
+  },
+  "auto.components.browser-pane.markup.drawHintBadge": {
+    "ko": "새 기능"
+  },
+  "bots.chats.newTag": {
+    "ko": "신규"
+  },
+  "bots.github.setup.new": {
+    "ko": "신규"
+  },
+  "components.contextualTours.badgeNew": {
+    "ko": "새 기능"
+  },
+  "components.native-chat.newRowsMarker": {
+    "ko": "새 메시지"
+  },
+  "featureTips.eyebrowNew": {
+    "ko": "새 기능"
+  },
+  "settings.bots.tools.sourcePlaceholder": {
+    "ko": "https://… 또는 npx …"
+  },
+  "auto.components.TaskPage.issueStateDuplicate": {
+    "ko": "중복"
+  },
+  "settings.bots.tidyUp.review": {
+    "ko": "검토"
+  },
+  "auto.components.workspace.cleanup.WorkspaceCleanupDialog.4a35c08764": {
+    "ko": "검토"
+  },
+  "auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a": {
+    "ko": "검토"
+  },
+  "components.native-chat.reply.action": {
+    "ko": "답장"
+  },
+  "common.new": {
+    "ko": "새로 만들기"
+  },
+  "components.tabGroup.splitPaneLanding.new": {
+    "ko": "새로 만들기"
   }
 }

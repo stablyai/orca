@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RepoUpdate } from '@/store/repos/repo-state'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -159,7 +160,8 @@ const SLOW_HOST_STORE = {
 }
 
 function Peek({ repo: seeded }: { repo: Repo }): React.JSX.Element {
-  const repo = useAppStore((state) => state.repos.find((item) => item.id === seeded.id)) ?? seeded
+  const repo =
+    useAppStoreKey('repos', (repos) => repos.find((item) => item.id === seeded.id)) ?? seeded
   return (
     <div className="h-[640px] p-3">
       <ProjectPeekPopover repo={repo}>
@@ -416,5 +418,29 @@ export const slowHostUpload = defineFixture({
     window.api.gh.repoUpstream = async () => null
   },
   render: () => <Peek repo={uploadRepo} />,
+  interact: openImageTab
+})
+
+const longOwnerRepo: Repo = {
+  ...githubRepo,
+  id: 'long-owner',
+  repoIcon: null,
+  gitRemoteIdentity: {
+    canonicalKey: 'github.com/acme-platform-infrastructure-engineering-team/billing',
+    remoteName: 'origin',
+    remoteUrl: 'git@github.com:acme-platform-infrastructure-engineering-team/billing.git'
+  }
+}
+
+/** A long owner at the narrowest width, where the subtitle must keep the repo name. */
+export const longOwnerNarrow = defineFixture({
+  width: 380,
+  store: STORE,
+  render: () => (
+    <>
+      <style>{'[data-slot="popover-content"] { width: 260px !important; }'}</style>
+      <Peek repo={longOwnerRepo} />
+    </>
+  ),
   interact: openImageTab
 })

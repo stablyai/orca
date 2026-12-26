@@ -4,9 +4,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DocsReadView, DocsWriteView } from '../../shared/google/google-files-types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { appendRequests } from './google-docs-markdown'
+import { createDocReplacementPreview } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
 import {
   documentTexts,
@@ -65,7 +67,7 @@ export async function readDoc(
     ...(page.nextOffset !== undefined || laterPage
       ? {
           part: {
-            from: Math.min(args.offset ?? 0, page.total),
+            from: page.from,
             to: page.nextOffset ?? page.total,
             of: page.total
           }
@@ -88,7 +90,7 @@ export async function createDoc(
   const folder = args.folder ? await resolveFolder(api, args.folder) : undefined
   const url = allDrives(new URL(`${DRIVE_UPLOAD}/files`))
   url.searchParams.set('uploadType', 'multipart')
-  url.searchParams.set('fields', 'id,name,webViewLink')
+  url.searchParams.set('fields', 'id,name,mimeType,webViewLink')
   const file = await api.send(
     'drive',
     {
@@ -130,13 +132,28 @@ const BatchSchema = lazyZodSchema(() =>
   })
 )
 
-async function batchUpdate(api: GoogleApi, id: string, requests: unknown[], suggest = false) {
+async function batchUpdate(
+  api: GoogleApi,
+  doc: GoogleDocument,
+  requests: unknown[],
+  suggest = false
+) {
   return api.send(
     'docs',
     {
       method: 'POST',
-      url: `${DOCS}/${encodeURIComponent(id)}:batchUpdate`,
-      json: { requests, ...(suggest ? { writeControl: { writeMode: 'SUGGEST' } } : {}) }
+      url: `${DOCS}/${encodeURIComponent(doc.documentId)}:batchUpdate`,
+      json: {
+        requests,
+        ...(doc.revisionId || suggest
+          ? {
+              writeControl: {
+                ...(doc.revisionId ? { requiredRevisionId: doc.revisionId } : {}),
+                ...(suggest ? { writeMode: 'SUGGEST' } : {})
+              }
+            }
+          : {})
+      }
     },
     parseGoogleJson(BatchSchema)
   )
@@ -153,14 +170,18 @@ export async function appendDoc(
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
-  const lastText = (last?.paragraph?.elements ?? [])
-    .map((part) => part.textRun?.content ?? '')
-    .join('')
-  const tabId = first?.tabProperties?.tabId
-  const requests = appendRequests(args.markdown, endIndex - 1, lastText.trim().length > 0).map(
-    (request) => withTab(request, tabId)
+  const hasContent = (last?.paragraph?.elements ?? []).some(
+    (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
-  await batchUpdate(api, doc.documentId, requests)
+  const tabId = first?.tabProperties?.tabId
+  const appended = await appendRequests(args.markdown, endIndex - 1, hasContent)
+  const requests = appended.map((request) => withTab(request, tabId))
+  if (requests.length === 0) {
+    throw new GoogleToolError(
+      'That Markdown has no text to add. Give text with --body or --body-file.'
+    )
+  }
+  await batchUpdate(api, doc, requests)
   return written(api, doc, 'Added to the end')
 }
 
@@ -186,22 +207,38 @@ export async function replaceInDoc(
   args: { ref: string; pairs: ReplacePair[]; suggest?: boolean; all?: boolean; matchCase?: boolean }
 ): Promise<DocsWriteView> {
   const doc = await getDocument(api, args.ref)
-  const texts = documentTexts(doc)
+  const preview = await createDocReplacementPreview(
+    documentTexts(doc).map(({ text }) => text),
+    args.matchCase === true
+  )
   const problems: string[] = []
   for (const [index, pair] of args.pairs.entries()) {
     const label =
       args.pairs.length > 1 ? `Pair ${index + 1} ("${short(pair.old)}")` : `"${short(pair.old)}"`
+    const spansBreak = `${label} spans a line break; replace one paragraph at a time.`
     if (pair.old.includes('\n') || pair.old.includes(VERTICAL_TAB)) {
-      problems.push(`${label} spans a line break; replace one paragraph at a time.`)
+      problems.push(spansBreak)
       continue
     }
-    const count = findInDocument(texts, pair.old, args.matchCase === true).length
+    const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
+    const { count, found } = await preview.find(pair.old)
+    const timesInDoc = `${label} is in the doc ${count} times. Quote more of the text around it`
     if (count === 0) {
-      problems.push(`${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`)
+      // `docs read` shows a line break in a table cell as `<br>`.
+      const withBreaks = pair.old.replaceAll('<br>', VERTICAL_TAB)
+      const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
+      problems.push(breaks ? spansBreak : notInDoc)
     } else if (count > 1 && !args.all) {
-      problems.push(
-        `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
-      )
+      problems.push(`${timesInDoc}, or pass --all.`)
+    } else if (
+      // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
+      !args.suggest &&
+      index < args.pairs.length - 1 &&
+      !(await preview.replace(found, pair.new))
+    ) {
+      // Later pairs can't be checked without this one.
+      problems.push(`${timesInDoc}.`)
+      break
     }
   }
   if (problems.length > 0) {
@@ -209,7 +246,7 @@ export async function replaceInDoc(
   }
   const answer = await batchUpdate(
     api,
-    doc.documentId,
+    doc,
     args.pairs.map((pair) => ({
       replaceAllText: {
         containsText: { text: pair.old, matchCase: args.matchCase === true },
@@ -260,7 +297,7 @@ export async function commentOnDoc(
   }
   const startIndex = only.text.at[only.start] ?? 0
   const endIndex = (only.text.at[only.start + args.on.length - 1] ?? startIndex) + 1
-  const answer = await batchUpdate(api, doc.documentId, [
+  const answer = await batchUpdate(api, doc, [
     {
       insertComment: {
         content: args.text,
@@ -276,7 +313,7 @@ export async function commentOnDoc(
   return written(api, doc, 'Commented on the quoted text')
 }
 
-const short = (text: string) => text.replace(/\s+/g, ' ').slice(0, 60)
+const short = (text: string) => sliceAtCodeUnitLimit(text.replace(/\s+/g, ' '), 60)
 
 const written = (api: GoogleApi, doc: GoogleDocument, done: string): DocsWriteView => ({
   account: api.email,

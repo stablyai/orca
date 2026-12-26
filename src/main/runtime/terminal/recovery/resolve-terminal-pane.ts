@@ -1,7 +1,12 @@
-import { terminalLaunchFacts } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { OrcaRuntimeWithCreateTerminal } from '../launch/terminal-create'
-import { OrcaRuntimeWithRestoredHandlePaneStart } from '../surface/restored-handle-pane-start'
+import type { OrcaRuntimeWithTerminalCreation } from '../launch/terminal-creation-runtime'
+import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
+import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
+import { RestoredHandlePanes } from '../surface/restored-handle-panes'
 import type {
+  RuntimeTerminalInteractiveWait,
+  RuntimeTerminalListResult,
+  RuntimeTerminalOrphanAdoptionRequest,
+  RuntimeTerminalOrphanAdoptionResult,
   RuntimeTerminalRead,
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow,
@@ -15,30 +20,68 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import {
-  buildVisibleSnapshotReadFallback,
-  labelTerminalReadSource,
-  readTerminalTail
-} from '../output/tail/terminal-tail-read'
-import { readSleptAgentTerminal } from './slept-agent-terminal-read'
-import { getTerminalState } from '../wait/terminal-wait-results'
-import { readStructuredWorkerTerminal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-read'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { TerminalReads } from '../output/terminal-reads'
+import { DEFAULT_TERMINAL_LIST_LIMIT } from '../query/terminal-list-limit'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { SavedPaneOutput } from './saved-pane-output'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithRestoredHandlePaneStart {
+export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithAdoptTerminalOrphansFromInventory {
+  private readonly terminalReads = new TerminalReads(
+    {
+      getOrchestrationDb: () => this.getOrchestrationDbIfAvailable?.() ?? null,
+      sleptAgentHandle: (handle) => this.sleptAgents.find(handle),
+      getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
+      getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle),
+      assertHandleTargetsPty: (handle, ptyId) =>
+        this.assertLiveTerminalHandleTargetsPty(handle, ptyId),
+      readPty: (handle, pty, opts) => this.readPtyTerminal(handle, pty, opts)
+    },
+    this.paintedReads,
+    this.terminalScreens,
+    new SavedPaneOutput({
+      storedPaneBinding: (leaf) => this.storedPaneBinding(leaf),
+      getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+      getStore: () => this.store
+    })
+  )
+
+  protected readonly restoredHandlePanes = new RestoredHandlePanes({
+    wakeSleptAgentHandle: (handle, bounds) => this.wakeSleptAgentHandle(handle, bounds),
+    ensurePaneStarted: (pane) => this.ensureRestoredPaneStarted(pane),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    issuePtyHandle: (pty) => this.issuePtyHandle(pty),
+    hasLivePty: (handle) => Boolean(this.getLivePtyForHandle(handle)),
+    getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf,
+    mainShowsWorkspace: (worktreeId) =>
+      startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId) ?? false,
+    isHeldByRemoval: ({ worktreeId, tabId, leafId }) =>
+      this.isRemovingTabWorkspace(worktreeId, tabId) &&
+      !this.paneStarter().hasLiveOrPendingStart(worktreeId, makePaneKey(tabId, leafId))
+  })
+
+  /** Resume an Agent-slept pane in place; null when the handle names no slept agent. */
+  abstract wakeSleptAgentHandle(
+    handle: string,
+    bounds: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<string> | null
+
+  abstract getTerminalInteractiveWait(
+    handle: string
+  ): Promise<RuntimeTerminalInteractiveWait | null | undefined>
+
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
   abstract createTerminal(
-    ...args: Parameters<OrcaRuntimeWithCreateTerminal['createTerminal']>
-  ): ReturnType<OrcaRuntimeWithCreateTerminal['createTerminal']>
+    ...args: Parameters<OrcaRuntimeWithTerminalCreation['createTerminal']>
+  ): ReturnType<OrcaRuntimeWithTerminalCreation['createTerminal']>
 
   abstract getTerminalHandleForPaneKey(paneKey: string): string | null
   abstract getPtyExecutionHostMetadata(
     ptyId: string | null
   ): Pick<RuntimeTerminalCreate, 'executionHostId' | 'hostPlatform' | 'incarnationId'>
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
-  protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   protected abstract buildPtyTerminalSummary(
     pty: RuntimePtyWorktreeRecord,
     worktreesById: Map<string, ResolvedWorktree>
@@ -73,9 +116,13 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       (worktreeId): worktreeId is string => Boolean(worktreeId)
     )
     const worktreeId = candidateWorktreeIds[0] ?? null
+    // A caller names the pane's own workspace or the one it runs in; a teammate's own is filed under their key.
     if (
       (candidateWorktreeIds.length > 1 && new Set(candidateWorktreeIds).size > 1) ||
-      (expectedWorktreeId && candidateWorktreeIds.some((id) => id !== expectedWorktreeId)) ||
+      (expectedWorktreeId &&
+        candidateWorktreeIds.some(
+          (id) => id !== expectedWorktreeId && physicalWorkspaceOf(id) !== expectedWorktreeId
+        )) ||
       (expectedWorktreeId && candidateWorktreeIds.length === 0)
     ) {
       // Why: pane coordinates restored by a paired client must not cross workspace ownership.
@@ -98,113 +145,24 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       leafId: parsed?.leafId ?? record?.leafId ?? '',
       ptyId: record?.ptyId ?? null,
       connected: pty?.connected === true,
-      ...(worktreeId ? { worktreeId } : {}),
+      ...(worktreeId ? { worktreeId: physicalWorkspaceOf(worktreeId) } : {}),
       ...this.getPtyExecutionHostMetadata(record?.ptyId ?? pty?.ptyId ?? null)
     }
   }
 
-  /** Whether the caller's handle still names the pane it asks to recover. */
-  private handleNamesRecoveredPane(
-    handle: string,
-    paneKey: string,
-    worktreeId: string,
-    pty: RuntimePtyWorktreeRecord
-  ): boolean {
-    const handlePaneKey = this.getPaneKeyForTerminalHandle(handle)
-    if (handlePaneKey === paneKey) {
-      return true
-    }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || handlePaneKey !== null) {
-      return false
-    }
-    // A pane-resolved handle may learn its connected replacement only after its own terminal ended; never spawn here.
-    const staleRecord = this.handles.get(handle)
-    const stale = staleRecord?.ptyId ? this.ptysById.get(staleRecord.ptyId) : undefined
-    return (
-      staleRecord?.issuedForPaneKey === paneKey &&
-      !stale?.connected &&
-      pty.connected &&
-      this.getTerminalWorktreeIdForHandle(handle) === worktreeId
-    )
-  }
-
-  async recoverTerminalPane(
-    paneKey: string,
-    expectedWorktreeId: string,
-    expectedHandle?: string
-  ): Promise<RuntimeTerminalResolvePane> {
+  getTerminalWorktreeIdForPaneKey(paneKey: string): string | null {
     const parsed = parsePaneKey(paneKey)
-    const pty = this.getPtyRecordForPaneKey(paneKey)
-    if (
-      !parsed ||
-      !pty ||
-      !expectedHandle ||
-      pty.worktreeId !== expectedWorktreeId ||
-      !this.handleNamesRecoveredPane(expectedHandle, paneKey, expectedWorktreeId, pty)
-    ) {
-      throw new Error('terminal_not_found')
-    }
-    const recoveryKey = `${expectedWorktreeId}\0${paneKey}`
-    const pending = this.terminalPaneRecoveryByIdentity.get(recoveryKey)
-    if (pending) {
-      return pending
-    }
-    if (pty?.connected) {
-      const current = this.resolveTerminalPane(paneKey, expectedWorktreeId)
-      if (expectedHandle === undefined || current.handle !== expectedHandle) {
-        return current
-      }
-      throw new Error('terminal_not_recoverable')
-    }
-    const expiredLease = this.getRecentExpiredSshLease(
-      expectedWorktreeId,
-      parsed.tabId,
-      parsed.leafId,
-      pty.ptyId
-    )
-    if (!expiredLease) {
-      // Only an unsuperseded expired relay lease permits recreation; terminated/recycled/superseded ids must not adopt another process.
-      throw new Error('terminal_not_recoverable')
-    }
-    // Expired leases and disconnected records prove only lost routing; live/unverifiable verdicts refuse duplicate spawns.
-    // Do not require exited: host-certified exits terminate leases, while reachable not-found can follow relay restart (docs/reference/ssh-execution-boundary.md).
-    const liveness = this.getPtyLivenessVerdict(pty.ptyId)
-    if (liveness?.status === 'unverifiable' || liveness?.status === 'live') {
-      throw new Error('terminal_not_recoverable')
-    }
-    // Why: disconnected PTYs can reissue handles during graph cleanup; only a connected replacement satisfies the pane CAS.
-    const recovery = this.createTerminal(`id:${expectedWorktreeId}`, {
-      tabId: parsed.tabId,
-      leafId: parsed.leafId,
-      focus: false,
-      // Replacing a pane its relay lost is no new work in the workspace.
-      reopensPane: true
-    }).then((terminal) => ({
-      ...terminalLaunchFacts(terminal),
-      handle: terminal.handle,
-      tabId: parsed.tabId,
-      leafId: parsed.leafId,
-      ptyId: terminal.ptyId ?? null,
-      worktreeId: expectedWorktreeId,
-      ...(terminal.incarnationId ? { incarnationId: terminal.incarnationId } : {})
-    }))
-    this.terminalPaneRecoveryByIdentity.set(recoveryKey, recovery)
-    const clearRecovery = (): void => {
-      if (this.terminalPaneRecoveryByIdentity.get(recoveryKey) === recovery) {
-        this.terminalPaneRecoveryByIdentity.delete(recoveryKey)
-      }
-    }
-    void recovery.then(clearRecovery, clearRecovery)
-    return recovery
+    const leaf = parsed ? this.leaves.get(this.getLeafKey(parsed.tabId, parsed.leafId)) : null
+    return leaf?.worktreeId ?? this.getPtyRecordForPaneKey(paneKey)?.worktreeId ?? null
   }
 
   async showTerminal(handle: string): Promise<RuntimeTerminalShow> {
-    // A slept agent whose tab isn't mounted shows as the idle agent its saved record names.
-    const pty = this.unmountedSleptAgentLeaf(handle) ? null : this.getLivePtyForHandle(handle)
+    // A slept agent shows as the idle agent in its pane, not as its stopped process.
+    const pty = this.sleptAgents.find(handle) ? null : this.getLivePtyForHandle(handle)
     if (pty) {
       const worktreesById = await this.getResolvedWorktreeMap()
       const summary = this.buildPtyTerminalSummary(pty.pty, worktreesById)
-      const preview = await this.visibleSnapshotPreview(pty.pty.ptyId, summary.preview)
+      const preview = await this.paintedReads.preview(pty.pty.ptyId, summary.preview)
       this.assertLiveTerminalHandleTargetsPty(handle, pty.pty.ptyId)
       const agentWait = await this.getTerminalInteractiveWait(handle)
       const recorded = this.paneOfPty(pty.pty)
@@ -219,15 +177,15 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
         ...(agentWait !== undefined ? { agentWait } : {})
       }
     }
-    const graphEpoch = this.captureReadyGraphEpoch()
+    const graphEpoch = this.graphAuthority.captureReadyEpoch()
     const worktreesById = await this.getResolvedWorktreeMap()
-    this.assertStableReadyGraph(graphEpoch)
-    const leaf = this.unmountedSleptAgentLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
+    this.graphAuthority.assertStableReady(graphEpoch)
+    const leaf = this.sleptAgents.unmountedLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
     const summary = this.buildTerminalSummary(leaf, worktreesById)
     const preview = leaf.ptyId
-      ? await this.visibleSnapshotPreview(leaf.ptyId, summary.preview)
+      ? await this.paintedReads.preview(leaf.ptyId, summary.preview)
       : summary.preview
-    this.assertStableReadyGraph(graphEpoch)
+    this.graphAuthority.assertStableReady(graphEpoch)
     if (leaf.ptyId) {
       this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId)
     }
@@ -242,85 +200,63 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     }
   }
 
-  async readTerminal(
+  readTerminal(
     handle: string,
     opts: { cursor?: number; limit?: number; screen?: boolean } = {},
     providerSnapshot: RuntimeProviderSnapshotReadOptions = {}
   ): Promise<RuntimeTerminalRead> {
-    // Structured workers have no PTY/leaf; read their journal before PTY lookup can falsely call the handle stale.
-    const structured = await readStructuredWorkerTerminal({
-      handle,
-      db: this.getOrchestrationDbIfAvailable?.() ?? null,
-      ...(opts.cursor === undefined ? {} : { cursor: opts.cursor }),
-      ...(opts.limit === undefined ? {} : { limit: opts.limit })
-    })
-    if (structured) {
-      // `screen` asks for a rendered grid; there is none, and the journal is the whole record.
-      return { ...structured, source: opts.screen ? 'screen-unavailable' : 'stream' }
-    }
-    // A slept agent reads as idle, without waking.
-    const slept = this.sleptAgentHandle(handle)
-    if (slept) {
-      return readSleptAgentTerminal(handle, slept, opts, (pty) =>
-        this.readPtyTerminal(handle, pty, opts)
-      )
-    }
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = ORCA_LAYOUT_OWNER_IS_MAIN ? this.startRestoredHandlePane(handle) : null
-    if (starting) {
-      const target = await starting
-      return { ...(await this.readTerminal(target, opts, providerSnapshot)), handle }
-    }
-    const pty = this.getLivePtyForHandle(handle)
-    if (pty) {
-      const read = this.readPtyTerminal(handle, pty.pty, opts)
-      const visibleRead = opts.screen
-        ? await this.readRenderedScreen(pty.pty.ptyId, read, opts)
-        : await this.withVisibleSnapshotFallback(pty.pty.ptyId, read, opts, providerSnapshot)
-      this.assertLiveTerminalHandleTargetsPty(handle, pty.pty.ptyId)
-      return labelTerminalReadSource(visibleRead)
-    }
-
-    const { leaf } = this.getLiveLeafForHandle(handle)
-    const read = readTerminalTail({
-      handle,
-      status: getTerminalState(leaf),
-      previewLines: leaf.tailBuffer,
-      completedLines: leaf.tailTranscriptBuffer,
-      partialLine: leaf.tailPartialLine,
-      completedLineCount: leaf.tailLinesTotal,
-      bufferTruncated: leaf.tailTruncated,
-      cursor: opts.cursor,
-      limit: opts.limit
-    })
-    if (!leaf.ptyId) {
-      return { ...read, source: opts.screen ? 'screen-unavailable' : 'stream' }
-    }
-    const visibleRead = opts.screen
-      ? await this.readRenderedScreen(leaf.ptyId, read, opts)
-      : await this.withVisibleSnapshotFallback(leaf.ptyId, read, opts, providerSnapshot)
-    this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId)
-    return labelTerminalReadSource(visibleRead)
+    return this.terminalReads.read(handle, opts, providerSnapshot)
   }
 
-  protected async readRenderedScreen(
-    ptyId: string,
-    read: RuntimeTerminalRead,
-    opts: { limit?: number } = {}
-  ): Promise<RuntimeTerminalRead> {
-    const visibleState = await this.readVisibleTerminalState(ptyId)
-    const projection =
-      visibleState ??
-      (await this.readProviderTerminalTailLines(ptyId, opts.limit, { visibleScreenOnly: true }))
-    if (projection.lines.length === 0) {
-      return { ...read, source: 'screen-unavailable' }
-    }
-    return buildVisibleSnapshotReadFallback(
-      read,
-      projection.lines,
-      opts.limit,
-      projection.draft,
-      projection.tailRows
+  async listTerminals(
+    worktreeSelector?: string,
+    limit = DEFAULT_TERMINAL_LIST_LIMIT,
+    opts: {
+      handles?: readonly string[]
+      requireFreshPtyLiveness?: boolean
+      includeVisualLayouts?: boolean
+      takes?: (filedIn: string) => boolean
+      alternateScreenGridPreviews?: boolean
+    } = {}
+  ): Promise<RuntimeTerminalListResult> {
+    return this.terminalList.list(worktreeSelector, limit, opts)
+  }
+
+  protected getTerminalTopologyRevision(worktreeId: string): number {
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    return (
+      this.getWorkspaceSessionForWorktree(worktreeId)?.terminalTopologyRevisionByRepoId?.[repoId] ??
+      this.terminalTopologyRevisionByRepoId.get(repoId) ??
+      0
     )
+  }
+
+  async adoptTerminalOrphans(
+    request: RuntimeTerminalOrphanAdoptionRequest
+  ): Promise<RuntimeTerminalOrphanAdoptionResult> {
+    if (request.claims.length === 0) {
+      throw new Error('terminal_orphan_claims_required')
+    }
+    const workspace = await this.resolveTerminalWorkspaceLaunchScope(request.worktree)
+    return this.terminalLeases.run(workspace.id, async () => {
+      const resolvedWorkspace = workspace.folderWorkspace
+        ? this.folderWorkspaceToResolvedWorktree(workspace.folderWorkspace)
+        : await this.resolveGitWorktreeSelector(`id:${workspace.id}`)
+      const inventory = await this.refreshPtyWorktreeRecordsWithControllerInventory(
+        [resolvedWorkspace],
+        workspace.id,
+        undefined,
+        workspace.connectionId ?? null
+      )
+      if (!inventory) {
+        throw new Error('terminal_liveness_unavailable')
+      }
+      return this.adoptTerminalOrphansFromInventoryUnderMutation(
+        request,
+        workspace,
+        inventory,
+        'client'
+      )
+    })
   }
 }

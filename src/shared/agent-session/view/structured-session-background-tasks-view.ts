@@ -17,6 +17,10 @@ export type StructuredSessionBackgroundTasksView = {
   settledTasks: AgentSessionBackgroundTask[]
   /** The host's child records, when it publishes them; the rows then read these. */
   children?: AgentChildWorkView[]
+  /** Finished agents and ended runs to read, never work: they move no indicator and offer no Stop. */
+  finishedRuns?: AgentChildWorkView[]
+  /** Host time of the latest accepted send. */
+  lastSendAt?: number
   supportsStop: boolean
   /** Offer untargeted Stop if no targeted stop exists and host supports it, or if idle unlisted work can be reached by ending the agent. */
   offersStopAll: boolean
@@ -61,7 +65,13 @@ export function structuredSessionBackgroundTasksView(
     !tasks.length &&
     Boolean(backgroundTasks?.children?.length || backgroundTasks?.tasks?.length)
   const incomplete = monitoring && backgroundTasks.incomplete === true
-  const show = monitoring && (incomplete || (!onlyFinished && !onlyForeground))
+  const finishedRuns = monitoring ? backgroundTasks.finishedRuns : undefined
+  const onlyFinishedRuns =
+    Boolean(finishedRuns?.length) &&
+    !children?.length &&
+    !tasks.length &&
+    !backgroundTasks?.workerDock
+  const show = monitoring && (incomplete || (!onlyFinished && !onlyForeground && !onlyFinishedRuns))
   // Commands and rewind follow the listed records, as the host's own admission does.
   const liveWork = children ? agentChildWorkLiveness(children) !== null : show
   const supportsStop = backgroundTasks?.supportsTaskStop === true
@@ -72,6 +82,10 @@ export function structuredSessionBackgroundTasksView(
     // Running work only, from any host: an older host's finished rows are not shown either.
     settledTasks: NO_TASKS,
     ...(children ? { children } : {}),
+    ...(finishedRuns ? { finishedRuns } : {}),
+    ...(finishedRuns && backgroundTasks?.lastSendAt !== undefined
+      ? { lastSendAt: backgroundTasks.lastSendAt }
+      : {}),
     supportsStop,
     // Missing supportsStopAll is legacy support; only explicit false means no untargeted Stop.
     offersStopAll:
@@ -80,6 +94,14 @@ export function structuredSessionBackgroundTasksView(
     incomplete,
     ...(backgroundTasks?.workerDock ? { workerDock: backgroundTasks.workerDock } : {})
   }
+}
+
+/** Whether the roster holds live or unlisted child work; a worker-dock marker alone is not work. */
+export function structuredSessionBackgroundTasksHoldWork(
+  backgroundTasks: AgentSessionBackgroundTaskState | null | undefined
+): boolean {
+  const view = structuredSessionBackgroundTasksView(backgroundTasks, null)
+  return view.isMonitoring || view.incomplete
 }
 
 /** Identify listed runs by invocation because providers reuse IDs across child runs; old hosts fall back to provider ID. */

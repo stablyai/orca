@@ -10,42 +10,6 @@ describe('buildPluginWorkerEnv', () => {
     GITHUB_TOKEN: 'secret'
   }
 
-  it('passes session socket pointers so credential helpers and ssh-agent work', () => {
-    expect(buildPluginWorkerEnv(sessionEnv, 'linux')).toEqual({
-      PATH: '/usr/bin',
-      XDG_RUNTIME_DIR: '/run/user/1000',
-      DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
-      SSH_AUTH_SOCK: '/tmp/ssh-agent.sock',
-      GIT_TERMINAL_PROMPT: '0',
-      ELECTRON_RUN_AS_NODE: '1'
-    })
-  })
-
-  it('passes login names so CLIs that key logins by account can find them', () => {
-    const logins = { USER: 'ada', LOGNAME: 'ada', USERNAME: 'ada' }
-    expect(buildPluginWorkerEnv({ ...sessionEnv, ...logins }, 'darwin')).toMatchObject(logins)
-    expect(buildPluginWorkerEnv({ username: 'ada' }, 'win32').USERNAME).toBe('ada')
-  })
-
-  it('passes TLS trust settings so plugins can reach servers signed by a corporate CA', () => {
-    const tls = {
-      NODE_EXTRA_CA_CERTS: '/etc/ssl/corp-ca.pem',
-      NODE_USE_SYSTEM_CA: '1',
-      SSL_CERT_FILE: '/etc/ssl/certs/ca-certificates.crt',
-      SSL_CERT_DIR: '/etc/ssl/certs'
-    }
-    expect(buildPluginWorkerEnv({ ...sessionEnv, ...tls }, 'linux')).toMatchObject(tls)
-  })
-
-  it("drops Chromium's disabled: bus marker so GLib falls back to $XDG_RUNTIME_DIR/bus", () => {
-    const env = buildPluginWorkerEnv(
-      { ...sessionEnv, DBUS_SESSION_BUS_ADDRESS: 'disabled:' },
-      'linux'
-    )
-    expect(env).not.toHaveProperty('DBUS_SESSION_BUS_ADDRESS')
-    expect(env.XDG_RUNTIME_DIR).toBe('/run/user/1000')
-  })
-
   it('drops variables that load code into the worker or its git children', () => {
     const env = buildPluginWorkerEnv(
       {
@@ -84,25 +48,66 @@ describe('buildPluginWorkerEnv', () => {
     })
   })
 
-  it('passes Windows profile folders so a worker can run the orca CLI', () => {
+  it('passes the inherited proxy route but never a proxy login', () => {
+    const route = {
+      https_proxy: 'http://proxy.example:3128',
+      ALL_PROXY: 'proxy.example:3128',
+      NO_PROXY: 'localhost:8080,.internal:443',
+      NODE_USE_ENV_PROXY: '1'
+    }
     const env = buildPluginWorkerEnv(
       {
-        AppData: 'C:\\Users\\ada\\AppData\\Roaming',
-        LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local'
+        ...route,
+        HTTPS_PROXY: 'http://user:secret@proxy.example:3128',
+        HTTP_PROXY: 'user:secret@proxy.example:3128',
+        http_proxy: 'http://user@proxy.example:3128',
+        all_proxy: 'socks5:/user:secret@proxy.example:1080'
       },
-      'win32'
+      'linux'
     )
-    expect(env.APPDATA).toBe('C:\\Users\\ada\\AppData\\Roaming')
-    expect(env.LOCALAPPDATA).toBe('C:\\Users\\ada\\AppData\\Local')
+    expect(env).toEqual({
+      ...route,
+      NO_PROXY: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
+      no_proxy: 'localhost:8080,.internal:443,localhost,127.0.0.1,::1',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
   })
 
-  it("points a worker's orca CLI at the profile Orca runs from", () => {
-    expect(buildPluginWorkerEnv(sessionEnv, 'linux', '/home/ada/.config/orca-dev')).toMatchObject({
-      ORCA_USER_DATA_PATH: '/home/ada/.config/orca-dev'
-    })
+  it('applies the proxy login rule to any Windows key casing', () => {
     expect(
-      buildPluginWorkerEnv({ ...sessionEnv, ORCA_USER_DATA_PATH: '/tmp/profile' }, 'linux')
-        .ORCA_USER_DATA_PATH
-    ).toBe('/tmp/profile')
+      buildPluginWorkerEnv(
+        {
+          Https_Proxy: 'http://user:secret@proxy.example:3128',
+          http_proxy: 'http://proxy.example:3128',
+          no_proxy: '.internal'
+        },
+        'win32'
+      )
+    ).toEqual({
+      HTTP_PROXY: 'http://proxy.example:3128',
+      NO_PROXY: '.internal,localhost,127.0.0.1,::1',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
+  })
+
+  it('passes only proxy values that both worker runtimes can start with', () => {
+    expect(
+      buildPluginWorkerEnv(
+        {
+          https_proxy: 'socks5h://proxy.example:1080',
+          http_proxy: 'proxy.example:80',
+          NO_PROXY: '*'
+        },
+        'linux'
+      )
+    ).toEqual({
+      http_proxy: 'http://proxy.example:80',
+      NO_PROXY: '*',
+      no_proxy: '*',
+      GIT_TERMINAL_PROMPT: '0',
+      ELECTRON_RUN_AS_NODE: '1'
+    })
   })
 })

@@ -10,7 +10,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
+import { ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from '../../pty/host-env/spawn-env-keys'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -22,17 +22,15 @@ import {
   createAcpAgentConnection,
   type AcpAgentConnectionOptions
 } from '../process/acp-agent-connection'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import { enterAcpListingAccount } from './acp-listing-account'
 import { acpListingSessionDiscard } from './acp-listing-session-discard'
 import { supportsAcpStructuredLocation } from '../session/acp-structured-location-support'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { acpChatHomeNow } from '../launch/acp-launch-home-before-first-turn'
-import {
-  resolveAcpLaunchInvocation,
-  type AcpLaunchInvocationDeps
-} from '../launch/acp-structured-launch-resolution'
+import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
+import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import {
   awaitAcpDiscovery,
   readAcpSessionCommands,
@@ -143,7 +141,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             const launchSpec = invocation.spec
             const launch = {
               ...invocation,
-              cwd,
+              cwd: await acpProcessCwd({ spec: launchSpec, cwd, env: invocation.env }),
               env: { ...invocation.env },
               envToDelete: [
                 ...invocation.envToDelete,
@@ -193,7 +191,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             // Like a model listing: no scan while the sign-in method changes, and the files a
             // start writes for the method saved now.
             const auth = invocation.antigravityChatAuth
-            gate = await enterAcpListingAccount(launchSpec, launch.env, auth, signal, check)
+            gate = await enterAcpListingAccount(launch, signal, check, accountHome)
             const gated = gate.signal
             discardSessions = acpListingSessionDiscard(
               spec.agent,
@@ -202,13 +200,20 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               cwd,
               launch
             )
-            let folderArgs: string[] = []
-            if (listing.sessionFolderArgs) {
-              folder = await acpRunFolder(
-                join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
-                deps.logger
-              )
-              folderArgs = listing.sessionFolderArgs(folder.path)
+            let args = [
+              ...launchSpec.args({ fullAccess: false, pluginDirs: skill?.pluginDirs ?? [] }),
+              ...(skill?.args ?? [])
+            ]
+            if (listing.argsInSessionFolder) {
+              folder = await (listing.createSessionFolder?.(deps.dataDirectory) ??
+                acpRunFolder(
+                  join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
+                  deps.logger
+                ))
+              args = await listing.argsInSessionFolder(folder.path, args, launch.env, {
+                antigravityChatAuth: auth
+              })
+              gated.throwIfAborted()
               check()
             }
             const connection = gate.retain(
@@ -216,14 +221,9 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                 {
                   ...launch,
                   env: { ...launch.env, ...skill?.env },
-                  args: [
-                    ...invocation.prefixArgs,
-                    ...launchSpec.args({ fullAccess: false, pluginDirs: skill?.pluginDirs ?? [] }),
-                    ...(skill?.args ?? []),
-                    ...folderArgs
-                  ]
+                  args: [...invocation.prefixArgs, ...args]
                 },
-                { clientInfo: acpClientInfo(launchSpec) }
+                acpConnectionProtocolOptions(launchSpec)
               )
             )
             owned = connection
@@ -240,18 +240,20 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   check()
                 },
                 disposableStorage: folder !== undefined || discardSessions !== null,
-                onSession: (sessionId) => started.push(sessionId),
+                onSession: gate?.onSession(started),
+                auth: { spec: launchSpec, env: launch.env, antigravityChatAuth: auth },
                 logger: deps.logger
               })
             )
             discovery.answer.then(answer, fail)
-            const evidence = await discovery.completion
-            const close = evidence.result
-            if (evidence.error || close?.root !== 'exited' || close.tree !== 'exited') {
+            const outcome = await discovery.completion
+            const close = outcome.result
+            const unproven = close?.tree ? close.tree !== 'exited' : close?.killDelivered === true
+            if ('error' in outcome || close?.root !== 'exited' || unproven) {
               deps.logger?.warn('ACP command discovery close evidence', {
                 scope: 'acp-command-discovery',
                 result: close,
-                error: evidence.error
+                error: outcome.error
               })
             }
             // Managed root completion ends this disposable owner; tree findings stay diagnostic.

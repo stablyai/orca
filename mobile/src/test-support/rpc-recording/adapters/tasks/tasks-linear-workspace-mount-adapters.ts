@@ -22,11 +22,20 @@ export function tasksLinearWorkspaceMountAdapters(
       const model = (): ConnectionPresentationModel =>
         mountFixture<ConnectionPresentationModel>({
           client,
-          linearAccountBindingRef: { current: null },
+          // A desktop that predates per-host tracker accounts: the switch re-reads settings, then sends untagged.
+          linearAccountBindingRef: {
+            current: { destination: Promise.resolve({ kind: 'legacy' }), hostCapabilities: [] }
+          },
           linearWorkspaceOptions: [
             { value: 'workspace-a', label: 'Acme' },
             { value: 'workspace-b', label: 'Beta' }
           ],
+          beginLinearWorkspaceSwitch: () => ({
+            earlier: undefined,
+            isCurrent: () => true,
+            finish: () => {}
+          }),
+          keepLinearWorkspace: () => {},
           loadLinearContext: () => {
             contextLoads++
             effect('linear.context-reloaded', { contextLoads })
@@ -40,7 +49,7 @@ export function tasksLinearWorkspaceMountAdapters(
             teamCount = (typeof next === 'function' ? next(new Set()) : next).size
           },
           setSelectedLinearWorkspaceId: (next) => {
-            selectedWorkspaceId = typeof next === 'function' ? next(selectedWorkspaceId) : next
+            selectedWorkspaceId = next
           },
           taskUiReady: true
         })

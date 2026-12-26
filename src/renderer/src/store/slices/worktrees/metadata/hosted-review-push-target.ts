@@ -1,12 +1,7 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { requestGitLabMrStartPoint } from '../../../../lib/source-control/review/gitlab-mr-start-point'
 import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type {
-  GitHubPrStartPoint,
-  GitPushTarget,
-  Worktree
-} from '../../../../../../shared/worktree/types'
+import type { GitPushTarget, Worktree } from '../../../../../../shared/worktree/types'
 
 export const hostedReviewPushTargetLookupsInFlight = new Set<string>()
 
@@ -19,7 +14,7 @@ export async function resolveGitHubReviewPushTarget(
     const result =
       target.kind === 'local'
         ? await window.api.worktrees.resolvePrBase({ repoId, prNumber })
-        : await callRuntimeRpc<GitHubPrStartPoint | { error: string }>(
+        : await callRuntimeRpc(
             target,
             'worktree.resolvePrBase',
             { repo: repoId, prNumber },
@@ -45,7 +40,15 @@ export async function resolveGitLabReviewPushTarget(
   mrIid: number
 ): Promise<GitPushTarget | undefined> {
   try {
-    const result = await requestGitLabMrStartPoint({ repoId, mrIid, target })
+    const result =
+      target.kind === 'local'
+        ? await window.api.worktrees.resolveMrBase({ repoId, mrIid })
+        : await callRuntimeRpc(
+            target,
+            'worktree.resolveMrBase',
+            { repo: repoId, mrIid },
+            { timeoutMs: 30_000 }
+          )
     if ('error' in result) {
       console.warn(`Failed to resolve push target for MR !${mrIid}: ${result.error}`)
       return undefined

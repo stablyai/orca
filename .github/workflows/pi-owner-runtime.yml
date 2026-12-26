@@ -29,6 +29,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            config
+            native
+            src/main/pi
+            src/packages
+            src/shared
+            tests/tools
       - uses: ./.github/actions/install-node-dependencies
       - name: Install pinned extension loader
         run: npm install --prefix .cache/pi-owner --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@0.83.0

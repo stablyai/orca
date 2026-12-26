@@ -6,7 +6,6 @@ import { shouldReconcileMissingSession } from './lifecycle/terminal-dead-session
 import { cancelPendingSafeFitContinuations } from '@/lib/pane-manager/terminal-fit/pane-fit-continuation-registry'
 import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
-import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
@@ -21,7 +20,8 @@ export type PanePtyBinding = IDisposable & {
   /** Mobile wake resumes hidden panes without reveal’s size/process reads; return the provider-session claim for started or latched wakes to prevent generic duplicate resume. */
   wakeHibernatedAgentIfArmed: (
     claimedProviderSessions?: Set<string>,
-    paneKey?: string
+    paneKey?: string,
+    skipDeferredRetry?: boolean
   ) => string | null
   /** Focus changes resample active-leaf identity because a live agent with stale shell state may emit no correcting command boundary. */
   sampleForegroundAgentOnFocus: () => void
@@ -91,6 +91,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.agentCompletionCoordinator.startProcessTracking()
       // Why: the hidden-delivery gate must follow every pane visibility flip.
       session.syncHiddenRendererPtyDelivery()
+      session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
       if (!session.deps.isVisibleRef.current) {
         session.pendingVisibleRemoteViewportClaim = false
       }
@@ -105,6 +106,9 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       consumeRestartReplacement(session)
       session.resumeDeferredSpawnOnReveal()
       session.mainPaneStartOnReveal?.()
+
+      session.transport.wakeForUse?.()
+
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
     },
@@ -114,8 +118,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.claimPendingVisibleRemoteViewport()
       session.ptySizeReassertion.request({ fit: false })
     },
-    wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey) {
-      return wakeHibernatedPaneIfArmed(session, claimedProviderSessions, paneKey)
+    wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey, skipDeferredRetry) {
+      return wakeHibernatedPaneIfArmed(session, claimedProviderSessions, paneKey, skipDeferredRetry)
     },
     sampleForegroundAgentOnFocus() {
       session.requestKnownWindowsShiftEnterReconfirmation()
@@ -136,6 +140,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       }, SHIFT_ENTER_RECONFIRM_IDLE_MS)
     },
     markShortcutTerminalInputSent() {
+      session.predictiveEcho?.onBoundaryInput()
       session.markInteractiveRedrawInput()
     },
     reconcileIfSessionMissing: session.reconcileIfSessionMissing,
@@ -225,9 +230,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.pendingTerminalBellNotification = false
       session.clearTerminalBellNotificationTimer()
       session.clearReattachIdleAgentCursorResetTimer()
-      session.cleanupHiddenOutputRestoreDeferredRetry()
-      session.cleanupHiddenOutputRestoreForegroundDeadline()
-      session.cleanupHiddenOutputRestoreFloodRepaint()
+      session.hiddenRestore.cancelTimers()
+      session.restoreFlood.cancelRepaint()
       session.flushRemoteProgramRedraw()
       session.unregisterBacklogRecovery?.()
       session.unregisterBacklogRecovery = null
@@ -258,7 +262,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       }
       session.imeCompositionRouteDisposable.dispose()
       session.onDataDisposable.dispose()
-      session.userInputActivityDisposable?.dispose()
+      session.userInputActivity.dispose()
       session.terminalCapabilityRepliesDisposable.dispose()
       session.onResizeDisposable.dispose()
       session.pane.container.removeEventListener(
@@ -276,6 +280,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.visibleForegroundSampleSettled = false
       session.paneForegroundAgentTracker.dispose()
       session.agentCompletionCoordinator.dispose()
+      session.predictiveEcho?.dispose()
     }
   }
 }

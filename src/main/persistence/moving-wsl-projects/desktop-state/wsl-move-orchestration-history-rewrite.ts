@@ -1,13 +1,12 @@
 /**
- * The desktop's orchestration history for a committed WSL move (owner decision 4: rewrite
- * in place, the desktop keeps coordinating). A settled local worker dispatch in a moved project,
+ * The desktop's orchestration history for a committed WSL move (rewritten
+ * in place: the desktop keeps coordinating). A settled local worker dispatch in a moved project,
  * and its worker-terminal row, take the host's worktree id. Everything else in orchestration.db
  * stays as written; `SQLITE_TABLE_DISPOSITIONS` gives each table's reason.
  */
 import { existsSync } from 'node:fs'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
-import { hardenOrchestrationDatabaseFiles } from '../../../runtime/orchestration/db/database-file-permissions'
-import { isOrchestrationDbBeingReplaced } from '../../../runtime/orchestration/db/orchestration-db-file'
+import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
@@ -56,7 +55,7 @@ function unlessListedIn(db: Database, table: string, dispatchIdColumn: string): 
 }
 
 /**
- * Rows to rewrite; a structured (chat) worker stays local with its chat (owner decision C). A live
+ * Rows to rewrite; a structured (chat) worker stays local with its chat. A live
  * row in scope throws, so the store gets no ledger entry and a later pass finds it settled.
  */
 function plan(
@@ -200,10 +199,6 @@ export function rewriteWslMoveOrchestrationHistoryFile(
   if (!existsSync(databasePath)) {
     return
   }
-  // Quit is swapping in a compacted copy; a write now would be lost. The move retries next launch.
-  if (isOrchestrationDbBeingReplaced(databasePath)) {
-    throw new Error('The orchestration database is being replaced at quit.')
-  }
   const db = new Database(databasePath, { fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
   try {
     // A FULL commit is on disk when it returns, which is what the ledger entry needs.
@@ -211,6 +206,6 @@ export function rewriteWslMoveOrchestrationHistoryFile(
     rewriteWslMoveOrchestrationHistory(db, scope)
   } finally {
     db.close()
-    hardenOrchestrationDatabaseFiles(databasePath)
+    hardenSqliteDatabaseFiles(databasePath)
   }
 }

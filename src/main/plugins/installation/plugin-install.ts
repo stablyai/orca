@@ -8,11 +8,11 @@ import {
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
-  isAllowedPluginGitUrl,
   PLUGIN_COMMIT_PATTERN,
   pluginInstallSourceSchema,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { serializePluginMutation } from './plugin-mutation-queue'
@@ -23,28 +23,24 @@ import {
 } from './plugin-install-staging'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 import { findPluginRollbackCandidate } from './plugin-rollback-candidate'
+import { writePluginRolledBackFrom } from './plugin-current-pointer'
 import { readPluginInstallProvenance } from './plugin-install-provenance'
 import { publishPluginInstall } from './plugin-install-publication'
 import {
   gitUrlPluginPublisher,
   localPluginPublisher
 } from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import {
-  isSameGitRepository,
-  splitQualifiedPluginKey
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
-import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
+import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
+import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
 export type { PluginInstallResult } from './plugin-install-staging'
+export { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
-export { removeInstalledPlugin, retireBundledPlugin } from './plugin-removal'
+export { removeInstalledPlugin } from './plugin-removal'
 
-export {
-  PLUGIN_LOCKFILE_MAX_BYTES,
-  pluginLockfilePath,
-  readPluginLockfile
-} from './plugin-install-lockfile-store'
+export { readPluginLockfile } from './plugin-install-lockfile-store'
 
 // Use system Git credentials without install scripts; publish immutable trees atomically and retain one rollback.
 
@@ -96,7 +92,6 @@ export async function installBundledPlugin(input: {
       source: { kind: 'bundled', bundleId: input.expectedPluginKey },
       resolvedCommit: null,
       identity: { pluginKey: input.expectedPluginKey },
-      repairCorruptedVersion: true,
       blockedPluginReason: input.blockedPluginReason
     })
   })
@@ -112,7 +107,7 @@ export async function installPluginFromGit(input: {
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
-  if (!isAllowedPluginGitUrl(input.url)) {
+  if (!isSafePluginGitUrl(input.url)) {
     return { ok: false, error: 'plugin Git URL must use HTTPS or SSH' }
   }
   return serializePluginMutation(input.pluginsDir, async () => {
@@ -152,7 +147,7 @@ export async function installPluginFromGit(input: {
         blockedPluginReason: input.blockedPluginReason
       })
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { ok: false, error: errorMessage(error) }
     } finally {
       await rm(stagingDir, { recursive: true, force: true })
     }
@@ -165,6 +160,8 @@ export async function installPluginFromMarketplace(input: {
   expectedPluginKey: string
   expectedResolvedCommit: string
   marketplace: { url: string; ref: string; resolvedCommit: string }
+  /** Every configured catalog, so the takeover guard resolves the install's own catalog. */
+  registeredCatalogs: RegisteredCatalogs
   plugin: { url: string; ref: string; path?: string }
   release?: PluginCatalogRelease
   blockedPluginReason?: (pluginKey: string) => string | null
@@ -173,6 +170,11 @@ export async function installPluginFromMarketplace(input: {
   requireInstalled?: boolean
   requireMissing?: boolean
   expectedInstalledContentHash?: string
+  /**
+   * Runs inside the serialized install queue only after guards/checkout/validation pass, before
+   * publish. Must not wait on the plugin service queue: an uninstall holds it while waiting here.
+   */
+  beforePublish?: (priorEntry: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   const source = pluginInstallSourceSchema.parse({
     kind: 'marketplace',
@@ -185,6 +187,7 @@ export async function installPluginFromMarketplace(input: {
   if (!PLUGIN_COMMIT_PATTERN.test(input.expectedResolvedCommit)) {
     return { ok: false, error: 'invalid previewed plugin commit' }
   }
+  const { beforePublish } = input
   return serializePluginMutation(input.pluginsDir, async () => {
     const entry = (await readPluginLockfile(input.pluginsDir)).plugins[input.expectedPluginKey]
     if (input.requireMissing && entry) {
@@ -196,15 +199,16 @@ export async function installPluginFromMarketplace(input: {
     ) {
       return { ok: false, error: 'plugin changed before its required release installed' }
     }
-    const installedFrom = entry?.source.kind === 'marketplace' ? entry.source.marketplace : null
-    if (input.requireInstalled && installedFrom?.url !== input.marketplace.url) {
+    // Why only the kind: the takeover guard below admits nothing but the install's own catalog.
+    if (input.requireInstalled && entry?.source.kind !== 'marketplace') {
       return { ok: false, error: 'plugin was removed before its update installed' }
     }
     // Why: a second catalog listing the same id must never take over an install silently.
     const takeoverError = pluginCatalogTakeoverError(
       input.expectedPluginKey,
       entry?.source,
-      input.marketplace
+      input.marketplace,
+      input.registeredCatalogs
     )
     if (takeoverError) {
       return { ok: false, error: takeoverError }
@@ -230,10 +234,11 @@ export async function installPluginFromMarketplace(input: {
         identity: { pluginKey: input.expectedPluginKey },
         ...(input.release ? { release: input.release } : {}),
         blockedPluginReason: input.blockedPluginReason,
-        manifestError: input.manifestError
+        manifestError: input.manifestError,
+        ...(beforePublish ? { beforePublish: () => beforePublish(entry ?? null) } : {})
       })
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { ok: false, error: errorMessage(error) }
     } finally {
       await rm(stagingDir, { recursive: true, force: true })
     }
@@ -281,9 +286,11 @@ export async function rollbackInstalledPlugin(input: {
       }
     }
     try {
+      // Why before publish: a crash right after publishing must still hold this release back.
+      await writePluginRolledBackFrom(pluginDir, candidate.currentContentHash)
       await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry: provenance })
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { ok: false, error: errorMessage(error) }
     }
     return {
       ok: true,
@@ -294,26 +301,4 @@ export async function rollbackInstalledPlugin(input: {
       resolvedCommit: provenance.resolvedCommit
     }
   })
-}
-
-/** Publisher of an existing install from the same source, so reinstalling keeps its key. */
-export async function installedPublisherFor(
-  pluginsDir: string,
-  sameSource: (source: PluginLockEntry['source']) => boolean
-): Promise<string | null> {
-  const entries = Object.values((await readPluginLockfile(pluginsDir)).plugins)
-  const entry = entries.find((candidate) => sameSource(candidate.source))
-  return entry ? (splitQualifiedPluginKey(entry.pluginKey)?.publisher ?? null) : null
-}
-
-export async function declaredPublisher(rootDir: string): Promise<string | undefined> {
-  try {
-    const raw: unknown = JSON.parse(await readPluginManifestText(rootDir))
-    const publisher =
-      typeof raw === 'object' && raw !== null && 'publisher' in raw ? raw.publisher : undefined
-    return typeof publisher === 'string' ? publisher : undefined
-  } catch {
-    // Why undefined: staging reports the unreadable manifest with its real error.
-    return undefined
-  }
 }

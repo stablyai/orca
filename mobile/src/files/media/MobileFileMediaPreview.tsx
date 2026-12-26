@@ -1,99 +1,130 @@
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text, View } from 'react-native'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
-import { PDF_MIME_TYPE, type MobileFileMedia } from './mobile-file-media'
-import { downloadMobileFileMedia, type MobileMediaSink } from './mobile-file-media-download'
-import { createMobileMediaSink } from './mobile-media-preview-cache'
+import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import {
+  isOfficeDocumentMime,
+  mobileFileMediaIdentityKey,
+  PDF_MIME_TYPE,
+  type MobileFileMedia
+} from './mobile-file-media'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { MobileMediaPlayback } from './MobileMediaPlayback'
-import { MobilePdfPreview } from './MobilePdfPreview'
+import { MobileDocumentPreview } from './MobileDocumentPreview'
+import { MobilePanZoomImage } from './presentation/MobilePanZoomImage'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
-import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { translate } from '../../i18n/mobile-i18n'
-import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { MobileMediaDownloadProgress } from './MobileMediaDownloadProgress'
+import { isSettledMediaState, useMobileFileMediaDownload } from './use-mobile-file-media-download'
 
-type State = { uri: string } | { error: string } | { bytes: number; total: number }
-type Props = { media: MobileFileMedia; client: MobileFilePreviewRpcSender | null; title: string }
-
-export function MobileFileMediaPreview(props: Props) {
-  const { worktreeId, relativePath, mimeType } = props.media
-  const key = JSON.stringify([worktreeId, relativePath, mimeType])
-  return mimeType === PDF_MIME_TYPE ? (
-    <MobilePdfPreview key={key} media={props.media} />
-  ) : (
-    <MediaDownload key={key} {...props} />
-  )
+type Props = {
+  media: MobileFileMedia
+  client: MobileFilePreviewRpcSender | null
+  connected?: boolean
+  title: string
+  refreshTerminalArtifactSource?: (
+    source: MobileTerminalArtifactPreviewSource,
+    refusal: RpcFailure['error'],
+    signal?: AbortSignal
+  ) => Promise<MobileTerminalArtifactPreviewSource | null>
 }
 
-function MediaDownload({ media, client, title }: Props) {
+export function MobileFileMediaPreview(props: Props) {
+  const { media } = props
+  const key = mobileFileMediaIdentityKey(media)
+  if (media.source !== 'terminalArtifact') {
+    if (media.mimeType === PDF_MIME_TYPE) {
+      return <MobileDocumentPreview key={key} media={media} kind="pdf" />
+    }
+    if (isOfficeDocumentMime(media.mimeType)) {
+      return <MobileDocumentPreview key={key} media={media} kind="office" />
+    }
+  }
+  return <MediaDownload key={key} {...props} />
+}
+
+function MediaDownload({
+  media,
+  client,
+  connected = client !== null,
+  title,
+  refreshTerminalArtifactSource
+}: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const locale = useMobileUiLocale()
-  const { worktreeId, relativePath, mimeType } = media
-  const [state, setState] = useState<State>({ bytes: 0, total: 0 })
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    let sink: MobileMediaSink | null = null
-    setState({ bytes: 0, total: 0 })
-    if (client) {
-      void (async () => {
-        try {
-          sink = createMobileMediaSink(relativePath, mimeType)
-          const uri = await downloadMobileFileMedia(
-            client,
-            { worktreeId, relativePath },
-            sink,
-            controller.signal,
-            (bytes, total) => setState({ bytes, total })
-          )
-          if (!controller.signal.aborted) {
-            setState({ uri })
-          }
-        } catch (error) {
-          if (!controller.signal.aborted) {
-            setState({
-              error:
-                error instanceof Error
-                  ? error.message
-                  : translate('files.fileMediaPreview.loadFailed', 'Unable to load media')
-            })
-          }
-        }
-      })()
-    }
-    return () => {
-      controller.abort()
-      sink?.dispose()
-    }
-  }, [client, worktreeId, relativePath, mimeType, attempt])
-  if (!client) {
+  const mimeType = media.mimeType
+  const isImage = mimeType.startsWith('image/')
+  const download = useMobileFileMediaDownload({
+    media,
+    client,
+    connected,
+    refreshTerminalArtifactSource
+  })
+  const { mediaKey, state, attempt, setAttempt } = download
+  if (!isSettledMediaState(state) && (!client || (!connected && !('error' in state)))) {
     return (
       <View style={styles.state}>
         <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
       </View>
     )
   }
+  if ('stream' in state) {
+    return (
+      <MobileMediaPlayback
+        key={`stream-${mediaKey}-${attempt}`}
+        stream={state.stream}
+        mimeType={mimeType}
+        title={title}
+        onStreamFallback={download.downloadInFull}
+        onStreamError={download.fail}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    )
+  }
   if ('uri' in state) {
+    if (isImage) {
+      return (
+        <View style={styles.imageContainer}>
+          <MobilePanZoomImage
+            uri={state.uri}
+            onError={() =>
+              download.fail(
+                translate('files.filePreviewScreen.loadFailed', 'Unable to load preview')
+              )
+            }
+            label={t('files.filePreviewBody.imageLabel', '{{title}} image', { title })}
+          />
+        </View>
+      )
+    }
     return <MobileMediaPlayback key={state.uri} uri={state.uri} mimeType={mimeType} title={title} />
   }
+  if ('hostOutdated' in state) {
+    return (
+      <HostUpdateNotice
+        variant="screen"
+        feature={t(
+          'files.fileMediaPreview.needsNewerOrca',
+          'Previewing media needs a newer version.'
+        )}
+      />
+    )
+  }
   if ('error' in state) {
-    return <MobileLoadErrorState error={state.error} onRetry={() => setAttempt(attempt + 1)} />
+    const error =
+      state.error === 'File changed during download. Retry the preview'
+        ? t('files.fileMediaPreview.changed', 'File changed during download. Retry the preview')
+        : state.error
+    return <MobileLoadErrorState error={error} onRetry={() => setAttempt(attempt + 1)} />
   }
   return (
-    <View style={styles.state}>
-      <ActivityIndicator color={colors.textSecondary} />
-      <Text style={styles.stateText}>
-        {state.total
-          ? t('files.fileMediaPreview.downloading', 'Downloading {{bytes}} of {{total}}', {
-              bytes: formatPreviewByteLength(state.bytes, t, locale),
-              total: formatPreviewByteLength(state.total, t, locale)
-            })
-          : t('files.fileMediaPreview.loading', 'Loading media...')}
-      </Text>
-    </View>
+    <MobileMediaDownloadProgress
+      bytes={state.bytes}
+      total={state.total}
+      loadingLabel={t('files.fileMediaPreview.loading', 'Loading media...')}
+    />
   )
 }

@@ -1,46 +1,42 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
-import type { ReviewStartPointFailure } from '../../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
-export type GitLabMrStartPointInput = {
+export async function resolveGitLabMrStartPointForRepo({
+  repoId,
+  target,
+  mr
+}: {
   repoId: string
-  mrIid: number
   /** The repo owner's transport; `null` (no routable owner) is refused. */
   target: RuntimeClientTarget | null
-  sourceBranch?: string
-  targetBranch?: string
-  isCrossRepository?: boolean
-  /** Creating from the MR is a user act that may start a stopped WSL distro. */
-  wakeWslDistro?: boolean
-}
-
-/** Returns the resolver result as-is so callers choose between toasting and throwing on `error`. */
-export async function requestGitLabMrStartPoint({
-  repoId,
-  mrIid,
-  target,
-  sourceBranch,
-  targetBranch,
-  isCrossRepository,
-  wakeWslDistro
-}: GitLabMrStartPointInput): Promise<GitLabMrStartPoint | ReviewStartPointFailure> {
+  mr: Pick<GitLabWorkItem, 'number'> &
+    Partial<Pick<GitLabWorkItem, 'branchName' | 'baseRefName' | 'isCrossRepository'>>
+}): Promise<GitLabMrStartPoint> {
   if (!target) {
     throw new Error('The project host is unresolved. Refresh the project and retry.')
   }
+  // Creating from an MR is a user act: it may start the repo's stopped WSL distro.
   const mrFields = {
-    mrIid,
-    ...(wakeWslDistro ? { wakeWslDistro } : {}),
-    ...(sourceBranch ? { sourceBranch } : {}),
-    ...(targetBranch ? { targetBranch } : {}),
-    ...(isCrossRepository !== undefined ? { isCrossRepository } : {})
+    wakeWslDistro: true,
+    mrIid: mr.number,
+    ...(mr.branchName ? { sourceBranch: mr.branchName } : {}),
+    ...(mr.baseRefName ? { targetBranch: mr.baseRefName } : {}),
+    ...(mr.isCrossRepository !== undefined ? { isCrossRepository: mr.isCrossRepository } : {})
   }
-  return target.kind === 'local'
-    ? window.api.worktrees.resolveMrBase({ repoId, ...mrFields })
-    : callRuntimeRpc<GitLabMrStartPoint | ReviewStartPointFailure>(
-        target,
-        'worktree.resolveMrBase',
-        { repo: repoId, ...mrFields },
-        { timeoutMs: 30_000 }
-      )
+  const result =
+    target.kind === 'local'
+      ? await window.api.worktrees.resolveMrBase({ repoId, ...mrFields })
+      : await callRuntimeRpc(
+          target,
+          'worktree.resolveMrBase',
+          { repo: repoId, ...mrFields },
+          { timeoutMs: 30_000 }
+        )
+  if ('error' in result) {
+    throw new Error(reviewStartPointErrorText(result))
+  }
+  return result
 }

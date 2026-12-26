@@ -1,20 +1,28 @@
 // `--to bot:<name> --chat <id>`: mail to one of a bot's chats, which then routes as that chat's
 // session address does; `--chat new` starts a new chat for it.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
+import {
+  terminalWorkerStartCommand,
+  terminalWorkerTargetOfRef
+} from '../../../../../../shared/bots/items/bot-item-terminal-ref'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
   type OrcaSessionAddress
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botNotFound, isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { resolveItem } from '../../bots-items-write-support'
-import { refuse } from './bot-recipient'
-import { mayReachBot, sendToBot } from './bot-request-send'
+import { botChatMailReach, botChatTakingMail } from '../../bots-chats'
+import { mayReachBot, refuse } from './bot-recipient'
+import { sendToBot } from './bot-request-send'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
@@ -35,14 +43,25 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
  *  receipt when a bot took it. */
 export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
-  input: Omit<Parameters<typeof sendToBot>[1], 'newChat'> & {
+  input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
   }
 ): Promise<{ to: string; body?: string } | { receipt: unknown }> {
-  const chat = await chatForItem(context.runtime, input.to, input.params)
-  const mail = await withItemMailFiles(context.runtime, input)
+  const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const statusSender = await recordedStatusSender(
+    context.runtime,
+    input,
+    input.sender,
+    callerSessionId
+  )
+  assertNoStatusFiles(statusSender, input.params.files)
+  const rawChat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const chat = input.homeOnceClosed
+    ? await chatUnlessClosed(context.runtime, input.to, rawChat)
+    : rawChat
+  const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
   if (newChat) {
@@ -53,7 +72,13 @@ export async function routeBotMail(
   // Checked first so other mail keeps sending without a pause before it is stored.
   const toBot =
     mayReachBot(context.runtime, to, mail.sender) &&
-    (await sendToBot(context, { ...mail, to, newChat }))
+    (await sendToBot(context, {
+      ...mail,
+      to,
+      newChat,
+      chatPicked: mail.params.item !== undefined,
+      pairedDevice: !!context.pairedDeviceId
+    }))
   if (toBot) {
     return { receipt: toBot.receipt }
   }
@@ -61,11 +86,37 @@ export async function routeBotMail(
   return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
 }
 
-/** `--item <n>` names the chat that owns item n, or the Home Chat once that chat is gone. */
+/** Drops a named chat to Home Chat only when that chat is confirmed closed, never on transient
+ *  unverifiable lineage or missing records. */
+async function chatUnlessClosed(
+  runtime: OrcaRuntimeService,
+  to: string,
+  chat: string | undefined
+): Promise<string | undefined> {
+  if (chat === undefined || chat === BOT_NEW_CHAT) {
+    return chat
+  }
+  const name = parseBotAddress(to)
+  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  if (!bot) {
+    return chat
+  }
+  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
+  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  if (!sessionId) {
+    return chat
+  }
+  return (await botChatMailReach(runtime, bot, sessionId)).kind === 'closed' ? undefined : chat
+}
+
+/** `--item <n>` names the chat that owns item n while it takes mail, else the Home Chat, as the
+ *  item's own change mail goes. */
 async function chatForItem(
   runtime: OrcaRuntimeService,
   to: string,
-  { chat, item }: { chat?: string; item?: string }
+  { chat, item }: { chat?: string; item?: string },
+  /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
+  statusSender: Bot | null = null
 ): Promise<string | undefined> {
   if (item === undefined) {
     return chat
@@ -76,21 +127,31 @@ async function chatForItem(
       'Pass --item or --chat, not both. Nothing was sent.'
     )
   }
-  const bot = addressedBot(runtime, to, '--item')
+  const bot = addressedBot(runtime, to, '--item', item)
   const record = await resolveItem(runtime.botItems.store(), item)
+  if (record.ownerBotId === statusSender?.id) {
+    return undefined
+  }
   if (record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'invalid_argument',
-      `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot "${bot.name}"\` lists.`
+      `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     )
   }
-  const owning = runtime.botItems.owningChat(record)
-  return owning.gone ? undefined : owning.id
+  return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
 }
 
-function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string): Bot {
+function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, item?: string): Bot {
   const name = parseBotAddress(to)
   if (name === null) {
+    const terminal = flag === '--item' ? terminalWorkerTargetOfRef(to) : null
+    if (terminal !== null) {
+      const itemRef = item?.trim() || '<n>'
+      throw new OrchestrationError(
+        'invalid_argument',
+        `--item names one of a bot's items, so send it with --to bot:<name>. To hand the task to that running agent, run \`${terminalWorkerStartCommand(terminal, itemRef)}\`.`
+      )
+    }
     throw new OrchestrationError(
       'invalid_argument',
       `${flag} names one of a bot's ${flag === '--chat' ? 'chats' : 'items'}, so send it with --to bot:<name>.`
@@ -114,7 +175,7 @@ export async function botChatAddress(
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',
-      message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot "${bot.name}"\` lists.`
+      message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     })
   }
   return formatOrcaSessionAddress(sessionId)

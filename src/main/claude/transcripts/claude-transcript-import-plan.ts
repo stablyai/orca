@@ -9,7 +9,6 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import '../../native-chat/agent-session-journal/writing/journal-row-builders'
 import type { journalLifecycleItemMutation } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import {
   HISTORY_CATCH_UP_MAX_OPERATIONS,
@@ -21,19 +20,25 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemAppendOptions
 } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 import {
-  claudeMessageIdentity,
   claudeRecord,
   claudeText,
-  claudeThinkingIdentity,
   claudeToolIdentity,
   claudeToolResults,
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
+import {
+  claudeTranscriptAssistantIdentities,
+  createClaudeReusedMessageIdObserver
+} from './claude-reused-message-ids'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
+import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
+import {
+  createClaudeRunningTurnTracker,
+  type ClaudeTranscriptTurnEnd
+} from './claude-transcript-turn-end'
 import { idleClaudeJournalTurn } from '../structured/turns/claude-session-state-turn-over'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
 import { claudeTranscriptImportBatches } from './claude-transcript-import-batches'
@@ -51,14 +56,25 @@ export function createClaudeTranscriptImportPlan(input: {
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
   check: () => void
+  /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
+  runningTurn?: { itemId: string; userItemId?: string; prompted?: boolean }
+  externalAuth?: () => boolean
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
-  let historicalScope: AgentJournalTurnScope | null = null
+  const reusedIds = createClaudeReusedMessageIdObserver()
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
+  const running = input.runningTurn
+  // Only rows after the running turn's own prompt can end it, never an earlier turn's trailing end.
+  const tracker = createClaudeRunningTurnTracker(running?.prompted === true)
+  if (running?.prompted) {
+    saved(running.itemId)
+  }
+  let historicalScope: AgentJournalTurnScope | null =
+    running?.prompted === true ? { kind: 'turn', turnItemId: running.itemId } : null
   const matchSource = (identities: AgentJournalItemIdentity[]) => {
     const matches = identities.flatMap((identity) => saved(agentJournalItemKey(identity)) ?? [])
     if (new Set(matches.map((item) => item.itemId)).size > 1) {
@@ -120,7 +136,8 @@ export function createClaudeTranscriptImportPlan(input: {
   }
   const translator = createClaudeJournalTranslator({
     sink,
-    fallbackIdPrefix: `history:${input.providerSessionId}`
+    fallbackIdPrefix: `history:${input.providerSessionId}`,
+    ...(input.externalAuth ? { externalAuth: input.externalAuth } : {})
   })
   const idle = (observedAt = workAt) => {
     workAt = observedAt
@@ -130,10 +147,12 @@ export function createClaudeTranscriptImportPlan(input: {
     workAt = undefined
   }
   const uuids: string[] = []
+  let compacted = false
   return {
     restore: async (row: Record<string, unknown>) => {
       try {
         input.check()
+        reusedIds.observe(row)
         const frame = claudeTranscriptRowFrame(row)
         if (!frame) {
           return
@@ -145,26 +164,29 @@ export function createClaudeTranscriptImportPlan(input: {
         const parsedAt = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
         sourceObservedAt = Number.isFinite(parsedAt) && parsedAt > 0 ? parsedAt : undefined
         const boundary = isRecoverableClaudeBoundary(row)
+        const mainChain = row.isSidechain !== true
+        // Any trigger, even where no row is recovered: the agent lost what it held either way.
+        const compaction = mainChain && claudeCompactionIdentity(frame)
+        if (compaction && !saved(agentJournalItemKey(compaction))) {
+          compacted = true
+        }
         if (!envelope && !queued && !boundary) {
           if (row.type === 'system' && row.subtype === 'turn_duration') {
+            if (mainChain) {
+              tracker.onTurnDuration(row, sourceObservedAt)
+            }
             idle(sourceObservedAt)
           }
           return
         }
         if (envelope?.role === 'assistant') {
-          const source =
-            envelope.messageId && typeof row.apiBlockIndex === 'number'
-              ? {
-                  provider: 'claude' as const,
-                  sessionId: envelope.sessionId,
-                  uuid: claudeSourceBlockId(envelope.messageId, row.apiBlockIndex)
-                }
-              : null
-          const thinking = envelope.content.some((part) => claudeRecord(part)?.type === 'thinking')
-          const frameIdentity = thinking
-            ? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
-            : claudeMessageIdentity(envelope)
-          matchSource(source ? [source, frameIdentity] : [frameIdentity])
+          const { source, frame: own } = claudeTranscriptAssistantIdentities(
+            envelope,
+            row,
+            reusedIds
+          )
+          // A saved frame row is this reply's alone; its id's source block can be another reply's.
+          matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
         }
         if (envelope) {
           for (const tool of claudeToolUses(envelope)) {
@@ -184,6 +206,15 @@ export function createClaudeTranscriptImportPlan(input: {
         }
         uuids.push(uuid)
         if (!decoded) {
+          if (mainChain) {
+            if (internalTurnStart) {
+              // A provider-owned cycle separates turns; its rows cannot complete the user turn.
+              tracker.setInTurn(false)
+            } else {
+              // Anything Claude does after an end (such as a tool result) reopens it.
+              tracker.onRow(row, sourceObservedAt, true, frame)
+            }
+          }
           if (hasWork && sourceObservedAt !== undefined) {
             workAt = Math.max(workAt ?? sourceObservedAt, sourceObservedAt)
           }
@@ -202,7 +233,11 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
-        if (!queued) {
+        if (queued) {
+          if (mainChain) {
+            tracker.onRow(row, sourceObservedAt, false, frame)
+          }
+        } else {
           idle()
         }
         const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
@@ -212,16 +247,25 @@ export function createClaudeTranscriptImportPlan(input: {
           uuid: sourceUuid ?? decoded.id
         }
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
+        const scope = existing ? promptScope(existing, queued) : undefined
+        if (!queued && mainChain) {
+          tracker.setInTurn(
+            !!running &&
+              !!existing &&
+              (existing.itemId === running.userItemId ||
+                (scope?.kind === 'turn' && scope.turnItemId === running.itemId))
+          )
+        }
         if (existing) {
           compactions.sawSavedHistory()
-          historicalScope = promptScope(existing, queued) ?? historicalScope
+          historicalScope = scope ?? historicalScope
           return
         }
-        const scope = historicalScope ?? translator.currentTurnScope()
+        const into = historicalScope ?? translator.currentTurnScope()
         append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {
           turnScope: queued
-            ? scope.kind === 'turn'
-              ? scope
+            ? into.kind === 'turn'
+              ? into
               : { kind: 'unknown' }
             : AGENT_JOURNAL_THREAD_SCOPE
         })
@@ -244,18 +288,22 @@ export function createClaudeTranscriptImportPlan(input: {
       translator.flush()
       await flushAppends()
       compactions.withdrawStale(mutations, saved)
-      return await claudeTranscriptImportBatches({
+      const plans = await claudeTranscriptImportBatches({
         rows: [...mutations.values()],
         saved,
         dependencies,
-        rewound: input.rewound,
+        // Rows right after the running turn's prompt continue this chat; no divider precedes them.
+        rewound: running?.prompted ? null : input.rewound,
         sessionId: input.sessionId,
         epoch: input.epoch,
         providerSessionId: input.providerSessionId,
         uuids,
         check: input.check
       })
+      return compacted && plans?.[0] ? [{ ...plans[0], compacted }, ...plans.slice(1)] : plans
     },
+    /** Where the running turn ended in the rows read, if it did. */
+    runningTurnEnd: (): ClaudeTranscriptTurnEnd | null => tracker.end(),
     dispose: () => translator.dispose()
   }
 }

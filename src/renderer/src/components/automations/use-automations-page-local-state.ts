@@ -54,13 +54,17 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     notice: AutomationActionNotice
     host: AutomationHostCatalogEntry | null
   } | null>(null)
-  const [editorNotice, setEditorNotice] = useState<AutomationActionNotice | null>(null)
+  const [editorNotice, setEditorNotice] = useState<
+    (AutomationActionNotice & { validationDraft?: AutomationDraft }) | null
+  >(null)
   const [editorNoticeHost, setEditorNoticeHost] = useState<AutomationHostCatalogEntry | null>(null)
   const [externalActionKey, setExternalActionKey] = useState<string | null>(null)
   const [rerunRunIdsInFlight, setRerunRunIdsInFlight] = useState<ReadonlySet<string>>(
     () => new Set()
   )
   const [isLoading, setIsLoading] = useState(true)
+  // Set once the first listing settles, success or failure, so only that load shows the skeleton.
+  const [hasCompletedInitialLoad, setHasCompletedInitialLoad] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [listSearchQuery, setListSearchQuery] = useState('')
   // Why: a bot's "All N automations" opens the list already narrowed, with no unfiltered frame.
@@ -121,6 +125,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   )
   const [dontAskDeleteAgain, setDontAskDeleteAgain] = useState(false)
   const editRequestRef = useRef(0)
+  // Counts editors opened on screen; headless Migrate sessions do not count.
+  const editorOpensRef = useRef(0)
   const deleteConfirmButtonRef = useRef<HTMLButtonElement>(null)
   const externalDeleteConfirmButtonRef = useRef<HTMLButtonElement>(null)
   const rerunRunIdsInFlightRef = useRef<Set<string>>(new Set())
@@ -176,7 +182,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setFailedAuthorityKeys,
     ownerAction,
     setOwnerAction,
-    editorNotice,
+    editorNotice:
+      editorNotice?.validationDraft && editorNotice.validationDraft !== draft ? null : editorNotice,
     setEditorNotice,
     editorNoticeHost,
     setEditorNoticeHost,
@@ -186,6 +193,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setRerunRunIdsInFlight,
     isLoading,
     setIsLoading,
+    hasCompletedInitialLoad,
+    setHasCompletedInitialLoad,
     isSaving,
     setIsSaving,
     listSearchQuery,
@@ -239,6 +248,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     dontAskDeleteAgain,
     setDontAskDeleteAgain,
     editRequestRef,
+    editorOpensRef,
     deleteConfirmButtonRef,
     externalDeleteConfirmButtonRef,
     rerunRunIdsInFlightRef,

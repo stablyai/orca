@@ -200,3 +200,12 @@ export function isPreviousAgentChildWorkRun(
         !agentChildWorkFencesEqual(alias.fence, child.invocation)
     )
 }
+
+/** A run handle only removed records answered to: that run ended before its record went. */
+export function isRetiredAgentChildWorkRun(
+  scope: AgentChildWorkEvidenceScope,
+  runId: string
+): boolean {
+  const run = resolveAgentChildWorkHandle(scope, [...RUN_ALIAS_KINDS], runId)
+  return run !== null && !run.ambiguous && run.child === null && run.highestGeneration !== null
+}

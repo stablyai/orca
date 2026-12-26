@@ -1,9 +1,13 @@
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import {
+  BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+  BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY
+} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
-  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import { BrowserError } from '../../../browser/browser-error'
@@ -26,6 +30,14 @@ export function assertBrowserHostPageCommandAdmission(
     if (command.type === 'createPage' && command.initialUrl !== undefined) {
       throw new Error('browser_host_page_initialization_unsupported')
     }
+  }
+  if (
+    command.type === 'createPage' &&
+    command.deferred === true &&
+    (!lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY) ||
+      !lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY))
+  ) {
+    throw new Error('browser_host_page_lazy_initialization_unsupported')
   }
   if (
     command.type === 'switchProfile' &&
@@ -57,11 +69,36 @@ export function assertBrowserHostPageCommandAdmission(
   if (
     command.type === 'automation' &&
     command.params.expectUrl !== undefined &&
-    !lease.hostCapabilities.includes(BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY)
+    (!lease.hostCapabilities.includes(BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY) ||
+      (command.method === 'browser.mouseClick' &&
+        !lease.hostCapabilities.includes(BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY)))
   ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
       'The client hosting this page cannot check --expect-url. Update Orca on that client or drop the flag.'
+    )
+  }
+  if (
+    command.type === 'automation' &&
+    command.agent !== false &&
+    command.method === 'browser.mouseClick' &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The client hosting this page is too old for atomic `orca mouse click`. Update Orca on that client.'
+    )
+  }
+  if (
+    command.type === 'automation' &&
+    command.agent !== false &&
+    (command.method === 'browser.mouseDown' || command.method === 'browser.mouseUp') &&
+    (command.params.x !== undefined || command.params.y !== undefined) &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The client hosting this page is too old for positioned mouse down/up. Update Orca on that client or run `orca mouse move` first.'
     )
   }
   if (

@@ -1,7 +1,15 @@
 import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
 
 /** Where a connector conversation comes from. */
-export const CONNECTOR_SOURCES = ['slack', 'github', 'linear', 'discord'] as const
+export const CONNECTOR_SOURCES = [
+  'slack',
+  'github',
+  'linear',
+  'discord',
+  'telegram',
+  'lark',
+  'imessage'
+] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 
 /** How agent-facing text names where a conversation comes from. */
@@ -9,7 +17,10 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   slack: 'Slack',
   github: 'GitHub',
   linear: 'Linear',
-  discord: 'Discord'
+  discord: 'Discord',
+  telegram: 'Telegram',
+  lark: 'Feishu / Lark',
+  imessage: 'iMessage'
 }
 
 /** Where a conversation's replies land, as a bot reads it: "the Slack thread in #orca", "ENG-42 on Linear". */
@@ -18,7 +29,10 @@ export function conversationPlaceText(link: { source: ConnectorSource; place?: s
   if (!link.place) {
     return `the ${source} conversation that woke you`
   }
-  return link.source === 'slack' || link.source === 'discord'
+  return link.source === 'slack' ||
+    link.source === 'discord' ||
+    link.source === 'telegram' ||
+    link.source === 'lark'
     ? `the ${source} thread in ${link.place}`
     : `${link.place} on ${source}`
 }
@@ -54,35 +68,23 @@ export type SlackMirrorPost = {
 
 export type SlackMirrorHeld = { event: unknown; waiting: string[] }
 
-/** Orca's own status lines in a Slack thread whose work outlives the turn that started it. */
-export type ThreadStatusFact = {
-  /** Never reused for the thread: each line's reply id comes from it. */
-  seq: number
-  /** The UTC day (yyyy-mm-dd) `dayCount` counts lines for. */
-  day: string
-  dayCount: number
-  armed?: {
-    /** When this run of lines began; their elapsed time counts from here. */
-    at: number
-    /** The pane's latest heard turn end: lines stop 6 hours after it. */
-    turnEndAt: number
-    /** The thread's last visible line, Orca's or the bot's. */
-    lastLineAt: number
-    lastBotAt: number
-    dueStep: 0 | 1 | 2
-    /** Orca's lines posted in this run; absent before the first. */
-    lines?: number
-  }
-  /** A line decided and saved before it is sent, so a retry or restart sends the same one. */
-  pending?: { replyId: string; text: string; at: number; stop: boolean }
-}
+/** Validated Slack coordinates (team, channel, and thread ts for non-DM threads). */
+export type SlackPlace = { teamId: string; channelId: string; threadTs: string | null }
 
 /** An outside thread's native chat, persisted on the workspace it runs in (system-owned). */
 export type ExternalConversationLink = {
   source: ConnectorSource
   externalId: string
+  /** Slack only, for opaque external ids (e.g. automation-adopted threads): validated coordinates. */
+  slackPlace?: SlackPlace
+  /** Set once by startup backfill when no retained run existed; cleared when `slackPlace` self-heals. */
+  slackPlaceChecked?: true
   sessionId: string
   agent: NativeChatAgent
+  /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
+  agentSwitchFence?: number
+  /** In-flight bot-driven switch waiting for handover commit; distinguishes it from a user-staged pick. Main-process data. */
+  pendingAgentSwitch?: { agent: NativeChatAgent; baseFence?: number }
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */
@@ -119,11 +121,8 @@ export type ExternalConversationLink = {
   /** Slack bot threads: the bot left the thread when someone asked, so replies that don't mention
    *  it never reach it. Main-process data: clients ignore it. */
   muted?: true
-  /** The turn (as its conversation numbers it) whose "I've left this thread" line Orca still owes
+  /** The turn (as its conversation numbers it) whose "Left this thread" line Orca still owes
    *  the thread, saved with the mute so a restart still posts it. Main-process data. */
   leaveLine?: number
-  /** Slack bot threads and DMs: Orca's status lines while work runs on after a turn. Main-process
-   *  data: clients ignore it. */
-  threadStatus?: ThreadStatusFact
   createdAt: number
 }

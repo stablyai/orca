@@ -3,7 +3,6 @@ import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
-import { cleanupLocalTransferPath } from './downloads/filesystem-download-promotion'
 
 export type DownloadSession = {
   destinationPath: string
@@ -16,6 +15,10 @@ export type DownloadSession = {
 
 export type FilesystemHandlerContext = {
   store: Store
+  /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
+  beforeEditorSave?: (path: string) => Promise<((saved: string) => void) | null>
+  /** Moves an authorized local path to the OS trash; Electron main uses `shell.trashItem`, backend uses `runtime-ipc.host`. */
+  trashItem?: (path: string) => Promise<void>
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
   activeTextSearches: Map<string, ChildProcess>
   downloadSessions: Map<string, DownloadSession>
@@ -52,11 +55,14 @@ export function createFilesystemHandlerContext(
     } catch (error) {
       // Why: close can report a lost write (e.g. EIO on network mounts); never promote that file.
       if (!cleanupTemp) {
+        const { cleanupLocalTransferPath } =
+          await import('./downloads/filesystem-download-promotion')
         await cleanupLocalTransferPath(session.tempPath)
         throw error
       }
     }
     if (cleanupTemp) {
+      const { cleanupLocalTransferPath } = await import('./downloads/filesystem-download-promotion')
       await cleanupLocalTransferPath(session.tempPath)
     }
     return session

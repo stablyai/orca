@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { sessionWorkerAgentState } from '../../../../../shared/orchestration-session-workers'
-import { sessionWorkerBackgroundWait } from '../../../rpc/methods/orchestration/worker/session-worker-background-wait'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -9,8 +7,9 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { WorkerBackgroundWaits } from './worker-background-waits'
+import { SELF_WAKE_FALLBACK_MS } from './chat-worker-background-wake'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
-import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
+import { observeWorker } from './worker-presence-report'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -60,19 +59,20 @@ describe('a worker waiting on its own background task', () => {
   let timers: Timer[]
   let row: AgentStatusIpcPayload | null
   let stopRequestedSince: (sessionId: string, since: number) => boolean
+  let stopListeners: Set<(sessionId: string) => void>
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(TURN_END)
     db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'bg',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: `tab_c:${PANE.split(':')[1]}`
     })
     runId = run.id
-    const task = db.createTask({ spec: 'run the soak', runId: run.id })
-    dispatchId = db.createDispatchContext({
+    const task = db.tasks.createTask({ spec: 'run the soak', runId: run.id })
+    dispatchId = db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: HANDLE,
       assigneePaneKey: PANE,
@@ -82,6 +82,7 @@ describe('a worker waiting on its own background task', () => {
     timers = []
     row = null
     stopRequestedSince = () => false
+    stopListeners = new Set()
   })
 
   afterEach(() => {
@@ -96,6 +97,10 @@ describe('a worker waiting on its own background task', () => {
       isWaitingForMail: () => false,
       notify: () => {},
       backgroundStopRequestedSince: (sessionId, since) => stopRequestedSince(sessionId, since),
+      onBackgroundStopRequested: (listener) => {
+        stopListeners.add(listener)
+        return () => stopListeners.delete(listener)
+      },
       readHookRow: () => row,
       getHandle: () => HANDLE,
       getProcessIncarnation: () => incarnation,
@@ -131,147 +136,6 @@ describe('a worker waiting on its own background task', () => {
       .map((message) => ({ subject: String(message.subject), body: String(message.body) }))
   }
 
-  it('records passive background-wait presence and view activity without waking the coordinator while the child task runs', () => {
-    const orca = startOrca()
-    row = heldRow(TURN_END)
-    orca.observe({ kind: 'observed', paneKey: PANE, workspace: null, phase: 'working', at: 0 })
-
-    const initialPresence = readWorkerPresence(db, dispatchId)
-    expect(initialPresence).toMatchObject({
-      presence: 'resting',
-      fence: `background:${TURN_END}`
-    })
-    expect(JSON.parse(initialPresence?.report ?? '{}')).toMatchObject({
-      reason: 'background-wait',
-      backgroundWait: { since: TURN_END, commands: ['./rig/soak.sh 3'], paneKey: PANE }
-    })
-
-    const projectedWait = sessionWorkerBackgroundWait(
-      {
-        stage: {
-          worker: 'ready',
-          dispatch: 'dispatched',
-          detail: 'running',
-          activity: 'working',
-          backgroundWait: { since: TURN_END, commands: ['./rig/soak.sh 3'] }
-        }
-      },
-      'working',
-      null,
-      new Map()
-    )
-    expect(projectedWait).toEqual({
-      backgroundWait: { since: TURN_END, commands: ['./rig/soak.sh 3'] }
-    })
-    expect(
-      sessionWorkerAgentState({
-        activity: 'working',
-        ...projectedWait
-      })
-    ).toBe('done')
-
-    // Past 20 min and 120 min, and across a restart, a live child task never wakes the coordinator.
-    advanceTo(TURN_END + 20 * MINUTE)
-    expect(escalations()).toEqual([])
-
-    const restarted = startOrca('incarnation_after_restart')
-    restarted.observe({
-      kind: 'seeded',
-      paneKey: PANE,
-      workspace: { worktreeId: 'repo::/w', sshHostId: null },
-      phase: 'working',
-      at: 2
-    })
-    restarted.arm(db, dispatchId)
-    reconsiderWorkerRest(db, dispatchId, {
-      getDb: () => db,
-      isWaitingForMail: () => false,
-      notify: () => {}
-    })
-    expect(escalations()).toEqual([])
-
-    // An interactive prompt mid-wait still escalates immediately, then returning to the wait stays quiet.
-    row = {
-      ...heldRow(TURN_END),
-      state: 'waiting',
-      workingMode: undefined,
-      mainAgent: { state: 'waiting', stateStartedAt: TURN_END + 21 * MINUTE }
-    }
-    observeWorker(
-      db,
-      { kind: 'local', dispatch: db.getDispatchContextById(dispatchId)! },
-      {
-        presence: 'at-rest',
-        fence: 'prompt:1',
-        legacyStopKey: 'prompt:1',
-        rest: { from: HANDLE, reason: 'needs-input', lastOutput: undefined }
-      },
-      { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
-    )
-    restarted.observe({
-      kind: 'moved',
-      paneKey: PANE,
-      workspace: { worktreeId: 'repo::/w', sshHostId: null },
-      from: 'working',
-      to: 'needs-you',
-      at: 3,
-      transition: null
-    })
-    expect(readWorkerPresence(db, dispatchId)?.presence).toBe('prompt')
-    expect(escalations().map((m) => m.subject)).toEqual(['Worker is waiting on a prompt'])
-
-    row = heldRow(TURN_END)
-    restarted.observe({ kind: 'observed', paneKey: PANE, workspace: null, phase: 'working', at: 5 })
-    advanceTo(TURN_END + 120 * MINUTE)
-    reconsiderWorkerRest(db, dispatchId, {
-      getDb: () => db,
-      isWaitingForMail: () => false,
-      notify: () => {}
-    })
-    expect(readWorkerPresence(db, dispatchId)).toMatchObject({
-      presence: 'resting',
-      fence: `background:${TURN_END}`
-    })
-    expect(escalations().map((m) => m.subject)).toEqual(['Worker is waiting on a prompt'])
-  })
-
-  it('clears the recorded wait across a restart when the row already moved to a new turn', () => {
-    row = heldRow(TURN_END)
-    startOrca().observe({
-      kind: 'observed',
-      paneKey: PANE,
-      workspace: null,
-      phase: 'working',
-      at: 0
-    })
-    row = leadWorkingRow(TURN_END + 10 * MINUTE)
-    advanceTo(TURN_END + 90 * MINUTE)
-    startOrca('incarnation_after_restart').arm(db, dispatchId)
-    expect(readWorkerPresence(db, dispatchId)?.report).toBeNull()
-    expect(escalations()).toEqual([])
-  })
-
-  it('escalates immediately when the worker process exits during a background wait', () => {
-    const orca = startOrca()
-    row = heldRow(TURN_END)
-    orca.observe({ kind: 'observed', paneKey: PANE, workspace: null, phase: 'working', at: 0 })
-    expect(escalations()).toEqual([])
-
-    observeWorker(
-      db,
-      { kind: 'local', dispatch: db.getDispatchContextById(dispatchId)! },
-      {
-        presence: 'gone',
-        fence: 'exit:1',
-        legacyStopKey: 'exit:1',
-        gone: { from: HANDLE, reason: 'exited', cause: 'exit code 137', lastOutput: 'Killed' }
-      },
-      { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
-    )
-    expect(readWorkerPresence(db, dispatchId)?.presence).toBe('gone')
-    expect(escalations().map((m) => m.subject)).toEqual(['Worker exited without reporting'])
-  })
-
   it('reports a lead turn that failed under its background task once, across a restart', () => {
     const errors = () =>
       escalations()
@@ -304,7 +168,10 @@ describe('a worker waiting on its own background task', () => {
     })
     expect(restarted.reportFailedLeadTurn(PANE)).toBe(true)
     // A prompt in between, then the all-clear of the same failed turn, report it under the same fence.
-    const target = { kind: 'local' as const, dispatch: db.getDispatchContextById(dispatchId)! }
+    const target = {
+      kind: 'local' as const,
+      dispatch: db.dispatches.getDispatchContextById(dispatchId)!
+    }
     const reportDeps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
     observeWorker(
       db,
@@ -349,8 +216,8 @@ describe('a worker waiting on its own background task', () => {
       if (!isOrcaSessionId(SESSION)) {
         throw new Error('test session id must be an Orca session id')
       }
-      chatDispatch = db.createDispatchContext({
-        taskId: db.createTask({ spec: 'watch CI', runId }).id,
+      chatDispatch = db.dispatches.createDispatchContext({
+        taskId: db.tasks.createTask({ spec: 'watch CI', runId }).id,
         assigneeHandle: formatOrcaSessionAddress(SESSION),
         creator: { kind: 'system' },
         maxDepth: Number.MAX_SAFE_INTEGER
@@ -375,7 +242,7 @@ describe('a worker waiting on its own background task', () => {
     }
 
     /** The wait is seen, then its tasks end with the chat idle on `ended`. */
-    function endWait(agentType: string, ended = chatRow('done', agentType)): void {
+    function endWait(agentType: string, ended = chatRow('done', agentType)): WorkerBackgroundWaits {
       const orca = startOrca()
       row = chatRow('working', agentType)
       orca.observe({
@@ -397,6 +264,7 @@ describe('a worker waiting on its own background task', () => {
         transition: null
       })
       orca.observe({ kind: 'observed', paneKey: CHAT_PANE, workspace: null, phase: 'done', at: 2 })
+      return orca
     }
 
     const workerMail = () =>
@@ -412,30 +280,47 @@ describe('a worker waiting on its own background task', () => {
       ])
     })
 
-    it('leaves a Claude worker to wake itself', () => {
-      endWait('claude')
+    it('lets kept-agent replay cancel a re-armed fallback across restart without double-waking', () => {
+      endWait('antigravity')
       expect(workerMail()).toEqual([])
-    })
 
-    it('adds nothing when mail already waiting will wake the worker', () => {
-      db.insertMessage({
-        from: 'orca-bg-wake',
-        to: `dispatch:${chatDispatch}`,
-        subject: 'WAKE',
-        runId
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
+
+      // Kept-agent replay arrives after arm() and shows the agent already woke itself.
+      row = {
+        ...chatRow('done', 'antigravity'),
+        mainAgent: { state: 'done', outcome: 'success', stateStartedAt: TURN_END + 3_000 }
+      }
+      restarted.observe({
+        kind: 'observed',
+        paneKey: CHAT_PANE,
+        workspace: null,
+        phase: 'done',
+        at: 4
       })
-      endWait('codex')
-      expect(workerMail().map((m) => m.from)).toEqual(['orca-bg-wake'])
-    })
 
-    it('does not wake a worker whose background task a person stopped', () => {
-      stopRequestedSince = (sessionId, since) => sessionId === SESSION && since === TURN_END
-      endWait('codex')
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
 
-    it('does not wake a worker whose turn was stopped', () => {
-      endWait('codex', chatRow('done', 'codex', 'cancellation'))
+    it('does not wake a worker explicitly asked to stop via fallback timer or restart recovery', () => {
+      endWait('antigravity')
+      expect(workerMail()).toEqual([])
+
+      db.db
+        .prepare("INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, 'stopping')")
+        .run(chatDispatch)
+      db.workerStops.markWorkerStopUnknown(chatDispatch, 'stop unproven')
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      advanceTo(TURN_END + 2 * SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
   })

@@ -8,8 +8,14 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
+import {
+  BOT_ITEM_BOX_INSET,
+  BOT_ITEM_BOX_PADDING,
+  BOT_ITEM_BOX_PLAIN_PADDING
+} from './bot-item-gutter'
 
 export type BotItemStepDirection = 'previous' | 'next'
 
@@ -210,10 +216,7 @@ function useShowsWhole(
       setShows(node.getBoundingClientRect().top - box.getBoundingClientRect().top < 1)
     measure()
     // The pane's width and the counter's digits both change what fits.
-    const observer = new ResizeObserver(measure)
-    observer.observe(box)
-    observer.observe(node)
-    return () => observer.disconnect()
+    return observeElementsResize([box, node], measure)
   }, [slot, item])
   return shows
 }
@@ -252,8 +255,11 @@ export function BotItemNavRow({
     <div
       ref={box}
       className={cn(
-        'mx-3 mt-auto mb-3 flex shrink-0 flex-col',
-        plain ? 'px-[13px] pt-1 pb-[13px]' : 'rounded-[10px] border border-border bg-background p-3'
+        BOT_ITEM_BOX_INSET,
+        'mt-auto mb-3 flex shrink-0 flex-col',
+        plain
+          ? cn('pt-1', BOT_ITEM_BOX_PLAIN_PADDING)
+          : cn('rounded-[10px] border border-border bg-background', BOT_ITEM_BOX_PADDING)
       )}
     >
       {/* Nothing follows the divider here; it keeps its room so the arrows sit where the box's do. */}

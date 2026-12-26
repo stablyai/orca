@@ -10,6 +10,12 @@ import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/res
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import {
+  findListedAiVaultSession,
+  createAiVaultResumePicker,
+  type AiVaultPickOutcome,
+  type AiVaultPickPhase
+} from './ai-vault-resume-pick'
 import { measureVirtualRowRetainingHiddenSize } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { getActiveStickyHeaderIndexForScroll } from '../../../sidebar/worktree-list/viewport/virtual-rows'
 import { EmptyState, SessionLoadingState } from './AiVaultSessionListStates'
@@ -18,7 +24,7 @@ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-orig
 import type {
   AiVaultSessionResumeActions,
   AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   extractVaultVirtualRowIndexes,
@@ -28,12 +34,14 @@ import {
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
 import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
+import { AiVaultSessionListViewport } from './AiVaultSessionListViewport'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
   type AiVaultSessionRowChatActions
 } from '../session-actions/ai-vault-session-chat-action'
 import {
+  aiVaultSessionContinuesHere,
   resumeAiVaultSessionHere,
   type AiVaultResumeHere
 } from '../session-actions/ai-vault-session-resume-here'
@@ -49,6 +57,7 @@ const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
 export function AiVaultSessionVirtualList({
   groups,
   collapsedGroups,
+  insetGroupScrollbar = false,
   loading,
   stale = false,
   resultsKey,
@@ -90,6 +99,7 @@ export function AiVaultSessionVirtualList({
 }: {
   groups: readonly AiVaultSessionListGroup[]
   collapsedGroups: ReadonlySet<string>
+  insetGroupScrollbar?: boolean
   loading: boolean
   /** Rows answer an older search while a newer one runs. */
   stale?: boolean
@@ -167,7 +177,7 @@ export function AiVaultSessionVirtualList({
     keyboardRef !== undefined,
     JSON.stringify([query, resultsKey ?? null])
   )
-  const { selectedIndex } = selection
+  const insetScrollbar = insetGroupScrollbar && stickyHeaderIndexes.length > 0
 
   const virtualizer = useVirtualizer({
     count: vaultRows.length,
@@ -175,13 +185,11 @@ export function AiVaultSessionVirtualList({
     measureElement: measureVirtualRowRetainingHiddenSize,
     estimateSize: (index) => {
       const row = vaultRows[index]
-      if (row?.type === 'group') {
-        return VAULT_GROUP_HEADER_ROW_HEIGHT
-      }
-      if (row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
-        return VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
-      }
-      return VAULT_SESSION_ROW_HEIGHT
+      return row?.type === 'group'
+        ? VAULT_GROUP_HEADER_ROW_HEIGHT
+        : row?.type === 'session' && expandedSessionIds.has(row.session.id)
+          ? VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
+          : VAULT_SESSION_ROW_HEIGHT
     },
     overscan: VAULT_ROW_OVERSCAN,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
@@ -198,13 +206,15 @@ export function AiVaultSessionVirtualList({
     getItemKey: useCallback(
       (index: number) => {
         const row = vaultRows[index]
-        if (!row) {
-          return `missing:${index}`
-        }
-        return row.type === 'group' ? `group:${row.group.key}` : `session:${row.session.id}`
+        return !row
+          ? `missing:${index}`
+          : row.type === 'group'
+            ? `group:${row.group.key}`
+            : `session:${row.session.id}`
       },
       [vaultRows]
-    )
+    ),
+    useFlushSync: false
   })
 
   const toggleSessionDetails = useCallback((sessionId: string) => {
@@ -219,48 +229,48 @@ export function AiVaultSessionVirtualList({
     })
   }, [])
 
-  // Keep a synchronous single-flight latch while resume opens its destination so repeated picks cannot start duplicate resumes.
-  const pickInFlight = useRef(false)
-  const pickHere = (session: AiVaultSession): boolean => {
-    if (!resumeHere) {
-      return false
+  const [pick] = useState(createAiVaultResumePicker)
+  const pickHere = (
+    picked: AiVaultSession,
+    tabId: string,
+    phase: AiVaultPickPhase
+  ): AiVaultPickOutcome => {
+    // A delayed pick resumes the row as currently listed; a row that has gone drops the pick.
+    const session = phase === 'initial' ? picked : findListedAiVaultSession(vaultRows, picked.id)
+    if (!session || !listScrollRef.current || resumeHere?.tabId !== tabId) {
+      return 'done'
     }
-    if (pickInFlight.current) {
-      return true
-    }
+    const resumeInChat = getSessionResumeInChat(session)
     const actions = resolveAiVaultSessionRowChatActions({
       session,
       originalPaneTarget: getOriginalPaneTarget(session),
       structuredSessionOpen: isStructuredSessionOpen(session),
       resumeState: getSessionResumeState(session),
-      resumeInChat: getSessionResumeInChat(session),
+      resumeInChat,
       searchHit: searchHits?.get(session.id)
     })
-    if (resumeHere.alongside) {
-      return pickAlongside(session, actions, resumeHere)
-    }
-    const picked = resumeAiVaultSessionHere({
-      session,
-      here: resumeHere,
-      actions,
-      jump: onJumpToOriginalPane
-    })
-    if (!picked) {
-      return false
-    }
-    pickInFlight.current = true
-    const release = (): void => {
-      pickInFlight.current = false
-    }
-    void picked.then(release, release)
-    return true
+    const opening = resumeHere.alongside
+      ? pickAlongside(session, actions, resumeHere)
+      : resumeAiVaultSessionHere({
+          session,
+          here: resumeHere,
+          actions,
+          jump: onJumpToOriginalPane
+        }) || 'preview'
+    const waitingForHost =
+      opening === 'preview' &&
+      phase === 'initial' &&
+      !resumeInChat.available &&
+      (resumeHere.alongside || aiVaultSessionContinuesHere(resumeHere, session)) &&
+      resumeInChat.waitForHost?.()
+    return waitingForHost ? { waitingForHost } : opening
   }
-  // The row's own Resume and Resume in New Chat, so their eligibility and ownership checks hold.
+  // Reuse the row actions so alongside picks keep their normal ownership checks.
   const pickAlongside = (
     session: AiVaultSession,
     actions: AiVaultSessionRowChatActions,
     here: AiVaultResumeHere
-  ): boolean => {
+  ): 'done' | 'preview' => {
     if (actions.canJumpToOriginalPane) {
       onJumpToOriginalPane(session)
     } else if (session.structuredSession && actions.resumeWorktreeId) {
@@ -268,29 +278,40 @@ export function AiVaultSessionVirtualList({
     } else if (actions.resumeInNewChatWorkspaceId) {
       onResumeInNewChat(session, actions.resumeInNewChatWorkspaceId)
     } else {
-      return false
+      return 'preview'
     }
     here.dismiss()
-    return true
+    return 'done'
   }
 
+  const attemptPick = useLatestHandler(pickHere)
+  const pickOrPreview = (session: AiVaultSession, preview: (afterWait: boolean) => void): void => {
+    if (!resumeHere) {
+      return preview(false)
+    }
+    pick((phase) => attemptPick(session, resumeHere.tabId, phase), preview)
+  }
+  const expandSessionDetails = (sessionId: string): void =>
+    setExpandedSessionIds((current) => new Set(current).add(sessionId))
   // Enter resumes the row in the chat; a row that can't shows its details instead.
   const activateSession = (session: AiVaultSession, index: number): void => {
     // A stale row answers an older query, so Enter waits for the current one.
     if (stale) {
       return
     }
-    if (!pickHere(session)) {
-      setExpandedSessionIds((current) => new Set(current).add(session.id))
-      virtualizer.scrollToIndex(index)
-    }
+    pickOrPreview(session, (afterWait) => {
+      expandSessionDetails(session.id)
+      if (!afterWait) {
+        virtualizer.scrollToIndex(index)
+      }
+    })
   }
   const selectRow = useLatestHandler(selection.select)
-  const pickSession = useLatestHandler((session: AiVaultSession) => {
-    if (!pickHere(session)) {
-      toggleSessionDetails(session.id)
-    }
-  })
+  const pickSession = useLatestHandler((session: AiVaultSession) =>
+    pickOrPreview(session, (afterWait) =>
+      afterWait ? expandSessionDetails(session.id) : toggleSessionDetails(session.id)
+    )
+  )
   useAiVaultSessionListKeyboard(keyboardRef, {
     rows: vaultRows,
     selection,
@@ -308,10 +329,7 @@ export function AiVaultSessionVirtualList({
 
   return (
     <SubagentExpansionProvider>
-      <div
-        ref={listScrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-sleek"
-      >
+      <AiVaultSessionListViewport scrollRef={listScrollRef} insetScrollbar={insetScrollbar}>
         {(loading && sessionsCount === 0) ||
         (scopePending && filteredSessionsCount === 0 && !noAgentsSelected) ? (
           <SessionLoadingState showLabel={!scanProgressShown} />
@@ -395,7 +413,7 @@ export function AiVaultSessionVirtualList({
                   onOpenCwd={onOpenCwd}
                   onRevealArtifacts={onRevealArtifacts}
                   onRequestDelete={onRequestDelete}
-                  selected={keyboardRef ? virtualRow.index === selectedIndex : undefined}
+                  selected={keyboardRef ? virtualRow.index === selection.selectedIndex : undefined}
                   onSelect={keyboardRef ? selectRow : undefined}
                   onPickSession={resumeHere ? pickSession : undefined}
                 />
@@ -403,7 +421,7 @@ export function AiVaultSessionVirtualList({
             })}
           </div>
         ) : null}
-      </div>
+      </AiVaultSessionListViewport>
     </SubagentExpansionProvider>
   )
 }
