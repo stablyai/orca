@@ -7,6 +7,7 @@ import {
 import { observeTerminalWorkerExit } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
 import {
   createWorkerReleaseFixture,
+  isStartReceipt,
   workerIncarnation,
   workerPaneKey,
   type WorkerReleaseFixture
@@ -141,4 +142,48 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
     expect(fixture.runtime.parts.tabClose.closeTerminal).not.toHaveBeenCalled()
     expect(listWorkerBoundTerminals(fixture.db, worker.dispatchId)).toHaveLength(1)
   })
+})
+
+it('stopping a worker in a terminal Orca did not create frees it without closing it', async () => {
+  const { db, runtime, activeRunId, call } = createWorkerReleaseFixture()
+  const start = async () => {
+    const task = db.tasks.createTask({ spec: 'reused terminal', runId: activeRunId })
+    const receipt: unknown = await call('orchestration.workerStart', {
+      task: task.id,
+      from: 'term_coord',
+      terminal: 'term_worker'
+    })
+    if (!isStartReceipt(receipt)) {
+      throw new Error('worker start returned no receipt')
+    }
+    return receipt
+  }
+  const { dispatchId } = await start()
+  await expect(start()).rejects.toMatchObject({ code: 'terminal_busy' })
+  db.messages.insertMessage({
+    from: 'term_coord',
+    to: `dispatch:${dispatchId}`,
+    subject: 'never read',
+    type: 'status',
+    deliveryContract: 'current_delivery'
+  })
+
+  await expect(call('orchestration.workerStop', { dispatch: dispatchId })).resolves.toMatchObject({
+    state: 'stopped',
+    processAction: 'none',
+    warning: expect.stringContaining('may still be running')
+  })
+
+  expect(runtime.parts.tabClose.closeTerminal).not.toHaveBeenCalled()
+  expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.stage).toBe('assignment_settled')
+  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+    ownership_state: 'external',
+    release_state: 'not_requested'
+  })
+  expect(
+    db.db.prepare("SELECT 1 FROM messages WHERE id LIKE 'msg_undelivered_%'").all()
+  ).toHaveLength(1)
+  await expect(start()).resolves.toMatchObject({ state: 'ready' })
+  db.close()
+  vi.restoreAllMocks()
 })

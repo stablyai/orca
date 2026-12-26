@@ -97,7 +97,11 @@ async function stopHelpers(
             : receipt.state === 'stopped'
               ? 'stopped'
               : 'unconfirmed'
-        const lastError = receipt.helperStopError ?? receipt.lastError
+        // A helper in a terminal Orca did not create may still run after its stop.
+        const lastError =
+          receipt.helperStopError ??
+          receipt.lastError ??
+          (outcome === 'stopped' ? receipt.warning : undefined)
         return [
           { ...helper, outcome, state: receipt.state, ...(lastError ? { lastError } : {}) },
           ...(receipt.helpers ?? [])

@@ -125,7 +125,7 @@ export class WorkerStopStore extends OrchestrationStore {
     })
   }
 
-  /** Settles a stop whose agent is proven gone; one whose turn may run on is abandoned, never stopped. */
+  /** Settles a stop whose agent is proven gone or was never Orca's to close; one whose turn may run on is abandoned. */
   settleWorkerStop(dispatchId: string, end?: StoppedAgentEnd) {
     return this.notifyCrewAfter('settleWorkerStop', dispatchId, () => {
       this.db.exec('BEGIN IMMEDIATE')
@@ -145,7 +145,7 @@ export class WorkerStopStore extends OrchestrationStore {
           from: worker.state,
           to: unproven ? 'abandoned' : 'stopped',
           projection: {
-            ...(unproven ? {} : { stage: 'process_stopped' }),
+            ...(unproven ? {} : { stage: end?.stage ?? 'process_stopped' }),
             last_error: unproven ? (end?.error ?? null) : null,
             updated_at: new Date().toISOString()
           }

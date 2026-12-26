@@ -3,8 +3,13 @@ import type { OrchestrationDb } from '../orchestration-db'
 /** The agent's turn may outlive its process, so an exit does not prove this stop. */
 export const TURN_UNPROVEN_STAGE = 'agent_turn_unproven'
 
-/** `processExited` is false when the agent quit but its pane stays open. */
-export type StoppedAgentEnd = { error: string; processExited: boolean }
+/** `processExited` is false when the agent quit but its pane stays open. `assignment_settled` ends
+ *  only the assignment: the agent, in a terminal Orca did not create, may run on. */
+export type StoppedAgentEnd = {
+  error?: string
+  processExited: boolean
+  stage?: 'assignment_settled'
+}
 
 type WorkerProgress = { state: string; stage: string }
 
