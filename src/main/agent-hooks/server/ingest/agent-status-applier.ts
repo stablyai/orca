@@ -6,6 +6,7 @@ import {
 } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
 import { reconcileCodexStatusEvent } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
+import { reportsOnlyComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { resolveCancelVerdictLatch } from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
 import {
   resolveAgentStatusIdentity,
@@ -257,12 +258,14 @@ export class AgentStatusApplier {
       identity.agentType
     )
     const attachedPayload = attachClaudePermissionToolUseId(previous, identityResolvedPayload)
+    if (reportsOnlyComposerDraft(attachedPayload)) {
+      return this.parts.writer.holdTurn(previous, attachedPayload, rowBefore)
+    }
     // Resolve cancellation before permission holds adopt a replayed main-agent observation.
     const latch = resolveCancelVerdictLatch(previous, attachedPayload, Date.now())
     if (latch.hold) {
       keepCancelledTurn(this.parts.rows.state, previous, attachedPayload)
-      this.parts.commits.commit(rowBefore, previous)
-      return previous
+      return this.parts.writer.holdTurn(previous, attachedPayload, rowBefore)
     }
     const heldStop = this.parts.heldStops.follow(previous, latch.event, incoming, landHeldStop)
     if (heldStop === 'held') {

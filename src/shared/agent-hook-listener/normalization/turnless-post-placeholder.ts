@@ -3,7 +3,10 @@ import {
   type ParsedAgentStatusPayload
 } from '../../agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from '../listener-event'
-import { isPiRowRestatement } from '../providers/pi-family/pi-row-restatement'
+import {
+  isPiRowRestatement,
+  readPiComposerDraftReport
+} from '../providers/pi-family/pi-row-restatement'
 import { readString } from '../tool-input-preview'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
 
@@ -39,7 +42,8 @@ export function readTurnlessPost(
         agentType: source,
         model: readString(hookPayload, 'model'),
         modelSwitchCommand: hookPayload.model_switch_command,
-        subagents: hookPayload.subagents
+        subagents: hookPayload.subagents,
+        composerDraft: readPiComposerDraftReport(hookPayload)
       })
     }
   }
