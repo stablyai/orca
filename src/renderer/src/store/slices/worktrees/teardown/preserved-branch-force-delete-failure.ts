@@ -91,7 +91,7 @@ function refusalReason(
     case 'default_branch_unverified':
       return t(
         'workspaceDeletion.branchRefusal.unverified',
-        'Could not check the default branch. Try again.'
+        'Could not verify the default branch. Review it in Git.'
       )
     case 'branch_moved':
       return t('workspaceDeletion.branchRefusal.moved', 'Changed since the workspace was deleted.')

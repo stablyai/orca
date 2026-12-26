@@ -7,7 +7,7 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
-import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 import { promptRaisedBy } from './external-conversation-prompt-audience'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 

@@ -8,8 +8,8 @@ import {
 } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemCommentSkill } from '../../../../../shared/bots/bot-items'
-import { sentBotItemCommentSkills } from '../../../../../shared/bots/bot-item-comment-skills'
+import type { BotItemCommentSkill } from '../../../../../shared/bots/items/bot-items'
+import { sentBotItemCommentSkills } from '../../../../../shared/bots/items/bot-item-comment-skills'
 import { SkillRefLimitError } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { MAX_SKILL_REFS } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,7 +23,7 @@ import {
   useNativeChatComposerMentions,
   useNativeChatMentionNameMatches
 } from '../../native-chat/native-chat-composer-room'
-import { BotWorkspaceChatRoom } from '../use-bot-chat-composer-room'
+import { BotWorkspaceChatRoom } from '../chats/use-bot-chat-composer-room'
 
 // A comment reaches the chat as mail, so commands that act on a chat's own session are not offered.
 const NO_COMMANDS: readonly SlashCommandSuggestion[] = []

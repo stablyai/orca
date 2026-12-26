@@ -5,11 +5,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemActorName,
   showsBotItemSenderHeader
-} from '../../../../../shared/bots/bot-item-actor-name'
+} from '../../../../../shared/bots/items/bot-item-actor-name'
 import { BotAvatarTile } from '../avatars/BotAvatar'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemMarkdown } from './BotItemMarkdown'

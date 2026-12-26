@@ -22,9 +22,9 @@ import {
   META_FLAG_STRONG_ORCA,
   toDetectedListingRepoSnapshot
 } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { resolveWorktreeMetaWithDiscoveryBackfill } from './worktree-discovery-metadata'
-import { countRepoOwners } from './worktree-host-ownership'
+import { countRepoOwners } from '../../../workspaces/catalog/worktree-host-ownership'
 
 const META_DOMAINS: readonly string[] = WORKTREE_METADATA_DOMAINS
 

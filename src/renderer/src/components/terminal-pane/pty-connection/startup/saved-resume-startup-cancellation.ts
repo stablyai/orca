@@ -1,10 +1,14 @@
 import { forgetRefusedPaneResume } from '@/lib/agent-session/resume/forget-refused-pane-resume'
 import { useAppStore } from '@/store/index'
-import { clearStaleAgentTabTitleOnConfirmedShell } from '../agent-identity/confirmed-shell-agent-title'
+import {
+  clearStaleAgentTabTitleOnConfirmedShell,
+  type ConfirmedShellAgentTitleSession
+} from '../agent-identity/confirmed-shell-agent-title'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 import type { PtyPaneStartup } from './pty-pane-startup'
 import type { TerminalLaunchResult } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneStartupDraft } from '../pane-session-field-groups'
 
 export type SavedResumeStartupCancellation = {
   cancelSavedResumeStartup: (
@@ -13,7 +17,24 @@ export type SavedResumeStartupCancellation = {
   ) => void
 }
 
-export function installSavedResumeStartupCancellation(session: ConnectPanePtySession): void {
+export type SavedResumeStartupCancellationSession = ConfirmedShellAgentTitleSession &
+  PaneStartupDraft &
+  SavedResumeStartupCancellation &
+  Pick<
+    ConnectPanePtySession,
+    | 'startupInjectTimer'
+    | 'deferredSpawn'
+    | 'savedStartupLaunchRegistration'
+    | 'clearRegisteredStartupLaunchConfig'
+    | 'savedStartupAutomaticClaim'
+    | 'tabGeneration'
+    | 'savedStartupStatus'
+    | 'cleanupStartupDraftPasteTimers'
+  >
+
+export function installSavedResumeStartupCancellation(
+  session: SavedResumeStartupCancellationSession
+): void {
   session.cancelSavedResumeStartup = (
     startup: ColdRestoreAgentResumeStartup | PtyPaneStartup | null | undefined,
     result: Pick<TerminalLaunchResult, 'agentResumeRefused'>
@@ -32,6 +53,7 @@ export function installSavedResumeStartupCancellation(session: ConnectPanePtySes
       session.startupInjectTimer = null
     }
     if (session.deferredSpawn?.startupOverride?.resumeSource === source) {
+      session.deferredSpawn.request?.release()
       session.deferredSpawn = null
     }
     const ownsPaneStartup = session.paneStartup?.resumeSource === source

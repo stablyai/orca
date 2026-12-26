@@ -1,4 +1,3 @@
-import type { RuntimeFileReadResult } from '../../../../../shared/file-content/runtime-file-read'
 import {
   compareDiskWritePrecondition,
   isConfirmedFileNotFoundError,
@@ -31,7 +30,7 @@ async function readGrantedText(
   grantId: string
 ): Promise<string | null | undefined> {
   try {
-    const result = await callRuntimeRpc<RuntimeFileReadResult>(
+    const result = await callRuntimeRpc(
       args.target,
       'files.readTerminalArtifact',
       {

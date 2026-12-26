@@ -7,7 +7,8 @@ export function notPendingMessage(branchName: string): string {
 export const FOLDER_WORKSPACE_MESSAGE = 'Folder workspaces do not have local Git branches.'
 
 export const PROTECTED_BRANCH_MESSAGE = 'Orca keeps the default branch.'
-export const DEFAULT_BRANCH_UNVERIFIED_MESSAGE = 'Could not check the default branch. Try again.'
+export const DEFAULT_BRANCH_UNVERIFIED_MESSAGE =
+  'Could not verify the default branch. Review it in Git.'
 
 export const INVALID_BRANCH_NAME_MESSAGE = 'Invalid branch name'
 

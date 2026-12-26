@@ -6,7 +6,7 @@ import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../repositories/github-api-repository'
 import { parseGitHubRestResponse } from './github-rest-response'
-import { noteRepositoryRateLimitSpend } from './rate-limit'
+import { noteRepositoryRateLimitResponse } from './rate-limit'
 
 type Representation = { etag: string; body: string }
 const representations = new BoundedMap<string, Representation>({
@@ -18,7 +18,8 @@ const representations = new BoundedMap<string, Representation>({
 })
 const latestReads = new Map<string, object>()
 
-/** Always revalidate: authenticated 304 responses preserve freshness without spending primary quota. */
+/** Always revalidate: authenticated 304 responses preserve freshness without spending primary quota.
+ *  Not for bodies with signed links (rendered HTML, file contents): GitHub's ETag ignores their expiry. */
 export async function revalidateGitHubRestJson(
   repository: GitHubApiRepository,
   endpoint: string,
@@ -52,6 +53,7 @@ export async function revalidateGitHubRestJson(
     if (!response) {
       throw new Error('GitHub REST response is missing HTTP headers')
     }
+    noteRepositoryRateLimitResponse(repository, response, execution)
     if (response.status === 304) {
       if (!previous) {
         throw new Error('GitHub returned HTTP 304 without a cached representation')
@@ -61,7 +63,6 @@ export async function revalidateGitHubRestJson(
     if (response.status !== 200) {
       throw new Error(`Unexpected GitHub REST response: HTTP ${response.status}`)
     }
-    noteRepositoryRateLimitSpend(repository, 'core', 1, execution)
     JSON.parse(response.body)
     if (ownsKey()) {
       representations.delete(key)

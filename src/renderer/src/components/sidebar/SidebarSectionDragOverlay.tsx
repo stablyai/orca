@@ -14,7 +14,7 @@ import {
 import { ArrowDownUp } from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
 import type { SidebarSection } from '../../../../shared/sidebar-section-order'
-import { cloneSidebarDragSource } from './worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import { cloneSidebarDragSource } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 
 const HEADER_PREVIEW_Z_INDEX = 999
 

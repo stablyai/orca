@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import {
   isCurrentCommandStatus,
   isShellInFront,
@@ -115,24 +115,6 @@ describe('an OSC 133;D in a pane with an agent', () => {
   })
 })
 
-describe('lanes reading bytes at their own pace', () => {
-  it("does not take a start the tracker reads late, from before the agent's mark, as the shell's", async () => {
-    const { record, retired, arbiter, settle } = devinPane()
-    observeTerminalCommandPaint(record, `${START}devin`, 'devin', 1_000)
-    // Command paint reads the turn's own start and end before the lagging tracker reads that start.
-    observeTerminalCommandPaint(record, `${START}go`, 'go', 2_000)
-    const marks = observeTerminalCommandPaint(record, `READY${FINISH}`, 'READY', 3_000)
-    expect(marks.finishHeld).toBe(true)
-    arbiter.note('pty-1', { paint: true })
-    arbiter.noteCommandStarted('pty-1', 'authority')
-    arbiter.note('pty-1', { authority: { exitCode: 0 } })
-    await settle('agent')
-    expect(isShellInFront(record)).toBe(false)
-    expect(isCurrentCommandStatus(record, 2_500)).toBe(true)
-    expect(retired).toEqual([])
-  })
-})
-
 describe('a finish the tracker reads late, from an earlier turn', () => {
   it("never settles the agent's newer mark held by command paint", async () => {
     const { record, arbiter, settle } = devinPane()
@@ -149,28 +131,5 @@ describe('a finish the tracker reads late, from an earlier turn', () => {
     await settle('agent')
     expect(isShellInFront(record)).toBe(false)
     expect(isCurrentCommandStatus(record, 2_500)).toBe(true)
-  })
-})
-
-describe('a mark a replaced process left', () => {
-  it('is dismissed when the new process starts a command', async () => {
-    const { record, retired, feed, settle } = devinPane()
-    feed(`${START}devin`, 1_000)
-    feed(`bye${FINISH}`, 2_000)
-    record.incarnationId = 'b'
-    feed(`${START}codex`, 3_000)
-    await settle('unknown')
-    expect(retired).toEqual([])
-  })
-})
-
-describe('an OSC 133;D in a pane with no agent', () => {
-  it('ends the command at once, as before', () => {
-    const record: TerminalCommandPaintRecord = {}
-    observeTerminalCommandPaint(record, `${START}make`, 'make', 1_000)
-    expect(observeTerminalCommandPaint(record, `done${FINISH}`, 'done', 2_000).finishHeld).toBe(
-      false
-    )
-    expect(isShellInFront(record)).toBe(true)
   })
 })

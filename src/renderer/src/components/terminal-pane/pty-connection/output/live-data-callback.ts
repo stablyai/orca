@@ -9,17 +9,61 @@ import { isDropSentinelMeta } from '../../pty-transport/delivery/terminal-stream
 
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
-import { salvageDiscardedDeliveryQueries } from './hidden-startup-renderer-query-write'
+import {
+  salvageDiscardedDeliveryQueries,
+  type HiddenStartupRendererQueryWrite
+} from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneStreamAdmission,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
+import type { PaneCapabilityReplies } from '../emulation/pane-capability-replies'
+import type { HiddenOutputRestoreChunk } from '../output-restore/hidden-output-restore-chunk'
 
 export type LiveDataCallback = {
   unregisterE2ePtyDataInjection: () => void
   dataCallback: (data: string, meta?: PtyDataMeta, streamGeneration?: number) => void
 }
 
-export function bindLiveDataCallback(session: ConnectPanePtySession): void {
+type LiveDataCallbackSession = PaneSessionBase &
+  PaneStreamAdmission &
+  HiddenRestoreProgress &
+  HiddenStartupRendererQueryWrite &
+  LiveDataCallback &
+  PaneCapabilityReplies &
+  HiddenOutputRestoreChunk &
+  Pick<
+    ConnectPanePtySession,
+    | 'admitRecoveryBytes'
+    | 'reattachDeferral'
+    | 'hasReceivedPtyOutput'
+    | 'agentCompletionCoordinator'
+    | 'observeStartupDraftPasteReadiness'
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'observeLiveMode2031Chunk'
+    | 'isForegroundRestoreBackpressureContext'
+    | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'mainSideEffectAuthority'
+    | 'observeTerminalGitHubPRLink'
+    | 'commandLifecycle'
+    | 'commandCodeOutputStatusDetector'
+    | 'codexBackfillErrorDetector'
+    | 'reportError'
+    | 'syncHiddenRendererPtyDelivery'
+    | 'restoredSnapshot'
+    | 'observeRendererOrderedSeqRegression'
+    | 'getHiddenRendererDataAfterOrderedSeq'
+    | 'schedulePendingStartupCommandDelivery'
+    | 'shouldAnswerPaneOscColorQueries'
+    | 'requestHiddenOutputRestoreIfNeeded'
+  >
+
+export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
   session.dataCallback = (
     data: string,
     meta?: PtyDataMeta,
@@ -55,9 +99,9 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       // A hidden ordering slice is a suffix of the chunk.
       return session.admitStreamBytes(bytes, { ...streamChunk, data: carvedRemainder })
     }
-    if (session.deferredReattachLiveData !== null) {
+    if (session.reattachDeferral.active) {
       const ackCredit = takeCurrentTerminalDeliveryCredit()
-      session.deferredReattachLiveData.enqueue({
+      session.reattachDeferral.defer({
         data,
         ptyId: session.transport.getPtyId(),
         streamGeneration,
@@ -85,7 +129,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         // Discarded sentinel bytes must not enter the PTY writer and consume pending restore; snapshot reset releases DEC 2026 when recovery arrives.
         if (data) {
-          // The sentinel can carry query bytes carved from the bulk drop (extractDroppedPtyQueryBytes in main); replies must still flow.
+          // The sentinel can carry query bytes carved from the bulk drop (extractCompleteRendererQueryData in main); replies must still flow.
           session.salvageRendererQueriesFromDiscardedRestoreData(data)
         }
         return
@@ -125,11 +169,11 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       // Why gated (rc.7.perf loop): foreground-flood seq gaps are our own backpressure drops; snapshot-per-gap IS the loop, so retire the baseline and heal post-flood.
       if (foreground && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
-        session.clearRestoredSnapshotBaseline()
+        session.restoredSnapshot.clear()
         // fall through with the ORIGINAL data/meta — post-gap bytes are new
       } else {
         // Why: capture in-flight BEFORE the mark — on a visible pane the mark starts the restore synchronously and must not flag itself.
-        const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
+        const restoreWasInFlight = session.hiddenRestore.inFlight !== null
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
           salvageDiscardedDeliveryQueries(session, ptyId, data, meta)
@@ -137,7 +181,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
           session.respondToDiscardedPixelSizeQueries(data)
         }
         if (restoreWasInFlight) {
-          session.hiddenOutputRestoreFreshSnapshotNeeded = true
+          session.hiddenRestore.requireFreshSnapshot()
         }
         return
       }
@@ -205,19 +249,19 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       })
     }
     const restoreAppliesToCurrentPty =
-      session.hiddenOutputRestorePtyId !== null &&
-      session.transport.getPtyId() === session.hiddenOutputRestorePtyId
+      session.hiddenRestore.ptyId !== null &&
+      session.transport.getPtyId() === session.hiddenRestore.ptyId
     if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
       // A delivered query still belongs to the renderer, even as the producer switches to dropping.
       salvageDiscardedDeliveryQueries(session, ptyId, orderedRendererData, rendererMeta)
-      if (session.hiddenOutputRestoreInFlight && restoreAppliesToCurrentPty) {
-        session.hiddenOutputRestoreNeeded = true
-        session.hiddenOutputRestoreFreshSnapshotNeeded = true
+      if (session.hiddenRestore.inFlight && restoreAppliesToCurrentPty) {
+        session.hiddenRestore.oweAgain()
+        session.hiddenRestore.requireFreshSnapshot()
       }
     } else if (session.shouldSkipHiddenRendererOutput(foreground, orderedRendererData)) {
       session.skipHiddenRendererOutput(orderedRendererData)
     } else if (
-      (session.hiddenOutputRestoreNeeded || session.hiddenOutputRestoreInFlight) &&
+      (session.hiddenRestore.needed || session.hiddenRestore.inFlight) &&
       restoreAppliesToCurrentPty
     ) {
       if (foreground) {
@@ -236,9 +280,9 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         session.requestHiddenOutputRestoreIfNeeded()
       } else {
         session.respondToDiscardedPixelSizeQueries(orderedRendererData)
-        if (session.hiddenOutputRestoreInFlight) {
-          session.hiddenOutputRestoreNeeded = true
-          session.hiddenOutputRestoreFreshSnapshotNeeded = true
+        if (session.hiddenRestore.inFlight) {
+          session.hiddenRestore.oweAgain()
+          session.hiddenRestore.requireFreshSnapshot()
         }
       }
       // Why: hidden chunks with a restore already latched are dropped; the reveal snapshot covers their bytes.

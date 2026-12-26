@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -12,12 +11,12 @@ import {
   resolveModelDiscoveryLocalPath,
   getLocalAgentRuntimeTarget
 } from './filesystem-source-control-ai-targets'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 export function registerFilesystemGitModelDiscoveryHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, commitMessageAgentEnv } = context
   ipc.handle(
@@ -40,7 +39,7 @@ export function registerFilesystemGitModelDiscoveryHandlers(
       let localRuntimeTarget: CommitMessageAgentRuntimeTarget = { runtime: 'host' }
       let localDiscoveryOptions: Parameters<typeof discoverCommitMessageModelsLocal>[3]
       if (args.worktreePath) {
-        // Resolving realpaths a UNC root, which boots a stopped distro on its own (E9).
+        // Resolving realpaths a UNC root, which boots a stopped distro on its own.
         const refused = await wslStoppedModelDiscovery(store, args.worktreePath)
         if (refused) {
           return refused
