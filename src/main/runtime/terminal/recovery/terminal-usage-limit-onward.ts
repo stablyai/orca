@@ -67,6 +67,13 @@ export function takeTerminalOnward(
   if (!pending || claudeOnward.isPendingClaudeResume(pending, row)) {
     return null
   }
+  if (
+    pending.provider === 'claude' &&
+    pending.opening &&
+    !claudeOnward.matchesClaudeOpening(pending, row)
+  ) {
+    return null
+  }
   map.delete(key)
   if (
     !adapter?.terminal ||

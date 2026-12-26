@@ -8,9 +8,9 @@ import {
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
-import { liveClaudeOpening } from './claude-terminal-onward-gate'
+import { liveClaudeOpening, matchesClaudeOpening } from './claude-terminal-onward-gate'
 import type {
   TerminalLimitSwitchOutcome,
   TerminalUsageLimitDeps
@@ -41,7 +41,7 @@ export const terminalRowTurnEndedAt = (row: {
 export function trackTerminalWorkingTurn(
   change: AgentPaneChange,
   previousStop: TerminalOutcomeEntry | undefined,
-  pendingByPane: ReadonlyMap<string, PendingTerminalOnward>,
+  pendingByPane: Map<string, PendingTerminalOnward>,
   deps: Pick<TerminalUsageLimitDeps, 'readHookRow'>
 ): void {
   const pending =
@@ -51,7 +51,7 @@ export function trackTerminalWorkingTurn(
   if (
     change.kind === 'observed' &&
     (!previousStop?.isClaude || !previousStop.resolvedAccount || previousStop.opening) &&
-    (pending?.provider !== 'claude' || pending.opening)
+    pending?.provider !== 'claude'
   ) {
     return
   }
@@ -62,8 +62,11 @@ export function trackTerminalWorkingTurn(
     if (previousStop?.resolvedAccount) {
       previousStop.opening ??= opening
     }
-    if (pending?.provider === 'claude') {
+    if (pending?.provider === 'claude' && opening) {
       pending.opening ??= opening
+      if (!matchesClaudeOpening(pending, row)) {
+        pendingByPane.delete(paneIdentityKey(change.paneKey))
+      }
     }
   }
   if (
