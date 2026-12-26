@@ -32128,6 +32128,8 @@
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",
+        "stopPicture": "Stop generating picture",
+        "stopTip": "Generating… click to stop",
         "tryAgain": "Try again",
         "discard": "Discard",
         "unsaved": "New picture, not saved yet: {{description}}",

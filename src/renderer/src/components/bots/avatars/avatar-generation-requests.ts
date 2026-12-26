@@ -199,6 +199,17 @@ export function cancelAvatarRequest(id: string): void {
   }
 }
 
+/** Ends every run for the bot, with or without a picker open: the agent is told to stop, a late result is
+ *  ignored, and the bot keeps the picture it has. */
+export function stopBotPictureGeneration(bot: BotRef): void {
+  const key = botRefKey(bot)
+  for (const request of Array.from(requests.values())) {
+    if (request.owner.kind === 'bot' && botRefKey(request.owner.ref) === key) {
+      cancelRun(request)
+    }
+  }
+}
+
 /** The host that asked is going away. A run for a bot not yet made ends with it; one for a bot that
  *  exists keeps going, and its picture waits for that bot. */
 export function releaseAvatarRequest(id: string): void {
