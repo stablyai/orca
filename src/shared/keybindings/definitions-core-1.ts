@@ -99,6 +99,7 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
       'mark unread',
       'sidebar'
     ],
+    allowInTextField: 'non-default-chords',
     defaultBindings: platformBindings([])
   },
   {
