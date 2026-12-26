@@ -26,7 +26,7 @@ import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
-import { returnMessageToComposer } from '../../native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 
 const NOT_COMPOSING = (): boolean => false
 const heldStagedInputsByBox = new Map<string, Map<string, NativeChatStagedInput>>()
