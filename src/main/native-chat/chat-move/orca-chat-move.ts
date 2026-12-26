@@ -1,12 +1,12 @@
 // Move chat: the user puts a closed chat in another project on the same host. Its whole /clear
 // lineage moves in one store commit; the agent's own transcript stays, since it resumes by id.
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type {
   OrcaChatMoveRefusal,
   OrcaChatMoveResult
 } from '../../../shared/agent-session/chat-move/orca-chat-move'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { chatLineage, inLanes, ownsOpenDispatch } from '../chat-deletion/orca-chat-delete'
@@ -74,7 +74,7 @@ export async function moveOrcaChat(
       sessionIds.some(
         (id) =>
           host.hasSession(id) ||
-          host.isSessionTabVisible(id) ||
+          host.tabs.isSessionTabVisible(id) ||
           runtime.chatTabPeople(id).length > 1
       )
     ) {
@@ -125,7 +125,9 @@ export async function moveOrcaChat(
       target,
       async (): Promise<OrcaChatMoveResult> => {
         // A destination removed while the checks above awaited must not receive the chat.
-        const still = await runtime.resolveChatMoveLocation(worktreeSelector).catch(() => null)
+        const still = await runtime.parts.chatHost.structuredSessionLocations
+          .resolve(worktreeSelector)
+          .catch(() => null)
         if (still?.workspaceId !== target.workspaceId) {
           return refused('unavailable')
         }

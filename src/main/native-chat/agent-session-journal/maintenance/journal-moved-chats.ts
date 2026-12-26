@@ -1,4 +1,4 @@
-import type Database from '../../sqlite/sync-database'
+import type Database from '../../../sqlite/sync-database'
 
 // Session History reads this to keep a moved chat's journal row when its native row is out of scope.
 const MOVED_CHAT_PREFIX = 'journal.moved-chat:'
