@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { useDropHeldMarkdownAnchor } from '../markdown/navigation/useDropHeldMarkdownAnchor'
@@ -24,18 +24,23 @@ export function UnreadFileSurface({
     viewStateOwner?.tabId ?? '',
     worktreeId
   )
-  // A click or key here, Retry included, drops a chat link's heading; links inside the editor keep theirs.
-  useDropHeldMarkdownAnchor(armedAnchor?.fromChat ? armedAnchor : null)
+  const surfaceRef = useRef<HTMLDivElement | null>(null)
+  // A click, key or scroll here, Retry included, drops a chat link's heading; links inside the editor keep theirs.
+  useDropHeldMarkdownAnchor(armedAnchor?.fromChat ? armedAnchor : null, surfaceRef)
   const state = children ?? (
     <div className="flex items-center justify-center h-full py-3 text-muted-foreground text-sm">
       {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
     </div>
   )
   if (unsavedText === undefined) {
-    return <>{state}</>
+    return (
+      <div ref={surfaceRef} className="contents">
+        {state}
+      </div>
+    )
   }
   return (
-    <div className="flex h-full min-h-0 flex-col bg-editor-surface">
+    <div ref={surfaceRef} className="flex h-full min-h-0 flex-col bg-editor-surface">
       <div className="shrink-0 border-b border-border">{state}</div>
       <div className="shrink-0 px-4 pt-3 text-xs text-muted-foreground">
         {t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}
