@@ -1,21 +1,28 @@
 import { useAppStore } from '@/store/index'
 import {
   NOT_REOPENED,
+  reopenWithCommand,
   reopenPaneAfterMissingReattach
 } from '../startup/cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
-import { armPaneOwnerRetry } from '../host-ownership/pane-owner-recovery'
+import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { isSshSessionGoneError } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
-import type { DeferredSessionReattachConnectSession } from './deferred-session-reattach-connect-session'
+import type {
+  ReattachOptions,
+  DeferredSessionReattachConnectSession
+} from './deferred-session-reattach-connect-session'
 import type { HeldPaneReopenOutcome } from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distro-stopped-hold-pane'
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
-import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import {
+  PANE_NOT_LIVE_ERROR,
+  needsResumeCommand
+} from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
@@ -33,17 +40,6 @@ import {
 
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
-
-/**
- * `afterMainStart` attaches to the terminal main just started for the pane.
- * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
- */
-type ReattachOptions = {
-  afterMainStart?: true
-  startIfGone?: true
-  userAct?: true
-  wslUserAct?: true
-}
 
 export function startDeferredSessionReattach(
   session: DeferredSessionReattachConnectSession,
@@ -99,7 +95,7 @@ function connectDeferredSessionReattach(
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
 
-  let expiredReattachError = false
+  let missing: 'command' | 'expired' | undefined
   let paneNotLive = false
   let paneOwnerUnverified = false
   let paneOwnerChanged = false
@@ -112,8 +108,8 @@ function connectDeferredSessionReattach(
   const resumedAgent = attachResumeCheck(session, coldRestoreStartup)
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message) => {
-      if (isSshSessionGoneError(message)) {
-        expiredReattachError = true
+      if (needsResumeCommand(message) || isSshSessionGoneError(message)) {
+        missing = needsResumeCommand(message) ? 'command' : 'expired'
         return
       }
       if (message.includes(PANE_NOT_LIVE_ERROR)) {
@@ -255,14 +251,14 @@ function connectDeferredSessionReattach(
         // Why the binding stays: main's start reuses its id, which carries the terminal's history.
         return startFreshInstead()
       }
-      if (!result && expiredReattachError) {
+      if (!result && missing) {
         await abandonPendingSerializer()
         if (!isCurrentReattach()) {
           return NOT_REOPENED
         }
         session.clearExitedPanePtyLayoutBinding(deferredReattachSessionId)
         session.deps.clearTabPtyId(session.deps.tabId, deferredReattachSessionId)
-        return startFreshInstead()
+        return missing === 'command' ? reopenWithCommand(session) : startFreshInstead()
       }
       const accepted = await session.handleReattachResult(
         result,
@@ -287,10 +283,10 @@ function connectDeferredSessionReattach(
       if (!isCurrentReattach()) {
         return NOT_REOPENED
       }
-      if (
-        message.includes(PANE_OWNER_UNVERIFIED_ERROR) ||
-        message.includes(PANE_OWNER_CHANGED_ERROR)
-      ) {
+      if (needsResumeCommand(message)) {
+        return reopenWithCommand(session)
+      }
+      if (isPaneOwnerRefusal(message)) {
         outputCallbacks.callbacks.onError(message)
         armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         session.settlePaneAttachAttempt('failed')

@@ -1,3 +1,4 @@
+import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { mailWakeLaunchToken } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import {
@@ -209,4 +210,19 @@ export function reopenPaneAfterMissingReattach(
       }),
       () => NOT_REOPENED
     )
+}
+
+export function reopenWithCommand(session: DeferredSessionReattachConnectSession) {
+  if (
+    session.paneStartup?.delivery === 'terminal-paste' &&
+    session.paneStartup.launchAgent === 'claude' &&
+    session.paneStartup.resumeProviderSession
+  ) {
+    return session.startFreshSpawn().then((id) => ({ reopened: !!id, agentResumed: !!id }))
+  }
+  const startup = session.buildColdRestoreAgentResumeStartup()
+  if (startup?.agent !== 'claude') {
+    return Promise.resolve(NOT_REOPENED)
+  }
+  return reopenPaneAfterMissingReattach(session, startup, () => true)
 }

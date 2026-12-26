@@ -1,3 +1,4 @@
+import { RESUME_COMMAND_REQUIRED } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
@@ -148,7 +149,7 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
   if (router && source?.agent === 'claude') {
     const auth = await prepareKept(runtime, router, source.providerSession, args.env)
     if (auth) {
-      throw new ClaudeResumeAccountError('cannot_check')
+      throw new Error(RESUME_COMMAND_REQUIRED)
     }
   }
 }
@@ -197,7 +198,7 @@ export function pinClaudeResume(
   }
   const command = env[sequence] || options.command
   if (!command) {
-    throw new ClaudeResumeAccountError('cannot_check')
+    throw new Error(RESUME_COMMAND_REQUIRED)
   }
   env.ORCA_CLAUDE_RESUME_HOME = home ?? ''
   const remove = 'ORCA_CLAUDE_PROFILE_POINTER ORCA_CLAUDE_INJECTED_CONFIG_DIR'

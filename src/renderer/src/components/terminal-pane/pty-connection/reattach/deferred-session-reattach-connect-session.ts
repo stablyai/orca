@@ -11,3 +11,14 @@ export type DeferredSessionReattachConnectSession = PaneSessionBase &
     | 'startFreshColdRestoreAgentResume'
     | 'startFreshSpawn'
   >
+
+/**
+ * `afterMainStart` attaches to the terminal main just started for the pane.
+ * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
+ */
+export type ReattachOptions = {
+  afterMainStart?: true
+  startIfGone?: true
+  userAct?: true
+  wslUserAct?: true
+}

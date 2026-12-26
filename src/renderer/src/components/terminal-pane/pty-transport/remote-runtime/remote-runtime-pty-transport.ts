@@ -1,3 +1,4 @@
+import { needsResumeCommand } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -4482,12 +4483,16 @@ export function createRemoteRuntimePtyTransport(
         const deferral = readTerminalSpawnDeferral(error)
         if (isPairingRefusedError(error)) {
           stopConnectOnPairingRefusal()
-        } else if (deferral) {
-          // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
+        } else if (deferral || needsResumeCommand(message)) {
+          // A refused create never ran. The next attempt supplies a fresh intent or resume command.
           replayLaunch = undefined
           recovery.cancel()
           emitRecoveryState()
-          storedCallbacks.onSpawnDeferred?.(deferral)
+          if (deferral) {
+            storedCallbacks.onSpawnDeferred?.(deferral)
+          } else {
+            storedCallbacks.onError?.(message)
+          }
         } else if (isRemoteTerminalGoneMessage(message)) {
           recovery.cancel()
           handleRemoteTerminalError(error)
