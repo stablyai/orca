@@ -1,5 +1,5 @@
 import type { editor } from 'monaco-editor'
-import { scanCodeFences } from '#shared/markdown/markdown-code-mask'
+import { scanCodeBlocks } from '#shared/markdown/markdown-code-mask'
 import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
@@ -7,13 +7,13 @@ import {
 
 // Keep offsets intact. A nested fence's closer can otherwise open a new top-level
 // fence in the inline scanner, hiding the next paragraph's colors.
-function maskFences(content: string): string {
-  if (!/`{3}|~{3}/.test(content)) {
+function maskCodeBlocks(content: string): string {
+  if (!/`{3}|~{3}| {4}|\t/.test(content)) {
     return content
   }
   const parts: string[] = []
   let pos = 0
-  for (const { start, end } of scanCodeFences(content, 'inline')) {
+  for (const { start, end } of scanCodeBlocks(content, 'inline')) {
     parts.push(content.slice(pos, start), `${' '.repeat(end - start - 1)}\n`)
     pos = end
   }
@@ -31,7 +31,7 @@ export function markdownHexSwatches(
     return { decorations, rules: '' }
   }
   const rules = new Set<string>()
-  const prose = maskFences(content)
+  const prose = maskCodeBlocks(content)
   const scanner = createMarkdownCodeSpanScanner(prose)
   for (let i = prose.indexOf('`'); i !== -1 && decorations.length < 500;) {
     const start = skipMarkdownBacktickRun(prose, i)

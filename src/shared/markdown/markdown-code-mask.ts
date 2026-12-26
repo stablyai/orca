@@ -51,30 +51,45 @@ function stripQuoteMarkers(line: string, depth: number): string | null {
 type ProseContext = {
   paragraphDepth: number | null
   listDepth: number | null
-  afterBlank: boolean
+  listIndent: number
 }
 
-function trackProse(context: ProseContext, line: string): void {
+function listIndentAt(context: ProseContext, depth: number): number {
+  return context.listDepth !== null && depth <= context.listDepth ? context.listIndent : 0
+}
+
+// Four columns start a code block only at a block boundary, relative to the enclosing item.
+function trackProse(context: ProseContext, line: string): boolean {
   const { depth, rest } = splitBlockquotePrefix(line)
   if (!rest.trim()) {
     context.paragraphDepth = null
-    context.afterBlank = true
-    return
+    if (depth !== context.listDepth) {
+      context.listDepth = null
+    }
+    return false
   }
   const indent = measureIndent(rest)
-  if (HEADING_OR_BREAK_LINE.test(rest)) {
-    context.listDepth = null
-    context.paragraphDepth = null
-  } else if (/^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/.test(rest)) {
-    context.listDepth = depth
-    context.paragraphDepth = null
-  } else if (depth !== context.listDepth || (context.afterBlank && indent < 2)) {
-    context.listDepth = null
-    if (indent < 4) {
-      context.paragraphDepth = depth
-    }
+  const itemIndent = listIndentAt(context, depth)
+  // A shallower quote can continue the paragraph without another > marker.
+  const continues = context.paragraphDepth !== null && depth <= context.paragraphDepth
+  if (!continues && indent >= itemIndent + 4) {
+    return true
   }
-  context.afterBlank = false
+  const marker = /^ *(?:[*+-]|\d{1,9}[.)])(?:[ \t]+|$)/.exec(rest)
+  if (HEADING_OR_BREAK_LINE.test(rest) || (continues && /^ {0,3}=+[ \t]*$/.test(rest))) {
+    context.listDepth = null
+    context.paragraphDepth = null
+  } else if (marker && indent < itemIndent + 4) {
+    context.listDepth = depth
+    context.listIndent = measureIndent(marker[0].replace(/[^ \t]/g, ' '))
+    context.paragraphDepth = depth
+  } else {
+    if (!itemIndent || (!continues && indent < itemIndent)) {
+      context.listDepth = null
+    }
+    context.paragraphDepth = depth
+  }
+  return false
 }
 
 function readFenceOpening(
@@ -99,9 +114,13 @@ function readFenceOpening(
   const isIndented = column > 3
   const quoteDepth = containers.split('>').length - 1
   // Four spaces continue prose, but may start a fence relative to a list item's indent.
-  if (isIndented && !listMarker && context?.paragraphDepth === quoteDepth) {
+  const itemIndent = context ? listIndentAt(context, quoteDepth) : 0
+  if (context && isIndented && !listMarker && column >= itemIndent + 4) {
     return null
   }
+  // The HTML guard keeps its conservative two-column list estimate. Decoration scans
+  // know the current item's content column, including multi-digit ordered markers.
+  const continuation = context ? (column >= itemIndent ? itemIndent : 0) : isIndented ? 2 : 0
   return {
     start,
     end: content.length,
@@ -109,23 +128,23 @@ function readFenceOpening(
     nested: containers !== '' || isIndented,
     quoteDepth,
     column,
-    // Without its own marker, an indented fence may sit in an item whose content starts at column 2.
-    contentColumn: listMarker ? column : isIndented ? 2 : 0,
+    contentColumn: listMarker ? column : continuation,
     hasOutdentedLine: false,
     closesCleanly: false
   }
 }
 
-/** One ordered scan, so the closer of a nested fence never reads as the opener of another. */
-export function scanCodeFences(
-  content: string,
-  mode: 'protect-tags' | 'inline' = 'protect-tags'
-): CodeFence[] {
-  const fences: CodeFence[] = []
+type CodeBlock = Pick<CodeFence, 'start' | 'end'>
+
+/** Inline decorations skip indented blocks as well as fences. Tag protection only masks known fences. */
+export function scanCodeBlocks(content: string, mode: 'inline'): CodeBlock[]
+export function scanCodeBlocks(content: string): CodeFence[]
+export function scanCodeBlocks(content: string, mode?: 'inline'): CodeBlock[] {
+  const blocks: CodeBlock[] = []
   let open: CodeFence | null = null
   // Tag protection must keep ambiguous nested code visible to the HTML guard.
   const context: ProseContext | null =
-    mode === 'inline' ? { paragraphDepth: null, listDepth: null, afterBlank: false } : null
+    mode === 'inline' ? { paragraphDepth: null, listDepth: null, listIndent: 0 } : null
 
   forEachMarkdownLine(content, (lineStart, lineEnd, nextLineStart) => {
     const line = content.slice(lineStart, lineEnd)
@@ -137,7 +156,10 @@ export function scanCodeFences(
       const column = code === null ? -1 : measureIndent(code)
       open.hasOutdentedLine ||= column < open.column
       if (code !== null && column >= open.contentColumn) {
-        if (FENCE_CLOSING.exec(code)?.[1].startsWith(open.run)) {
+        if (
+          (!context || column < open.contentColumn + 4) &&
+          FENCE_CLOSING.exec(code)?.[1].startsWith(open.run)
+        ) {
           const isAligned = open.nested ? column === open.column : column <= 3
           open.closesCleanly = isAligned && !open.hasOutdentedLine && /^ *[`~]+ *$/.test(code)
           open.end = nextLineStart
@@ -149,17 +171,17 @@ export function scanCodeFences(
     }
     open = readFenceOpening(content, line, lineStart, context)
     if (open) {
-      fences.push(open)
+      blocks.push(open)
       if (context) {
         context.paragraphDepth = null
         context.listDepth = open.contentColumn ? open.quoteDepth : null
-        context.afterBlank = true
+        context.listIndent = open.contentColumn
       }
-    } else if (context) {
-      trackProse(context, line)
+    } else if (context && trackProse(context, line)) {
+      blocks.push({ start: lineStart, end: nextLineStart })
     }
   })
-  return fences
+  return blocks
 }
 
 /**
@@ -190,7 +212,7 @@ export function maskMarkdownCodeTags(content: string, inlineOnly = false): strin
     }
   }
   let proseStart = 0
-  for (const fence of inlineOnly ? [] : scanCodeFences(content)) {
+  for (const fence of inlineOnly ? [] : scanCodeBlocks(content)) {
     maskSpans(proseStart, fence.start)
     if (!fence.closesCleanly) {
       return parts.join('') + content.slice(copied)
@@ -209,7 +231,7 @@ export function hasTagInNestedFence(content: string, tag: RegExp): boolean {
   return (
     /`{3}|~{3}/.test(content) &&
     content.search(tag) !== -1 &&
-    scanCodeFences(content).some(
+    scanCodeBlocks(content).some(
       ({ nested, start, end }) => nested && content.slice(start, end).search(tag) !== -1
     )
   )
