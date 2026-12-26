@@ -33,6 +33,11 @@ export function BotSharedSpecialtySection({
   const [validationError, setValidationError] = useState<string | null>(null)
   const pendingRef = useRef(false)
 
+  // Another window can also save the text we're editing.
+  if (!saving && edit === saved) {
+    setEdit(null)
+  }
+
   const save = async (value: string): Promise<void> => {
     if (pendingRef.current) {
       return
@@ -110,7 +115,7 @@ export function BotSharedSpecialtySection({
             )}
             className="min-w-0 flex-1"
             onChange={(event) => {
-              setEdit(event.target.value)
+              setEdit(event.target.value === saved ? null : event.target.value)
               setValidationError(null)
             }}
             onKeyDown={(event) => {
