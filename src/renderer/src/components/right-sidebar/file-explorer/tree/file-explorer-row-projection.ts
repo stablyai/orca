@@ -3,6 +3,8 @@ import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 export type VisibleExplorerRow = TreeNode & { segments?: readonly TreeNode[] }
 
 export type FileExplorerRowProjection = {
+  /** Last visible child index for each expanded, partially listed folder. */
+  pageEnds: ReadonlyMap<string, number>
   getCompactedLevels: (directory: string) => number
   getVisibleCount: () => number
   getVisibleSlice: (startIndex: number, endIndex: number) => TreeNode[]
@@ -33,7 +35,8 @@ export function createFileExplorerRowProjection(
 export function createFileExplorerRowProjectionFromParts(
   visibleFlatRows: VisibleExplorerRow[],
   rowsByPath: ReadonlyMap<string, TreeNode>,
-  compactedLevels?: ReadonlyMap<string, number>
+  compactedLevels?: ReadonlyMap<string, number>,
+  pageEnds: ReadonlyMap<string, number> = new Map()
 ): FileExplorerRowProjection {
   let indexByPath: Map<string, number> | null = null
   const getIndexByPathMap = (): Map<string, number> => {
@@ -62,6 +65,7 @@ export function createFileExplorerRowProjectionFromParts(
   const getIndexByPath = (path: string): number | null => getIndexByPathMap().get(path) ?? null
 
   return {
+    pageEnds,
     getCompactedLevels: (directory) => compactedLevels?.get(directory) ?? 0,
     getVisibleCount: () => visibleFlatRows.length,
     getVisibleSlice: (startIndex, endIndex) => visibleFlatRows.slice(startIndex, endIndex + 1),

@@ -10,22 +10,24 @@ import { loadMoreFileExplorerDir } from './file-explorer-dir-pages'
 /** Read the next page this many rows before a partly listed folder's last row scrolls into view. */
 const LOAD_AHEAD_ROWS = 50
 
-/** Partly listed folders whose last listed row is within `LOAD_AHEAD_ROWS` of the rendered range. */
+/** Partly listed folders whose last visible row is within `LOAD_AHEAD_ROWS` of the rendered range. */
 export function fileExplorerDirsDueForMore(
   dirCache: Readonly<Record<string, DirCache>>,
   loadingDirPaths: ReadonlySet<string>,
-  rowProjection: Pick<FileExplorerRowProjection, 'getIndexByPath'>,
+  rowProjection: Pick<FileExplorerRowProjection, 'pageEnds'>,
   renderedEndIndex: number
 ): string[] {
   const due: string[] = []
-  for (const [dirPath, cache] of Object.entries(dirCache)) {
-    if (!cache.more || cache.error !== undefined || loadingDirPaths.has(dirPath)) {
+  for (const [dirPath, lastIndex] of rowProjection.pageEnds) {
+    const cache = dirCache[dirPath]
+    if (!cache?.more || cache.error !== undefined || loadingDirPaths.has(dirPath)) {
       continue
     }
-    const last = cache.children.at(-1)
-    // A collapsed or filtered-out folder has no row to scroll to, so it waits for expand.
-    const lastIndex = last ? rowProjection.getIndexByPath(last.path) : null
-    if (lastIndex !== null && lastIndex <= renderedEndIndex + LOAD_AHEAD_ROWS) {
+    // A fully filtered root has no virtual range until we reach the first visible entry.
+    if (
+      lastIndex < 0 ||
+      (renderedEndIndex >= 0 && lastIndex <= renderedEndIndex + LOAD_AHEAD_ROWS)
+    ) {
       due.push(dirPath)
     }
   }
@@ -48,9 +50,6 @@ export function useFileExplorerLoadMore({
 }): void {
   const renderedEndIndex = virtualizer.range?.endIndex ?? -1
   useEffect(() => {
-    if (renderedEndIndex < 0) {
-      return
-    }
     for (const dirPath of fileExplorerDirsDueForMore(
       dirCache,
       loadingDirPaths,

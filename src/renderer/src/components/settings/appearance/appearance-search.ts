@@ -145,6 +145,22 @@ export const getFollowSymlinkedDirectoriesEntry = (
   )
 })
 
+export const getFileExplorerExclusionsEntry = (t: Translate = translate): SettingsSearchEntry => ({
+  title: t('settings.fileExplorerExclusions.title', 'Hide files and folders by pattern'),
+  description: t(
+    'settings.fileExplorerExclusions.description',
+    'Hide matching entries in every workspace’s file tree. Search and Git are unaffected.'
+  ),
+  keywords: searchKeywords(
+    [
+      ['settings.fileExplorerExclusions.glob', 'glob'],
+      ['settings.fileExplorerExclusions.exclude', 'exclude'],
+      ['settings.followSymlinkedDirectoriesKeywords.fileExplorer', 'file explorer']
+    ],
+    t
+  )
+})
+
 export const getLayoutEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate(
@@ -164,7 +180,8 @@ export const getLayoutEntries = createLocalizedCatalog((): SettingsSearchEntry[]
       ['auto.components.settings.appearance.search.648eeada79', 'hide']
     ])
   },
-  getFollowSymlinkedDirectoriesEntry()
+  getFollowSymlinkedDirectoriesEntry(),
+  getFileExplorerExclusionsEntry()
 ])
 
 export const getTitlebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [

@@ -1,5 +1,7 @@
 import type React from 'react'
 import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import {
   writeWorkspaceFileDragPaths,
@@ -12,6 +14,10 @@ import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/fi
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { appStoreActions } from '@/store/actions'
+import {
+  createFileExplorerExclusionMatcher,
+  isFileExplorerPathExcluded
+} from '../tree/file-explorer-exclusions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
@@ -38,6 +44,7 @@ function withoutTrailingSeparators(path: string): string {
 /** Tree actions for flat name rows; anything that edits inline first clears the query and reveals the row. */
 export function useNameMatchRowActions({
   activeWorktreeId,
+  worktreePath,
   searchActive,
   clearSearch,
   pathOwner,
@@ -53,6 +60,7 @@ export function useNameMatchRowActions({
   requestDelete
 }: {
   activeWorktreeId: string | null
+  worktreePath: string | null
   searchActive: boolean
   clearSearch: () => void
   pathOwner: LocalPathOpenOwner
@@ -82,15 +90,35 @@ export function useNameMatchRowActions({
     }
   }, [cancelTreeAction, searchActive])
 
-  const revealThen = useCallback(
-    (path: string, run: (row: TreeNode) => void) => {
-      if (!activeWorktreeId) {
-        return
+  const prepareInlineAction = useCallback(
+    (path: string) => {
+      const patterns = useAppStore.getState().settings?.fileExplorerExcludePatterns
+      if (worktreePath && patterns) {
+        const isExcluded = createFileExplorerExclusionMatcher(patterns, worktreePath)
+        if (isFileExplorerPathExcluded(path, worktreePath, isExcluded)) {
+          toast.error(
+            translate(
+              'fileExplorer.search.hiddenInlineTarget',
+              'A file tree pattern hides this path. Edit the pattern in Settings › Appearance to continue.'
+            )
+          )
+          return false
+        }
       }
       clearSearch()
+      return true
+    },
+    [clearSearch, worktreePath]
+  )
+
+  const revealThen = useCallback(
+    (path: string, run: (row: TreeNode) => void) => {
+      if (!activeWorktreeId || !prepareInlineAction(path)) {
+        return
+      }
       revealInExplorer(activeWorktreeId, path, { owner: actionOwner, run })
     },
-    [actionOwner, activeWorktreeId, clearSearch, revealInExplorer]
+    [actionOwner, activeWorktreeId, prepareInlineAction, revealInExplorer]
   )
 
   const open = useCallback(
@@ -118,14 +146,16 @@ export function useNameMatchRowActions({
         displayRootPath !== null &&
         withoutTrailingSeparators(dir) === withoutTrailingSeparators(displayRootPath)
       ) {
-        clearSearch()
+        if (!prepareInlineAction(dir)) {
+          return
+        }
         cancelTreeAction()
         startNewInTree(type, dir, depth)
         return
       }
       revealThen(dir, () => startNewInTree(type, dir, depth))
     },
-    [cancelTreeAction, clearSearch, displayRootPath, revealThen, startNewInTree]
+    [cancelTreeAction, displayRootPath, prepareInlineAction, revealThen, startNewInTree]
   )
   const startRename = useCallback(
     (node: TreeNode) => revealThen(node.path, (row) => startRenameInTree(row)),

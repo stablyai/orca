@@ -230,6 +230,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   rightSidebarOpenByDefault: boolean
   followSymlinkedDirectories?: boolean
   showGitIgnoredFiles?: boolean
+  /** One glob per line. Filters the file tree only, across this profile's workspaces. */
+  fileExplorerExcludePatterns?: string
   /** Preferred Source Control changes layout. Per-user, not per-workspace. */
   sourceControlViewMode: SourceControlViewMode
   /** Preferred Source Control group order. Per-user, not per-workspace. */
