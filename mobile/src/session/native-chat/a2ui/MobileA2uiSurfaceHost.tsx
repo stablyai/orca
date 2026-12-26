@@ -10,11 +10,8 @@ import {
 import { parseA2uiFenceSource } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-fence'
 import type { A2uiWireMessage } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import { mobileA2uiEnvelopeShim } from './mobile-a2ui-envelope-shim'
-import { getMobileA2uiEngine } from './mobile-a2ui-engine-registry'
+import { claimFedSource, getMobileA2uiEngine } from './mobile-a2ui-engine-registry'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
-
-// A re-fed createSurface for a live surfaceId fails as one error envelope, so remounts and replays feed once.
-const fedSources = new Set<string>()
 
 /** The fence body's surfaces behind the session's live engine; no provider or a malformed body falls back to code. */
 export function MobileA2uiSurfaceHost({
@@ -64,13 +61,10 @@ function MobileA2uiSurfaceEngine({
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot)
 
   useEffect(() => {
-    const key = `${sessionId}|${source}`
-    if (fedSources.has(key)) {
-      return
-    }
-    fedSources.add(key)
     // Synchronous: basic-catalog messages need no RPC, and the feed's emit is what lands the surface.
-    engine.applyEnvelopes(messages.flatMap(mobileA2uiEnvelopeShim))
+    if (claimFedSource(`${sessionId}|${source}`)) {
+      engine.applyEnvelopes(messages.flatMap(mobileA2uiEnvelopeShim))
+    }
   }, [engine, messages, sessionId, source])
 
   return (

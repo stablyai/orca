@@ -9,10 +9,11 @@ import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/nativ
 import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { useNativeChatVisualTheme } from '../visuals/use-native-chat-visual-theme'
 import { createA2uiActionSender } from './native-chat-a2ui-action'
-import { getA2uiProcessor } from './native-chat-a2ui-processor-registry'
-
-// A re-fed createSurface for a live surfaceId fails as one error envelope, so remounts and replays feed once.
-const fedSources = new Set<string>()
+import {
+  claimFedSource,
+  getA2uiProcessor,
+  setA2uiActionSender
+} from './native-chat-a2ui-processor-registry'
 
 // The wire envelopes' index signatures keep a bare property access at unknown; the guard re-types it.
 function namesCreateSurface(
@@ -52,10 +53,12 @@ export function A2uiSurfaceHost({
           target: owner.target,
           sender: sendStructuredAgentSessionMessage
         })
+  // Set every render: the registry's handler reads the sender at action time, so a migrated session reaches the latest target.
+  if (sendAction !== undefined && owner !== null) {
+    setA2uiActionSender(owner.sessionId, sendAction)
+  }
   const processor =
-    owner !== null && parsed?.status === 'parsed'
-      ? getA2uiProcessor(owner.sessionId, (payload) => sendAction?.(payload))
-      : undefined
+    owner !== null && parsed?.status === 'parsed' ? getA2uiProcessor(owner.sessionId) : undefined
 
   const createdIds = useMemo(
     () =>
@@ -74,12 +77,10 @@ export function A2uiSurfaceHost({
     const bump = (): void => setSurfaceCount((count) => count + 1)
     const created = processor.onSurfaceCreated(bump)
     const deleted = processor.onSurfaceDeleted(bump)
-    const key = `${owner.sessionId}|${messageId}|${source}`
-    if (!fedSources.has(key)) {
-      fedSources.add(key)
-      // Synchronous on purpose: basic-catalog messages need no RPC, and an async feed yields
-      // between the bump that schedules the render and the surface landing in it. A createSurface
-      // re-emitted by another message comes back as one error envelope; its live surface renders.
+    // Synchronous on purpose: basic-catalog messages need no RPC, and an async feed yields
+    // between the bump that schedules the render and the surface landing in it. A createSurface
+    // re-emitted by another message comes back as one error envelope; its live surface renders.
+    if (claimFedSource(`${owner.sessionId}|${messageId}|${source}`)) {
       processor.processMessagesWithErrors(parsed.messages)
     }
     // The surface may predate this host — a later turn's update fence — so read the processor again.

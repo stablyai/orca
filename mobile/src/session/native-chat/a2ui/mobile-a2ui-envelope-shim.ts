@@ -13,6 +13,8 @@ type WireEnvelopeKinds = {
   createSurface?: {
     surfaceId: string
     catalogId: string
+    theme?: unknown
+    sendDataModel?: boolean
     components?: unknown[]
     dataModel?: unknown
   }
@@ -61,7 +63,9 @@ export function mobileA2uiEnvelopeShim(message: A2uiWireMessage): Envelope[] {
         createSurface: {
           surfaceId: create.surfaceId,
           catalogId:
-            create.catalogId === V1_BASIC_CATALOG_ID ? V0_9_BASIC_CATALOG_ID : create.catalogId
+            create.catalogId === V1_BASIC_CATALOG_ID ? V0_9_BASIC_CATALOG_ID : create.catalogId,
+          ...(create.theme !== undefined ? { theme: create.theme } : {}),
+          ...(create.sendDataModel !== undefined ? { sendDataModel: create.sendDataModel } : {})
         }
       }
     ]

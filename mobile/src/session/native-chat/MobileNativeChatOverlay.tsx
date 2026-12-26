@@ -4,7 +4,7 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -19,6 +19,7 @@ import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisu
 import { MobileNativeChatVisualContext } from './visual/mobile-native-chat-visual-context'
 import { useMobileNativeChatA2ui } from './a2ui/use-mobile-native-chat-a2ui'
 import { MobileNativeChatA2uiContext } from './a2ui/mobile-native-chat-a2ui-context'
+import { releaseMobileA2uiSession } from './a2ui/mobile-a2ui-engine-registry'
 import { MobileNativeChatRootItemSourceContext } from './transcript/projection/mobile-native-chat-item-read'
 import {
   useMobileNativeChatDetailSource,
@@ -155,6 +156,8 @@ export function MobileNativeChatOverlayContent({
     sessionId,
     sendAction: sendA2uiAction
   })
+  // Hidden is not closed — the overlay stays mounted behind its terminal; pop or session switch unmounts it, and that is the teardown point.
+  useEffect(() => () => releaseMobileA2uiSession(sessionId), [sessionId])
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
   const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
@@ -407,6 +410,4 @@ export function MobileNativeChatOverlayContent({
   )
 }
 
-const styles = StyleSheet.create({
-  overlay: StyleSheet.absoluteFill
-})
+const styles = StyleSheet.create({ overlay: StyleSheet.absoluteFill })

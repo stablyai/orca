@@ -16,6 +16,7 @@ import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/sessio
 import { disposeStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { releaseRecordedStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { releaseA2uiSession } from '@/components/native-chat/media/a2ui/native-chat-a2ui-processor-registry'
 import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { releaseUnusedStructuredReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 
@@ -40,6 +41,7 @@ export function retireNativeChatTab(
   if (showing.length === 0) {
     retireNativeChatSubagentViews(chatPaneAddressTabId(tab.entityId))
     releaseRecordedStructuredAgentSessionSends(tab.entityId)
+    releaseA2uiSession(tab.entityId)
   }
   // Host-keyed registrations end once no tab shows the chat on this host, a tab re-stamped to another host included.
   const target = structuredAgentSessionTargetForTab(ownerState, tab)
