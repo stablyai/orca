@@ -1,4 +1,4 @@
-import { KEPT_CLAUDE_CREATE } from '../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { manualAccountMovesEnabled } from '../agent-session/launch/structured-agent-account-route'
 import { IMESSAGE_HOST_CAPABILITY } from '../../../shared/connector-imessage-contract'
 import { imessageConnectorOn } from '../../imessage/imessage-switch'

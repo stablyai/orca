@@ -3,17 +3,17 @@ import type { Measurement } from './session-account-measurement'
 import { claimMismatch, pending, type Observation } from './pending-session-starts'
 import { measuredKeepMismatch } from './event-sampling'
 import { hostSelectionId } from '../providers/accounts/host-account-mutation-queue'
-import { normalizeHostAccountPick } from '../../shared/agent-accounts/managed-account-types'
+import { normalizeHostAccountPick } from '#shared/agent-accounts/managed-account-types'
 import {
   resolveClaudePaneFolder,
   claudeConfigFolderKey,
   claudeTranscriptConfigDir
-} from '../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { AgentHookEventPayload } from '../../shared/agent-hook-listener/listener-event'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-accounts/claude/claude-pane-account-folder'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
-import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { provenAccountId } from '../runtime/agent-session/records/agent-session-account-move'
 import { manualAccountMovesEnabled } from '../runtime/agent-session/launch/structured-agent-account-route'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
