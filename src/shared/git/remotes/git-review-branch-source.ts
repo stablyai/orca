@@ -209,7 +209,11 @@ export async function createGitReviewBranchSourceResolver(
       if (
         trackedRemote &&
         specs.length === 0 &&
-        pushesToSeveralUpstreams(config, branch, remote === trackedRemote)
+        pushesToSeveralUpstreams(
+          config,
+          branch,
+          !explicitRemote || explicitRemote === trackedRemoteValue
+        )
       ) {
         pushBranchName = null
       }

@@ -109,7 +109,8 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     { pushDefault: 'upstream', expected: { ...mainSource, pushBranchName: null } },
     { pushDefault: 'tracking', expected: { ...mainSource, pushBranchName: null } },
     { pushDefault: 'current', expected: mainSource },
-    { pushDefault: 'simple', pushRemote: 'fork', expected: linkedSource }
+    { pushDefault: 'simple', pushRemote: 'fork', expected: linkedSource },
+    { pushDefault: 'simple', pushRemote: ORIGIN_URL, expected: mainSource }
   ])(
     'claims a push head for two merge values only where Git would push ($pushDefault, pushRemote $pushRemote)',
     async ({ pushDefault, pushRemote, expected }) => {
