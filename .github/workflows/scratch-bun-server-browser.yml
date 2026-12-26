@@ -1,0 +1,64 @@
+# SCRATCH, never merged
+name: scratch bun server browser
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-browser]
+permissions:
+  contents: read
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', TARGET: linux-x64-glibc }
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          pnpm build:orcad
+          export ORCA_ORCAD_STANDALONE_BUN=1
+          for kind in today fixed; do
+            if [ $kind = fixed ]; then export ORCAD_OMIT_AGENT_BROWSER=0; fi
+            pnpm build:orcad-template --targets "$TARGET"
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun --out-dir "out/$kind"
+            mkdir -p "out/$kind/x"; tar -xzf "out/$kind/orca-server-linux-x64.tar.gz" -C "out/$kind/x" --strip-components=1
+            gunzip -c "out/$kind/orca-server-linux-x64.tar.gz" > "out/$kind/server.tar"
+            zstd -19 -T0 -q "out/$kind/server.tar" -o "out/$kind/server.tar.zst"
+          done
+      - name: Entry by entry
+        if: always()
+        run: |
+          (cd out/orcad && find . -type f | sort) > node.txt; (cd out/today/x/orcad && find . -type f | sort) > today.txt; (cd out/fixed/x/orcad && find . -type f | sort) > fixed.txt
+          echo "== in Node, not in today's Bun"; comm -23 node.txt today.txt; echo "== in today's Bun, not in Node"; comm -13 node.txt today.txt; echo "== added by the fix"; comm -13 today.txt fixed.txt
+          echo "== same name, other bytes"; comm -12 node.txt fixed.txt | while read -r f; do cmp -s "out/orcad/$f" "out/fixed/x/orcad/$f" || echo "$f"; done
+          ls -l out/today/server.tar* out/fixed/server.tar* out/*/*.tar.gz; du -sm out/orcad out/today/x/orcad out/fixed/x/orcad
+      - name: Browser with each server
+        if: always()
+        run: |
+          export BROWSER="$(command -v google-chrome)" CLI="$PWD/out/orcad/out/cli/index.js"; bad=0
+          mkdir -p /tmp/s; cp -r out/orcad /tmp/s/node; cp -r out/today/x/orcad /tmp/s/today; cp -r out/fixed/x/orcad /tmp/s/fixed
+          node lab/browser-probe.mjs node works node /tmp/s/node/orcad.js || bad=1
+          node lab/browser-probe.mjs bun-today fails /tmp/s/today/orcad || bad=1
+          node lab/browser-probe.mjs bun-fixed works /tmp/s/fixed/orcad || bad=1
+          exit $bad
+      - name: The app's own checks
+        if: always()
+        run: |
+          bun lab/app-check.mjs out/today/server.tar 0; bun lab/app-check.mjs out/fixed/server.tar 1
+      - name: Smoke with and without the driver
+        if: always()
+        run: |
+          s=config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs b="$(command -v google-chrome)"
+          node $s --archive out/fixed/orca-server-linux-x64.tar.gz --browser "$b"
+          if node $s --archive out/today/orca-server-linux-x64.tar.gz --browser "$b"; then echo "::error::smoke passed without the driver"; exit 1; fi
