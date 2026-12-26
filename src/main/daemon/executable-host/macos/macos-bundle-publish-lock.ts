@@ -44,7 +44,7 @@ export async function withMacBundlePublishLock<T>(
   timeoutMs = 15_000
 ): Promise<T> {
   const owner = `${process.pid}.${randomUUID()}`
-  // The .lock ending keeps the unused-copy cleanup of another app instance away from it.
+  // With a .lock ending, the unused-copy cleanup leaves it alone while the pid in `owner` is alive.
   const candidate = `${lockDir}.${owner}.lock`
   const removeOwner = async (name: string): Promise<void> => {
     const removed = `${lockDir}.${name}`
