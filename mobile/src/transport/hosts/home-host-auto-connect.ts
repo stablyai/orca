@@ -214,10 +214,7 @@ export function selectHomeAutoConnectHostIds(
     return ordered.map((host) => host.id)
   }
   const activeLimit = Math.max(0, limit)
-  const totalLimit = Math.max(
-    activeLimit,
-    maxHosts ?? Math.max(activeLimit * 2, HOME_AUTO_CONNECT_MAX_HOSTS)
-  )
+  const totalLimit = Math.max(activeLimit, maxHosts ?? HOME_AUTO_CONNECT_MAX_HOSTS)
   const selected: string[] = []
   let activeSlots = 0
   for (const host of ordered) {

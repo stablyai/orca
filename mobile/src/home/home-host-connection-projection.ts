@@ -40,11 +40,19 @@ export type HomeHostConnectionInputs = {
 }
 
 export function isHomeHostNotConnected(hostId: string, inputs: HomeHostConnectionInputs): boolean {
+  const connection = inputs.hostConnections[hostId]
+  if (connection?.pairingRejected) {
+    return false
+  }
+  const hasRecordedAttempt =
+    connection !== undefined &&
+    ((inputs.hostAttempts[hostId] ?? 0) > 0 || connection.relayHostReachability !== 'connecting')
+  if (hasRecordedAttempt) {
+    return false
+  }
   return (
     resolveHomeHostConnectionState(hostId, inputs.hostStates[hostId], inputs.autoConnectHostIds) ===
-      'disconnected' &&
-    !inputs.autoConnectHostIds.includes(hostId) &&
-    !(inputs.hostConnections[hostId]?.pairingRejected ?? false)
+      'disconnected' && !inputs.autoConnectHostIds.includes(hostId)
   )
 }
 
