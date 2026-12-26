@@ -18242,6 +18242,8 @@
             "allScope": "Tümü",
             "viewOptionsAriaLabel": "Oturum Geçmişi görünüm seçenekleri",
             "viewOptions": "Görünüm seçenekleri",
+            "viewOptionsChangedAriaLabel": "Oturum Geçmişi görünüm seçenekleri (varsayılana göre {{count}} değişiklik)",
+            "viewOptionsChanged": "Görünüm seçenekleri ({{count}} değişiklik)",
             "agents": "Ajanlar",
             "selectAllAgents": "Tümünü seç",
             "clearAgents": "Temizle",
