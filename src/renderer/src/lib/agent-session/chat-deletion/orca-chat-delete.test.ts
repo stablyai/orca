@@ -14,6 +14,9 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: async (...args: unknown[]) => {
+    if (args[1] === 'agentSession.deleteOptions') {
+      return { actions: [] }
+    }
     calls.push(args[3])
     return { outcome: 'deleted' }
   }

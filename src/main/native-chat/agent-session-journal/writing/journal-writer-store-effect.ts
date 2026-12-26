@@ -1,4 +1,8 @@
-import { writeDeletedChat } from '../maintenance/journal-deleted-chats'
+import {
+  journalHasDeletedProviderConversation,
+  writeDeletedChat
+} from '../maintenance/journal-deleted-chats'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type Database from '../../../sqlite/sync-database'
 import { writeAgentSessionStoreRows } from '../../../runtime/agent-session/records/agent-session-record-rows'
 import type {
@@ -18,6 +22,26 @@ export function applyJournalWriterStoreEffect(
   effect: Extract<JournalWriterEffect, { kind: 'store' }>,
   rows: readonly (JournalRow | JournalWriterCoordinate)[] = []
 ): JournalWriterStoreResult {
+  const input = effect.mutation.input
+  if (
+    input.kind === 'command' &&
+    (input.command.kind === 'reserve' || input.command.kind === 'found')
+  ) {
+    const handle = input.command.request.adoptedHandleLink?.handle
+    // Adoption discovery can finish before a delete whose transaction commits first.
+    if (
+      handle &&
+      (handle.agent === 'claude' || handle.agent === 'codex') &&
+      journalHasDeletedProviderConversation(db, handle.agent, handle.nativeId)
+    ) {
+      throw new AgentSessionRefusalError({
+        code: 'agent_session_identity_required',
+        message: 'agent_session_identity_required',
+        details: { reason: 'transcriptNotFound' },
+        createAttemptRefusedBeforeCommit: true
+      })
+    }
+  }
   const resolved = resolveJournalWriterStoreMutation(
     db,
     effect.mutation.input,
@@ -29,7 +53,6 @@ export function applyJournalWriterStoreEffect(
       .at(-1),
     effect.mutation.runtime
   )
-  const input = effect.mutation.input
   if (input.kind === 'command' && input.command.kind === 'tab-visibility') {
     commitAgentSessionPublicationFence(input.command.writerFence)
   }
@@ -74,8 +97,13 @@ export function applyJournalWriterStoreEffect(
   }
   if (input.kind === 'command' && input.command.kind === 'forget-chat' && resolved.value === true) {
     // In the deletion's own transaction: nothing can see the records gone without the tombstone.
-    const { chatId, sessionIds, conversations } = input.command
-    writeDeletedChat(db, { chatId, sessionIds: [...sessionIds], conversations: [...conversations] })
+    const { chatId, sessionIds, conversations, providerAction } = input.command
+    writeDeletedChat(db, {
+      chatId,
+      sessionIds: [...sessionIds],
+      conversations: [...conversations],
+      ...(providerAction ? { providerAction } : {})
+    })
   }
   return {
     kind: 'store',

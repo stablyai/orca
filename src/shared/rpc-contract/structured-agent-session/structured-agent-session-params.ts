@@ -15,6 +15,7 @@ import { AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH } from '../../agent-sess
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
+import { PROVIDER_HISTORY_ACTIONS } from '../../agent-session/chat-deletion/orca-chat-delete'
 import { OptionsParams, PickedAgent, StructuredAgent } from './structured-agent-session-core-params'
 
 export {
@@ -36,6 +37,10 @@ export {
   SetTargetSelectionParams,
   OptionsParams
 } from './structured-agent-session-core-params'
+
+export const ChatDeleteParams = lazyZodSchema(() =>
+  OptionsParams.extend({ providerAction: z.enum(PROVIDER_HISTORY_ACTIONS).optional() }).strict()
+)
 
 /** One relaunch cannot offer more chats than a profile plausibly holds. */
 export const MAX_RESTART_RESUME_SESSIONS = 512

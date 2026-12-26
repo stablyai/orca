@@ -5,7 +5,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
+import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { codexHomeSessionsDir } from '../../../ai-vault/discovery/session-scanner-roots'
 import {
   assertOwnedHostCodexManagedHomePath,
@@ -110,7 +110,8 @@ export async function listHostCodexRolloutHomeSources(
  * homes, and reading them can boot it.
  */
 export async function listHostCodexRolloutHomes(
-  settings: Pick<GlobalSettings, 'codexSessionSourceHome'>
+  settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
+  additionalHomes: readonly string[] = configuredAdditionalCodexHomePaths()
 ): Promise<{ homes: string[]; protectedRoots: string[] }> {
   const { accounts } = await listHostCodexRolloutHomeSources(settings)
   const importFolder = resolveHostCodexSessionSourceHome(settings)
@@ -121,7 +122,7 @@ export async function listHostCodexRolloutHomes(
       getSystemCodexHomePath(),
       resolveOrcaManagedCodexHomePath(),
       ...ownedAccountHomes(accounts),
-      ...configuredAdditionalCodexHomePaths()
+      ...additionalHomes
     ]),
     // Kept even inside WSL: a host folder can link into it.
     protectedRoots:

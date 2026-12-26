@@ -20,7 +20,7 @@ export async function readDeletedChats(
 /** `conversations` runs in the store's queue, once every earlier commit is published: chats deleted
  *  together each see the other already gone, and an adoption that landed first is kept. */
 export type AgentSessionChatDeletion = Omit<AgentSessionChatForget, 'conversations'> & {
-  conversations: () => AgentSessionChatForget['conversations']
+  conversations: () => AgentSessionChatForget['conversations'] | null
 }
 
 export class AgentSessionRecordForgets {
@@ -104,7 +104,11 @@ export class AgentSessionRecordForgets {
   }: AgentSessionChatDeletion): Promise<boolean> {
     let deleted: AgentSessionChatForget = { ...forget, conversations: [] }
     const forgotten = await this.transactions.commandIfNeeded(() => {
-      deleted = { ...forget, conversations: conversations() }
+      const heldConversations = conversations()
+      if (heldConversations === null) {
+        return null
+      }
+      deleted = { ...forget, conversations: heldConversations }
       return {
         kind: 'forget-chat',
         ...deleted,
