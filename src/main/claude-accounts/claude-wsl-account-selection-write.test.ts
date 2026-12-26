@@ -15,11 +15,12 @@ import { ClaudeRuntimeAuthService } from './runtime-auth-service'
 
 /** `running` null: `wsl --list --running` fails. */
 const wsl = vi.hoisted(
-  (): { running: string[] | null; distro: string; home: string; run: Mock } => ({
+  (): { running: string[] | null; distro: string; home: string; run: Mock; helper: Mock } => ({
     running: [],
     distro: '',
     home: '',
-    run: vi.fn()
+    run: vi.fn(),
+    helper: vi.fn()
   })
 )
 vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
@@ -35,7 +36,7 @@ vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
 }))
 vi.mock('../wsl/execution/wsl-runner', () => ({ runWslProcess: wsl.run }))
 vi.mock('../wsl/execution/wsl-guest-node-helper', () => ({
-  runWslGuestNodeHelper: async () => ''
+  runWslGuestNodeHelper: wsl.helper
 }))
 
 const account = (id: string): ClaudeManagedAccount => ({
@@ -105,6 +106,7 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     wsl.home = mkdtempSync(join(tmpdir(), 'orca-made-up-distro-'))
     wsl.running = [wsl.distro]
     wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
+    wsl.helper.mockReset().mockResolvedValue('')
     installFakeAppEnvironment({ getPath: () => join(wsl.home, 'made-up-data') })
     selected = 'a'
     Object.defineProperty(process, 'platform', { value: 'win32' })
@@ -134,6 +136,23 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     wsl.running = [wsl.distro]
     await listRunningWslDistrosAsync()
     await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
+  })
+
+  it('stops setting up its folder once the distro stops', async () => {
+    const nextStep = Promise.withResolvers<void>()
+    const setups = vi.fn(async (requireRunning?: () => Promise<void>) => {
+      await nextStep.promise
+      await requireRunning?.()
+      return ''
+    })
+    wsl.helper.mockImplementation(async ({ helperArgs, requireRunning }) =>
+      helperArgs.at(-1) === 'b' ? setups(requireRunning) : ''
+    )
+    await select('b')
+    await vi.waitFor(() => expect(setups).toHaveBeenCalled(), 10_000)
+    wsl.running = []
+    nextStep.resolve()
+    await vi.waitFor(() => expect(setups.mock.settledResults[0]?.type).toBe('rejected'), 10_000)
   })
 
   it('is written as a terminal starts the distro', async () => {
