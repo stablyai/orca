@@ -20,14 +20,14 @@ import {
   BotGroupStop,
   BotGroupTurnRows,
   BotGroupUpdate
-} from '../bots/bot-group'
-import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
+} from '../bots/groups/bot-group'
+import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
 import {
   BotShareProvisionPhoneParams,
   BotShareRevokePhoneParams,
   SharedBotsPhoneAnswerParams,
   SharedBotsPhoneProvisionParams
-} from '../bots/bot-share-phone'
+} from '../bots/sharing/bot-share-phone'
 import {
   BrowserClientFileChannelAbortParams,
   BrowserClientFileChannelBeginParams,
@@ -701,10 +701,12 @@ import {
 import {
   OrcadMigrationCatalogParams,
   OrcadMigrationCatalogReferenceParams,
-  OrcadMigrationCommitCatalogParams
+  OrcadMigrationCommitCatalogParams,
+  OrcadMigrationStayedTabsParams
 } from './host-management/orcad-migration-params'
 import { RecipeVmWakeParams } from './host-management/recipe-vm-wake-params'
 import { ClientCapabilitiesUpdate } from './host-management/runtime-client-capabilities-params'
+import { ServerUnsavedFilesParams } from './host-management/server-unsaved-files-params'
 import { StatusGetParams } from './host-management/status-params'
 import { WslHostReconnectParams } from './host-management/wsl-host-reconnect-params'
 import { JiraFavouriteFilterParams } from './jira/jira-favourite-filter-params'
@@ -2318,6 +2320,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.migration.abortCatalogByReference': OrcadMigrationCatalogReferenceParams,
   'orcad.migration.catalogState': OrcadMigrationCatalogParams,
   'orcad.migration.commitCatalog': OrcadMigrationCommitCatalogParams,
+  'orcad.migration.importStayedTabs': OrcadMigrationStayedTabsParams,
   'orcad.migration.stageBlobChunk': OrcadMigrationBlobChunkRequestSchema,
   'orcad.migration.stageCatalog': OrcadMigrationCatalogParams,
   'orcad.migration.stageSnapshotChunk': OrcadMigrationSnapshotChunkRequestSchema,
@@ -2498,6 +2501,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
   'runtimeEnvironment.reconnectWslHost': WslHostReconnectParams,
+  'runtimeEnvironment.unsavedFiles': ServerUnsavedFilesParams,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
   'session.readTerminalScrollback': SessionReadTerminalScrollbackParams,
   'session.tabs.activate': BotLinkActivateTab,

@@ -61,7 +61,7 @@ export class ControlRenewals {
     rows: readonly ControlRenewalRequest[]
   ): Promise<ControlRenewalOutcome[]> {
     const now = this.context.now()
-    const outcomes = new Array<ControlRenewalOutcome>(rows.length)
+    const outcomes = Array.from<ControlRenewalOutcome>({ length: rows.length })
     const accepted: (ControlRenewalRequest & { index: number })[] = []
     for (const [index, row] of rows.entries()) {
       const rejection = controlRenewalRejection(row, now)
@@ -115,7 +115,7 @@ async function executeControlRenewals(
     return await renewControlActivitiesInSeries(context, rows, now)
   }
   const ordered = orderedControlRenewalRows(rows.map((row, index) => ({ ...row, index })))
-  const outcomes = new Array<ControlRenewalOutcome>(rows.length)
+  const outcomes = Array.from<ControlRenewalOutcome>({ length: rows.length })
   try {
     const parsed = readControlRenewalOutcomes(
       await priorityQuery(

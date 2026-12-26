@@ -1,6 +1,6 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { projectAgentSessionTabsSnapshot } from '../../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
-import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../../construction/mobile-session-tab-subscription'
 import { projectSessionTabAgentStatus } from './session-tab-agent-status-projection'
 import {
   projectSessionTabBrowserPlacements,
@@ -14,6 +14,7 @@ function narrowSnapshotToAgentSessions(
 ): RuntimeMobileSessionTabsResult {
   const {
     retiredTerminalSurfaces: _retiredTerminals,
+    closedTerminalSurfaces: _closedTerminals,
     clientHostedPagesUnreconciled: _unreconciledPages,
     ...projected
   } = projectAgentSessionTabsSnapshot(snapshot)

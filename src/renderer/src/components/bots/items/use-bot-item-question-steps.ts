@@ -4,7 +4,7 @@
 // chat's question card submits on its last answer, and Send posts a partial set, so the agent wakes once. Picks are held on this device
 // (the comment box's draft store, so a reload keeps them) until the host has the comment: one the host
 // refused for a newer question stays to recover. A held answer keeps the files and skills it was
-// sent with (src/shared/bots/bot-item-held-answers). Box words with no line named post at once and
+// sent with (src/shared/bots/items/bot-item-held-answers). Box words with no line named post at once and
 // take the picks along. What each send answers is kept on its pending entry
 // (`intent`), so its lines show as sent and can't be sent twice, whatever its words.
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -16,9 +16,9 @@ import type {
   BotItem,
   BotItemCommentSkill,
   BotItemEvent
-} from '../../../../../shared/bots/bot-items'
-import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
-import type { BotItemQuestionStepsSend } from '../../../../../shared/bots/use-bot-item-question-steps'
+} from '../../../../../shared/bots/items/bot-items'
+import type { BotItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
+import type { BotItemQuestionStepsSend } from '../../../../../shared/bots/items/use-bot-item-question-steps'
 import {
   botItemCommentOverLimit,
   botItemHeldAnswer,
@@ -28,15 +28,15 @@ import {
   type BotItemHeldAnswer,
   type BotItemHeldAnswersLimit,
   type BotItemHeldComment
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import {
   botItemAskLine,
   botItemWaitingAsk,
   botItemWaitingLine
-} from '../../../../../shared/bots/bot-item-question-answers'
-import { botItemWaitsOnNoQuestion } from '../../../../../shared/bots/bot-item-reply-target'
-import type { BotItemPendingComment } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemSentAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
+} from '../../../../../shared/bots/items/bot-item-question-answers'
+import { botItemWaitsOnNoQuestion } from '../../../../../shared/bots/items/bot-item-reply-target'
+import type { BotItemPendingComment } from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemSentAnswers } from '../../../../../shared/bots/items/bot-item-sent-answers'
 import {
   botItemCommentDraftScope,
   useBotItemCommentDraftEmpty,

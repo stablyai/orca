@@ -232,6 +232,25 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(newHead)
   })
 
+  it('preserves an unmerged branch when the main checkout is detached at its tip', async () => {
+    const { defaultBranch } = await setupBareOrigin('origin-detached-main.git')
+    await git(['config', 'branch.feature.base', `refs/remotes/origin/${defaultBranch}`], repoPath)
+    await writeFile(join(worktreePath, 'unmerged.txt'), 'only on feature\n')
+    await git(['add', 'unmerged.txt'], worktreePath)
+    await git(['commit', '-qm', 'unmerged work'], worktreePath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await git(['checkout', '-q', '--detach', head], repoPath)
+
+    const result = await removeWorktree(repoPath, worktreePath, false)
+
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head }
+    })
+    expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
   it('never deletes default or protected branches even when passed a matching verifiedMergedBranch OID', async () => {
     const { defaultBranch } = await setupBareOrigin('origin-protected.git')
     // Detach the main worktree so the default branch is not checked out anywhere.

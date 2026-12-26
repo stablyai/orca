@@ -10,7 +10,7 @@ import {
   sameStructuredReadTarget,
   type StructuredSubjectRead
 } from '@/attention/agent-subject-read-actions'
-import { findStructuredAgentSessionReadOwner } from '../structured/read/structured-agent-session-read-owner-registry'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { structuredAttentionReadObservation } from './structured-attention-read-observation'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -37,7 +37,7 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
 import { useSharedBotTablessAttention } from './shared-bot-tabless-attention'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */

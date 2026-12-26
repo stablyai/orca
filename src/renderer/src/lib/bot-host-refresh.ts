@@ -1,6 +1,5 @@
 // Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
-import type { Bot } from '../../../shared/bot-types'
-import type { BotListWaits } from '../../../shared/bots/bot-list-waits'
+import type { BotsListAnswer } from '../../../shared/rpc-contract/bots-rpc-results'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -11,11 +10,11 @@ import {
   doesBotNoticeAffectCatalog,
   readNumbers,
   type BotNeedsYouCounts
-} from '../../../shared/bots/bot-change-scope'
+} from '../../../shared/bots/core/bot-change-scope'
 import {
   createPairedHostReadLimiter,
   PAIRED_READS_AT_ONCE
-} from '../../../shared/bots/paired-host-read-limiter'
+} from '../../../shared/bots/hosts/paired-host-read-limiter'
 import { onBotsChanged } from './bots-changed-window-event'
 import {
   markBotsListFailed,
@@ -23,8 +22,7 @@ import {
   publishBots as publish,
   readBotHostState,
   readBotNeedsYouStaleAt,
-  readLiveBotHostIds,
-  type BotHostConnectorStatus
+  readLiveBotHostIds
 } from './bot-catalog-snapshot'
 import { botHostTarget } from './bot-hosts'
 import {
@@ -59,22 +57,6 @@ export const BOTS_LIST_TIMEOUT_MS = 30_000
 const pairedReadLimiter = createPairedHostReadLimiter(PAIRED_READS_AT_ONCE)
 const withPairedReadSlot = <T>(read: () => Promise<T>): Promise<T> => pairedReadLimiter.run(read)
 
-type BotsListAnswer = {
-  bots: Bot[]
-  threadReplies?: boolean
-  webhooks?: boolean
-  waits?: BotListWaits
-  // Read loosely: a paired host of another version may send anything.
-  pairedServerAskBotIds?: unknown
-  needsYou?: Record<string, number>
-  needsYouAt?: number
-  needsYouStaleInMs?: number
-  // Read loosely: a paired host of another version may send anything.
-  needsYouOthersLast?: unknown
-  connectorNeedsSignIn?: boolean
-  connectorStatus?: BotHostConnectorStatus
-}
-
 async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise<void> {
   // A disconnected server keeps its last read; it reads again once it is back.
   if (readBotHostState(hostId) !== 'live') {
@@ -84,7 +66,7 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
   const ticket = sendBotHostLinkRead(hostId)
   try {
     const read = (): Promise<BotsListAnswer> =>
-      callRuntimeRpc<BotsListAnswer>(botHostTarget(hostId), 'bots.list', undefined, {
+      callRuntimeRpc(botHostTarget(hostId), 'bots.list', undefined, {
         timeoutMs: BOTS_LIST_TIMEOUT_MS
       })
     const result = await (hostId === LOCAL_EXECUTION_HOST_ID ? read() : withPairedReadSlot(read))

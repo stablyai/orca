@@ -8,7 +8,7 @@ import {
   isChatAttachmentStorePath
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useNativeChatLinkClick } from '../../native-chat/links/actions/native-chat-link-click-context'
-import { isNativeChatStagedFileInScope } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import { isNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { isBrowserAttachmentFileToken } from '@/lib/files/drop/browser-attachment-files'
 import { handleChatAttachmentClick } from '../../native-chat/media/text/native-chat-attachment-click'
 import { NativeChatAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'

@@ -1,6 +1,6 @@
 // Whether one of a bot's chats takes mail, is confirmed closed, or is unavailable/unverifiable.
 import type { Bot } from '../../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
