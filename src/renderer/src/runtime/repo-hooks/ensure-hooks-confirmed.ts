@@ -2,7 +2,10 @@ import { findHookRepo, hookRepoOwnerHostId } from './hook-owner-resolution'
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { AppState } from '@/store/types'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { reposForPairedHookTrustHost } from './remote-orca-hook-trust'
+import {
+  capturePairedHookTrustPairing,
+  reposForPairedHookTrustHost
+} from './remote-orca-hook-trust'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import {
@@ -15,6 +18,7 @@ import { getIssueCommandTrustContent } from './issue-command-trust-content'
 import {
   confirmIssueCommandReadResult,
   readRuntimeIssueCommandForTrust,
+  UNREADABLE_ISSUE_COMMAND,
   type ConfirmedRuntimeIssueCommand,
   type RepoCommandTrustKind
 } from './issue-command-confirmation'
@@ -52,25 +56,31 @@ export async function readAndConfirmRuntimeIssueCommand(
   context: HookTrustContext = 'workspace',
   trustKind?: RepoCommandTrustKind
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(
+  const pairing = capturePairedHookTrustPairing(hostId)
+  const read = await readRuntimeIssueCommandForTrust(
     getState(),
     repoId,
     hostId,
     trustKind === 'reviewCommand' ? 'review' : 'issue'
   )
-  return enqueueTrustPrompt(async () => ({
-    result,
-    template: getIssueCommandTrustContent(result),
-    trustDecision: await confirmIssueCommandReadResult(
-      getState(),
-      repoId,
-      hostId,
+  return enqueueTrustPrompt(async () => {
+    // A server paired again under the same host may be another machine, so its old text is unusable.
+    const result = pairing && !pairing.isCurrent() ? UNREADABLE_ISSUE_COMMAND : read
+    return {
       result,
-      isCancelled,
-      context,
-      trustKind
-    )
-  }))
+      template: getIssueCommandTrustContent(result),
+      trustDecision: await confirmIssueCommandReadResult(
+        getState(),
+        repoId,
+        hostId,
+        result,
+        isCancelled,
+        context,
+        trustKind,
+        pairing
+      )
+    }
+  })
 }
 
 export async function ensureHooksConfirmed(

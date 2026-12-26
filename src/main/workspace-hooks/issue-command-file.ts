@@ -1,9 +1,9 @@
 // .orca/issue-command and .orca/review-command are local; orca.yaml supplies the tracked project default.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
-import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
+import { serializeArtifactFileChange } from '../artifacts/artifact-guarded-secure-write'
 import { loadHooksAsync } from './hooks'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
@@ -178,26 +178,37 @@ function gitWslDistro(gitOptions: IssueCommandGitOptions): string | undefined {
   }
 }
 
-/** Empty content removes the local override so the shared orca.yaml command applies. */
-export async function writeIssueCommand(
+/**
+ * Empty content removes the local override so the shared orca.yaml command applies. Saves run in
+ * order, so one waiting on Git never brings back a file that a later clear removed.
+ */
+export function writeIssueCommand(
   repoPath: string,
   content: string,
   options: IssueCommandGitOptions = {},
   kind: RepoCommandKind = 'issue'
+): Promise<void> {
+  return serializeArtifactFileChange(join(repoPath, ORCA_DIR), () =>
+    replaceIssueCommand(repoPath, content, options, kind)
+  )
+}
+
+async function replaceIssueCommand(
+  repoPath: string,
+  content: string,
+  options: IssueCommandGitOptions,
+  kind: RepoCommandKind
 ): Promise<void> {
   const filePath = getIssueCommandFilePath(repoPath, kind)
   const trimmed = content.trim()
 
   try {
     if (!trimmed) {
-      rmSync(filePath, { force: true })
+      await rm(filePath, { force: true })
       return
     }
 
-    const orcaDir = join(repoPath, ORCA_DIR)
-    if (!existsSync(orcaDir)) {
-      mkdirSync(orcaDir, { recursive: true })
-    }
+    await mkdir(join(repoPath, ORCA_DIR), { recursive: true })
     if (!(await isIssueCommandIgnoredByGit(repoPath, options, kind))) {
       await ensureOrcaDirIgnored(repoPath)
     }

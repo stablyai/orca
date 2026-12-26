@@ -4,11 +4,21 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { readRuntimeIssueCommand } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { hookRepoOwnerHostId } from './hook-owner-resolution'
 import { confirmScriptContent, type HookTrustContext } from './hook-script-confirmation'
+import type { PairedHookTrustPairing } from './remote-orca-hook-trust'
 import type { OrcaPromptTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { RepoCommandKind } from '../../../../shared/workspace-setup/repo-command-kind'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
+
+export const UNREADABLE_ISSUE_COMMAND: IssueCommandReadResult = {
+  status: 'error',
+  localContent: null,
+  sharedContent: null,
+  effectiveContent: null,
+  localFilePath: '',
+  source: 'none'
+}
 
 export type ConfirmedRuntimeIssueCommand = {
   result: IssueCommandReadResult
@@ -26,7 +36,8 @@ export async function confirmIssueCommandReadResult(
   result: IssueCommandReadResult,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   context: HookTrustContext = 'workspace',
-  trustKind: RepoCommandTrustKind = 'issueCommand'
+  trustKind: RepoCommandTrustKind = 'issueCommand',
+  pairing?: PairedHookTrustPairing | null
 ): Promise<'run' | 'skip'> {
   if (isCancelled()) {
     return 'skip'
@@ -46,7 +57,10 @@ export async function confirmIssueCommandReadResult(
     isCancelled,
     undefined,
     undefined,
-    context
+    context,
+    undefined,
+    undefined,
+    pairing
   )
   return approval.decision
 }
@@ -64,13 +78,6 @@ export async function readRuntimeIssueCommandForTrust(
       kind
     })
   } catch {
-    return {
-      status: 'error',
-      localContent: null,
-      sharedContent: null,
-      effectiveContent: null,
-      localFilePath: '',
-      source: 'none'
-    }
+    return UNREADABLE_ISSUE_COMMAND
   }
 }
