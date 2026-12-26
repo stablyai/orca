@@ -15,9 +15,15 @@ import { getActiveStagedHelperPolicy } from './bun-aot-staged-rollout'
 export type LinuxServerSelection = 'on' | 'off' | 'leave'
 
 let select: (() => LinuxServerSelection) | null = null
+let selectTerminals: (() => LinuxServerSelection) | null = null
 
 export function linuxServerSelection(): LinuxServerSelection {
   return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ? 'leave' : (select?.() ?? 'off')
+}
+
+/** The same choice for the terminals of a Bun server; only `leave` takes a host off it. */
+export function linuxServerTerminalSelection(): LinuxServerSelection {
+  return selectTerminals?.() ?? 'off'
 }
 
 export function startLinuxServerSelection(options: {
@@ -27,6 +33,18 @@ export function startLinuxServerSelection(options: {
   isAdmittedByRollout: () => boolean
 }): void {
   const { store, userDataPath, appVersion } = options
+  selectTerminals = () => {
+    const settings = store.getSettings()
+    const optOut = settings.experimentalBunAotRuntimeOptOut === true
+    const { enabled, killSwitched } = evaluateBunAotStagedHelper({
+      helper: 'linux-server-daemon',
+      optIn: settings.experimentalBunAotRuntime === true,
+      optOut,
+      bucket: bunAotRolloutBucket(readInstallId(store)),
+      policy: getActiveStagedHelperPolicy()
+    })
+    return enabled ? 'on' : optOut || killSwitched ? 'leave' : 'off'
+  }
   select = () => {
     const settings = store.getSettings()
     const policy = getActiveStagedHelperPolicy()
