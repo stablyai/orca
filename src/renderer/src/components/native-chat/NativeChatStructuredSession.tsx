@@ -11,6 +11,7 @@ import { useNativeChatSessionSwapState } from './pane/ownership/use-native-chat-
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
+import { useNativeChatFollowUps } from './follow-ups/native-chat-follow-ups'
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
 import { useStructuredNativeChatSubagents } from './subagents/use-structured-native-chat-subagents'
@@ -58,11 +59,10 @@ import { nativeChatPaneHeader } from '@/components/native-chat/pane/actions/Nati
 import { NativeChatWorkerAutoCloseBanner } from '@/components/native-chat/worker-lifetime/NativeChatWorkerAutoCloseBanner'
 import { structuredAgentSessionReadFailureNotice } from '@/components/native-chat/messages/notices/structured-agent-session-read-failure-notice'
 import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/use-structured-agent-session-delivery-notices'
-import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
-import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
+import { useStructuredChatStartFailures } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatHostSetupContext } from '@/components/native-chat/host-access/native-chat-host-setup'
 import {
@@ -113,17 +113,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
-  const needsFailureFacts =
-    submits.queuedMessages.cards.some((card) => card.state === 'returned') ||
-    controller.submissions.some(
-      (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
-    )
   const pairedAsks = { bot: chatBot, sessionId: props.sessionId, session: controller }
-  const startFailures = useStructuredAgentSessionStartFailureFacts(
-    controller.journalItems,
-    needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
-    controller.submissions
-  )
+  const startFailures = useStructuredChatStartFailures(activeAgent, controller, submits)
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
     startFailures,
@@ -208,6 +199,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     onError: reportComposerError,
     reveal: submits,
     sendBlockedReason: hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+  })
+  const followUps = useNativeChatFollowUps({
+    pane: activeProps,
+    readOnly: install.unavailableHint !== undefined,
+    controller,
+    transport,
+    focusComposer
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
@@ -325,6 +323,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   runtimeContext={imageRuntimeContext}
                                   deliveryNotices={deliveryNotices}
                                   {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                  followUps={followUps}
                                   workflowAgents={subagents.workflowAgents}
                                   workerChip={<NativeChatWorkerChipSlot />}
                                 />
