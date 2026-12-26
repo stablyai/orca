@@ -8,6 +8,10 @@ import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discover
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
+  inspectGitCandidateWithinDeadline,
+  inspectLocalGitCandidate
+} from './nested-repo-candidate-inspection'
+import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
   readNestedRepoGitignoreRules,
@@ -30,12 +34,8 @@ async function probeGitMarkers(dirPath: string): Promise<{
       possibleGitMarker = true
       return entry.isSymbolicLink() ? await stat(path).catch(() => null) : entry
     } catch (error) {
-      if (
-        !error ||
-        typeof error !== 'object' ||
-        !('code' in error) ||
-        (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')
-      ) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
         possibleGitMarker = true
       }
       return null
@@ -132,6 +132,7 @@ export async function scanNestedRepos(args: {
     joinPath: join,
     basename,
     hasGitMarker,
+    inspectGitCandidate: inspectLocalGitCandidate,
     isSelectedPathGitRepo: async (path: string) =>
       (await mayNeedGitDiscovery(path, args.signal)) &&
       !args.signal?.aborted &&
@@ -149,6 +150,23 @@ export async function scanNestedRepos(args: {
     maxRepos: options.maxRepos,
     timeoutMs: options.timeoutMs
   })
+  const scanAbortController = new AbortController()
+  const onCallerAbort = (): void => {
+    scanAbortController.abort()
+  }
+  if (args.signal?.aborted) {
+    scanAbortController.abort()
+  } else {
+    args.signal?.addEventListener('abort', onCallerAbort, { once: true })
+  }
+  const deadlineTimer =
+    options.timeoutMs !== null
+      ? setTimeout(() => {
+          timedOut = true
+          scanAbortController.abort()
+        }, options.timeoutMs)
+      : null
+  const scanSignal = scanAbortController.signal
   const noteAbort = (): boolean => {
     if (!args.signal?.aborted) {
       return false
@@ -160,114 +178,143 @@ export async function scanNestedRepos(args: {
     args.onProgress?.(buildResult('non_git_folder'))
   }
 
-  if (await filesystem.hasGitMarker(args.path)) {
-    return buildResult('git_repo')
-  }
-  if (noteAbort()) {
-    return buildResult('non_git_folder')
-  }
-
-  const foldersToTraverse: (TraversalFolder | undefined)[] = [
-    { path: args.path, depth: 0, segments: [], ignoreRules: [] }
-  ]
-  let nextFolderIndex = 0
-
-  while (nextFolderIndex < foldersToTraverse.length) {
-    if (repos.length >= options.maxRepos) {
-      truncated = true
-      break
-    }
-    if (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs) {
-      timedOut = true
-      break
+  try {
+    if (await filesystem.hasGitMarker(args.path)) {
+      return buildResult('git_repo')
     }
     if (noteAbort()) {
-      break
-    }
-    const currentFolder = foldersToTraverse[nextFolderIndex++]!
-    // Release processed paths and inherited ignore rules before the next filesystem await.
-    foldersToTraverse[nextFolderIndex - 1] = undefined
-    if (nextFolderIndex >= 64 && nextFolderIndex * 2 >= foldersToTraverse.length) {
-      foldersToTraverse.splice(0, nextFolderIndex)
-      nextFolderIndex = 0
-    }
-    if (currentFolder.depth > options.maxDepth) {
-      continue
+      return buildResult('non_git_folder')
     }
 
-    let entries: NestedRepoDirectoryEntry[]
-    try {
-      entries = await filesystem.readDirectory(currentFolder.path)
-    } catch {
-      continue
-    }
-    if (noteAbort()) {
-      break
-    }
-    const currentIgnoreRules = [
-      ...currentFolder.ignoreRules,
-      ...(await readNestedRepoGitignoreRules({
-        folderPath: currentFolder.path,
-        entries,
-        filesystem,
-        baseSegments: currentFolder.segments
-      }))
+    const foldersToTraverse: (TraversalFolder | undefined)[] = [
+      { path: args.path, depth: 0, segments: [], ignoreRules: [] }
     ]
+    let nextFolderIndex = 0
 
-    const dirs = entries
-      .filter((entry) => entry.isDirectory && !entry.isSymlink)
-      .sort((left, right) => left.name.localeCompare(right.name))
-    for (const entry of dirs) {
-      const name = entry.name
+    while (nextFolderIndex < foldersToTraverse.length) {
       if (repos.length >= options.maxRepos) {
         truncated = true
         break
       }
-      if (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs) {
+      if (timedOut || (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs)) {
         timedOut = true
         break
       }
       if (noteAbort()) {
         break
       }
-      const childSegments = [...currentFolder.segments, name]
-      const isIgnored = isIgnoredNestedRepoDirectory(name, childSegments, currentIgnoreRules)
-      if (isIgnored && (currentFolder.depth > 0 || shouldSkipNestedRepoDirectory(name, 0))) {
+      const currentFolder = foldersToTraverse[nextFolderIndex++]!
+      // Release processed paths and inherited ignore rules before the next filesystem await.
+      foldersToTraverse[nextFolderIndex - 1] = undefined
+      if (nextFolderIndex >= 64 && nextFolderIndex * 2 >= foldersToTraverse.length) {
+        foldersToTraverse.splice(0, nextFolderIndex)
+        nextFolderIndex = 0
+      }
+      if (currentFolder.depth > options.maxDepth) {
         continue
       }
-      const childPath = filesystem.joinPath(currentFolder.path, name)
-      // Filesystem markers avoid per-directory Git spawns; depth-0 repos survive root .gitignore `/*` rules.
-      const childHasGitMarker = await filesystem.hasGitMarker(childPath)
+
+      let entries: NestedRepoDirectoryEntry[]
+      try {
+        entries = await filesystem.readDirectory(currentFolder.path)
+      } catch {
+        continue
+      }
       if (noteAbort()) {
         break
       }
-      if (childHasGitMarker) {
-        repos.push({
-          path: childPath,
-          displayName: filesystem.basename(childPath),
-          depth: currentFolder.depth + 1
-        })
-        emitProgress()
-        // Hide submodule-style descendants until the group UI supports selecting them.
-        continue
-      }
-      if (isIgnored) {
-        continue
-      }
-      // Breadth-first traversal spends the bounded scan on nearby siblings before deep branches.
-      if (currentFolder.depth < options.maxDepth) {
-        foldersToTraverse.push({
-          path: childPath,
-          depth: currentFolder.depth + 1,
-          segments: childSegments,
-          ignoreRules: currentIgnoreRules
-        })
+      const currentIgnoreRules = [
+        ...currentFolder.ignoreRules,
+        ...(await readNestedRepoGitignoreRules({
+          folderPath: currentFolder.path,
+          entries,
+          filesystem,
+          baseSegments: currentFolder.segments
+        }))
+      ]
+
+      const dirs = entries
+        .filter((entry) => entry.isDirectory && !entry.isSymlink)
+        .sort((left, right) => left.name.localeCompare(right.name))
+      for (const entry of dirs) {
+        const name = entry.name
+        if (repos.length >= options.maxRepos) {
+          truncated = true
+          break
+        }
+        if (
+          timedOut ||
+          (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs)
+        ) {
+          timedOut = true
+          break
+        }
+        if (noteAbort()) {
+          break
+        }
+        const childSegments = [...currentFolder.segments, name]
+        const isIgnored = isIgnoredNestedRepoDirectory(name, childSegments, currentIgnoreRules)
+        if (isIgnored && (currentFolder.depth > 0 || shouldSkipNestedRepoDirectory(name, 0))) {
+          continue
+        }
+        const childPath = filesystem.joinPath(currentFolder.path, name)
+        // Filesystem markers avoid per-directory Git spawns; depth-0 repos survive root .gitignore `/*` rules.
+        const childHasGitMarker = await filesystem.hasGitMarker(childPath)
+        if (noteAbort()) {
+          break
+        }
+        if (childHasGitMarker) {
+          const inspection = await inspectGitCandidateWithinDeadline(
+            filesystem.inspectGitCandidate,
+            childPath,
+            scanSignal,
+            { scanRoot: args.path, withRemoteIdentity: options.withRemoteIdentity }
+          )
+          // Why: a marker-confirmed repo stays in the result even when inspection was cut short.
+          repos.push({
+            path: childPath,
+            displayName: filesystem.basename(childPath),
+            depth: currentFolder.depth + 1,
+            ...(inspection?.isLinkedWorktree ? { isLinkedWorktree: true } : {}),
+            ...(inspection?.gitMetadataUnknown ? { gitMetadataUnknown: true } : {}),
+            ...(inspection?.gitRemoteIdentity
+              ? { gitRemoteIdentity: inspection.gitRemoteIdentity }
+              : {})
+          })
+          emitProgress()
+          if (noteAbort()) {
+            break
+          }
+          if (timedOut) {
+            break
+          }
+          // Hide submodule-style descendants until the group UI supports selecting them.
+          continue
+        }
+        if (isIgnored) {
+          continue
+        }
+        // Breadth-first traversal spends the bounded scan on nearby siblings before deep branches.
+        if (currentFolder.depth < options.maxDepth) {
+          foldersToTraverse.push({
+            path: childPath,
+            depth: currentFolder.depth + 1,
+            segments: childSegments,
+            ignoreRules: currentIgnoreRules
+          })
+        }
       }
     }
-  }
 
-  // A plain folder offers the repos it holds; without any, only a tracked one stands for the repo around it.
-  const usesEnclosingRepo =
-    repos.length === 0 && (await filesystem.isSelectedPathGitRepo(args.path))
-  return buildResult(usesEnclosingRepo ? 'git_repo' : 'non_git_folder')
+    // A plain folder offers the repos it holds; without any, only a tracked one stands for the repo around it.
+    // Why: a post-deadline Git spawn would outrun the deadline the scan already breached.
+    const usesEnclosingRepo =
+      !timedOut && repos.length === 0 && (await filesystem.isSelectedPathGitRepo(args.path))
+    return buildResult(usesEnclosingRepo ? 'git_repo' : 'non_git_folder')
+  } finally {
+    if (deadlineTimer !== null) {
+      clearTimeout(deadlineTimer)
+    }
+    args.signal?.removeEventListener('abort', onCallerAbort)
+  }
 }

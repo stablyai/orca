@@ -16,6 +16,7 @@ import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
 } from '../../../shared/git/remotes/git-remote-identity'
+import { sanitizeGitRemoteUrl } from '../../project-groups/nested-repo-remote-url'
 import {
   collectAuthorizedMultiRepoStatus,
   type MultiRepoStatusRequest
@@ -97,11 +98,13 @@ export function registerProjectWorkspaceHandlers(
           throw new Error('Not a real git marker')
         }
         kind = 'git'
-        const remoteUrl = (
+        const rawRemoteUrl = (
           await runTaskFolderGit(targetPath, ['config', '--get', 'remote.origin.url']).catch(
             () => ''
           )
         ).trim()
+        // Why: probed identity persists into members; the discovery sanitizer is the single gate.
+        const remoteUrl = sanitizeGitRemoteUrl(rawRemoteUrl) ?? ''
         const canonicalKey = remoteUrl ? normalizeGitRemoteUrl(remoteUrl) : null
         if (canonicalKey) {
           gitRemoteIdentity = { canonicalKey, remoteName: 'origin', remoteUrl }

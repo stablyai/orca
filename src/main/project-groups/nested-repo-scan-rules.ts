@@ -1,3 +1,4 @@
+import type { GitRemoteIdentity } from '../../shared/git/remotes/git-remote-identity'
 import type { NestedRepoScanOptions } from '../../shared/project/groups/project-group-types'
 import {
   compileGlobSegment,
@@ -14,12 +15,30 @@ export type NestedRepoDirectoryEntry = {
   isSymlink?: boolean
 }
 
+export type NestedRepoCandidateInspection = {
+  isLinkedWorktree?: boolean
+  gitMetadataUnknown?: boolean
+  gitRemoteIdentity?: GitRemoteIdentity
+}
+
+export type NestedRepoCandidateInspectOptions = {
+  /** Scan root; origin metadata sourced outside it is withheld from the response. */
+  scanRoot?: string
+  /** False skips origin config reads (discovery-only callers). */
+  withRemoteIdentity?: boolean
+}
+
 export type NestedRepoScanFilesystem = {
   readDirectory: (dirPath: string) => Promise<NestedRepoDirectoryEntry[]>
   readTextFile?: (filePath: string) => Promise<string>
   joinPath: (parentPath: string, childName: string) => string
   basename: (path: string) => string
   hasGitMarker: (path: string) => Promise<boolean> | boolean
+  inspectGitCandidate?: (
+    path: string,
+    signal?: AbortSignal,
+    options?: NestedRepoCandidateInspectOptions
+  ) => Promise<NestedRepoCandidateInspection> | NestedRepoCandidateInspection
   isSelectedPathGitRepo: (path: string) => Promise<boolean> | boolean
 }
 
@@ -43,6 +62,7 @@ export type NormalizedNestedRepoScanOptions = {
   maxDepth: number
   maxRepos: number
   timeoutMs: number | null
+  withRemoteIdentity: boolean
 }
 
 const DEFAULT_MAX_DEPTH = 3
@@ -78,7 +98,8 @@ export function normalizeNestedRepoScanOptions(options: unknown): NormalizedNest
         ? null
         : typeof raw.timeoutMs === 'number' && Number.isFinite(raw.timeoutMs)
           ? Math.max(500, Math.min(30_000, Math.floor(raw.timeoutMs)))
-          : null
+          : null,
+    withRemoteIdentity: raw.withRemoteIdentity !== false
   }
 }
 

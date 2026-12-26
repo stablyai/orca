@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  normalizeRuntimePathForComparison,
+  normalizeRuntimePathForLocalPlatform
+} from '../../../../../../shared/file-access/cross-platform-path'
 import type {
   Project,
   ProjectMember,
@@ -13,15 +16,19 @@ import type {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getCatalogPlatform } from '@/lib/agent-catalog/agent-catalog-platform'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { searchKeywords } from '../../search/settings-search-keywords'
-import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
+import { ScanProjectMembersDialog } from './ScanProjectMembersDialog'
+import { collectHostLinkedMemberPaths } from './project-member-folder-scan'
+import { useProjectMemberFolderScan } from './use-project-member-folder-scan'
+import { useRemoteFolderScanAvailability } from './use-remote-folder-scan-availability'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -62,53 +69,80 @@ export function ProjectMembersSection({
     return [defaultMemberForRepo(repo)]
   }, [project?.members, repo])
 
-  const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
-
-  const linkedRepoIds = useMemo(
-    () => new Set(members.map((m) => m.repoId).filter((id): id is string => Boolean(id))),
-    [members]
-  )
-
   const repoHostId = getRepoExecutionHostId(repo)
-  const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
-  const hostRepos = useMemo(
-    () => repos.filter((candidate) => getRepoExecutionHostId(candidate) === repoHostId),
+  const parsedHost = parseExecutionHostId(repoHostId)
+  const isLocalHost = parsedHost?.kind === 'local'
+  const remoteEnvironmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
+  const isRemoteRuntimeHost = remoteEnvironmentId !== null
+
+  const sameHostRepoById = useMemo(
+    () =>
+      new Map(
+        repos
+          .filter((candidate) => getRepoExecutionHostId(candidate) === repoHostId)
+          .map((candidate) => [candidate.id, candidate])
+      ),
     [repos, repoHostId]
   )
-  const hostRepoByPath = useMemo(
-    () => new Map(hostRepos.map((r) => [normalizeRuntimePathForComparison(r.path), r])),
-    [hostRepos]
+
+  const linkedRepoIds = useMemo(
+    () =>
+      new Set(
+        members
+          .map((member) => member.repoId)
+          .filter((id): id is string => Boolean(id && (sameHostRepoById.has(id) || id === repo.id)))
+      ),
+    [members, sameHostRepoById, repo.id]
   )
 
   const linkedPaths = useMemo(
     () =>
-      new Set(
-        [
-          ...hostRepos.filter((r) => linkedRepoIds.has(r.id)).map((r) => r.path),
-          // Imported members keep their own path, which outlives the registered repository.
-          ...members
-            .filter((m) => !m.sourceHostId || m.sourceHostId === repoHostId)
-            .flatMap((m) => m.sourcePath ?? [])
-        ].map(normalizeRuntimePathForComparison)
-      ),
-    [hostRepos, linkedRepoIds, members, repoHostId]
+      collectHostLinkedMemberPaths({
+        members,
+        sameHostRepoById,
+        repoHostId,
+        anchorRepo: repo
+      }),
+    [members, sameHostRepoById, repoHostId, repo]
   )
+
+  const linkedPathKeys = useMemo(
+    () => new Set([...linkedPaths].map((entry) => normalizeRuntimePathForComparison(entry))),
+    [linkedPaths]
+  )
+
+  // Why: async saves must not persist over a membership snapshot taken before their awaits.
+  const latestMembershipRef = useRef({ members, linkedPaths })
+  useEffect(() => {
+    latestMembershipRef.current = { members, linkedPaths }
+  }, [members, linkedPaths])
+
+  const remoteHostName = useAppStoreKeyWhen(
+    remoteEnvironmentId !== null,
+    'runtimeEnvironments',
+    (environments) =>
+      environments.find((environment) => environment.id === remoteEnvironmentId)?.name ?? null,
+    null
+  )
+  const remoteHostLabel =
+    remoteHostName ?? t('settings.project.members.remoteServerFallback', 'this server')
+  const remoteScanAvailability = useRemoteFolderScanAvailability(remoteEnvironmentId)
 
   const availableRepos = useMemo(
     () =>
-      hostRepos.filter(
+      repos.filter(
         (candidate) =>
+          getRepoExecutionHostId(candidate) === repoHostId &&
           !linkedRepoIds.has(candidate.id) &&
-          !linkedPaths.has(normalizeRuntimePathForComparison(candidate.path))
+          !linkedPathKeys.has(normalizeRuntimePathForComparison(candidate.path))
       ),
-    [hostRepos, linkedRepoIds, linkedPaths]
+    [repos, repoHostId, linkedRepoIds, linkedPathKeys]
   )
 
-  if (!project || !updateProject) {
-    return null
-  }
-
   const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
+    if (!project || !updateProject) {
+      return Promise.resolve(false)
+    }
     setSaving(true)
     setErrorText(null)
     return Promise.resolve(updateProject(project.id, { members: nextMembers })).then(
@@ -130,16 +164,52 @@ export function ProjectMembersSection({
     )
   }
 
+  const {
+    scanning,
+    pendingScan,
+    selectedScanPaths,
+    setSelectedScanPaths,
+    closeScanDialog,
+    startFolderScan,
+    confirmScannedRepositories
+  } = useProjectMemberFolderScan({
+    repo,
+    repoHostId,
+    isLocalHost,
+    remoteEnvironmentId,
+    repos,
+    linkedPaths,
+    readLatestMembership: () => latestMembershipRef.current,
+    persistMembers,
+    setSaving,
+    setErrorText
+  })
+
+  if (!project || !updateProject) {
+    return null
+  }
+
   const handleBrowseFromDisk = (): void => {
     setErrorText(null)
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
-        if (!pickedPath || linkedPaths.has(normalizeRuntimePathForComparison(pickedPath))) {
+        if (!pickedPath) {
+          return
+        }
+        // Why: this route compares one picked path against local members and repos; platform-aware
+        // keys stay byte-exact on Linux instead of folding NFC variants into distinct paths.
+        const platform = getCatalogPlatform()
+        const pickKey = (value: string): string =>
+          normalizeRuntimePathForLocalPlatform(value, platform)
+        if ([...linkedPaths].some((entry) => pickKey(entry) === pickKey(pickedPath))) {
           return
         }
         const probed = await window.api.projects.probeMemberPath({ path: pickedPath })
-        const matchingRepo = hostRepoByPath.get(normalizeRuntimePathForComparison(probed.path))
+        const probedPathKey = pickKey(probed.path)
+        const matchingRepo = repos.find(
+          (r) => getRepoExecutionHostId(r) === repoHostId && pickKey(r.path) === probedPathKey
+        )
         const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed.gitRemoteIdentity
         const nextMember: ProjectMember = {
           id: `member_${Date.now()}`,
@@ -163,55 +233,6 @@ export function ProjectMembersSection({
       })
       .catch((error: unknown) => {
         setErrorText(errorMessage(error))
-      })
-  }
-
-  const handleRefreshFolderRepositories = (): void => {
-    setErrorText(null)
-    setSaving(true)
-    void window.api.projectGroups
-      .scanNested({ path: repo.path })
-      .then(async (scan) => {
-        const discovered = scan.repos.filter(
-          (entry) => !linkedPaths.has(normalizeRuntimePathForComparison(entry.path))
-        )
-        if (discovered.length === 0) {
-          toast.info(
-            t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
-          )
-          setSaving(false)
-          return
-        }
-        const addedMembers: ProjectMember[] = []
-        for (const entry of discovered) {
-          const matchingRepo = hostRepoByPath.get(normalizeRuntimePathForComparison(entry.path))
-          const probed = matchingRepo
-            ? null
-            : await window.api.projects.probeMemberPath({ path: entry.path }).catch(() => null)
-          const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed?.gitRemoteIdentity
-          addedMembers.push({
-            id: `member_${Date.now()}_${addedMembers.length}`,
-            displayName: matchingRepo?.displayName ?? probed?.displayName ?? entry.displayName,
-            kind: 'git',
-            ...(matchingRepo
-              ? { repoId: matchingRepo.id }
-              : { sourcePath: entry.path, sourceHostId: repoHostId }),
-            ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
-          })
-        }
-        const saved = await persistMembers([...members, ...addedMembers])
-        if (saved) {
-          toast.success(
-            t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-              count: addedMembers.length,
-              defaultValue_one: 'Added {{count}} repository from folder'
-            })
-          )
-        }
-      })
-      .catch((error: unknown) => {
-        setErrorText(readIpcErrorDetail(error) ?? String(error))
-        setSaving(false)
       })
   }
 
@@ -262,13 +283,17 @@ export function ProjectMembersSection({
             <p className="text-xs text-muted-foreground">{sectionDescription}</p>
           </div>
           <ProjectMembersAddMenu
-            disabled={saving}
+            repo={repo}
             isLocalHost={isLocalHost}
-            folderProject={isFolderRepo(repo)}
+            isRemoteRuntimeHost={isRemoteRuntimeHost}
+            remoteHostLabel={remoteHostLabel}
+            remoteScanAvailability={remoteScanAvailability}
             availableRepos={availableRepos}
+            saving={saving}
+            scanning={scanning}
             onBrowseFromDisk={handleBrowseFromDisk}
-            onScanFolder={handleRefreshFolderRepositories}
-            onLinkRepo={handleLinkExistingRepo}
+            onScanFolderRepositories={startFolderScan}
+            onLinkExistingRepo={handleLinkExistingRepo}
           />
         </div>
 
@@ -281,7 +306,7 @@ export function ProjectMembersSection({
           )}
         >
           {members.map((member) => {
-            const linkedRepo = member.repoId ? repoById.get(member.repoId) : undefined
+            const linkedRepo = member.repoId ? sameHostRepoById.get(member.repoId) : undefined
             const displayPath = member.sourcePath ?? linkedRepo?.path
             const remoteCanonicalKey =
               member.gitRemoteIdentity?.canonicalKey ??
@@ -322,6 +347,24 @@ export function ProjectMembersSection({
 
         {errorText ? <p className="text-xs text-destructive">{errorText}</p> : null}
       </div>
+
+      <ScanProjectMembersDialog
+        open={pendingScan !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeScanDialog()
+          }
+        }}
+        scan={pendingScan?.scan ?? null}
+        candidates={pendingScan?.candidates ?? []}
+        alreadyLinkedCount={pendingScan?.alreadyLinkedCount ?? 0}
+        selectedPaths={selectedScanPaths}
+        onSelectedPathsChange={setSelectedScanPaths}
+        hostLabel={isRemoteRuntimeHost ? remoteHostLabel : null}
+        errorText={errorText}
+        saving={saving}
+        onConfirm={confirmScannedRepositories}
+      />
     </SearchableSetting>
   )
 }

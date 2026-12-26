@@ -3353,7 +3353,27 @@
         "refreshFolderRepos": "Scan folder for repositories…",
         "connectGitHubRepo": "Connect GitHub repository…",
         "connectGitHubRepoSoon": "GitHub App · Coming with Cloud",
-        "linkExistingSubmenu": "Link existing repository"
+        "linkExistingSubmenu": "Link existing repository",
+        "remoteScanUnavailable": "Update Orca on {{host}} to scan folders",
+        "remoteServerFallback": "this server",
+        "scanDialog": {
+          "foundOnHost_one": "Found {{count}} new repository in {{path}} on {{host}}.",
+          "foundOnHost_other": "Found {{count}} new repositories in {{path}} on {{host}}.",
+          "foundLocal_one": "Found {{count}} new repository in {{path}}.",
+          "foundLocal_other": "Found {{count}} new repositories in {{path}}.",
+          "title": "Add repositories from folder",
+          "alreadyLinkedSkipped_one": "{{count}} already linked skipped.",
+          "alreadyLinkedSkipped_other": "{{count}} already linked skipped.",
+          "linkedWorktreeBadge": "Linked worktree",
+          "linkedWorktreeHint": "Linked worktrees belong to existing tasks and are unchecked by default.",
+          "confirmAdd_one": "Add {{count}} repository",
+          "confirmAdd_other": "Add {{count}} repositories",
+          "unverifiedGitBadge": "Unverified Git metadata",
+          "unverifiedGitHint": "Folders with unreadable Git metadata are unchecked by default."
+        },
+        "refreshIncompleteNoneFound": "The folder scan stopped early; some repositories may not have been found",
+        "remoteScanOffline": "Reconnect {{host}} to scan folders",
+        "remoteScanChecking": "Checking {{host}} capabilities…"
       },
       "secrets": {
         "duplicateName": "{{name}} already exists",
