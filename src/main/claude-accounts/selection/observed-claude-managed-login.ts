@@ -102,7 +102,7 @@ export function listClaudeAccountSummaries(
   names: ManagedAccountDisplayNames | undefined
 ): ClaudeManagedAccountSummary[] {
   return accounts
-    .map((account) => {
+    .map((account): ClaudeManagedAccountSummary => {
       try {
         return summarize(account)
       } catch (error) {
