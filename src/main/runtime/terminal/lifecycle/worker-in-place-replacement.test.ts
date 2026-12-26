@@ -16,6 +16,7 @@ import {
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusStoreView } from '../../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
@@ -253,6 +254,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
 
   it.each(['done', 'working'] as const)('keeps the worker assigned while %s', async (state) => {
     const db = new OrchestrationDb(':memory:')
+    let turnStops: TerminalWorkerTurnStops | undefined
     try {
       let row = claudeRow(state)
       const mutations: Parameters<AgentStatusStoreView['subscribeStatusRowMutations']>[0][] = []
@@ -260,6 +262,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         launchAgent: 'claude',
         getPublicAgentStatusSnapshotForPane: () => [row]
       })
+      turnStops = runtime.parts.workers.terminalWorkerTurnStops
       runtime.attachAgentStatusStore({
         getStatusSnapshot: () => [row],
         getStatusSnapshotForPane: () => [row],
@@ -289,6 +292,8 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         process_incarnation: 'pty-restarted:incarnation-restarted'
       })
     } finally {
+      // The finish it announced waits out a quiet window, then reads the database.
+      turnStops?.['news'].dispose()
       db.close()
     }
   })

@@ -43,7 +43,6 @@ function sendBrief(current: QueuedMessageTestRig) {
     dispatchId: 'ctx_slow',
     preamble: 'the brief',
     from: { kind: 'agent', senders: [], orchestration: null },
-    // Long enough that a loaded runner registers the held start before the brief's wait ends.
     budgetMs: 250
   })
 }
@@ -60,6 +59,12 @@ async function workerWithHeldStart(ceilingMs?: number): Promise<{
   rig = current
   await current.crashRestartHostFromDisk()
   setStructuredAgentSessionHost(current.host)
+  // The brief's budget counts from the held start, however late a loaded runner registers it.
+  const waitForSettlement = current.host.waitForSendSettlement
+  vi.spyOn(current.host, 'waitForSendSettlement').mockImplementation(async (...args) => {
+    await eventually(() => expect(current.host.reads.agentStarting(SESSION)).toBe(true))
+    return waitForSettlement(...args)
+  })
   // The rig's first host already started an agent; count only the held start's acquire from here.
   current.starts.mockClear()
   return { current, release: current.holdNextStart() }
