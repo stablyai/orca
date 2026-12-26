@@ -21,7 +21,13 @@ function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-  if (parts.length < 2) {
+  if (
+    parts.length < 2 ||
+    parts.some((part) => {
+      const decoded = decodeURIComponentOrOriginal(part)
+      return decoded === '.' || decoded === '..'
+    })
+  ) {
     return null
   }
   const workspace = decodeURIComponentOrOriginal(parts[0])
@@ -39,6 +45,16 @@ function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
   return { workspace, repoSlug }
 }
 
+function extractRawUrlPathname(rawUrl: string, protocol: string): string {
+  const withoutScheme = rawUrl.slice(protocol.length)
+  const isSpecialScheme = protocol === 'http:' || protocol === 'https:'
+  const normalizedSeparators = isSpecialScheme ? withoutScheme.replace(/\\/g, '/') : withoutScheme
+  const withoutQueryOrHash = normalizedSeparators.split(/[?#]/, 1)[0] ?? ''
+  const withoutLeadingSlashes = withoutQueryOrHash.replace(/^\/+/, '')
+  const pathStart = withoutLeadingSlashes.indexOf('/')
+  return pathStart === -1 ? '' : withoutLeadingSlashes.slice(pathStart)
+}
+
 export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
   const trimmed = remoteUrl.trim()
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
@@ -50,13 +66,14 @@ export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | nul
 
   try {
     const url = new URL(trimmed)
+    const protocol = url.protocol.toLowerCase()
     if (
-      !ALLOWED_BITBUCKET_PROTOCOLS.has(url.protocol.toLowerCase()) ||
+      !ALLOWED_BITBUCKET_PROTOCOLS.has(protocol) ||
       normalizeBitbucketRemoteHost(url.hostname) !== 'bitbucket.org'
     ) {
       return null
     }
-    return parseBitbucketPath(url.pathname)
+    return parseBitbucketPath(extractRawUrlPathname(trimmed, protocol))
   } catch {
     return null
   }
