@@ -5,6 +5,7 @@ import {
 } from '@/lib/workspace/ownership/resolve-owner'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { translateLocalGroupRatios } from './layout-apply-group-ratios'
 import { holdTabPaneTree } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
@@ -21,6 +22,7 @@ import {
   LOCAL_LAYOUT_APPLY_ORIGIN,
   type LayoutApplyOrigin
 } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SplitRatioIntent } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
@@ -52,6 +54,7 @@ export type WindowLayoutCommand =
   | { type: 'renamePane'; tabId: string; leafId: string; title: string | null }
   | { type: 'equalizePanes'; tabId: string }
   | { type: 'movePane'; tabId: string; leafId: string; targetLeafId: string; side: PaneSide }
+  | Omit<CommandOf<'movePaneToTab'>, 'workspace'>
   | { type: 'setPaneRatios'; tabId: string; ratios: SplitRatioIntent[] }
   | { type: 'setChatPane'; tabId: string; leafId: string | null }
   | {
@@ -116,7 +119,9 @@ export type WindowLayoutCommand =
       groupId?: string
       index?: number
       preview?: true
-      /** Absent from a switch-on open: main stamps the tab's time (ledger L186). */
+      /** Editor tabs holding an unsaved draft: a preview among them is not replaced. */
+      dirtyTabIds?: string[]
+      /** Absent from a switch-on open: main stamps the tab's time. */
       createdAt?: number
       split?: NewGroupSplit
     }
@@ -132,6 +137,7 @@ export type WindowLayoutCommand =
       split?: NewGroupSplit
     }
   | { type: 'promotePreviewTab'; tabId: string }
+  | { type: 'clearEditorFileUntitled'; fileId: string }
   | {
       type: 'openRoomTab'
       tabId: string
@@ -172,9 +178,9 @@ export type WindowLayoutCommand =
       recordOnly?: true
     }
   /** Main starts the pane if its terminal is not live; the window then attaches. */
-  | { type: 'startPane'; tabId: string; paneKey: string }
+  | { type: 'startPane'; tabId: string; paneKey: string; automatic?: true }
   /** Main stops the pane's terminal and starts it again; the window then attaches. */
-  | { type: 'restartPane'; tabId: string; paneKey: string }
+  | { type: 'restartPane'; tabId: string; paneKey: string; launchAgent?: TuiAgent }
   | { type: 'wake'; tabId: string; paneKeys: [string] }
   /** Drops the panes' resume records without starting them. */
   | { type: 'wake'; tabId: string; paneKeys: string[]; recordOnly: true }
@@ -188,6 +194,8 @@ export type LayoutApplyHandlers = {
   apply: (result: LayoutCommandResult, origin: LayoutApplyOrigin) => void
   asToday: () => void
   refused?: (code: WindowRefusalCode) => void
+  /** A sleeping recipe VM refused the command unsent: `done(true)` sends it again, `done(false)` is `call_failed`. */
+  awaitVm?: (environmentId: string, done: (up: boolean) => void) => void
   /** Main replied over RPC; its matching frame may still be awaited. */
   replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
@@ -221,7 +229,9 @@ export function sendLayoutApply(
   const tabHold = tabHolds.length > 0 ? holdDrawnTabs(tabHolds) : null
   const { replied, release } = releaseLayoutApplyHolds(command.type, [hold, tabHold])
   const target: RuntimeClientTarget = server
-    ? { kind: 'environment', environmentId: server.route.environmentId }
+    ? server.desktopMainWorkspace
+      ? { kind: 'local' }
+      : { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
   const { framed } = handlers
   const stopWatching =
@@ -249,26 +259,25 @@ export function sendLayoutApply(
       release()
     }
   }
-  const onReplied = handlers.replied
-    ? () => {
-        replied()
-        handlers.replied?.()
-      }
-    : replied
   callLayoutApply(
     target,
-    worktreeId,
-    server?.command ?? command,
+    server?.desktopMainWorkspace ?? worktreeId,
+    server?.command ?? translateLocalGroupRatios(worktreeId, command),
     answer,
-    onReplied,
-    server ? undefined : handlers.call
+    () => {
+      replied()
+      handlers.replied?.()
+    },
+    server ? undefined : handlers.call,
+    server?.route.environmentId,
+    handlers.awaitVm
   )
   return true
 }
 
 /**
  * Sends one intent to a paired server's main, never this window's: a workspace's editor tabs
- * handed over before that server's frames draw it (H5d).
+ * handed over before that server's frames draw it.
  */
 export function sendToServerMain(
   environmentId: string,

@@ -129,7 +129,8 @@ export async function readKeptThread(input: {
       status,
       items,
       startedAt: at('startedAt'),
-      completedAt: at('completedAt')
+      completedAt: at('completedAt'),
+      ...(turn.error != null ? { error: turn.error } : {})
     },
     source
   }
@@ -304,7 +305,7 @@ export async function openKeptCodexState(input: {
   /** Helpers are rebuilt from history next: their commands' output is seeded from those rows. */
   helpersLater?: boolean
   onError: (threadId: string, error: unknown) => void
-}): Promise<KeptCodexSnapshot> {
+}): Promise<KeptCodexSnapshot & { runningTools?: ReadonlySet<string> }> {
   const { connection, translator, journal } = input
   const seedsNow = (threadId?: string) => !input.helpersLater || threadId === input.threadId
   const saved =
@@ -338,5 +339,5 @@ export async function openKeptCodexState(input: {
     snapshot.turns,
     (connection.relay?.openWork()?.command ?? open)?.filter(([threadId]) => seedsNow(threadId))
   )
-  return open ? { ...snapshot, open } : snapshot
+  return open && saved ? { ...snapshot, open, runningTools: saved.running } : snapshot
 }

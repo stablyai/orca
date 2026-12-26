@@ -4,7 +4,7 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import {
   ConfirmationDialogContext,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import type { ConfirmationDialogRequest } from './ConfirmationDialogSurface'
 import { appStoreActions } from '@/store/actions'
 
@@ -57,7 +57,8 @@ export function ConfirmationDialogProvider({
         },
         { once: true }
       )
-      setQueue((currentQueue) => [...currentQueue, request])
+      const opener = document.activeElement
+      setQueue((q) => [...q, { ...request, opener: q.length > 0 ? q[0].opener : opener }])
     })
   }, [])
 

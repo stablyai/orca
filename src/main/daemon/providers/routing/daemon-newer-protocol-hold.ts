@@ -14,6 +14,7 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
+import { readDaemonPidRecordAsync } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
 import { killStaleDaemon } from '../../launch/daemon-stale-kill'
 import { HistoryReader } from '../../history/restoration/history-reader'
@@ -78,15 +79,25 @@ async function stopNewerProtocolDaemon(
   runtimeDir: string,
   protocolVersion: number
 ): Promise<boolean> {
+  const expectedOwner = await readDaemonPidRecordAsync(
+    getDaemonPidPath(runtimeDir, protocolVersion)
+  )
   const verdict = await classifyDaemonGeneration(runtimeDir, protocolVersion)
   if (verdict !== 'live') {
     return verdict === 'exited'
+  }
+  if (
+    !expectedOwner?.launchNonce ||
+    expectedOwner.launchNonce !== heldInstances.get(protocolVersion)
+  ) {
+    return false
   }
   const outcome = await killStaleDaemon(
     runtimeDir,
     getDaemonSocketPath(runtimeDir, protocolVersion),
     getDaemonTokenPath(runtimeDir, protocolVersion),
-    protocolVersion
+    protocolVersion,
+    { expectedOwner }
   )
   return (
     !outcome.liveOwnerSurvived &&
@@ -100,6 +111,10 @@ let relayingChats: (protocolVersion: number) => boolean = () => false
 export function installNewerDaemonRelayingCheck(check: typeof relayingChats): void {
   relayingChats = check
 }
+
+/** True while a reopen would refuse to stop this daemon. */
+export const newerDaemonRelaysChats = (protocolVersion: number): boolean =>
+  relayingChats(protocolVersion)
 
 /** Generations a reopen is deciding on or stopping: no relay attaches there meanwhile. */
 const stopping = new Set<number>()

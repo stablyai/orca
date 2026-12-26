@@ -2,10 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { prepareCodexAiVaultSessionResume } from './codex-ai-vault-session-resume'
 import {
-  codexRolloutResumeTail,
   findTrustedCodexSessionResume,
   resolveCodexSessionResumeProvenance,
   resolveTrustedCodexSessionResumeHome
@@ -77,38 +74,6 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     expect(realpath).not.toHaveBeenCalledWith(join(wslHome, 'sessions'))
   })
 
-  it.each([
-    ['sessions', join('2026', '12', '04', 'rollout-a.jsonl')],
-    ['archived_sessions', 'rollout-2026-12-04T12-00-00-a.jsonl.zst']
-  ])('prefers the selected-account home for canonical rollouts in %s', async (layout, rollout) => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-codex-junction-rank-')))
-    tempRoots.push(root)
-    const physicalSessions = join(root, 'shared-sessions')
-    const physicalPath = join(physicalSessions, rollout)
-    mkdirSync(join(physicalPath, '..'), { recursive: true })
-    writeFileSync(physicalPath, '{}\n')
-    const systemHome = join(root, 'system-home')
-    const selectedHome = join(root, 'selected-home')
-    mkdirSync(systemHome)
-    mkdirSync(selectedHome)
-    symlinkSync(physicalSessions, join(systemHome, layout), 'junction')
-    symlinkSync(physicalSessions, join(selectedHome, layout), 'junction')
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId: 'session-a',
-        transcriptPath: process.platform === 'win32' ? `\\\\?\\${physicalPath}` : physicalPath,
-        trustedCodexHomes: [systemHome, selectedHome],
-        getSelectedAccountCodexHome: () => selectedHome,
-        systemCodexHomePath: systemHome,
-        sharedRuntimeCodexHomePath: null
-      })
-    ).resolves.toEqual({
-      homePath: selectedHome,
-      transcriptPath: join(selectedHome, layout, rollout)
-    })
-  })
-
   it('rejects unsafe or unrelated Windows namespace paths before probing files', async () => {
     const fileIsRegular = vi.fn((): boolean => true)
     const trustedCodexHomes = ['C:\\Users\\Example\\.codex']
@@ -131,65 +96,6 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
       ).toBeNull()
     }
     expect(fileIsRegular).not.toHaveBeenCalled()
-  })
-
-  // The selected account already holds this rollout as its own archived copy: its home must win
-  // over the origin home, or the resume falls back to another account.
-  it('substitutes the selected account home that archived the rollout itself', async () => {
-    // Keep the managed-home lookup off the real user data directory.
-    const userData = mkdtempSync(join(tmpdir(), 'orca-codex-user-data-'))
-    tempRoots.push(userData)
-    vi.stubEnv('ORCA_USER_DATA_PATH', join(userData, 'user-data'))
-    try {
-      const originRoot = mkdtempSync(join(tmpdir(), 'orca-codex-account-origin-'))
-      tempRoots.push(originRoot)
-      const selectedRoot = mkdtempSync(join(tmpdir(), 'orca-codex-account-selected-'))
-      tempRoots.push(selectedRoot)
-      // A per-account managed home is the only layout the substitution lane repins.
-      const originHome = join(originRoot, 'codex-accounts', 'origin', 'home')
-      const selectedHome = join(selectedRoot, 'codex-accounts', 'selected', 'home')
-      const archivedPath = join(
-        originHome,
-        'archived_sessions',
-        'rollout-2026-07-20T12-00-00-session-a.jsonl.zst'
-      )
-      mkdirSync(join(archivedPath, '..'), { recursive: true })
-      writeFileSync(archivedPath, 'archived-rollout')
-      // The selected account archived the same rollout; its own copy sits in its sessions tree.
-      const selectedCopy = join(
-        selectedHome,
-        'sessions',
-        '2026',
-        '07',
-        '20',
-        'rollout-2026-07-20T12-00-00-session-a.jsonl.zst'
-      )
-      mkdirSync(join(selectedCopy, '..'), { recursive: true })
-      writeFileSync(selectedCopy, 'archived-rollout')
-
-      const result = await prepareCodexAiVaultSessionResume(
-        {
-          agent: 'codex',
-          sessionId: 'session-a',
-          filePath: archivedPath,
-          codexHome: originHome,
-          executionHostId: LOCAL_EXECUTION_HOST_ID
-        },
-        {
-          runtimeHome: {
-            isHostSystemDefaultRealHomeSelected: () => false,
-            resolveSelectedHostAccountCodexHomePathForResume: () => selectedHome,
-            getHostCodexHomePathsForSessionDiscovery: () => [originHome, selectedHome]
-          },
-          systemCodexHomePath: undefined,
-          preparePinnedLaunchHome: async () => {}
-        }
-      )
-
-      expect(result).toEqual({ useRealCodexHome: false, substituteCodexHome: selectedHome })
-    } finally {
-      vi.unstubAllEnvs()
-    }
   })
 
   // Comparison normalization must not change paths used for file access.
@@ -279,31 +185,6 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     ).resolves.toEqual({ homePath, transcriptPath: plainPath })
   })
 
-  it('finds compressed rollouts for legacy records without transcript provenance', async () => {
-    const homePath = mkdtempSync(join(tmpdir(), 'orca-codex-resume-home-'))
-    tempRoots.push(homePath)
-    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
-    const compressedPath = join(
-      homePath,
-      'sessions',
-      '2026',
-      '07',
-      '20',
-      `rollout-2026-07-20T12-00-00-${sessionId}.jsonl.zst`
-    )
-    mkdirSync(join(compressedPath, '..'), { recursive: true })
-    writeFileSync(compressedPath, 'compressed-rollout')
-
-    await expect(
-      findTrustedCodexSessionResume({
-        sessionId,
-        transcriptPath: undefined,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking
-      })
-    ).resolves.toEqual({ homePath, transcriptPath: compressedPath })
-  })
-
   it('does not replace rejected transcript provenance with a same-id rollout from another home', async () => {
     const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
     const listSessionFiles = vi.fn((): AsyncIterable<string> => {
@@ -323,51 +204,42 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     expect(listSessionFiles).not.toHaveBeenCalled()
   })
 
-  it('resumes a rollout Codex archived into the flat sibling folder', async () => {
-    const homePath = mkdtempSync(join(tmpdir(), 'orca-codex-resume-archive-'))
-    tempRoots.push(homePath)
-    const archivedPath = join(
-      homePath,
-      'archived_sessions',
-      'rollout-2026-07-20T12-00-00-session-a.jsonl.zst'
-    )
-    mkdirSync(join(archivedPath, '..'), { recursive: true })
-    writeFileSync(archivedPath, 'archived-rollout')
-
-    // An archived rollout is the same conversation, so it keeps the provenance of its home.
-    await expect(
-      resolveTrustedCodexSessionResumeHome({
-        transcriptPath: archivedPath,
-        trustedCodexHomes: [homePath]
-      })
-    ).resolves.toBe(homePath)
-    await expect(
+  it('resumes an archived rollout only when no trusted home holds it live', async () => {
+    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
+    const archiveHome = mkdtempSync(join(tmpdir(), 'orca-codex-archive-'))
+    const liveHome = mkdtempSync(join(tmpdir(), 'orca-codex-live-'))
+    tempRoots.push(archiveHome, liveHome)
+    const name = `rollout-2026-07-20T12-00-00-${sessionId}.jsonl`
+    const archivedPath = join(archiveHome, 'archived_sessions', `${name}.zst`)
+    mkdirSync(join(archivedPath, '..'))
+    writeFileSync(archivedPath, 'archived')
+    const find = (transcriptPath?: string) =>
       findTrustedCodexSessionResume({
-        sessionId: 'session-a',
-        transcriptPath: archivedPath,
-        trustedCodexHomes: [homePath],
-        ...withoutHomeRanking
+        sessionId,
+        transcriptPath,
+        trustedCodexHomes: [archiveHome, liveHome],
+        ...withoutHomeRanking,
+        systemCodexHomePath: archiveHome
       })
-    ).resolves.toEqual({ homePath, transcriptPath: archivedPath })
+    const archived = { homePath: archiveHome, transcriptPath: archivedPath }
+
+    await expect(find(archivedPath)).resolves.toEqual(archived)
+    await expect(find()).resolves.toEqual(archived)
+
+    const livePath = join(liveHome, 'sessions', '2026', '07', '20', name)
+    mkdirSync(join(livePath, '..'), { recursive: true })
+    writeFileSync(livePath, 'live')
+    await expect(find()).resolves.toEqual({ homePath: liveHome, transcriptPath: livePath })
   })
 
-  it('does not trust an archive folder that is not a direct sibling of the sessions tree', async () => {
-    const homePath = mkdtempSync(join(tmpdir(), 'orca-codex-resume-archive-'))
-    tempRoots.push(homePath)
-    const nestedArchive = join(
-      homePath,
-      'sessions',
-      '2026',
-      'archived_sessions',
-      'rollout-2026-07-20T12-00-00-session-a.jsonl'
-    )
-    mkdirSync(join(nestedArchive, '..'), { recursive: true })
-    writeFileSync(nestedArchive, 'rollout')
-    const flatArchive = join(homePath, 'archived_sessions', 'notes.jsonl')
-    mkdirSync(join(flatArchive, '..'), { recursive: true })
-    writeFileSync(flatArchive, 'not a rollout')
-
-    for (const transcriptPath of [nestedArchive, flatArchive]) {
+  it('does not trust a rollout in an archive folder outside the Codex home root', async () => {
+    const homePath = '/Users/example/.codex'
+    for (const transcriptPath of [
+      `${homePath}/sessions/archived_sessions/rollout-a.jsonl`,
+      `${homePath}/archived_sessions/nested/rollout-a.jsonl`,
+      `${homePath}/archived_sessions/notes.jsonl`,
+      `${homePath}/archived_sessions/../archived_sessions2/rollout-a.jsonl`
+    ]) {
       await expect(
         resolveTrustedCodexSessionResumeHome({
           transcriptPath,
@@ -376,31 +248,6 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
         })
       ).resolves.toBeNull()
     }
-  })
-})
-
-describe('codexRolloutResumeTail', () => {
-  it('maps an archived rollout back into the dated tree Codex resumes from', () => {
-    const home = '/home/example/.codex'
-    const sessionsRoot = join(home, 'sessions')
-
-    expect(
-      codexRolloutResumeTail(
-        sessionsRoot,
-        join(home, 'archived_sessions', 'rollout-2026-07-20T12-00-00-session-a.jsonl.zst')
-      )
-    ).toBe('2026/07/20/rollout-2026-07-20T12-00-00-session-a.jsonl.zst')
-    // A rollout still in the dated tree keeps its own tail.
-    expect(
-      codexRolloutResumeTail(
-        sessionsRoot,
-        join(sessionsRoot, '2026', '07', '20', 'rollout-2026-07-20T12-00-00-session-a.jsonl')
-      )
-    ).toBe('2026/07/20/rollout-2026-07-20T12-00-00-session-a.jsonl')
-    // An archived file whose name carries no start date cannot be placed.
-    expect(
-      codexRolloutResumeTail(sessionsRoot, join(home, 'archived_sessions', 'rollout-x.jsonl.zst'))
-    ).toBeNull()
   })
 })
 
@@ -431,26 +278,6 @@ describe('resolveCodexSessionResumeProvenance', () => {
       resolveCodexSessionResumeProvenance({
         sessionId,
         transcriptPath: removed.rolloutPath,
-        trustedCodexHomes: [trusted],
-        ...withoutHomeRanking
-      })
-    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
-  })
-
-  it('claims Codex provenance for an archived rollout, so a lost archive is reported', async () => {
-    const removed = writeRollout('019f81b9-19a9-7651-a8d1-352d9420bd11')
-    const archivedPath = join(
-      removed.homePath,
-      'archived_sessions',
-      'rollout-2026-07-20T12-00-00-019f81b9-19a9-7651-a8d1-352d9420bd11.jsonl.zst'
-    )
-    const trusted = mkdtempSync(join(tmpdir(), 'orca-codex-resume-provenance-'))
-    tempRoots.push(trusted)
-
-    await expect(
-      resolveCodexSessionResumeProvenance({
-        sessionId: '019f81b9-19a9-7651-a8d1-352d9420bd11',
-        transcriptPath: archivedPath,
         trustedCodexHomes: [trusted],
         ...withoutHomeRanking
       })

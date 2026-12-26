@@ -1,12 +1,16 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import { mainAgentDoneAt } from '../../../shared/agent-status/lifecycle/main-agent-status'
+import { agentVerdictDisplayMark } from '../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { providerDetailLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import {
   describeTerminalExitCause,
   type TerminalExitCause
 } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   automationRunFailure,
+  automationRunProviderDetail,
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import {
@@ -17,12 +21,14 @@ import {
   turnInterrupted,
   type AgentTurnStatusRow
 } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
+import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import { isLimitSwitchContinued } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
 
 type AutomationRunStatusRow = AgentTurnStatusRow &
   Partial<
     Pick<
       ParsedAgentStatusPayload,
-      'mainAgent' | 'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput'
+      'agentType' | 'mainAgent' | 'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput'
     >
   >
 
@@ -32,6 +38,11 @@ export type AutomationRunAgentEvidence = {
   getAcceptedReply(paneKey: string, leadTurnKey: number): string | undefined
   /** Calls back synchronously on every status row change, including the clear when an agent exits. */
   subscribeStatusChanges(listener: (paneKey: string) => void): () => void
+  /** How automatic account switching handled the turn that ended then; null when it did not try. */
+  awaitLimitSwitch?(
+    paneKey: string,
+    turnEndedAt: number
+  ): Promise<TerminalLimitSwitchOutcome> | null
   /** Executable aliases used to distinguish a launch refusal from ordinary output. */
   agentCommandsForRun(run: AutomationRun): readonly string[]
 }
@@ -54,6 +65,7 @@ export function judgeIdleRun(
       rows: run.terminalPaneKey ? evidence.getAgentStatusRowsForPane(run.terminalPaneKey) : [],
       // Ignore completion evidence from before this run’s prompt.
       sentAt: run.dispatchedAt ?? runStartedAt,
+      agentStartedAt: runStartedAt,
       tail,
       readAgentCommands: () => evidence.agentCommandsForRun(run)
     },
@@ -100,13 +112,32 @@ export function judgeHeldRunTurn(
 export type RunAgentReply = { text: string; truncated: boolean }
 
 /** This run's latest finished turn: whether it was cut off, and what the agent answered. */
-export type RunAgentTurn = { interrupted: boolean; reply: RunAgentReply | null }
+export type RunAgentTurn = {
+  doneAt: number
+  interrupted: boolean
+  reply: RunAgentReply | null
+  needsSignIn?: true
+  /** The turn ended on an error, as the sidebar's Failed mark reads it. */
+  failure?: AutomationRunFailure
+}
+
+const CLAUDE_LOGIN_ERROR =
+  /^(?:Login reached its time limit|Not logged in) \u00b7 Please run \/login$/
 
 /** A run watched with its agent's status evidence; `turn` is its latest captured finished turn. */
 export type JudgedRun = {
   evidence: AutomationRunAgentEvidence
   run: AutomationRun
   turn: () => RunAgentTurn | null
+}
+
+function turnFailure(row: AutomationRunStatusRow): AutomationRunFailure {
+  const failure = automationRunFailure('agentStoppedOnError', {
+    agent: tuiAgentDisplayName(row.agentType ?? '') ?? 'Agent'
+  })
+  const reported = row.mainAgent?.failure
+  const detail = providerDetailLine(reported?.message?.trim() || reported?.error || '')
+  return { ...failure, ...automationRunProviderDetail(detail, [failure.error]) }
 }
 
 /** The run's latest finished turn. Its reply is the full accepted one, else the status preview,
@@ -121,19 +152,31 @@ export function runAgentTurn(
   const row = (paneKey ? evidence.getAgentStatusRowsForPane(paneKey) : [])
     .filter((entry) => isTurnDoneSince(entry, sentAt))
     .toSorted((left, right) => (turnDoneAt(right) ?? 0) - (turnDoneAt(left) ?? 0))[0]
-  if (!paneKey || !row) {
+  const doneAt = row && turnDoneAt(row)
+  if (!paneKey || !row || doneAt === undefined) {
     return null
   }
-  const interrupted = turnInterrupted(row)
+  const turn: RunAgentTurn = { doneAt, interrupted: turnInterrupted(row), reply: null }
+  // Terminal text can quote Claude's sign-in screen in a successful run.
+  if (
+    row.agentType === 'claude' &&
+    row.mainAgent?.outcome === 'failure' &&
+    row.mainAgent.failure?.error === 'authentication_failed' &&
+    CLAUDE_LOGIN_ERROR.test(row.mainAgent.failure.message?.trim() ?? '')
+  ) {
+    turn.needsSignIn = true
+  } else if (!turn.interrupted && agentVerdictDisplayMark(row) === 'failed') {
+    turn.failure = turnFailure(row)
+  }
   const leadTurnKey = mainAgentDoneAt(row)
   const accepted =
     leadTurnKey === undefined ? undefined : evidence.getAcceptedReply(paneKey, leadTurnKey)
   if (accepted?.trim()) {
-    return { interrupted, reply: { text: accepted, truncated: false } }
+    turn.reply = { text: accepted, truncated: false }
+  } else if (!row.lastAssistantMessageIsToolOutput && row.lastAssistantMessage?.trim()) {
+    turn.reply = { text: row.lastAssistantMessage, truncated: true }
   }
-  // Tool stdout is not the agent's answer.
-  const preview = row.lastAssistantMessageIsToolOutput ? undefined : row.lastAssistantMessage
-  return { interrupted, reply: preview?.trim() ? { text: preview, truncated: true } : null }
+  return turn
 }
 
 /** Holds this run's latest finished turn as its status changes, so the clear when the agent exits
@@ -144,12 +187,40 @@ export function captureRunAgentTurn(
   runStartedAt: number
 ): JudgedRun & { stop: () => void } {
   let latest = runAgentTurn(evidence, run, runStartedAt)
+  const turn = (): RunAgentTurn | null => {
+    const current = runAgentTurn(evidence, run, runStartedAt)
+    if (current && (!latest || current.doneAt >= latest.doneAt)) {
+      latest = current
+    }
+    return latest
+  }
   const stop = evidence.subscribeStatusChanges((paneKey) => {
     if (paneKey === run.terminalPaneKey) {
-      latest = runAgentTurn(evidence, run, runStartedAt) ?? latest
+      turn()
     }
   })
-  return { evidence, run, turn: () => runAgentTurn(evidence, run, runStartedAt) ?? latest, stop }
+  return { evidence, run, turn, stop }
+}
+
+/** When the failed turn ended, if automatic account switching goes on with its work; else null. */
+export async function failedTurnContinuedFrom(
+  judged: JudgedRun,
+  signal: AbortSignal
+): Promise<number | null> {
+  const turn = judged.turn()
+  const paneKey = judged.run.terminalPaneKey
+  const switching =
+    paneKey && turn?.failure && !signal.aborted
+      ? judged.evidence.awaitLimitSwitch?.(paneKey, turn.doneAt)
+      : null
+  if (!turn || !switching) {
+    return null
+  }
+  const switched = await switching
+  // A quit leaves the run to the next start instead of closing it on a switch it cut off.
+  signal.throwIfAborted()
+  // A superseding turn may be the user's own, so only the switch's continuation is still this run.
+  return isLimitSwitchContinued(switched) ? turn.doneAt : null
 }
 
 /** A proven agent exit's verdict: exit 0 completes the run unless its latest turn was cut off. */

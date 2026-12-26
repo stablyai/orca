@@ -29,6 +29,8 @@ import {
   withNativeChatSideChatCommands
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
+import type { ComposerMenuRow, ComposerRoomMention } from './MobileNativeChatComposerMenu'
 import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
@@ -38,13 +40,14 @@ export const MENU_ROWS_PER_GROUP = 10
 export type MobileComposerStructuredCatalog = {
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   reported: readonly AgentSessionSlashCommand[] | undefined
-  conversationCommands: readonly AgentSessionConversationCommand[]
+  /** Undefined until the host reports which conversation commands it runs. */
+  conversationCommands: readonly AgentSessionConversationCommand[] | undefined
   compactInstructions?: boolean
   /** `/mcp` opens the chat's MCP tray. */
   mcpPanel?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
-  /** `/usage` opens the chat's Codex account usage. */
+  /** `/usage` opens the chat's account usage. */
   accountUsage?: boolean
 }
 
@@ -76,24 +79,32 @@ export function mobileComposerCatalog({
     return { profile: null, commands: [], discovery: NO_DISCOVERY, sessionSkills: [] }
   }
   const reported = structured?.reported
+  const classified = nativeChatPickerCommands(
+    agent,
+    structured
+      ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+          compactInstructions: structured.compactInstructions,
+          interactionModeSupported,
+          mcpPanel: structured.mcpPanel
+        })
+      : getAgentAnsweredNativeChatCommands(agent),
+    discovery.skills
+  )
   const commands = structured
     ? withMobileOrcaCommands(
         localizeMobileStructuredSlashCommands(
-          structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
-            compactInstructions: structured.compactInstructions,
-            interactionModeSupported,
-            mcpPanel: structured.mcpPanel
-          }),
+          classified,
           t,
-          structured.conversationCommands
+          structured.conversationCommands,
+          agent
         ),
         structured,
         t
       )
-    : getAgentAnsweredNativeChatCommands(agent)
+    : classified
   return {
     profile: getNativeChatAgentProfile(agent),
-    commands: nativeChatPickerCommands(agent, commands, discovery.skills),
+    commands,
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)
   }
@@ -112,7 +123,7 @@ function withMobileOrcaCommands(
       ? {
           usage: t(
             'components.native-chat.usage.description',
-            'Show usage for this chat’s Codex account'
+            'Show account and usage for this chat'
           )
         }
       : {}),
@@ -198,4 +209,42 @@ export function draftAfterSkillEdit(previous: string, next: string, skillToken: 
   }
   const rest = previous.slice(lead.length)
   return next.length < previous.length && next.endsWith(rest) ? rest : next
+}
+
+export function roomMentionRows(
+  roomMentions: readonly ComposerRoomMention[],
+  query: string
+): ComposerMenuRow[] {
+  const members = new Map(roomMentions.map((m) => [m.name, m]))
+  return rankNativeChatRoomMembers([...members.values()], query)
+    .matches.slice(0, MENU_ROWS_PER_GROUP)
+    .map(({ name }) => ({
+      kind: 'member',
+      id: `member:${name}`,
+      name,
+      icon: members.get(name)?.icon
+    }))
+}
+
+export const fileOnlyMentionRows = (
+  paths: readonly string[]
+): { kind: 'file'; id: string; path: string }[] =>
+  paths.slice(0, MENU_ROWS_PER_GROUP).map((path) => ({ kind: 'file', id: `file:${path}`, path }))
+
+export function openFileMenuEdit(
+  value: string,
+  cursor: number
+): {
+  triggerKey: string
+  draft: string
+  caret: number
+} {
+  const before = value.slice(0, cursor)
+  const lead = before.length === 0 || /\s$/.test(before) ? '@' : ' @'
+  const start = before.length + (lead.startsWith(' ') ? 1 : 0)
+  return {
+    triggerKey: `@:${start}`,
+    draft: before + lead + value.slice(cursor),
+    caret: before.length + lead.length
+  }
 }
