@@ -4,25 +4,35 @@ import { expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 
-function savedAfterTyping(text: string): string {
+function savedAfter(edit: (view: Editor['view']) => void): string {
   const element = document.createElement('div')
   const extensions = createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() })
   const editor = new Editor({ element, extensions, content: '', contentType: 'markdown' })
   try {
-    for (const char of text) {
-      const { from, to } = editor.state.selection
-      const insert = () => editor.state.tr.insertText(char, from, to)
-      const handled = editor.view.someProp('handleTextInput', (handle) =>
-        handle(editor.view, from, to, char, insert)
-      )
-      if (!handled) {
-        editor.view.dispatch(insert())
-      }
-    }
+    edit(editor.view)
     return editor.getMarkdown().trimEnd()
   } finally {
     editor.destroy()
   }
+}
+
+function savedAfterTyping(text: string): string {
+  return savedAfter((view) => {
+    for (const char of text) {
+      const { from, to } = view.state.selection
+      const insert = () => view.state.tr.insertText(char, from, to)
+      const handled = view.someProp('handleTextInput', (handle) =>
+        handle(view, from, to, char, insert)
+      )
+      if (!handled) {
+        view.dispatch(insert())
+      }
+    }
+  })
+}
+
+function savedAfterPasting(text: string): string {
+  return savedAfter((view) => view.pasteText(text))
 }
 
 it('saves `**` and `~~` typed after CJK text as typed, without escaping or dropping any', () => {
@@ -33,6 +43,21 @@ it('saves `**` and `~~` typed after CJK text as typed, without escaping or dropp
     '用`变量**2**`表示，参数**kwargs`a**b`'
   ]) {
     expect(savedAfterTyping(line)).toBe(line)
+    expect(savedAfterPasting(line)).toBe(line)
   }
   expect(savedAfterTyping('见 https://a.com/中**x** 吧')).toContain('](https://a.com/中**x**)')
+})
+
+it('never marks the words between two pairs when an earlier pair stays text', () => {
+  for (const [line, pasted] of [
+    ['使用React**组件**进行**处理**数据', '使用React\\*\\*组件\\*\\*进行**处理**数据'],
+    ['共3**个**文件**夹**', '共3\\*\\*个\\*\\*文件**夹**'],
+    ['请**注意：**这里**重要**', '请\\*\\*注意：\\*\\*这里**重要**'],
+    ['请**不要（重要）**删除**旧接口**', '请\\*\\*不要（重要）\\*\\*删除**旧接口**'],
+    ['请~~注意：~~这里~~重要~~', '请\\~\\~注意：\\~\\~这里~~重要~~']
+  ]) {
+    expect(savedAfterTyping(line)).toBe(line.replace(/[*~]/g, '\\$&'))
+    expect(savedAfterPasting(line)).toBe(pasted)
+  }
+  expect(savedAfterTyping('用`a**b`时，请**注意**')).toBe('用`a**b`时，请**注意**')
 })
