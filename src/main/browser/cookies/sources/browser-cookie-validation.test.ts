@@ -48,3 +48,13 @@ it('reads the partition Playwright writes as a site string', () => {
     }
   ])
 })
+
+it('reads a null partitionKey as unpartitioned unless the partition is opaque', () => {
+  const status = (raw: Record<string, unknown>) =>
+    validateCookieEntry({ name: 'sid', value: 'v', domain: '.example.com', ...raw })?.partition
+      .status
+  expect([
+    status({ partitionKey: null }),
+    status({ partitionKey: null, partitionKeyOpaque: true })
+  ]).toEqual(['unpartitioned', 'unreadable'])
+})
