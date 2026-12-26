@@ -52,32 +52,62 @@ function linkedPaths(node: unknown): string[] {
   return paths
 }
 
+// The paths linked once the host's answer refreshes the preview.
+async function linkedPathsAfterAnswer(
+  sendRequest: SendRequest,
+  relativePath: string,
+  content: string
+): Promise<string[]> {
+  const existence = createMobileMarkdownPreviewFileLinks(
+    { sendRequest },
+    { ...params, relativePath }
+  )
+  const watcher = existence?.watch()
+  const refreshed = vi.fn()
+  const unsubscribe = watcher?.subscribe(refreshed)
+  const render = (): string[] => {
+    const tree = parseMobileMarkdownTree(content, false, false)
+    linkNativeChatFilePaths(tree, (link) => watcher?.getSnapshot().check(link) ?? false)
+    return linkedPaths(tree)
+  }
+
+  render()
+  await vi.waitFor(() => expect(refreshed).toHaveBeenCalled())
+  const linked = render()
+  unsubscribe?.()
+  return linked
+}
+
 describe('Markdown preview file links', () => {
   it('links only the files the host has, read from the document folder', async () => {
     const onHost = new Set(['docs/api/setup.md', 'README.md'])
-    const sendRequest = vi.fn<SendRequest>(async (_method, request) => ({
-      id: 'r1',
-      ok: true,
-      result: askedPaths(request).map((path) => ({ exists: onHost.has(path) }))
-    }))
-    const existence = createMobileMarkdownPreviewFileLinks({ sendRequest }, params)
-    const watcher = existence?.watch()
-    const refreshed = vi.fn()
-    const unsubscribe = watcher?.subscribe(refreshed)
-    const render = (): string[] => {
-      const tree = parseMobileMarkdownTree(DOCUMENT, false, false)
-      linkNativeChatFilePaths(tree, (link) => watcher?.getSnapshot().check(link) ?? false)
-      return linkedPaths(tree)
-    }
+    const linked = await linkedPathsAfterAnswer(
+      async (_method, request) => ({
+        id: 'r1',
+        ok: true,
+        result: askedPaths(request).map((path) => ({ exists: onHost.has(path) }))
+      }),
+      params.relativePath,
+      DOCUMENT
+    )
 
-    render()
-    await vi.waitFor(() => expect(refreshed).toHaveBeenCalled())
-
-    const linked = render()
     expect(linked).toEqual(['api/setup.md', '../README.md'])
     expect(linked.map((path) => mobileMarkdownFileLink(params, path)?.params.relativePath)).toEqual(
       ['docs/api/setup.md', 'README.md']
     )
-    unsubscribe?.()
+  })
+
+  it('links the paths of a document in a folder with a space on a host without the check', async () => {
+    const linked = await linkedPathsAfterAnswer(
+      async () => ({
+        id: 'r1',
+        ok: false,
+        error: { code: 'method_not_found', message: 'Unknown method: files.pathsExist' }
+      }),
+      'My Docs/guide.md',
+      'See api/setup.md.'
+    )
+
+    expect(linked).toEqual(['api/setup.md'])
   })
 })

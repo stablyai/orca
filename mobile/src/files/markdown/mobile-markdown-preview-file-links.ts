@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { PATH_EXISTENCE_BATCH_MAX } from '../../../../src/shared/file-access/path-existence-batch'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
@@ -13,6 +14,9 @@ import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { mobileMarkdownLinkFolder, mobileMarkdownWorkspaceFile } from './mobile-markdown-file-link'
 
+// Why: a generated document can name thousands of paths; those past the cap stay plain.
+const MAX_CHECKED_PATHS = 8 * PATH_EXISTENCE_BATCH_MAX
+
 /** Paths in a previewed document link once its host confirms the workspace file a tap opens. Paths
  *  one render finds go to the host together, and answers last while the document is open. Null
  *  where nothing can be checked (a terminal file) or the viewer may not ask (a shared bot's
@@ -26,20 +30,28 @@ export function createMobileMarkdownPreviewFileLinks(
     return null
   }
   const hostPaths = createMobileWorkspacePathsExist(client)
+  const checkedPaths = new Set<string>()
   return createNativeChatFileLinkChecker<string>({
     lookup: (link) => {
-      // A folder opens no preview.
-      if (/[\\/]$/.test(link.pathText)) {
+      if (!isFilePathCodeSpan(link.pathText)) {
         return { kind: 'plain' }
       }
       const relativePath = mobileMarkdownWorkspaceFile(folder, link.pathText)
       // Why: the host checks only its workspace; other paths link as the old detector linked them.
       if (relativePath === null || !hostPaths.checks()) {
-        return isFilePathCodeSpan(link.pathText) ? { kind: 'linked' } : { kind: 'plain' }
+        return { kind: 'linked' }
+      }
+      if (!checkedPaths.has(relativePath)) {
+        if (checkedPaths.size >= MAX_CHECKED_PATHS) {
+          return { kind: 'plain' }
+        }
+        checkedPaths.add(relativePath)
       }
       return { kind: 'ask', key: relativePath, target: relativePath }
     },
-    ask: (relativePath) => hostPaths.ask(params.worktreeId, relativePath)
+    // Why: `lookup` already applied the old detector, so a host that refuses the check links the path.
+    ask: async (relativePath) =>
+      (await hostPaths.ask(params.worktreeId, relativePath)) || !hostPaths.checks()
   })
 }
 
