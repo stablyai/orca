@@ -11,7 +11,7 @@ import {
   ORCAD_PID_FILENAME,
   ORCAD_PID_MACHINE_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
-  POSIX_NO_SUCH_PROCESS_CASE,
+  posixPidStateShellFunction,
   posixProcessAliveShellFunction,
   posixProcessArgsShellFunction
 } from './orcad-remote-host-support'
@@ -242,10 +242,7 @@ export function posixSlotLaunchGuardCommands(args: {
             'orcad_lk_st=$(orcad_jstr linuxStartTicks "$orcad_inst_lock"); case "$orcad_lk_st" in *[!0-9]*) orcad_lk_st= ;; esac; orcad_pid_state "$orcad_lk_pid"; orcad_lks=$?; [ "$orcad_lks" -eq 1 ] && return 0; [ "$orcad_lks" -eq 0 ] && [ -n "$orcad_lk_st" ] && { orcad_lk_cs=$(orcad_pstart "$orcad_lk_pid" 2>/dev/null); [ -n "$orcad_lk_cs" ] && [ "$orcad_lk_cs" != "$orcad_lk_st" ]; }; };'
       }`,
     posixProcessAliveShellFunction(),
-    // 0 live same-UID, 1 proven absent/zombie, 2 EPERM/unverifiable (foreign UID).
-    `orcad_pid_state() { orcad_pe=$(LC_ALL=C kill -0 "$1" 2>&1) || { case "$orcad_pe" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 1;; *) return 2;; esac; }; ` +
-      'orcad_st=$(ps -o stat= -p "$1" 2>/dev/null) && [ -n "$orcad_st" ] || orcad_st=$(cat "/proc/$1/stat" 2>/dev/null) && orcad_st=${orcad_st##*") "}; ' +
-      'case "$orcad_st" in Z*) return 1;; esac; return 0; };',
+    posixPidStateShellFunction(),
     posixProcessArgsShellFunction(),
     `orcad_launcher=${args.launcher}; orcad_server=${args.server}; orcad_standalone=${args.standalone};${args.legacyNodePath !== undefined ? ` orcad_legacy_rt=${quotePosixShell(args.legacyNodePath)};` : ''}`,
     posixSlotServerArgsMatchShellFunction(),

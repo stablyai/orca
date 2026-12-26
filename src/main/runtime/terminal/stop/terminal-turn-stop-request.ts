@@ -1,7 +1,4 @@
-import {
-  OrcaRuntimeWithResolveExitWaiters,
-  type DeliveryRefusal
-} from '../wait/terminal-wait-settlements'
+import { OrcaRuntimeWithResolveExitWaiters } from '../wait/terminal-wait-settlements'
 import {
   TerminalTurnStops,
   type TerminalTurnStopLease,
@@ -17,12 +14,7 @@ import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { readExactAgentForeground } from '../wait/launched-agent-foreground'
 import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-pty-write'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
-import { ptyTuiIdleEvidence } from '../wait/tui-idle-evidence-source'
-import {
-  refusesAntigravityTurnStopScreen,
-  selectTurnStopHookStart
-} from './terminal-turn-stop-antigravity'
+import { selectTurnStopHookStart } from './terminal-turn-stop-antigravity'
 import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 
 /** The interrupted send: the Dispatch the sender named, and the mailbox routing stored the mail in. */
@@ -65,45 +57,10 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     return 'stopping'
   }
 
-  protected override deliveryRefusal(ptyId: string, deliveryTakesOver = false): DeliveryRefusal {
-    // Why first: Orca pressed this agent's Stop key, and its own typing waits for that turn to end.
-    return this.ptysById.has(ptyId) &&
-      this.terminalTurnStops.holds(ptyId, deliveryTakesOver && this.ptysById.get(ptyId)?.connected)
-      ? { kind: 'stopping' }
-      : super.deliveryRefusal(ptyId)
-  }
-
-  private isHookOnlyAntigravity(ptyId: string): boolean {
+  protected isHookOnlyAntigravity(ptyId: string): boolean {
     return (
       this.getPaneTerminalAgent(ptyId) === 'antigravity' &&
       (this.ptyTitleTrackersByPtyId.get(ptyId)?.programActivity ?? null) === null
-    )
-  }
-
-  // Esc would answer a prompt that ordinary mail can skip.
-  private refusesTurnStop(ptyId: string, requireCaughtUpScreen = true): boolean {
-    const pty = this.ptysById.get(ptyId)
-    if (!pty) {
-      return true
-    }
-    const refusal = super.deliveryRefusal(ptyId)
-    const blocked =
-      this.getPaneTerminalAgent(ptyId) === 'antigravity'
-        ? refusesAntigravityTurnStopScreen({
-            refusalKind: refusal && refusal !== 'no-terminal' ? refusal.kind : refusal,
-            caughtUpLines: this.trustedScreens.read(ptyId)?.lines ?? null,
-            readRuledLines: () => this.terminalScreens.readRuled(ptyId)?.lines ?? null,
-            isSynchronizedOutput:
-              !!this.terminalScreens.wholeModel(ptyId)?.emulator.isSynchronizedOutput,
-            hookOnly: this.isHookOnlyAntigravity(ptyId),
-            requireCaughtUpScreen
-          })
-        : refusal !== null
-    return (
-      blocked ||
-      ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-        readTerminalWaitText(pty)
-      ).readTailBlockedReason() !== null
     )
   }
 
@@ -170,7 +127,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   private resolveTurnStopTarget(route: TurnStopRoute): TerminalTurnStopTarget | null {
     const { addressed, mailbox } = route
     const dispatchId = addressed.startsWith('dispatch:') ? addressed.slice('dispatch:'.length) : ''
-    const dispatch = dispatchId ? this._orchestrationDb?.getDispatchContextById(dispatchId) : null
+    const dispatch = dispatchId
+      ? this._orchestrationDb?.dispatches.getDispatchContextById(dispatchId)
+      : null
     const handle = dispatch?.assignee_handle
     const paneKey = dispatch?.assignee_pane_key
     const ptyId = handle ? this.getTerminalPtyIdForHandle(handle) : null
@@ -262,7 +221,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     }
     return [
       pty.incarnationId,
-      this.getPtyLifecycleGeneration(target.ptyId),
+      this.ptyGenerations.of(target.ptyId),
       this.agentPromptLifecycles.get(target.ptyId)?.workingSequence ?? 0,
       turnStartedAt
     ].join('|')

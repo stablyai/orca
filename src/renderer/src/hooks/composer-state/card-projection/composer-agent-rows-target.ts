@@ -1,65 +1,64 @@
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { AgentMenuRowsTarget } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 
 export type ComposerAgentRows = {
   target: AgentMenuRowsTarget
   detectionTarget: AgentDetectionTarget | undefined
 }
 
-type ComposerAgentRowsInput = Pick<
-  ComposerModel,
-  | 'isProjectGroupTarget'
-  | 'selectedProjectGroup'
-  | 'folderTargetRuntimeEnvironmentId'
-  | 'folderTargetAgentDetectionTarget'
-  | 'resolvedRepoId'
-  | 'ephemeralVmsEnabled'
-  | 'selectedEphemeralVmRecipeId'
-  | 'selectedRepoRuntimeEnvironmentId'
-  | 'selectedRepoConnectionId'
-  | 'selectedWorkspaceTarget'
-  | 'selectedRepoIsGit'
-  | 'selectedRepoExecutionHostId'
->
-
 /** Resolve the same launch workspace as submit; unknown pre-create hosts such as ephemeral VMs keep the unfiltered agent list. */
-export function resolveComposerAgentRows(state: ComposerAgentRowsInput): ComposerAgentRows | null {
-  if (state.isProjectGroupTarget) {
-    const group = state.selectedProjectGroup
-    return group
+export function resolveComposerAgentRows(
+  groups: Pick<ComposerGroups, 'initialTargetState' | 'runtimeTargetSelection'>
+): ComposerAgentRows | null {
+  const { selectedProjectGroup } = groups.initialTargetState
+  const {
+    isProjectGroupTarget,
+    folderTargetRuntimeEnvironmentId,
+    folderTargetAgentDetectionTarget,
+    repoId,
+    ephemeralVmsEnabled,
+    selectedEphemeralVmRecipeId,
+    selectedRepoRuntimeEnvironmentId,
+    selectedRepoConnectionId,
+    selectedWorkspaceTarget,
+    selectedRepoIsGit,
+    selectedRepoExecutionHostId
+  } = groups.runtimeTargetSelection
+
+  if (isProjectGroupTarget) {
+    return selectedProjectGroup
       ? {
           target: {
             workspace: {
               kind: 'folder',
-              runtimeEnvironmentId: state.folderTargetRuntimeEnvironmentId,
-              executionHostId: getRepoExecutionHostId(group)
+              runtimeEnvironmentId: folderTargetRuntimeEnvironmentId,
+              executionHostId: getRepoExecutionHostId(selectedProjectGroup)
             }
           },
-          detectionTarget: state.folderTargetAgentDetectionTarget
+          detectionTarget: folderTargetAgentDetectionTarget
         }
       : null
   }
-  if (!state.resolvedRepoId || (state.ephemeralVmsEnabled && state.selectedEphemeralVmRecipeId)) {
+  if (!repoId || (ephemeralVmsEnabled && selectedEphemeralVmRecipeId)) {
     return null
   }
-  const runtimeEnvironmentId = state.selectedRepoRuntimeEnvironmentId?.trim() || null
-  const connectionId = state.selectedRepoConnectionId
+  const runtimeEnvironmentId = selectedRepoRuntimeEnvironmentId?.trim() || null
   const runTarget =
-    state.selectedWorkspaceTarget.status === 'ready' ? state.selectedWorkspaceTarget.target : null
+    selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target : null
   return {
     target: {
       workspace: {
-        kind: state.selectedRepoIsGit ? 'git-worktree' : 'folder',
-        repoId: state.resolvedRepoId,
-        executionHostId: runTarget?.hostId ?? state.selectedRepoExecutionHostId ?? undefined
+        kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
+        repoId,
+        executionHostId: runTarget?.hostId ?? selectedRepoExecutionHostId ?? undefined
       }
     },
     detectionTarget: runtimeEnvironmentId
       ? { kind: 'runtime', environmentId: runtimeEnvironmentId }
-      : typeof connectionId === 'string'
-        ? { kind: 'ssh', connectionId }
+      : typeof selectedRepoConnectionId === 'string'
+        ? { kind: 'ssh', connectionId: selectedRepoConnectionId }
         : { kind: 'local' }
   }
 }

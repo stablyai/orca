@@ -106,22 +106,24 @@ export class StructuredSessionCliWriterGuard {
         ? this.host.issuePtyHandle(pty, context)
         : this.host.getHandleForPane(resolvedPaneKey)
       const localDispatch = handle
-        ? db.getActiveDispatchForTerminal(handle, resolvedPaneKey)
-        : db.getActiveDispatchForPane(resolvedPaneKey)
+        ? db.dispatchLookup.getActiveDispatchForTerminal(handle, resolvedPaneKey)
+        : db.dispatchLookup.getActiveDispatchForPane(resolvedPaneKey)
       if (localDispatch) {
         return true
       }
-      if (paneKey !== resolvedPaneKey && db.getActiveDispatchForPane(paneKey)) {
+      if (paneKey !== resolvedPaneKey && db.dispatchLookup.getActiveDispatchForPane(paneKey)) {
         return true
       }
       const attachment =
-        db.findActiveRemoteAttachmentForPane(resolvedPaneKey) ??
-        (paneKey !== resolvedPaneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined)
+        db.remoteStops.findActiveRemoteAttachmentForPane(resolvedPaneKey) ??
+        (paneKey !== resolvedPaneKey
+          ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+          : undefined)
       if (!attachment) {
         return false
       }
       // Match observeRemoteWorkerExit: only a proven-current process fails the remote Dispatch on close.
-      return db.isRemoteAttachmentProcessCurrent({
+      return db.remoteAuthority.isRemoteAttachmentProcessCurrent({
         dispatchId: attachment.dispatch_id,
         paneKey: attachment.pane_key ?? resolvedPaneKey,
         processIncarnation: handle ? this.host.getProcessIncarnation(handle, context) : null
