@@ -12,7 +12,7 @@ export function getPiTitlebarExtensionSource(kind: PiAgentKind = 'pi'): string {
       ? [
           ...getPiPersonOpenedPromptSourceLines('on'),
           "  on('ui_prompt_start', async (event, ctx) => {",
-          '    if (isOmpRuntime() || !ownsMarker || isPersonOpenedPiPrompt(event)) return',
+          '    if (isOmpRuntime() || !ownsMarker || isPersonOpenedPiPrompt(event, ctx)) return',
           '    promptDepth++',
           "    // Retry every open; an outer dialog's invalid context cannot suppress the whole stack.",
           '    if (markerPainted) return',

@@ -6,11 +6,13 @@ import {
 
 async function busyPiWorker() {
   const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
-  let typeKey: (data: string) => unknown = () => undefined
+  let draft = ''
+  let onInput: (data: string) => unknown = () => undefined
   const ctx: HookContext = {
     ui: {
+      getEditorText: () => draft,
       onTerminalInput: (handler) => {
-        typeKey = handler
+        onInput = handler
         return () => {}
       }
     }
@@ -21,16 +23,20 @@ async function busyPiWorker() {
   const posted = (): Record<string, unknown>[] =>
     harness.fetchMock.mock.calls.map((call) => JSON.parse(String(call[1]?.body)).payload)
   await vi.waitFor(() => expect(posted().at(-1)?.hook_event_name).toBe('tool_execution_start'))
-  return { harness, ctx, posted, typeKey: (data: string) => typeKey(data) }
+  // Pi runs input listeners before its editor applies the key; Enter then clears the draft.
+  const type = (text: string): void => {
+    for (const key of text) {
+      onInput(key)
+      draft = key === '\r' ? '' : draft + key
+    }
+  }
+  return { harness, ctx, posted, type }
 }
 
 describe('Pi UI prompt status', () => {
-  // Captured 2026-11-20: `/ps` opened over a worker running a 4-minute pytest raised a false
-  // "Worker is waiting on a prompt"; Pi stays busy behind its own custom screens.
   it('keeps a worker busy behind a custom screen its person opened', async () => {
-    const { harness, ctx, posted, typeKey } = await busyPiWorker()
-    typeKey('/ps')
-    typeKey('\r')
+    const { harness, ctx, posted, type } = await busyPiWorker()
+    type('/ps\r')
     await harness.callHook('ui_prompt_start', { reason: 'ui_prompt', kind: 'custom' }, ctx)
     await harness.callHook('tool_execution_end', { toolName: 'bash' }, ctx)
     await vi.waitFor(() => expect(posted().at(-1)?.hook_event_name).toBe('tool_execution_end'))
@@ -38,11 +44,20 @@ describe('Pi UI prompt status', () => {
     expect(posted().at(-1)?.ui_prompt_active).toBeUndefined()
   })
 
-  it('reports an agent-opened custom dialog after a typed key as waiting', async () => {
-    const { harness, ctx, posted, typeKey } = await busyPiWorker()
-    typeKey('x')
-    // A permission dialog opens from tool_call, after the next call's execution starts.
-    await harness.callHook('tool_execution_start', { toolName: 'bash', args: {} }, ctx)
+  it.each(['also check the logs', '/p', '/ps\rq'])(
+    'reports a question the running tool asks after the person typed %j',
+    async (typed) => {
+      const { harness, ctx, posted, type } = await busyPiWorker()
+      type(typed)
+      await harness.callHook('ui_prompt_start', { reason: 'ui_prompt', kind: 'custom' }, ctx)
+      await vi.waitFor(() => expect(posted().at(-1)?.hook_event_name).toBe('ui_prompt_start'))
+    }
+  )
+
+  it('reports a question asked by a later agent step after a slash command', async () => {
+    const { harness, ctx, posted, type } = await busyPiWorker()
+    type('/ps\r')
+    await harness.callHook('tool_execution_start', { toolName: 'ask', args: {} }, ctx)
     await harness.callHook('ui_prompt_start', { reason: 'ui_prompt', kind: 'custom' }, ctx)
     await vi.waitFor(() => expect(posted().at(-1)?.hook_event_name).toBe('ui_prompt_start'))
   })

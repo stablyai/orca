@@ -9,9 +9,9 @@ export function getPiAgentStatusUiPromptHandlerSourceLines(kind: PiAgentKind): s
 
   return [
     ...getPiPersonOpenedPromptSourceLines('onStatus'),
-    "  onStatus('ui_prompt_start', (event) => {",
+    "  onStatus('ui_prompt_start', (event, ctx) => {",
     '    // Idle utility dialogs are not agent work; do not create a completion boundary for them.',
-    '    if (isOmpRuntime() || !piTurnInFlight || isPersonOpenedPiPrompt(event)) return',
+    '    if (isOmpRuntime() || !piTurnInFlight || isPersonOpenedPiPrompt(event, ctx)) return',
     '    piUiPromptDepth++',
     '    if (piUiPromptDepth > 1) return',
     "    post('ui_prompt_start')",
