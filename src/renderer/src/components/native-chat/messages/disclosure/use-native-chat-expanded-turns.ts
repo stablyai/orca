@@ -8,6 +8,7 @@ import { chooseNativeChatExpanded } from './native-chat-expanded-keys'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 const NO_TURN_CHOICES: ReadonlyMap<string, boolean> = new Map()
+const NO_COMPLETED_TURNS: Readonly<Record<string, NativeChatTurnStatus>> = {}
 
 /** A transcript's expanded turns, with the reader's choices kept with its chat tab so a released view
  *  returns with them. With the keep-expanded setting on, finished turns the reader did not close are open. */
@@ -19,6 +20,8 @@ export function useNativeChatExpandedTurns(
     'settings',
     (settings) => settings?.nativeChatExpandFinishedTurns === true
   )
+  // Turn statuses are a new object on every read; with the setting off nothing here may follow them.
+  const openByDefault = expandByDefault ? completed : NO_COMPLETED_TURNS
   const [choices, setChoices] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
     NO_TURN_CHOICES,
@@ -26,11 +29,9 @@ export function useNativeChatExpandedTurns(
   )
   const expanded = useMemo(() => {
     const keys = new Set<string>()
-    if (expandByDefault) {
-      for (const [key, status] of Object.entries(completed)) {
-        if (status.workedSeconds != null && choices.get(key) !== false) {
-          keys.add(key)
-        }
+    for (const [key, status] of Object.entries(openByDefault)) {
+      if (status.workedSeconds != null && choices.get(key) !== false) {
+        keys.add(key)
       }
     }
     for (const [key, open] of choices) {
@@ -39,15 +40,14 @@ export function useNativeChatExpandedTurns(
       }
     }
     return keys
-  }, [choices, completed, expandByDefault])
+  }, [choices, openByDefault])
   const toggle = useCallback(
     (turnKey: string) =>
       setChoices((current) => {
-        const open =
-          current.get(turnKey) ?? (expandByDefault && completed[turnKey]?.workedSeconds != null)
+        const open = current.get(turnKey) ?? openByDefault[turnKey]?.workedSeconds != null
         return chooseNativeChatExpanded(current, turnKey, !open)
       }),
-    [completed, expandByDefault, setChoices]
+    [openByDefault, setChoices]
   )
   const expand = useCallback(
     (turnKey: string | undefined) => {
