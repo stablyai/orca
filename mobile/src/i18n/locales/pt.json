@@ -409,7 +409,20 @@
       "certificateChallengeChanged": "A solicitação de certificado foi alterada. Tente novamente a página e revise o novo aviso.",
       "certificateProceedFailed": "O Orca não conseguiu aprovar esta solicitação de certificado. Tente novamente a página.",
       "certificateChallengeUnavailable": "Esta solicitação de certificado não está mais disponível. Tente novamente a página para solicitar uma nova.",
-      "thisAddress": "este endereço"
+      "thisAddress": "este endereço",
+      "cantReachHost": "Não é possível acessar {{value0}}",
+      "cantLoadPage": "Não é possível carregar esta página",
+      "blockedTitle": "{{host}} está bloqueado",
+      "blockedDescription": "Uma extensão bloqueou esta página. Para abri-la, permita este site na extensão e tente novamente.",
+      "notRunningTitle": "Ainda não há nada em execução em {{host}}",
+      "notRunningDescription": "Inicie o servidor de desenvolvimento deste endereço.",
+      "refusedTitle": "{{host}} recusou a conexão",
+      "refusedDescription": "O site pode estar fora do ar ou o endereço pode estar errado.",
+      "dnsTitle": "Não foi possível encontrar {{host}}",
+      "dnsDescription": "Verifique se há erros de digitação no endereço.",
+      "offlineTitle": "Você está offline",
+      "timeoutTitle": "{{host}} demorou demais para responder",
+      "resetTitle": "A conexão com {{host}} foi interrompida"
     },
     "pagePrompt": {
       "downloadStarted": "Baixando para {{path}} no host",
@@ -3210,7 +3223,11 @@
     },
     "filePreviewShare": {
       "preparing": "Preparando o arquivo para compartilhar…",
-      "retry": "Tentar compartilhar novamente"
+      "retry": "Tentar compartilhar novamente",
+      "savingVideo": "Salvando vídeo…",
+      "saveVideoFailed": "Não foi possível salvar o vídeo",
+      "videoTooLarge": "Vídeos maiores que 256 MB não podem ser salvos no celular",
+      "videoHostOutdated": "Atualize o Orca onde este workspace é executado para salvar vídeos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor de {{title}}"
@@ -3294,7 +3311,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Abrir na sessão",
-      "saveFirst": "Salve suas alterações primeiro"
+      "saveFirst": "Salve suas alterações primeiro",
+      "saveVideo": "Salvar vídeo",
+      "videoSaved": "Vídeo salvo"
     },
     "markdownFileLink": {
       "openFailed": "Não foi possível abrir {{path}}",

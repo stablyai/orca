@@ -5796,6 +5796,7 @@
             "remoteTerminalClosed": "원격 터미널이 종료되었습니다.",
             "retry": "다시 시도",
             "retrying": "다시 시도 중…",
+            "wslStartRetryHint": "WSL이 응답하는 데 너무 오래 걸렸습니다. WSL이 준비되면 '다시 시도'를 눌러 이 터미널을 다시 시작하고, 대기 중인 명령이 있으면 실행합니다.",
             "retryUnavailable": "다시 시도했지만 아직 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
             "ownerUnaskedDaemon": "이전 터미널 서비스가 아직 이 터미널을 실행 중일 수 있어 Orca가 두 번째 사본을 시작하지 않았습니다. 다시 연결하려면 Orca를 종료한 후 다시 여세요.",
             "retryStillHeld": "아직 보류 중입니다. Orca를 종료한 후 다시 여세요.",
@@ -5821,6 +5822,7 @@
             "endedDetail": "터미널이 더 이상 실행되고 있지 않습니다.",
             "close": "닫기",
             "restart": "다시 시작",
+            "inputClosedRestart": "다시 시작",
             "inputClosedTitle": "터미널이 더 이상 입력을 받지 않습니다",
             "inputClosedDetail": "해당 프로그램이 계속 실행 중일 수 있지만 입력이 더 이상 전달되지 않습니다. 다시 시작하면 해당 프로그램이 종료되고 여기에 새 터미널이 열립니다.",
             "dismiss": "닫기"
@@ -24704,6 +24706,7 @@
           "uncommittedFiles_other": "커밋되지 않은 파일 {{count}}개",
           "couldntCheck": "변경 사항을 확인하지 못했습니다",
           "unreachableReconnectOnly": "{{host}}에 연결할 수 없습니다. 삭제하려면 다시 연결하세요.",
+          "wslNotRunning": "{{distro}}이(가) 실행 중이 아니어서 Git 상태를 확인하지 않았습니다.",
           "wslStopped": "WSL 배포판을 사용할 수 없어 Git 상태를 확인할 수 없습니다."
         },
         "group": {
@@ -25399,6 +25402,7 @@
           "unpushedCommits": "푸시되지 않은 커밋",
           "ignoredFiles": "무시된 파일",
           "gitUnknown": "Git 상태를 읽을 수 없음",
+          "wslStopped": "WSL 배포판이 실행 중이 아님",
           "archiveUnavailable": "보관할 수 없음",
           "archiveScript": "보관 스크립트 있음",
           "removing": "이미 제거 중",
