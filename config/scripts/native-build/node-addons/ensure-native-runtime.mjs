@@ -66,10 +66,11 @@ if (runtime === 'node') {
   ensureNodeRuntime()
 } else if (runtime === 'electron') {
   ensureElectronRuntime()
-  // Packaging excludes out/native and builds both addons directly into the app's Resources.
+  // Packaging excludes out/native and builds the macOS addons directly into the app's Resources.
   if (process.platform === 'darwin' && process.env.ORCA_REUSE_PREPARED_NATIVE_RUNTIME !== '1') {
     ensureMacNativeAddon('macos-menu-dead-key', 'menu-dead-key.m', 'orca_menu_dead_key.node')
     ensureMacNativeAddon('macos-history-swipe', 'history-swipe-lift.m', 'orca_history_swipe.node')
+    ensureMacNativeAddon('macos-location-access', 'location-access.m', 'orca_location_access.node')
   }
 } else {
   console.error(
