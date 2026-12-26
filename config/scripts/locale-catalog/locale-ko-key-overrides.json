@@ -3764,9 +3764,6 @@
   "auto.hooks.useAutomationDispatchEvents.3ad7d77f57": {
     "ko": "대상 워크스페이스가 이 자동화 실행 대상과 다른 호스트에 있습니다."
   },
-  "auto.hooks.useComposerState.3db83fc58a": {
-    "ko": "이 호스트에 첨부 파일에 사용할 수 있는 프로젝트 경로가 없습니다."
-  },
   "auto.hooks.useSettingsNavigationMetadata.31e57d1c70": {
     "ko": "SSH를 통해 기존 머신의 파일, 터미널, Git, 워크스페이스를 사용합니다."
   },
