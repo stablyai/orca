@@ -1,4 +1,5 @@
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
+import { freshCatalogListsModel } from '../model-catalog/fresh-model-listing'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
 import { codexStructuredLaunchPart } from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
@@ -11,7 +12,6 @@ import { createCodexAtRestSkillCatalog } from '../../../codex/structured/catalog
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
 import {
@@ -25,7 +25,7 @@ import {
 } from './structured-agent-at-rest-discovery'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
-import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
@@ -164,7 +164,6 @@ function createClaudeAdapter(
           ...(deps.nativeChatClaudeArtifactTool
             ? { artifactTool: deps.nativeChatClaudeArtifactTool }
             : {}),
-          attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
           ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
           ...(deps.nativeChatPromptSuggestions
             ? { promptSuggestions: deps.nativeChatPromptSuggestions }
@@ -183,9 +182,9 @@ function createClaudeAdapter(
     atRestDiscovery: claudeAtRestDiscovery(deps),
     onLifecycleEvent: context.deliverLifecycle,
     logger: deps.logger,
-    onChildWorkEvidence: (sessionId, evidence, producer) =>
-      host()?.publishChildWorkEvidence(sessionId, evidence, producer),
+    onChildWorkEvidence: (...args) => host()?.publishChildWorkEvidence(...args),
     onDispatchSettledLate: followUps.onDispatchSettledLate,
+    onHeldSendsChanged: ({ sessionId }) => host()?.publishWorkChanged(sessionId),
     onUserRenamed: nameChatFromClaudeRename({
       naming: deps.conversationNaming,
       logger: deps.logger
@@ -253,6 +252,12 @@ function createAcpAdapter(
         }
       },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
+      freshlyListsModel: (sessionId, model) =>
+        freshCatalogListsModel(context.host()?.deps.modelCatalog, {
+          agent: spec.agent,
+          sessionId,
+          model
+        }),
       hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
       ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
@@ -292,13 +297,3 @@ function registrationWithAdapter(
 
 export const STRUCTURED_AGENT_RUNTIME_REGISTRATIONS: readonly StructuredAgentRuntimeRegistration[] =
   STRUCTURED_AGENT_RUNTIME_CATALOG.map(registrationWithAdapter)
-
-/** The registration of `agent`; null for an agent this runtime does not drive. */
-export function structuredAgentRuntimeRegistration(
-  agent: string
-): StructuredAgentRuntimeRegistration | null {
-  return (
-    STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.find(({ definition }) => definition.agent === agent) ??
-    null
-  )
-}

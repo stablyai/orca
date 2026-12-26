@@ -1,4 +1,5 @@
 import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   classifyPRRefreshError,
   safePRRefreshErrorMessage
@@ -10,7 +11,7 @@ import {
   parseRetryAfterMs
 } from '../../git/command-runner/process-capture/exec-error'
 export function isNoPullRequestError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err)
+  const message = errorMessage(err)
   return /no pull requests? found|could not find.*pull request/i.test(message)
 }
 
@@ -21,6 +22,11 @@ export function isNotFoundGhError(err: unknown): boolean {
 
 export function shouldStopAfterExactLookupError(err: unknown): boolean {
   return classifyGhError(extractExecError(err).stderr).type !== 'not_found'
+}
+
+export function isRepositoryInaccessibleError(err: unknown): boolean {
+  const errorType = classifyPRRefreshError(err)
+  return errorType === 'repo_unavailable' || errorType === 'permission'
 }
 
 export function prRefreshUpstreamError(

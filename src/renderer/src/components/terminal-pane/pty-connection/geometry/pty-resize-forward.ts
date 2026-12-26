@@ -4,7 +4,10 @@ import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import { getAppliedSizeReadE2eDelayMs } from './pty-applied-size-read-e2e-delay'
-import { createPtySizeReassertion } from '../../viewport/pty-size-reassertion'
+import {
+  createPtySizeReassertion,
+  type PtySizeReassertion
+} from '../../viewport/pty-size-reassertion'
 import {
   PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
   queuePanePtyResizeIfHeld,
@@ -13,8 +16,36 @@ import {
 import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
 
-export function installPtyResizeForward(session: ConnectPanePtySession): void {
+export type PtyResizeForward = {
+  shouldSuppressDesktopPtyResize: () => boolean
+  isRendererPtyResizeAuthoritative: () => boolean
+  forwardPtyResize: (cols: number, rows: number, options?: { claim: boolean }) => void
+  onHeldPtyResizeFlush: (event: Event) => void
+  onResizeDisposable: { dispose(): void }
+  ptySizeReassertion: PtySizeReassertion
+  createReattachGridPush: (
+    attemptGeneration: number,
+    reattachPtyId: string,
+    options?: { paintedSnapshotDimensions?: { cols: number; rows: number } | null }
+  ) => { shouldContinue: () => boolean; continuation: () => void }
+  readPaneSize: () => { width: number; height: number } | null
+}
+
+type PtyResizeForwardSession = PaneSessionBase &
+  PtySizing &
+  Pick<
+    ConnectPanePtySession,
+    | 'predictiveEcho'
+    | 'suppressStructuralReplayPtyResize'
+    | 'runtimeEnvironmentId'
+    | 'transportOptions'
+    | 'transportStreamGeneration'
+    | 'terminalSelectionFitGuard'
+  >
+
+export function installPtyResizeForward(session: PtyResizeForwardSession): void {
   session.shouldSuppressDesktopPtyResize = (): boolean => {
     const currentPtyId = session.transport.getPtyId()
     return Boolean(
@@ -34,7 +65,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (!session.isRendererPtyResizeAuthoritative()) {
       return
     }
-    // Suppress desktop resize under phone-fit or mobile-driver ownership, including transitions without an override (docs/mobile-presence-lock.md).
+    // Suppress desktop resize under phone-fit or mobile-driver ownership, including transitions without an override.
     if (session.shouldSuppressDesktopPtyResize()) {
       return
     }

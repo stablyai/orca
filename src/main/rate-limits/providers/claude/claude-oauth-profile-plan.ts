@@ -220,15 +220,3 @@ export function readClaudeProfilePlanType(
   lookupsInFlight.set(digest, lookup)
   return plan
 }
-
-export function claudeProfilePlanLookupsForTest(): Promise<unknown> {
-  return Promise.all(lookupsInFlight.values())
-}
-
-export function clearClaudeProfilePlanCacheForTest(): void {
-  planByTokenDigest.clear()
-  planByRefreshTokenHash.clear()
-  retryAfterByTokenDigest.clear()
-  lookupsInFlight.clear()
-  answeredLookupByRefreshTokenHash.clear()
-}

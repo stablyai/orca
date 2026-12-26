@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -5,8 +6,14 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { normalizeMcpAgentId } from '../../../../shared/mcp-servers/mcp-servers'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { claudeTranscriptConfigDir } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
-import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
+import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
+import {
+  hasSavedHostClaudeAccount,
+  normalizeClaudeRuntimeSelection
+} from '../../../claude-accounts/selection/runtime-selection'
 import { claudeOwningResumeFolder } from './claude-host-account-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -71,5 +78,43 @@ export function mcpRestartClaudeResumeFolder(
     settings.claudeManagedAccounts ?? [],
     { ...folders, activeAccountId: normalizeClaudeRuntimeSelection(settings).host },
     process.platform
+  )
+}
+
+export function isUnsavedClaudeProfileFolder(
+  session: AgentProviderSessionMetadata,
+  restartNote: { session: { id: string }; accountId: string | null | undefined } | undefined,
+  saved: GlobalSettings['claudeManagedAccounts']
+): boolean {
+  const dir = claudeTranscriptConfigDir(session.transcriptPath)
+  const id =
+    restartNote?.session.id === session.id
+      ? restartNote.accountId
+      : dir && claudeProfileHomeAccountId(getAppEnvironment().getPath('userData'), dir)
+  return Boolean(id && !hasSavedHostClaudeAccount(saved, id))
+}
+
+/** Whether this host, or the WSL distro the pane runs in, can read the transcript. */
+export async function isTranscriptAccessible(
+  pty: RuntimePtyWorktreeRecord,
+  pane: TerminalMcpPaneLaunch,
+  transcriptPath: string,
+  knownWslDistro: string | null | undefined
+): Promise<boolean> {
+  const wslDistro = (knownWslDistro ?? pty.wslDistro ?? pane.wslDistro)?.trim() || null
+  const isWsl = Boolean(pty.isWsl || pane.wsl || wslDistro)
+  if (!isWsl) {
+    return access(transcriptPath).then(
+      () => true,
+      () => false
+    )
+  }
+  if (!wslDistro) {
+    return false
+  }
+  const { toHostReadableTranscriptPath } =
+    await import('../../../native-chat/transcript-discovery/host-readable-transcript-path')
+  return (
+    (await toHostReadableTranscriptPath(transcriptPath, { wslDistro }).catch(() => null)) !== null
   )
 }

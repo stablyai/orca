@@ -8,6 +8,7 @@ import {
   isAgentSessionRefusalError,
   isAgentSessionWireRefusalCode
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import {
   providerExecutableMissing,
@@ -37,14 +38,18 @@ import {
 export type AgentSessionStartRetry = 'safe' | 'never'
 
 /** An adapter's reading of one error in the chain: the agent's answer, final or declared
- *  temporary; Orca's own record of its transport ending with no answer once output drained; or
- *  an SDK's report of that ending, which tells less than Orca's record of it. */
+ *  temporary; Orca's own record of its transport ending with no answer once output drained; an
+ *  SDK's report of that ending, which tells less than Orca's record of it; or `never`, Orca's own
+ *  refusal, which only a later send may start again. */
 export type AgentSessionStartAnswer = (
   cause: Error
-) => 'final' | 'temporary' | 'exited' | 'reported' | undefined
+) => 'final' | 'temporary' | 'exited' | 'reported' | 'never' | undefined
 
 /** The closed names of start verdicts a send's start may replay once: logged, never free text. */
-export type AgentSessionStartReplayKey = 'claude-no-login' | 'codex-relay-no-spawn'
+export type AgentSessionStartReplayKey =
+  | 'claude-no-login'
+  | 'codex-relay-no-spawn'
+  | 'acp-empty-model-list'
 
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
@@ -59,7 +64,7 @@ export class AgentSessionStartFailure extends Error {
     readonly replayAccount?: AgentSessionAccountHome,
     readonly replayReason?: ProviderRelayNoSpawnReason
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'AgentSessionStartFailure'
     this.fact = fact ?? providerStartupFailureFact(cause)
   }

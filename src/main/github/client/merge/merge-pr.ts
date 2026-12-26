@@ -2,6 +2,7 @@ import { invalidateReviewLookupsAfterPRMutation } from '../../pull-requests/refr
 import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
 import { getPRConflictSummary } from '../../pull-requests/conflicts/conflict-summary'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
@@ -13,9 +14,13 @@ import type { PullRequestLookupData } from './../lookup/pull-request-lookup-data
 import { getRestPRByNumber, getPRByNumber } from './../lookup/pr-number-lookup'
 import { STACK_METADATA_UNAVAILABLE_ERROR } from './../lookup/pr-stack-summary-cache'
 import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export const PR_HEAD_MOVED_MERGE_ERROR =
   'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
+
+// The merge endpoint lets bypass users merge what `gh pr merge` refuses (blocked, behind, conflicts), so unknown states are out too.
+const REST_MERGEABLE_STATES = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS'])
 
 /** `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved. */
 export async function mergePR(
@@ -26,7 +31,7 @@ export async function mergePR(
   prRepo?: GitHubApiRepository | null,
   expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -45,12 +50,7 @@ export async function mergePR(
         requireUsableStackMetadata: true
       })
     } catch (err) {
-      const diagnostic =
-        err instanceof SyntaxError
-          ? 'invalid JSON response'
-          : err instanceof Error
-            ? err.message
-            : String(err)
+      const diagnostic = err instanceof SyntaxError ? 'invalid JSON response' : errorMessage(err)
       console.warn(
         `mergePR stack metadata probe failed for ${ownerRepo.owner}/${ownerRepo.repo}#${String(prNumber)}:`,
         diagnostic
@@ -99,7 +99,29 @@ export async function mergePR(
     if (expectedHeadSha) {
       args.push('--match-head-commit', expectedHeadSha)
     }
-    await ghExecFileAsync(args, ghOptions)
+    await ghExecFileAsync(args, ghOptions).catch((err: unknown) => {
+      if (
+        !expectedHeadSha ||
+        !REST_MERGEABLE_STATES.has(restData.mergeStateStatus ?? '') ||
+        !/unknown flag:\s*--match-head-commit(?!\S)/.test(extractExecError(err).stderr)
+      ) {
+        throw err
+      }
+      // gh before 2.13 has no --match-head-commit; the merge endpoint's `sha` keeps the same fence.
+      return ghExecFileAsync(
+        [
+          'api',
+          '-X',
+          'PUT',
+          `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${prNumber}/merge`,
+          '-f',
+          `merge_method=${method}`,
+          '-f',
+          `sha=${expectedHeadSha}`
+        ],
+        ghOptions
+      )
+    })
     return { ok: true }
   } catch (err) {
     const message =
@@ -160,7 +182,8 @@ export async function getPRMergeBlocker(
       pr.baseRefName,
       pr.baseRefOid,
       pr.headRefOid,
-      localGitOptions
+      localGitOptions,
+      ownerRepo
     )
     return formatMergeConflictBlocker(pr.baseRefName, summary)
   } catch {
