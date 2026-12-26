@@ -5,6 +5,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot',
     keys: [
       'bot list',
+      'bot rename',
       'bot chats',
       'bot asks',
       'bot chats close',
@@ -23,6 +24,17 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot-set',
     keys: ['bot set'],
     load: async () => (await import('./bot-set.js')).BOT_SET_HANDLERS
+  },
+  {
+    name: 'bot-groups',
+    keys: [
+      'bot group list',
+      'bot group create',
+      'bot group add',
+      'bot group remove',
+      'bot group rename'
+    ],
+    load: async () => (await import('./bot-group.js')).BOT_GROUP_HANDLERS
   },
   {
     name: 'bot-look-around',
