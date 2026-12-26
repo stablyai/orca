@@ -23,12 +23,14 @@ import { UsageLimitProviderTracker } from './structured-agent-session-usage-limi
 import { followMove, timedQuota } from './structured-agent-session-usage-limit-account-cache'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
+import {
+  isSignedOutContinueAllowed,
+  modelFallbackBlocked
+} from '../../../providers/accounts/automatic-switch-onward'
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
   isUsageLimitCutStillBlocked,
-  modelFallbackBlocked,
   openUsageLimitChats,
   isUsageLimitChatOpen,
   readCleanupUsageLimitWaitForController,

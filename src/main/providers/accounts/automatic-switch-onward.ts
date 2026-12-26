@@ -20,6 +20,7 @@ import {
   switchFreeIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type { UsageLimitContinueDeps } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-deps'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { cutMarks, renewals } from './automatic-switch-adapter'
@@ -232,6 +233,24 @@ export function onwardAdapterMethods(
       )
     }
   }
+}
+
+// Switching can await account preparation past the original reset or a change of consent.
+export function modelFallbackBlocked(
+  cut: HostUsageLimitCut,
+  auto: UsageLimitContinueDeps['host']['usageLimitAutoContinue'],
+  now: () => number
+): boolean {
+  if (cut.signedOut?.cause !== 'model-unavailable') {
+    return false
+  }
+  const at = now()
+  return (
+    !auto?.isEnabled() ||
+    !auto.isAutomaticAccountSwitchingOn?.() ||
+    cut.turnEndedAt === undefined ||
+    codec.effectiveCutCooldownResetAt({ ...cut, turnEndedAt: cut.turnEndedAt }, at) <= at
+  )
 }
 
 export function failedContinueFence(

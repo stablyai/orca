@@ -7,9 +7,9 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import {
   cancelsCut,
-  isUsageLimitChatOpen,
-  modelFallbackBlocked
+  isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
+import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticAccountSwitchCut,
