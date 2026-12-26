@@ -7,10 +7,34 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { worktreePtyOwnership } from '../../../providers/pty/worktree-ownership'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { worktreePtyBelongsToHost } from './worktree-pty-host-fence'
+import { settleBeforeDeadline } from './settle-before-deadline'
+import { toPtySweepRefusal } from './unstopped-pty-verification'
 import { teardownRpcDeadline } from './worktree-teardown-deadline'
 
 // Bound provider/RPC fanout while allowing normal shutdown requests to coalesce into one process scan.
 const WORKTREE_TEARDOWN_CONCURRENCY = 32
+
+// A loaded host can take longer than the whole sweep budget just to list its sessions (#23888).
+const WORKTREE_INVENTORY_BUDGET_MS = 30_000
+
+/** Lists on its own budget for a removal that a failed list refuses. */
+export async function listWorktreeSessionsBeforeStops(
+  worktreeId: string,
+  provider: IPtyProvider,
+  deadlineError: Error
+): Promise<PtyProcessInfo[]> {
+  const deadline = Date.now() + WORKTREE_INVENTORY_BUDGET_MS
+  try {
+    return await settleBeforeDeadline(
+      () => provider.listProcesses({ deadlineMs: teardownRpcDeadline(deadline), worktreeId }),
+      [],
+      deadline,
+      deadlineError
+    )
+  } catch (error) {
+    throw toPtySweepRefusal(worktreeId, error)
+  }
+}
 
 export async function sweepProviderByPrefix(
   worktreeId: string,

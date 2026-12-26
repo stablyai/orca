@@ -85,7 +85,8 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
   function removeFromSlowHost(
     worktreePath: string,
     ptyCount: number,
-    shutdownReply: Promise<void>
+    shutdownReply: Promise<void>,
+    beforeStops?: () => Promise<void>
   ) {
     const worktreeId = `repo-1::${worktreePath}`
     const ptyIds = Array.from({ length: ptyCount }, (_, index) => `${worktreeId}@@pty${index}`)
@@ -130,7 +131,8 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
         shutdown
       },
       requirePhysicalStop: true,
-      includeLocalRegistry: false
+      includeLocalRegistry: false,
+      beforeStops
     })
     return { live, listReply, shutdown, removal }
   }
@@ -159,24 +161,28 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
     }
   )
 
-  it('stops no terminal once the removal was refused before the list replied', async () => {
+  it('vetoes a removal after its slow list and before any stop', async () => {
     vi.useFakeTimers()
-    const kernel = trackKernel('/work/wt5/notebooks')
     try {
-      const { live, listReply, shutdown, removal } = removeFromSlowHost(
+      const veto = new Error('terminal resumed')
+      const beforeStops = vi.fn(async () => {
+        throw veto
+      })
+      const { listReply, shutdown, removal } = removeFromSlowHost(
         '/work/wt5',
-        0,
-        Promise.resolve()
+        1,
+        Promise.resolve(),
+        beforeStops
       )
-      const refused = expect(removal).rejects.toThrow('repo-1::/work/wt5')
-      await vi.advanceTimersByTimeAsync(WORKTREE_PROCESS_SWEEP_TIMEOUT_MS)
-      await refused
-      live.add('repo-1::/work/wt5@@opened-after-refusal')
+      const refused = expect(removal).rejects.toBe(veto)
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(beforeStops).not.toHaveBeenCalled()
       listReply.resolve()
+      await refused
       await vi.runAllTimersAsync()
+      expect(beforeStops).toHaveBeenCalledTimes(1)
       expect(shutdown).not.toHaveBeenCalled()
     } finally {
-      kernel.exit()
       vi.useRealTimers()
     }
   })
