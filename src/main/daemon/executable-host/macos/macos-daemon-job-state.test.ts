@@ -66,12 +66,14 @@ afterEach(() => {
 
 describe('on macOS', () => {
   beforeEach(() => {
-    vi.stubGlobal('process', {
-      ...process,
-      platform: 'darwin',
-      getuid: () => 501,
-      getSystemVersion: () => '26.0'
-    })
+    vi.stubGlobal(
+      'process',
+      Object.create(process, {
+        platform: { value: 'darwin' },
+        getuid: { value: () => 501 },
+        getSystemVersion: { value: () => '26.0' }
+      })
+    )
   })
 
   describe('launching', () => {

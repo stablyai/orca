@@ -108,7 +108,7 @@ describe('host-qualified worktree metadata', () => {
     writeDataFile(persisted)
 
     const store = createStore()
-    store.reassignSshTargetId('old-target', 'new-target')
+    store.parts.sshTargets.reassignSshTargetId('old-target', 'new-target')
     store.flush()
 
     const repaired = readDataFile()
@@ -135,7 +135,7 @@ describe('host-qualified worktree metadata', () => {
       displayName: 'Destination feature'
     })
 
-    store.reassignSshTargetId('old-target', 'new-target')
+    store.parts.sshTargets.reassignSshTargetId('old-target', 'new-target')
 
     expect(store.getWorktreeMetaForHost(worktreeId, oldHostId)?.displayName).toBe('Source feature')
     expect(store.getWorktreeMetaForHost(worktreeId, newHostId)?.displayName).toBe(

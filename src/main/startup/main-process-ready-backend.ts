@@ -19,6 +19,7 @@ import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-rendere
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
+  forwardSystemPowerSignalsToBackend,
   forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
@@ -146,12 +147,14 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   })
 
-  let handleRuntimeControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
+  let handleRuntimeControl:
+    | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
+    | undefined
   const backend = new BackendSupervisor(null, {
     role: 'runtime',
-    onRuntimeControl: (method, params) =>
+    onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
-        ? handleRuntimeControl(method, params)
+        ? handleRuntimeControl(method, params, signal)
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
@@ -251,6 +254,7 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   })
   const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
+  const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
@@ -259,6 +263,7 @@ export async function initializeBackendOwnedMainProcessReady(
     })
     ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
+    disposePowerSignals()
     disposeWslSignals()
     disposeUiChromeBridge()
     disposeNativeSettingsEffects()

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { checkLocalDiskWritePrecondition } from '../../../filesystem/local-file-io/local-disk-write-precondition'
+import { readLocalFileContent } from '../../../filesystem/local-file-io/filesystem-file-content-inspection'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getBlame } from '../blame/git-blame-read'
 import { getDiff } from './file-diff'
@@ -119,6 +120,19 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
     originalContent: utf16Text,
     modifiedIsBinary: true
   })
+})
+
+it('marks a BOM-marked UTF-16 side, whose editor baseline is its text', async () => {
+  const path = join(repo, 'utf16.c')
+  await writeFile(path, Buffer.from(`\uFEFF${utf16Text}edited\n`, 'utf16le'))
+  const diff = await getDiff(repo, 'utf16.c', false, false, {})
+  expect(diff).toMatchObject({ modifiedHasUtf16Bom: true })
+  expect(await readLocalFileContent(path, { decodeUtf16Bom: true })).toMatchObject({
+    content: diff.modifiedContent,
+    isBinary: false
+  })
+  expect((await readLocalFileContent(path)).isBinary).toBe(true)
+  expect(await getDiff(repo, 'short.c', false, false, {})).not.toHaveProperty('modifiedHasUtf16Bom')
 })
 
 it('keeps the trailing byte of malformed explicit UTF-16 text visible', async () => {

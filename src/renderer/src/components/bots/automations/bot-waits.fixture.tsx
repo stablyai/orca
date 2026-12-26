@@ -5,12 +5,12 @@ import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-m
 import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
 import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { NativeChatVisualOwnerContext } from '../../native-chat/media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NativeChatWaitEndedRow,
   NativeChatWaitRow
 } from '../../native-chat/automation-run/NativeChatWaitRow'
-import BotActivityPanel from '../BotActivityPanel'
+import BotActivityPanel from '../panel/BotActivityPanel'
 
 const ranger: Bot = {
   id: 'bot-ranger',

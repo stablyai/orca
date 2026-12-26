@@ -125,15 +125,19 @@ it.each([
       getSettings: () => state.settings,
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
-      inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
-        collectOrcadMigrationSourceDormantState(
-          state,
-          from,
-          catalog,
-          undefined,
-          environmentId,
-          leaf
-        )
+      parts: {
+        orcadSourceExport: {
+          inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
+            collectOrcadMigrationSourceDormantState(
+              state,
+              from,
+              catalog,
+              undefined,
+              environmentId,
+              leaf
+            )
+        }
+      }
     },
     {
       migrationId: 'move-1',

@@ -133,7 +133,7 @@ export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, conte
 
 function outcomeRecord(
   record: WslMoveOrchestratorRecord,
-  outcome: WslMoveOutcome,
+  outcome: Exclude<WslMoveOutcome, { next: 'distro-replaced' }>,
   context: {
     now: number
     appVersion: string

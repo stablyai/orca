@@ -1,6 +1,6 @@
 // A bot automation's agent: the bot's, or its own agent and model for runs in a new conversation.
 import { BotAgentLaunchPicker } from '@/components/bots/chats/BotAgentLaunchPicker'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { useBotAgentMenu } from '@/components/bots/settings-view/use-bot-agent-choices'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { useTranslate } from '@/i18n/use-translate'

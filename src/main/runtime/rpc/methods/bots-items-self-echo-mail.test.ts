@@ -6,10 +6,13 @@ import { agentSessionConversationView } from '../../../../shared/agent-session/l
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalBotItemNoteItem } from '../../../../shared/bots/items/bot-item-note'
-import { botMemorySourceLabel, botMemorySourcesOf } from '../../../../shared/bots/bot-memory-source'
+import {
+  botMemorySourceLabel,
+  botMemorySourcesOf
+} from '../../../../shared/bots/turns/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../bots/bot-item-waiting-check-back'
-import { BotItemsStore } from '../../../bots/bot-items-store'
+import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../bots/items/bot-item-waiting-check-back'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { structuredAgentStartJournal } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -172,11 +175,13 @@ async function createRig() {
     setStructuredAgentSessionHost({
       deps: hostDeps,
       ...startJournal,
-      skipAsyncQuestions: async (sessionId: string, itemId: string) => {
-        if (skipFails) {
-          throw new Error('chat unavailable')
+      mutations: {
+        skipAsyncQuestions: async (sessionId: string, itemId: string) => {
+          if (skipFails) {
+            throw new Error('chat unavailable')
+          }
+          skippedThrough.set(sessionId, itemId)
         }
-        skippedThrough.set(sessionId, itemId)
       }
     } as unknown as StructuredAgentSessionHost)
 
@@ -316,7 +321,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       const owed = rig.items.owedMail(0).mails.at(-1)!
       expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
       rig.items.markMailSent(owed.changes.map(({ event }) => event.id))
-      const sent = rig.mail.getMessageById(botItemMailId(owed.id))!
+      const sent = rig.mail.inbox.getMessageById(botItemMailId(owed.id))!
       const { body } = structuredMailMessage({ ...context, message: sent, followUp: undefined })
       return { sent, label: botMemorySourceLabel([botMemorySourcesOf([body])]) }
     }
@@ -384,7 +389,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
     expect(await rig.readNotes(HOME)).toHaveLength(1)
     expect(rig.wakes).toEqual([])
-    expect(rig.mail.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
 
     // Simulate crash before markMailSent: restart reopens SQLite stores with mail still 'owed'.
     await rig.restart()
@@ -395,7 +400,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
 
     expect(await rig.readNotes(HOME)).toHaveLength(1)
     expect(rig.wakes).toEqual([])
-    expect(rig.mail.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
 
     // Restart after markMailSent: nothing remains owed.
     await rig.restart()
@@ -446,7 +451,7 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
 
     const [owed] = await deliver(rig)
     expect(rig.wakes).toEqual(woken(SIBLING))
-    const sent = rig.mail.getMessageById(botItemMailId(owed!.id))!
+    const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
     expect(sent.to_handle).toBe(`orca_session_id:${SIBLING}`)
     expect(sent.body).toContain('answered your question')
 
@@ -454,6 +459,19 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
     await rig.restart()
     await deliver(rig)
     expect(rig.wakes).toEqual([])
+  })
+
+  it('quotes the question to the item chat when the chat that asked is gone', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+
+    const [owed] = await deliver(rig)
+    const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
+    expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
+    expect(sent.body).toContain('The question:\n<<<\nShip it?\n>>>\nThe answer:\n<<<\nYes\n>>>')
   })
 })
 
@@ -497,9 +515,9 @@ describe('sendBotItemMail settles the chat questions an owner answer names', () 
   it('settles before the mail lands, so a send retried after a failed insert settles again and mails once', async () => {
     const rig = await createRig()
     const owed = await answeredAsk(rig)
-    const insert = rig.mail.insertMessage.bind(rig.mail)
+    const insert = rig.mail.messages.insertMessage.bind(rig.mail.messages)
     let failInsert = true
-    rig.mail.insertMessage = (message) => {
+    rig.mail.messages.insertMessage = (message) => {
       if (failInsert) {
         failInsert = false
         throw new Error('disk full')
@@ -509,11 +527,11 @@ describe('sendBotItemMail settles the chat questions an owner answer names', () 
 
     await expect(sendBotItemMail(rig.runtime, owed)).rejects.toThrow('disk full')
     expect(rig.skippedThrough.get(HOME)).toBe('question-row')
-    expect(rig.mail.getMessageById(botItemMailId(owed.id))).toBeFalsy()
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeFalsy()
 
     rig.skippedThrough.clear()
     expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
     expect(rig.skippedThrough.get(HOME)).toBe('question-row')
-    expect(rig.mail.getMessageById(botItemMailId(owed.id))).toBeTruthy()
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeTruthy()
   })
 })

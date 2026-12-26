@@ -1,4 +1,5 @@
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { listedModelDescribing } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 
 /** null effort means config sets none; absent means a session pick obscured config. */
 export type AgentModelCatalogConfiguredChoice = {
@@ -24,16 +25,17 @@ export function configuredCatalogChoice(
   if (!configuredModel) {
     return undefined
   }
-  const namedRow =
-    models.find((row) => row.id === configuredModel) ??
-    models.find((row) => row.resolvedModel === configuredModel)
+  const namedRow = listedModelDescribing(models, undefined, configuredModel)
   const configuredRow =
     (namedRow?.resolvedModel && namedRow.resolvedModel !== namedRow.id
       ? models.find((row) => row.id === namedRow.resolvedModel)
       : undefined) ?? namedRow
   const modelId = configuredRow?.id ?? configuredModel
+  const runs = configuredRow?.resolvedModel ?? modelId
   const sameModelIds = models
-    .filter((row) => row.id !== modelId && row.resolvedModel === modelId)
+    .filter(
+      (row) => row.id !== modelId && (row.resolvedModel === modelId || row.resolvedModel === runs)
+    )
     .map((row) => row.id)
   return { modelId, ...(sameModelIds.length > 0 ? { sameModelIds } : {}) }
 }
