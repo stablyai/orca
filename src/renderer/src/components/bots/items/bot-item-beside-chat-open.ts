@@ -21,6 +21,7 @@ import {
 } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -156,7 +157,15 @@ export function beginItemChatFollow(
     const intent = watchChatOpenIntent()
     lookup = intent
     const front = selectFrontTab(useAppStore.getState())?.id
-    let highlightSession: string | undefined
+    function highlight(shown: Tab | null, session: string): void {
+      if (
+        !signal.aborted &&
+        shown?.entityId === session &&
+        structuredAgentSessionOwnerForTab(useAppStore.getState(), shown) === bot.hostId
+      ) {
+        flashChatPaneRim(shown.id)
+      }
+    }
     try {
       const { answerSessionId: session } = await callBotRpc<BotItemChatOpenTargetResult>(
         bot,
@@ -170,14 +179,19 @@ export function beginItemChatFollow(
         intent.moved() ||
         !session ||
         isBotGroupMemberSession(session) ||
-        !selectWorkspaceShown(state, home) ||
-        selectFrontTab(state)?.id !== front ||
-        !opensHere(bot, session)
+        !selectWorkspaceShown(state, home)
       ) {
         return
       }
-      if (shownChatTab(home)?.entityId === session) {
-        highlightSession = activity ? session : undefined
+      const current = selectFrontTab(state)
+      if (current?.id !== front || !opensHere(bot, session)) {
+        return
+      }
+      const shown = current?.worktreeId === home ? current : shownChatTab(home)
+      if (shown?.entityId === session && isStructuredTab(shown)) {
+        if (activity) {
+          highlight(shown, session)
+        }
         return
       }
       if (focusOpenSessionInTwinRow(home, session, { checkOnly: true })) {
@@ -192,18 +206,28 @@ export function beginItemChatFollow(
       }
       // Home is already admitted and this tab belongs here. Avoid routing to a twin again.
       lookup = undefined
-      const result = await openDesktopStructuredSession(
+      const deps = sessionOpenDeps(signal)
+      if (!deps) {
+        return
+      }
+      const activate = deps.activate
+      // Focusing a newly published split can supersede the open after activation succeeds.
+      deps.activate = (args) => {
+        const activated = activate(args)
+        if (activated && args.worktreeId === home && args.sessionId === session) {
+          highlight(shownChatTab(home), session)
+        }
+        return activated
+      }
+      await openDesktopStructuredSession(
         { kind: 'history', structuredSession: { sessionId: session, workspaceId: home } },
         {
           target: botTarget(bot),
-          deps: sessionOpenDeps(signal),
+          deps,
           allowPairedRedirect: false,
           retry: () => openBotChatTab(bot, session)
         }
       )
-      if (result.kind === 'opened') {
-        highlightSession = session
-      }
     } finally {
       const shown = shownChatTab(home)
       if (
@@ -214,14 +238,6 @@ export function beginItemChatFollow(
         endReveal = markItemChatReveal(shown.id)
       }
       intent.stop()
-      if (
-        !signal.aborted &&
-        highlightSession &&
-        shown?.entityId === highlightSession &&
-        structuredAgentSessionOwnerForTab(useAppStore.getState(), shown) === bot.hostId
-      ) {
-        flashChatPaneRim(shown.id)
-      }
     }
   }
 }
