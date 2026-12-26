@@ -6,14 +6,16 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
 import {
+  markFreehandWorkspaceTrusted,
+  resolveFreehandTrustRoot
+} from '../../freehand/workspace-trust'
+import {
   type AgentTrustPreset,
   markAntigravityWorkspaceTrusted,
   markCodexProjectTrusted,
   markCopilotFolderTrusted,
   markCursorWorkspaceTrusted,
-  markFreehandWorkspaceTrusted,
-  markKimiWorkspaceTrusted,
-  resolveFreehandTrustRoot
+  markKimiWorkspaceTrusted
 } from './agent-trust-presets'
 import { awaitAgentTrustWriteWithinDeadline } from './agent-trust-write-deadline'
 import { getAntigravityTrustLedgerPath } from './antigravity-workspace-trust-ownership'

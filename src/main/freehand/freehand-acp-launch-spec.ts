@@ -2,7 +2,11 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { FREEHAND_ACP_DIALECT } from '../acp/acp-dialects/freehand-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { writeFolderContextFile } from '../acp/launch/acp-folder-context-file'
+import {
+  folderContextFileHasOrcaText,
+  removeFolderContextFile,
+  writeFolderContextFile
+} from '../acp/launch/acp-folder-context-file'
 import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
@@ -23,10 +27,15 @@ const FREEHAND_SESSION_HISTORY: StructuredAgentSessionHistory = {
 }
 
 // freehand sends the folder's AGENTS.md in a session's first message (in a folder the user trusts);
-// a reopened session keeps the text it began with.
+// a reopened session keeps the text it began with. A chat without instructions removes Orca's text.
 const deliverFreehandInstructions: AcpInstructionsDelivery = {
   eachStart: false,
+  withoutText: true,
   launch: async ({ text, cwd }) => {
+    if (!text) {
+      await removeFolderContextFile(cwd, 'AGENTS.md', 'Freehand')
+      return (await folderContextFileHasOrcaText(cwd, 'AGENTS.md', 'Freehand')) ? null : {}
+    }
     return (await writeFolderContextFile(cwd, 'AGENTS.md', 'Freehand', text)) ? {} : null
   }
 }
