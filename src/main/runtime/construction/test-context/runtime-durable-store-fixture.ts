@@ -75,7 +75,7 @@ export function withRuntimePaneAdmission<
     change: (session: WorkspaceSessionState) => PaneLayoutChange<V>
   ): V => {
     const resolved = resolveHostId(hostId)
-    const { value, session } = change(store.getWorkspaceSession(resolved))
+    const { value, session } = change(store.getWorkspaceSession!(resolved))
     if (session) {
       store.parts!.sessionSnapshots!.setWorkspaceSession!(session, resolved)
     }
