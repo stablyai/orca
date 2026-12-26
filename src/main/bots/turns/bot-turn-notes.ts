@@ -18,7 +18,6 @@ import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '../../../shared/bot-types'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
-import { botLateRunNote } from './bot-late-run-note'
 import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
 
 export type BotTurnNoteSources = {
@@ -51,9 +50,9 @@ export type BotTurnNotes = {
   /** What the bot's other chats did lately (the owner's chats only), with the live work of the
    *  turn's person. */
   recentChats: (botId: string, sessionId: string) => Promise<BotTurnLists | null>
-  /** That a timed run starts late; who is asking, when it isn't the owner; the every-fifth-turn note
-   *  on questions the owner left unanswered; and the notes on an owner chat's own Needs you items and
-   *  on In progress items nothing runs for (each once per chat until it changes). */
+  /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
+   *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
+   *  nothing runs for (each once per chat until it changes). */
   turnNote: BotTurnNoteRead
 }
 
@@ -148,12 +147,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
           : null
-      const late = botLateRunNote(message)
-      if (!late && !unanswered && !needsYou && !idle && !lookFacts && !asker) {
+      if (!unanswered && !needsYou && !idle && !lookFacts && !asker) {
         return null
       }
       return {
-        text: [late, unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
+        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
