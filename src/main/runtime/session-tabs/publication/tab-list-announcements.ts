@@ -83,8 +83,7 @@ export class TabListAnnouncements {
     syncRuntimeBrowserTabsForWorktree({
       worktreeId,
       hasOffscreenBackend: Boolean(browser.offscreenBrowserBackend),
-      hasClientBrowserPages:
-        getRuntimeBrowserPageRegistry(host.service).pagesOf(worktreeId).length > 0,
+      hasClientBrowserPages: getRuntimeBrowserPageRegistry(host.key).pagesOf(worktreeId).length > 0,
       bridge: browser.agentBrowserBridge,
       getSnapshot: (id) => this.tabs.lists.byWorkspace.get(id),
       hydrate: (id, options) => this.tabs.hydrate(id, options),
