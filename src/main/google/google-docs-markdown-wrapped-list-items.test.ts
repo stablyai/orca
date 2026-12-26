@@ -120,6 +120,7 @@ it('turns a paragraph underlined with = or - into a heading', async () => {
 it.each([
   { markdown: 'Intro\n\n---\n- item\n---\n> quote\n---\nEnd', text: 'Intro\nitem\nquote\nEnd' },
   { markdown: '- item\n\n  more\n---\nEnd', text: 'item\nmore\nEnd' },
+  { markdown: 'a | b\n--- | ---\n1 | 2\n---\nEnd', text: 'a | b\n1 | 2\nEnd' },
   { markdown: '---\ntitle: Plan\n---\nEnd', text: 'title: Plan\nEnd' }
 ])('keeps --- a divider in $markdown', async ({ markdown, text }) => {
   const converted = await markdownToDocText(markdown)

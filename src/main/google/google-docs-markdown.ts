@@ -162,7 +162,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let hardBreak: 'spaces' | 'backslash' | undefined
   // Held until its last line, so a style, link or code span can wrap onto the next line.
   let pending: { line: string; style: ParagraphStyle } | undefined
-  // Only a paragraph outside a quote takes a `===` or `---` line under it as its heading mark.
+  // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
   let underlinable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
@@ -255,7 +255,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = trimmed.startsWith('|') ? false : 'paragraph'
-      underlinable = !trimmed.startsWith('>')
+      underlinable = !trimmed.startsWith('>') && !TABLE_DELIMITER.test(lines[index - 1] ?? '')
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
