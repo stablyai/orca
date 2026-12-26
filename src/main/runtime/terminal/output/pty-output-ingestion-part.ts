@@ -46,6 +46,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     }
     const outputSequence = output.outputSequences.advance(ptyId, sequenceChars)
     output.scanProviderModeTrackers(ptyId, data)
+    output.codeBlockRuns.scan(ptyId, data)
     const { cwd, cwdChanged } = records.terminalCwds.recordOutput(ptyId, data)
     const statusChunk = output.processAgentStatusOscForPty(ptyId, data)
     const escapeTail = output.escapeTails.advance(ptyId, data)

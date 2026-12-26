@@ -9,6 +9,7 @@ import { pasteTextIntoTextControl } from '@/lib/text-input/paste/text-control-pa
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { pasteNativeChatPlainTextOnMacChord } from './native-chat-plain-text-paste-chord'
+import { isNativeChatCodeRunTerminalTarget } from '../markdown/code/native-chat-code-run-terminal-target'
 
 type NativeChatPasteBridgeRefs = {
   rootRef: RefObject<HTMLDivElement | null>
@@ -59,7 +60,8 @@ export function useNativeChatPasteBridge({
       return
     }
     const onPaste = (event: ClipboardEvent): void => {
-      if (event.defaultPrevented) {
+      // A Play run's terminal takes its own paste; the chat draft never gets it.
+      if (event.defaultPrevented || isNativeChatCodeRunTerminalTarget(event.target)) {
         return
       }
       if (isEditableTarget(event.target)) {
@@ -113,7 +115,8 @@ export function useNativeChatPasteBridge({
       if (
         !(activeElement instanceof Element) ||
         !root.contains(activeElement) ||
-        activeElement instanceof HTMLIFrameElement
+        activeElement instanceof HTMLIFrameElement ||
+        isNativeChatCodeRunTerminalTarget(activeElement)
       ) {
         return
       }

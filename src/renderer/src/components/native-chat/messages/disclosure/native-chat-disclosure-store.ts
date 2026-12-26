@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useId,
   useMemo,
   useState,
   useSyncExternalStore
@@ -17,6 +18,7 @@ import {
   type NativeChatViewTab,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
+import { NativeChatRunPaneContext } from './native-chat-run-pane-context'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type NativeChatDisclosureStore = {
@@ -27,6 +29,8 @@ export type NativeChatDisclosureStore = {
   write: (key: string, open: boolean, group?: string) => void
   toolRunMeasurements: Map<string, VirtualItem[]>
   reasoningScroll: Map<string, NativeChatReasoningScroll>
+  /** This transcript across the app, so a fork's copy of a message keys its own code block runs. */
+  runScope?: string
 }
 
 /** Where a reader left a reasoning box, so its live and finished boxes share one position. */
@@ -81,6 +85,13 @@ export function useNativeChatDisclosures(
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
   const [reasoningScroll] = useState(() => new Map<string, NativeChatReasoningScroll>())
+  const viewId = useId()
+  const runPane = useContext(NativeChatRunPaneContext)
+  const runScope = tab
+    ? `${tab.tabId}:${tab.conversation ?? ''}:${memoryKey ?? ''}`
+    : runPane
+      ? `pane:${runPane}:${memoryKey ?? ''}`
+      : `view:${viewId}:${memoryKey ?? ''}`
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
       // A block the reader reopens starts afresh; only a live box and its finished row share a position.
@@ -115,8 +126,8 @@ export function useNativeChatDisclosures(
   const local = tab ? NO_DISCLOSURES : open
   return useMemo(() => {
     const reader = tab ? observeDisclosures(tab, slot) : { read: (key: string) => local.get(key) }
-    return { ...reader, write, toolRunMeasurements, reasoningScroll, deferToolRunMount }
-  }, [tab, slot, local, write, toolRunMeasurements, reasoningScroll, deferToolRunMount])
+    return { ...reader, write, toolRunMeasurements, reasoningScroll, deferToolRunMount, runScope }
+  }, [tab, slot, local, write, toolRunMeasurements, reasoningScroll, deferToolRunMount, runScope])
 }
 
 export type NativeChatDisclosure = {

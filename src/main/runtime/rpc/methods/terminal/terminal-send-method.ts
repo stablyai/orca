@@ -169,11 +169,15 @@ export const TERMINAL_SEND_METHODS = [
                 }
               }
             : undefined
+        const assertCodeBlockRunGoing = runtime.parts.output.codeBlockRuns.writeGuard(
+          leaf?.ptyId ?? undefined
+        )
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
+          assertCodeBlockRunGoing ||
           assertStartupDialogCurrent ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
@@ -181,6 +185,7 @@ export const TERMINAL_SEND_METHODS = [
                 await assertSendPreconditions?.(ptyId)
                 assertSequenceBinding?.(ptyId)
                 assertStartupDialogCurrent?.(ptyId)
+                assertCodeBlockRunGoing?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }

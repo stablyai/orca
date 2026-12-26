@@ -4,6 +4,7 @@ import {
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCA_HERMES_STARTUP_QUERY_ENV } from '../../../shared/agent-launch/startup/hermes-startup-query'
+import { CODE_BLOCK_RUN_SCRIPT_ENV } from '#shared/code-block-terminal-run'
 import {
   isHostCodexHomeForWsl,
   isWslCodexHomeForHost
@@ -69,6 +70,10 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
     if (env[ORCA_HERMES_STARTUP_QUERY_ENV] !== undefined) {
       // Import the custom query variable so the WSL startup wrapper can consume it.
       addWslEnvKeys(env, [ORCA_HERMES_STARTUP_QUERY_ENV])
+    }
+    if (env[CODE_BLOCK_RUN_SCRIPT_ENV] !== undefined) {
+      // A chat code block's script reaches its WSL shell only through WSLENV.
+      addWslEnvKeys(env, [CODE_BLOCK_RUN_SCRIPT_ENV])
     }
     if (spawn.env?.KITTY_WINDOW_ID !== undefined && env.KITTY_WINDOW_ID !== undefined) {
       addWslEnvKeys(env, ['KITTY_WINDOW_ID/u'])

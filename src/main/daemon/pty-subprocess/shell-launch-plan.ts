@@ -31,6 +31,7 @@ import {
   type RecognizedAgentProcess
 } from '../../../shared/agent-status/process/agent-process-recognition'
 import { ORCA_HERMES_STARTUP_QUERY_ENV } from '../../../shared/agent-launch/startup/hermes-startup-query'
+import { CODE_BLOCK_RUN_SCRIPT_ENV } from '#shared/code-block-terminal-run'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
@@ -170,6 +171,10 @@ export function createPtyShellLaunchPlan(
       }
       if (env[ORCA_HERMES_STARTUP_QUERY_ENV] !== undefined) {
         addWslEnvKeys(env, [ORCA_HERMES_STARTUP_QUERY_ENV])
+      }
+      if (env[CODE_BLOCK_RUN_SCRIPT_ENV] !== undefined) {
+        // A chat code block's script reaches its WSL shell only through WSLENV.
+        addWslEnvKeys(env, [CODE_BLOCK_RUN_SCRIPT_ENV])
       }
       if (opts.env?.KITTY_WINDOW_ID !== undefined && env.KITTY_WINDOW_ID !== undefined) {
         addWslEnvKeys(env, ['KITTY_WINDOW_ID/u'])

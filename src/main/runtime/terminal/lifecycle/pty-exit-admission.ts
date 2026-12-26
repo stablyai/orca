@@ -92,6 +92,7 @@ export function admitPtyExit(
   // Read now: pruning the transcript empties it, and a worker's failure is told with it.
   const lastOutput = output.readPtyLastOutput(ptyId)
   forgetAgyTerminalAuthority(ptyId)
+  output.codeBlockRuns.forgetPty(ptyId)
   // Collected before the launch authority retires, which deletes the receipt some panes' keys come from.
   const paneKeys = records.collectAgentStatusPaneKeysForPty(ptyId)
   const closedPane = records.ptyExitFacts.closedPane(pty, incarnationId)

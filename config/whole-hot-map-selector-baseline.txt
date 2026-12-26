@@ -161,7 +161,8 @@
 1 src/renderer/src/components/native-chat/composer/controls/NativeChatComposerWorkspace.tsx:wildcard
 1 src/renderer/src/components/native-chat/composer/pickers/use-native-chat-skills.ts:wildcard
 1 src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-image-check.ts:wildcard
-4 src/renderer/src/components/native-chat/host-access/native-chat-host-setup.ts:wildcard
+3 src/renderer/src/components/native-chat/host-access/native-chat-host-setup.ts:wildcard
+1 src/renderer/src/components/native-chat/host-access/native-chat-host-shell.ts:wildcard
 1 src/renderer/src/components/native-chat/host-access/use-native-chat-host-outage.ts:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-link-preview.ts:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-repo.ts:wildcard

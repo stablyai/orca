@@ -53,6 +53,8 @@ import { runNativeChatTerminalPaneShortcut } from './pane/routing/native-chat-pa
 import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-markdown-image-owner'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
+import { NativeChatHostSetupContext } from './host-access/native-chat-host-setup'
+import { useNativeChatTerminalChatSetup } from './host-access/native-chat-terminal-chat-setup'
 import { appStoreActions } from '@/store/actions'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -80,6 +82,7 @@ export function NativeChatResolvedView({
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
   const fileLinkContext = imageOwner?.fileLinkContext ?? null
   const imageRuntimeContext = imageOwner?.runtimeContext ?? null
+  const codeBlockSetup = useNativeChatTerminalChatSetup(imageRuntimeContext)
   const session = useNativeChatRetainedSession({
     paneKey,
     agent,
@@ -312,19 +315,21 @@ export function NativeChatResolvedView({
           ) : viewState.kind === 'empty' ? (
             <NativeChatEmptyState kind="empty" agent={agent} />
           ) : (
-            <NativeChatSubagentTranscripts
-              find={surface.find}
-              paneKey={paneKey}
-              ref={messageListRef}
-              session={sessionWithPending}
-              isVisible={isVisible}
-              isWorking={turnActive}
-              expandSignal={false}
-              {...turnTiming}
-              awaitingInput={awaitingInput}
-              deliveryNotices={deliveryNotices}
-              runtimeContext={imageRuntimeContext}
-            />
+            <NativeChatHostSetupContext.Provider value={codeBlockSetup}>
+              <NativeChatSubagentTranscripts
+                find={surface.find}
+                paneKey={paneKey}
+                ref={messageListRef}
+                session={sessionWithPending}
+                isVisible={isVisible}
+                isWorking={turnActive}
+                expandSignal={false}
+                {...turnTiming}
+                awaitingInput={awaitingInput}
+                deliveryNotices={deliveryNotices}
+                runtimeContext={imageRuntimeContext}
+              />
+            </NativeChatHostSetupContext.Provider>
           )}
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>

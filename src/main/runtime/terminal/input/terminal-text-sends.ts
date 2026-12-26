@@ -63,18 +63,29 @@ export class TerminalTextSends {
     if (!(await this.launchComposerAdmitsSubmit(ptyId, action, options))) {
       return { handle, accepted: false, bytesWritten: 0 }
     }
+    // A send that stopped partway reports the bytes the provider already took, not zero.
+    let written = 0
     const writeSettlement = await this.terminalWriter.writeAction(
       ptyId,
       action,
       payload,
-      this.withInputGuards(options, payload)
+      this.withInputGuards(
+        {
+          ...options,
+          afterWrite: async (id, data) => {
+            written += Buffer.byteLength(data, 'utf8')
+            await options.afterWrite?.(id, data)
+          }
+        },
+        payload
+      )
     )
     const accepted = !writeSettlement || writeSettlement.outcome === 'accepted'
     return {
       handle,
       accepted,
       ...(writeSettlement ? { writeSettlement } : {}),
-      bytesWritten: accepted ? Buffer.byteLength(payload, 'utf8') : 0
+      bytesWritten: accepted ? Buffer.byteLength(payload, 'utf8') : written
     }
   }
 
