@@ -40,38 +40,39 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-function isIndentedCodeLine(line: string): boolean {
+const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
+
+function columnWidth(prefix: string): number {
   let col = 0
-  for (let i = 0; i < line.length; i += 1) {
-    const code = line.charCodeAt(i)
-    if (code === 32) {
-      col += 1
-    } else if (code === 9) {
-      col += 4 - (col % 4)
-    } else {
-      return false
-    }
-    if (col >= 4) {
-      return true
-    }
+  for (let i = 0; i < prefix.length; i += 1) {
+    col += prefix.charCodeAt(i) === 9 ? 4 - (col % 4) : 1
   }
-  return false
+  return col
 }
 
-// Indented code cannot interrupt a paragraph: require start of message or a blank line above the run.
+const indentWidth = (line: string): number => columnWidth(/^[ \t]*/.exec(line)![0])
+
+// Indented code needs a blank line (or the message's start) above it, and four columns past the
+// text of the list item it is in.
 function isIndentedCodeBlock(message: string, start: number, line: string): boolean {
-  if (!isIndentedCodeLine(line)) {
+  const indent = indentWidth(line)
+  if (indent < 4) {
     return false
   }
-  let pos = start
-  while (pos > 0) {
+  let sawBlank = false
+  for (let pos = start; pos > 0;) {
     const prevEnd = pos - 1
-    const prevStart = message.lastIndexOf('\n', prevEnd - 1) + 1
+    const prevStart = prevEnd > 0 ? message.lastIndexOf('\n', prevEnd - 1) + 1 : 0
     const prev = message.slice(prevStart, prevEnd).trimEnd()
     if (!prev) {
-      return true
-    }
-    if (!isIndentedCodeLine(prev)) {
+      sawBlank = true
+    } else if (sawBlank) {
+      const itemPrefix = LIST_ITEM_PREFIX.exec(prev)?.[0]
+      const itemColumn = itemPrefix ? columnWidth(itemPrefix) : 0
+      if (itemColumn <= indent && (itemPrefix || indentWidth(prev) === 0)) {
+        return indent >= itemColumn + 4
+      }
+    } else if (indentWidth(prev) < 4) {
       return false
     }
     pos = prevStart
@@ -110,8 +111,12 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
     // A partial marker is only possible on the line the model is still writing.
     const streamingLine = !skippedMarker && streamLastLine
     const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
+    // With no words above it the marker is the whole reply, so silent rather than code.
     if (
-      (matchesMarker(words) && !isLineInCodeBlock(message, start, line)) ||
+      (matchesMarker(words) &&
+        (skippedMarker ||
+          !message.slice(0, start).trim() ||
+          !isLineInCodeBlock(message, start, line))) ||
       (skippedMarker && !words)
     ) {
       skippedMarker = true

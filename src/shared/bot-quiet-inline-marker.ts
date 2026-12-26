@@ -288,7 +288,6 @@ export function trailingInlineMarkerCut(
       if (
         spacedToken[lead] === marker[0] &&
         matchesMarker(spacedToken) &&
-        isBalancedInlineMarker(spacedToken, marker, streamingLine) &&
         !insideInlineCode(line, wsStart, streamingLine) &&
         !isCodeLine?.()
       ) {
