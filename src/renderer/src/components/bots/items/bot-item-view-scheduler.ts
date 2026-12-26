@@ -108,7 +108,10 @@ export function createBotItemViewScheduler(runRead: () => Promise<void>): BotIte
 }
 
 export type BotItemShowOutcomeKey = Extract<CounterKey, `bot_item_show_${string}`>
-type BotItemShowErrorKey = Exclude<BotItemShowOutcomeKey, 'bot_item_show_ok'>
+type BotItemShowErrorKey = Exclude<
+  BotItemShowOutcomeKey,
+  'bot_item_show_ok' | 'bot_item_show_worker_deadline'
+>
 
 const BOT_ITEM_SHOW_ABORT_CODES = new Set(['aborted', 'cancelled', 'canceled'])
 const BOT_ITEM_SHOW_ERROR_MAP: Record<string, BotItemShowErrorKey> = {

@@ -16,6 +16,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botCreate } from '../core/bot-sheet-operations'
+import { sendBotCreate } from '../core/send-bot-create'
 import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { NewBotPicture } from '../create/MobileNewBotPickers'
@@ -106,13 +107,16 @@ export function MobileBotShareCreate(props: {
     const picked = keepsShared ? (review.avatarDataUrl ? null : sharedMascotAvatar) : chosen
     try {
       const { bot } = botCreate.interpret(
-        await botCreate.request(props.client, {
-          name: trimmed,
-          agent: props.agent,
-          ...(permission === 'chats' ? {} : { permissionMode: permission }),
-          ...(picked ? { avatar: picked } : {}),
-          fromShare: { reviewId: review.reviewId, toolIds: props.toolIds }
-        })
+        await sendBotCreate(props.client, botCreate.operation.method, (host, clientWriteId) =>
+          botCreate.request(host, {
+            name: trimmed,
+            agent: props.agent,
+            ...(permission === 'chats' ? {} : { permissionMode: permission }),
+            ...(picked ? { avatar: picked } : {}),
+            fromShare: { reviewId: review.reviewId, toolIds: props.toolIds },
+            clientWriteId
+          })
+        )
       )
       triggerSuccess()
       props.onCreated(bot)

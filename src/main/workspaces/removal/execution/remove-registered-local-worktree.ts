@@ -126,7 +126,7 @@ export async function removeRegisteredLocalWorktree(
       removedMeta?.pushTarget
     )
     await purgeRemoved(true)
-    context.runtime.publishWorktreeRemovalChange(repoId)
+    context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
     return { ...result, ...archiveHookOutcome }
   }
   const { refreshed: refreshedRegisteredWorktree, guard, removeLinkedPaths } = prepared
@@ -269,7 +269,7 @@ export async function removeRegisteredLocalWorktree(
       })
     if (!background) {
       const { result } = await finish()
-      context.runtime.publishWorktreeRemovalChange(repoId)
+      context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
       return { ...result, ...archiveHookOutcome }
     }
     // After acceptance, deletion must survive request cancellation; other views observe the host's removing marker.
@@ -295,7 +295,7 @@ export async function removeRegisteredLocalWorktree(
         }
         return { ...result, ...archiveHookOutcome }
       },
-      publish: () => context.runtime.publishWorktreeRemovalChange(repoId),
+      publish: () => context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId),
       admissionFailed: () => removalGate.finish(false)
     })
     await backgroundRemoval.waitForWorktreeRemovalAcceptance(args.worktreeId)

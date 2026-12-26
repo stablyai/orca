@@ -38,7 +38,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers keys typed into a new local terminal before main's start binds its PTY.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/main\/(?:pty|ipc\/pty|runtime\/terminal\/layout)\/|src\/main\/runtime\/terminal\/surface\/(?:pane-start-statuses|restored-handle-panes)\.ts$|src\/renderer\/src\/(?:components\/terminal-pane\/(?:pty-connection|pty-transport|input)|store\/terminals\/tabs\/creation)\/|src\/main\/providers\/pty\/local-provider-rebound\.ts$|src\/renderer\/src\/(?:lib\/pane-manager\/pane-focus\/(?:focus-terminal-tab-surface|focused-pane-rim-flash)|lib\/terminal\/input\/terminal-pty-input-transaction|lib\/text-input\/ime\/terminal-ime-input-context-refresh|store\/terminals\/pty\/legacy-relay-bridge-panes)\.ts$|tests\/layout-owner-e2e\/helpers\/window-tab-main-start-harness\.ts$)/.test(
+      /^(?:src\/main\/(?:pty|ipc\/pty|runtime\/terminal\/layout)\/|src\/main\/runtime\/terminal\/surface\/(?:pane-start-statuses|restored-handle-panes)\.ts$|src\/renderer\/src\/(?:components\/terminal-pane\/(?:pty-connection|pty-transport|input)|store\/terminals\/tabs\/creation)\/|src\/main\/providers\/pty\/local-provider-listeners\.ts$|src\/renderer\/src\/(?:lib\/pane-manager\/pane-focus\/(?:focus-terminal-tab-surface|focused-pane-rim-flash)|lib\/terminal\/input\/terminal-pty-input-transaction|lib\/text-input\/ime\/terminal-ime-input-context-refresh|store\/terminals\/pty\/legacy-relay-bridge-panes)\.ts$|tests\/layout-owner-e2e\/helpers\/window-tab-main-start-harness\.ts$)/.test(
         file
       )
   },

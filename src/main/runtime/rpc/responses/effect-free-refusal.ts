@@ -29,12 +29,15 @@ export function withEffectFreeRefusal(
   error: unknown,
   response: RpcResponse
 ): RpcResponse {
-  // A shared wake failure reaches other routes as the same object; only the prompt route proved no effect.
+  // A shared wake failure reaches other routes as the same object; only these routes prove no effect.
   if (
     response.ok ||
     !(error instanceof Error) ||
     !effectFreeRefusals.has(error) ||
-    !isTerminalPromptMutation(request.method, request.params)
+    !(
+      request.method === 'agent.launchReplay' ||
+      isTerminalPromptMutation(request.method, request.params)
+    )
   ) {
     return response
   }

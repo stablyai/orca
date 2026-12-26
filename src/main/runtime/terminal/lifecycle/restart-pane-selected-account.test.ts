@@ -211,8 +211,7 @@ async function runningCodexPane(
       getRepos: () => [repo],
       getRepo: (id: string) => (id === repo.id ? repo : undefined),
       getAllWorktreeMeta: () => ({}),
-      setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates,
-      flushOrThrow: () => undefined
+      setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates
     })
   )
   const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({

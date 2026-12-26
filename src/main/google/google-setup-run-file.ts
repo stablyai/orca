@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { CoalescingFileWriter } from '../filesystem/coalescing-file-writer'

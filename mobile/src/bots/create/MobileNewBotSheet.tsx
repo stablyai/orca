@@ -27,6 +27,7 @@ import { MobileBotShareReceiveSheet } from '../sharing/MobileBotShareReceiveShee
 import { useBotImportSources } from './bot-import-host-reads'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-types'
 import { botCreate } from '../core/bot-sheet-operations'
+import { sendBotCreate } from '../core/send-bot-create'
 import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { NewBotComputer } from './new-bot-computers'
@@ -163,24 +164,26 @@ function NewBotForm(props: NewBotSheetProps) {
     const made = proposal ?? { name: trimmed, purpose: purpose.trim() }
     try {
       const { bot } = botCreate.interpret(
-        await botCreate.request(
-          client,
-          imported
-            ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
-            : {
-                // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
-                ...(made.purpose.trim()
-                  ? proposalCreateParams({ ...made, name: trimmed }, agent, {
-                      templatePackages: computer?.templatePackages === true,
-                      templateNameShown: template
-                        ? botTemplateWord(template, 'name', t)
-                        : undefined,
-                      ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
-                    })
-                  : { name: trimmed, agent }),
-                avatar,
-                ...(seed?.takingOver ? { takingOver: true as const } : {})
-              }
+        await sendBotCreate(client, botCreate.operation.method, (host, clientWriteId) =>
+          botCreate.request(host, {
+            clientWriteId,
+            ...(imported
+              ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
+              : {
+                  // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
+                  ...(made.purpose.trim()
+                    ? proposalCreateParams({ ...made, name: trimmed }, agent, {
+                        templatePackages: computer?.templatePackages === true,
+                        templateNameShown: template
+                          ? botTemplateWord(template, 'name', t)
+                          : undefined,
+                        ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
+                      })
+                    : { name: trimmed, agent }),
+                  avatar,
+                  ...(seed?.takingOver ? { takingOver: true as const } : {})
+                })
+          })
         )
       )
       setTypedName(null)
