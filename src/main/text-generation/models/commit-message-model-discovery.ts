@@ -54,8 +54,10 @@ type DiscoverModelsLocalInput = {
   options: CommitMessageModelDiscoveryLocalOptions
   backslash: CommandTemplateBackslash
   spawnAgent: SpawnSourceControlAgent
-  /** Actual spawned command when it differs from the plan; missing binaries return a typed failure. */
-  binary?: string
+}
+
+function cliNotFoundError(spec: AgentModelProbeSpec): string {
+  return `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
 }
 
 export async function discoverModelsLocal(
@@ -88,7 +90,6 @@ export async function discoverModelsLocal(
     // across workspaces; resolution must not depend on the workspace either.
     useCwdForNative: false
   })
-  const probe = resolved === null ? input : { ...input, binary: resolved }
   const env = mergeCommandEnvironment(
     input.env,
     planned.plan.env,
@@ -102,6 +103,9 @@ export async function discoverModelsLocal(
   ) {
     return { success: false, error: 'Claude models are listed again after its sign-in renews.' }
   }
+  if (resolved === null) {
+    return { success: false, unavailable: { reason: 'cliMissing' }, error: cliNotFoundError(spec) }
+  }
   const attempt = await runClaudeBackgroundAttempts({
     agentId: input.agentId,
     run: (strictMcp): ReturnType<typeof discoverModelsOnce> => {
@@ -109,7 +113,7 @@ export async function discoverModelsLocal(
         ? planned
         : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
       return rebuilt.ok
-        ? discoverModelsOnce(probe, spec, rebuilt.plan, env)
+        ? discoverModelsOnce(input, spec, { ...rebuilt.plan, binary: resolved }, env)
         : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
@@ -125,7 +129,7 @@ async function discoverModelsOnce(
 ): Promise<{ result: DiscoverCommitMessageModelsResult; failedExit?: ClaudeBackgroundFailedExit }> {
   let failedExit: ClaudeBackgroundFailedExit | undefined
 
-  const binary = input.binary ?? plan.binary
+  const { binary } = plan
   const couldNotStart = `${spec.label} model discovery could not be started. Check the agent CLI configuration and try again.`
   const startFailure = (error: unknown): DiscoverCommitMessageModelsResult => ({
     success: false,
@@ -239,7 +243,7 @@ async function discoverModelsOnce(
             : {}),
           error:
             (error as NodeJS.ErrnoException).code === 'ENOENT'
-              ? `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
+              ? cliNotFoundError(spec)
               : `${spec.label} model discovery failed to start. Check the agent CLI configuration and try again.`
         })
       }

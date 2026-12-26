@@ -45,8 +45,11 @@ async function readOmpEnabledModels(workspace: OmpWorkspace): Promise<string[]> 
       target,
       useCwdForNative: true
     })
+    if (binary === null) {
+      return []
+    }
     const { stdout } = await runSourceControlPolicyProbe({
-      plan: { ...plan, binary: binary ?? plan.binary },
+      plan: { ...plan, binary },
       args: [...plan.args.slice(0, -OMP_MODEL_LIST_ARGS.length), ...OMP_ENABLED_MODELS_ARGS],
       target,
       signal: AbortSignal.timeout(ENABLED_MODELS_TIMEOUT_MS),

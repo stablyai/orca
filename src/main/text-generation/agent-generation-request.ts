@@ -25,7 +25,10 @@ import { mergeCommandEnvironment } from '../../shared/shell/launch/command-envir
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './execution/source-control-generation-limits'
 import { resolveGenerationBinary } from './execution/managed-generation-binary'
-import { runCancelableLocalGeneration } from './execution/source-control-generation-lanes'
+import {
+  CANCELED_GENERATION_RESULT,
+  runCancelableLocalGeneration
+} from './execution/source-control-generation-lanes'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
 import { cleanAgentAnswer, emptyResultFailure } from './failures/source-control-agent-failure'
 import { runRemoteSourceControlPlan } from './execution/source-control-remote-generation'
@@ -100,6 +103,17 @@ export async function runGenerationRequest(input: {
   const lookupElapsedMs = local ? Math.max(0, Date.now() - lookupStartedAt) : 0
   if (lookupElapsedMs >= SOURCE_CONTROL_GENERATION_TIMEOUT_MS) {
     return timedOut
+  }
+  if (local && resolvedBinary === null) {
+    return input.shouldExecute?.() === false
+      ? CANCELED_GENERATION_RESULT
+      : {
+          success: false,
+          ...textGenerationFailure('agentBinaryNotFound', {
+            binary: planned.plan.binary,
+            label: planned.plan.label
+          })
+        }
   }
   const remainingTimeoutMs =
     lookupElapsedMs > 0 ? SOURCE_CONTROL_GENERATION_TIMEOUT_MS - lookupElapsedMs : undefined
