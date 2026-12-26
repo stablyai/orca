@@ -59,8 +59,8 @@ import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/workt
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
-} from '../creation/worktree-base-directory-notifications'
-import { EMPTY_HEAD_IDENTITY_SCOPE } from '../creation/worktree-head-identity-scope'
+} from '../../../workspaces/watchers/base-directory/worktree-base-directory-notifications'
+import { EMPTY_HEAD_IDENTITY_SCOPE } from '../../../workspaces/watchers/head-identity/worktree-head-identity-scope'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { markLocalWorktreeMetadataPruneStarted } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
