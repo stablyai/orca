@@ -86,7 +86,10 @@ function installBundledDependencies(stage) {
   const directories = {
     sixel: packageDirectory('sixel'),
     'xterm-wasm-parts': wasmParts,
-    'inwasm-runtime': packageDirectory('inwasm-runtime', wasmParts)
+    'inwasm-runtime': packageDirectory('inwasm-runtime', wasmParts),
+    'lru-cache': packageDirectory('lru-cache'),
+    'opentype.js': packageDirectory('opentype.js'),
+    '@types/opentype.js': packageDirectory('@types/opentype.js')
   }
   for (const [name, directory] of Object.entries(directories)) {
     cpSync(directory, join(stage, 'node_modules', name), {
@@ -114,7 +117,7 @@ function stampVersion(stage, version) {
   writeFileSync(path, stamped)
 }
 
-async function compile(stage, { target, emit }, index) {
+async function compile(stage, { target, emit, keepComments = false }, index) {
   const project = join(stage, `tsconfig.build-${index}.json`)
   const outDir = `.emit-${index}`
   writeFileSync(
@@ -140,7 +143,7 @@ async function compile(stage, { target, emit }, index) {
         },
         strict: true,
         skipLibCheck: true,
-        removeComments: true,
+        removeComments: !keepComments,
         experimentalDecorators: true,
         noEmitOnError: true
       },
@@ -176,12 +179,12 @@ function bundleCommonJs(stage, bundle) {
   })
 }
 
-async function bundleModule(stage, { source, output, tsconfig }) {
+async function bundleModule(stage, { source, output, platform }) {
   await esbuild({
     absWorkingDir: stage,
     entryPoints: [source],
     outfile: `${output}.mjs`,
-    ...(tsconfig ? { tsconfig } : {}),
+    ...(platform ? { platform } : {}),
     bundle: true,
     format: 'esm',
     target: 'es2021',

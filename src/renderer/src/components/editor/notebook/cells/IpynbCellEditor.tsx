@@ -18,7 +18,7 @@ import {
   getIpynbCodeCellPreviewLines
 } from './ipynb-code-cell-lines'
 import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
-import type { IpynbCell } from '../document/ipynb-parse'
+import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'

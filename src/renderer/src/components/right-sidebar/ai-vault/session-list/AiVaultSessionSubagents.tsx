@@ -25,7 +25,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   aiVaultSessionResumeLabel,
   type AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 export type AiVaultSubagentResumeActions = {
   getState: (session: AiVaultSession) => AiVaultSessionResumeState

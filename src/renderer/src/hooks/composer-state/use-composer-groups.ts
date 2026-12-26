@@ -39,7 +39,7 @@ import type { ComposerGroups } from './composer-groups'
 const preloadComposerSubmitPipeline = (): void => {
   preloadWorktreeCreationExecute()
   void import('./submission/quick-startup-plan').catch(() => undefined)
-  void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+  void import('@/lib/workspace/creation/folder/folder-workspace-composer-submit').catch(
     () => undefined
   )
   void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
