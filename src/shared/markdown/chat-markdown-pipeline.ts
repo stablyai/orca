@@ -11,6 +11,7 @@ import {
   commentMarkdownSanitizeSchema
 } from './comment-markdown-sanitize-schema'
 import { remarkChatMath } from './chat-markdown-math'
+import { remarkLiteralPathUnderscores } from './remark-literal-path-underscores'
 import { remarkSpacedFileDestinations } from './remark-spaced-file-destinations'
 import { remarkWindowsPaths } from './remark-windows-paths'
 
@@ -22,12 +23,13 @@ export const unknownHtmlAsTextRemarkPlugins = [
   ...commentMarkdownRemarkPlugins
 ]
 
-/** Agent chat prose: unknown HTML as text, ~~double~~ tildes only, whole Windows and spaced paths, then math. */
+/** Agent chat prose: unknown HTML as text, ~~double~~ tildes only, whole paths, then math. */
 export const chatMarkdownRemarkPlugins = [
   ...unknownHtmlAsTextRemarkPlugins,
   doubleTildeStrikethrough,
   remarkSpacedFileDestinations,
   remarkWindowsPaths,
+  remarkLiteralPathUnderscores,
   remarkChatMath
 ] satisfies PluggableList
 
