@@ -23,3 +23,6 @@ src/renderer/src/components/skills/installation/SkillInstallWorkspaceCombobox.ts
 # The workbench subtree relies on the shell re-rendering on every app render.
 src/renderer/src/app-shell/AppWorkspaceShell.tsx
 src/renderer/src/app-shell/chrome/use-app-chrome-layout.ts
+
+# The host's render reads the session processor's surfaces map through the opaque getSurfaces(), so the compiler caches the element on keys the map's mutations never change (hazard opt-out-directive: 'use no memo').
+src/renderer/src/components/native-chat/media/a2ui/A2uiSurfaceHost.tsx
