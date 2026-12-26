@@ -154,6 +154,8 @@ export interface IMarker extends IDisposable {
   readonly id: number;
   readonly isDisposed: boolean;
   readonly line: number;
+  // Orca: the row a reflow moved this marker's cells to, set as the marker is disposed.
+  readonly reflowedTo?: number;
   onDispose: IEvent<void>;
 }
 

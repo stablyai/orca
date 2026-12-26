@@ -11,6 +11,7 @@ export class Marker implements IMarker {
   private static _nextId = 1;
 
   public isDisposed: boolean = false;
+  public reflowedTo: number | undefined;
   private readonly _disposables: IDisposable[] = [];
 
   private readonly _id: number = Marker._nextId++;

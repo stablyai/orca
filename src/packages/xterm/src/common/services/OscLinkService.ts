@@ -73,10 +73,13 @@ export class OscLinkService implements IOscLinkService {
       return;
     }
     if (entry.lines.every(e => e.line !== y)) {
-      const marker = this._bufferService.buffer.addMarker(y);
-      entry.lines.push(marker);
-      marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
+      this._addMarkerToLink(entry, this._bufferService.buffer.addMarker(y));
     }
+  }
+
+  private _addMarkerToLink(entry: IOscLinkEntryNoId | IOscLinkEntryWithId, marker: IMarker): void {
+    entry.lines.push(marker);
+    marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
   }
 
   public getLinkData(linkId: number): IOscLinkData | undefined {
@@ -93,6 +96,11 @@ export class OscLinkService implements IOscLinkService {
       return;
     }
     entry.lines.splice(index, 1);
+    // Orca: widening merges wrapped rows, and the link's cells are now on the row above.
+    if (marker.reflowedTo !== undefined) {
+      this._addMarkerToLink(entry, this._bufferService.buffers.normal.addMarker(marker.reflowedTo));
+      return;
+    }
     if (entry.lines.length === 0) {
       if (entry.data.id !== undefined) {
         this._entriesWithId.delete((entry as IOscLinkEntryWithId).key);

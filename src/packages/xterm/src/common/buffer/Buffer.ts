@@ -658,6 +658,10 @@ export class Buffer extends Disposable implements IBuffer {
     marker.register(this.lines.onDelete(event => {
       // Delete the marker if it's within the range
       if (marker.line >= event.index && marker.line < event.index + event.amount) {
+        // Orca: the row's cells moved up; say where so an OSC 8 link on it can follow them.
+        if (event.reflow) {
+          marker.reflowedTo = event.index - 1;
+        }
         marker.dispose();
       }
 
