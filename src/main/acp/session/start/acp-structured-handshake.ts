@@ -163,7 +163,7 @@ export async function initializeAcpStructuredSession(
     return openAcpSessionReportingMcpServers(input, initialized, openCwd, open)
   }
   if (resume && !takeover) {
-    const savedSpend = await acquire.events?.readSessionSpend?.()
+    const savedSpend = await acquire.events?.readSessionSpend?.().catch(() => null)
     assertStarting()
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
@@ -171,7 +171,7 @@ export async function initializeAcpStructuredSession(
           liveLane?.dispose()
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
-          if (savedSpend) {
+          if (savedSpend !== undefined) {
             attaching.translator.context.restoreSpend(savedSpend)
           }
           liveLane = attaching

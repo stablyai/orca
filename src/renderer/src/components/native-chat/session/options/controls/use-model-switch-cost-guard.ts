@@ -195,7 +195,6 @@ export function useModelSwitchCostGuard(input: {
       if (!pending || !input.onStartFreshBeforeSwitch) {
         return
       }
-      const { estimate } = pending
       const clearAction = input.onStartFreshBeforeSwitch
       await runWithBusyGuard(
         setBusy,
@@ -203,13 +202,12 @@ export function useModelSwitchCostGuard(input: {
         async () => {
           const cleared = await clearAction()
           if (cleared) {
-            acknowledgeWarningKey(estimate.warningKey)
             persistSuppression(suppressFuture)
           }
         }
       )
     },
-    [acknowledgeWarningKey, input, pending, persistSuppression]
+    [input, pending, persistSuppression]
   )
 
   return {

@@ -123,6 +123,18 @@ describe('AcpContextTimeline live session spend tracking', () => {
     })
   })
 
+  it('keeps usage measurements but withholds a partial total after a failed baseline read', () => {
+    const timeline = new AcpContextTimeline()
+    timeline.restoreSpend(null)
+    const [event] = timeline.usageUpdate(
+      { used: 5, size: 100, cost: { amount: 2, currency: 'USD' } },
+      1,
+      { thread: 's' }
+    )
+    expect(event).toMatchObject({ type: 'context.usage', usage: { window: { tokens: 100 } } })
+    expect(event).not.toHaveProperty('usage.sessionSpend')
+  })
+
   it('does not substitute dollars for an invalid currency', () => {
     for (const currency of [' ', 'x'.repeat(100)]) {
       const timeline = new AcpContextTimeline()

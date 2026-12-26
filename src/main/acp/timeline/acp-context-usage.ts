@@ -23,6 +23,7 @@ export class AcpContextTimeline {
   loading = false
   private window?: { tokens: number; capturedAt: number }
   private spend?: AgentSessionLiveSpend
+  private missingBaseline = false
   private replayed?: { usage: AgentSessionContextUsage; join: ProviderTimelineJoin }
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
   private responded = false
@@ -30,8 +31,10 @@ export class AcpContextTimeline {
   private liveRequestsInPrompt = 0
   private endedTurnHadLiveRequests = false
 
-  restoreSpend(spend: AgentSessionLiveSpend | undefined): void {
-    this.spend = spend
+  // A failed read (null) must not replace journal totals with partial post-resume counts.
+  restoreSpend(spend: AgentSessionLiveSpend | undefined | null): void {
+    this.missingBaseline = spend === null
+    this.spend = spend ?? undefined
   }
 
   beginPrompt(): void {
@@ -169,7 +172,7 @@ export class AcpContextTimeline {
     const merged: AgentSessionContextUsage = {
       ...(usage.used ? { used: usage.used } : {}),
       ...(this.window ? { window: this.window } : {}),
-      ...(this.spend ? { sessionSpend: this.spend } : {})
+      ...(!this.missingBaseline && this.spend ? { sessionSpend: this.spend } : {})
     }
     if (!merged.used && !merged.window && !merged.sessionSpend) {
       return []
@@ -211,7 +214,7 @@ export class AcpContextTimeline {
     const sanitized: AgentSessionContextUsage = {
       ...(next.used ? { used: next.used } : {}),
       ...(this.window ? { window: this.window } : {}),
-      ...(this.spend ? { sessionSpend: this.spend } : {})
+      ...(!this.missingBaseline && this.spend ? { sessionSpend: this.spend } : {})
     }
     if (!sanitized.used && !sanitized.window && !sanitized.sessionSpend) {
       return []
