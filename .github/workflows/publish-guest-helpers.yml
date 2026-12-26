@@ -22,6 +22,8 @@ on:
       - 'src/main/codex/configuration/settings/codex-config-sync-wsl-*.ts'
       - 'src/main/opencode/text-tasks/**'
       - 'src/main/provider-process/provider-process-supervisor.ts'
+      - 'src/main/ai-vault/scanners/opencode/reader-transport/**'
+      - 'src/main/sqlite/**'
 
 permissions: {}
 
@@ -89,6 +91,8 @@ jobs:
               request="{\"nonce\":\"$(printf %032d 0)\",\"binary\":\"/tmp/opencode\",\"prefixArgs\":[],\"prompt\":\"hi\",\"runArgs\":[],\"timeoutMs\":10000}"
               (echo "$request"; sleep 5) | SHELL=/bin/sh /program/orca-guest-helpers opencode-text-task
               [ "$(tail -n 1 /tmp/calls)" = serve ]
+              /program/orca-guest-helpers opencode-reader-check | grep -x "/program/orca-guest-helpers"
+              (echo "{\"id\":1,\"kind\":\"list\",\"dbPaths\":[],\"limit\":1}"; sleep 2) | /program/orca-guest-helpers opencode-sqlite-reader | grep "\"ok\":true"
             '
             echo '::endgroup::'
           done
