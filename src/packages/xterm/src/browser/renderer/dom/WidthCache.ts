@@ -38,10 +38,10 @@ export class WidthCache implements IDisposable {
   //       thus we store the remaining <<20% of terminal data in a holey structure.
   protected _flat = new Float32Array(WidthCacheSettings.FLAT_SIZE);
 
-  // Orca: keep variants separate, since a joined string can end with the old B or I suffix.
+  // holey cache for bold, italic and bold&italic for any string
   // FIXME: can grow really big over time (~8.5 MB for full BMP caching),
   //        so a shared API across terminals is needed
-  protected _holey: Map<string, number>[] | undefined;
+  protected _holey: Map<string, number> | undefined;
 
   private _font = '';
   private _fontSize = 0;
@@ -73,7 +73,7 @@ export class WidthCache implements IDisposable {
   public clear(): void {
     this._flat.fill(WidthCacheSettings.FLAT_UNSET);
     // .clear() has some overhead, re-assign instead (>3 times faster)
-    this._holey = this._canvasElements.map(() => new Map<string, number>());
+    this._holey = new Map<string, number>();
   }
 
   /**
@@ -121,13 +121,18 @@ export class WidthCache implements IDisposable {
       }
       return width;
     }
-    const variant = (bold ? FontVariant.BOLD : 0) | (italic ? FontVariant.ITALIC : 0);
-    const cache = this._holey![variant];
-    let width = cache.get(c);
+    let key = c;
+    // Orca: NUL keeps a bold space apart from the regular joined text ' B'.
+    if (bold) key += '\0B';
+    if (italic) key += '\0I';
+    let width = this._holey!.get(key);
     if (width === undefined) {
+      let variant = 0;
+      if (bold) variant |= FontVariant.BOLD;
+      if (italic) variant |= FontVariant.ITALIC;
       width = this._measure(c, variant);
       if (width > 0) {
-        cache.set(c, width);
+        this._holey!.set(key, width);
       }
     }
     return width;

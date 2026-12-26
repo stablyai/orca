@@ -23,7 +23,7 @@ export class TestWidthCache extends WidthCache {
     return (this as any)._flat;
   }
   public get holey(): Map<string, number> | undefined {
-    return this._holey?.[0];
+    return (this as any)._holey;
   }
   public get canvasElements(): MockWidthCacheFontVariantCanvas[] {
     return (this as any)._canvasElements;
