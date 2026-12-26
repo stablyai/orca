@@ -8,9 +8,19 @@ type Answer = { result: Promise<unknown>; settledAt: number | null }
 /** Refusals told to a client that asked, so the dispatcher can mark them as the write's own. */
 export const toldClientWriteRefusals = new WeakSet<Error>()
 
-const answersByRuntime = new WeakMap<object, Map<string, Answer>>()
+type AnswersByRuntime = WeakMap<object, Map<string, Answer>>
+const shared: AnswersByRuntime = new WeakMap()
+// Bursts of terminal and automation activity must not displace one another or a lost commit receipt.
+const dedicated = new Map<string, AnswersByRuntime>([
+  ['terminal.send', new WeakMap()],
+  ['automation.runNow', new WeakMap()]
+])
 
-function answersOf(caller: Caller): Map<string, Answer> {
+function answersOf(
+  caller: Caller,
+  answersByRuntime = shared,
+  limit = MAX_ANSWERS
+): Map<string, Answer> {
   let answers = answersByRuntime.get(caller.runtime)
   if (!answers) {
     answers = new Map()
@@ -18,7 +28,7 @@ function answersOf(caller: Caller): Map<string, Answer> {
   }
   const oldest = performance.now() - ANSWER_TTL_MS
   for (const [key, { settledAt }] of answers) {
-    if (settledAt !== null && (settledAt < oldest || answers.size > MAX_ANSWERS)) {
+    if (settledAt !== null && (settledAt < oldest || answers.size > limit)) {
       answers.delete(key)
     }
   }
@@ -36,15 +46,22 @@ export function rememberClientWrite<T>(
   caller: Caller,
   write: () => Promise<T>
 ): Promise<T> {
-  const result = write()
-  if (id !== undefined) {
-    const answer: Answer = { result, settledAt: null }
-    answersOf(caller).set(answerKey(method, id, caller), answer)
-    const settle = () => {
-      answer.settledAt = performance.now()
-    }
-    result.then(settle, settle)
+  if (id === undefined) {
+    return write()
   }
+  const pool = dedicated.get(method)
+  const answers = answersOf(caller, pool, pool ? MAX_ANSWERS - 1 : MAX_ANSWERS)
+  // Only unresolved writes remain. Refuse before executing instead of forgetting an in-flight result.
+  if (pool && answers.size >= MAX_ANSWERS) {
+    return Promise.reject(new Error('Too many pending requests. Try again shortly.'))
+  }
+  const result = write()
+  const answer: Answer = { result, settledAt: null }
+  answers.set(answerKey(method, id, caller), answer)
+  const settle = () => {
+    answer.settledAt = performance.now()
+  }
+  result.then(settle, settle)
   return result
 }
 
@@ -54,5 +71,5 @@ export function readClientWriteAnswer(
   id: string,
   caller: Caller
 ): Promise<unknown> | undefined {
-  return answersOf(caller).get(answerKey(method, id, caller))?.result
+  return answersOf(caller, dedicated.get(method)).get(answerKey(method, id, caller))?.result
 }
