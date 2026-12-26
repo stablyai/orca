@@ -41,7 +41,9 @@ jobs:
               prefix=orca-daemon-runtime-darwin suffix=.zst arches='x64 arm64' ;;
             linux-server)
               builder=config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs marker=bunVersionLine
-              prefix=orca-server-bun-linux suffix=.tar.zst arches=x64 ;;
+              prefix=orca-server-bun-linux suffix=.tar.zst arches='x64 arm64'
+              # Tags whose app cannot fetch the arm64 file.
+              arm64_reader=src/main/orcad/bun-linux-server/bun-linux-server-delivery.ts arm64_marker=orca-server-bun-linux-arm64 ;;
             guest-helpers)
               builder=config/scripts/remote-host-build/guest-program/build-guest-program.mjs marker=packReleaseAsset
               prefix=orca-guest-helpers-linux suffix=-glibc.zst arches=x64 ;;
@@ -67,6 +69,14 @@ jobs:
               continue
             fi
             for arch in $arches; do
+              if [[ "$arch" == arm64 && -n "${arm64_reader:-}" ]]; then
+                reader="$(gh api -H 'Accept: application/vnd.github.raw' \
+                  "repos/$GITHUB_REPOSITORY/contents/$arm64_reader?ref=refs/tags/$tag" 2>/dev/null || true)"
+                if [[ "$reader" != *"$arm64_marker"* ]]; then
+                  echo "$tag cannot use an arm64 server."
+                  continue
+                fi
+              fi
               asset="$prefix-$arch$suffix"
               found="$(jq --arg asset "$asset" '[.assets[] | select(. == $asset or . == $asset + ".sha256")] | length' <<<"$release")"
               case "$found" in

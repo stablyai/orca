@@ -43,8 +43,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.builds || '[{"tag":"pull-request","arch":"x64"}]') }}
-    runs-on: ubuntu-24.04
+        include: ${{ fromJSON(needs.plan.outputs.builds || '[{"tag":"pull-request","arch":"x64"},{"tag":"pull-request","arch":"arm64"}]') }}
+    # Bun compiles ahead of time only for the chip it runs on.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     permissions:
       contents: read
@@ -69,7 +70,7 @@ jobs:
       - name: Build the native helpers
         run: |
           set -euo pipefail
-          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
           node config/scripts/native-build/build-journal-file-lock.mjs
