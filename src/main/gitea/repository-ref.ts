@@ -14,6 +14,7 @@ import {
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { configuredGiteaApiBaseUrlForHost } from './auth-config'
+import { getServerForRepo } from './servers/gitea-server-store'
 
 export type GiteaRepoRef = {
   host: string
@@ -135,19 +136,23 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   }
 }
 
+/** The configured URL or a server saved in Settings answers for this ref's host. */
+async function isKnownGiteaServer(ref: GiteaRepoRef): Promise<boolean> {
+  return Boolean(
+    (await configuredGiteaApiBaseUrlForHost(ref.apiBaseUrl)) || (await getServerForRepo(ref))
+  )
+}
+
 /** `git@gitea-work:owner/repo` names a `~/.ssh/config` Host; the server is its HostName. */
 async function withSshConfigHostname(
   ref: GiteaRepoRef,
   sshHost: string,
   repoPath: string,
   connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions
+  localGitOptions: GiteaLocalGitOptions
 ): Promise<GiteaRepoRef | null> {
   // A real server's HostName can be an SSH-only address, such as a LAN IP.
-  if (
-    getPublicForgeProviderForHost(ref.host) === 'gitea' ||
-    (await configuredGiteaApiBaseUrlForHost(ref.apiBaseUrl))
-  ) {
+  if (getPublicForgeProviderForHost(ref.host) === 'gitea' || (await isKnownGiteaServer(ref))) {
     return ref
   }
   const { hostname } = await resolveSshConfigHostname(sshHost, {

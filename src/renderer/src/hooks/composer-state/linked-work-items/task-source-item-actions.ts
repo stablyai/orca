@@ -8,7 +8,7 @@ import {
 } from '../../../../../shared/new-workspace/workspace-source'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import type { JiraIssueSelectOptions } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+import type { JiraIssueSelectOptions } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { ComposerGroups } from '../composer-groups'

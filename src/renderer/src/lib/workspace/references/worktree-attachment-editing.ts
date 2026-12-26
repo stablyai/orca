@@ -22,6 +22,16 @@ import { parseLinearIssueInput } from '../../../../../shared/linear/links'
 import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
 import { soleLinkField } from '#shared/text/link-in-text'
 import { isWorkItemLinkQueryTooLarge } from '../../../../../shared/new-workspace/work-item-link-query-bounds'
+import { parseWorkspaceReferenceUrl } from '../../../../../shared/workspace-attachments/workspace-reference-identity'
+
+// Self-hosted Gitea issue URLs look like GitHub Enterprise ones, so the chosen kind decides.
+function parseGiteaUrl(value: string): WorkspaceAttachment | null {
+  try {
+    return parseWorkspaceReferenceUrl(value, 'gitea')
+  } catch {
+    return null
+  }
+}
 
 export const ATTACHMENT_INPUT_KINDS = [
   { value: 'github-pr', label: () => translate('workspace.links.kind.github_pr', 'GitHub PR') },

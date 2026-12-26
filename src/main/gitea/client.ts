@@ -157,7 +157,7 @@ export async function getGiteaPullRequestForBranch(
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
   const findVisible = (pulls: readonly RawGiteaPullRequest[], onUnverifiedFork?: () => void) =>
     findVisibleBranchPullRequest(pulls, {
-      apiBase,
+      auth,
       pullsPath,
       repoPath,
       branchName,
