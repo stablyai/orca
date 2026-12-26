@@ -8,7 +8,7 @@
  */
 import { app } from 'electron'
 import { join } from 'node:path'
-import type { BrowserPasswordAgentAuditRecord } from '../../shared/browser/passwords/browser-password-agent-access'
+import type { BrowserPasswordAgentAuditRecord } from '#shared/browser/passwords/browser-password-agent-access'
 import {
   SEALED_AUDIT_MAX_BYTES,
   SealedAuditLog,
@@ -42,11 +42,4 @@ export class BrowserPasswordAgentAuditLog extends SealedAuditLog<BrowserPassword
       maxBytes
     })
   }
-}
-
-let shared: BrowserPasswordAgentAuditLog | null = null
-
-export function browserPasswordAgentAuditLog(): BrowserPasswordAgentAuditLog {
-  shared ??= new BrowserPasswordAgentAuditLog()
-  return shared
 }
