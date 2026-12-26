@@ -1,5 +1,4 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeBrowserClientPage } from './runtime-browser-client-page'
 import type { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 import {
   persistClientHostedBrowserPages,
@@ -58,7 +57,6 @@ export class ClientHostedBrowserPageSaves {
   /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam.
    *  A Home saves its teammates' own workspaces' pages too, each in their partition. */
   save(worktreeId: string): void {
-    const registry = this.host.getRegistry()
     const lists = new Set([worktreeId])
     for (const id of this.listsToSave()) {
       if (toWireWorkspaceId(id) === worktreeId) {
@@ -66,11 +64,12 @@ export class ClientHostedBrowserPageSaves {
       }
     }
     for (const list of lists) {
-      this.saveList(list, registry.pagesOf(list))
+      this.saveList(list)
     }
   }
 
-  private saveList(list: string, pages: readonly RuntimeBrowserClientPage[]): void {
+  saveList(list: string): void {
+    const pages = this.host.getRegistry().pagesOf(list)
     const hasPages = pages.length > 0
     if (!hasPages && !this.savedLists.has(list)) {
       return

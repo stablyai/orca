@@ -148,6 +148,8 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
                 .map((cell) =>
                   render(cell.content ?? [])
                     .join(' ')
+                    // A raw line break inside a cell would end the Markdown row.
+                    .replaceAll('\n', '<br>')
                     .replace(/\|/g, '\\|')
                 )
                 .join(' | ')} |`

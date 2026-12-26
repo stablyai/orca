@@ -8,13 +8,13 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
-import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
   createPairedServerViewReport,
   createServerLayoutApplyRoute,
   createServerStreamReconciler,
+  pairedDeviceIdOf,
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
@@ -26,31 +26,26 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
-  DESKTOP_CREATED_SERVER_TAB_HOLDS,
   forgetPublishedServerTabs,
   pruneDesktopCreatedServerTabs
 } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import { serverFrameTabHolds } from '@/store/workspace-layout/frames/paired-desktop-browser-tabs'
 import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
-import { createPureClientFreezeController } from './pure-client-desktop-overlay-sync'
+import { trackAwaitedServerFrames } from './awaited-server-frames'
+import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import { createServerEditorHandover } from './server-layout-editor-handover'
-import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
+import { createServerFramesStore, type FramesStore } from './server-frames-store'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
-import { createMovedChatRebinder } from './server-layout-moved-chats'
+import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chats'
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
   isFrameDrawnServerWorkspace,
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-
-type FramesStore = {
-  getState: () => AppState
-  setState: (patch: Partial<AppState>) => void
-  subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void
-}
 
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
@@ -65,10 +60,10 @@ function openServerFrames(
   onRefused: () => void
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
-    wslMovedLocalChatIds(store.getState().wslMovedProjects)
+    keptChatIds(store.getState())
   )
-  const owns = (key: string): boolean =>
-    mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
+  const draws = serverDraws(environmentId)
+  const owns = (key: string): boolean => draws(store.getState())(key)
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
@@ -93,9 +88,16 @@ function openServerFrames(
     createServerEditorHandover({
       environmentId,
       getState: () => store.getState(),
+      pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
       onAnswered: () => admitNew()
     })
+  const awaited = trackAwaitedServerFrames(
+    environmentId,
+    (key) =>
+      translator.serverLayout(key) !== undefined && owns(key) && !handover.keepsOnMirror(key),
+    (key) => (translator.serverLayout(key)?.tabs.length ?? 0) > 0
+  )
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()
   let selectForFrame: ReturnType<typeof createFrameFilter> | undefined
@@ -140,7 +142,6 @@ function openServerFrames(
     releaseShown()
     showHeld()
   }
-  const draws = serverDraws(environmentId)
   const viewReport = createPairedServerViewReport(environmentId, translator)
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
@@ -153,24 +154,7 @@ function openServerFrames(
     reportCurrent()
   }
   const stopControlWatch = onServerControlConnected(environmentId, reportAgain)
-  /** True while the sync writes a frame: a group it moves is the server's doing, not the user's. */
-  let applyingFrames = false
-  const frameStore: FramesStore = {
-    getState: () => store.getState(),
-    subscribe: (listener) => store.subscribe(listener),
-    setState: (patch) => {
-      const previous = applyingFrames
-      applyingFrames = true
-      try {
-        store.setState(patch)
-        if (patch.browserPagesByWorkspace || patch.browserTabsByWorktree) {
-          applyPendingBrowserActivity(store.getState(), environmentId, gated)
-        }
-      } finally {
-        applyingFrames = previous
-      }
-    }
-  }
+  const frameStore = createServerFramesStore(store, environmentId, () => gated)
 
   const handleWaitTimer = followServerHandles(translator, (frame) => sync.receive(frame))
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
@@ -183,7 +167,7 @@ function openServerFrames(
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
     },
-    heldTabs: DESKTOP_CREATED_SERVER_TAB_HOLDS,
+    heldTabs: serverFrameTabHolds(environmentId, store.getState, translator),
     translate: (frame) => {
       const translated = translator.translate(frame)
       // A tab this desktop created that the server now lists is the server's from here on.
@@ -206,14 +190,18 @@ function openServerFrames(
       return translated
     },
     onFlushed: (keys) => {
+      pureFreeze.onFrameDrawn(keys)
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
+      awaited.noteDrawn(keys)
     },
+    arrivingFiles: translator.arrivingFiles,
     onStatus: (status) => {
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {
         handBack(true)
         onRefused()
+        awaited.noteRefused()
       }
     }
   })
@@ -225,13 +213,14 @@ function openServerFrames(
       // The mirror may have drawn them meanwhile.
       sync.redraw(added)
     }
+    awaited.noteAnswered()
   }
   // Late pairing can establish ownership after snapshot; gate then redraw when routing arrives.
   let routing: unknown[] = []
   const rebindMovedChats = createMovedChatRebinder(translator, store.getState().wslMovedProjects)
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
-      viewReport.update(state, gated, applyingFrames)
+      viewReport.update(state, gated, frameStore.isApplying())
       pureFreeze.onStoreChange(state, live)
     }
     // A workspace a route-less restored file holds asks again when that file closes or moves.
@@ -272,6 +261,7 @@ function openServerFrames(
       pureFreeze.close(returnWorkspaces)
       handover.close()
       stopRoutes()
+      awaited.close()
       stopOwnershipWatch()
       stopRouting()
       stopControlWatch()

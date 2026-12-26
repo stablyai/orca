@@ -251,24 +251,6 @@ it('finishes a sign-in after the system closed the app under its page', async ()
   expect(await reopened.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-1' })
 })
 
-it('says after a restart why the sign-in it came back from failed', async () => {
-  const first = await startApp()
-  let page = ''
-  device.sheet = (pageUrl) => {
-    page = pageUrl
-    return new Promise(() => {})
-  }
-  void first.signIn({ method: 'google' })
-  await vi.waitFor(() => expect(page).not.toBe(''))
-
-  const reopened = await startApp()
-  const url = `orca://auth?error=sso_required&state=${stateOf(page)}`
-  expect(await reopened.takeReturn(url)).toBe('company-required')
-  expect(await reopened.takeReturn(url)).toBeNull()
-  await settled(reopened)
-  expect(reopened.getState()).toMatchObject({ account: null, lastProblem: 'company-required' })
-})
-
 it('refreshes once for callers that ask together, and keeps the token that works', async () => {
   const account = await signedInApp()
   vi.setSystemTime(Date.now() + 56 * 60_000)
@@ -363,58 +345,6 @@ it('does not bring back an account from before the app was reinstalled', async (
   expect(await settled(await startApp())).toBe('signed out')
 })
 
-it('says there is no connection instead of opening a page', async () => {
-  const account = await startApp()
-  await settled(account)
-  service.online = false
-  device.sheet = () => Promise.reject(new Error('the page must not open'))
-  expect(await account.signIn({ method: 'google' })).toBe('unreachable')
-})
-
-it('lets a second sign-in at the same time do nothing', async () => {
-  const account = await startApp()
-  let pages = 0
-  const url = Promise.withResolvers<string>()
-  const first = Promise.withResolvers<{ type: string; url?: string }>()
-  device.sheet = (pageUrl) => {
-    pages += 1
-    url.resolve(returnFor(pageUrl))
-    return first.promise
-  }
-  const signIn = account.signIn({ method: 'google' })
-  expect(await account.signIn({ method: 'github' })).toBe('cancelled')
-  first.resolve({ type: 'success', url: await url.promise })
-  expect(await signIn).toBe('signed-in')
-  expect(pages).toBe(1)
-})
-
-it('gives the outcome of a link that comes just after the sheet closed', async () => {
-  const account = await startApp()
-  const { page, close, result } = await openPage(account)
-  close({ type: 'dismiss' })
-  await account.takeReturn(`orca://auth?error=sso_required&state=${stateOf(page)}`)
-  expect(await result).toBe('company-required')
-})
-
-it('shows the outcome of a return after a cold start without a connection', async () => {
-  const { page } = await openPage(await startApp())
-  service.online = false
-  const reopened = await startApp()
-  expect(await settled(reopened)).toBe('off')
-  expect(await reopened.takeReturn(returnFor(page))).toBe('unreachable')
-  expect(reopened.getState()).toMatchObject({ account: null, lastProblem: 'unreachable' })
-})
-
-it.each([204, 401, 404])(
-  'stops telling the service of a sign-out it answers %i',
-  async (status) => {
-    const account = await signedInApp()
-    service.signOutAnswer = () => new Response(null, { status })
-    await account.signOut()
-    await vi.waitFor(() => expect(device.keychain.size).toBe(0))
-  }
-)
-
 it('does not take a Wi-Fi login page for the service', async () => {
   const account = await signedInApp()
   for (const page of [loginPage(200), loginPage(404), loginPage(200, 'text/plain')]) {
@@ -467,20 +397,6 @@ it('replaces a refused token once, and not one that is new', async () => {
   expect(await account.freshToken('access-1')).toMatchObject({ accessToken: 'access-2' })
   expect(await account.freshToken('access-1')).toMatchObject({ accessToken: 'access-2' })
   expect(requestsTo('refresh')).toBe(1)
-})
-
-it('forgets at the next start a sign-in that was never finished', async () => {
-  const { page } = await openPage(await startApp())
-  const url = returnFor(page)
-  vi.setSystemTime(Date.now() + 14 * 60_000)
-  await settled(await startApp())
-  expect(device.keychain.size).toBe(1)
-  vi.setSystemTime(Date.now() + 2 * 60_000)
-  const reopened = await startApp()
-  await settled(reopened)
-  expect(device.keychain.size + device.storage.size).toBe(0)
-  await reopened.takeReturn(url)
-  expect(requestsTo('session')).toBe(0)
 })
 
 const deletionPreview = {

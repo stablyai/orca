@@ -31,8 +31,8 @@ import { assertParentInAnotherStore } from './cross-store-parent-store-check'
 import { savedInstanceIdReader } from './saved-lineage-reads'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from './runtime-lineage-error'
-import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
-import type { BotWorkspacePlace } from '../../../../shared/bots/bot-spawned-agent-mute'
+import { readHostBotWorkspacePlace } from '../../../bots/workspaces/bot-workspace-place'
+import type { BotWorkspacePlace } from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
@@ -90,8 +90,8 @@ export class RuntimeWorktreeLineageController {
         const terminal = await this.deps.showTerminal(handle)
         const parent = await this.resolveParent(`id:${terminal.worktreeId}`)
         const db = this.deps.getDb()
-        const dispatch = db?.getActiveDispatchForTerminal(handle)
-        const run = db?.getActiveCoordinatorRun()
+        const dispatch = db?.dispatchLookup.getActiveDispatchForTerminal(handle)
+        const run = db?.coordinatorRuns.getActiveCoordinatorRun()
         return {
           parent,
           ...(dispatch ? { activeDispatch: { taskId: dispatch.task_id } } : {}),
@@ -268,7 +268,7 @@ export class RuntimeWorktreeLineageController {
         break
       }
       visited.add(cursor)
-      const lineage = store?.getWorktreeLineage?.(cursor)
+      const lineage: WorktreeLineage | undefined = store?.getWorktreeLineage?.(cursor)
       if (!lineage) {
         break
       }
@@ -284,8 +284,9 @@ export class RuntimeWorktreeLineageController {
 
   async resolveTaskCandidate(taskId: string): Promise<WorktreeLineageCandidate | null> {
     const db = this.deps.getDb()
-    const dispatch = db?.getDispatchContext(taskId)
-    const handle = dispatch?.assignee_handle ?? db?.getTask(taskId)?.created_by_terminal_handle
+    const dispatch = db?.dispatches.getDispatchContext(taskId)
+    const handle =
+      dispatch?.assignee_handle ?? db?.tasks.getTask(taskId)?.created_by_terminal_handle
     if (!handle) {
       return null
     }

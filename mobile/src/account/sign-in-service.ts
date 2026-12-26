@@ -4,16 +4,13 @@ import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-labe
 import { encodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
 import { generateKeyPair } from '../transport/encryption/e2ee'
 import type { PhoneSession, SignInAttempt } from './phone-account-store'
+import { askService, type ServiceAnswer } from './service-request'
 import { PHONE_PROFILE_ID, SIGN_IN_RETURN_ADDRESS } from './sign-in-page'
 
-const REQUEST_TIMEOUT_MS = 15_000
 // A new phone shows an empty page until this answers.
 const OPEN_TIMEOUT_MS = 3_000
 // The service locks the account before it answers.
 const DELETION_TIMEOUT_MS = 60_000
-
-/** `status` null: no answer came, so the service may or may not have acted. */
-export type ServiceAnswer = { status: number | null; body?: unknown; date?: string | null }
 
 const SessionAnswer = lazyZodSchema(() =>
   z.object({
@@ -52,41 +49,11 @@ function readSession(
 
 /** The sign-in service's routes for a phone. Nothing here logs: every body and address holds a secret. */
 export function signInService(serviceUrl: string) {
-  async function call(
+  const call = (
     path: string,
     body?: object,
-    {
-      timeoutMs = REQUEST_TIMEOUT_MS,
-      accessToken
-    }: { timeoutMs?: number; accessToken?: string } = {}
-  ): Promise<ServiceAnswer> {
-    // Hermes has no AbortSignal.timeout.
-    const abort = new AbortController()
-    const timer = setTimeout(() => abort.abort(), timeoutMs)
-    try {
-      const response = await fetch(`${serviceUrl}/v1/desktop/${path}`, {
-        credentials: 'omit',
-        // Another address must never get what is sent here.
-        redirect: 'error',
-        headers: {
-          ...(accessToken && { authorization: `Bearer ${accessToken}` }),
-          ...(body && { 'content-type': 'application/json' })
-        },
-        ...(body && { method: 'POST', body: JSON.stringify(body) }),
-        signal: abort.signal
-      })
-      // Only a page in between, like a Wi-Fi login, answers in HTML; the service was not reached.
-      if (response.headers.get('content-type')?.includes('text/html')) {
-        return { status: null }
-      }
-      const date = response.headers.get('date')
-      return { status: response.status, body: await response.json().catch(() => undefined), date }
-    } catch {
-      return { status: null }
-    } finally {
-      clearTimeout(timer)
-    }
-  }
+    options?: { timeoutMs?: number; accessToken?: string }
+  ) => askService(`${serviceUrl}/v1/desktop/${path}`, { body, ...options })
 
   return {
     /** Whether the service takes phone sign-ins at all; null when it can't be asked. */

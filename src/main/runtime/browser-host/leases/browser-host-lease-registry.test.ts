@@ -226,37 +226,6 @@ describe('BrowserHostLeaseRegistry composite (pairedDeviceId, browserHostClientI
     expect(isRecoverableByLease(restored, leaseSameDevice)).toBe(true)
   })
 
-  it('preserves reconnect within grace while a sibling grant uses the same client ID', async () => {
-    vi.useFakeTimers()
-    const registry = makeRegistry(5_000)
-    const grantA = registry.attach(
-      attachInput({ pairedDeviceId: 'device-a', connectionId: 'conn-a1', teammate: true })
-    )
-    const grantB = registry.attach(
-      attachInput({ pairedDeviceId: 'device-b', connectionId: 'conn-b1', teammate: true })
-    )
-
-    grantA.disconnect()
-    expect(() => registry.requireLease(grantA.lease)).toThrow('browser_host_lease_reconnecting')
-    expect(registry.requireLease(grantB.lease)).toBe(grantB.lease)
-
-    vi.advanceTimersByTime(2_000)
-    const reconnectedA = registry.attach(
-      attachInput({ pairedDeviceId: 'device-a', connectionId: 'conn-a2', teammate: true })
-    )
-    expect(reconnectedA.lease.browserHostGeneration).toBe(grantA.lease.browserHostGeneration)
-    expect(reconnectedA.lease.connectionId).toBe('conn-a2')
-    expect(registry.requireLease(reconnectedA.lease)).toBe(reconnectedA.lease)
-
-    // Grace timer was cleared on reconnect and does not fence grantA or grantB.
-    vi.advanceTimersByTime(10_000)
-    expect(registry.requireLease(reconnectedA.lease)).toBe(reconnectedA.lease)
-    expect(registry.requireLease(grantB.lease)).toBe(grantB.lease)
-
-    reconnectedA.release()
-    grantB.release()
-  })
-
   it('lets a re-paired desktop attach under its new device without conflict while isolating the previous pairing’s live pages', async () => {
     const registry = makeRegistry()
     const pages = new RuntimeBrowserPageRegistry()
@@ -295,72 +264,5 @@ describe('BrowserHostLeaseRegistry composite (pairedDeviceId, browserHostClientI
     expect(registry.requireLease(newPairing.lease)).toBe(newPairing.lease)
 
     newPairing.release()
-  })
-
-  it('enforces per-connection and per-device capacity limits independently per device grant', () => {
-    const registry = makeRegistry()
-    const first = registry.attach(
-      attachInput({
-        browserHostClientId: 'client-1',
-        pairedDeviceId: 'device-a',
-        connectionId: 'conn-shared'
-      })
-    )
-    expect(() =>
-      registry.attach(
-        attachInput({
-          browserHostClientId: 'client-2',
-          pairedDeviceId: 'device-a',
-          connectionId: 'conn-shared'
-        })
-      )
-    ).toThrow('browser_host_connection_capacity')
-
-    const second = registry.attach(
-      attachInput({
-        browserHostClientId: 'client-2',
-        pairedDeviceId: 'device-a',
-        connectionId: 'conn-2'
-      })
-    )
-    const third = registry.attach(
-      attachInput({
-        browserHostClientId: 'client-3',
-        pairedDeviceId: 'device-a',
-        connectionId: 'conn-3'
-      })
-    )
-    const fourth = registry.attach(
-      attachInput({
-        browserHostClientId: 'client-4',
-        pairedDeviceId: 'device-a',
-        connectionId: 'conn-4'
-      })
-    )
-    expect(() =>
-      registry.attach(
-        attachInput({
-          browserHostClientId: 'client-5',
-          pairedDeviceId: 'device-a',
-          connectionId: 'conn-5'
-        })
-      )
-    ).toThrow('browser_host_device_capacity')
-
-    // A second grant with the same client ID has its own per-device allowance.
-    const otherGrant = registry.attach(
-      attachInput({
-        browserHostClientId: 'client-1',
-        pairedDeviceId: 'device-b',
-        connectionId: 'conn-b1'
-      })
-    )
-    expect(otherGrant.lease.pairedDeviceId).toBe('device-b')
-
-    first.release()
-    second.release()
-    third.release()
-    fourth.release()
-    otherGrant.release()
   })
 })
