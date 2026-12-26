@@ -2,7 +2,10 @@ import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semap
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
-import * as accounts from '../../../providers/accounts/host-account-mutation-queue'
+import {
+  selectionCommits,
+  selectionReceipts
+} from '../../../providers/accounts/host-account-mutation-queue'
 import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 import { capturePick, type Batch, type Pick, type Provider } from './manual-switch-selection'
 import type { discoverChats } from './manual-switch-chats'
@@ -14,15 +17,15 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
 )
 type Answer = Awaited<ReturnType<typeof inspect>> | { action: 'admitted' }
 type Offer = { id: string; keys: Map<string, string>; running?: Batch['running'] }
+const runner = () => ({ slots: new PrioritySemaphore(2), moves: new Set<Promise<unknown>>() })
 const none = { action: 'none' } as const
 type Receipt = {
-  queue: accounts.HostAccountMutationQueue
   pick: Pick
   sessions: typeof discoverChats
   owner?: string
   listing?: Promise<Answer>
   offer?: Offer
-  slots: PrioritySemaphore
+  lane: ReturnType<typeof runner>
   remove: () => void
   expires: number
   timer: NodeJS.Timeout
@@ -35,22 +38,21 @@ export function watchSelectionReceipts(
   sessions: typeof discoverChats
 ) {
   const active = new Map<Provider, Receipt>()
-  const lanes = { claude: new PrioritySemaphore(2), codex: new PrioritySemaphore(2) }
+  const lanes = { claude: runner(), codex: runner() }
   selections.set(runtime, active)
-  accounts.selectionCommits.set(store, (queue, accountId, repeat, result) => {
-    const { provider } = queue
+  selectionCommits.set(store, (provider, accountId, repeat, result) => {
     const prior = active.get(provider)
     if (repeat && prior?.pick.current()) {
       return
     }
     prior?.pick.controller.abort()
-    if (!result || typeof result !== 'object' || !manualAccountMovesEnabled(provider)) {
+    if (!result || !manualAccountMovesEnabled(provider)) {
       return
     }
     try {
       const pick = capturePick(runtime, provider, accountId, repeat)
       const timer = setTimeout(() => pick.controller.abort(), 300_000).unref()
-      const slots = lanes[provider]
+      const lane = lanes[provider]
       const expires = Date.now() + 300_000
       const remove = () => {
         clearTimeout(timer)
@@ -58,10 +60,10 @@ export function watchSelectionReceipts(
           active.delete(provider)
         }
       }
-      const receipt: Receipt = { queue, pick, sessions, slots, timer, expires, remove }
+      const receipt: Receipt = { pick, sessions, lane, timer, expires, remove }
       active.set(provider, receipt)
       pick.signal.onabort = remove
-      accounts.selectionReceipts.set(result, (owner, id) => {
+      selectionReceipts.set(result, (owner, id) => {
         if (id !== accountId || receipt.owner || !pick.current()) {
           return
         }
@@ -75,11 +77,11 @@ export function watchSelectionReceipts(
 }
 
 async function execute(receipt: Receipt, batch: Batch, keys: Map<string, string>) {
-  const { pick, slots, queue } = receipt
+  const { pick, lane } = receipt
   await Promise.allSettled(
     Array.from(batch.rows, async ([id, check]) => {
       for (const retry of [false, true]) {
-        const release = await slots.acquire(0, pick.signal)
+        const release = await lane.slots.acquire(0, pick.signal)
         try {
           const row = pick.current() && (await check().catch(() => null))
           if (!retry && (row === null || (row && row.wait))) {
@@ -87,8 +89,11 @@ async function execute(receipt: Receipt, batch: Batch, keys: Map<string, string>
             await row?.wait?.()
             continue
           }
-          if (row && row.run && row.key === keys.get(id) && pick.current() && queue.idle()) {
-            console.info('[accounts] Session move result', await row.run())
+          if (row && row.run && row.key === keys.get(id) && pick.current()) {
+            const move = row.run()
+            lane.moves.add(move)
+            const result = await move.finally(() => lane.moves.delete(move))
+            console.info('[accounts] Session move result', result)
           }
           return
         } finally {
@@ -100,12 +105,12 @@ async function execute(receipt: Receipt, batch: Batch, keys: Map<string, string>
 }
 
 async function inspect(receipt: Receipt, previous?: Offer, admitted = false) {
-  const { pick, sessions, queue } = receipt
+  const { pick, sessions, lane } = receipt
   const { runtime } = pick
   const batch: Batch = { rows: new Map() }
   try {
-    if (!admitted && queue.batches.size) {
-      await withTimeoutResult(Promise.allSettled(queue.batches), 30_000)
+    if (!admitted && lane.moves.size) {
+      await withTimeoutResult(Promise.allSettled(lane.moves), 30_000)
     }
     pick.signal.throwIfAborted()
     if (!runtime.parts.orchestration.openedDb) {
@@ -117,7 +122,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted = false) {
     }
     await sessions(pick, batch, previous?.keys)
     if (admitted && previous) {
-      await queue.runMoves(() => execute(receipt, batch, previous.keys))
+      await execute(receipt, batch, previous.keys)
       return none
     }
     const keys = new Map<string, string>()
