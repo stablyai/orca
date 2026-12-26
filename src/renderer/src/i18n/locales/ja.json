@@ -5807,6 +5807,9 @@
             "capacityDetail": "Git Bash がコンソール数の上限（128）に達しました。不要な Git Bash ターミナルを閉じてから、このターミナルを再起動してください。",
             "failedTitle": "ターミナルが終了しました",
             "endedDetail": "ターミナルはもう実行されていません。",
+            "inputClosedTitle": "ターミナルが入力を受け付けなくなりました",
+            "inputClosedDetail": "プログラムはまだ実行中の可能性がありますが、入力はもう届きません。再起動するとそのプログラムが終了し、ここに新しいターミナルが開きます。",
+            "dismiss": "閉じる",
             "close": "閉じる",
             "restart": "再起動"
           },
@@ -6773,6 +6776,11 @@
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
             "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。",
+            "copilot": {
+              "cached": {
+                "label": "キャッシュされた使用量"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Vibe を実行して更新",
@@ -7521,7 +7529,7 @@
           "connectHost": "SSH ホストに接続してください"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca のコピーに置き換える（バックアップを保持）"
+          "replaceWithOrca": "このバージョンの Orca のコピーに置き換える（バックアップを保持）"
         },
         "host": {
           "local": "このマシン",
@@ -14668,8 +14676,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "クリーンアップを停止しますか？",
-          "description": "VM は実行されたままになり、料金が発生する可能性があります。後でクリーンアップを再試行できます。",
+          "title": "{{name}} のクリーンアップを停止しますか？",
+          "description": "VM は実行されたままになり、料金が発生する可能性があります。後で再試行できます。",
           "cancel": "クリーンアップを続ける",
           "stopping": "停止中…",
           "confirm": "クリーンアップを停止"
@@ -15151,7 +15159,10 @@
           "title": "削除したホストを復元しますか？",
           "description": "削除した ~/.ssh/config のホストを、設定とすべてのホスト選択メニューに戻します。",
           "none": "~/.ssh/config から削除したホストはありません。",
-          "confirm": "復元"
+          "confirm": "復元",
+          "showHosts": "ホストを表示",
+          "titleCount_one": "削除した {{count}} 件のホストを復元しますか？",
+          "titleCount_other": "削除した {{count}} 件のホストを復元しますか？"
         },
         "SshTargetList": {
           "addedInOrca": "Orca で追加",
@@ -24955,6 +24966,8 @@
         "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
         "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} は無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} は {{host}} で無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
         "composerSpellcheckTitle": "スペルチェックと自動修正",
@@ -26691,6 +26704,7 @@
         "count_one": "{{count}} 件のサイトを選択しました。",
         "cookieCount_one": "Cookie {{count}} 件"
       },
+      "detectFailed": "インストール済みのブラウザを検索できませんでした。",
       "canceled": "インポートがキャンセルされました。",
       "closeBrowserFirst": "{{browser}} が完全に終了していることを確認してください",
       "cookiesAppBound": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
@@ -28616,6 +28630,10 @@
       "skippedControlPaths": "この Windows ターミナルでは、制御文字を含むパスをスキップしました。",
       "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。"
     },
+    "manualRecoveryBanner": {
+      "title": "このターミナルは応答しなくなりました",
+      "body": "Orca は過去数分間にすでに何度か再接続しました。"
+    },
     "newerDaemonBanner": {
       "failedTitle": "このターミナルを再度開けませんでした",
       "title": "このターミナルは新規バージョンの Orca で開かれました",
@@ -30392,7 +30410,8 @@
       "changed": "以前に移動した後、古いバージョンの Orca によってここで変更されました。再び移動されることはありません。",
       "chatsStay": "既存のチャットはこのコンピューターに残ります。このプロジェクトの新しいチャットは WSL ホストで開始されます。",
       "browserLoginsConflict": "ホストのブラウザープロファイルがすでに使用中のため、ブラウザーのサインイン状態は引き継がれません。移動後、ホストのブラウザータブで再度サインインしてください。",
-      "browserLoginsNotCarried": "ブラウザのサインイン状態はこのホストに引き継がれません。移動後、そのブラウザタブで再度サインインしてください。"
+      "browserLoginsNotCarried": "ブラウザのサインイン状態はこのホストに引き継がれません。移動後、そのブラウザタブで再度サインインしてください。",
+      "relayedPhones": "別のコンピューター経由で接続しているスマートフォンでは、移動後にこれらのプロジェクトが表示されなくなります。"
     },
     "cancel": "キャンセル",
     "progress": {
@@ -30538,6 +30557,10 @@
       "title": "再読み込みして移動を完了"
     },
     "orchestrator": {
+      "distroReplacedWindowNotSaved": "何も移動されませんでした。すべてのウィンドウで未保存の変更を確認し、各バージョンのコピーを残してから、もう一度「ホストへ移動」を選択してください。",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} 件のプロジェクト（{{names}}）は、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeBlocked_other": "{{count}} 件のプロジェクトは、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeUnlisted_other": "ほかに {{count}} 件のプロジェクトもこのコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
       "chatNotOpened": "Orca はそのチャットを開けませんでした。再確認して更新してください。",
       "showChat": "チャットを表示",
       "showTerminal": "ターミナルを表示",
@@ -32975,6 +32998,7 @@
         "replyingTo": "返信先:",
         "hideReplyingTo": "非表示",
         "replyingToShow": "返信先: {{question}}。質問を表示",
+        "replyingToSelected": "「返信先」を選択しました。もう一度 Backspace を押すと非表示になります。",
         "showQuestion": "質問を表示",
         "replyTo": "{{name}} に返信…"
       },
@@ -33005,6 +33029,7 @@
       "group": {
         "closed": "クローズ",
         "new": "新着 {{count}} 件",
+        "showFewer": "表示数を減らす",
         "showMore": "さらに {{count}} 件を表示",
         "stale": "停滞中",
         "snoozed": "スヌーズ中"
