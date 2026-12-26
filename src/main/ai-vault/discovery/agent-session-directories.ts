@@ -1,7 +1,11 @@
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, normalize } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+
+function comparablePath(path: string): string {
+  return normalize(path || '/').replace(/[\\/]+$/, '')
+}
 
 // Accept Pi/OMP home, agent, or sessions paths.
 export function normalizeAgentSessionsDir(
@@ -15,7 +19,7 @@ export function normalizeAgentSessionsDir(
   }
   const normalized = expandLeadingHomePath(trimmed, homeDir).replace(/[\\/]+$/, '')
   // Home itself is an agent dir, whatever its name; as a sessions root it would be walked whole.
-  if (normalized === homeDir.replace(/[\\/]+$/, '')) {
+  if (comparablePath(normalized) === comparablePath(homeDir)) {
     return join(homeDir, 'sessions')
   }
   const leaf = basename(normalized)
