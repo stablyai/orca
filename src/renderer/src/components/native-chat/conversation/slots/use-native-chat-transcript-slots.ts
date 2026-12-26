@@ -1,4 +1,4 @@
-import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
@@ -11,7 +11,7 @@ import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-in
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
-import { useBotForChat } from '@/components/bots/bot-workspace'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useResolvedAskMessageIds } from '../../bot-items/bot-item-live-read'
 import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
@@ -148,6 +148,7 @@ export function useNativeChatTranscriptSlots(
     openedPullRequests,
     expandedTurnKeys,
     isWorking,
+    queueSendsNext,
     lifecycleWorking,
     subagentHeads,
     forkOffer,
@@ -228,6 +229,7 @@ export function useNativeChatTranscriptSlots(
       openedPullRequests,
       expandedTurnKeys,
       isWorking,
+      queueSendsNext,
       lifecycleWorking,
       subagentHeads,
       liveReasoningId,
@@ -258,6 +260,7 @@ export function useNativeChatTranscriptSlots(
       imageSources,
       forkOffer,
       isWorking,
+      queueSendsNext,
       lifecycleWorking,
       liveReasoningId,
       liveTurnKey,
@@ -272,7 +275,7 @@ export function useNativeChatTranscriptSlots(
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, foldedTurnOf } = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
@@ -283,7 +286,7 @@ export function useNativeChatTranscriptSlots(
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine, botChat, unfoldedForFind }
+  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind }
 }
 
 function liveTurnRowsForReasoning(

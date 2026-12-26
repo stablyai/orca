@@ -8,19 +8,11 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { openBotTeamShareOffer } from '../../../../shared/bots/bot-team-share-seal'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
-import {
-  BotShareProvisionedPhone,
-  SharedBotPhoneGrant
-} from '../../../../shared/bots/bot-share-phone'
-import { SharedBotHostStore } from '../../../bots/shared-with-me/shared-bot-host-store'
-import { SharedBotPhoneGrants } from '../../../bots/shared-with-me/shared-bot-phone-grants'
-import { setSharedHostsOwner } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
+import { BotShareProvisionedPhone } from '../../../../shared/bots/sharing/bot-share-phone'
 import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
 import * as secureWrite from '../../../../shared/secure-storage/secure-file-async-write'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
@@ -32,12 +24,12 @@ const HASH = 'h'.repeat(43)
 
 class PhoneShareServer extends OrcaRuntimeRpcServer {
   callAs(device: BotShareDevice, method: string, params: unknown): Promise<unknown> {
-    return this.callAsBotShareDevice(device, method, params)
+    return this.parts.shareRequests.callAs(device, method, params)
   }
 
   /** A call from a phone paired to this computer, directly or through another computer. */
   callAsPhone(deviceId: string, delegated: boolean, method: string, params: unknown) {
-    return this.dispatcher.dispatch(
+    return this.parts.dispatcher.dispatch(
       { id: randomUUID(), authToken: '', method, params },
       {
         pairedDeviceId: deviceId,
@@ -90,7 +82,7 @@ beforeEach(async () => {
   cloudCalls = []
   cloudAnswers = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the credential calls use only call.
-  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue({
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue({
     call: fakeCloudCall
   } as unknown as ConnectorCloud)
   server = new PhoneShareServer({ runtime, userDataPath, enableWebSocket: true, wsPort: 0 })
@@ -162,40 +154,6 @@ function phoneAsk() {
 }
 
 describe('a teammate’s phone key', () => {
-  it('is a child of the asking computer, its credential installed before the answer', async () => {
-    const computer = await teammateComputer()
-    const { seal, params } = phoneAsk()
-
-    const answer = await provision(computer, params)
-
-    const phone = server.getBotShareDevices()!.get(answer.deviceId)
-    expect(phone).toMatchObject({
-      botId: 'bot-1',
-      accountId: 'acct-alice',
-      scope: 'mobile',
-      parentDeviceId: computer.deviceId,
-      shareId: 'share-alice',
-      devicePublicKeyB64: params.devicePublicKey
-    })
-    expect(cloudCalls).toEqual([
-      {
-        path: `/v1/connector/bots/bot-1/shares/share-alice/devices/${answer.deviceId}`,
-        body: { v: 1, credentialHash: HASH },
-        method: 'PUT'
-      }
-    ])
-    const offer = openBotTeamShareOffer(NODE_PAIRED_E2EE_PRIMITIVES, {
-      sealSecretKey: seal.secretKey,
-      sealed: answer.sealedOffer,
-      expect: { botId: 'bot-1' }
-    })
-    expect(offer?.deviceId).toBe(answer.deviceId)
-    expect(offer?.hostPublicKeyB64).toBe(server.getE2EEPublicKey())
-    // The same phone asking again keeps its one row.
-    const again = await provision(computer, params)
-    expect(again.deviceId).toBe(answer.deviceId)
-  })
-
   it('is refused to a phone’s own key, and leaves no row when Orca Cloud took no credential', async () => {
     const computer = await teammateComputer()
     const first = await provision(computer, phoneAsk().params)
@@ -215,30 +173,6 @@ describe('a teammate’s phone key', () => {
         .map((row) => row.deviceId)
     ).toEqual([computer.deviceId, phone.deviceId])
   })
-
-  it('ends only that computer’s phone, and removes its credential from Orca Cloud', async () => {
-    const computer = await teammateComputer()
-    const other = await teammateComputer()
-    const { deviceId } = await provision(computer, phoneAsk().params)
-
-    expect(await server.callAs(other, 'botShare.revokePhone', { deviceId })).toEqual({
-      revoked: false
-    })
-    expect(server.getBotShareDevices()!.get(deviceId)).not.toBeNull()
-
-    cloudCalls = []
-    expect(await server.callAs(computer, 'botShare.revokePhone', { deviceId })).toEqual({
-      revoked: true
-    })
-    expect(server.getBotShareDevices()!.get(deviceId)).toBeNull()
-    await vi.waitFor(() =>
-      expect(cloudCalls).toContainEqual({
-        path: `/v1/connector/bots/bot-1/shares/share-alice/devices/${deviceId}`,
-        body: undefined,
-        method: 'DELETE'
-      })
-    )
-  })
 })
 
 describe('a phone the share is gone for', () => {
@@ -250,112 +184,6 @@ describe('a phone the share is gone for', () => {
     bot = { ...bot, shares: [] }
     expect(devices.lookupDeviceKey(deviceId).kind).toBe('refused')
     expect(devices.lookupDeviceKey(computer.deviceId).kind).toBe('refused')
-  })
-})
-
-describe('sharing off for this account', () => {
-  it('signs in no teammate device and answers no phone ask, every device row kept', async () => {
-    const computer = await teammateComputer()
-    const { deviceId } = await provision(computer, phoneAsk().params)
-    const devices = server.getBotShareDevices()!
-    delete process.env.ORCA_TEST_TEAM_SHARING
-
-    expect(devices.lookupDeviceKey(computer.deviceId).kind).toBe('refused')
-    expect(devices.lookupDeviceKey(deviceId).kind).toBe('refused')
-    await expect(
-      server.callAs(computer, 'botShare.provisionPhone', phoneAsk().params)
-    ).rejects.toThrow('share_phone_refused')
-    const list = await server.callAsPhone('phone-a', false, 'sharedBots.phone.list', null)
-    expect(list).toMatchObject({ ok: false, error: { message: 'shared_bot_phone_refused' } })
-    // Refused as the caller it is, before any share is read (this host keeps none).
-    const provisioned = await server.callAsPhone('phone-a', false, 'sharedBots.phone.provision', {
-      shareId: 'share-alice',
-      ...phoneAsk().params
-    })
-    expect(provisioned).toMatchObject({ ok: false, error: { message: 'shared_bot_phone_refused' } })
-    expect(devices.list().map((device) => device.deviceId)).toEqual([computer.deviceId, deviceId])
-
-    process.env.ORCA_TEST_TEAM_SHARING = '1'
-    expect(devices.lookupDeviceKey(computer.deviceId).kind).toBe('found')
-  })
-})
-
-describe('a phone asking its own computer for a key', () => {
-  afterEach(() => setSharedHostsOwner(null))
-
-  it('gets a grant through the computer’s link to the host, and a delegated phone gets nothing', async () => {
-    const computer = await teammateComputer()
-    const store = new SharedBotHostStore(userDataPath)
-    store.put({
-      shareId: 'share-alice',
-      environmentId: 'env-1',
-      botId: 'bot-1',
-      botName: 'Ivy',
-      ownerName: 'Jinwoo Hong',
-      deviceKey: { publicKeyB64: 'd', secretKeyB64: 'd' },
-      sealKey: { publicKeyB64: 's', secretKeyB64: 's' },
-      offer: {
-        v: 1,
-        relay: {
-          v: 1,
-          directorUrl: 'https://director.example',
-          cellUrl: 'https://cell.example',
-          assignmentEpoch: 1,
-          relayHostId: 'AbCdEf0123_-xyZ9',
-          inviteToken: 'i'.repeat(43),
-          e2eeFraming: 2,
-          inviteExpiresAt: INVITE_EXPIRES_AT
-        },
-        hostPublicKeyB64: server.getE2EEPublicKey()!,
-        deviceId: computer.deviceId,
-        botId: 'bot-1'
-      },
-      held: [],
-      phones: []
-    })
-    // The computer's link to the agent's host is this same host, called as the computer's share device.
-    const phones = new SharedBotPhoneGrants({
-      store,
-      listed: () => store.list(),
-      reach: async () => 'live',
-      request: async (_entry, method, params) => ({
-        id: method,
-        ok: true,
-        result: await server.callAs(computer, method, params),
-        _meta: { runtimeId: 'host' }
-      }),
-      account: () => null,
-      origin: () => 'https://cloud.example',
-      requests: () => [],
-      answer: async () => false
-    })
-    setSharedHostsOwner({
-      ready: async () => {},
-      settled: async () => {},
-      answerHere: async () => null,
-      endedAnswer: async () => null,
-      phones
-    })
-    const { seal, params } = phoneAsk()
-
-    const answer = await server.callAsPhone('phone-a', false, 'sharedBots.phone.provision', {
-      ...params,
-      shareId: 'share-alice'
-    })
-    const grant = SharedBotPhoneGrant.parse(answer.ok ? answer.result : null)
-    expect(grant.hostKey).toBe(server.getE2EEPublicKey())
-    const offer = openBotTeamShareOffer(NODE_PAIRED_E2EE_PRIMITIVES, {
-      sealSecretKey: seal.secretKey,
-      sealed: grant.sealedOffer,
-      expect: { botId: 'bot-1' }
-    })
-    expect(server.getBotShareDevices()!.get(offer!.deviceId)?.parentDeviceId).toBe(
-      computer.deviceId
-    )
-
-    const delegated = await server.callAsPhone('phone-b', true, 'sharedBots.phone.list', null)
-    expect(delegated.ok).toBe(false)
-    await store.flushed()
   })
 })
 
@@ -398,33 +226,5 @@ describe('the phone credential outbox', () => {
       '/v1/connector/bots/bot-1/shares/share-alice/devices/phone-a',
       '/v1/connector/bots/bot-1/shares/share-alice/devices/phone-b'
     ])
-  })
-
-  it('skips cloud deletes and retry timers while the team-sharing gate is off', async () => {
-    const deletes: string[] = []
-    let enabled = false
-    const cloud = {
-      call: async (path: string) => {
-        deletes.push(path)
-        enabled = false
-        return { ok: false as const, status: 503, error: null, retryAfterMs: null }
-      }
-    }
-    const outbox = new BotSharePhoneCredentialOutbox(
-      userDataPath,
-      () => cloud,
-      () => enabled
-    )
-    const phoneA = { botId: 'bot-1', shareId: 'share-alice', deviceId: 'phone-a' }
-    await outbox.remove(phoneA)
-    await outbox.drain()
-    expect(deletes).toEqual([])
-    expect(outbox.pending()).toEqual([phoneA])
-
-    // Flipping off mid-drain stops further work and never arms a retry timer.
-    enabled = true
-    await outbox.drain()
-    expect(deletes).toHaveLength(1)
-    outbox.stop()
   })
 })

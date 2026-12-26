@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useJiraCreateAssignee } from './use-jira-create-assignee'
 import React, { useCallback, useEffect, useMemo } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -9,28 +10,31 @@ import {
   getJiraProjectSelectionKey
 } from '@/components/task-page/jira/task-page-jira-project-selection'
 
-import type { TaskPageJiraCreationStatePreludeModel } from './use-task-page-jira-creation-state'
 import { useIntlLocale } from '@/i18n/use-translate'
 
-export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationStatePreludeModel) {
+export function useTaskPageJiraCreationProjects(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'accountScope' | 'jiraProjectList' | 'jiraCreateOptions' | 'newJiraIssue'
+  >
+) {
   const intlLocale = useIntlLocale()
+  const { selectedJiraSiteId } = groups.accountScope
+  const { availableJiraProjects } = groups.jiraProjectList
+  const { availableJiraIssueTypes, jiraCreateFields } = groups.jiraCreateOptions
   const {
-    availableJiraIssueTypes,
-    availableJiraProjects,
-    jiraCreateFields,
     newJiraIssueCustomFieldValues,
     newJiraIssueProjectComboboxOpen,
     newJiraIssueProjectId,
     newJiraIssueProjectQuery,
     newJiraIssueProjectSearchInputRef,
     newJiraIssueTypeId,
-    selectedJiraSiteId,
     setNewJiraIssueProjectComboboxOpen,
     setNewJiraIssueProjectCommandValue,
     setNewJiraIssueProjectId,
     setNewJiraIssueProjectQuery,
     setNewJiraIssueTypeId
-  } = model
+  } = groups.newJiraIssue
   const includeJiraSiteNameInProjectLabel = selectedJiraSiteId === 'all'
   const languageRevision = useUiLanguageRevision()
   const sortedAvailableJiraProjects = useMemo(
@@ -61,7 +65,7 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
     ? getJiraProjectSelectionKey(newJiraIssueTargetProject)
     : ''
   const { newJiraIssueAssignee, setNewJiraIssueAssignee } = useJiraCreateAssignee(
-    model.providerRuntimeContextKey,
+    groups.providerStatus.providerRuntimeContextKey,
     newJiraIssueTargetProjectSelectionKey
   )
   const newJiraIssueTargetType = useMemo(
@@ -158,32 +162,19 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
       setNewJiraIssueProjectQuery
     ]
   )
-  const nextModel = model as typeof model & {
-    includeJiraSiteNameInProjectLabel: typeof includeJiraSiteNameInProjectLabel
-    sortedAvailableJiraProjects: typeof sortedAvailableJiraProjects
-    filteredNewJiraIssueProjects: typeof filteredNewJiraIssueProjects
-    newJiraIssueTargetProject: typeof newJiraIssueTargetProject
-    newJiraIssueTargetProjectSelectionKey: typeof newJiraIssueTargetProjectSelectionKey
-    newJiraIssueTargetType: typeof newJiraIssueTargetType
-    visibleJiraCreateFields: typeof visibleJiraCreateFields
-    hasMissingJiraCreateField: typeof hasMissingJiraCreateField
-    handleNewJiraIssueProjectComboboxOpenChange: typeof handleNewJiraIssueProjectComboboxOpenChange
-    handleNewJiraIssueProjectSelect: typeof handleNewJiraIssueProjectSelect
-    handleNewJiraIssueProjectTriggerKeyDown: typeof handleNewJiraIssueProjectTriggerKeyDown
+  return {
+    includeJiraSiteNameInProjectLabel,
+    sortedAvailableJiraProjects,
+    filteredNewJiraIssueProjects,
+    newJiraIssueTargetProject,
+    newJiraIssueTargetProjectSelectionKey,
+    newJiraIssueTargetType,
+    visibleJiraCreateFields,
+    hasMissingJiraCreateField,
+    handleNewJiraIssueProjectComboboxOpenChange,
+    handleNewJiraIssueProjectSelect,
+    handleNewJiraIssueProjectTriggerKeyDown,
+    newJiraIssueAssignee,
+    setNewJiraIssueAssignee
   }
-  nextModel.includeJiraSiteNameInProjectLabel = includeJiraSiteNameInProjectLabel
-  nextModel.sortedAvailableJiraProjects = sortedAvailableJiraProjects
-  nextModel.filteredNewJiraIssueProjects = filteredNewJiraIssueProjects
-  nextModel.newJiraIssueTargetProject = newJiraIssueTargetProject
-  nextModel.newJiraIssueTargetProjectSelectionKey = newJiraIssueTargetProjectSelectionKey
-  nextModel.newJiraIssueTargetType = newJiraIssueTargetType
-  nextModel.visibleJiraCreateFields = visibleJiraCreateFields
-  nextModel.hasMissingJiraCreateField = hasMissingJiraCreateField
-  nextModel.handleNewJiraIssueProjectComboboxOpenChange =
-    handleNewJiraIssueProjectComboboxOpenChange
-  nextModel.handleNewJiraIssueProjectSelect = handleNewJiraIssueProjectSelect
-  nextModel.handleNewJiraIssueProjectTriggerKeyDown = handleNewJiraIssueProjectTriggerKeyDown
-  return Object.assign(nextModel, { newJiraIssueAssignee, setNewJiraIssueAssignee })
 }
-
-export type TaskPageJiraCreationProjectsModel = ReturnType<typeof useTaskPageJiraCreationProjects>

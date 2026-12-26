@@ -2,6 +2,7 @@ import {
   WSL_SHELL_EXIT_MARKER_PREFIX as PREFIX,
   WSL_SHELL_EXIT_MARKER_TERMINATOR as TERMINATOR
 } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
+import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 // Holds a marker split across chunks: the prefix, up to three status digits and the terminator.
@@ -19,7 +20,7 @@ export class WslShellExitMarkerScanner {
   observe(data: string): void {
     // lastIndexOf is the one pass over the chunk; a marker split into it starts with ESC in the tail.
     let found = findMarker(data)
-    if (!found && this.tail.includes('\x1b')) {
+    if (!found && this.tail) {
       const head = findMarker(this.tail + data.slice(0, TAIL_CHARS))
       found = head && { status: head.status, end: head.end - this.tail.length }
     }
@@ -32,8 +33,17 @@ export class WslShellExitMarkerScanner {
     if (this.charsSince > MAX_CHARS_AFTER_MARKER) {
       this.status = undefined
     }
-    this.tail =
+    const tail =
       data.length >= TAIL_CHARS ? data.slice(-TAIL_CHARS) : (this.tail + data).slice(-TAIL_CHARS)
+    const escape = tail.lastIndexOf('\x1b')
+    // Only an unfinished marker can cross chunks. A slice alone pins the entire PTY write.
+    const candidate = escape === -1 ? '' : tail.slice(escape)
+    this.tail =
+      candidate &&
+      (PREFIX.startsWith(candidate) ||
+        (candidate.startsWith(PREFIX) && !candidate.includes(TERMINATOR)))
+        ? ownRetainedString(candidate)
+        : ''
   }
 
   get reportedStatus(): number | undefined {

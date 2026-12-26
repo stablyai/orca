@@ -3,7 +3,7 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import {
   emitNativeChatMessageSent,
   emitNativeChatPickerItemAccepted
-} from '@/components/native-chat/telemetry/native-chat-telemetry'
+} from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
   sendNativeChatMessage,
   sendNativeChatTypedCommand,

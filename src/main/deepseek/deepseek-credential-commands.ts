@@ -11,7 +11,7 @@ import {
   refuseCredentialSealedElsewhere,
   savedCredentialUnreadable
 } from '../credentials/saved-credential-readability'
-import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
+import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { DeepSeekCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 
@@ -53,7 +53,6 @@ export async function saveDeepSeekApiKeyCredential(
   if (typeof key !== 'string') {
     throw new Error('DeepSeek API key must be a string')
   }
-  await assertDeepSeekApiKeyOpensHere()
   await saveDeepSeekApiKey(key)
   refreshAfterChange(rateLimits, 'save')
   return getDeepSeekCredentialsStatus()

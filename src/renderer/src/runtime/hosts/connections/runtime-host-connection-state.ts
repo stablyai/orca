@@ -9,7 +9,7 @@ export { runtimeHostConnectionStateForEntry } from '../../../../../shared/remote
 
 /**
  * Only this verdict earns the destructive glyph. 'checking' and 'reconnecting' are
- * unverifiable, not down, per docs/reference/ssh-execution-boundary.md.
+ * unverifiable, not down, per docs/agents-md-refs/ssh-execution-boundary.md.
  */
 export function isDisconnectedRuntimeHostState(state: RuntimeHostConnectionState): boolean {
   return state === 'disconnected'

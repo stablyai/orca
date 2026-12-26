@@ -1,5 +1,5 @@
 import { CLAUDE_PRE_TOOL_USE_DECISION } from '../../agent-hooks/tool-events/agent-tool-plugin-hooks'
-import { CLAUDE_PERMISSION_REQUEST_DECISION } from '../../agent-hooks/server/claude-permission-hook-hold'
+import { CLAUDE_PERMISSION_REQUEST_DECISION } from '../../agent-hooks/server/claude/claude-permission-hook-hold'
 
 /** How long the POSIX script's PreToolUse curl waits for Orca's answer. */
 export const CLAUDE_PRE_TOOL_USE_ANSWER_WAIT_SECONDS = 8

@@ -34,7 +34,10 @@ export type PtyForegroundProcessTracker = {
   markDead(): void
   /** rawFallback bypasses cached identity and process-table refreshes for cheap polling. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
-  confirmForegroundProcess(context?: { decision?: boolean }): Promise<string | null>
+  confirmForegroundProcess(context?: {
+    decision?: boolean
+    onCommandLines?: (lines: readonly string[] | undefined) => void
+  }): Promise<string | null>
   confirmShellForeground(context?: 'idle'): Promise<boolean>
   cachedAgent(): ForegroundAgentIdentity | null
   pendingForegroundRefresh(): Promise<unknown> | null

@@ -12,8 +12,10 @@ import {
   roundCreditCount
 } from '../../../../../shared/agent-usage/display/credit-count-format'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
 import { getUsageHealthTone, PLAIN_USAGE_BAR_CLASS, usageBarClass } from './usage-health-tone'
 
@@ -89,6 +91,17 @@ export function ProviderExtraUsageSection({
       <div className="space-y-1">
         <div className={`font-medium ${textClass}`}>{label}</div>
         <div className={mutedClass}>{renderUncappedBalanceLine(balance, t)}</div>
+      </div>
+    )
+  }
+
+  if (isSpendWithoutLimit(balance)) {
+    return (
+      <div className="space-y-1">
+        <div className={`font-medium ${textClass}`}>
+          {t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')}
+        </div>
+        <div className={mutedClass}>{formatCompactExtraUsage(balance, t)}</div>
       </div>
     )
   }

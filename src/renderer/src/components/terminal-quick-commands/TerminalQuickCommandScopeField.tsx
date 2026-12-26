@@ -24,6 +24,7 @@ type TerminalQuickCommandScopeFieldProps = {
   selectedScope: TerminalQuickCommandScope
   selectedRepoId: string
   selectedRepoMissing: boolean
+  selectedFolderName?: string
   lastRepoScopeId: string | null
   rememberRepoScopeId: (repoId: string) => void
   setDraft: Dispatch<SetStateAction<TerminalQuickCommand>>
@@ -46,6 +47,7 @@ export function TerminalQuickCommandScopeField({
   selectedScope,
   selectedRepoId,
   selectedRepoMissing,
+  selectedFolderName,
   lastRepoScopeId,
   rememberRepoScopeId,
   setDraft
@@ -67,6 +69,10 @@ export function TerminalQuickCommandScopeField({
         <ToggleGroup
           disabled={disabled}
           type="single"
+          aria-label={t(
+            'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.c25cf350ef',
+            'Scope'
+          )}
           value={selectedScope.type}
           onValueChange={(value) => {
             if (value === 'global') {
@@ -123,7 +129,7 @@ export function TerminalQuickCommandScopeField({
                           'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2264edd5d3',
                           'Project not in list'
                         )
-                      : chooseProjectLabel
+                      : (selectedFolderName ?? chooseProjectLabel)
                   }
                 />
               </SelectTrigger>

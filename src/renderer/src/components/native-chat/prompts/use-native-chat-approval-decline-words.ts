@@ -1,18 +1,19 @@
 import { useEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { approvalDeclineOptionId } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
+import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { isPlanApprovalSubject } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
-import { appendNativeChatDraftCache } from '../drafts/native-chat-draft-views'
-import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import type { useStructuredPromptResponseHold } from './use-structured-prompt-response-hold'
 
 /** Where the open approval's words go: the chat's agent, its session and its send. */
 export type NativeChatApprovalDeclineReply = Pick<
   NativeChatStructuredComposerTransport,
-  'send' | 'sessionId'
+  'send' | 'sessionId' | 'sendFollowUp' | 'steerInterrupts'
 > & { agentLabel: string }
 
 /** Words typed on an approval card, sent with its decline (`optionId`) to the agent that asked. */
@@ -83,10 +84,14 @@ export function useNativeChatApprovalDeclineWords(
       const refused = (): void =>
         open.current ? setWords((current) => current ?? { itemId, text: value }) : toComposer()
       const feedback = body.declineFeedback ? text : undefined
+      // Queued where steering would cancel the turn's other work.
+      const intent = reply.steerInterrupts
+        ? undefined
+        : nativeChatAnswerSendIntent(reply.sendFollowUp)
       void respond(prompt, { kind: 'option', optionId, feedback }).then(async (result) => {
         if (result === null) {
           refused()
-        } else if (feedback === undefined && (await reply.send(text, [])) === false) {
+        } else if (feedback === undefined && (await reply.send(text, [], intent)) === false) {
           toComposer()
         }
       }, refused)

@@ -5,7 +5,10 @@ import { ConnectorTurnForSchema } from './connector-wire-scalars.js'
 // The workspace whose config grant creates the bot's app.
 export const ConnectorBotSlackAppRequestSchema = z.object({
   v: z.literal(1),
-  teamId: z.string().min(1)
+  teamId: z.string().min(1),
+  // The desktop takes ConnectorBotSlackViaOrcaResponseSchema's answers. Left out ("Connect only"
+  // this bot, or an older desktop), the answer is always this bot's own install link.
+  viaOrca: z.literal(true).optional()
 })
 
 // Slack's install link for the bot's app; each one supersedes the last and lives 30 minutes, until
@@ -14,6 +17,39 @@ export const ConnectorBotSlackAppResponseSchema = z.object({
   appId: z.string().min(1),
   authorizeUrl: z.string().url(),
   expiresAt: z.number().int().positive().optional()
+})
+
+// With `viaOrca`, where one Slack approval serves the whole workspace. Without a `state` it is today's
+// link: from an older cloud, a workspace that isn't set up that way, or when Slack wants this bot
+// approved by itself.
+// - allow: Slack asks the person about Orca first. The bot is then added with nothing more to press.
+// - adding: this bot is being added right now.
+// - busy: another bot of theirs is, one at a time. This one wasn't started: ask again shortly.
+// A refusal's `message` is `too_many_new_bots` (try again in an hour) or `too_many_bots` at a limit.
+export const ConnectorBotSlackViaOrcaResponseSchema = z.union([
+  z.discriminatedUnion('state', [
+    z.object({
+      state: z.literal('allow'),
+      authorizeUrl: z.string().url(),
+      expiresAt: z.number().int().positive()
+    }),
+    z.object({ state: z.literal('adding') }),
+    z.object({ state: z.literal('busy') }),
+    z.object({ state: z.literal('installed') })
+  ]),
+  ConnectorBotSlackAppResponseSchema
+])
+
+// A workspace where Orca is allowed once for all bots, as it stands for this person and this bot:
+// - allow: someone of their Orca team allowed it; they still have to, once.
+// - waiting: they were sent to Slack for this bot and it hasn't come back. Stays after the link's end.
+// - adding: this bot is being added.
+// - ready: this bot can be added with no Slack page.
+export const ConnectorBotSlackOrcaWorkspaceSchema = z.object({
+  teamId: z.string(),
+  // For showing; left out when Slack could not say just now.
+  teamName: z.string().optional(),
+  step: z.enum(['allow', 'waiting', 'adding', 'ready'])
 })
 
 // The latest install attempt was approved by a Slack user other than the one allowed to install.
@@ -52,9 +88,12 @@ export const ConnectorBotSlackStateSchema = z.discriminatedUnion('state', [
 
 // GET (`?team=` names a workspace): the bot's Slack in that workspace, or with none named in its
 // first. A cloud that lists `slack.teams` adds every workspace's, oldest first; an older desktop
-// reads only the single state.
+// reads only the single state. `viaOrca` is left out when there is none to list.
 export const ConnectorBotSlackStateResponseSchema = ConnectorBotSlackStateSchema.and(
-  z.object({ teams: z.array(ConnectorBotSlackStateSchema).optional() })
+  z.object({
+    teams: z.array(ConnectorBotSlackStateSchema).optional(),
+    viaOrca: z.array(ConnectorBotSlackOrcaWorkspaceSchema).optional()
+  })
 )
 
 // The people of the bot's workspace who may be on Who can ask, and other Slack apps, by name.
@@ -131,6 +170,10 @@ export const ConnectorBotAvatarRequestSchema = z.discriminatedUnion('kind', [
 
 export type ConnectorBotSlackAppRequest = z.infer<typeof ConnectorBotSlackAppRequestSchema>
 export type ConnectorBotSlackAppResponse = z.infer<typeof ConnectorBotSlackAppResponseSchema>
+export type ConnectorBotSlackViaOrcaResponse = z.infer<
+  typeof ConnectorBotSlackViaOrcaResponseSchema
+>
+export type ConnectorBotSlackOrcaWorkspace = z.infer<typeof ConnectorBotSlackOrcaWorkspaceSchema>
 export type ConnectorBotSlackState = z.infer<typeof ConnectorBotSlackStateSchema>
 export type ConnectorBotSlackStateResponse = z.infer<typeof ConnectorBotSlackStateResponseSchema>
 export type ConnectorBotSlackMembersResponse = z.infer<

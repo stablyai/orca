@@ -119,6 +119,17 @@ export function activeManagedSignInAccountId(
     : null
 }
 
+/** The saved account a failed turn ran on, while it is still one of this computer's accounts. */
+export function launchedManagedSignInAccountId(
+  settings: GlobalSettings | null | undefined,
+  agent: 'claude' | 'codex',
+  launchedAccountId: string | null
+): string | null {
+  const accounts =
+    agent === 'codex' ? settings?.codexManagedAccounts : settings?.claudeManagedAccounts
+  return accounts?.some((account) => account.id === launchedAccountId) ? launchedAccountId : null
+}
+
 /** Display label for the local saved account that sign-in targets (Claude/Codex/Antigravity). */
 export function activeSignInAccountLabel(
   state: {

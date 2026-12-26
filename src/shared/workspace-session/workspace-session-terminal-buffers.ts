@@ -111,7 +111,10 @@ function layoutWithoutBuffers(layout: TerminalLayout): TerminalLayout {
   })
 }
 
-function unboundSplitLeafIds(layout: TerminalLayout | undefined): ReadonlySet<string> | null {
+/** Split panes with no terminal yet: saves keep their parked scrollback after a sibling binds. */
+export function unboundSplitLeafIds(
+  layout: TerminalLayout | undefined
+): ReadonlySet<string> | null {
   if (!layout || layout.root?.type !== 'split') {
     return null
   }

@@ -1,5 +1,5 @@
 // Hold undelivered paired-tab closes for replay.
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { isPairingRefusedError, RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { holdWebSessionCloseForReplay } from './web-session-close-replay'
 import { appPairedTerminalTabCloseIntentStore } from './paired-terminal-tab-close-intent-store'
 import type { WebSessionIntentOwner } from '../identity/web-session-intent-owner'
@@ -15,7 +15,11 @@ const UNDELIVERED_CLOSE_CODES = new Set([
 ])
 
 export function isUndeliveredCloseFailure(error: unknown): boolean {
-  return !(error instanceof RuntimeRpcCallError) || UNDELIVERED_CLOSE_CODES.has(error.code)
+  return (
+    !(error instanceof RuntimeRpcCallError) ||
+    UNDELIVERED_CLOSE_CODES.has(error.code) ||
+    isPairingRefusedError(error)
+  )
 }
 
 /** Keeps a user close the host never received, hiding the tab until a replay reaches the host. */

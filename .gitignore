@@ -11,14 +11,22 @@ src/**/*.d.ts
 !src/renderer/src/env.d.ts
 !src/renderer/src/mermaid.d.ts
 !src/types/build-constants.d.ts
+!src/packages/xterm/typings/*.d.ts
+!src/packages/xterm/addons/*/typings/*.d.ts
+!src/packages/xterm/src/**/*.d.ts
+# Built from the vendored xterm source by `pnpm build:packages`.
+/src/packages/xterm/lib/
+/src/packages/xterm/headless/lib-headless/
+/src/packages/xterm/headless/source/
+/src/packages/xterm/headless/typings/
+/src/packages/xterm/addons/*/lib/
+/src/packages/xterm/.dist-build.lock
 
 node_modules/
 # Match symlinked installs too; the trailing-slash pattern only matches directories.
 node_modules
 
 dist/
-# The declarative sample ships its prebuilt bundle so it installs without a build step.
-!examples/plugins/hello-components/dist/
 dist-electron/
 out/
 /build/
@@ -104,6 +112,7 @@ docs/**
 !docs/bug-reproductions/
 !docs/bug-reproductions/**
 !docs/STYLEGUIDE.md
+!docs/ARCHITECTURE.md
 !docs/development.md
 !docs/styleguide/
 !docs/styleguide/**

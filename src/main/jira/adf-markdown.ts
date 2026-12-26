@@ -16,6 +16,8 @@ export type JiraAdfMediaAttrs = {
   url?: string
   alt?: string
   type?: string
+  /** Set when `id` is the attachment's own id: the page that serves its file. */
+  href?: string
 }
 
 /** Returns markdown for a media node (usually `![alt](src)`), or null to fall back. */
@@ -55,7 +57,8 @@ function mediaAttrsFromRecord(record: JiraAdfRecord): JiraAdfMediaAttrs {
     id: asString(attrs.id) || undefined,
     url: asString(attrs.url) || undefined,
     alt: asString(attrs.alt) || asString(attrs.name) || undefined,
-    type: asString(attrs.type) || undefined
+    type: asString(attrs.type) || undefined,
+    href: asString(attrs.href) || undefined
   }
 }
 
@@ -106,7 +109,10 @@ function renderMediaMarkdown(
     }
     return `![${escapeMarkdownAlt(attrs.alt?.trim() || 'Image')}](${safeUrl})`
   }
-  return unresolvedMediaPlaceholder(attrs)
+  const href = escapeMarkdownLinkDestination(attrs.href ?? '')
+  return href
+    ? `[${escapeMarkdownAlt(attrs.alt || 'Image')}](${href})`
+    : unresolvedMediaPlaceholder(attrs)
 }
 
 function renderInline(

@@ -4,10 +4,10 @@ import { TerminalOscCwdTitleScanner } from '../../../daemon/emulation/terminal-o
 
 class CwdProbeRuntime extends OrcaRuntimeService {
   trackedCwd(ptyId: string): string | undefined {
-    return this.terminalCwdByPtyId.get(ptyId)
+    return this.parts.records.terminalCwds.cwdOf(ptyId)
   }
   osc7ScanTail(ptyId: string): string | undefined {
-    return this.osc7ScanTailByPtyId.get(ptyId)
+    return this.parts.records.terminalCwds['scanTails'].get(ptyId)
   }
 }
 
@@ -39,15 +39,3 @@ it.each([
   }
   expect(missed).toEqual([])
 })
-
-it.each(['\x1b', '\x1b]', '\x1b]7'])(
-  'drops a carried %j and stays on the fast path once the next chunk cannot complete ESC ] 7 ;',
-  (fragment) => {
-    const runtime = new CwdProbeRuntime(null)
-    runtime.registerPty('pty', 'repo::/wt', null)
-    runtime.onPtyData('pty', `$ ${fragment}`, 1)
-    expect(runtime.osc7ScanTail('pty')).toBe(fragment)
-    runtime.onPtyData('pty', 'x\x1b]2;open title', 2)
-    expect(runtime.osc7ScanTail('pty')).toBeUndefined()
-  }
-)

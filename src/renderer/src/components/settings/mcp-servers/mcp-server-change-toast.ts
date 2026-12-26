@@ -3,6 +3,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { emitMcpStaleSessionsRestartedEvent } from '@/lib/mcp-servers-changed-window-event'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -259,8 +260,8 @@ function restartAction(target: RuntimeClientTarget, restartable: number, busy = 
 
 // The bot tools client and its connector reads load only for this rare failure.
 function showRestartFailureToast(error: unknown): void {
-  void import('@/components/bots/bot-tools-client').then(
+  void import('@/components/bots/tools/bot-tools-client').then(
     ({ botToolErrorMessage }) => toast.error(botToolErrorMessage(error)),
-    () => toast.error(error instanceof Error ? error.message : String(error))
+    () => toast.error(errorMessage(error))
   )
 }

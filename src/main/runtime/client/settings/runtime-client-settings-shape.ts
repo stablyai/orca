@@ -1,11 +1,9 @@
 // What a paired client reads and may write of this host's settings.
 
+import type * as z from 'zod'
 import { isBotsEnabled } from '../../../../shared/bots-switch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type {
-  HostOwnedSettings,
-  ReportedHostOwnedSettings
-} from '../../../../shared/settings/host-owned-settings'
+import type { ReportedHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import {
   normalizeGlobalWindowsRuntimeDefault,
@@ -15,8 +13,7 @@ import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   mergeWorkspaceCleanupRulesInput,
-  type WorkspaceCleanupRules,
-  type WorkspaceCleanupRulesInput
+  type WorkspaceCleanupRules
 } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
 import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
@@ -29,9 +26,20 @@ import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/
 import {
   applyHostChatNamingUpdate,
   projectHostChatNamingSettings,
-  type HostChatNamingSettings,
-  type HostChatNamingUpdate
+  type HostChatNamingSettings
 } from '../../../../shared/settings/host-chat-naming-settings'
+import type { SettingsUpdate } from '../../../../shared/rpc-contract/client-ui/client-settings-params'
+import {
+  withoutSettingsLeftOutOfUpdateReply,
+  type ClientReadableSettings,
+  type SettingLeftOutOfUpdateReply
+} from './client-readable-settings'
+
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
+export type RuntimeSharingServicePresence = {
+  artifacts(): boolean
+  skills(): boolean
+}
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -43,41 +51,12 @@ export type RuntimeClientSettings = Pick<
   | 'agentCmdOverrides'
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'
-  | 'agentStatusHooksEnabled'
-  | 'claudeSubagentNavigationEnabled'
-  | 'terminalCopyTrimsGutter'
-  | 'terminalScrollOnUserInput'
-  | 'terminalScrollbackRows'
-  | 'terminalWordSeparator'
-  | 'defaultTaskSource'
-  | 'defaultTaskViewPreset'
-  | 'visibleTaskProviders'
-  | 'defaultRepoSelection'
-  | 'defaultLinearTeamSelection'
-  | 'githubProjects'
-  | 'experimentalNewWorktreeCardStyle'
-  | 'experimentalWorktreeCardV2'
-  | 'worktreeCardStyleInSettings'
-  | 'worktreeCardDetailsRow'
-  | 'compactWorktreeCards'
-  | 'showPinnedWorktreesInGroups'
-  | 'minimaxGroupId'
-  | 'minimaxUsageModels'
-  | 'minimaxEndpoint'
-  | 'zcodePlanSite'
-  | 'prBotAuthorOverrides'
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
-  | 'sourceControlGroupOrder'
-  | 'sourceControlCompareAgainstUpstream'
-  | 'prAutoRefresh'
-  | 'diffShowWhitespace'
-  | 'newTabMenuLayout'
-  | 'floatingTerminalNewTabMenuLayout'
 > & {
   /** Present on hosts that accept paired edits to their artifact publishing setting. */
   artifactSharingBlockedByTeam?: boolean
@@ -98,7 +77,8 @@ export type RuntimeClientSettings = Pick<
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
-} & ReportedHostOwnedSettings
+} & ReportedHostOwnedSettings &
+  ClientReadableSettings
 
 export function projectRuntimeClientSettingsDefaults(
   settings: Parameters<typeof hostNativeChatDefaults>[0] &
@@ -135,15 +115,14 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
 ]
 
 /** Paired web tabs merge generic settings.update replies into local settings. Only echo bots, themes, and chat naming when edited.
- *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
+ *  Settings marked `leftOutOfUpdateReply` are read-only for paired clients, so web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
   | HostTerminalThemeSettingKey
   | 'botsEnabled'
   | 'antigravityChatNaming'
   | 'chatNaming'
-  | 'terminalScrollOnUserInput'
-  | 'showPinnedWorktreesInGroups'
+  | SettingLeftOutOfUpdateReply
   | 'localWindowsRuntimeDefault'
 > &
   Partial<
@@ -170,8 +149,6 @@ export function projectRuntimeClientSettingsUpdateReply(
   updates: RuntimeClientSettingsUpdate
 ): RuntimeClientSettingsUpdateReply {
   const {
-    terminalScrollOnUserInput: _terminalScrollOnUserInput,
-    showPinnedWorktreesInGroups: _showPinnedWorktreesInGroups,
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
     botsEnabled,
     antigravityChatNaming,
@@ -180,7 +157,7 @@ export function projectRuntimeClientSettingsUpdateReply(
     terminalThemeLight,
     terminalUseSeparateLightTheme,
     ...rest
-  } = reply
+  } = withoutSettingsLeftOutOfUpdateReply(reply)
   return {
     ...rest,
     ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
@@ -204,45 +181,8 @@ export type RuntimeHostDisplayLabelOverrides = Partial<
   Record<ExecutionHostId, { displayLabel: string }>
 >
 
-export type RuntimeClientSettingsUpdate = Pick<
-  Partial<GlobalSettings>,
-  | 'agentStatusHooksEnabled'
-  | 'claudeSubagentNavigationEnabled'
-  | 'botsEnabled'
-  | 'defaultTuiAgent'
-  | 'disabledTuiAgents'
-  | 'agentDefaultArgs'
-  | 'agentDefaultEnv'
-  | 'defaultTaskSource'
-  | 'defaultTaskViewPreset'
-  | 'visibleTaskProviders'
-  | 'defaultRepoSelection'
-  | 'defaultLinearTeamSelection'
-  | 'githubProjects'
-  | 'experimentalNewWorktreeCardStyle'
-  | 'experimentalWorktreeCardV2'
-  | 'worktreeCardDetailsRow'
-  | 'compactWorktreeCards'
-  | 'minimaxGroupId'
-  | 'minimaxUsageModels'
-  | 'minimaxEndpoint'
-  | 'zcodePlanSite'
-  | 'prBotAuthorOverrides'
-  | 'worktreeVisibilityDefaults'
-  | 'machineName'
-  | 'nativeChatPermissionMode'
-  | 'nativeChatResumeWorkOnRestart'
-  | 'botFollowUps'
-  | 'nativeChatQueueFollowUps'
-  | 'nativeChatCiResultLines'
-  | 'prAutoRefresh'
-  | 'newTabMenuLayout'
-  | 'floatingTerminalNewTabMenuLayout'
-> & {
-  workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
-  hostNotifications?: Partial<HostNotificationSettings>
-  chatNaming?: HostChatNamingUpdate
-} & Partial<HostOwnedSettings>
+/** What `settings.update` accepts: its schema is the list. */
+export type RuntimeClientSettingsUpdate = z.output<typeof SettingsUpdate>
 
 export function projectHostNotificationSettings(
   settings: NotificationSettings = getDefaultNotificationSettings()

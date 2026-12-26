@@ -7,7 +7,7 @@ import {
 import { isManagedPaneDisplayNone } from '../terminal-fit/pane-display-visibility'
 import { getWindowParkVisible } from '../../window-activity/window-park-visibility'
 import { presentPaneViewport } from './pane-viewport-present'
-import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
+import { paneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import type { GlyphAtlasLike } from './terminal-webgl-atlas-sampling'
 
 type WebglInternals = {

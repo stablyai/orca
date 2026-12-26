@@ -5,7 +5,7 @@ import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { holdClosedStructuredAgentSessionSends } from '../termination/structured-agent-session-host-lifetime'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   openStructuredAgentSessionConversation,
   resettleOpenStructuredAgentSessionConversation,
@@ -73,6 +73,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   /** Stops a chat's child as its lifetime does, for one the chat outgrew (a new login, account or
    *  permission mode) or one a permission change replaces. */
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
+  reattachKept: ConstructorParameters<typeof StructuredAgentSessionKeptOpens>[0]['reattachKept']
   clientDelivery: Pick<
     StructuredAgentSessionClientDelivery,
     | 'publishRestored'
@@ -107,8 +108,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
-    stopOutgrownAgent: (sessionId, onlyIf) =>
-      input.stopAgent(sessionId, { cause: 'evict', resting: true, ...(onlyIf ? { onlyIf } : {}) })
+    stopOutgrownAgent: (id, onlyIf) =>
+      input.stopAgent(id, { cause: 'evict', evictedBy: 'outgrown-agent', resting: true, onlyIf })
   })
   const openConversation = (id: string) =>
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
@@ -137,10 +138,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
+    stopPermissionTransitionChild: (id, evictedBy) =>
+      input.stopAgent(id, { cause: 'evict', evictedBy }),
     retireOutgrownChild,
-    childOnOtherAccount: (sessionId) =>
-      structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
+    childOnOtherAccount: (id) => structuredAgentSessionChildOnOtherAccount(deps, sessions, id),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
@@ -214,9 +215,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       )
   })
   const keptOpens = new StructuredAgentSessionKeptOpens({
-    sessions,
-    serialize: input.serialize,
-    trackStart: input.trackStart,
+    ...input,
     record: (id) => deps.store.getConversation(id) ?? null,
     fence: (id) => deps.store.getConversation(id)?.currentFence,
     settle: async (id, open, fence, openedSince) => {
@@ -295,6 +294,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       offAccount.retryIfPending(sessionId)
     },
     adoptOpened,
+    keptOpens,
     offAccount: offAccount.attempt,
     hasPendingOffAccount: offAccount.hasPending,
     retryOffAccount: offAccount.retryIfPending,

@@ -31,6 +31,7 @@ export function useAutomationEditorActions({
   const { defaultAgent, worktreesByRepo, fetchWorktrees } = store
   const {
     editRequestRef,
+    editorOpensRef,
     setEditingAutomationId,
     setEditingRowKey,
     setEditingDestination,
@@ -50,6 +51,7 @@ export function useAutomationEditorActions({
   const openCreateDialog = (template?: AutomationTemplate): void => {
     preloadAutomationsEditorDialog()
     editRequestRef.current += 1
+    editorOpensRef.current += 1
     const target = getDefaultTarget()
     setEditingAutomationId(null)
     setEditingDestination(null)
@@ -140,6 +142,9 @@ export function useAutomationEditorActions({
     setDraft(nextDraft)
     setDraftAtOpen(nextDraft)
     setTargetEdited(movingToServer)
+    if (!headless) {
+      editorOpensRef.current += 1
+    }
     setCreateOpen(!headless)
     return true
   }

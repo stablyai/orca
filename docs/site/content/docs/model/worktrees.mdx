@@ -22,7 +22,7 @@ Use **Card style** next to the Projects header to switch between minimal and PR-
 1. **Work** — agent terminals, editor tabs, browser tabs, terminal panes all scoped to this worktree.
 1. **Review** — diff view against the start-from ref, Annotate AI Diff, Attribution.
 1. **Ship** — commit, push, open PR, wait on checks — all inline.
-1. **Archive or delete** — one click removes the worktree and branch.
+1. **Archive or delete** — remove the worktree folder and, once merged, its branch (unmerged branches are kept for review).
 
 ## Creation runs in the background
 
@@ -47,7 +47,7 @@ Orca fills that gap in three complementary ways:
 
 1. **Worktree Shared Paths** (per repo, in Settings → Repository) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
 1. **`worktree.sharedDirectories` in `orca.yaml`** — repo-checked-in list of **gitignored directories** to share by link (including on APFS). Use this for large rebuildable trees like `node_modules` or `.cache`. Entries must exist as directories in the primary checkout **and** be gitignored; tracked or missing paths are skipped.
-1. **`.worktreeinclude` at the repo root** — list of **gitignored files or directories to copy** (not symlink) into each new worktree, so each worktree owns its copy. Typical entries: `.env`, local config under `.vscode/`. Blank lines and `#` comments are allowed. Only **literal** paths are supported today — globs and negation are skipped with a warning. Paths that are tracked, missing, or not gitignored are not copied.
+1. **`.worktreeinclude` at the repo root** — list of **gitignored files or directories to copy** (not symlink) into each new worktree, so each worktree owns its copy. Typical entries: `.env`, local config under `.vscode/`. Blank lines and `#` comments are allowed. Lines can be literal paths from the repo root or `.gitignore`-style patterns such as `**/.envrc`. Paths that are tracked, missing, or not gitignored are not copied.
 
 `orca.yaml` shared directories **add to** the per-user Worktree Shared Paths list; they never replace it. Paths already shared/linked are not re-copied from `.worktreeinclude`.
 
@@ -95,7 +95,7 @@ You can also create a child worktree from an existing worktree's context menu. T
 
 When you create from a **Linear issue**, Orca uses Linear's own branch name for that issue (when Linear provides one) as the branch override — the same name Linear would suggest in its UI — instead of only slugifying the issue title.
 
-The Branch name field is only offered when you're creating from a typed workspace name or a base branch. When the workspace is tied to a tracked work item, the branch is derived from that item — a linked GitHub PR even re-resolves the branch at submit — so Orca hides the field to avoid a silently-ignored override.
+The Branch name field is only offered when you're creating from a typed workspace name or a base branch. When the workspace is tied to a tracked work item, the branch is derived from that item — a linked GitHub PR or GitLab MR even re-resolves the branch at submit — so Orca hides the field to avoid a silently-ignored override.
 
 ## Sidebar layout
 

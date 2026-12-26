@@ -6,6 +6,7 @@ import type {
   BrowserExtensionListResult,
   InstalledBrowserExtension
 } from '../../../shared/browser/extensions/browser-extension-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { openBrowserExtensionOptionsPage } from './tabs-and-windows/browser-extension-options-page'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'
@@ -75,7 +76,7 @@ async function settle(action: () => Promise<void>): Promise<BrowserExtensionActi
     await action()
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 

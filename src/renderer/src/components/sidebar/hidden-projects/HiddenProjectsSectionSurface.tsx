@@ -16,7 +16,9 @@ import {
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { setProjectHidden } from './set-project-hidden'
+import { getRepoDisplayLabelsByPath } from '../../../../../shared/repository/appearance/repo-display-labels'
+import { hiddenProjectLabel } from './hidden-project-label'
+import { showHiddenProjectInSidebar } from './set-project-hidden'
 
 function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
   return repos
@@ -31,6 +33,8 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
   const listId = useId()
   const repos = useUserManagedRepos()
   const hiddenRepos = useMemo(() => selectHiddenRepos(repos), [repos])
+  // Label over every project, so a hidden project keeps its parent folder once its twin is visible too.
+  const repoLabels = useMemo(() => getRepoDisplayLabelsByPath(repos), [repos])
   const [expanded, setExpanded] = useState(false)
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set())
   // Name hosts only when one is not this computer; a local-only list needs no host column.
@@ -51,7 +55,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
 
   const show = async (repo: Repo, key: string): Promise<void> => {
     setPendingKeys((previous) => new Set(previous).add(key))
-    await setProjectHidden([repo], false, repo.displayName)
+    await showHiddenProjectInSidebar(repo)
     setPendingKeys((previous) => {
       const next = new Set(previous)
       next.delete(key)
@@ -93,6 +97,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
             // The full row identity: paired-server twins share id and host, differing by SSH target.
             const key = getRepoRowIdentity(repo)
             const hostLabel = hostLabels?.[index]
+            const label = hiddenProjectLabel(repo, repoLabels)
             return (
               <li
                 key={key}
@@ -100,9 +105,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
                 className="group/hidden-project flex h-7 min-w-0 items-center gap-1.5 rounded-md pl-1.5 pr-0.5 transition-colors hover:bg-worktree-sidebar-accent focus-within:bg-worktree-sidebar-accent"
               >
                 <RepoMark repo={repo} size="md" />
-                <span className="min-w-0 flex-1 truncate text-[13px] leading-4">
-                  {repo.displayName}
-                </span>
+                <span className="min-w-0 flex-1 truncate text-[13px] leading-4">{label}</span>
                 {hostLabel ? (
                   <span className="min-w-0 max-w-[40%] shrink truncate text-[10px] leading-none text-muted-foreground">
                     {hostLabel}
@@ -120,13 +123,13 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
                         ? t(
                             'sidebar.hiddenProjects.showOnHostAriaLabel',
                             'Show {{name}} on {{host}} in the sidebar',
-                            { name: repo.displayName, host: hostLabel }
+                            { name: label, host: hostLabel }
                           )
                         : t(
                             'sidebar.hiddenProjects.showAriaLabel',
                             'Show {{name}} in the sidebar',
                             {
-                              name: repo.displayName
+                              name: label
                             }
                           )
                     }

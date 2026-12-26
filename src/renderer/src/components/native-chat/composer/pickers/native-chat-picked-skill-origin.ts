@@ -2,12 +2,12 @@ import {
   isNativeChatPickedSkillDraft,
   nativeChatCommandTokenPosition
 } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { projectNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import {
   isNativeChatDocumentPickedSkill,
   promptHasSkillAtOffset
-} from '../editor/native-chat-prompt-skill-offset'
+} from '@/store/native-chat/drafts/native-chat-prompt-skill-offset'
 
 function matchesStoredDraftText(
   stored: ReturnType<typeof readNativeChatComposerDraft>,

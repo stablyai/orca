@@ -1,6 +1,5 @@
 // Seal legacy integration credentials after key loading; gh/glab own their tokens separately.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SecretStore } from '../../../shared/secure-storage/secret-store'
 import { classifyUnenvelopedCredential } from '../../../shared/secure-storage/secret-at-rest-protection'
@@ -8,6 +7,7 @@ import {
   hardenExistingSecureFile,
   writeSecureFile
 } from '../../../shared/secure-storage/secure-file'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import {
   getWorkspaceTokenDir,
@@ -27,6 +27,7 @@ import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-stor
 import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-go-api-key-store'
 import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
+import { orcaUserDir } from '../../credentials/orca-user-directory'
 
 type PlaintextCredentialTarget = {
   path: string
@@ -49,7 +50,7 @@ function encFilesIn(dir: string): string[] {
 
 /** Keep credentials outside disposable ORCA_USER_DATA roots. */
 export function orcadCredentialRoot(): string {
-  return join(homedir(), '.orca')
+  return orcaUserDir()
 }
 
 function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
@@ -129,11 +130,7 @@ export async function migratePlaintextCredentials(
       }
     } catch (error) {
       result.failed += 1
-      log(
-        `[secrets] could not seal ${target.path}; left unchanged: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      )
+      log(`[secrets] could not seal ${target.path}; left unchanged: ${errorMessage(error)}`)
     }
   }
   if (result.sealed > 0) {

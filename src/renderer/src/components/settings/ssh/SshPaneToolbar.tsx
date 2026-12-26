@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import { removedSshConfigAliases } from '@/components/settings/ssh/targets/removed-ssh-config-aliases'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -46,7 +47,10 @@ export function SshHostsHeaderActions({
     }
     window.api.ssh
       .listConfigHosts({ refresh: true })
-      .then((result) => apply(result.hosts.filter((h) => h.previouslyRemoved).length))
+      .then((result) => {
+        const { aliases, complete } = removedSshConfigAliases(result)
+        apply(complete ? aliases.length : -1)
+      })
       // Unreadable config must not block restore; its dialog explains the result.
       .catch(() => apply(-1))
   }

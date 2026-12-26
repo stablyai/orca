@@ -1,6 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppStoreSet } from '../../../types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import type {
   HostQualifiedKnownWorktreeResult,
@@ -73,7 +71,7 @@ const inflightKnownSshWorktreeFetches = new Map<
 
 // Deduplicate fallback reads/merges like authoritative scans; concurrent refresh triggers otherwise repeat the same repo/host IPC.
 export async function fetchKnownSshWorktreesForRepo(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   repoId: string,
   executionHostId: SshExecutionHostId
 ): Promise<DetectedWorktreeListResult | null> {
@@ -90,7 +88,7 @@ export async function fetchKnownSshWorktreesForRepo(
 }
 
 export async function runKnownSshWorktreeFetch(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   repoId: string,
   executionHostId: SshExecutionHostId
 ): Promise<DetectedWorktreeListResult | null> {

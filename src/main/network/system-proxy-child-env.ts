@@ -1,5 +1,9 @@
 import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
-import { normalizeProxyUrl, type NetworkProxySettings } from '../../shared/network/network-proxy'
+import {
+  normalizeProxyUrl,
+  SYSTEM_PROXY_LOOPBACK_BYPASS,
+  type NetworkProxySettings
+} from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import {
   applyProxyEnvToChild,
@@ -25,7 +29,6 @@ import {
   type ParsedSystemProxyRules
 } from './system-proxy-pac-rules'
 
-const SYSTEM_PROXY_LOOPBACK_BYPASS = ['localhost', '127.0.0.1', '::1'] as const
 export const DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS = 3_000
 
 export type ResolvedChildProxyEnv = {

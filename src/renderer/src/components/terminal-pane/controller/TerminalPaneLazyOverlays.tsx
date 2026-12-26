@@ -1,13 +1,20 @@
 import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
+import { isPaneOwnerRecoveryError, isWslLoginCheckTimeout } from '../errors/terminal-error-display'
+import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
+import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
-import type { TerminalPaneController } from './use-terminal-pane-controller'
-import { useAppStore } from '@/store/index'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
+import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
-import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
+import {
+  selectWslHostAwaitingUserConnect,
+  wslHostConnectKeys
+} from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
+import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-bridge-offline-strip-shown'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
@@ -45,60 +52,85 @@ const TerminalQuickCommandEditorDialog = lazy(() =>
 )
 
 export function TerminalPaneLazyOverlays({
-  controller,
+  tabSurface,
+  paneHost,
+  linkAction,
+  search,
+  dialogs,
+  errors,
+  daemonActions,
+  ptyCallbacks,
+  quickCommands,
+  startupActions,
+  closeActions,
+  mount,
+  activeView,
   paneOnClient,
   errorReplacedByStartCard,
   hasOpenedSearch
-}: {
-  controller: TerminalPaneController
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'linkAction'
+  | 'search'
+  | 'dialogs'
+  | 'errors'
+  | 'daemonActions'
+  | 'ptyCallbacks'
+  | 'quickCommands'
+  | 'startupActions'
+  | 'closeActions'
+  | 'mount'
+  | 'activeView'
+> & {
   paneOnClient: boolean
   errorReplacedByStartCard: boolean
   hasOpenedSearch: boolean
 }): React.JSX.Element {
+  const { isActive, tabId } = tabSurface
+  const { paneTransportsRef } = paneHost
+  const { closeTerminalLinkActions, terminalLinkActionRequest } = linkAction
+  const { searchInputRef, searchOpen, searchStateRef, setSearchOpen } = search
   const {
-    activeAgentId,
-    activePane,
     agentSessionContinuation,
     agentSessionFork,
-    closeTerminalLinkActions,
-    daemonActions,
-    dismissTerminalError,
-    handleRequestClosePane,
-    isActive,
-    openDiskSpaceAnalyzer,
-    paneTransportsRef,
     quickCommandDraft,
     quickCommandEditorHostId,
     quickCommandEditorOpen,
-    saveQuickCommand,
-    searchInputRef,
-    searchOpen,
-    searchStateRef,
-    sessionStateSaveFailureMessage,
     setAgentSessionContinuation,
     setAgentSessionFork,
-    setQuickCommandEditorOpen,
-    setSearchOpen,
-    setSessionStateSaveFailureMessage,
-    showSshReconnectOverlay,
-    tabId,
-    terminalLinkActionRequest,
-    terminalManager,
-    visibleTerminalError
-  } = controller
+    setQuickCommandEditorOpen
+  } = dialogs
+  const { sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage } = errors
+  const { dismissTerminalError } = ptyCallbacks
+  const { saveQuickCommand } = quickCommands
+  const { openDiskSpaceAnalyzer } = startupActions
+  const { handleRequestClosePane } = closeActions
+  const { terminalManager } = mount
+  const { activeAgentId, activePane, showSshReconnectOverlay, visibleTerminalError } = activeView
   // WSL hosts off and this host not connected yet: the pane's error is a wait on the user's Connect.
-  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
-  const awaitingConnect = useAppStore((s) =>
-    selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
+  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(tabSurface.worktreeId)
+  const awaitingConnect = useAppStoreFieldsWhen(
+    ownerEnvironmentId !== null,
+    wslHostConnectKeys,
+    (state) => selectWslHostAwaitingUserConnect(state, ownerEnvironmentId),
+    false
   )
-  // Read only while an error shows: a share project's missing distro gets its own next steps.
-  const wslBridgeDistro = useAppStore((s) => {
-    const worktree =
-      visibleTerminalError && controller.worktreeId
-        ? findWorktreeById(s, controller.worktreeId)
-        : null
-    return worktree ? (parseWslUncPath(worktree.path)?.distro ?? null) : null
-  })
+  const errorWorktreeId = visibleTerminalError ? tabSurface.worktreeId : null
+  const wslBridgeDistro = useAppStoreFieldsWhen(
+    Boolean(errorWorktreeId),
+    ['activeWorktreeId', 'activeWorkspaceExecutionHostId', 'repos', 'worktreesByRepo'],
+    (state) => {
+      const worktree = errorWorktreeId ? findWorktreeById(state, errorWorktreeId) : null
+      return worktree ? (parseWslUncPath(worktree.path)?.distro ?? null) : null
+    },
+    null
+  )
+  const paneError = useErrorBesideWslBridgeOfflineStrip(
+    tabSurface.worktreeId,
+    visibleTerminalError?.error ?? null
+  )
   // Why an effect: the pane's server lives on its transport, a ref render can't read.
   const [connectTarget, setConnectTarget] = useState<string | null>(null)
   const activePaneId = activePane?.id
@@ -112,6 +144,12 @@ export function TerminalPaneLazyOverlays({
       })
     )
   }, [awaitingConnect, ownerEnvironmentId, activePaneId, visibleTerminalError, paneTransportsRef])
+  // Its remount rebuilds every split, and a tab in chat view refuses one.
+  const offersStartRetry =
+    useStartRetryOffered(tabId) &&
+    paneHost.paneCount === 1 &&
+    !activeView.showsChat &&
+    isWslLoginCheckTimeout(visibleTerminalError?.error ?? '')
   const connectHost =
     connectTarget !== null
       ? async (): Promise<boolean> => {
@@ -128,6 +166,7 @@ export function TerminalPaneLazyOverlays({
     <>
       {/* Let SSH recovery and a stopped WSL distro's Start own the pane instead of the raw error toast. */}
       {visibleTerminalError &&
+      paneError !== null &&
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&
@@ -135,7 +174,7 @@ export function TerminalPaneLazyOverlays({
         ? createPortal(
             <Suspense fallback={null}>
               <TerminalErrorToast
-                error={visibleTerminalError.error}
+                error={paneError}
                 sshReconnectOwned={visibleTerminalError.sshReconnectOwned}
                 agentId={activeAgentId}
                 paneOnClient={paneOnClient}
@@ -149,10 +188,18 @@ export function TerminalPaneLazyOverlays({
                         // Why the held pane's own retry: the card keeps "Retrying…" until it is known.
                         return (
                           transport?.retryPaneOwner?.() ??
-                          Promise.resolve(transport?.retryRecovery?.() ?? false)
+                          Promise.resolve(transport?.retryRecovery?.(true) ?? false)
                         )
                       }
-                    : undefined
+                    : offersStartRetry
+                      ? () =>
+                          requestTerminalPaneRecovery({
+                            tabId,
+                            ptyId: null,
+                            reason: 'spawn-left-pane-unbound',
+                            trigger: 'user'
+                          })
+                      : undefined
                 }
                 onOpenNewTerminal={() => void openTerminalBesideTab(tabId)}
                 onClosePane={() => handleRequestClosePane(activePane.id)}
@@ -180,7 +227,11 @@ export function TerminalPaneLazyOverlays({
           <Suspense fallback={null}>
             <TerminalSearch
               isOpen={searchOpen}
-              onClose={() => setSearchOpen(false)}
+              onClose={() => {
+                // Before the bar unmounts its focused control, which would drop focus on <body>.
+                focusPanePreservingOverlays(activePane)
+                setSearchOpen(false)
+              }}
               searchAddon={
                 searchOpen
                   ? (activePane.searchAddon ?? null)

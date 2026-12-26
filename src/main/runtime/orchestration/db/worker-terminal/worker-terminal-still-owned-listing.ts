@@ -36,13 +36,13 @@ export type SweptDeadWorkerTerminalRelease = {
  * `user_kept`, `user_owned`, or coordinator-retained succeeded/failed rows).
  */
 export function listSettledWorkerTerminalsStillOwned(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   afterOwnerDispatchId: string,
   limit: number,
   updatedBefore: string
 ): (WorkerTerminalResourceRow & { eligible: number })[] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RES_WORKER_TERMINAL_RESOURCE_COLUMNS names every column of WorkerTerminalResourceRow plus eligible.
-  return this.db
+  return db.db
     .prepare(
       // Pages on the partial index's own key, so each page reads at most `limit` entries; legacy fences
       // and user-kept/taken-over rows never enter the index.
@@ -102,7 +102,7 @@ export function canSettleSweptDeadWorkerTerminal(
   ) {
     return false
   }
-  const owner = database.getWorkerDispatch(current.owner_dispatch_id)
+  const owner = database.workerDispatches.getWorkerDispatch(current.owner_dispatch_id)
   return owner?.state === 'stopped' || owner?.state === 'abandoned'
 }
 
@@ -124,11 +124,11 @@ export function releaseTerminalLessStoppedWorkerInTransaction(
   database: OrchestrationDb,
   dispatchId: string
 ): void {
-  if (database.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)) {
+  if (database.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)) {
     return
   }
-  const dispatch = database.getDispatchContextById(dispatchId)
-  const worker = database.getWorkerDispatch(dispatchId)
+  const dispatch = database.dispatches.getDispatchContextById(dispatchId)
+  const worker = database.workerDispatches.getWorkerDispatch(dispatchId)
   if (
     dispatch &&
     worker &&

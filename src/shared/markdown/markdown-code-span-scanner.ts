@@ -9,9 +9,9 @@ import {
   forEachMarkdownLine
 } from './markdown-fence-scanner'
 
-const BLANK_LINE = /^[ \t\r]*$/
+export const BLANK_LINE = /^[ \t\r]*$/
 const BLOCKQUOTE_PREFIX = /^(?: {0,3}>[ \t]?)+/
-const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
+export const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
 const LEADING_WHITESPACE = /^[ \t]*/
 
 // Match marked’s block tags: div interrupts a paragraph, while br stays inline.
@@ -23,6 +23,8 @@ const HTML_BLOCK_START = [
   `</?(?:${HTML_BLOCK_TAG})(?: +|/?>|$)`,
   '<(?:script|pre|style|textarea|!--)' // a declaration or PI does not interrupt
 ].join('|')
+
+export const HEADING_OR_BREAK_LINE = new RegExp(`^ {0,3}(?:${HEADING_OR_BREAK})`)
 
 // These single-line blocks force the next line into a new block.
 const SINGLE_LINE_BLOCK = new RegExp(`^ {0,3}(?:${HEADING_OR_BREAK}|(?:=+|-+)[ \\t]*$)`)

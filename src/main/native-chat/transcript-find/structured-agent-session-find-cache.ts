@@ -5,7 +5,7 @@ import { unrefTimer } from '../../../shared/timers/unref-timer'
 import type {
   JournalFindRow,
   JournalSqlFindReads
-} from '../agent-session-journal/journal-find-reads'
+} from '../agent-session-journal/find/journal-find-reads'
 
 type FindText = string | null
 type FindTextPage = Map<string, FindText | { count: number; foldedQuery: string } | undefined>

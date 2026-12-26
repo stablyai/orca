@@ -1,5 +1,6 @@
-import { useGitHubItemTargetIdentity } from './github-work-item-target-context'
+import { useGitHubItemTargetIdentity } from './use-github-item-target-identity'
 import { toast } from 'sonner'
+import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { translate } from '@/i18n/i18n'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { getGitHubSourceRuntimeHost } from '@/lib/work-items/github/github-source-runtime-context'
@@ -211,7 +212,9 @@ export function useGitHubTaskRefresh({
           continue
         }
         // Each failed click reports once here; the entry keeps whatever it already showed.
-        if (outcome.status !== 'accepted') {
+        if (outcome.status === 'failed' && isWslDistroNotRunningRefusal(outcome.error)) {
+          toast.error(outcome.error)
+        } else if (outcome.status !== 'accepted') {
           toast.error(
             translate(
               'auto.components.GitHubItemDialog.refreshTaskFailed',

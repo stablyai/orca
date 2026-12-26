@@ -41,13 +41,17 @@ export function isCodexHeaderReadyScreen(screen: string): boolean {
  * Dialogs replace the composer, so quoted questions must not block it. Mid-turn safety relies on quiescence;
  * tui.animations=false, tui.effects.progress=false or a tui.terminal_title without activity/spinner removes it. */
 export function isCodexComposerReadyScreen(screen: string): boolean {
+  return findCodexReadyComposerRow(screen) !== null
+}
+
+export function findCodexReadyComposerRow(screen: string): number | null {
   const lines = screen.split('\n')
   const composer = lines.findLastIndex((line) => CODEX_EMPTY_COMPOSER_RE.test(line))
   if (composer === -1 || hasBusyStatusRowAbove(lines, composer)) {
-    return false
+    return null
   }
   const header = findCodexHeader(screen)
-  return header === null || !CODEX_HEADER_LOADING_RE.test(header.text)
+  return header !== null && CODEX_HEADER_LOADING_RE.test(header.text) ? null : composer
 }
 
 // Earlier answers can quote the busy marker; inspect only the adjacent status row.

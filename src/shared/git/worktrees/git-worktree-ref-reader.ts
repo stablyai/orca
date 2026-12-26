@@ -2,7 +2,8 @@ import { constants } from 'node:fs'
 import { lstat, open, readlink, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
-import { isMissingGitAdminEntry, readGitAdminFile } from '../metadata/git-common-directory'
+import { readGitAdminFile } from '../metadata/git-common-directory'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const MAX_REF_FILE_BYTES = 4096
 const NO_FOLLOW_FLAG = constants.O_NOFOLLOW
@@ -171,7 +172,7 @@ async function readAdminRefLink(
   try {
     rawTarget = await waitForPromiseWithSignal(readlink(filePath, { encoding: 'buffer' }), signal)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return { kind: 'missing' }
     }
     if (isAbortedError(error, signal)) {
@@ -208,7 +209,7 @@ export async function readAdminRefFile(
         return { kind: 'unresolved' }
       }
     } catch (error) {
-      if (isMissingGitAdminEntry(error)) {
+      if (isDefinitiveAbsence(error)) {
         return { kind: 'missing' }
       }
       throw error
@@ -216,7 +217,7 @@ export async function readAdminRefFile(
     try {
       return await readBoundedRefContent(filePath, 0, signal)
     } catch (error) {
-      if (isMissingGitAdminEntry(error) || getFsErrorCode(error) === 'EISDIR') {
+      if (isDefinitiveAbsence(error) || getFsErrorCode(error) === 'EISDIR') {
         return { kind: 'missing' }
       }
       throw error
@@ -229,7 +230,7 @@ export async function readAdminRefFile(
     if (code === 'ELOOP' || code === 'EMLINK') {
       return readAdminRefLink(filePath, signal)
     }
-    if (code === 'EISDIR' || isMissingGitAdminEntry(error)) {
+    if (code === 'EISDIR' || isDefinitiveAbsence(error)) {
       return { kind: 'missing' }
     }
     throw error

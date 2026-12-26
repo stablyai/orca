@@ -159,7 +159,7 @@ export class LeafRecordReuse {
     return leaf.ptyId === null && existing?.ptyId === null && this.builtFrom.get(existing) === leaf
   }
 
-  /** The leaf's record for this sync: kept when a rebuild would match it; with the switch off, always built. */
+  /** The leaf's record for this sync: kept when a rebuild would match it. */
   record(leafKey: string, input: SyncLeafRecordInput): RuntimeLeafRecord {
     const { existing, ptyId, leaf } = input
     if (

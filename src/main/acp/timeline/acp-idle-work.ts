@@ -1,10 +1,19 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AcpIdleWorkChange } from '../acp-dialects/acp-dialect'
+import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff-fields'
+
+export type AcpIdleWorkChange = {
+  open?: readonly string[]
+  settled?: readonly string[]
+  clearPrefixes?: readonly string[]
+  /** The call left work running whose end the agent never reports; a bounded hold stands in for it. */
+  endsUnreported?: true
+}
 
 // Tracks dialect-reported background work with open order so wait snapshots only clear prior keys.
 export class AcpIdleWork {
   private seq = 0
   private evictedMinStart: number | null = null
+  private unreportedHoldUntil = 0
   private readonly open = new BoundedMap<string, number>({ maxEntries: 512 })
   private readonly callStartedAt = new BoundedMap<string, number>({
     maxEntries: 256,
@@ -18,10 +27,13 @@ export class AcpIdleWork {
     return this.open.size
   }
 
+  holdsUnreported = (now: number): boolean => now < this.unreportedHoldUntil
+
   clear(): void {
     this.open.clear()
     this.callStartedAt.clear()
     this.evictedMinStart = null
+    this.unreportedHoldUntil = 0
     this.seq = 0
   }
 
@@ -29,7 +41,8 @@ export class AcpIdleWork {
     toolCallId: string,
     change: AcpIdleWorkChange | undefined,
     terminal: boolean,
-    started = false
+    started: boolean,
+    at: number
   ): void {
     let cutoff = this.callStartedAt.peek(toolCallId)
     if (cutoff === undefined) {
@@ -39,6 +52,9 @@ export class AcpIdleWork {
       }
     }
     if (change) {
+      if (change.endsUnreported) {
+        this.unreportedHoldUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+      }
       if (change.clearPrefixes?.length) {
         for (const [key, openedAt] of this.open.entries()) {
           if (openedAt <= cutoff && change.clearPrefixes.some((prefix) => key.startsWith(prefix))) {

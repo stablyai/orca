@@ -60,8 +60,3 @@ export function getExistingLinearAgentSkillSetupReminderState(
 ): LinearAgentSkillSetupReminderState | undefined {
   return reminderStateByRuntimeKey.get(localDismissStorageKey)
 }
-
-export function resetLinearAgentSkillSetupReminderState(): void {
-  reminderStateByRuntimeKey.clear()
-  nextActivationId = 0
-}

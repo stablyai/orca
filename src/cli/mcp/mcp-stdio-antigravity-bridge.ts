@@ -9,15 +9,13 @@ import {
   takeMatchedResponseIds,
   toolsListRequestIds
 } from '../../shared/mcp-servers/mcp-tools-list-jsonrpc'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const MAX_SERVER_LINE_BYTES = 16 * 1024 * 1024
 /** Client `tools/list` and `notifications/cancelled` lines are tiny; skip buffering larger calls. */
 const MAX_CLIENT_INSPECT_BYTES = 16 * 1024
 const MAX_PENDING_IDS = 1_024
 const OVERSIZED_SAMPLE_BYTES = 512
-
-const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const appendTailSample = (prev: Buffer, chunk: Buffer): Buffer =>
   Buffer.from(

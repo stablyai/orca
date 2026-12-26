@@ -4,6 +4,7 @@ import type {
 } from '../../journal/agent-session-journal-types'
 import { isAgentInlineImagePath } from '../../../native-chat/input/composer/agent-inline-image-types'
 import { nativeChatQuestionOptionLabel } from '../../../native-chat/input/questions/native-chat-question-option-label'
+import { encodeQuestionOptionId, decodeQuestionOptionId } from './question-option-id'
 
 const GROUP_ANSWER_PREFIX = 'question-group:'
 
@@ -12,6 +13,9 @@ const SINGLE_QUESTION_ID = 'q1'
 
 /** Longest option id a host takes, which also bounds an answer packed into one. */
 export const AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH = 1024
+
+/** Maximum questions accepted in one multi-question card (matches Codex/Grok prompt cards). */
+export const AGENT_SESSION_QUESTION_MAX_QUESTIONS = 64
 
 /** Largest typed answer to one question, in UTF-8 bytes. */
 export const AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES = 64 * 1024
@@ -53,27 +57,6 @@ export function agentSessionPromptQuestions(
   ]
 }
 
-function encodeLegacyFreeTextAnswer(questionId: string, answer: string): string {
-  return `${encodeURIComponent(questionId)}:${encodeURIComponent(answer)}`
-}
-
-function decodeLegacyFreeTextAnswer(
-  optionId: string
-): { questionId: string; answer: string } | null {
-  const separator = optionId.indexOf(':')
-  if (separator <= 0) {
-    return null
-  }
-  try {
-    return {
-      questionId: decodeURIComponent(optionId.slice(0, separator)),
-      answer: decodeURIComponent(optionId.slice(separator + 1))
-    }
-  } catch {
-    return null
-  }
-}
-
 /** Pack into optionId for older hosts' answers and older clients' receipts. */
 export function legacyAgentSessionSelectedOptionId(
   body: Pick<AgentJournalQuestionItem, 'questions' | 'freeTextInput'>,
@@ -90,7 +73,7 @@ export function legacyAgentSessionSelectedOptionId(
   return (
     answer.optionIds[0] ??
     (other !== undefined && (other.length > 0 || body.freeTextInput?.allowEmpty)
-      ? encodeLegacyFreeTextAnswer(answer.questionId, other)
+      ? encodeQuestionOptionId(answer.questionId, other)
       : null)
   )
 }
@@ -115,7 +98,7 @@ export function legacyAgentSessionQuestionAnswers(
   if (body.options.some((option) => option.id === optionId)) {
     return [{ questionId, optionIds: [optionId] }]
   }
-  const freeText = decodeLegacyFreeTextAnswer(optionId)
+  const freeText = decodeQuestionOptionId(optionId)
   return body.freeTextQuestionId &&
     freeText?.questionId === body.freeTextQuestionId &&
     (freeText.answer.trim().length > 0 || body.freeTextInput?.allowEmpty === true)

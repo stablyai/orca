@@ -6,6 +6,7 @@ import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-a
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { useAppStore } from '@/store/index'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
@@ -97,7 +98,7 @@ function sendPaneSplit(
     },
     (error: unknown) => {
       forgetFocus()
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (refusedAsToday(message)) {
         return
       }

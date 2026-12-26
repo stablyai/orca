@@ -10,10 +10,10 @@ import {
 } from '../../../wsl/discovery/wsl-default-distro'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
-import type { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import type { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
+import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
@@ -54,6 +54,7 @@ import {
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
   antigravitySpawnFailureMessage,
   buildMissingAntigravityReadingResult,
+  formatAgyErrorForDisplay,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
 
@@ -308,7 +309,11 @@ async function readAntigravityUsage(
   }
 
   if (reading.buckets.length === 0) {
-    return unavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', now())
+    return unavailable(
+      formatAgyErrorForDisplay(reading.emptyQuotaNote ?? '') ?? ANTIGRAVITY_NO_QUOTA_REASON,
+      'usage-unavailable',
+      now()
+    )
   }
 
   return projectAntigravityUsageLimits(reading, now())

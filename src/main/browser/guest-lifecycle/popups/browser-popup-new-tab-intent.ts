@@ -7,6 +7,7 @@ export type NewBrowserTabPopupRequest = {
   disposition: string
   postBody?: Electron.PostBody | null
   features?: string
+  referrer?: Electron.Referrer
 }
 
 export function isUnnamedBrowserPopupFrame(frameName: string): boolean {

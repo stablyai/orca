@@ -93,6 +93,10 @@ export async function recordConfiguredDefault(
   current: () => boolean,
   source?: AgentModelCatalogListing | null
 ): Promise<void> {
+  // DSH's launch-time .env provenance cannot be recovered from the current filesystem.
+  if (record.provider === 'dsh') {
+    return
+  }
   const accountHome = record.accountHome
   if (!agentModelCatalogDefaultFollowsAccount(record.provider)) {
     if (!deps.workspaceMayOverrideDefaultModel) {

@@ -1,6 +1,9 @@
 // An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
 
-import type { AgentJournalMcpApp } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  mcpAppVersion,
+  type AgentJournalMcpApp
+} from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
@@ -12,6 +15,7 @@ import {
   type AgentSessionMcpAppReadResourceResult,
   type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
@@ -54,7 +58,7 @@ async function answer<T>(
     if (error instanceof McpAppConfirmationRequired) {
       return { ok: false, message: error.message, confirm: { tool: error.tool } }
     }
-    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    return { ok: false, message: errorMessage(error) }
   }
 }
 
@@ -68,6 +72,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     name: 'agentSession.mcpAppDocument',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppDocumentParams,
     handler: async ({ sessionId, itemId }, ctx): Promise<AgentSessionMcpAppDocumentResult> => {
       const app = await appOfRow(ctx, sessionId, itemId)
@@ -75,7 +80,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         return { ok: false, reason: 'not-an-app' }
       }
       const snapshot = await readMcpAppSnapshot(app)
-      return snapshot ? { ok: true, snapshot } : { ok: false, reason: 'gone' }
+      return snapshot
+        ? { ok: true, snapshot, version: mcpAppVersion(app) }
+        : { ok: false, reason: 'gone' }
     }
   }),
   // Calls spend the person's MCP credentials, so only their own clients make them.
@@ -83,6 +90,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     name: 'agentSession.mcpAppCallTool',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppCallToolParams,
     handler: ({ sessionId, itemId, name, arguments: args, confirmed }, ctx) =>
       answer(async () => {
@@ -99,6 +107,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     name: 'agentSession.mcpAppSetModelContext',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppModelContextParams,
     handler: ({ sessionId, itemId, content, structuredContent }, ctx) =>
       answer(async () => {
@@ -120,6 +129,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     name: 'agentSession.mcpAppReadResource',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppReadResourceParams,
     handler: ({ sessionId, itemId, uri }, ctx) =>
       answer(async () => {

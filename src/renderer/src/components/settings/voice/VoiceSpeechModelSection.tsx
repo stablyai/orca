@@ -32,11 +32,13 @@ type VoiceSpeechModelSectionProps = {
   /** The model to set up, tagged Recommended, while dictation has no usable model. */
   setUpModelId: string | undefined
   setUpPending: boolean
+  /** The team allows only models that run on this computer. */
+  cloudBlocked: boolean
   onSetUp: () => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   onOpenCloudSetup: (modelId: string) => void
   onRefreshModelStates: () => void
-  /** Provider rows (API keys, base URL) shown under the cloud models. */
+  /** Provider rows (API keys, base URL), shown under the cloud models or while the team blocks them. */
   cloudSettings: React.ReactNode
 }
 
@@ -47,6 +49,7 @@ export function VoiceSpeechModelSection({
   ratingLanguage,
   setUpModelId,
   setUpPending,
+  cloudBlocked,
   onSetUp,
   onUpdateVoiceSettings,
   onOpenCloudSetup,
@@ -57,8 +60,9 @@ export function VoiceSpeechModelSection({
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
   const [chosenTab, setTab] = useState<VoiceSpeechModelTab | null>(null)
   // While a model is recommended, open on the tab that shows it.
-  const tab =
-    chosenTab ?? (selectedModel && !setUpModelId ? speechModelTab(selectedModel) : 'local')
+  const tab = cloudBlocked
+    ? 'local'
+    : (chosenTab ?? (selectedModel && !setUpModelId ? speechModelTab(selectedModel) : 'local'))
   const [pendingDeleteModelIds, setPendingDeleteModelIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
@@ -94,20 +98,30 @@ export function VoiceSpeechModelSection({
     <SettingsGroup
       id={VOICE_SETTING_ANCHORS.speechModel}
       title={title}
+      description={
+        cloudBlocked
+          ? t(
+              'components.settings.voice.models.teamLocalOnly',
+              'Cloud speech models and AI cleanup are turned off by your team.'
+            )
+          : undefined
+      }
       action={
-        <SettingsSegmentedControl
-          size="sm"
-          value={tab}
-          onChange={setTab}
-          ariaLabel={t('components.settings.voice.models.where', 'Where models run')}
-          options={[
-            {
-              value: 'local',
-              label: t('components.settings.voice.models.local', 'On this computer')
-            },
-            { value: 'cloud', label: t('components.settings.voice.models.cloud', 'Cloud') }
-          ]}
-        />
+        cloudBlocked ? undefined : (
+          <SettingsSegmentedControl
+            size="sm"
+            value={tab}
+            onChange={setTab}
+            ariaLabel={t('components.settings.voice.models.where', 'Where models run')}
+            options={[
+              {
+                value: 'local',
+                label: t('components.settings.voice.models.local', 'On this computer')
+              },
+              { value: 'cloud', label: t('components.settings.voice.models.cloud', 'Cloud') }
+            ]}
+          />
+        )
       }
     >
       {/* Model rows span the card so the selected row's highlight reaches its edges. */}
@@ -146,7 +160,7 @@ export function VoiceSpeechModelSection({
           ))}
         </div>
       </div>
-      {tab === 'cloud' ? cloudSettings : null}
+      {tab === 'cloud' || cloudBlocked ? cloudSettings : null}
       <VoiceDictationLanguageSetting
         voiceSettings={voiceSettings}
         selectedModel={selectedModel}

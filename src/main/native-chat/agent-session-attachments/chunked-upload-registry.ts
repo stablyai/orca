@@ -8,6 +8,7 @@ type RegistryEntry<T> = {
   working: boolean
   /** Aborted mid-I/O: gone to callers, but it keeps its slot until the I/O settles. */
   retired: boolean
+  replacement?: { resume: () => void; cancel: (reason: Error) => void }
 }
 
 export type ChunkedUploadRegistryOptions<T> = {
@@ -65,6 +66,26 @@ export class ChunkedUploadRegistry<T> {
   /** Includes a retired entry with live I/O, so nothing removes what it may still write. */
   has(uploadId: string): boolean {
     return this.entries.has(uploadId)
+  }
+
+  /** A reconnect can replace an interrupted upload, even one already aborted mid-write. */
+  retireMatching(matches: (upload: T) => boolean): Promise<void> | undefined {
+    for (const [id, entry] of this.entries) {
+      if (!matches(entry.value)) {
+        continue
+      }
+      if (!entry.working) {
+        this.expire(id)
+        return undefined
+      }
+      // The reconnect itself may have lost its connection. Only the last caller needs a slot.
+      entry.replacement?.cancel(new Error(this.options.notFoundMessage))
+      entry.retired = true
+      return new Promise<void>((resume, cancel) => {
+        entry.replacement = { resume, cancel }
+      })
+    }
+    return undefined
   }
 
   isWorking(uploadId: string): boolean {
@@ -126,6 +147,7 @@ export class ChunkedUploadRegistry<T> {
     }
     clearTimeout(entry.ttlTimer)
     this.entries.delete(uploadId)
+    entry.replacement?.resume()
     return entry.value
   }
 

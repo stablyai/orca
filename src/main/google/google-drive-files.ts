@@ -39,19 +39,24 @@ export type DriveFile = z.infer<typeof DriveFileSchema>
 const ID = /^[A-Za-z0-9_-]{19,}$/
 const LINKED_ID = [
   /\/(?:document|spreadsheets|presentation|drawings|forms|file)\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/,
-  /\/folders\/([A-Za-z0-9_-]+)/,
-  /[?&]id=([A-Za-z0-9_-]+)/
+  /\/folders\/([A-Za-z0-9_-]+)/
 ]
 
 /** The id in a Drive, Docs or Sheets link, or the id itself; null for anything else. */
 export function driveIdOf(ref: string): string | null {
   const trimmed = ref.trim()
   if (/^https:\/\/(docs|drive|sheets)\.google\.com\//.test(trimmed)) {
+    // URL deletes line breaks and tabs, which would glue the next pasted line onto the id.
+    const url = new URL(trimmed.replace(/[\t\r\n].*/s, ''))
     for (const pattern of LINKED_ID) {
-      const id = pattern.exec(trimmed)?.[1]
+      const id = pattern.exec(url.pathname)?.[1]
       if (id) {
         return id
       }
+    }
+    const id = /^[A-Za-z0-9_-]+/.exec(url.searchParams.get('id') ?? '')?.[0]
+    if (id) {
+      return id
     }
     throw new GoogleToolError(
       'That Google link has no file id Orca can use. Use the id `orca drive search` prints.'
@@ -135,7 +140,7 @@ export async function resolveFolder(
   api: GoogleApi,
   ref: string,
   purpose: 'destination' | 'search' = 'destination'
-): Promise<{ id: string; name: string }> {
+): Promise<{ id: string; name: string; headers?: Record<string, string> }> {
   const trimmed = ref.trim()
   if (/^(root|my drive)$/i.test(trimmed)) {
     return { id: 'root', name: 'My Drive' }
@@ -143,12 +148,15 @@ export async function resolveFolder(
   const id = driveIdOf(trimmed)
   if (id) {
     // A bare id-shaped ref may be a folder's name instead; a link only ever names an id.
-    const file = id === trimmed ? await findDriveFile(api, id) : await getDriveFile(api, id)
+    const headers =
+      purpose === 'search' && id !== trimmed ? requireDriveRef(trimmed).headers : undefined
+    const file =
+      id === trimmed ? await findDriveFile(api, id) : await getDriveFile(api, id, headers)
     if (file) {
       if (file.mimeType !== FOLDER_TYPE) {
         throw new GoogleToolError(`${inlineName(file.name)} is a file, not a folder.`)
       }
-      return { id: file.id, name: file.name }
+      return { id: file.id, name: file.name, ...(headers ? { headers } : {}) }
     }
   }
   const url = allDrives(new URL(`${DRIVE}/files`))

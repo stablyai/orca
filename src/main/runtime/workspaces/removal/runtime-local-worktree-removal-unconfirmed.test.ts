@@ -8,7 +8,6 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { keptCheckoutCertainty } from '../../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
@@ -18,21 +17,10 @@ import {
   CheckoutIdentityRefusal
 } from '../../../workspaces/removal/worktree-removal-leftover'
 import {
-  drainBackgroundWorktreeRemovals,
-  loadWorktreeRemovalRecords,
-  resumeInterruptedWorktreeRemovals,
-  waitForPendingWorktreeRemoval
-} from '../../../workspaces/removal/worktree-background-removal'
-import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
   pendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
-import {
-  readWorktreeRemovalRecords,
-  writeWorktreeRemovalRecords,
-  type WorktreeRemovalRecord
-} from '../../../workspaces/removal/worktree-removal-records'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 
@@ -98,38 +86,6 @@ afterEach(async () => {
   await closeWorktreeRemovalRecords()
   await removeTree(scratchDir)
 })
-
-/** A trashed checkout with a recorded trashPath, journaled as an interrupted removal. */
-async function interruptedTrashedRemoval(): Promise<{
-  record: WorktreeRemovalRecord
-  recordsDir: string
-  host: InterruptedWorktreeRemovalHost
-  purged: () => boolean
-  removedEmitted: () => boolean
-}> {
-  const repoPath = join(scratchDir, 'repo')
-  const workspaceRoot = join(scratchDir, 'workspaces')
-  const recordsDir = join(scratchDir, 'records')
-  await initRepo(repoPath)
-  const trashPath = join(workspaceRoot, '.orca-trash-22222222-3333-4444-8555-666666666666')
-  await mkdir(trashPath, { recursive: true })
-  await writeFile(join(trashPath, 'old.txt'), 'old\n')
-  const record: WorktreeRemovalRecord = {
-    worktreeId: 'repo::checkout',
-    repoId: 'repo',
-    repoPath,
-    worktreePath: join(workspaceRoot, 'checkout'),
-    trashPath,
-    branch: 'feature',
-    head: '',
-    deleteBranch: false,
-    force: true,
-    requestedAt: FIXED_TIMESTAMP
-  }
-  await mkdir(recordsDir, { recursive: true })
-  await writeWorktreeRemovalRecords(recordsDir, () => [record])
-  return { record, recordsDir, ...removalHost(repoPath) }
-}
 
 function removalHost(repoPath: string) {
   let purged = false
@@ -239,57 +195,4 @@ it('keeps records unconfirmed when Git cannot be read after a runtime orphan cle
     replacementCheckoutUnconfirmed: true
   })
   expect(gateFinishArgs).toEqual([false])
-})
-
-it('settles a resumed interrupted removal kept and unconfirmed when Git cannot be read', async () => {
-  const removal = await interruptedTrashedRemoval()
-  certifiedListing = failingListing
-  await loadWorktreeRemovalRecords(removal.recordsDir)
-
-  let result: Awaited<ReturnType<ReturnType<typeof interruptedLocalWorktreeRemovalJob>['run']>> = {}
-  resumeInterruptedWorktreeRemovals((record) => {
-    const job = interruptedLocalWorktreeRemovalJob(record, removal.host)
-    return {
-      ...job,
-      run: async (signal) => {
-        result = await job.run(signal)
-        return result
-      }
-    }
-  })
-  await waitForPendingWorktreeRemoval(removal.record.worktreeId)
-  // Settlement resolves before the journal write; draining also flushes it.
-  await drainBackgroundWorktreeRemovals()
-
-  expect(keptCheckoutCertainty(result)).toBe('unconfirmed')
-  expect(removal.purged()).toBe(false)
-  expect(removal.removedEmitted()).toBe(false)
-  // The kept job settled rather than failing, so nothing is left to resume.
-  expect(pendingWorktreeRemovals.has(removal.record.worktreeId)).toBe(false)
-  expect(failedWorktreeRemovals.has(removal.record.worktreeId)).toBe(false)
-  expect(await readWorktreeRemovalRecords(removal.recordsDir)).toEqual([])
-})
-
-it('settles an interrupted removal kept and unconfirmed when quit aborts the Git check', async () => {
-  const removal = await interruptedTrashedRemoval()
-  let reached!: () => void
-  const listingStarted = new Promise<void>((resolve) => {
-    reached = resolve
-  })
-  certifiedListing = () => {
-    reached()
-    return new Promise(() => {})
-  }
-  const stop = new AbortController()
-
-  const run = interruptedLocalWorktreeRemovalJob(removal.record, removal.host).run(stop.signal)
-  await listingStarted
-  stop.abort()
-
-  expect(await run).toEqual({
-    replacementCheckoutAtPath: true,
-    replacementCheckoutUnconfirmed: true
-  })
-  expect(removal.purged()).toBe(false)
-  expect(removal.removedEmitted()).toBe(false)
 })

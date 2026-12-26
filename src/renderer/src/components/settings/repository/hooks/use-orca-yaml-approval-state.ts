@@ -6,9 +6,11 @@ import {
   subscribePairedHostOrcaHookTrust
 } from '@/runtime/repo-hooks/remote-orca-hook-trust'
 import { sanitizeTrustedOrcaHooks } from '@/store/slices/ui/ui-slice-hydration-sanitizers'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { canUseRepoWideTrust } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
@@ -18,6 +20,7 @@ export type OrcaYamlApprovalState = {
   isPairedHost: boolean
   pairedTrustLoading: boolean
   pairedTrustError: boolean
+  retryPairedTrust: () => void
   isApproved: boolean
   hasPartialApproval: boolean
   refreshDesktopResidue: () => void
@@ -35,12 +38,19 @@ export function useOrcaYamlApprovalState(
   repoId: string,
   hostId: ExecutionHostId
 ): OrcaYamlApprovalState {
-  const isPairedHost = isPairedRuntimeHostId(hostId)
+  const host = parseExecutionHostId(hostId)
+  const isPairedHost = host?.kind === 'runtime'
+  // Settings can stay open through a disconnect, including a reconnect to the same runtime.
+  const contact = useRuntimeHostStatusSelector(isPairedHost ? host.environmentId : null, (entry) =>
+    entry?.status ? `${entry.connectionGeneration ?? 0}:${entry.hostContactEpoch ?? 0}` : null
+  )
+  const [retry, setRetry] = useState(0)
+  const trustKey = `${hostId}\0${contact ?? ''}:${retry}`
   const [pairedTrustState, setPairedTrustState] = useState<{
-    hostId: ExecutionHostId
+    trustKey: string
     trust: PersistedTrustedOrcaHooks | null
     status: 'loading' | 'ready' | 'error'
-  }>({ hostId, trust: null, status: isPairedHost ? 'loading' : 'ready' })
+  }>({ trustKey, trust: null, status: isPairedHost ? 'loading' : 'ready' })
   const [desktopResidueState, setDesktopResidueState] = useState<{
     repoId: string
     hasResidue: boolean
@@ -61,7 +71,7 @@ export function useOrcaYamlApprovalState(
     const applyTrust = (trust: PersistedTrustedOrcaHooks): void => {
       revision += 1
       status = 'ready'
-      setPairedTrustState({ hostId, trust, status: 'ready' })
+      setPairedTrustState({ trustKey, trust, status: 'ready' })
     }
     const unsubscribe = subscribePairedHostOrcaHookTrust(hostId, (trust) => {
       if (controller.signal.aborted) {
@@ -69,7 +79,7 @@ export function useOrcaYamlApprovalState(
       }
       if (trust === null) {
         revision += 1
-        setPairedTrustState({ hostId, trust: null, status: 'loading' })
+        setPairedTrustState({ trustKey, trust: null, status: 'loading' })
         loadTrust()
         return
       }
@@ -90,7 +100,7 @@ export function useOrcaYamlApprovalState(
         () => {
           if (!controller.signal.aborted && revision === readRevision) {
             status = 'error'
-            setPairedTrustState({ hostId, trust: null, status: 'error' })
+            setPairedTrustState({ trustKey, trust: null, status: 'error' })
           }
         }
       )
@@ -107,7 +117,7 @@ export function useOrcaYamlApprovalState(
       unsubscribe()
       window.removeEventListener('focus', retryOnFocus)
     }
-  }, [hostId, isPairedHost])
+  }, [hostId, isPairedHost, trustKey])
 
   const repos = useAppStoreKey('repos')
   const repoTrust = useAppStoreEntry('trustedOrcaHooks', repoId)
@@ -147,13 +157,14 @@ export function useOrcaYamlApprovalState(
   }, [isPairedHost, hasDesktopRepoWithSameId, repoId, repoTrust, desktopRefreshToken])
 
   const pairedTrustLoading =
-    isPairedHost && (pairedTrustState.hostId !== hostId || pairedTrustState.status === 'loading')
+    isPairedHost &&
+    (pairedTrustState.trustKey !== trustKey || pairedTrustState.status === 'loading')
   const pairedTrustError =
-    isPairedHost && pairedTrustState.hostId === hostId && pairedTrustState.status === 'error'
+    isPairedHost && pairedTrustState.trustKey === trustKey && pairedTrustState.status === 'error'
   // Why canUseRepoWideTrust: matches worker-start --on and lets partial/versioned entries upgrade to Always trust.
   const { isApproved, hasPartialApproval } = useMemo(() => {
     const trustedOrcaHooks: PersistedTrustedOrcaHooks = isPairedHost
-      ? pairedTrustState.hostId === hostId && pairedTrustState.trust
+      ? pairedTrustState.trustKey === trustKey && pairedTrustState.trust
         ? pairedTrustState.trust
         : {}
       : repoTrust
@@ -176,6 +187,7 @@ export function useOrcaYamlApprovalState(
     isPairedHost,
     hasDesktopRepoWithSameId,
     pairedTrustState,
+    trustKey,
     desktopResidueState,
     repoTrust,
     repoId,
@@ -186,6 +198,7 @@ export function useOrcaYamlApprovalState(
     isPairedHost,
     pairedTrustLoading,
     pairedTrustError,
+    retryPairedTrust: () => setRetry((n) => n + 1),
     isApproved,
     hasPartialApproval,
     refreshDesktopResidue

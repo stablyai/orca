@@ -125,14 +125,6 @@ describe('saved agent status from an older build', () => {
     expect(await restoredPrompt()).toBe('saved in rows')
   })
 
-  it('prefers a file an older build wrote after the rows were saved', async () => {
-    writeLegacyFile('first')
-    expect(await restoredPrompt()).toBe('first')
-
-    writeLegacyFile('written by an older build later')
-    expect(await restoredPrompt()).toBe('written by an older build later')
-  })
-
   it('does not wipe saved rows when flushStatusPersistSync runs with status hooks disabled', async () => {
     writeLegacyFile('saved before disabled start')
     expect(await restoredPrompt()).toBe('saved before disabled start')

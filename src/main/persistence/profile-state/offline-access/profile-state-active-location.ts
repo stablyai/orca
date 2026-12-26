@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/orca-profiles/profile-state-storage-paths'
 import type { ProfileStateOfflineLocation } from './profile-state-offline-settings'
 import { ProfileStateRecoveryCommandError } from '../../../../shared/orca-profiles/profile-state-recovery-command'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function getActiveProfileStateLocation(
   userDataPath: string,
@@ -20,14 +21,14 @@ export function getActiveProfileStateLocation(
     foundIndex = true
     try {
       const parsed: unknown = JSON.parse(readFileSync(candidate, 'utf-8'))
-      if (!isRecord(parsed) || !Array.isArray(parsed.profiles)) {
+      if (!isPlainRecord(parsed) || !Array.isArray(parsed.profiles)) {
         continue
       }
       const profileId = selectedProfileId ?? parsed.activeProfileId
       if (
         typeof profileId === 'string' &&
         /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(profileId) &&
-        parsed.profiles.some((profile) => isRecord(profile) && profile.id === profileId)
+        parsed.profiles.some((profile) => isPlainRecord(profile) && profile.id === profileId)
       ) {
         return {
           dataFile: getOrcaProfileDataFile(profileId, userDataPath),
@@ -46,8 +47,4 @@ export function getActiveProfileStateLocation(
     'runtime_error',
     `Could not resolve ${selectedProfileId ?? 'active'} profile from index ${indexPath}`
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

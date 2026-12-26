@@ -33,6 +33,7 @@ export function AgentSurfaceStep({
   return (
     <div className="space-y-6">
       <RadioGroup
+        aria-label={t('components.onboarding.flow.stepTooltip.agentSurface', 'Chat or Terminal')}
         value={agentSurface}
         onValueChange={(value) => {
           if (value === 'chat' || value === 'terminal') {

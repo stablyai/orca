@@ -118,6 +118,8 @@ export type CreateWorktreeArgs = {
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
   approvedSetupHashes?: string[]
+  /** Desktop IPC only. An anchor approval never covers a linked checkout. */
+  companionSetupApprovals?: { repoId: string; sourcePath: string; hashes: string[] | 'all' }[]
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest
@@ -153,6 +155,8 @@ export type CreateWorktreeArgs = {
   startup?: WorktreeStartupLaunch
   /** Correlate concurrent background creates with renderer progress; synchronous callers may omit it. */
   creationId?: string
+  /** A paired host answers a Retry under the same key with the workspace whose reply was lost. */
+  clientMutationId?: string
 }
 
 export type WorktreeCheckoutProgress = {
@@ -180,7 +184,7 @@ export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
 export type CreateWorktreeResult = {
   /** The catalog this create produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
-  /** Window key owning the created workspace; lets non-owner creators skip local activation (§5.5, F8). */
+  /** Window key owning the created workspace; lets non-owner creators skip local activation. */
   ownerWindowKey?: string
   worktree: Worktree & {
     parentWorktreeId?: string | null
@@ -229,6 +233,7 @@ export type WorktreeCreateBaseFallback = {
 }
 
 export type PreservedWorktreeBranch = {
+  cleanupId?: string
   branchName: string
   head?: string
   /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
@@ -252,6 +257,10 @@ export type RemoveWorktreeResult = {
   /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
   branchDeleteOutcome?: WorktreeBranchDeleteOutcome
   preservedBranch?: PreservedWorktreeBranch
+  /** Only hosts that enforce a runtime-qualified branch selector return this. */
+  preservedBranchRuntimeId?: string
+  /** The host saved no fork remote to prune on retry. Older hosts omit this. */
+  preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride

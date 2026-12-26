@@ -79,15 +79,19 @@ export type GitSubmoduleStatus = {
   restoreRecurses?: boolean
 }
 
+export type GitExecutableBitChange = { executableBitChange?: 'added' | 'removed' }
+
 // Legacy consumers may use modified styling, but unresolved conflicts must not offer file-dependent diff/drag/edit actions: both_deleted may have no file.
 // This applies outside Source Control too (explorer/tab badges). Renderer alone stamps conflictStatusSource: git for live u rows, session for resolved locally.
-export type GitUncommittedEntry = {
+export type GitUncommittedEntry = GitExecutableBitChange & {
   path: string
   status: GitFileStatus
   area: GitStagingArea
   oldPath?: string
   // Porcelain v2 hI: an index rewrite can keep the status letters, so open diffs compare this to reload. Older hosts omit it.
   indexOid?: string
+  // Executables and symlinks can share a regular file's blob. Omit the default 100644 mode.
+  indexMode?: string
   conflictKind?: GitConflictKind
   conflictStatus?: GitConflictResolutionStatus
   conflictStatusSource?: GitConflictStatusSource
@@ -123,6 +127,8 @@ export type GitStatusResult = {
   operationRunIdentity?: string | null
   head?: string
   branch?: string
+  // True when Git's effective core.ignorecase is enabled; omitted when false, unreadable, or on older hosts.
+  ignoreCase?: boolean
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
   ignoredPaths?: string[]
@@ -160,6 +166,8 @@ export type GitUpstreamStatus = {
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
   headOid?: string
   upstreamOid?: string
+  // Upstream tip; set only when the branch was renamed after its push, so its upstream still has the old name.
+  formerBranchTip?: string
 }
 
 export type GitBranchChangeStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'

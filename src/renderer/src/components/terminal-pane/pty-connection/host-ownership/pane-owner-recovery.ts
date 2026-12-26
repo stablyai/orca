@@ -1,4 +1,5 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
 import type { PaneOwnerRetryOutcome } from '../../pty-transport/pty-transport-types'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
@@ -10,9 +11,12 @@ export function isPaneOwnerRefusal(message: string): boolean {
   )
 }
 
+type PaneOwnerRecoverySession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'transportStreamGeneration' | 'paneStartup'>
+
 /** `retry` resolves true once the pane reopened, false when it was held again. */
 export function armPaneOwnerRetry(
-  session: ConnectPanePtySession,
+  session: PaneOwnerRecoverySession,
   generation: number,
   retry: () => Promise<boolean>,
   startupOverride?: PendingStartupCommand | null

@@ -1,7 +1,7 @@
 // Codex's automatic review of an action, as its `item/autoApprovalReview/completed` notification reports it.
 // Codex's own terminal UI shows a denial in the chat and lets the person approve one retry of it.
 
-import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
+import { asPlainRecord } from '../../../validation/plain-record'
 
 export const CODEX_AUTO_REVIEW_COMPLETED_FRAME = 'notification:item/autoApprovalReview/completed'
 
@@ -14,7 +14,6 @@ export type CodexAutoReviewDenial = {
   event: Record<string, unknown> | null
 }
 
-const record = (value: unknown): Record<string, unknown> | null => (isRecord(value) ? value : null)
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
 
@@ -77,9 +76,9 @@ function actionSummary(action: Record<string, unknown>): string | null {
 
 /** A denied review from the notification's params; anything else, including approvals, is null. */
 export function readCodexAutoReviewDenial(params: unknown): CodexAutoReviewDenial | null {
-  const notification = record(params)
-  const review = record(notification?.review)
-  const action = record(notification?.action)
+  const notification = asPlainRecord(params)
+  const review = asPlainRecord(notification?.review)
+  const action = asPlainRecord(notification?.action)
   const threadId = text(notification?.threadId)
   if (!notification || !review || !action || !threadId || review.status !== 'denied') {
     return null

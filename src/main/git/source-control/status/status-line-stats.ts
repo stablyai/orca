@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
 import { collectGitStatusLineStatInputs } from '../../../../shared/git/status/git-status-line-stat-inputs'
@@ -14,6 +15,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { resolveWorktreeFilesystemPath } from '../worktree-filesystem-path'
+import { literalPathspec } from '../git-pathspec'
 import { settledNumstatCache } from '../git-read-cache-invalidation'
 import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
 import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
@@ -29,7 +31,8 @@ async function runNumstat(
   cached: boolean,
   detectRenames: boolean,
   entries: readonly GitStatusEntry[],
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  workingPath?: string
 ): Promise<NumstatPass> {
   const args = [
     '-c',
@@ -38,18 +41,32 @@ async function runNumstat(
     'diff.autoRefreshIndex=false',
     'diff',
     '-z',
-    ...(cached ? ['--cached'] : []),
+    ...(cached ? ['--cached', '--ignore-submodules=dirty'] : []),
     '--numstat',
     detectRenames ? '-M' : '--no-renames'
   ]
+  let target =
+    workingPath &&
+    !detectRenames &&
+    workingPath.length <= 4096 &&
+    !workingPath.includes('\uFFFD') &&
+    !workingPath.startsWith('../')
+      ? workingPath
+      : undefined
   const excluded = new Set<string>()
   for (;;) {
     try {
       const { stdout } = await gitExecFileAsync(
-        args,
+        target ? [...args, '--', literalPathspec(target, worktreePath, options)] : args,
         gitReadOptionsForWorktree(worktreePath, options)
       )
-      return { stats: parseNumstat(stdout), complete: excluded.size === 0 }
+      const stats = parseNumstat(stdout)
+      // A nested .git marker may still route to a parent checkout.
+      if (target && !stats.has(target)) {
+        target = undefined
+        continue
+      }
+      return { stats, complete: excluded.size === 0 }
     } catch (error) {
       if (options.signal?.aborted) {
         throw error
@@ -57,9 +74,16 @@ async function runNumstat(
       if (cached || excluded.size >= MAX_UNREADABLE_RETRIES) {
         break
       }
-      const path = /(?:^|\n)fatal: cannot hash ([^\r\n]+)\r?\n?$/.exec(
-        readGitCommandFailureStderr(error) ?? ''
-      )?.[1]
+      const stderr = readGitCommandFailureStderr(error) ?? ''
+      if (
+        target &&
+        (errnoCodeOrUnknown(error) === 'E2BIG' ||
+          /^fatal: (?:pathspec |.* is beyond a symbolic link)/im.test(stderr))
+      ) {
+        target = undefined
+        continue
+      }
+      const path = /(?:^|\n)fatal: cannot hash ([^\r\n]+)\r?\n?$/.exec(stderr)?.[1]
       const entry = entries.find((row) => row.area === 'unstaged' && row.path === path)
       if (!entry || excluded.has(entry.path)) {
         break
@@ -90,7 +114,10 @@ function isNumstatReuseEnabled(): boolean {
 }
 
 /** Unstaged working files (unlisted ones would be status rows) plus every `.gitattributes` that applies; null if unstampable. */
-function numstatStampPaths(entries: readonly GitStatusEntry[], cached: boolean): string[] | null {
+function numstatStampPaths(
+  entries: readonly GitStatusEntry[],
+  cached: boolean
+): { stampPaths: string[]; workingPath: string | undefined } | null {
   const area = cached ? 'staged' : 'unstaged'
   const workingPaths: string[] = []
   const attributePaths = new Set<string>(['.gitattributes'])
@@ -114,7 +141,11 @@ function numstatStampPaths(entries: readonly GitStatusEntry[], cached: boolean):
       return null
     }
   }
-  return [...workingPaths, ...attributePaths]
+  return {
+    stampPaths: [...workingPaths, ...attributePaths],
+    // Extra pathspecs can cost more than a full scan in sparse or fsmonitor-enabled checkouts.
+    workingPath: workingPaths.length === 1 ? workingPaths[0] : undefined
+  }
 }
 
 /** Reuse a numstat pass while HEAD, index, config, attributes and stamped working files are provably unchanged. */
@@ -127,13 +158,13 @@ async function readNumstatThroughSettledCache(
   options: GitRuntimeOptions
 ): Promise<NumstatPass> {
   const readGeneration = settledNumstatCache.beginRead()
-  const stampPaths = numstatStampPaths(entries, cached)
+  const paths = numstatStampPaths(entries, cached)
   // Null config means reuse is off or Git reads config and attributes the host cannot stamp (WSL).
-  const config = stampPaths ? await configRead : null
-  if (!stampPaths || !config) {
+  const config = paths ? await configRead : null
+  if (!paths || !config) {
     return runNumstat(worktreePath, cached, detectRenames, entries, options)
   }
-  const stamp = await readWorktreePathsDiffStamp(worktreePath, stampPaths, options, [
+  const stamp = await readWorktreePathsDiffStamp(worktreePath, paths.stampPaths, options, [
     ...config.files,
     ...config.attributeFiles
   ])
@@ -142,7 +173,14 @@ async function readNumstatThroughSettledCache(
   if (reused) {
     return { stats: reused, complete: true }
   }
-  const pass = await runNumstat(worktreePath, cached, detectRenames, entries, options)
+  const pass = await runNumstat(
+    worktreePath,
+    cached,
+    detectRenames,
+    entries,
+    options,
+    stamp ? paths.workingPath : undefined
+  )
   if (pass.complete) {
     settledNumstatCache.set(readKey, stamp, pass.stats, readGeneration)
   }

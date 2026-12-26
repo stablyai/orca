@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Repro setup:
 //   git clone https://github.com/anomalyco/opencode.git .tmp/opencode
-//   node tests/e2e/capture-opencode-tui-repro.mjs
+//   node tests/e2e/terminal/performance/capture-opencode-tui-repro.mjs
 
 import { createRequire } from 'node:module'
 import { createWriteStream, existsSync, mkdirSync, writeFileSync } from 'node:fs'

@@ -12,6 +12,16 @@ export type SendRecipientWarning = {
     | 'superseded_reply'
     | 'files_not_sent'
     | 'question_link_failed'
+    | 'pending_ask'
   recipient: string
   message: string
+}
+
+export type SendReceipt = <T extends object>(
+  receipt: T
+) => T & { warnings?: SendRecipientWarning[] }
+
+/** Adds the send's warnings, as they stand when the receipt is made. */
+export function withRecipientWarnings(warnings: SendRecipientWarning[]): SendReceipt {
+  return (receipt) => (warnings.length > 0 ? { ...receipt, warnings } : receipt)
 }

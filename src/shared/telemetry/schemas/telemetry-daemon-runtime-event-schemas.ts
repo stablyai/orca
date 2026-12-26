@@ -4,17 +4,14 @@ import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
-export {
-  RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
-  type RustNativeDaemonLaunchDetail
-} from './rust-native-daemon-launch-details'
+export type { RustNativeDaemonLaunchDetail } from './rust-native-daemon-launch-details'
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
   z.object({ error_class: errorClassSchema }).strict()
 )
 
-export const runtimeRpcStartErrorClassSchema = lazyZodSchema(() =>
+const runtimeRpcStartErrorClassSchema = lazyZodSchema(() =>
   z.enum(['permission_denied', 'address_in_use', 'storage_unavailable', 'invalid_path', 'unknown'])
 )
 export type RuntimeRpcStartErrorClass = z.infer<typeof runtimeRpcStartErrorClassSchema>
@@ -131,15 +128,17 @@ export const codexServerLaunchedSchema = lazyZodSchema(() =>
     .object({
       mode: z.enum(['shared', 'dedicated', 'fallback']),
       reason: z
-        .enum([
-          'custom_command',
-          'windows',
-          'tool_front',
-          'app_bound',
-          'own_run_kept',
-          'uncontained'
-        ])
+        .enum(['custom_command', 'tool_front', 'app_bound', 'own_run_kept', 'uncontained'])
         .optional()
+    })
+    .strict()
+)
+
+export const codexServerStartedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      mode: z.enum(['shared', 'dedicated', 'fallback']),
+      relayed: z.boolean()
     })
     .strict()
 )
@@ -208,6 +207,18 @@ export const codexSharedServerProblemSchema = lazyZodSchema(() =>
         .optional(),
       auth_mode: z.enum(['chatgpt', 'api_key', 'other', 'unknown']).optional(),
       relayed: z.boolean().optional(),
+      mode: z.enum(['shared', 'dedicated', 'fallback']).optional(),
+      reattached: z.boolean().optional(),
+      exit_cause: z
+        .enum([
+          'host_quitting',
+          'watcher_lost',
+          'input_failed',
+          'input_open',
+          'input_closed',
+          'unknown'
+        ])
+        .optional(),
       server_age: z.enum(['lt_15s', 'lt_1m', 'lt_10m', 'lt_1h', 'ge_1h']).optional(),
       chats_on_server: z.enum(['1', '2', '3_5', '6_plus']).optional(),
       reader_paused: z.boolean().optional(),
@@ -230,7 +241,7 @@ export const profileStateAuthoritySelectedSchema = lazyZodSchema(() =>
 )
 
 // Managed-hook installer label from `AGENT_HOOK_TARGETS`, distinct from `AGENT_KIND_VALUES`; `claude` (not `claude-code`) is intentional.
-export const hookInstallAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_TARGETS))
+const hookInstallAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_TARGETS))
 export type HookInstallAgent = z.infer<typeof hookInstallAgentSchema>
 
 // Why (#21492): field name kept for dashboards, but it holds an errno code or 'unknown', never the raw message (home-dir paths).
@@ -238,12 +249,13 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
   z
     .object({
       agent: hookInstallAgentSchema,
-      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)])
+      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)]),
+      step: z.enum(['folder', 'temp', 'backup', 'replace', 'unknown']).optional()
     })
     .strict()
 )
 
-// Measure paneKey routing failures; see docs/cli-terminal-hook-pane-key.md.
+// Measure paneKey routing failures.
 export const agentHookUnattributedSchema = lazyZodSchema(() =>
   z.object({ reason: z.enum(['empty_pane_key', 'unknown_tab_id']) }).strict()
 )
@@ -253,6 +265,22 @@ export const agentHookUnattributedSchema = lazyZodSchema(() =>
 export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
+
+export const agentHookEventSchemas = {
+  agent_hook_install_failed: agentHookInstallFailedSchema,
+  agent_hook_unattributed: agentHookUnattributedSchema,
+  agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  windows_claude_hook_helper_checked: lazyZodSchema(() =>
+    z
+      .object({
+        reason: z.enum(['missing', 'denied', 'failed_to_start', 'timeout', 'bad_result'])
+      })
+      .strict()
+  )
+} as const
+export type WindowsClaudeHookHelperCheckReason = z.infer<
+  typeof agentHookEventSchemas.windows_claude_hook_helper_checked
+>['reason']
 
 // Tracks Rust native daemon launches and Node fallback reasons so Node fallbacks can be retired safely.
 export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>

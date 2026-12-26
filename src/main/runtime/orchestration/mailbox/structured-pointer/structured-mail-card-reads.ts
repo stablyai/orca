@@ -13,7 +13,7 @@ export async function observeMailSend(
     return { kind: 'unreadable' }
   }
   try {
-    return await host.sendAnswer(sessionId, operationId)
+    return await host.reads.sendAnswer(sessionId, operationId)
   } catch {
     // Unreadable proves nothing, least of all that nothing was sent.
     return { kind: 'unreadable' }

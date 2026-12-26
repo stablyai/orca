@@ -4,6 +4,7 @@ import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { openDirectory } from '../../../../shared/open-directory'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 // Batch refills to avoid libuv round-trip timeouts without large DT_UNKNOWN sync-stat bursts.
 const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
@@ -98,16 +99,12 @@ export async function isPackStoreBelowThreshold(
   return count !== undefined && count < packThreshold
 }
 
-export function isMissingPackIndexPath(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export async function readRepoPackDirectoryStamp(directory: string): Promise<string | undefined> {
   try {
     const value = await stat(directory, { bigint: true })
     return `${value.dev}:${value.ino}:${value.mtimeNs}:${value.ctimeNs}`
   } catch (error) {
-    if (isMissingPackIndexPath(error)) {
+    if (isFileMissing(error)) {
       return undefined
     }
     throw error
@@ -118,7 +115,7 @@ async function hasUnsupportedPackIndex(directory: string): Promise<boolean> {
   const paths = isWindowsAbsolutePathLike(directory) ? win32 : posix
   const handle = await open(paths.join(directory, 'multi-pack-index'), 'r').catch(
     (error: unknown) => {
-      if (isMissingPackIndexPath(error)) {
+      if (isFileMissing(error)) {
         return undefined
       }
       throw error

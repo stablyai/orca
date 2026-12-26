@@ -1,12 +1,16 @@
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
-import { watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
+import { awaitSetupHandOff, watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 import { persistWorkerSetupWaitOutcome, type WorkerSetupStageArgs } from './worker-setup-gate'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
+import { isRefusedOverDraft, readHandOverHold } from './reused-terminal-person-hold'
 import {
   readinessStillPending,
   workerPanePtyId,
@@ -22,8 +26,11 @@ type PlacedWorkerReadiness = {
   runtime: OrcaRuntimeService
   structuredSession: Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
   workerChat: boolean
+  /** False for an agent opened after its worktree was made, which no wait-for-setup wrapper holds. */
+  inStartupTerminal: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
+  reusedProcess?: AgentPromptExpectedBinding
   timeoutMs: number
   readinessDeadline: number
   onSetupFailed: () => void
@@ -56,16 +63,32 @@ export async function handOverWhenReady(
     : null
   let pending: Awaited<ReturnType<typeof awaitPlacedWorkerReadiness>>
   try {
-    pending = await awaitPlacedWorkerReadiness(args, setupWatch)
+    pending = await awaitPlacedWorkerReadiness(args, setupWatch, setupEnd)
   } catch (error) {
     setupEnd?.dispose()
     setupWatch?.dispose()
     throw error
   }
   if (!pending) {
+    const hold = await readHandOverHold({
+      runtime: args.runtime,
+      terminalHandle: setupStage.terminalHandle,
+      readiness: args.readiness,
+      reusedProcess: args.reusedProcess
+    })
+    pending = hold && { blockedReason: hold }
+  }
+  if (!pending) {
     setupEnd?.dispose()
     setupWatch?.dispose()
-    return args.handOver()
+    try {
+      return await args.handOver()
+    } catch (error) {
+      if (!isRefusedOverDraft(args.reusedProcess, error)) {
+        throw error
+      }
+      pending = { blockedReason: 'agent-unexpected-composer-text' }
+    }
   }
   return continueWorkerStartInBackground({
     ...args.receipt,
@@ -74,6 +97,7 @@ export async function handOverWhenReady(
     dispatchId: setupStage.dispatchId,
     terminalHandle: setupStage.terminalHandle,
     readiness: args.readiness,
+    reusedProcess: args.reusedProcess,
     setup: setupStage.setup,
     effects: setupStage.effects,
     timeoutMs: args.timeoutMs,
@@ -89,7 +113,14 @@ export async function handOverWhenReady(
         // A fresh budget; a structured agent only starts now, under its host's own startup ceiling.
         return args.handOver(Date.now() + args.timeoutMs)
       })()
-      args.onHandedOver(await handedOver.catch((error: unknown) => args.fail(error)))
+      args.onHandedOver(
+        await handedOver.catch((error: unknown) => {
+          if (isRefusedOverDraft(args.reusedProcess, error)) {
+            throw error
+          }
+          return args.fail(error)
+        })
+      )
     },
     bindTerminal: args.bindTerminal,
     fail: async (error, failedStage) => {
@@ -105,6 +136,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
   if (
     args.structuredSession ||
     args.workerChat ||
+    !args.inStartupTerminal ||
     setup.startupPolicy !== 'wait-for-setup' ||
     setup.state !== 'running'
   ) {
@@ -118,7 +150,8 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
  *  its agent is not ready in a way waiting on can fix; a real failure throws. */
 async function awaitPlacedWorkerReadiness(
   args: PlacedWorkerReadiness,
-  setupWatch: StructuredWorkerSetupWatch | null
+  setupWatch: StructuredWorkerSetupWatch | null,
+  setupEnd: SetupEndWatch | null
 ): Promise<ReturnType<typeof readinessStillPending>> {
   const { runtime, structuredSession, setupStage } = args
   const terminalHandle = setupStage.terminalHandle
@@ -134,10 +167,13 @@ async function awaitPlacedWorkerReadiness(
     }
   } else if (!args.workerChat) {
     // A chat takes its task as a queued send whatever it is doing, so nothing is waited on.
+    if (setupEnd && !(await awaitPlacedSetupHandOff(args, setupEnd))) {
+      return {}
+    }
     try {
       const agentWait = await waitForWorkerAgentReady(runtime, terminalHandle, {
         ...args.readiness,
-        timeoutMs: args.timeoutMs
+        timeoutMs: setupEnd ? Math.max(1, args.readinessDeadline - Date.now()) : args.timeoutMs
       })
       const pending = readinessStillPending({ wait: agentWait })
       if (pending) {
@@ -158,20 +194,67 @@ async function awaitPlacedWorkerReadiness(
   return null
 }
 
+/** Waits, within the caller's budget, for the wrapper to hand the pane to its agent and records how
+ *  Setup ended; false while Setup still runs at the budget. A failed Setup fails the start. */
+async function awaitPlacedSetupHandOff(
+  args: PlacedWorkerReadiness,
+  setupEnd: SetupEndWatch
+): Promise<boolean> {
+  const budget = new AbortController()
+  const timer = setTimeout(() => budget.abort(), Math.max(0, args.readinessDeadline - Date.now()))
+  const { terminalHandle } = args.setupStage
+  let handedOff: boolean
+  try {
+    handedOff = await awaitSetupHandOff(
+      args.runtime,
+      terminalHandle,
+      args.readiness,
+      setupEnd,
+      budget.signal
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+  const end = setupEnd.ended()
+  // Setup may have ended inside the budget even though its agent has not drawn yet.
+  if (end) {
+    persistWorkerSetupWaitOutcome({
+      ...args.setupStage,
+      wait: { satisfied: !end.failed, status: 'exited' }
+    })
+  }
+  // Not handed off: the background wait takes over. No end: the pane exited; readiness reports it.
+  if (!handedOff || !end) {
+    return handedOff
+  }
+  if (end.failed) {
+    args.onSetupFailed()
+    throw terminalExitError('Setup failed, so its agent never started.')
+  }
+  return true
+}
+
 /** A reused slept agent resumes in place first, so readiness, authority and custody are its woken
- *  process's; returns the stopped process whose custody passes to the resume. */
+ *  process's; returns the stopped process whose custody passes to the resume, and its agent. */
 export async function wakeReusedSleptAgent(
   runtime: OrcaRuntimeService,
   placed: Pick<PlacedWorkerReadiness, 'structuredSession'> & { terminalHandle: string },
   workerChat: unknown,
   timeoutMs: number
-): Promise<string | null> {
+): Promise<{ processIncarnation: string | null; agent: TuiAgent | null } | null> {
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgentProcessIncarnation(placed.terminalHandle)
-  await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
-  return incarnation
+  const processIncarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
+    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+    : null
+  const wake = runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
+  if (!wake) {
+    return null
+  }
+  const agent = runtime.sleptAgentWakes.agentOf(placed.terminalHandle)
+  await wake
+  return { processIncarnation, agent }
 }
 
 /** Records the wait's Setup outcome; one that left the worker unready fails the start. */
@@ -188,14 +271,15 @@ async function settleReadinessWait(
   if (setupStage.setup.state === 'failed' || unobserved) {
     args.onSetupFailed()
   }
-  throw new Error(
+  throw terminalExitError(
     wait.blockedReason
       ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession
           ? `Setup did not finish before the structured worker started (${wait.status}).`
-          : `Agent did not become ready (${wait.status}).`
+          : `Agent did not become ready (${wait.status}).`,
+    'exitCause' in wait ? wait.exitCause : undefined
   )
 }
 

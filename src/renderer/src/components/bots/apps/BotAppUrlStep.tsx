@@ -10,14 +10,14 @@ import type { BotOwnTool } from '../../../../../shared/bot-tools'
 import {
   botMcpAppUrlPlace,
   type BotMcpAppUrlVariable
-} from '../../../../../shared/bots/bot-mcp-apps'
-import { LoadedEditor } from '../AddBotToolDialog'
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
+import { LoadedEditor } from '../tools/AddBotToolDialog'
 import {
   addBotTool,
   botToolErrorMessage,
   connectBotTool,
   readBotOwnTools
-} from '../bot-tools-client'
+} from '../tools/bot-tools-client'
 import { BotAppLogo } from './BotAppRow'
 import { BotAppOutcome, BotAppStepHeader, BotAppStepHeading } from './BotAppStepParts'
 import { BotAppUrlVariableForm } from './BotAppUrlVariableForm'

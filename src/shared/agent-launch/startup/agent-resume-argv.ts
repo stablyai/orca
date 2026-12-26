@@ -14,16 +14,36 @@ export function getAgentResumeLaunchModelArgs(
   if (agent !== 'claude' && agent !== 'antigravity') {
     return []
   }
+  const retained: string[] = []
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]
-    if (token.startsWith('--model=')) {
-      return [token]
+    if (token === '--') {
+      break
     }
-    if (token === '--model' && index + 1 < tokens.length) {
-      return [token, tokens[index + 1]]
+    if (token.startsWith('--model=') || (agent === 'antigravity' && token.startsWith('-model='))) {
+      retained.push(token)
+      continue
+    }
+    if (
+      (token === '--model' || (agent === 'antigravity' && token === '-model')) &&
+      index + 1 < tokens.length
+    ) {
+      retained.push(token, tokens[index + 1])
+      index += 1
+      continue
+    }
+    if (agent === 'antigravity') {
+      if (token.startsWith('--effort=') || token.startsWith('-effort=')) {
+        retained.push(token)
+        continue
+      }
+      if ((token === '--effort' || token === '-effort') && index + 1 < tokens.length) {
+        retained.push(token, tokens[index + 1])
+        index += 1
+      }
     }
   }
-  return []
+  return retained
 }
 
 /** Keep per-agent resume argv separate from session metadata; type-only imports avoid runtime cycles. */

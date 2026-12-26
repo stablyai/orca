@@ -14,10 +14,11 @@ import {
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../shared/worktree/types'
 import {
+  currentWindowBotClaims,
   currentWindowWorkspaceRef,
+  isSecondarySidebarWindow,
   isTabWindow,
   isWorkspaceOwnedByThisWindow,
-  isWorkspaceWindow,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { agentHomeHostId } from '../../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -143,15 +144,24 @@ export function resolveHydratedActiveWorkspace(params: {
   } = params
   const claimed = currentWindowWorkspaceRef()
   // A shared agent's Home restores on its live share's host, healing a save from an ended share.
-  const resolveSessionHostId = (worktreeId: string | null): ExecutionHostId | null =>
-    worktreeId
-      ? (agentHomeHostId(worktreeId, {
-          current: sessionExecutionHostId,
-          rows: hostValidity.hydratedFolderWorkspaces
-        }) ??
-        sessionExecutionHostId ??
-        null)
+  const resolveSessionHostId = (worktreeId: string | null): ExecutionHostId | null => {
+    if (!worktreeId) {
+      return null
+    }
+    const host =
+      agentHomeHostId(worktreeId, {
+        current: sessionExecutionHostId,
+        rows: hostValidity.hydratedFolderWorkspaces
+      }) ?? sessionExecutionHostId
+    if (host) {
+      return host
+    }
+    const scope = parseWorkspaceKey(worktreeId)
+    return scope?.type === 'folder' &&
+      !hostValidity.hydratedFolderWorkspaces.some((w) => w.id === scope.folderWorkspaceId)
+      ? (hostValidity.runtimeHostIdByWorkspaceSessionKey?.[worktreeId] ?? null)
       : null
+  }
 
   if (isTabWindow()) {
     // Keep tab windows tied to their group claim; never inherit main's active workspace.
@@ -159,7 +169,7 @@ export function resolveHydratedActiveWorkspace(params: {
       ? { activeWorktreeId: claimed.workspaceKey, executionHostId: claimed.hostId }
       : { activeWorktreeId: null, executionHostId: null }
   }
-  if (isWorkspaceWindow()) {
+  if (isSecondarySidebarWindow()) {
     const sessionHostId = resolveSessionHostId(normalizedSessionActiveWorktreeId)
     const sessionTarget = normalizedSessionActiveWorktreeId
       ? workspaceRefForRenderer(normalizedSessionActiveWorktreeId, sessionHostId)
@@ -178,11 +188,21 @@ export function resolveHydratedActiveWorkspace(params: {
         executionHostId: sessionTarget.hostId
       }
     }
-    // Fall back to the primary claim only when main projected no valid owned active workspace.
-    return claimed &&
+    // Fall back to the primary workspace claim or first valid claimed bot home.
+    if (
+      claimed &&
       isHydratedWorkspaceValidForHost(claimed.workspaceKey, claimed.hostId, hostValidity)
-      ? { activeWorktreeId: claimed.workspaceKey, executionHostId: claimed.hostId }
-      : { activeWorktreeId: null, executionHostId: null }
+    ) {
+      return { activeWorktreeId: claimed.workspaceKey, executionHostId: claimed.hostId }
+    }
+    for (const botClaim of currentWindowBotClaims()) {
+      if (
+        isHydratedWorkspaceValidForHost(botClaim.homeWorkspaceKey, botClaim.hostId, hostValidity)
+      ) {
+        return { activeWorktreeId: botClaim.homeWorkspaceKey, executionHostId: botClaim.hostId }
+      }
+    }
+    return { activeWorktreeId: null, executionHostId: null }
   }
   if (
     normalizedSessionActiveWorktreeId &&

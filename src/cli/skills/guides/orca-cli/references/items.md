@@ -32,8 +32,8 @@ ORCA bot item set <n> --status needs-you --comment '<why: a few short lines or a
 - `--option` is optional; each becomes a quick-reply button under that question. Your owner may pick one or answer in their own words.
 - Use plain words, not hashes, IDs, or review labels like `D4` or `P2`; link those instead.
 - Orca may print a Tip after the write; the ask is already posted, so set Needs you again only if the tip fits.
-- Your owner's answer arrives as a normal comment in your item mail and moves the item back to In progress.
-- A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.
+- Answers arrive in item mail and move the item to In progress.
+- New questions replace unanswered ones; if any still matter, re-ask only those with one short `--comment` line of what you took (never re-ask answered ones).
 - `--status needs-you` with only `--comment`, or nothing, is fine when you just need them to look.
 
 ## Waiting & status transitions

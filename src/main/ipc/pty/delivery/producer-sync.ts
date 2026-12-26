@@ -3,7 +3,7 @@ import {
   isRendererRetainingGraphics,
   isRuntimeOwnedHiddenRendererPty
 } from './pty-hidden-delivery-gate'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   PRODUCER_FLOW_CONTROL_ENABLED,
   rendererVisibilityKnownPtys,

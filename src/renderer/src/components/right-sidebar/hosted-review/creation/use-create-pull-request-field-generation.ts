@@ -6,6 +6,7 @@ import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAct
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   cancelRuntimeGeneratePullRequestFields,
   generateRuntimePullRequestFields
@@ -208,9 +209,7 @@ export function useCreatePullRequestFieldGeneration({
         if (generationRequestIdRef.current !== requestId) {
           return { result: null }
         }
-        setGenerateError(
-          error instanceof Error ? error.message : 'Failed to generate pull request details'
-        )
+        setGenerateError(readIpcErrorDetail(error) ?? 'Failed to generate pull request details')
         return { result: null }
       } finally {
         if (generationRequestIdRef.current === requestId) {

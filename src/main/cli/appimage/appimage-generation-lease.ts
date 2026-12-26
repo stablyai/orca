@@ -1,6 +1,6 @@
 // Process identities in <cache>/leases survive payload deletion; pre-lease builds ignore them.
 import { randomUUID } from 'node:crypto'
-import { readFileSync, unlinkSync } from 'node:fs'
+import { unlinkSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { ProcessLivenessVerdict } from '../../daemon/endpoint/identity/daemon-incarnation-evidence-types'
@@ -8,11 +8,16 @@ import {
   parseLinuxStartTicks,
   readBootIdentity
 } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../shared/desktop-distribution/appimage/appimage-node-runtime'
 import {
   resolveAppImageGenerationOfExecutable,
   type AppImageGenerationLocation,
   isAppImageCacheKey
 } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+import { ORCA_APPIMAGE_GENERATION_ROOT_ENV } from './appimage-running-generation'
 
 const LEASE_DIRECTORY_NAME = 'leases'
 const LEASE_SUFFIX = '.json'
@@ -27,7 +32,7 @@ export type ProcessStartTicksRead =
   | { status: 'unavailable' }
 
 export type AppImageLeaseProcessReader = {
-  readStartTicks(pid: number): ProcessStartTicksRead
+  readStartTicks(pid: number): ProcessStartTicksRead | Promise<ProcessStartTicksRead>
   readBootId(): Promise<string | undefined>
 }
 
@@ -58,7 +63,30 @@ function leasePrefix(location: AppImageGenerationLocation): string {
   return `${location.namespaceKey}.${location.generationKey}.`
 }
 
-/** Records a lease for this process when it runs from an extracted generation; Linux only. */
+// A window can lease its own generation and several downloaded updates. Clean each up once.
+const ownedLeases = new Set<string>()
+if (process.platform === 'linux') {
+  process.once('exit', () => {
+    for (const path of ownedLeases) {
+      try {
+        unlinkSync(path)
+      } catch {}
+    }
+  })
+}
+
+/** The JIT daemon's own file is outside the copy whose resources it uses, so it names that copy's Node. */
+function ownExecPath(): string {
+  // A daemon outside the copy still starts its terminal hosts from it.
+  const boundRoot = process.env[ORCA_APPIMAGE_GENERATION_ROOT_ENV]
+  if (boundRoot) {
+    return join(boundRoot, 'orca-ide')
+  }
+  const resourcesPath = isBunStandaloneRuntime() ? process.env[ORCA_APP_RESOURCES_PATH_ENV] : null
+  return resourcesPath ? join(resourcesPath, ...APPIMAGE_NODE_RUNTIME_SEGMENTS) : process.execPath
+}
+
+/** Records a lease for this process when it runs from, or is bound to, an extracted generation; Linux only. */
 export async function leaseAppImageGenerationForCurrentProcess(
   options: {
     execPath?: string
@@ -70,13 +98,13 @@ export async function leaseAppImageGenerationForCurrentProcess(
   if ((options.platform ?? process.platform) !== 'linux') {
     return null
   }
-  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? process.execPath)
+  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? ownExecPath())
   if (!location) {
     return null
   }
   const pid = options.pid ?? process.pid
   const reader = options.reader ?? linuxLeaseProcessReader
-  const startTicks = reader.readStartTicks(pid)
+  const startTicks = await reader.readStartTicks(pid)
   const bootId = await reader.readBootId()
   if (startTicks.status !== 'present' || !bootId) {
     console.warn('[appimage] could not record a generation lease: process identity unavailable')
@@ -102,11 +130,7 @@ export async function leaseAppImageGenerationForCurrentProcess(
     return null
   }
   if (pid === process.pid) {
-    process.once('exit', () => {
-      try {
-        unlinkSync(leasePath)
-      } catch {}
-    })
+    ownedLeases.add(leasePath)
   }
   return leasePath
 }
@@ -126,7 +150,7 @@ export async function inspectAppImageGenerationLeases(
   try {
     names = await readdir(directory)
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
       ? { status: 'exited' }
       : { status: 'unverifiable', reason: 'lease directory unreadable' }
   }
@@ -145,7 +169,7 @@ export async function inspectAppImageGenerationLeases(
       continue
     }
     bootId ??= await reader.readBootId()
-    const startTicks = reader.readStartTicks(record.pid)
+    const startTicks = await reader.readStartTicks(record.pid)
     if (!bootId || startTicks.status === 'unavailable') {
       verdict = { status: 'unverifiable', reason: `lease holder ${record.pid} unverifiable` }
       continue
@@ -191,17 +215,13 @@ async function isOlderThan(path: string, ageMs: number): Promise<boolean> {
   }
 }
 
-function hasErrorCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
-
 export const linuxLeaseProcessReader: AppImageLeaseProcessReader = {
-  readStartTicks(pid) {
+  async readStartTicks(pid) {
     try {
-      const startTicks = parseLinuxStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf8'))
+      const startTicks = parseLinuxStartTicks(await readFile(`/proc/${pid}/stat`, 'utf8'))
       return startTicks ? { status: 'present', startTicks } : { status: 'unavailable' }
     } catch (error) {
-      return hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ESRCH')
+      return isFileMissing(error) || hasErrorCode(error, 'ESRCH')
         ? { status: 'missing' }
         : { status: 'unavailable' }
     }

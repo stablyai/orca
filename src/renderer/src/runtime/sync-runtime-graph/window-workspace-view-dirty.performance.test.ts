@@ -11,7 +11,7 @@ import {
 } from '@/store/record-transitions/keyed-record-transitions'
 import type * as ChangeReads from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import type { NativeChatLaunchDraft } from '@/components/native-chat/drafts/native-chat-launch-prompt'
+import type { NativeChatLaunchDraft } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import { addressedDirtyViewWorkspaces } from './window-workspace-view-dirty'
 import { excludeCrossPlacedEditorFiles, getOpenFileIndexes } from './mobile-session-inputs'

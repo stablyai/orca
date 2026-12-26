@@ -109,7 +109,8 @@ async function createTaskFolder(
         state: 'working',
         prompt: 'add a test file',
         assistantMessage: undefined,
-        isReplay: false
+        isReplay: false,
+        agentType: undefined
       },
       deps
     )
@@ -131,25 +132,6 @@ afterEach(async () => {
 })
 
 describe('first-work branch rename in a multi-repo task folder', () => {
-  it('renames every companion on the generated branch and records the new name', async () => {
-    const task = await createTaskFolder(['repo-b'])
-
-    await task.rename()
-
-    expect(task.branchOf('repo-a')).toBe('add-test-file')
-    expect(task.branchOf('repo-b')).toBe('add-test-file')
-    expect(task.meta.taskFolderMembers.map((entry) => entry.branch)).toEqual([
-      'add-test-file',
-      'add-test-file'
-    ])
-    const manifest = await task.manifest()
-    expect(manifest.branchName).toBe('add-test-file')
-    expect(manifest.members.map((entry: TaskFolderMemberCheckout) => entry.branch)).toEqual([
-      'add-test-file',
-      'add-test-file'
-    ])
-  })
-
   it('picks one name free in every member and leaves switched or published companions alone', async () => {
     const task = await createTaskFolder(['repo-b', 'repo-c', 'repo-d'])
     git(path.join(task.root, 'repo-b'), 'branch', 'add-test-file')
@@ -180,33 +162,13 @@ describe('first-work branch rename in a multi-repo task folder', () => {
     expect(task.notifiedRepoIds).toEqual(['repo-b', 'repo-a'])
   })
 
-  it('renames a companion created from its remote base branch', async () => {
-    const task = await createTaskFolder(['repo-b'], ['repo-b'])
+  it('renames the anchor and readable companions when one companion checkout is gone', async () => {
+    const task = await createTaskFolder(['repo-b', 'repo-c'])
+    await fs.rm(task.checkout('repo-c'), { recursive: true })
 
     await task.rename()
 
     expect(task.branchOf('repo-a')).toBe('add-test-file')
     expect(task.branchOf('repo-b')).toBe('add-test-file')
-    expect(task.meta.taskFolderMembers.map((entry) => entry.branch)).toEqual([
-      'add-test-file',
-      'add-test-file'
-    ])
-  })
-
-  it('keeps a companion created from its same-name remote branch tracking it, like the anchor', async () => {
-    const task = await createTaskFolder(['repo-b'], ['repo-b'], 'nautilus')
-    const upstreamOf = () =>
-      git(task.checkout('repo-b'), 'rev-parse', '--abbrev-ref', 'nautilus@{upstream}')
-    expect(upstreamOf()).toBe('origin/nautilus')
-
-    await task.rename()
-
-    expect(task.branchOf('repo-a')).toBe('add-test-file')
-    expect(task.branchOf('repo-b')).toBe('nautilus')
-    expect(upstreamOf()).toBe('origin/nautilus')
-    expect(task.meta.taskFolderMembers.map((entry) => entry.branch)).toEqual([
-      'add-test-file',
-      'nautilus'
-    ])
   })
 })

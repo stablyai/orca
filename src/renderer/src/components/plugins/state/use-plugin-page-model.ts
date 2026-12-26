@@ -17,7 +17,7 @@ import {
   pluginPointsFromSummary,
   pluginTrust,
   type PluginTrust
-} from '../presentation/plugin-access-profile'
+} from '@/store/plugins/installation/plugin-access-profile'
 import type { PluginPagePreview } from './use-plugin-catalog'
 import { useInstalledPluginManifest } from './use-plugin-contribution-source'
 import type { PluginFileMatch } from '../../../../../shared/plugins/contributions/plugin-file-match'

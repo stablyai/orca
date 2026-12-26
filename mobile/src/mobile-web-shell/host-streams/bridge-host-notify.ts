@@ -1,3 +1,4 @@
+import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import type { BridgeTerminalToolbar } from '../bridge/native-capabilities/bridge-terminal-key'
 import {
   BRIDGE_MAX_EXTERNAL_LINK_CHARS,
@@ -17,6 +18,7 @@ import { BRIDGE_BACK_CLAIM_NOTIFY } from '../bridge/page-lifecycle/bridge-page-b
 import { BRIDGE_PAGE_LOCATION } from '../bridge/page-lifecycle/bridge-page-location'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../bridge/page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../bridge/page-lifecycle/bridge-connector-return'
+import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../bridge/page-lifecycle/bridge-page-painted'
 import { BRIDGE_ROUTE_PARAM_CLEAR } from '../bridge/page-lifecycle/bridge-route-update'
@@ -26,7 +28,7 @@ import { pageMayWriteStorageKey } from '../page-storage/page-storage-keys'
 
 type NotifyMessage = Extract<BridgeClientMessage, { type: 'notify' }>
 
-// One-way frames owe no reply (ruling 34); catch downstream throws before they escape native dispatch and report once per session.
+// One-way frames owe no reply; catch downstream throws before they escape native dispatch and report once per session.
 export function createBridgeNotifyForwarder(args: {
   options: BridgeHostOptions
   granted: readonly string[]
@@ -57,7 +59,7 @@ export function createBridgeNotifyForwarder(args: {
       return
     }
     if (message.name === BRIDGE_PAGE_LOCATION) {
-      options.onPageLocation(message.href)
+      options.onPageLocation(message.href, message.trail)
       return
     }
     if (message.name === BRIDGE_SWAP_SAFE_NOTIFY) {
@@ -77,6 +79,10 @@ export function createBridgeNotifyForwarder(args: {
       args.onConnectorReturnClaim(message.sources, message.reassert === true)
       return
     }
+    if (message.name === BRIDGE_CHAT_DISMISS_ZONE_NOTIFY) {
+      options.onChatDismissZone?.(message.zone)
+      return
+    }
     if (message.name === 'foreground') {
       if (message.reason === undefined) {
         client.notifyForeground()
@@ -86,7 +92,9 @@ export function createBridgeNotifyForwarder(args: {
       return
     }
     if (message.name === 'navigate') {
-      options.onNavigate(message.href, message.replace === true)
+      if (acceptsWorkspacePeerHref(message.href, true)) {
+        options.onNavigate(message.href, message.replace === true)
+      }
       return
     }
     if (message.name === BRIDGE_NAVIGATE_BACK_NOTIFY) {
@@ -107,7 +115,7 @@ export function createBridgeNotifyForwarder(args: {
     }
     if (message.name === 'storage') {
       // Check this session’s handed-over keys, not just the envelope’s key shape; valid orca:pins keys may name another host.
-      // Enforce storageOversize here too: older pages ignore it and could overwrite retained device state (ruling 33.6).
+      // Enforce storageOversize here too: older pages ignore it and could overwrite retained device state.
       const held = options.readStorage()
       if (
         !pageMayWriteStorageKey(
@@ -134,7 +142,7 @@ export function createBridgeNotifyForwarder(args: {
       return
     }
     if (message.name === BRIDGE_ROUTE_PARAM_CLEAR) {
-      // The native route holder compares before clearing a consumed param; this host only forwards key/value (ruling 34).
+      // The native route holder compares before clearing a consumed param; this host only forwards key/value.
       options.onRouteParamClear(message.param, message.value)
       return
     }

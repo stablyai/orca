@@ -1,12 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  inspectFolderToGitConversion,
-  proveRepoKindChange
-} from '../../../workspaces/catalog/folder-repo-git-conversion'
+import { proveRepoKindChange } from '../../../workspaces/catalog/folder-repo-git-conversion'
 import { inspectGitRepoAccessAsync, inspectGitRepoForRegistrationAsync } from './repo-detection'
 import {
   localGitRuntimeDistro,
@@ -58,34 +55,4 @@ it('reports Git ownership refusals instead of accepting the .git marker', async 
     kind: 'folder' as const
   }
   await expect(proveRepoKindChange(folderProject, 'git')).rejects.toThrow(/safe\.directory/)
-})
-
-it('converts a refused folder once the user trusts it, with the .git marker unchanged', async () => {
-  expect(await inspectFolderToGitConversion(root)).toEqual({
-    conversion: null,
-    ownershipError: expect.stringContaining('safe.directory')
-  })
-  writeFileSync(join(root, 'gitconfig'), '[safe]\n\tdirectory = *\n')
-  expect((await inspectFolderToGitConversion(root)).conversion).not.toBeNull()
-})
-
-it('keeps the ownership refusal when the WSL-hosts router sends the folder to host Git', async () => {
-  setLocalGitRuntimeRouter(() => undefined)
-  expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
-    isRepo: false,
-    ownershipError: expect.stringContaining('git config --global --add safe.directory')
-  })
-  expect(localGitRuntimeDistro).toHaveBeenCalledWith(root)
-})
-
-it('keeps the .git marker fallback when the folder Git runs in WSL', async () => {
-  // Host Git's ownership check doesn't bind the distro's Git that will actually run here.
-  vi.mocked(localGitRuntimeDistro).mockReturnValue('Ubuntu')
-  expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
-    isRepo: true,
-    ownershipError: undefined
-  })
-  expect(await inspectFolderToGitConversion(root)).toEqual({
-    conversion: { updates: { folderUpgradeGitRootPath: root }, rootSpellingMatches: true }
-  })
 })

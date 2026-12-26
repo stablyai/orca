@@ -5,6 +5,7 @@ import {
   getDiffCommentSource
 } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { formatDiffComment } from '../../../../../../shared/file-review/diff-comments-format'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
@@ -73,11 +74,15 @@ export function DiffCommentsInlineList({
 
   const handleCopyOne = useCallback(
     async (c: DiffComment): Promise<void> => {
-      try {
-        await window.api.ui.writeClipboardText(formatDiffComment(c))
+      const copied = await copyClipboardText({
+        text: formatDiffComment(c),
+        failureMessage: translate(
+          'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
+          'Failed to copy notes'
+        )
+      })
+      if (copied) {
         showCopiedId(c.id)
-      } catch {
-        // Clipboard writes may fail when the window lacks focus; keep copying retryable.
       }
     },
     [showCopiedId]

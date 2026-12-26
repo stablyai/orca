@@ -8,7 +8,7 @@ import {
 import { parseKeybinding } from '../../../../shared/keybindings/parser'
 import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
-import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-handlers'
+import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 
 export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
   'sidebar.childWorkspaces.toggle',

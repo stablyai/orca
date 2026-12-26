@@ -16,6 +16,8 @@ const SESSION_RENEWAL_MARGIN_MS = 60_000
 const HANDSHAKE_REFUSAL_TTL_MS = 30_000
 // Back off the per-IP challenge bucket instead of exhausting it on unusable sessions.
 const HANDSHAKE_RATE_LIMIT_TTL_MS = 60_000
+// Coalesce concurrent failures, then release before the dispatcher’s two-second retry.
+const HANDSHAKE_OVERLOAD_TTL_MS = 1_000
 
 const ChallengeResponseSchema = lazyZodSchema(() =>
   z
@@ -162,9 +164,18 @@ export class PushGatewaySession {
     const response = await postPushGatewayJson(this.fetchImpl, `${this.origin}${path}`, body)
     if (response.ok && response.response.status === 429) {
       await cancelUnreadResponseBody(response.response)
-      // Rate limiting is temporary, not host rejection; retain register/send retry semantics.
+      // Allow one send retry through a Cloud Run HTML 429, then back off as for the gateway’s quota.
+      const { headers } = response.response
+      const overloaded =
+        !headers.has('retry-after') &&
+        /^text\/html(?:\s*;|$)/i.test(headers.get('content-type') ?? '')
+      const repeated =
+        this.negative?.failure.reason === 'unreachable' &&
+        this.isCached({ at: this.negative.at, ttlMs: HANDSHAKE_RATE_LIMIT_TTL_MS })
+      const ttlMs =
+        overloaded && !repeated ? HANDSHAKE_OVERLOAD_TTL_MS : HANDSHAKE_RATE_LIMIT_TTL_MS
       const failure = { ok: false, reason: 'unreachable' } as const
-      this.negative = { at: this.now(), ttlMs: HANDSHAKE_RATE_LIMIT_TTL_MS, failure }
+      this.negative = { at: this.now(), ttlMs, failure }
       return failure
     }
     return await readPushGatewayJson(response, schema)

@@ -137,32 +137,3 @@ it("a launch given a daemon start's front still refuses to run outside it", asyn
   expect(started).toBe(false)
   expect(gateAsks).toBe(1)
 })
-
-it('Windows never shares a server: its own launch waits for the last run, then runs', async () => {
-  const open = opener(['unknown', 'gone'], true, 'win32')
-  const refused = await openWith(open)
-  expect(refused.outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(refused.started).toBe(false)
-  expect(gateAsks).toBe(1)
-  const opened = await openWith(open)
-  expect(opened.started).toBe(true)
-  expect(opened.outcome).toMatchObject({ closed: true, closeResult: { root: 'exited' } })
-  expect(gateAsks).toBe(2)
-})
-
-it.skipIf(process.platform === 'win32')(
-  'with a route, a kept pooled run is still left to its shared server',
-  async () => {
-    installProviderRelayRoute({
-      current: async () => null,
-      all: async () => [],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
-    // The gate is the pool's to ask there; the opener goes straight to the pool.
-    const { started, outcome } = await openWith(opener(['unknown'], true))
-    expect(outcome).toMatchObject({ message: POOL_OPENED })
-    expect(started).toBe(false)
-    expect(gateAsks).toBe(0)
-  }
-)

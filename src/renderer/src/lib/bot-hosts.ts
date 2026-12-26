@@ -5,10 +5,11 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { botHostKey } from '../../../shared/bots/bot-host-key'
+import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
+import { botHostKey } from '../../../shared/bots/hosts/bot-host-key'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { readBotHostIds, readLiveBotHostIds } from './bot-catalog-snapshot'
+import { readLiveBotHostIds } from './bot-catalog-snapshot'
 
 /** A bot as listed, stamped with the host that listed it. Ids are random per host, so never a bare id. */
 export type BotOnHost = { readonly hostId: ExecutionHostId }
@@ -69,7 +70,7 @@ export function botTarget(bot: BotOnHost): RuntimeClientTarget {
 /** A runtime call about one bot, on the host that runs it. */
 export function callBotRpc<TResult>(
   bot: BotOnHost,
-  method: string,
+  method: RpcMethodName,
   ...rest: [params?: unknown, options?: Parameters<typeof callRuntimeRpc>[3]]
 ): Promise<TResult> {
   return callRuntimeRpc<TResult>(botTarget(bot), method, ...rest)
@@ -81,11 +82,6 @@ export function callBotRpc<TResult>(
  */
 export function ownBotHost(): BotHost {
   return { hostId: LOCAL_EXECUTION_HOST_ID, target: botHostTarget(LOCAL_EXECUTION_HOST_ID) }
-}
-
-/** Whether `hostId`'s bots are listed here, a disconnected server's last read included. */
-export function isListedBotHost(hostId: ExecutionHostId): boolean {
-  return readBotHostIds().includes(hostId)
 }
 
 /** The listed bot hosts that can be called now, in sidebar order; a disconnected server is left out. */

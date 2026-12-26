@@ -3,13 +3,14 @@ import type {
   DirCache,
   FileExplorerTreeRefreshOutcome,
   UseFileExplorerTreeResult
-} from './file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
   fileExplorerTreeOwner,
   switchFileExplorerTree,
   type FileExplorerTreeOwner
-} from './file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
+import type { FileExplorerListedWorkspace } from './use-file-explorer-shown-listings'
 import {
   EMPTY_FILE_EXPLORER_LOADING_DIRS,
   type FileExplorerLoadingDirsUpdater
@@ -28,6 +29,7 @@ export function resetFileExplorerTree({
   restoreSettledListenersRef,
   setDirCache,
   setSourceWorkspaceId,
+  setListedFor,
   setRootError,
   loadDir,
   refreshTree,
@@ -45,6 +47,7 @@ export function resetFileExplorerTree({
   restoreSettledListenersRef: RefObject<Set<() => void>>
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   setSourceWorkspaceId: (id: string | null) => void
+  setListedFor: (workspace: FileExplorerListedWorkspace) => void
   setRootError: (message: string | null) => void
   updateLoadingDirPaths: FileExplorerLoadingDirsUpdater
 }): void {
@@ -58,6 +61,7 @@ export function resetFileExplorerTree({
   treeOwnerRef.current = owner
   dirCacheRef.current = snapshot ?? {}
   setDirCache(dirCacheRef.current)
+  setListedFor({ worktreeId: activeWorktreeId, worktreePath })
   setSourceWorkspaceId(snapshot ? activeWorktreeId?.trim() || null : null)
   updateLoadingDirPaths(() => EMPTY_FILE_EXPLORER_LOADING_DIRS)
   setRootError(null)

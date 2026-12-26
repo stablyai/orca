@@ -1,4 +1,4 @@
-// Layout-owner builds: main writes the session.tabs rows of the workspaces it owns, and this window
+// Main writes the session.tabs rows of the workspaces it owns, and this window
 // reports only what it shows of each (selection, focus, unsaved files) plus facts main lacks today.
 
 import type { AppState } from '@/store/types'
@@ -22,8 +22,6 @@ import {
   type ViewMemo,
   type WindowViewReport
 } from './window-workspace-view-delta'
-
-export type { WindowViewReport } from './window-workspace-view-delta'
 
 /** The store fields a selection view reads. */
 export type SelectionState = {

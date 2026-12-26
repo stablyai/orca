@@ -1,0 +1,23 @@
+id: no-private-planning-code-added
+valid:
+  - '// A background read must not start a stopped WSL distro.'
+  - '// The machine only supports Traditional Sleep (S3).'
+  - '// Let the deferred commit drain slice 1.'
+  - "const code = '(E9)'"
+invalid:
+  - '// A background read must not start a stopped WSL distro (E9).'
+  - '// E9: a poll never wakes the host.'
+  - '/** Converts the project to its drive path (D1c). */'
+  - '// An offline project (slice 10) has no hooks (ruling 33.6).'
+---
+id: no-private-planning-code-added-tsx
+valid:
+  - '// A background read must not start a stopped WSL distro.'
+  - '// The machine only supports Traditional Sleep (S3).'
+  - '// Let the deferred commit drain slice 1.'
+  - "const code = '(E9)'"
+invalid:
+  - '// A background read must not start a stopped WSL distro (E9).'
+  - '// E9: a poll never wakes the host.'
+  - '/** Converts the project to its drive path (D1c). */'
+  - '// An offline project (slice 10) has no hooks (ruling 33.6).'

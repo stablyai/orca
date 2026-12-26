@@ -10,8 +10,8 @@ import type { ShortcutGroup } from './shortcut-groups'
 import { getShortcutTerminalStatus } from './shortcut-terminal-status'
 import {
   buildShortcutGlobalSearchMatcher,
+  buildShortcutLocalSearchMatcher,
   matchesShortcutFilter,
-  matchesShortcutLocalSearch,
   normalizeShortcutLocalSearchQuery,
   type ShortcutFilter,
   type ShortcutRowsByGroup
@@ -76,7 +76,7 @@ export function buildShortcutRowVisibility(
           warnings: options.conflictByAction.get(item.id) ?? [],
           terminalStatus: getShortcutTerminalStatus(
             item,
-            options.terminalShortcutPolicy,
+            options,
             effective.length > 0 && !clearOnly,
             t
           )
@@ -89,10 +89,16 @@ export function buildShortcutRowVisibility(
     shortcutRows,
     options.settingsSearchQuery
   )
+  const matchesLocalSearch =
+    localQuery === null
+      ? () => false
+      : buildShortcutLocalSearchMatcher(
+          shortcutRows.filter(matchesGlobalSearch),
+          localQuery,
+          options.platform
+        )
   const matchesSearch = (row: ShortcutRowsByGroup['rows'][number]): boolean =>
-    localQuery !== null &&
-    matchesGlobalSearch(row) &&
-    matchesShortcutLocalSearch(row, localQuery, options.platform)
+    matchesGlobalSearch(row) && matchesLocalSearch(row)
   const baseVisibleRows = shortcutRows.filter(matchesSearch)
   const filterCounts: Record<ShortcutFilter, number> = {
     all: baseVisibleRows.length,

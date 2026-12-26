@@ -1,15 +1,11 @@
 import { useState, useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 /** Where a GitHub install wait still pending is kept across restarts. */
 export const GITHUB_INSTALL_STORAGE_KEY = 'orca.bots.githubInstall.v1'
 
 let started = false
-const listeners = new Set<() => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 function readStarted(): boolean {
   return started
@@ -29,12 +25,12 @@ export function noteGitHubInstallStarted(): void {
     return
   }
   started = true
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** The install mount and its record load only for a setup in progress or a saved wait. */
 export function useGitHubInstallMountWanted(): boolean {
-  const live = useSyncExternalStore(subscribe, readStarted)
+  const live = useSyncExternalStore(listeners.subscribe, readStarted)
   const [saved] = useState(hasSavedWait)
   return live || saved
 }

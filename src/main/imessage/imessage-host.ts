@@ -261,6 +261,9 @@ export function installIMessageHost(options: ConnectorHostOptions) {
       }
       return setup(action)
     },
+    connectedBotId(): string | null {
+      return enabled() && bridge ? (connectedId ?? null) : null
+    },
     async ownerPlace(botId: string) {
       await restored
       return enabled() && bridge && connectedId === botId && connectedGeneration

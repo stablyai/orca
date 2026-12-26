@@ -1,7 +1,8 @@
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import type { AgentStartupShell } from '../../../../src/shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
-  flattenTerminalQuickCommand,
+  flattenTerminalQuickCommandForReportedShell,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
@@ -31,7 +32,9 @@ export type MobileQuickCommandLaunch = {
 }
 
 export function buildMobileQuickCommandLaunch(
-  command: TerminalQuickCommand
+  command: TerminalQuickCommand,
+  hostPlatform?: NodeJS.Platform,
+  reportedShellFamily?: AgentStartupShell
 ): MobileQuickCommandLaunch | null {
   if (isTerminalAgentQuickCommand(command)) {
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
@@ -43,7 +46,11 @@ export function buildMobileQuickCommandLaunch(
     return null
   }
   // One shell list, as on desktop: a typed line break would run the lines of an insert-only command.
-  const { command: shellCommand } = flattenTerminalQuickCommand(command)
+  const { command: shellCommand } = flattenTerminalQuickCommandForReportedShell(
+    command,
+    hostPlatform,
+    reportedShellFamily
+  )
   return command.appendEnter === false
     ? {
         options: {

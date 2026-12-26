@@ -4,6 +4,7 @@ import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 export type QuickOpenInstallRgGuidanceParts = {
   reason: string
@@ -61,26 +62,28 @@ export function QuickOpenInstallRgGuidance({
     [clearCopiedResetTimer]
   )
 
-  const handleCopy = useCallback(() => {
+  const handleCopy = useCallback(async () => {
     if (!command) {
       return
     }
     // Use Electron clipboard IPC because browser focus/permission checks can fail inside dialogs.
-    void window.api.ui
-      .writeClipboardText(command)
-      .then(() => {
-        if (!isMountedRef.current) {
-          return
-        }
-        clearCopiedResetTimer()
-        setCopied(true)
-        copiedResetTimerRef.current = window.setTimeout(() => {
-          copiedResetTimerRef.current = null
-          setCopied(false)
-        }, 1500)
-      })
-      .catch(() => {})
-  }, [clearCopiedResetTimer, command])
+    const didCopy = await copyClipboardText({
+      text: command,
+      failureMessage: t(
+        'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+        'Failed to copy command.'
+      )
+    })
+    if (!didCopy || !isMountedRef.current) {
+      return
+    }
+    clearCopiedResetTimer()
+    setCopied(true)
+    copiedResetTimerRef.current = window.setTimeout(() => {
+      copiedResetTimerRef.current = null
+      setCopied(false)
+    }, 1500)
+  }, [clearCopiedResetTimer, command, t])
 
   return (
     <div className="px-4 py-5 text-sm text-muted-foreground space-y-3">

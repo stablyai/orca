@@ -174,7 +174,7 @@ export function createStreamBrowserHydrationReader(
     return readPartitionBrowserHydration(
       source.projection.loaded(home, true),
       key,
-      source.store()?.getWorkspaceSession?.(home)
+      source.store()?.getWorkspaceSession(home)
     )
   }
 }
@@ -221,9 +221,9 @@ export function watchWorkspaceLayoutStore(
     onRetainedSourceVisibilityChanged?: () => void
   }
 ): { stop: (() => void) | null; hasStateWatcher: boolean } {
-  const stopWrites = store?.onWorkspaceSessionWritten?.(callbacks.onWritten)
+  const stopWrites = store?.onWorkspaceSessionWritten(callbacks.onWritten)
   // Publish once the writes' task finishes.
-  const stopOperations = store?.onWorkspaceSessionOperationEnded?.(callbacks.onOperationEnded)
+  const stopOperations = store?.onWorkspaceSessionOperationEnded(callbacks.onOperationEnded)
   const stopState = store?.onStateWritten?.((domains, options) => {
     if (savedWorkspaceRoutingCatalog(domains, options)) {
       callbacks.onCatalogWritten()
@@ -242,15 +242,16 @@ export function watchWorkspaceLayoutStore(
   }
 }
 
-export function notifyStreamListeners<T>(
-  listeners: Iterable<(event: T) => void>,
+export function notifyStreamListeners<T, Extra = undefined>(
+  listeners: Iterable<(event: T, extra?: Extra) => void>,
   event: T,
   what: string,
-  logFailure: (what: string, error: unknown) => void
+  logFailure: (what: string, error: unknown) => void,
+  extra?: Extra
 ): void {
   for (const listener of listeners) {
     try {
-      listener(event)
+      listener(event, extra)
     } catch (error) {
       logFailure(what, error)
     }
@@ -273,7 +274,7 @@ export type LayoutReplyFrameSeqCandidate = {
 
 const upstreamReplyFrameSeqs = new WeakMap<LayoutReplyFrameSeqCandidate, number>()
 
-/** Mark a paired-server layout.apply reply so desktop main's replyAfterCommit preserves its upstream server frameSeq (M1) without affecting nested local answerLayoutWrite replies. */
+/** Mark a paired-server layout.apply reply so desktop main's replyAfterCommit preserves its upstream server frameSeq without affecting nested local answerLayoutWrite replies. */
 export function tagUpstreamReplyFrameSeq<T extends { frameSeq?: number }>(reply: T): T {
   if (typeof reply.frameSeq === 'number' && Number.isFinite(reply.frameSeq)) {
     upstreamReplyFrameSeqs.set(reply, reply.frameSeq)

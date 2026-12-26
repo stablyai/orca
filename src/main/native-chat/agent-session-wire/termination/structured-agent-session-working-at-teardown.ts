@@ -42,7 +42,7 @@ import {
   newestStructuredAgentSessionTurn,
   runningStructuredAgentSessionTurnItemBySequence
 } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { isUnansweredHandedOverSubmission } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import { structuredAgentSessionShownStatus } from '../observations/structured-agent-session-shown-work'
 import { StructuredAgentSessionWorkPolicy } from '../observations/structured-agent-session-work-policy'

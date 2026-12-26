@@ -1,8 +1,11 @@
+import type { ParseError } from 'jsonc-parser'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -14,7 +17,8 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
@@ -43,9 +47,10 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      buildWindowsCmdPaneEarlyExitLine(),
       // Refresh endpoint credentials for PTYs that outlive an Orca restart.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       buildWindowsAgentHookPostCommand('devin'),
       'exit /b 0',
       ''
@@ -83,6 +88,15 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   ].join('\n')
 }
 
+function configError(configPath: string, errors: ParseError[]): AgentHookInstallStatus {
+  return hooksJsonErrorStatus(
+    'devin',
+    configPath,
+    'Could not parse Devin config.json',
+    errors.length > 0
+  )
+}
+
 export class DevinHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getDevinManagedScriptPath(), getManagedScript())
@@ -91,15 +105,10 @@ export class DevinHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
     const scriptPath = getDevinManagedScriptPath()
-    const config = readDevinHooksConfig(configPath)
+    const errors: ParseError[] = []
+    const config = readDevinHooksConfig(configPath, errors)
     if (!config) {
-      return {
-        agent: 'devin',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Devin config.json'
-      }
+      return configError(configPath, errors)
     }
 
     const command = getDevinManagedCommand(scriptPath)
@@ -143,15 +152,10 @@ export class DevinHookService {
   install(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
     const scriptPath = getDevinManagedScriptPath()
-    const source = readDevinHooksSource(configPath)
+    const errors: ParseError[] = []
+    const source = readDevinHooksSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'devin',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Devin config.json'
-      }
+      return configError(configPath, errors)
     }
 
     const command = getDevinManagedCommand(scriptPath)
@@ -208,22 +212,17 @@ export class DevinHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }
 
   remove(): AgentHookInstallStatus {
     const configPath = getDevinConfigPath()
-    const source = readDevinHooksSource(configPath)
+    const errors: ParseError[] = []
+    const source = readDevinHooksSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'devin',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Devin config.json'
-      }
+      return configError(configPath, errors)
     }
     const { config: nextConfig, changed } = removeDevinManagedHooks(
       source.config,

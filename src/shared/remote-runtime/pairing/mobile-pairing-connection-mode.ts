@@ -26,17 +26,6 @@ export function nextMobilePairingConnectionMode(args: {
   return args.current
 }
 
-/** Anywhere QR mode requires a signed-in desktop Relay session. */
-export function effectiveMobilePairingConnectionMode(args: {
-  preferred: MobilePairingConnectionMode
-  signedIn: boolean
-}): MobilePairingConnectionMode {
-  if (args.preferred === 'automatic' && !args.signedIn) {
-    return 'local-only'
-  }
-  return args.preferred
-}
-
 /** Gate both mint surfaces: unsigned Anywhere cannot silently produce a LAN-only QR under the Relay label. */
 export function canMintMobilePairingOffer(args: {
   connectionMode: MobilePairingConnectionMode

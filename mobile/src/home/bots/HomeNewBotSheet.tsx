@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { MobileNewBotSheet } from '../../bots/MobileNewBotSheet'
-import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
+import { MobileNewBotSheet } from '../../bots/create/MobileNewBotSheet'
+import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { homeNewBotComputers, type HomeBots } from './home-bot-rows'

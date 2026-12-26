@@ -1,6 +1,5 @@
 import { requireCommandResultIdentity } from './browser-client-host-command-result-identity'
 import { BROWSER_PAGE_INITIALIZATION_ACTION_METHODS } from './browser-page-initialization-action'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
@@ -33,6 +32,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
     name: 'browser.clientHost.attach',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientHostAttachParams,
     handler: async (
       params,
@@ -81,7 +81,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           fileChannelProtocolVersion: params.fileChannelProtocolVersion,
           teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.markClientHostedPagesReconciled(pairedDeviceId)
+        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
@@ -152,7 +152,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           pages: getRuntimeBrowserPageRegistry(runtime),
           notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           signal: initializationSignal
         })
         const modern = handle.lease.hostCapabilities?.includes(
@@ -173,7 +173,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(runtime, page.browserPageId, page.placement),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
           claimedPageIds: new Set(adoption.claimedPageIds),
           signal: initializationSignal
@@ -210,6 +210,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
     name: 'browser.clientHost.commandResult',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientHostCommandResultParams,
     handler: (params, context) => {
       const accepted = getBrowserHostLeaseRegistry(context.runtime).settleClientPageCommand(
@@ -223,6 +224,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
     name: BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientHostCommandResultChunkParams,
     handler: (params, context) => {
       getBrowserHostLeaseRegistry(context.runtime)
@@ -235,6 +237,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
     name: 'browser.clientHost.requestResult',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientHostRequestResultParams,
     handler: (params, { runtime, pairedDeviceId, clientKind, clientCapabilities }) => {
       if (clientKind !== 'runtime' || !pairedDeviceId) {
@@ -252,6 +255,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
     name: 'browser.clientHost.pageMetadata',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientPageMetadataParams,
     handler: (
       params,
@@ -285,7 +289,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       const accepted = pages.updatePageMetadata(params.browserPageId, placement, params)
       if (accepted) {
-        runtime.notifyBrowserPageList(page)
+        runtime.notifyBrowserPageList(page, 'metadata')
       }
       return { accepted }
     }

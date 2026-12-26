@@ -32,12 +32,6 @@ export function readInheritedAgentArgs(
   return lowerActionArgumentChoices(source.actions?.[actionId] ?? {}) ?? ''
 }
 
-export function actionAgentSelectValue(
-  agentId: TuiAgent | CustomAgentId | null | undefined
-): string {
-  return agentId ?? DEFAULT_AGENT_VALUE
-}
-
 export function resolveAgentArgsPlaceholderAgent(
   agentId: TuiAgent | CustomAgentId | null | undefined,
   source: SourceControlAiSettings,

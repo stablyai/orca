@@ -639,6 +639,7 @@ jobs:
           fi
 
       # Publish only after manifests verify so picker never offers incomplete assets.
+      # The first Linux publisher checks this step even if retention pruning fails.
       - name: Publish the verified release
         id: publish_live
         shell: bash
@@ -776,12 +777,31 @@ jobs:
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
 
   publish-hourly-linux:
+    needs: [prepare-hourly-mac-release, build-hourly-linux, build-hourly-mac-arch]
+    if: >-
+      !cancelled() && github.run_attempt == 1 &&
+      needs.build-hourly-linux.result == 'success' &&
+      needs.build-hourly-mac-arch.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      wait_for_mac_job: build-hourly-mac
+
+  # The first publisher's bounded wait can expire while the Mac job is queued; a live tag must still get Linux.
+  retry-hourly-linux:
     needs:
       - prepare-hourly-mac-release
       - build-hourly-linux
       - build-hourly-mac
+      - publish-hourly-linux
     if: >-
       !cancelled() &&
+      needs.publish-hourly-linux.result != 'success' &&
       needs.build-hourly-linux.result == 'success' &&
       needs.build-hourly-mac.outputs.published == 'true'
     permissions:

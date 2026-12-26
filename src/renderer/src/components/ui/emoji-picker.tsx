@@ -177,7 +177,7 @@ export function EmojiPicker({
         )}
       >
         {filtered.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-muted-foreground/50">
+          <div className="flex h-full items-center justify-center text-muted-foreground opacity-50 forced-colors:opacity-100">
             <Search className="size-5" />
           </div>
         ) : (

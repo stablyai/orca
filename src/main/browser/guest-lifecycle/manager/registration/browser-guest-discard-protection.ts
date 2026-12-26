@@ -59,12 +59,14 @@ export function refreshBrowserGuestDiscardProtection(
 
 export function installBrowserGuestDiscardProtection(
   guest: Electron.WebContents,
-  changed: (rearmIdle?: boolean) => void
+  changed: (rearmIdle?: boolean) => void,
+  kind: 'browser' | 'document' = 'browser'
 ): () => void {
   const formData = createGuestFormDataTracker(guest)
   const refresher = createGuestProtectionRefresher({
     guest,
     changed,
+    documentPreview: kind === 'document',
     readProtection: () => readBrowserGuestDiscardProtection(guest),
     challengeAllFrames: (): boolean => {
       const children = readChildFrames(guest)
@@ -167,8 +169,7 @@ export function installBrowserGuestDiscardProtection(
     ) {
       return
     }
-    owner.currentEdited ||= payload.dirty
-    owner.dirty = owner.currentEdited || payload.dirty
+    owner.dirty = owner.currentEdited = owner.currentEdited || payload.dirty
     // An observer that omits a field cannot prove its document safe.
     owner.pictureInPicture =
       'pictureInPicture' in payload && typeof payload.pictureInPicture === 'boolean'
@@ -217,8 +218,7 @@ export function installBrowserGuestDiscardProtection(
     publish()
   }
   const settled = (): void => {
-    owner.navigating = false
-    owner.unavailable = false
+    owner.navigating = owner.unavailable = false
     snapshot()
     // Never clear a child frame's navigating flag on parent dom-ready; its own commit/finish/fail does that.
     subframes.snapshotSubframes('missing', false)

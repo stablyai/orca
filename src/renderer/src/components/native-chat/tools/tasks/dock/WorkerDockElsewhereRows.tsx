@@ -3,10 +3,11 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { WorkerDockRowLine } from './WorkerDockRowLine'
 import { workerDockWorkerCount } from './worker-dock-labels'
-import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
-import { useBotForChat } from '@/components/bots/bot-workspace'
-import { useNativeChatVisualOwner } from '../../../media/visuals/native-chat-visual-owner'
+import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { cn } from '@/lib/class-names'
 
 /** Whether a row can open its chat: only one whose workspace is known. */
@@ -139,28 +140,32 @@ export function WorkerDockElsewhereRow({
                 }
               )
         }
-        className="py-2 after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+        className="after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
         onClick={(event) => onOpen(entry, event.currentTarget)}
         icon={<WorkerDockGlyph glyph="running" />}
         title={
-          <span data-worker-dock-elsewhere-title="" title={title}>
-            {botName ? (
-              // A long bot name leaves room for the chat's.
-              <span className="flex min-w-0">
-                <span className="max-w-2/3 shrink-0 truncate">{botName}</span>
-                <span className="min-w-0 truncate whitespace-pre">{` · ${chat}`}</span>
+          <WorkerDockRowLine
+            title={
+              <span data-worker-dock-elsewhere-title="" title={title}>
+                {botName ? (
+                  // A long bot name leaves room for the chat's.
+                  <span className="flex min-w-0">
+                    <span className="max-w-2/3 shrink-0 truncate">{botName}</span>
+                    <span className="min-w-0 truncate whitespace-pre">{` · ${chat}`}</span>
+                  </span>
+                ) : (
+                  chat
+                )}
               </span>
-            ) : (
-              chat
-            )}
-          </span>
+            }
+            detail={workers}
+          />
         }
         meta={
           openable ? (
             <ChevronRight aria-hidden="true" className="size-3.5 translate-y-0.5" />
           ) : undefined
         }
-        detail={<span className="block truncate text-2xs text-muted-foreground">{workers}</span>}
       />
     </div>
   )

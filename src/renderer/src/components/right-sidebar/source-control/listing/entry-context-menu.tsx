@@ -12,12 +12,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import {
   getRevealInFileManagerLabel,
-  getWorkspaceFileRevealOwner,
   revealInFileManager
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { FileOwnerContext } from './file-list'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import { CONFLICT_RESOLUTION_ICONS, getLocalizedConflictResolutionLabel } from './conflict-label'
 import { OpenInContextSubmenu } from '@/components/file-actions/OpenInContextSubmenu'
@@ -36,7 +36,6 @@ type SourceControlEntryContextMenuProps = {
   relativePath?: string
   /** False for a deleted entry: there is no file for the OS file manager to show. */
   hasWorkingTreeFile: boolean
-  connectionId?: string | null
   onView?: () => void
   conflictResolutions?: readonly ConflictResolution[]
   onResolveConflict?: (resolution: ConflictResolution) => void
@@ -50,7 +49,6 @@ export function SourceControlEntryContextMenu({
   absolutePath,
   relativePath,
   hasWorkingTreeFile,
-  connectionId,
   onView,
   conflictResolutions,
   onResolveConflict,
@@ -60,27 +58,21 @@ export function SourceControlEntryContextMenu({
 }: SourceControlEntryContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const scope = useSourceControlScope()
-  // Resolve the repo owner; OS reveal cannot distinguish another host's path from an identically named local path.
-  const runtimeEnvironmentId = useSourceControlState((s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, currentWorktreeId)
-  )
-  const revealOwner = useSourceControlState((s) =>
-    getWorkspaceFileRevealOwner(s, currentWorktreeId, { connectionId, runtimeEnvironmentId })
-  )
+  const revealOwner = React.useContext(FileOwnerContext)
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
 
   const handleCopyPath = useCallback(() => {
     if (!absolutePath) {
       return
     }
-    void window.api.ui.writeClipboardText(formatClipboardFilePath(absolutePath, revealOwner))
+    void copyPathText(formatClipboardFilePath(absolutePath, revealOwner))
   }, [absolutePath, revealOwner])
 
   const handleCopyRelativePath = useCallback(() => {
     if (!relativePath) {
       return
     }
-    void window.api.ui.writeClipboardText(relativePath)
+    void copyPathText(relativePath)
   }, [relativePath])
 
   const handleRevealInOrcaExplorer = useCallback(() => {

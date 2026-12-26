@@ -47,7 +47,8 @@ function sampleRow(thread: typeof first) {
       action={
         <ThreadDoneButton
           done={done}
-          label={done ? 'Reopen thread' : 'Mark as done'}
+          label={done ? 'Reopen thread' : 'Move to Done'}
+          title={thread.paneTitle}
           onClick={() => {}}
         />
       }
@@ -166,7 +167,7 @@ export const threadMenu = defineFixture({
   },
   render: () => (
     <div className="h-48 bg-worktree-sidebar p-2">
-      <ThreadMenu done={false} action="Mark as done" onToggle={() => {}} onDelete={() => {}}>
+      <ThreadMenu done={false} action="Move to Done" onToggle={() => {}} onDelete={() => {}}>
         {sampleRow(first)}
       </ThreadMenu>
     </div>

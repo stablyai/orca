@@ -42,11 +42,17 @@ export function getBrowserPaneSettingKeywords(
   return getCachedBrowserPaneSearchEntries(platform)[BROWSER_PANE_SEARCH_ENTRY_INDEX[key]]?.keywords
 }
 
-export const getBrowserPaneCombinedSearchEntries = createLocalizedCatalog(
+export const getRemoteBrowserPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
     ...getBrowserUsePaneSearchEntries(),
     ...getCachedBrowserPaneSearchEntries(),
-    getBrowserMemorySaverSearchEntry(),
+    getBrowserMemorySaverSearchEntry()
+  ]
+)
+
+export const getBrowserPaneCombinedSearchEntries = createLocalizedCatalog(
+  (): SettingsSearchEntry[] => [
+    ...getRemoteBrowserPaneSearchEntries(),
     getBrowserPasswordsSearchEntry(),
     getBrowserExtensionsSearchEntry()
   ]

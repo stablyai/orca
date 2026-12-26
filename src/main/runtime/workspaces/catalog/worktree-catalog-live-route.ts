@@ -1,4 +1,4 @@
-import { registerWorktreeListingChanged } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+import { registerWorktreeListingChanged } from '../../../workspaces/catalog/worktree-catalog-observation-hygiene'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID

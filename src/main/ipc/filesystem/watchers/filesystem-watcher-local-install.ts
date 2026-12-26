@@ -7,24 +7,24 @@ import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
-import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
+import { WatcherChildCapacityError } from '../../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import {
   isWatcherCrashFuseFailure,
   isWatcherProcessFailure,
   isWatcherSubscribeTimeoutFailure,
   isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
-} from './filesystem-watcher-lifecycle-state'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   UNWATCHABLE_ROOT_CACHE_MAX,
   watcherLifecycleState
-} from './filesystem-watcher-lifecycle-state'
-import { isFilesystemDriveRoot } from './filesystem-watcher-paths'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
+import { isFilesystemDriveRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import { createLocalWatcher, scheduleLocalBatchFlush } from './filesystem-watcher-local-events'
 import {
   clearLocalSetupAttempts,
@@ -33,13 +33,13 @@ import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import {
   waitForLocalWatcherCooldown,
   waitForWatcherCrashFuseCooldown,
   type WaitForLocalWatcherRetry
 } from './filesystem-watcher-local-capacity'
-import { crashFuseCooldownMs } from '../watcher-process/supervision/parcel-watcher-crash-fuse'
+import { crashFuseCooldownMs } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { setBoundedMapEntry } from '../../../runtime/repositories/remote-fetch-cache'
 import {
   noteWslDistroMayHaveStopped,
@@ -93,13 +93,14 @@ export async function installLocalWatcher(
     )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
-  // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
-  // The gate is fixed for the run, so nothing waits to retry it.
-  if (wslBridgeOfflineDistroOfPath(worktreePath)) {
-    rememberUnwatchableRoot(rootKey)
-    return 'unavailable'
-  }
   try {
+    // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher.
+    // The gate is fixed for the run, so nothing waits to retry it. Inside the try: the finally
+    // must clear the in-flight install, or the result stays "deferred" and no pause is published.
+    if (wslBridgeOfflineDistroOfPath(worktreePath)) {
+      rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
     if (isFilesystemDriveRoot(rootPath)) {
       console.warn(`[filesystem-watcher] refusing recursive watch on filesystem root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
@@ -229,11 +230,13 @@ export async function installLocalWatcher(
         scheduleRetry(cancelToken.listeners, waitAfterWatchLimit(rootKey))
         return 'capacity'
       }
-      if (!wslPath && isWatcherSubscribeTimeoutFailure(error)) {
-        if (consumeSubscribeTimeoutRetry(rootKey)) {
-          scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
-          return 'capacity'
-        }
+      if (
+        !wslPath &&
+        isWatcherSubscribeTimeoutFailure(error) &&
+        consumeSubscribeTimeoutRetry(rootKey)
+      ) {
+        scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
+        return 'capacity'
       }
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'

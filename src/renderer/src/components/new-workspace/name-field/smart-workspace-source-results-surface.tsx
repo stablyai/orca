@@ -48,6 +48,8 @@ export function SmartWorkspaceSourceResults({
       ) : null}
       <SmartWorkspaceSourceResultList
         listRef={controller.resultsListRef}
+        retryButtonRef={controller.resultsRetryRef}
+        returnFocusRef={localInputRef}
         model={controller}
         onSelect={controller.handleSelect}
       />

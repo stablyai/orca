@@ -10,19 +10,21 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryReason
+} from '../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { NativeChatCompactionRow } from '../notices/NativeChatCompactionRow'
 import { describeNativeChatRetryStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
 import {
   describeNativeChatActiveTurnLabel,
+  formatNativeChatDuration,
   type NativeChatActiveTurnLabel
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import {
-  NativeChatReasoningBody,
-  NativeChatReasoningChevron
-} from './NativeChatReasoningDisclosure'
+import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
+import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
@@ -42,12 +44,46 @@ function statusLabel(
   }
 }
 
+function retryReasonLabel(
+  reason: AgentSessionTurnRetryReason,
+  t: Translate = translate
+): string | undefined {
+  switch (reason) {
+    case 'stream_idle_timeout':
+      return t('components.native-chat.status.retryReasonStreamIdleTimeout', 'Stream idle timeout')
+    case 'request_timed_out':
+      return t('components.native-chat.status.retryReasonRequestTimedOut', 'Request timed out')
+    case 'connection_refused':
+      return t('components.native-chat.status.retryReasonConnectionRefused', 'Connection refused')
+    case 'connection_closed':
+      return t('components.native-chat.status.retryReasonConnectionClosed', 'Connection closed')
+    case 'network_error':
+      return t('components.native-chat.status.retryReasonNetworkError', 'Network error')
+  }
+}
+
 function retryStatusLabel(
   retry: AgentSessionTurnRetryActivity,
   remainingSeconds: number,
   t: Translate = translate
 ): string {
-  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds)
+  const label = localizedRetryStatus(retry, remainingSeconds, t)
+  return typeof retry.attempt === 'number' && retry.attempt > 0 && retry.maxAttempts === undefined
+    ? t('components.native-chat.status.retryWithAttemptNumber', '{{label}} (#{{attempt}})', {
+        label,
+        attempt: retry.attempt
+      })
+    : label
+}
+
+function localizedRetryStatus(
+  retry: AgentSessionTurnRetryActivity,
+  remainingSeconds: number,
+  t: Translate
+): string {
+  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds, (seconds) =>
+    formatNativeChatDuration(seconds, t)
+  )
   switch (key) {
     case 'rateLimitedRetryingInAttempts':
       return t(
@@ -172,7 +208,11 @@ export function NativeChatTurnActivityLine({
   const resolved = describeNativeChatActiveTurnLabel(line)
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
-  const retryTooltip = resolved.source === 'retry' ? resolved.retry.rawMessage : undefined
+  const retryTooltip =
+    resolved.source === 'retry'
+      ? ((resolved.retry.reason ? retryReasonLabel(resolved.retry.reason, t) : undefined) ??
+        resolved.retry.rawMessage)
+      : undefined
   const label =
     resolved.source === 'retry'
       ? retryStatusLabel(resolved.retry, remainingSeconds, t)
@@ -215,7 +255,7 @@ export function NativeChatTurnActivityLine({
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
-        className="group/reasoning relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
+        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}
         aria-live="polite"
@@ -248,7 +288,7 @@ export function NativeChatTurnActivityLine({
         )}
         {reasoning ? (
           <>
-            <NativeChatReasoningChevron />
+            <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
             <CollapsibleTrigger asChild>
               <button
                 type="button"
@@ -268,6 +308,7 @@ export function NativeChatTurnActivityLine({
                   rowKey={disclosureKey}
                   markdown={reasoning.markdown}
                   streaming
+                  growing
                   savedRevision={reasoning.message.journalRevision}
                 />
               </NativeChatSaveFallbackContext.Provider>

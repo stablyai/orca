@@ -1,5 +1,5 @@
 /**
- * R38 Move to a replaced distro's host, step one. The host first takes the distro's new registry
+ * Move to a replaced distro's host, step one. The host first takes the distro's new registry
  * GUID, so what it holds is accepted under it and the re-take journals it. Then each finished move
  * gives back, newest first, the projects the new host lacks, that still have a row here, and whose
  * folder the new distro has: those plan as new again. A move all of whose projects go is dropped
@@ -16,6 +16,7 @@ import {
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewDistroProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WslDistroRegistration } from '../../../wsl/discovery/wsl-distro-registry-id'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import { beginWslMoveUndoRun, isWslMoveRunning } from '../orchestration/wsl-move-running-moves'
@@ -60,6 +61,10 @@ export type WslMoveNewHostReleasePorts = {
   adoptDistroGuid: (environmentId: string, distroGuid: string) => Promise<void>
   /** `wslMoveRowKey`s of the project rows this profile still has. */
   localRowKeys: () => ReadonlySet<string>
+  /** The windows save and take no more input, while the moves still guard the projects' saved state. */
+  lockWindow: () => Promise<void>
+  /** Nothing was given back after all. */
+  unlockWindow: () => void
   /** Holds window saves and reloads it, so a stale window never writes the dropped moves back. */
   reloadWindow: () => Promise<void>
 }
@@ -144,7 +149,7 @@ export async function releaseWslMovesForNewHost(
   } catch (error) {
     return {
       kind: 'connect-failed',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
   if (!host || host === 'stopped') {
@@ -198,6 +203,12 @@ export async function releaseWslMovesForNewHost(
   // Held from here, so no dialog move or preview claims the distro mid-release.
   const endRun = beginWslMoveUndoRun(distro)
   try {
+    if (
+      !committed().some((move) => retakable(move).length > 0 || wslMoveScopeRefs(move).length === 0)
+    ) {
+      return { kind: 'held', distroGuid, left: left() }
+    }
+    await ports.lockWindow()
     for (const move of committed().toReversed()) {
       const refs = retakable(move)
       // Re-read: only the newest move goes whole, and one may have finished since the host connect.
@@ -222,10 +233,12 @@ export async function releaseWslMovesForNewHost(
     endRun()
   }
   if (changed === 0) {
+    ports.unlockWindow()
     return failure
       ? { kind: 'failed', detail: failure }
       : { kind: 'held', distroGuid, left: left() }
   }
+  // No wait before this: once a move's record is gone, a window's save could change the kept state.
   await ports.reloadWindow()
   return {
     kind: 'released',

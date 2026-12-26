@@ -8,7 +8,7 @@ import type { NativeChatDiffTarget } from '../../../../../../shared/native-chat/
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
-import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 import type { NativeChatOlderHistoryAutoload } from '../history/use-native-chat-older-history-autoload'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatSubagentHistoryStep } from '../../subagents/native-chat-subagent-history'
@@ -64,7 +64,8 @@ export function useNativeChatNavigation({
   scrollMessageToTop,
   readerLeavesEnd,
   readerAtEnd,
-  scrollToBottom
+  scrollToBottom,
+  expandFoldedItem
 }: {
   request: NativeChatNavigationRequest
   rail: { items: readonly NativeChatRailItem[]; onActivate: (id: string) => void }
@@ -91,18 +92,23 @@ export function useNativeChatNavigation({
   readerLeavesEnd: () => void
   readerAtEnd: () => boolean
   scrollToBottom: () => void
+  /** Opens the closed turn that hides this message; false when none does. */
+  expandFoldedItem?: (itemId: string) => boolean
 }) {
   const { issue, cancelRailJump, nextRequestId } = request
   const { sessionId, returnToLive, readPhase } = session
   const requestRailJump = useCallback(
     (item: Pick<NativeChatRailItem, 'id'>) => {
-      issue({ kind: 'rail', messageId: item.id, requestId: nextRequestId() })
+      issue({ kind: 'rail', messageId: item.id, requestId: nextRequestId(), highlight: true })
     },
     [issue, nextRequestId]
   )
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
+        if (target.unfold && expandFoldedItem?.(target.id)) {
+          return 'unfolding'
+        }
         const pending = journalItems?.find((item) => item.itemId === target.id)?.body
         if (
           (pending?.kind === 'approval' || pending?.kind === 'question') &&
@@ -267,7 +273,7 @@ export function useNativeChatNavigation({
     (id: string, onFailed?: () => void) => {
       beginNavigation()
       readerLeavesEnd()
-      startHistoryJump({ kind: 'item', id, budget: { pages: 0 } }, (result) => {
+      startHistoryJump({ kind: 'item', id, budget: { pages: 0 }, unfold: true }, (result) => {
         if (result !== 'landed') {
           onFailed?.()
         }

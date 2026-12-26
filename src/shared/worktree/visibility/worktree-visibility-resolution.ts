@@ -20,6 +20,7 @@ export function shouldShowWorktree(args: {
     | 'agentWorktreeVisibility'
     | 'customWorktreeVisibilitySources'
     | 'worktreeVisibilitySourcePreferences'
+    | 'forgottenWorktreePaths'
   >
   isLegacyRepoForVisibility: boolean
   isSelectedCheckout: boolean
@@ -36,6 +37,14 @@ export function shouldShowWorktree(args: {
     })
   ) {
     return true
+  }
+  // Removed from Orca with its files kept: an import or a re-create brings it back.
+  if (
+    isExplicitlyImportedExternalWorktreePath(args.worktree.path, {
+      importedExternalWorktreePaths: args.repo.forgottenWorktreePaths
+    })
+  ) {
+    return false
   }
   if (args.visibilitySource) {
     return (

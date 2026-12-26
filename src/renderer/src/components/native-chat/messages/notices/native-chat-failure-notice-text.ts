@@ -8,7 +8,7 @@ import { agentSessionFailureSentence } from '../../../../../../shared/agent-sess
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 
 const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
   'notSignedIn',
@@ -22,6 +22,7 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'providerSafetyStopped',
   'providerResponseFailed',
   'permissionCheckUnavailable',
+  'hostDiskFull',
   'sessionRestoredWithHistory',
   'sessionReplacedForMcpServers'
 ])
@@ -51,7 +52,9 @@ export function nativeChatFailureNoticeText({
     // Reword only text fully described by its fact; other host text may carry command advice.
     if (REWORDABLE_FAILURE_KINDS.has(failure.kind)) {
       const factWordsName =
-        failure.kind === 'sessionRestoredWithHistory' ? (hostAgentName ?? agentName) : agentName
+        failure.kind === 'sessionRestoredWithHistory' || failure.kind === 'hostDiskFull'
+          ? (hostAgentName ?? agentName)
+          : agentName
       const factSurface = FAILURE_SURFACES.find(
         (surface) =>
           text === agentSessionFailureSentence(failure, surface, { agentName: factWordsName })

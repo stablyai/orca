@@ -4,9 +4,16 @@ import {
 } from '../../execution-host/execution-host'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktreeHostId } from '../../folder-workspaces/folder-workspace-worktree'
+import { withoutHiddenRepos } from '../../project/catalog/hidden-projects'
+import type { ProjectGroup } from '../../project/groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
 import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
-import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  projectIdentityOf,
+  workspaceIdentityOf,
+  type ProjectIdentity
+} from '../../window-ownership/window-claims'
 import {
   isWorkspaceOwnedByOtherWindow,
   markerWindowKeyForProject,
@@ -14,6 +21,7 @@ import {
 } from '../../window-ownership/window-ownership-lookup'
 import type { HostSectionRow } from '../hosts/host-section-rows'
 import type { Worktree } from '../../worktree/types'
+import type { PendingCreationRef } from '../row-types'
 
 function shouldFilterForeignOwned(
   hidePoppedOut: boolean | undefined,
@@ -101,11 +109,21 @@ export function withoutPoppedOutFolderWorkspaces<
   )
 }
 
-/** Drop repos owned by another window as a popped-out project when "Hide popped-out workspaces" is on. */
+/** What stands under the projects before any row filter; only this says whether one left entirely. */
+export type SidebarProjectContents = {
+  /** Without the ones a bot lists: those are not under their project. */
+  worktrees: readonly Worktree[]
+  worktreeHostIdOf: (worktree: Worktree) => ExecutionHostId
+  creations: readonly PendingCreationRef[]
+}
+
+/** With "Hide popped-out workspaces" on, drop projects another window claimed, and those whose
+ *  workspaces are all in other windows. */
 export function withoutPoppedOutRepos<
   T extends Pick<Repo, 'id' | 'executionHostId' | 'connectionId'>
 >(
   repos: readonly T[],
+  readContents: () => SidebarProjectContents,
   hidePoppedOut: boolean | undefined,
   ownership: WindowOwnershipLookup | undefined,
   defaultHostId: ExecutionHostId,
@@ -114,15 +132,59 @@ export function withoutPoppedOutRepos<
   if (!shouldFilterForeignOwned(hidePoppedOut, ownership, thisWindowKey)) {
     return repos
   }
-  return repos.filter(
-    (repo) =>
-      markerWindowKeyForProject(
-        ownership,
-        getRepoExecutionHostIdOrDefault(repo, defaultHostId),
-        repo.id,
-        thisWindowKey
-      ) === null
-  )
+  const { worktrees, worktreeHostIdOf, creations } = readContents()
+  const here = new Set<ProjectIdentity>()
+  const elsewhere = new Set<ProjectIdentity>()
+  for (const worktree of worktrees) {
+    if (!worktree.isArchived) {
+      const hostId = worktreeHostIdOf(worktree)
+      const identity = workspaceIdentityOf(hostId, worktree.id)
+      const away = isWorkspaceOwnedByOtherWindow(ownership, identity, thisWindowKey)
+      ;(away ? elsewhere : here).add(projectIdentityOf(hostId, worktree.repoId))
+    }
+  }
+  const creating = new Set(creations.map(({ repoId }) => repoId))
+  return repos.filter((repo) => {
+    const hostId = getRepoExecutionHostIdOrDefault(repo, defaultHostId)
+    if (markerWindowKeyForProject(ownership, hostId, repo.id, thisWindowKey) !== null) {
+      return false
+    }
+    const project = projectIdentityOf(hostId, repo.id)
+    return !elsewhere.has(project) || here.has(project) || creating.has(repo.id)
+  })
+}
+
+type GroupedContents = {
+  repos: readonly Repo[]
+  folderWorkspaces: readonly Pick<FolderWorkspace, 'projectGroupId'>[]
+}
+
+/** Drop the project groups that hold something, all of which was popped out; empty ones stay. */
+export function withoutPoppedOutProjectGroups(
+  projectGroups: readonly ProjectGroup[],
+  all: GroupedContents,
+  shown: GroupedContents
+): readonly ProjectGroup[] {
+  if (all.repos === shown.repos && all.folderWorkspaces === shown.folderWorkspaces) {
+    return projectGroups
+  }
+  const groupIdsIn = ({ repos, folderWorkspaces }: GroupedContents) => [
+    ...withoutHiddenRepos(repos).map(({ projectGroupId }) => projectGroupId),
+    ...folderWorkspaces.map(({ projectGroupId }) => projectGroupId)
+  ]
+  const filled = new Set([
+    ...groupIdsIn(all),
+    ...projectGroups.map(({ parentGroupId }) => parentGroupId)
+  ])
+  const empty = projectGroups.flatMap(({ id }) => (filled.has(id) ? [] : [id]))
+  const parentIdById = new Map(projectGroups.map((group) => [group.id, group.parentGroupId]))
+  const kept = new Set<string>()
+  for (const start of [...groupIdsIn(shown), ...empty]) {
+    for (let id = start; id && !kept.has(id); id = parentIdById.get(id)) {
+      kept.add(id)
+    }
+  }
+  return projectGroups.filter(({ id }) => kept.has(id))
 }
 
 /** Shared window-ownership helpers for feed planning: foreign-owned sleep exemption plus Hide popped-out filtering. */
@@ -166,9 +228,17 @@ export function createPoppedOutOwnershipFilter(
       withoutPoppedOutFolderWorkspaces(folders, hidePoppedOut, ownership, thisWindowKey),
     filterRepos: <T extends Pick<Repo, 'id' | 'executionHostId' | 'connectionId'>>(
       repos: readonly T[],
+      readContents: () => SidebarProjectContents,
       defaultHostId: ExecutionHostId
     ): readonly T[] =>
-      withoutPoppedOutRepos(repos, hidePoppedOut, ownership, defaultHostId, thisWindowKey)
+      withoutPoppedOutRepos(
+        repos,
+        readContents,
+        hidePoppedOut,
+        ownership,
+        defaultHostId,
+        thisWindowKey
+      )
   }
 }
 

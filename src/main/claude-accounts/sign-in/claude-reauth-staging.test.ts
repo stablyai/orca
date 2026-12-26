@@ -114,7 +114,9 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
     CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE
   )
   expect(readJson(join(home('a'), '.credentials.json'))).toEqual(origCreds)
-  expect(readdirSync(join(root, 'claude-profiles', 'a'))).toEqual(['home'])
+  expect(
+    readdirSync(join(root, 'claude-profiles', 'a')).filter((name) => name.startsWith('.reauth-'))
+  ).toEqual([])
 
   nextLogin(
     { ...oauth('a'), organizationName: 'Org A2' },

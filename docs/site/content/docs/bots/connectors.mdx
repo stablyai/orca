@@ -67,9 +67,9 @@ For cloud connectors, your computer connects out to Orca Cloud and picks up new 
 
 Open **Connectors → Add → Telegram**. Scan the QR code or choose **Open in Telegram**, then create the bot in Telegram. You can also choose **Use a BotFather token instead** to connect an existing bot. If it already uses a webhook, Orca asks before disconnecting it. Telegram connects from your computer or paired host; you can use a token while signed out of Orca.
 
-Send the bot a direct message, or add it to a group and mention it. In a group, replies in the same chain continue the conversation. In a forum topic, mention the bot to start a conversation in that topic. By default, only the bot's Telegram owner can ask it questions or approve actions. Use **Who can ask** on the connector to add people who have messaged the bot; approvals remain owner-only.
+Send the bot a direct message, or add it to a group and mention it. In a group, replies in the same chain continue the conversation. In a forum topic, mention the bot to start a conversation in that topic. By default, only the bot's Telegram owner can ask it questions or approve actions. Use **Who can ask** on the connector to add people who have messaged the bot. People you add can also answer prompts, approve actions and stop turns.
 
-New Telegram connections enable topics in private chats, so you can keep conversations separate. Bots can send workspace images and files in replies through Telegram, Feishu/Lark and iMessage; service size limits and permissions apply.
+New Telegram connections enable topics in private chats, so you can keep conversations separate. If you connected your bot before Orca v1.4.313, your messages stay in one chat unless the bot owner turned topics on. Reconnecting the same Telegram bot does not change this, unless you remove it from Orca first. See the [Telegram guide](https://github.com/stablyai/orca/blob/main/docs/connectors/telegram.md#using-your-bot-in-telegram) for how to turn topics on or off. Bots can send workspace images and files in replies through Telegram, Feishu/Lark and iMessage; service size limits and permissions apply.
 
 If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or make the bot a group admin. Remove and re-add the bot to groups it joined before privacy was disabled, then select **Check** on the connector card. If another app is polling the same bot, stop it and select **Retry**.
 
@@ -77,7 +77,7 @@ If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or 
 
 Open **Connectors → Add → Feishu / Lark**, choose your service and follow the setup. You can scan a QR code when offered or set up an app manually. Your organization may need an administrator to enable the app.
 
-Send the bot a direct message or mention it in a group. Use **Who can ask** on the connector to grant access to people or groups. For an allowed group, mention the bot to ask; depending on your organization's approval, you may need to mention it again for each follow-up.
+Send the bot a direct message or mention it in a group. Use **Who can ask** on the connector to grant access to people or groups. For an allowed group, mention the bot to ask; depending on your organization's approval, you may need to mention it again for each follow-up. In a direct message, each topic you open is its own conversation, answered in that topic.
 
 ## iMessage
 
@@ -93,7 +93,7 @@ The first time you add a bot to a Slack workspace, Orca asks for a Slack **App C
 2. Select the workspace for your bot.
 3. Copy the **Refresh Token** (it starts with `xoxe-`) and paste it into Orca.
 
-Orca Cloud keeps the token encrypted, for your Orca account and that workspace, so you don't paste it again for your next bots there. Then approve the bot's app in Slack as yourself. If your workspace needs an admin to approve new apps, the bot joins once they do.
+Orca Cloud keeps the token encrypted, for your Orca account and that workspace, so you don't paste it again for your next bots there. Then approve the bot's app in Slack as yourself. Slack may ask an admin to approve the bot first. Once they do, go back to its Slack setup in Orca and approve it in Slack again.
 
 If a turn fails in a linked Slack thread, the thread can offer **Resume** to retry it and continue queued work. You can also use **Open this thread in Orca** for bots on paired servers.
 
@@ -108,7 +108,7 @@ To set up Discord, sign in to Orca, open your bot's **Connectors** tab and pick 
 1. Select **Link Discord** and sign in with Discord in your browser so Orca knows which Discord account owns the bot. This step is personal and cannot be shared.
 2. Select **Add to Discord** to install the Orca app into a server, or copy the one-time invite link to send to a server admin (it installs the app only and never links anyone's account). If Orca is already installed in a server you belong to, pick it directly.
 
-By default, only you can ask the bot. Add people or Discord roles anytime under **Who can ask** on the connector card; approvals stay owner-only. You can choose your personal default bot per server and for direct messages under **Settings → Bots** (in your account's **Discord** section).
+By default, only you can ask the bot. Add people or Discord roles anytime under **Who can ask** on the connector card. Anyone you add, directly or through a role, can also answer prompts, approve actions and stop turns. You can choose your personal default bot per server and for direct messages under **Settings → Bots** (in your account's **Discord** section).
 
 Orca caps how many Discord servers can be connected overall and per Orca account, and automatically leaves servers added outside a one-time invite from Orca. If Orca can't be added to more servers right now, try again later; if your account reaches its server limit, remove a server in Orca before adding another.
 

@@ -1,9 +1,8 @@
 // Host-level workspace filtering, Git-scan gating, and local editor/activity blockers for cleanup.
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import { summaryHostId } from './workspace-cleanup-folder-membership'
-import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'
+import type { CleanupSessionEvidence } from './workspace-cleanup-session-evidence'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -35,13 +34,13 @@ import { hostPRCacheKey } from '../../github/pull-requests/refresh/host-pr-cache
 import {
   readWorkspaceCleanupPRBackfillState,
   readWorkspaceCleanupPRVerifiedAt
-} from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
+} from './scan/workspace-cleanup-pr-backfill'
 import type { BotCleanupPreGitContext } from './workspace-cleanup-bot-evidence-collection'
-import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
+import { readLocalWorktreeMeta } from './scan/workspace-cleanup-bot-ownership'
 import {
   hasStaleUnlinkedClosedPR,
   toWorktreeReviewView
-} from './workspace-cleanup-bot-review-holds'
+} from './scan/workspace-cleanup-bot-review-holds'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-rules-state'
 
@@ -109,27 +108,12 @@ export function cleanupInputWithoutGit(
   }
 }
 
-/** Every connected window, this host's own included, reports its unsaved buffers; the session adds drafts no window holds open. Keyed by identity so path spellings match. */
-export function dirtyEditorWorktreeIds(
-  store: RuntimeStore,
-  runtime: OrcaRuntimeService
-): Set<string> {
-  const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
-  const ids = new Set([...listClientUnsavedEditorWorktreeIds(runtime)].map(worktreeIdentityKey))
-  for (const [worktreeId, files] of Object.entries(session?.openFilesByWorktree ?? {})) {
-    if (files.some((file) => file.dirtyDraftContent !== undefined)) {
-      ids.add(worktreeIdentityKey(worktreeId))
-    }
-  }
-  return ids
-}
-
 const LIVE_AGENT_STATES: ReadonlySet<AgentStatusState> = new Set(['working', 'blocked', 'waiting'])
 
 export function withCleanupHostBlockers(
   input: WorkspaceCleanupEvaluationInput,
   summary: RuntimeWorktreePsSummary,
-  dirtyEditor: boolean
+  { dirtyEditor, savedAgentTurnAt }: CleanupSessionEvidence
 ): WorkspaceCleanupEvaluationInput {
   const blockers = [...input.blockers]
   if (summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state))) {
@@ -146,7 +130,13 @@ export function withCleanupHostBlockers(
   if (dirtyEditor) {
     blockers.push('dirty-editor-buffer')
   }
-  return { ...input, blockers }
+  // The persisted stamp misses a turn that just ended, such as an agent asking its user something.
+  const lastActivityAt = Math.max(
+    input.lastActivityAt,
+    savedAgentTurnAt ?? 0,
+    ...summary.agents.map((agent) => agent.stateStartedAt)
+  )
+  return { ...input, blockers, lastActivityAt }
 }
 
 /** The evaluator's verdict once a live check adds its blocker; it still ranks the causes. */

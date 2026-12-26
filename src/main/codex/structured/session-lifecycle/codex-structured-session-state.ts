@@ -12,6 +12,7 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import type { CodexSessionAuthState } from '../launch/codex-auth-retirement'
 import type {
   CodexCliFreshnessSnapshot,
   CodexLaunchedCli
@@ -83,6 +84,8 @@ export type CodexStructuredSessionEvent =
       threadId: string
       method: string
       params: unknown
+      helperSnapshot?: true | 'capture' | 'recover' | 'running'
+      helperRevision?: number
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
       /** Latest dispatch sequence when this turn or item notification was first received. */
@@ -160,6 +163,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** Auth retirement epoch and status captured when this child launched. */
+  auth?: CodexSessionAuthState
   /** CLI binary/version identity captured at launch for upgrade detection. */
   launchedCli?: CodexLaunchedCli
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
@@ -189,6 +194,12 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   activeTurnIds?: Set<string>
   /** Interrupt-acknowledged turns cannot accept steers while awaiting turn/completed. */
   abortedTurnIds?: Set<string>
+  /** The open turn's latest item is the model's answer, which a steer would cut off. */
+  writingAnswer?: boolean
+  /** Codex's last goal report said it keeps working on the goal by itself. */
+  goalActive?: boolean
+  /** The latest turn, when the goal opened it rather than a send. */
+  goalTurnId?: string
   turnOpenWaits: CodexTurnOpenWaits
   dispatchPending?: boolean
   prompts: CodexAcquisitionWindow['prompts']
@@ -226,13 +237,15 @@ export function mintCodexAcquisitionGeneration(deps: CodexStructuredSessionAdapt
 
 export function codexSessionLifecycle(
   fence: number,
-  acquisitionGeneration: string
-): Pick<CodexSession, 'ended' | 'fence' | 'acquisitionGeneration' | 'turnOpenWaits'> {
+  acquisitionGeneration: string,
+  auth?: CodexSessionAuthState
+): Pick<CodexSession, 'ended' | 'fence' | 'acquisitionGeneration' | 'turnOpenWaits' | 'auth'> {
   return {
     ended: false,
     fence,
     acquisitionGeneration,
-    turnOpenWaits: createCodexTurnOpenWaits()
+    turnOpenWaits: createCodexTurnOpenWaits(),
+    ...(auth ? { auth } : {})
   }
 }
 
@@ -259,6 +272,7 @@ export function requireLiveCodexSession(
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
   readonly freshness: CodexCliFreshnessSnapshot
+  auth?: CodexSessionAuthState
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
@@ -345,7 +359,4 @@ export class CodexAcquisitionRegistry {
   }
 }
 
-export {
-  cancelCodexAcquisitionAttempt,
-  createCodexAcquisitionAttempt
-} from '../acquisition/codex-structured-acquisition-lifecycle'
+export { cancelCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'

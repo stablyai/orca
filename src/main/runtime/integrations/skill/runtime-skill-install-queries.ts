@@ -1,5 +1,3 @@
-import '../../../../shared/git/admission/git-admission-state'
-import '../../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import { dirname, join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { listManagedSkillInstalls } from '../../../skills/transaction-state/skill-install-provenance'

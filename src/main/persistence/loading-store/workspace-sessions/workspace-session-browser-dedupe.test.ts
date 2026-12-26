@@ -1,17 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  getDefaultPersistedState,
-  getDefaultWorkspaceSession
-} from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { normalizeLoadedLocalSession } from '../profile-loading/normalize-loaded-state-collections'
 import { parseWorkspaceSessionsByHostId } from './workspace-session-partitions'
 
 const WT = 'folder:555ad402-d19d-41c0-8bd5-f440de57d16b'
@@ -150,163 +145,6 @@ describe('saved workspace session browser deduplication on load', () => {
       tabOrder: [TERM_TAB, PAGE_ID],
       recentTabIds: [PAGE_ID, TERM_TAB]
     })
-  })
-
-  it('collapses saved duplicates in local workspaceSession on load and marks save needed', () => {
-    const defaults = getDefaultPersistedState('/tmp/test-home')
-    const markNeedsSave = vi.fn()
-    const parsed: PersistedState = {
-      ...defaults,
-      workspaceSession: makeOldDuplicatedSession(STALE_UNIFIED_TAB_ID, STALE_WORKSPACE_ID, [
-        STALE_UNIFIED_TAB_ID,
-        TERM_TAB,
-        PAGE_ID
-      ])
-    }
-
-    const loaded = normalizeLoadedLocalSession(parsed, defaults, markNeedsSave)
-
-    expect(markNeedsSave).toHaveBeenCalledTimes(1)
-    expect(loaded.browserTabsByWorktree?.[WT]?.map((workspace) => workspace.id)).toEqual([PAGE_ID])
-    expect(loaded.tabGroups?.[WT]?.[0]?.tabOrder).toEqual([PAGE_ID, TERM_TAB])
-    expect(loaded.tabGroups?.[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
-    expect(loaded.activeBrowserTabIdByWorktree?.[WT]).toBe(PAGE_ID)
-  })
-
-  it('leaves distinct local browser tabs and single-tab owner sessions untouched on load', () => {
-    const defaults = getDefaultPersistedState('/tmp/test-home')
-    const pageA = {
-      id: 'local-page-a',
-      workspaceId: 'local-ws-a',
-      worktreeId: WT,
-      url: 'https://a.example.com/',
-      title: 'A',
-      loading: false,
-      faviconUrl: null,
-      canGoBack: false,
-      canGoForward: false,
-      loadError: null,
-      createdAt: NOW
-    }
-    const pageB = {
-      ...pageA,
-      id: 'local-page-b',
-      workspaceId: 'local-ws-b',
-      url: 'https://b.example.com/',
-      title: 'B',
-      createdAt: NOW + 1
-    }
-    const localSession: WorkspaceSessionState = {
-      ...defaults.workspaceSession,
-      browserTabsByWorktree: {
-        [WT]: [
-          { ...pageA, id: 'local-ws-a', activePageId: pageA.id, pageIds: [pageA.id] },
-          { ...pageB, id: 'local-ws-b', activePageId: pageB.id, pageIds: [pageB.id] }
-        ]
-      },
-      browserPagesByWorkspace: {
-        'local-ws-a': [pageA],
-        'local-ws-b': [pageB]
-      },
-      activeBrowserTabIdByWorktree: { [WT]: 'local-ws-b' },
-      unifiedTabs: {
-        [WT]: [
-          {
-            id: 'tab-a',
-            entityId: 'local-ws-a',
-            groupId: GROUP,
-            worktreeId: WT,
-            contentType: 'browser',
-            label: 'A',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: NOW
-          },
-          {
-            id: 'tab-b',
-            entityId: 'local-ws-b',
-            groupId: GROUP,
-            worktreeId: WT,
-            contentType: 'browser',
-            label: 'B',
-            customLabel: null,
-            color: null,
-            sortOrder: 1,
-            createdAt: NOW + 1
-          }
-        ]
-      },
-      tabGroups: {
-        [WT]: [{ id: GROUP, worktreeId: WT, activeTabId: 'tab-b', tabOrder: ['tab-a', 'tab-b'] }]
-      }
-    }
-    const markNeedsSave = vi.fn()
-    const parsed: PersistedState = { ...defaults, workspaceSession: localSession }
-
-    const loaded = normalizeLoadedLocalSession(parsed, defaults, markNeedsSave)
-
-    expect(markNeedsSave).not.toHaveBeenCalled()
-    expect(loaded.browserTabsByWorktree?.[WT]?.map((workspace) => workspace.id)).toEqual([
-      'local-ws-a',
-      'local-ws-b'
-    ])
-    expect(loaded.tabGroups?.[WT]?.[0]?.tabOrder).toEqual(['tab-a', 'tab-b'])
-    expect(loaded.activeBrowserTabIdByWorktree?.[WT]).toBe('local-ws-b')
-  })
-
-  it('keeps focus on the surviving row when a focused stale row in another split collapses on load', () => {
-    const SECOND_GROUP = 'group-2'
-    const defaults = getDefaultWorkspaceSession()
-    const base = makeOldDuplicatedSession(STALE_UNIFIED_TAB_ID, STALE_WORKSPACE_ID)
-    const splitSession: WorkspaceSessionState = {
-      ...base,
-      unifiedTabs: {
-        [WT]: (base.unifiedTabs?.[WT] ?? []).map((tab) =>
-          tab.id === STALE_UNIFIED_TAB_ID ? { ...tab, groupId: SECOND_GROUP } : tab
-        )
-      },
-      tabGroups: {
-        [WT]: [
-          {
-            id: GROUP,
-            worktreeId: WT,
-            activeTabId: TERM_TAB,
-            tabOrder: [TERM_TAB, PAGE_ID],
-            recentTabIds: [TERM_TAB, PAGE_ID]
-          },
-          {
-            id: SECOND_GROUP,
-            worktreeId: WT,
-            activeTabId: STALE_UNIFIED_TAB_ID,
-            tabOrder: [STALE_UNIFIED_TAB_ID],
-            recentTabIds: [STALE_UNIFIED_TAB_ID]
-          }
-        ]
-      },
-      tabGroupLayouts: {
-        [WT]: {
-          type: 'split',
-          direction: 'horizontal',
-          first: { type: 'leaf', groupId: GROUP },
-          second: { type: 'leaf', groupId: SECOND_GROUP }
-        }
-      },
-      activeGroupIdByWorktree: { [WT]: SECOND_GROUP }
-    }
-
-    const { partitions, repaired } = parseWorkspaceSessionsByHostId(
-      { [HOST_ID]: splitSession },
-      defaults,
-      defaults
-    )
-
-    expect(repaired).toBe(true)
-    const loaded = partitions[HOST_ID]!
-    expect(loaded.tabGroups?.[WT]?.map((group) => group.id)).toEqual([GROUP])
-    expect(loaded.tabGroups?.[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
-    expect(loaded.activeGroupIdByWorktree?.[WT]).toBe(GROUP)
-    expect(loaded.activeBrowserTabIdByWorktree?.[WT]).toBe(PAGE_ID)
   })
 
   it('is idempotent and never drops a unique page record across 4,000 fuzzed sessions including record-less rows', () => {

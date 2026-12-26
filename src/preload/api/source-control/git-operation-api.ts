@@ -7,7 +7,7 @@ import type {
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { BulkDiscardReply } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
@@ -51,6 +51,7 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     expectedUpstream: GitForkSyncExpectedUpstream
+    background?: boolean
   }) => Promise<GitForkSyncResult>
   push: (args: {
     worktreePath: string
@@ -194,5 +195,5 @@ export type GitOperationApi = {
     filePaths: string[]
     connectionId?: string
     stagedPaths?: string[]
-  }) => Promise<void | DiscardStagedReceipt>
+  }) => Promise<void | BulkDiscardReply>
 }

@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ConnectorReview } from '../../connector-review-contract'
+import { CONNECTOR_SOURCES } from '../../connectors/external-conversation-link'
 import {
   CONNECTOR_ACTION_VERBS,
   CONNECTOR_REPLY_MAX_FILES,
@@ -61,10 +62,11 @@ export const ConnectorReply = lazyZodSchema(() =>
     })
 )
 
-/** A bot's shared verb in a source, from one of its chats; the cloud reads the ref, the host only who asks. */
+/** A bot's shared verb in a source, from one of its chats; `source` scopes routing and resolution strictly to one app. */
 export const ConnectorAct = lazyZodSchema(() =>
   z.object({
     sessionId: z.string().min(1, 'Missing session id'),
+    source: z.enum(CONNECTOR_SOURCES).optional(),
     verb: z.enum([...CONNECTOR_ACTION_VERBS, 'capabilities', 'places', 'reply']),
     ref: z.string().min(1).max(2048).optional(),
     args: ConnectorActionArgs.default({})

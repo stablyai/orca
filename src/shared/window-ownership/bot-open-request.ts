@@ -1,6 +1,8 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
-import { isNonEmptyString, isPlainObject, parseExactHostId } from './window-claim-codec'
+import { isPlainRecord } from '../validation/plain-record'
+import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
@@ -34,7 +36,8 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
-  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  /** No room: the one the owning window last showed. */
+  | { readonly kind: 'groupRoom'; readonly roomId?: string }
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
@@ -56,8 +59,6 @@ export type BotOpenFileTarget = {
   readonly destination?: 'editor' | 'orca-browser'
 }
 
-export type BotOpenTargetKind = BotOpenTarget['kind']
-
 /** Cross-window request to open a surface of a bot in the window owning its home. */
 export type BotOpenRequest = {
   readonly hostId: ExecutionHostId
@@ -77,10 +78,6 @@ function isOpenableAbsolutePath(value: unknown): value is string {
     !/\p{Cc}/u.test(value) &&
     /^(?:\/(?!\/*$)|[a-zA-Z]:[\\/](?![\\/]*$)|\\\\[^\\/]+[\\/][^\\/]+)/.test(value)
   )
-}
-
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
@@ -105,7 +102,7 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
 }
 
 export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   switch (raw.kind) {
@@ -127,6 +124,9 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       }
     }
     case 'groupRoom':
+      if (raw.roomId === undefined) {
+        return { kind: 'groupRoom' }
+      }
       return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
     case 'needsYou':
       return { kind: 'needsYou' }
@@ -182,7 +182,7 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
 }
 
 export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)

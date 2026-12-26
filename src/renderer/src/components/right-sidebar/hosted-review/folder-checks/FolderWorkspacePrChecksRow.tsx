@@ -81,7 +81,9 @@ export function FolderWorkspacePrChecksRow({
               return
             }
             event.preventDefault()
-            onToggle()
+            if (!event.repeat) {
+              onToggle()
+            }
           }}
           aria-expanded={expanded}
           aria-label={toggleDetailsLabel}

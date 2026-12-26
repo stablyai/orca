@@ -9,14 +9,27 @@ import {
   providerRelayRunLiveness,
   withProviderRelayRebind
 } from '../../../provider-relay/app-provider-relays'
+import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 import { forgetIdleProviderRelayRunVerdict } from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 
-/** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all. */
-export type KeptAgentRebind = 'attached' | 'unresolved' | 'gone'
+/** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all.
+ *  `failed`: the agent was reached but its open failed, so the chat's next send tries again. */
+export type KeptAgentRebind = 'attached' | 'unresolved' | 'failed' | 'gone'
+
+/** `busy`: another start or reattach decides the chat. `superseded`: it closed or changed meanwhile. */
+type KeptAgentRetry = KeptAgentRebind | 'busy' | 'superseded'
+
+export type RetryKeptAgent = (
+  sessionId: string,
+  open: StructuredAgentSessionHostSession,
+  wanted: () => boolean
+) => Promise<KeptAgentRetry>
 
 type StartKeptAgent = (
   context: StructuredAgentSessionAttachContext,
@@ -67,6 +80,13 @@ async function rebind(
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
   if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
+    if (!outcome.ok && outcome.childPublished) {
+      return 'failed'
+    }
+    const waiting = context.sessions.get(sessionId)
+    if (waiting && !waiting.child) {
+      context.awaitKeptRun?.(sessionId, waiting)
+    }
     return 'unresolved'
   }
   // Open skipped settling the last run's turn while the agent was kept; it ended, so settle now.
@@ -82,6 +102,81 @@ async function rebind(
     })
   }
   return 'gone'
+}
+
+class KeptChatRestoreSupersededError extends Error {}
+
+/** The same for a chat already open: nothing starts once `current` no longer holds in its lane. */
+function rebindOpenKeptAgent(
+  session: StructuredAgentSessionHostSession,
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  current: () => boolean,
+  start: StartKeptAgent
+): Promise<KeptAgentRebind> {
+  let entering = true
+  return rebindKeptStructuredAgentSessionAgent(
+    async () => session,
+    {
+      ...context,
+      serialize: (id, step) =>
+        context.serialize(id, () => {
+          if (entering && !current()) {
+            throw new KeptChatRestoreSupersededError('kept chat restore superseded')
+          }
+          entering = false
+          return step()
+        })
+    },
+    sessionId,
+    start
+  )
+}
+
+/** Whether the chat still belongs to its last run: a `/clear` or a switched agent moved it on. */
+function lastRunCurrent(record: AgentSessionRecord | null): boolean {
+  const run = record && agentSessionRunPlacement(record)
+  return (
+    run?.kind === 'relayed' &&
+    (run.launchFence ?? run.fence) >
+      Math.max(
+        record?.providerContextBoundary?.afterFence ?? 0,
+        record?.providerSwitchedAtFence ?? 0
+      )
+  )
+}
+
+/** The launch reattach of an open chat once more, now that its daemon says the agent still runs. */
+export async function retryKeptStructuredAgentSessionAgent(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  wanted: () => boolean,
+  start: StartKeptAgent
+): Promise<KeptAgentRetry> {
+  const { startFlights, acquireAborts } = context.runtimeState
+  const starting = () => startFlights.has(sessionId) || acquireAborts.has(sessionId)
+  if (providerRelayRebinding(sessionId) || starting()) {
+    return 'busy'
+  }
+  const current = () =>
+    wanted() &&
+    context.sessions.get(sessionId) === session &&
+    !session.child &&
+    !starting() &&
+    lastRunCurrent(context.deps.store.getRecord(sessionId)) &&
+    !context.deps.store.isSessionExplicitlyClosed(sessionId)
+  if (!current()) {
+    return 'superseded'
+  }
+  try {
+    return await rebindOpenKeptAgent(session, context, sessionId, current, start)
+  } catch (error) {
+    if (error instanceof KeptChatRestoreSupersededError) {
+      return starting() ? 'busy' : 'superseded'
+    }
+    throw error
+  }
 }
 
 export function restoreKeptChatAfterRefusal(
@@ -122,23 +217,7 @@ export function restoreKeptChatAfterRefusal(
         if (!current() || providerRelayRebinding(sessionId)) {
           return
         }
-        let entering = true
-        await rebindKeptStructuredAgentSessionAgent(
-          async () => session,
-          {
-            ...context,
-            serialize: (id, step) =>
-              context.serialize(id, () => {
-                if (entering && !current()) {
-                  throw new Error('kept chat restore superseded')
-                }
-                entering = false
-                return step()
-              })
-          },
-          sessionId,
-          start
-        )
+        await rebindOpenKeptAgent(session, context, sessionId, current, start)
       })
       .catch(() => {})
       .finally(restore.end)

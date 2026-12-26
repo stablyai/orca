@@ -36,9 +36,6 @@ import {
   planProviderTimelineWrites
 } from './provider-timeline-transition-layout'
 
-export type { ProviderTimelineDropRule } from './provider-timeline-decision'
-export type { ProviderTimelineApplyResult } from './provider-timeline-text-events'
-
 export type ProviderTimelineAssembler = {
   /** Provider completion must revise the host’s existing command turn. */
   beginCommand(command: StructuredAgentSessionCommandRun): void
@@ -56,7 +53,7 @@ export type ProviderTimelineAssembler = {
   dispose(): void
 }
 
-export type ProviderTimelineAssemblerDeps = {
+type ProviderTimelineAssemblerDeps = {
   sink: ProviderTimelineSink
   sessionId: string
   agent: AgentType
@@ -193,8 +190,20 @@ export function createProviderTimelineAssembler(
         if (settledByOther?.itemId === open.itemId) {
           return { admission: ADMITTED, dropped: 'turn-settled' }
         }
+        if (
+          event.turn !== undefined &&
+          (open.key.source !== 'provider' || open.key.value !== event.turn)
+        ) {
+          return { admission: ADMITTED, dropped: 'turn-settled' }
+        }
         deps.sink.setActivity?.(
-          event.text === null ? null : { turnId: open.turnId, text: event.text }
+          event.text === null
+            ? null
+            : {
+                turnId: open.turnId,
+                text: event.text,
+                ...(event.retry ? { retry: event.retry } : {})
+              }
         )
         return { admission: ADMITTED }
       }

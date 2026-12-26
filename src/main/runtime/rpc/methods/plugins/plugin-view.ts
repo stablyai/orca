@@ -26,6 +26,7 @@ export const PLUGIN_VIEW_METHODS = [
     name: 'plugins.open',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginOpenParams,
     handler: async (params) => (await requirePluginView()).open(params)
   }),
@@ -33,6 +34,7 @@ export const PLUGIN_VIEW_METHODS = [
     name: 'plugins.shot',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginShotParams,
     handler: async (params) => (await requirePluginView()).shot(params)
   }),
@@ -40,6 +42,7 @@ export const PLUGIN_VIEW_METHODS = [
     name: 'plugins.shotEditor',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginShotEditorParams,
     handler: async (params) => (await requirePluginView()).shotEditor(params)
   }),
@@ -47,6 +50,7 @@ export const PLUGIN_VIEW_METHODS = [
     name: 'plugins.shotChrome',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginShotChromeParams,
     handler: async (params) => (await requirePluginView()).shotChrome(params)
   }),
@@ -55,6 +59,7 @@ export const PLUGIN_VIEW_METHODS = [
     name: 'plugins.shotReplay',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginShotReplayParams,
     handler: async (params) => (await requirePluginView()).shotReplay(params)
   })

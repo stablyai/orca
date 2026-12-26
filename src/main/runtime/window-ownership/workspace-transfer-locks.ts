@@ -6,6 +6,10 @@ export class WorkspaceTransferLocks {
   private readonly counts = new Map<WorkspaceIdentity, number>()
   private readonly waiters = new Map<WorkspaceIdentity, (() => void)[]>()
 
+  constructor(
+    private readonly onChanged: (locked: readonly WorkspaceIdentity[]) => void = () => {}
+  ) {}
+
   isLocked(ws: WorkspaceIdentity): boolean {
     return (this.counts.get(ws) ?? 0) > 0
   }
@@ -14,6 +18,7 @@ export class WorkspaceTransferLocks {
     for (const ws of workspaces) {
       this.counts.set(ws, (this.counts.get(ws) ?? 0) + 1)
     }
+    this.onChanged([...this.counts.keys()])
   }
 
   whenUnlocked(ws: WorkspaceIdentity): Promise<void> {
@@ -37,5 +42,6 @@ export class WorkspaceTransferLocks {
       this.waiters.delete(ws)
       waiting?.forEach((resolve) => resolve())
     }
+    this.onChanged([...this.counts.keys()])
   }
 }

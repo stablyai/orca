@@ -7,7 +7,8 @@ import {
   parseUnameToRelayPlatform,
   type RelayPlatform,
   getRemoteHostPlatform,
-  type RemoteHostPlatform
+  type RemoteHostPlatform,
+  type WindowsShellEvidence
 } from './ssh-remote-platform'
 import {
   execCommand,
@@ -15,6 +16,7 @@ import {
   isUnconfirmedSshCommandTermination
 } from '../remote-exec/remote-exec-command'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
 
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
@@ -27,10 +29,15 @@ const MAX_THROWN_OUTPUT_CHARS = 200
 const MAX_LOGGED_OUTPUT_CHARS = 1000
 
 type PlatformProbeOutcome =
-  | { kind: 'detected'; platform: RelayPlatform }
+  | { kind: 'detected'; platform: RelayPlatform; shell?: WindowsShellEvidence }
   | { kind: 'unsupported'; uname: string }
   | { kind: 'unparsed'; output: string }
   | { kind: 'failed'; error: unknown }
+
+const withShell = (platform: RelayPlatform, shell?: WindowsShellEvidence): RemoteHostPlatform => {
+  const base = getRemoteHostPlatform(platform)
+  return base.os === 'win32' ? { ...base, windowsShellEvidence: shell ?? 'unknown' } : base
+}
 
 /** The POSIX platform probe, for callers that fold it into a command of their own. */
 export const UNAME_PLATFORM_PROBE_COMMAND = `printf '\\n%s ' '${PLATFORM_PROBE_MARKER}'; uname -sm`
@@ -38,7 +45,7 @@ export const UNAME_PLATFORM_PROBE_COMMAND = `printf '\\n%s ' '${PLATFORM_PROBE_M
 /** The platform a probe's output proves; null for unsupported, unparsed or startup-noise output. */
 export function remoteHostPlatformFromUnameProbe(output: string): RemoteHostPlatform | null {
   const outcome = parseRemotePlatformOutput(output)
-  return outcome.kind === 'detected' ? getRemoteHostPlatform(outcome.platform) : null
+  return outcome.kind === 'detected' ? withShell(outcome.platform, outcome.shell) : null
 }
 
 export async function detectRemoteHostPlatform(
@@ -47,14 +54,14 @@ export async function detectRemoteHostPlatform(
 ): Promise<RemoteHostPlatform | null> {
   const uname = await detectUnamePlatform(conn, options?.signal)
   if (uname.kind === 'detected') {
-    return getRemoteHostPlatform(uname.platform)
+    return withShell(uname.platform, uname.shell)
   }
   if (uname.kind === 'failed' && shouldAbandonAfterUnameProbe(uname.error)) {
     throw uname.error
   }
   const windows = await detectWindowsPlatform(conn, options?.signal)
   if (windows.kind === 'detected') {
-    return getRemoteHostPlatform(windows.platform)
+    return withShell(windows.platform, 'powershell_fallback')
   }
   // Only PowerShell can resolve unmapped uname such as Cygwin; unanswered probe keeps platform unknown.
   const windowsProbeNeverRan = windows.kind === 'failed' && isTransportFailure(windows.error)
@@ -110,7 +117,7 @@ function isTransportFailure(error: unknown): boolean {
 }
 
 function wrapProbeError(error: unknown): Error {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return new Error(`Could not detect the remote platform: ${message}`, { cause: error })
 }
 
@@ -189,7 +196,13 @@ function parseRemotePlatformOutput(output: string): PlatformProbeOutcome {
     }
     const platform = parseUnameToRelayPlatform(parts[1], parts[2])
     if (platform) {
-      return { kind: 'detected', platform }
+      const os = parts[1].toLowerCase().trim()
+      const shell: WindowsShellEvidence | undefined = platform.startsWith('win32-')
+        ? os.startsWith('mingw') || os.startsWith('msys')
+          ? 'mingw_msys'
+          : 'unknown'
+        : undefined
+      return { kind: 'detected', platform, ...(shell ? { shell } : {}) }
     }
     unsupportedUname = `${clampUnameField(parts[1])} ${clampUnameField(parts[2])}`
   }

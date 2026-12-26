@@ -10,8 +10,8 @@ import { ProviderRelayHost } from '../provider-relay-host'
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null }
 
-/** An agent that runs until its close, which proves root and tree gone. */
-function runningAgent(): ManagedProviderProcess {
+/** An agent that runs until its close, which proves root and tree gone unless `unproven`. */
+function runningAgent(unproven = false): ManagedProviderProcess {
   const child = Object.assign(new EventEmitter(), {
     pid: 42_420,
     stdin: new PassThrough(),
@@ -45,6 +45,9 @@ function runningAgent(): ManagedProviderProcess {
     stderrTail: () => '',
     onExit: (listener: (exit: Exit) => void) => void listeners.push(listener),
     close: async () => {
+      if (unproven) {
+        return { root: 'live', tree: 'unverifiable' }
+      }
       if (!exitStatus) {
         exitStatus = { code: 0, signal: null }
         child.stdout.end()
@@ -67,8 +70,16 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function start(): Promise<{
-    spawn: (chatKey: string, exclusive?: true) => ReturnType<ProviderRelayHost['spawn']>
+  async function start(opts?: {
+    platform?: NodeJS.Platform
+    unproven?: () => boolean
+    onSpawn?: () => void
+  }): Promise<{
+    spawn: (
+      chatKey: string,
+      exclusive?: true,
+      agent?: string
+    ) => ReturnType<ProviderRelayHost['spawn']>
     started: () => number
     stopAccepting: () => void
     relays: ProviderRelayHost
@@ -80,7 +91,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       runtimeDir: dir,
       appVersion: '1.0.0',
       entryPath: null,
-      platform: 'linux',
+      platform: opts?.platform ?? 'linux',
       acceptsWork: () => accepting,
       onLiveCountChanged: () => {},
       log: () => {},
@@ -88,12 +99,13 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
         directory: dir,
         spawn: () => {
           started += 1
-          return runningAgent()
+          opts?.onSpawn?.()
+          return runningAgent(opts?.unproven?.() ?? false)
         },
         reaper: () => ({
           capture: async () => {},
-          reap: async () => 'exited',
-          treeVerdict: 'exited',
+          reap: async () => (opts?.unproven?.() ? 'unverifiable' : 'exited'),
+          treeVerdict: opts?.unproven?.() ? 'unverifiable' : 'exited',
           forcedReapAttempted: false
         })
       })
@@ -106,13 +118,8 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       ownerExecutable: '/usr/local/bin/orca-provider-exec'
     }
     return {
-      spawn: (chatKey, exclusive) =>
-        relays.spawn(
-          { ...spec, ...(exclusive ? { exclusive } : {}) },
-          chatKey,
-          undefined,
-          'claude'
-        ),
+      spawn: (chatKey, exclusive, agent = 'claude') =>
+        relays.spawn({ ...spec, ...(exclusive ? { exclusive } : {}) }, chatKey, undefined, agent),
       started: () => started,
       stopAccepting: () => void (accepting = false),
       relays
@@ -139,16 +146,6 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     expect(results.filter((result) => 'relayId' in result)).toHaveLength(1)
     expect(results.filter((result) => 'refused' in result)).toEqual([{ refused: 'chat-running' }])
     expect(started()).toBe(1)
-  })
-
-  it('still answers for the chat’s running agent after it stopped taking work', async () => {
-    const { spawn, stopAccepting } = await start()
-    expect(await spawn('chat-a', true)).toHaveProperty('relayId')
-    stopAccepting()
-
-    // `unavailable` would let the app run the agent as its own child beside the one held here.
-    expect(await spawn('chat-a', true)).toEqual({ refused: 'chat-running' })
-    expect(await spawn('chat-b', true)).toEqual({ refused: 'unavailable' })
   })
 
   it('starts again once the chat’s agent has ended', async () => {

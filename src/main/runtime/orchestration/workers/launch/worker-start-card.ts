@@ -1,5 +1,5 @@
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import { loadedBotGroups } from '../../../../bots/bot-group-runtime-registry'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
+import { loadedBotGroups } from '../../../../bots/groups/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AgentJournalAgentHandoffItem,
@@ -14,8 +14,8 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../addressing/orchestration-caller-identity'
-import { botWorkHostOf } from '../../../../bots/bot-work-runtime'
-import { prepareBotWorkerStart } from '../../../../bots/bot-work-start'
+import { botWorkHostOf } from '../../../../bots/work/bot-work-runtime'
+import { prepareBotWorkerStart } from '../../../../bots/work/bot-work-start'
 
 export type AgentCreationCard = AgentJournalAgentStartItem | AgentJournalAgentHandoffItem
 

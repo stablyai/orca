@@ -1,12 +1,12 @@
 import {
   nativeChatDraftPositions,
   hasUnsavedNativeChatComposerDraftChange
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
-import { writeNativeChatDraftDocument } from '../../drafts/native-chat-draft-views'
-import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { writeNativeChatDraftDocument } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 import { TextSelection } from '@tiptap/pm/state'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
@@ -25,7 +25,7 @@ import {
   promptText,
   promptTextPosition
 } from './native-chat-prompt-document'
-import { promptTextContent } from './native-chat-prompt-document-text'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
@@ -36,7 +36,7 @@ import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-ch
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
-import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -85,7 +85,7 @@ function NativePromptEditor({
   const claimSelection = () => {
     selection.claim()
     const position = adopted.current && nativeChatDraftPositions.get(adopted.current)
-    if (position && position.at !== 'start' && position.target === positionTarget) {
+    if (position && position.at !== 'loaded' && position.target === positionTarget) {
       position.pending = false
     }
   }
@@ -198,12 +198,12 @@ function NativePromptEditor({
         isNativeChatComposerEditorDisposed(editor) ||
         !position?.pending ||
         selection.hasApplied(position) ||
-        (position.at !== 'start' && position.target !== positionTarget)
+        (position.at !== 'loaded' && position.target !== positionTarget)
       ) {
         return
       }
       if (selection.isUserOwned()) {
-        if (position.at !== 'start') {
+        if (position.at !== 'loaded') {
           position.pending = false
         } else if (previousRange) {
           editor.commands.setTextSelection({
@@ -223,13 +223,11 @@ function NativePromptEditor({
                   promptTextPosition(editor.state.doc, position.from),
                   promptTextPosition(editor.state.doc, position.to)
                 )
-              : position.at === 'end'
-                ? TextSelection.atEnd(editor.state.doc)
-                : TextSelection.atStart(editor.state.doc)
+              : TextSelection.atEnd(editor.state.doc)
           )
           .setMeta('preventUpdate', true)
       )
-      if (position.at !== 'start') {
+      if (position.at !== 'loaded') {
         position.pending = false
       }
     },

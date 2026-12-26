@@ -8,6 +8,7 @@ import { mailboxAddress, splitAddresses } from '../../shared/google/email-addres
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { header, MessageSchema, sentAt, type Message } from './google-gmail-message'
 import { htmlToText } from './google-html-text'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 // A check reads at most this many new messages; a flood past it is skipped, never queued.
@@ -169,10 +170,6 @@ function senderVerified(message: Message, from: string): boolean {
       (value) =>
         value.trimStart().startsWith('mx.google.com;') &&
         /\bdmarc=pass\b/.test(value) &&
-        new RegExp(`\\bheader\\.from=${escapeRegExp(domain)}(?![\\w.-])`).test(value)
+        new RegExp(`\\bheader\\.from=${escapeRegex(domain)}(?![\\w.-])`).test(value)
     )
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

@@ -17,6 +17,7 @@ import type {
   PRSnapshotReply
 } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubPRReviewEvent } from '../../../shared/github/pull-requests/pr-review-submission'
 import type {
   GitHubPRFile,
   GitHubPRFileContents,
@@ -76,6 +77,8 @@ export type GithubPullRequestApi = {
       status: GitHubPRFile['status']
       headSha: string
       baseSha: string
+      /** A Reload or expand click may start a stopped WSL distro. */
+      wakeWslDistro?: boolean
     }
   ) => Promise<GitHubPRFileContents>
   prChecks: (
@@ -153,6 +156,7 @@ export type GithubPullRequestApi = {
   updatePRTitle: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     prNumber: number
     title: string
     prRepo?: GitHubOwnerRepo | null
@@ -165,7 +169,7 @@ export type GithubPullRequestApi = {
       /** The PR head the user reviewed; the merge is refused if GitHub's head moved past it. */
       expectedHeadSha?: string | null
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }>
   setPRAutoMerge: (
     args: GitHubRepoSelectorArgs & {
       prNumber: number
@@ -198,6 +202,16 @@ export type GithubPullRequestApi = {
     args: GitHubRepoSelectorArgs & {
       prNumber: number
       reviewers: string[]
+      prRepo?: GitHubOwnerRepo | null
+    }
+  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  submitPRReview: (
+    args: GitHubRepoSelectorArgs & {
+      prNumber: number
+      reviewEvent: GitHubPRReviewEvent
+      expectedGhAccount?: GhAccountBinding | null
+      body: string
+      commitId?: string | null
       prRepo?: GitHubOwnerRepo | null
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>

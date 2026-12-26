@@ -15,7 +15,10 @@ import {
   type AppImageExtractionOptions
 } from './appimage-extracted-root'
 import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
+import { tightenGroupWritableCache } from './appimage-group-write-risk'
+import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
 const PROGRESS_INTERVAL_MS = 15_000
@@ -53,6 +56,7 @@ export async function prepareAppImageCopyForServe(
       return { status: 'unavailable', reason: 'the AppImage file is not readable', deadlineAt }
     }
     if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     }
     const cacheRootPath = resolveAppImageCacheRootPath(boundOptions)
@@ -93,9 +97,10 @@ export async function prepareAppImageCopyForServe(
         return { status: 'unavailable', reason, deadlineAt }
       }
       log(`[serve] AppImage copy ready after ${formatSeconds(Date.now() - startedAt)}`)
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       log(`[serve] Cannot unpack the AppImage copy: ${reason}`)
       return { status: 'unavailable', reason, deadlineAt }
     } finally {
@@ -120,7 +125,10 @@ export async function probeAppImageCache(
       return `${cacheRootPath} belongs to another user`
     }
     if ((stats.mode & 0o022) !== 0) {
-      return `${cacheRootPath} is writable by other users`
+      const risk = await tightenGroupWritableCache(cacheRootPath)
+      if (risk) {
+        return risk
+      }
     }
     const fileSize = appImageDescriptor
       ? Number(appImageDescriptor.snapshot.size)
@@ -155,7 +163,7 @@ function describeError(error: unknown): string {
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
     return error.code
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function formatSeconds(ms: number): string {

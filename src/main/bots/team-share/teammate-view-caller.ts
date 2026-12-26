@@ -6,7 +6,7 @@
 import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
 import { teamSharingOn } from './team-sharing-switch'
 import type { Bot } from '../../../shared/bot-types'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
+import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   homeOfPersonWorkspace,
   parsePersonWorkspaceKey,

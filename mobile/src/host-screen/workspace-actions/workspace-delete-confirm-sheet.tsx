@@ -127,6 +127,14 @@ export function WorkspaceDeleteConfirmSheet(props: {
             {detail}
           </Text>
         ) : null}
+        {loss.kind === 'known' && loss.ignoredFiles?.archiveHookOnlyInCheckout ? (
+          <Text style={styles.confirmDetail}>
+            {t(
+              'hostScreen.deleteConfirm.archiveHookOnlyInCheckout',
+              "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml."
+            )}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.confirmButtons}>
         <Pressable

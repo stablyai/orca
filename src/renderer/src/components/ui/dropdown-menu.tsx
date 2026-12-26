@@ -6,6 +6,7 @@ import { useControllableState } from 'radix-ui/internal'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { ignoreAgentInputWindowBlur } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
@@ -52,15 +53,13 @@ function DropdownMenu({
         data-slot="dropdown-menu"
         {...props}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={ignoreAgentInputWindowBlur(setOpen)}
       />
     </DropdownMenuCloseContext>
   )
 }
 
-function DropdownMenuPortal({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
+function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
@@ -140,7 +139,7 @@ function DropdownMenuItem({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean
   /** `launch`: rows in the shared agent menu; at least 36px tall in either density.
-   *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout).
+   *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout). `switch`: 30px rows ending in a switch.
    *  `sortable`: compact drag-handle rows that lift while `data-dragging` is set.
    *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both. */
   variant?:
@@ -148,6 +147,7 @@ function DropdownMenuItem({
     | 'destructive'
     | 'launch'
     | 'combobox'
+    | 'switch'
     | 'sortable'
     | 'create'
     | 'account-row'

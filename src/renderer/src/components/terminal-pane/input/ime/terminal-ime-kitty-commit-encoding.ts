@@ -1,11 +1,9 @@
 import {
-  KITTY_DISAMBIGUATE_ESCAPE_CODES,
   KITTY_REPORT_EVENT_TYPES,
   kittyReportsAllKeysAsEscapeCodes
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import {
   encodeTerminalOptionKittyEvent,
-  kittyFunctionalNumpadCodePointForEvent,
   resolveTerminalKittyPrimaryCodePoint
 } from '../keyboard/terminal-kitty-csi-u-encoding'
 
@@ -45,7 +43,7 @@ export type ImeCommitKittyEncoding = {
   release: ImeCommitReleaseObligation | null
 }
 
-/** Bit 3 requests printable CSI-u; functional numpad keys also report under disambiguation/events. Bit 1 independently owes release for raw text. Keep physical key identity, with bit 4 carrying committed text, including multiple codepoints. */
+/** Only bit 3 requests printable CSI-u, keypad keys included (#49533). Bit 1 independently owes release for raw text. Keep physical key identity, with bit 4 carrying committed text, including multiple codepoints. */
 export function encodeImeCommitForKitty(
   press: ImeCommitKeyPress | null,
   kittyKeyboardFlags: number,
@@ -67,20 +65,16 @@ export function encodeImeCommitForKitty(
     layoutCharacterForCode: context.layoutCharacterForCode,
     primaryCharacterFallback: press.key
   })
-  const reportsNumpadPress =
-    kittyFunctionalNumpadCodePointForEvent(press) !== undefined &&
-    (kittyKeyboardFlags & (KITTY_DISAMBIGUATE_ESCAPE_CODES | KITTY_REPORT_EVENT_TYPES)) !== 0
-  const report =
-    !kittyReportsAllKeysAsEscapeCodes(kittyKeyboardFlags) && !reportsNumpadPress
-      ? null
-      : encodeTerminalOptionKittyEvent(keyboardEvent, {
-          flags: kittyKeyboardFlags,
-          type: press.repeat === true ? 'repeat' : 'press',
-          layoutCharacterForCode: context.layoutCharacterForCode,
-          associatedText: context.committedText,
-          primaryCharacterFallback: press.key,
-          primaryCodePoint
-        })
+  const report = kittyReportsAllKeysAsEscapeCodes(kittyKeyboardFlags)
+    ? encodeTerminalOptionKittyEvent(keyboardEvent, {
+        flags: kittyKeyboardFlags,
+        type: press.repeat === true ? 'repeat' : 'press',
+        layoutCharacterForCode: context.layoutCharacterForCode,
+        associatedText: context.committedText,
+        primaryCharacterFallback: press.key,
+        primaryCodePoint
+      })
+    : null
   return {
     report,
     release:

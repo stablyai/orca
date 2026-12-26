@@ -7,7 +7,6 @@ export type WorkerListRunScope = { run?: string; source: 'flag' | 'bound' | 'all
 // Default to the caller's bound Run; an explicit --run overrides it and unbound callers see all Runs.
 export async function resolveWorkerListRunScope(
   flags: Map<string, string | boolean>,
-  cwd: string,
   client: RuntimeClient
 ): Promise<WorkerListRunScope> {
   const explicit = getPresentStringFlag(flags, 'run')
@@ -15,7 +14,7 @@ export async function resolveWorkerListRunScope(
     return { run: explicit, source: 'flag' }
   }
   try {
-    const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
+    const terminal = await resolveOrchestrationTerminalHandle(flags, client, 'terminal')
     const current = await client.call<{ run: { id: string } | null }>('orchestration.runCurrent', {
       from: terminal
     })
