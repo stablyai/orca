@@ -4,10 +4,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, truncateSy
 import { basename, dirname, join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
+import { drafts, noParent, toSecondWindow, watchRestart } from './restart-watch.mjs'
 import { savedTexts } from './saved-paths.mjs'
 import { bash, ENDS, git, holdAt, installHook, KEPT, killHeldGit, main, mainFiles, MOVING, newFolder, oldDisk, oldFolder, oldGit, oldLinux, reached, recordOf, records, refs, release, ROOT, same, savedUnder } from './worktree-move-disk.mjs'
 
 const { log, js, sleep, step } = q
+let DIRTY = ENDS
 let TAG = 'mv', OFF = { ORCA_WSL_MOVE_AUTO: '0' }
 // `full`: unsaved edits in both worktrees and a terminal; the rest only have names and notes
 let FULL = ['m-go', 'm-twice', 'm-fwd', 'm-back', 'm-own', 'm-fail', 'm-ctl'], NAMES = [...FULL, 'm-cut', 'm-gone', 'm-nogit', 'm-commit', 'm-stop', 'm-chat', 'm-sub']
@@ -61,13 +63,13 @@ async function use(name) {
     const left = await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.id===A.id);const p=w.path+(w.path.includes('\\\\')?'\\\\':'/')+'a.txt';
       await g().openFile({filePath:p,relativePath:'a.txt',worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(2500);
       const f=(g().openFiles||[]).find(f=>f.worktreeId===w.id&&f.filePath===p);if(!f)return 'NO TAB';
-      g().setEditorDraft(f.id,'DRAFT-'+A.key);g().markFileDirty(f.id,true);await zz(500);return [f.filePath,g().editorDrafts[f.id]]`, { id, key: `${name}-${end}` })
+      if(A.dirty){g().setEditorDraft(f.id,'DRAFT-'+A.key);g().markFileDirty(f.id,true)}await zz(500);return [f.filePath,g().editorDrafts[f.id]]`, { id, key: `${name}-${end}`, dirty: DIRTY.includes(end) })
     log(`${name}-${end} file ${J(left)}`); if (!Array.isArray(left)) setup(`no file tab in ${name}-${end}`)
   }
   if (FULL.includes(name)) { await terminal(oldFolder(name, 'a')); await enter(`cd sub; echo MARK-${name}`) }
 }
 async function saved() {
-  const all = FULL.flatMap((name) => ENDS.map((end) => `DRAFT-${name}-${end}`)); let missing = all
+  const all = FULL.flatMap((name) => DIRTY.map((end) => `DRAFT-${name}-${end}`)); let missing = all
   for (let i = 0; i < 60; i++) { const texts = new Set(savedTexts(files(), 'qamove').map(([, text]) => text)); missing = all.filter((draft) => !texts.has(draft)); if (!missing.length) return; await sleep(2000) }
   setup('unsaved edits not on disk: ' + missing)
 }
@@ -262,6 +264,21 @@ async function newTerminal(title, folder) {
   verdict(title, { 'starts in the new folder': now.replace(/\s+/g, '').includes('$pwd' + q.wp(folder) + 'u@') && !/home\/u\/qamove/.test(now) })
 }
 const onlyNew = async (title, name, targets) => { const state = await known(name), rows = state?.worktrees.map(([path]) => path), wanted = [main(name), targets.a, targets.b]; await q.shot(title.replace(/\W+/g, '-')); log(`${title}: listed ${J(rows)}`); verdict(title, { 'only the main checkout and the two new folders are listed': rows?.length === 3 && wanted.every((folder) => rows.some((path) => same(path, folder))) }) }
+/** the move restarts Orca while an unsaved file is open in the main or in a second window */
+export async function restart(where) {
+  app(); const name = 'm-go'; FULL = [name]; NAMES = [name]; if (where === 'second') DIRTY = ['a']; OFF = { ...OFF, ...noParent() }; const title = `restart, unsaved file in the ${where} window`
+  try {
+    await prepare(); const before = await look(name)
+    if (where === 'second') { await open(oldFolder(name, 'a')); await toSecondWindow() } else log('unsaved texts by window ' + J(await drafts()))
+    await sleep(5000); const { request, targets } = await ask(name)
+    const told = await watchRestart({ title, ask: () => move(name, request), phase: () => journalOf(name)?.phase ?? null, mark: 'checked-out', done: 'finished' })
+    if (told.answer.outcome !== 'restarting') setup('not accepted ' + J(told.answer))
+    const now = await drafts(); log('unsaved texts by window afterwards ' + J(now)); const list = Array.isArray(now) ? now.flatMap(([, l]) => l ?? []) : []
+    verdict(title, { ...told.checks, 'each unsaved text is there once, in the new folder': DIRTY.every((end) => list.filter(([path, text]) => text === `DRAFT-${name}-${end}` && same(path, `${targets[end]}/a.txt`)).length === 1) })
+    if (told.fresh && where === 'main') await moved('m-go moved by its own restart', name, before, targets)
+  } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}
 export async function run(only = null) {
   wantedParts = only
   app(); const before = {}

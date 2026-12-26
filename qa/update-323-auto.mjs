@@ -29,6 +29,7 @@ const press = async (sel, n = 20, wait = 500) => { let c; for (let i = 0; i < n;
 async function move(t, by = 'sign') {
   const before = q.running(), found = `[...document.querySelectorAll('[data-repo-wsl-bridge-offline]')].find(e=>e.getClientRects().length)`
   if (by === 'card') { await openIt(P.distro); await snooze(); log('Move… on the card ' + await press(`[...document.querySelectorAll('[data-testid=wsl-bridge-move-prompt] button')].find(b=>/^Move/.test(b.innerText.trim()))`)) }
+  else if (by === 'strip') { log('open the project ' + short(await openIt(P.distro).catch(String), 200)); await sleep(5000); const S = `[...document.querySelectorAll('[data-wsl-bridge-offline-strip]')].find(e=>e.getClientRects().length)`; log('strip ' + await js(`return (${S})?.innerText.replace(/\\n+/g,' | ')??'NO STRIP'`)); await q.shot(`${t}-strip`.replace(/\W+/g, '-')); verdict(`${t}: nothing started the distro before the click`, !up(), q.running()); log('Move in the strip ' + await press(`[...((${S})?.querySelectorAll('button')||[])].find(b=>/^Move to qarun host/.test(b.innerText.trim())&&!b.disabled)`)) }
   else { log('setup card ' + await press(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/close|dismiss/i.test((b.getAttribute('aria-label')||'')+b.innerText)&&/^Add a setup script/.test(b.parentElement?.innerText?.trim()||b.parentElement?.parentElement?.innerText?.trim()||''))`, 2)); await js(`const e=${found};e?.scrollIntoView({block:'center'});await zz(500);return !!e`); log('offline sign ' + await press(found)); await sleep(1500); await q.shot(`${t}-menu`.replace(/\W+/g, '-')); log('its menu ' + short(await js(`return [...document.querySelectorAll('[role=menu]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`))); log('Move to qarun host ' + await press(`[...document.querySelectorAll('[role=menuitem]')].find(e=>/^Move to qarun host/.test(e.innerText.trim()))`)) }
   const seen = []; let last = '', pressed = null, done = false; const t0 = Date.now(); while (Date.now() - t0 < 900000) { await sleep(1500); const d = await js(`const d=${OPEN};return {text:d.map(e=>e.innerText.replace(/\\n+/g,' | ')).join(' || ').slice(0,700),result:!!document.querySelector('[data-testid=wsl-move-result]'),messages:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,250)),moved:Object.values(g().worktreesByRepo).flat().some(w=>w.path===A.l)}`, { l: HOST.distro }).catch(() => null); if (!d) continue; const now = short([d.text, d.messages, d.moved, q.running()], 1200); if (now !== last) { last = now; seen.push([Math.round((Date.now() - t0) / 1000), now]) } if (d.result || (d.moved && Date.now() - t0 > 20000)) { done = true; break } if (!pressed && d.text && !/Checking/.test(d.text)) { const c = await press(`${OPEN}.flatMap(e=>[...e.querySelectorAll('button')]).find(b=>/^Move( |$)/.test(b.innerText.trim())&&!b.disabled)`, 1); if (/clicked/.test(String(c))) { pressed = c; await q.shot(`${t}-dialog`.replace(/\W+/g, '-')) } } }
   log(`the move, dialog button ${pressed}: ${short(seen.slice(-14), 6000)}`); await q.shot(`${t}-result`.replace(/\W+/g, '-')); verdict(`${t}: a click on Move moves the projects`, done && !!pressed, { distroBefore: before, distroAfter: q.running(), seconds: Math.round((Date.now() - t0) / 1000) })
@@ -92,6 +93,12 @@ Object.assign(all, {
     await move(`${t}, then Move`); await quietStart(t, 'on')
   }
 })
+all.stoppedstrip = async () => {
+  back(TAG); const t = 'distro stopped, Move in the strip'
+  for (let i = 0; i < 5 && up(); i++) await q.stopDistro('qarun'); if (up()) throw new Error('SETUP: the distro does not stay stopped')
+  const s = await firstAuto(t, 'on'); verdict(`${t}: Orca really is offline for WSL`, s.offline === true, s.offline); await kept(t, s); await offlineScreens(t)
+  await move(t, 'strip'); await windows(`${t}, after the move`)
+}
 all.stoppedclick = async () => {
   back(TAG); const t = 'distro stopped, automatic moves on (repeat)'
   for (let i = 0; i < 5 && up(); i++) await q.stopDistro('qarun'); if (up()) throw new Error('SETUP: the distro does not stay stopped')

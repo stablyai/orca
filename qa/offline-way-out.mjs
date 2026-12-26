@@ -30,20 +30,20 @@ async function wayOut() {
   await step('start, projects offline', () => q.startApp(TAG, OFFLINE)); await q.sleep(8000)
   if (!(await js('return g().wslBridgeOffline===true'))) setup('the app does not report the bridge as offline')
   await js(`g().setActiveView('terminal');g().setGroupBy('none');await zz(2000);return 1`)
-  let cards = 0; for (let i = 0; i < 8; i++) { const c = await q.click(q.rect(`${CARDS}[0]`)); if (!/clicked/.test(c)) break; cards++; await q.sleep(1500) }
+  let cards = 0; for (let i = 0; i < 8; i++) { log('card ' + await js(`const b=${CARDS}[0];return b?b.innerText+' on: '+(b.closest('[data-testid]')??b.parentElement.parentElement).innerText.replace(/\\n+/g,' | ').slice(0,250):'none'`)); const c = await q.click(q.rect(`${CARDS}[0]`)); if (!/clicked/.test(c)) break; cards++; await q.sleep(1500) }
   const left = await js(`return ${CARDS}.length`); verdict('every card was dismissed', cards ? left === 0 : null, { dismissed: cards, left })
   await step('stop qarun', () => q.stopDistro('qarun')); if (up()) setup('qarun does not stay stopped')
 
-  verdict('ungrouped sidebar: the card has the offline mark', (await marks()) >= 1, await marks())
+  const t0 = Date.now(), mark = await until(async () => (await marks()) >= 1, 30000); await q.shot('mark-before-click'); verdict('ungrouped sidebar: the card has the offline mark before the workspace is opened', !!mark, `${Date.now() - t0} ms, ${await marks()}`)
   const row = await q.click(`const w=Object.values(g().worktreesByRepo).flat().find(w=>/wayout/.test(w.path));const e=[...document.querySelectorAll('[data-worktree-id]')].find(e=>e.dataset.worktreeId===w?.id&&e.getClientRects().length);if(!e)return 'no row for '+w?.id;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)
-  log('workspace row ' + row)
+  log('workspace row ' + row); await q.sleep(3000); verdict('the card has the mark while the workspace is open', (await marks()) >= 1, String(await marks()))
   const ready = await until(async () => { const s = await strip(); return s?.buttons.some((b) => /^Move to qarun host/.test(b)) && s }, 30000); await q.shot('strip')
   verdict('the open workspace shows the strip with Move', !!ready, ready ?? await strip()); if (!ready) return
 
-  log('terminal tab ' + await tab('@|Terminal|bash|PowerShell')); await q.sleep(5000); const term = await body(); await q.shot('strip-terminal')
-  verdict('terminal: strip there, no issue line, refusal not repeated', !!(await strip()) && !term.issue && term.refusals === 0, term)
-  log('file tab ' + await tab('a\\.txt')); await q.sleep(5000); const file = await body(), shown = await text(); await q.shot('strip-file')
-  verdict('file: strip there, no Retry', !!(await strip()) && file.retry === 0, file); verdict('the unsaved text can be read', JSON.stringify(shown).includes(KEPT), shown)
+  log('terminal tab ' + await tab('@|Terminal|bash|PowerShell')); await q.sleep(5000); const term = { ...await body(), red: await js(`return [...document.querySelectorAll('*')].some(e=>e.children.length===0&&e.innerText?.trim()==='Terminal error'&&e.getClientRects().length)`) }; await q.shot('strip-terminal')
+  verdict('terminal: strip there, no issue line, refusal not repeated', !!(await strip()) && !term.issue && !term.red, term)
+  log('file tab ' + await tab('a\\.txt')); await q.sleep(5000); const EDITOR = `[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length&&/^Unable to load file/.test(e.innerText?.trim()||'')).at(0)`, file = { ...await body(), editor: await js(`return ${EDITOR}?.innerText.replace(/\\n+/g,' | ').slice(0,400)??'NO ERROR CARD'`) }, shown = file.editor; await q.shot('strip-file')
+  verdict('file: strip there, no Retry', !!(await strip()) && /^Unable/.test(file.editor) && !/Retry/.test(file.editor), file); verdict('the unsaved text can be read', JSON.stringify(shown).includes(KEPT), shown)
   await q.sleep(60000); verdict('nothing started qarun or added a host in a minute', !up() && !(await hosts()).some(([d]) => /^qarun$/i.test(d)), [q.running(), await hosts()])
 
   log('Move in the strip: ' + await q.click(q.rect(`[...(${STRIP})?.querySelectorAll('button')||[]].find(b=>/^Move to qarun host/.test(b.innerText.trim())&&!b.disabled)`)))

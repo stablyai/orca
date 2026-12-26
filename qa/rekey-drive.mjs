@@ -5,12 +5,15 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
+import { drafts, noParent, toSecondWindow, watchRestart } from './restart-watch.mjs'
 import { changes, savedTexts, snapshot, useSharePaths, whereSaved } from './saved-paths.mjs'
 
 const { log, js, sleep, step } = q
-const TAG = 'rk', ROOT = 'C:\\qarekey', OFF = { ORCA_WSL_MOVE_AUTO: '0' }
+const TAG = 'rk', ROOT = 'C:\\qarekey'
+let OFF = { ORCA_WSL_MOVE_AUTO: '0' }
+let DIRTY = ['', '-wt']
 const CONVERTED = ['u-go', 'u-kill', 'u-torn'], REFUSED = ['u-busy', 'u-inside'], LEFT = ['u-go2', 'c-ctl']
-const NAMES = [...CONVERTED, ...REFUSED, ...LEFT]
+let NAMES = [...CONVERTED, ...REFUSED, ...LEFT]
 const J = (value, n = 1500) => JSON.stringify(value)?.slice(0, n)
 const setup = (why) => { throw new Error('SETUP: ' + why) }
 const verdicts = []
@@ -66,14 +69,14 @@ async function use(name) {
     const left = await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.id===A.id);const s=w.path.includes('\\\\')?'\\\\':'/';const p=w.path+s+'a.txt';
       await g().openFile({filePath:p,relativePath:'a.txt',worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(2500);
       const f=(g().openFiles||[]).find(f=>f.worktreeId===w.id&&f.filePath===p);if(!f)return 'NO TAB';
-      g().setEditorDraft(f.id,'DRAFT-'+A.key);g().markFileDirty(f.id,true);await g().updateWorktreeMeta(w.id,{displayName:'Named '+A.key,comment:'Note '+A.key});await zz(1000);return [f.filePath,g().editorDrafts[f.id]]`, { id, key: name + end })
+      if(A.dirty){g().setEditorDraft(f.id,'DRAFT-'+A.key);g().markFileDirty(f.id,true)}await g().updateWorktreeMeta(w.id,{displayName:'Named '+A.key,comment:'Note '+A.key});await zz(1000);return [f.filePath,g().editorDrafts[f.id]]`, { id, key: name + end, dirty: DIRTY.includes(end) })
     log(`${name}${end} file ${J(left)}`); if (!Array.isArray(left)) setup(`no file tab in ${name}${end}`)
   }
   await terminal(name); await enter(`cd sub; echo MARK-${name}`)
 }
 const saved = async (names) => {
   for (let i = 0; i < 60; i++) {
-    const texts = savedTexts(files()).map(([, text]) => text), all = names.flatMap((name) => [`DRAFT-${name}`, `DRAFT-${name}-wt`])
+    const texts = savedTexts(files()).map(([, text]) => text), all = names.flatMap((name) => DIRTY.map((end) => `DRAFT-${name}${end}`))
     if (all.every((draft) => texts.includes(draft))) return
     await sleep(2000)
   }
@@ -158,6 +161,21 @@ cat /mnt/c/qarekey/u-go/.git/worktrees/*/gitdir`))
   for (const name of NAMES) { await js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.name));await g().fetchWorktrees(r.id).catch(()=>{});await zz(1500);return 1`, { name }); const state = await known(name); log(`now ${name} ${J(state)}`); if (!state || (name.startsWith('u-') ? !isShare(state.path) : !isDrive(state.path))) setup(name + ' has the wrong path') }
   for (const name of NAMES) await use(name)
   await saved(NAMES)
+}
+
+/** #84070: the conversion restarts Orca while an unsaved file is open in the main or in a second window */
+export async function restart(where) {
+  app(); NAMES = ['u-go']; if (where === 'second') DIRTY = ['']; OFF = { ...OFF, ...noParent() }; const title = `restart, unsaved file in the ${where} window`
+  try {
+    await prepare(); const before = { state: await known('u-go'), disk: disk('u-go'), git: status('u-go'), where: whereSaved(noJournal(), 'u-go') }
+    if (where === 'second') { await open('u-go'); await toSecondWindow() } else log('unsaved texts by window ' + J(await drafts()))
+    await sleep(5000); const told = await watchRestart({ title, ask: () => agree('u-go'), phase: () => journals()[0]?.phase ?? (journalFolder ? 'none' : null), mark: 'prepared', done: 'none' })
+    if (told.answer.outcome !== 'restarting') setup('not accepted ' + J(told.answer))
+    const now = await drafts(); log('unsaved texts by window afterwards ' + J(now)); const list = Array.isArray(now) ? now.flatMap(([, l]) => l ?? []) : []
+    verdict(title, { ...told.checks, 'each unsaved text is there once, at C:\\': DIRTY.every((end) => list.filter(([path, text]) => text === `DRAFT-u-go${end}` && isDrive(path)).length === 1) })
+    if (told.fresh && where === 'main') await converted('u-go converted by its own restart', 'u-go', before)
+  } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
 
 export async function run() {
