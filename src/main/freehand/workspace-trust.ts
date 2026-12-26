@@ -10,8 +10,9 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { runProcess } from '@orca/process-host'
+import { runProcess, spawnProcess } from '@orca/process-host'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { editJsoncPath } from '#shared/json/jsonc-edit'
 import { splitByteOrderMark } from '#shared/text/byte-order-mark'
@@ -82,6 +83,104 @@ async function freehandConfigTarget(configPath: string): Promise<string> {
   throw new Error(`Too many levels of symbolic links resolving Freehand config ${configPath}`)
 }
 
+type HeldConfigLock = { release: () => Promise<void> }
+
+// FreeHand serializes config writes with an exclusive flock on config.lock. Node has no flock, so
+// the read-modify-write runs while a small helper program holds the same lock.
+const FREEHAND_LOCK_HELPERS: readonly { program: string; args: (lockPath: string) => string[] }[] =
+  [
+    {
+      program: 'perl',
+      args: (lockPath) => [
+        '-e',
+        'use Fcntl qw(:flock); open(my $f, ">>", $ARGV[0]) or exit 1; flock($f, 2) or exit 1; print "ready\\n"; <STDIN>;',
+        lockPath
+      ]
+    },
+    {
+      program: 'flock',
+      args: (lockPath) => ['-x', lockPath, 'sh', '-c', 'printf "ready\\n"; cat >/dev/null']
+    },
+    {
+      program: 'python3',
+      args: (lockPath) => [
+        '-c',
+        'import fcntl, sys\nlock = open(sys.argv[1], "a+")\nfcntl.flock(lock, fcntl.LOCK_EX)\nprint("ready", flush=True)\nsys.stdin.read()\n',
+        lockPath
+      ]
+    }
+  ]
+
+const FREEHAND_LOCK_READY_TIMEOUT_MS = 2_000
+
+function waitForReadyLine(
+  child: ChildProcessWithoutNullStreams,
+  timeoutMs: number
+): Promise<boolean> {
+  return new Promise((resolveReady) => {
+    let settled = false
+    let buffered = ''
+    const finish = (ready: boolean): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      child.stdout.off('data', onData)
+      child.off('error', onFail)
+      child.off('exit', onFail)
+      resolveReady(ready)
+    }
+    const onData = (chunk: Buffer | string): void => {
+      buffered += String(chunk)
+      if (buffered.includes('ready')) {
+        finish(true)
+      }
+    }
+    const onFail = (): void => finish(false)
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    child.stdout.on('data', onData)
+    child.once('error', onFail)
+    child.once('exit', onFail)
+  })
+}
+
+async function releaseHeldConfigLock(child: ChildProcessWithoutNullStreams): Promise<void> {
+  child.stdin.end()
+  await new Promise<void>((resolveRelease) => {
+    const timer = setTimeout(() => {
+      child.kill()
+      resolveRelease()
+    }, 2_000)
+    child.once('close', () => {
+      clearTimeout(timer)
+      resolveRelease()
+    })
+  })
+}
+
+async function holdFreehandConfigLock(freehandHome: string): Promise<HeldConfigLock | null> {
+  // FreeHand refuses native Windows, so there is no flock to join there.
+  if (process.platform === 'win32') {
+    return null
+  }
+  const lockPath = join(freehandHome, 'config.lock')
+  await mkdir(freehandHome, { recursive: true, mode: 0o700 })
+  for (const helper of FREEHAND_LOCK_HELPERS) {
+    let child: ChildProcessWithoutNullStreams
+    try {
+      child = spawnProcess({ program: helper.program, args: helper.args(lockPath), stdio: 'pipe' })
+    } catch {
+      continue
+    }
+    if (await waitForReadyLine(child, FREEHAND_LOCK_READY_TIMEOUT_MS)) {
+      return { release: () => releaseHeldConfigLock(child) }
+    }
+    child.kill()
+  }
+  return null
+}
+
 const freehandConfigQueues = new Map<string, Promise<void>>()
 
 /** Serializes read–modify–write cycles per config file, so two grants cannot drop one another. */
@@ -109,8 +208,17 @@ export function markFreehandWorkspaceTrusted(
   // Resolve the home folder too, so two homes that are one directory through a symlink share a queue.
   return realpath(freehandHome)
     .catch(() => freehandHome)
-    .then((home) => freehandConfigTarget(join(home, 'config.json')))
-    .then((target) => queueFreehandConfigWrite(target, () => grantFreehandTrust(target, trustRoot)))
+    .then(async (home) => {
+      const target = await freehandConfigTarget(join(home, 'config.json'))
+      return queueFreehandConfigWrite(target, async () => {
+        const lock = await holdFreehandConfigLock(home).catch(() => null)
+        try {
+          await grantFreehandTrust(target, trustRoot)
+        } finally {
+          await lock?.release()
+        }
+      })
+    })
 }
 
 async function grantFreehandTrust(configPath: string, trustRoot: string): Promise<void> {

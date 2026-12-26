@@ -165,8 +165,13 @@ async function writePreset(
         host.kimiHome || join(host.agentHome, '.kimi-code')
       )
     case 'freehand': {
-      const home = readEnvironmentVariable(host.agentEnv ?? {}, 'FREEHAND_HOME')?.trim()
-      const freehandHome = home && isAbsolute(home) ? home : join(host.agentHome, '.freehand')
+      const override = readEnvironmentVariable(host.agentEnv ?? {}, 'FREEHAND_HOME')?.trim()
+      // freehand resolves a relative FREEHAND_HOME against its launch folder.
+      const freehandHome = override
+        ? isAbsolute(override)
+          ? override
+          : resolve(storedPath, override)
+        : join(host.agentHome, '.freehand')
       const trustRoot = await resolveFreehandTrustRoot(storedPath)
       // The launch folder passed the guard; its repository root can still be a home or root folder.
       if (await wouldTrustAHomeAsync(trustRoot, homes)) {
