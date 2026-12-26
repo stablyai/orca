@@ -16,12 +16,15 @@ const SYMLINK_PROBE_CONCURRENCY = 8
 
 export function getSafeRelativePath(rawPath: string): SafeRelativePathResult {
   // Strip either separator style before validating so host syntax cannot change the verdict.
-  const rel = rawPath.trim().replace(/^[\\/]+/, '')
+  const rel = rawPath.replace(/^[\\/]+/, '')
   // Validate both separator styles and drive prefixes after ./ normalization on every host.
   const segments = rel.split(/[\\/]/).filter((segment) => segment !== '' && segment !== '.')
+  const trimmedFirstSegment = rel.trim().split(/[\\/]/)[0]
   if (
+    rel.trim().length === 0 ||
     segments.length === 0 ||
     WINDOWS_DRIVE_DESIGNATOR.test(segments[0]) ||
+    WINDOWS_DRIVE_DESIGNATOR.test(trimmedFirstSegment) ||
     segments.includes('..')
   ) {
     return { safe: false }
