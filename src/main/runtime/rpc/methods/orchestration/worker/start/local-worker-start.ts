@@ -132,7 +132,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     : ranged.launch.receipt
   const markedReceipt = startsProcess
     ? withOwnerEffort(receipt, params.ownerEffort)
-    : withFollowedOwnerEffort(db, receipt, followUp?.of)
+    : withFollowedOwnerEffort(db, receipt, followUp)
   const launch = { ...ranged.launch, receipt: markedReceipt }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,

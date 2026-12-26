@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 
 const RecordedStartOptions = lazyZodSchema(() =>
@@ -71,18 +72,18 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
   }
 }
 
-/** A follow-up that launches nothing runs at its chat's effort: kept as the owner's choice when the
- *  Dispatch it follows says so, for its own retry. */
+/** A follow-up that launches nothing runs at its chat's effort: kept as the owner's choice, for its own
+ *  retry, while that is still the effort the Dispatch it follows had as one. */
 export function withFollowedOwnerEffort(
   db: Pick<OrchestrationDb, 'workerDispatches'>,
   receipt: OrchestrationWorkerLaunchReceipt,
-  followed: string | undefined
+  followUp: Pick<WorkerFollowUp, 'of' | 'chatEffort'> | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  const prior = followed && db.workerDispatches.getWorkerDispatch(followed)?.start_options
-  // An unreadable terminal's effort can't be retried, so it carries no claim about it.
-  return prior &&
-    receipt.effectiveSource !== 'unavailable' &&
-    parseRecordedWorkerLaunchOptions(prior).ownerEffort
+  const followed = followUp && db.workerDispatches.getWorkerDispatch(followUp.of)
+  const prior = followed && parseRecordedWorkerLaunchOptions(followed.start_options)
+  // A reused session's receipt reads its effort; a chat still to be reopened has it on the follow-up.
+  const running = receipt.effectiveSource ? receipt.effective?.effort : followUp?.chatEffort
+  return prior?.ownerEffort && running && running === (prior.effort ?? prior.effective?.effort)
     ? { ...receipt, requested: { ...receipt.requested, ownerEffort: true } }
     : receipt
 }

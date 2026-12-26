@@ -284,14 +284,14 @@ export async function prepareWorkerStart(
       reopen,
       reopensTerminal,
       retainedChat,
+      chatEffort,
       earlierWork,
       ...launchPlacement
     } = placement
-    const spec = [params.spec, delivery === 'started_fresh' ? earlierWork : undefined]
-      .filter(Boolean)
-      .join('\n\n')
+    const earlier = delivery === 'started_fresh' ? earlierWork : undefined
+    const spec = [params.spec, earlier].filter(Boolean).join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, chatEffort, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
