@@ -24,7 +24,7 @@ import {
   type PersistedServerOverlay,
   type WindowOverlayBucket
 } from './remote-server-desktop-overlay-parse'
-import { withoutTexts } from './remote-server-recovered-texts'
+import { withoutTexts } from './remote-server-draft-origins'
 
 /** Moved edits the server's saved session holds too: before the first settle its text is the truth. */
 const SAVED_KEY_PREFIX = `${MOVED_KEY_PREFIX}saved:`
