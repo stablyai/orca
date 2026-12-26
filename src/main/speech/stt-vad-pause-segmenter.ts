@@ -29,6 +29,14 @@ export class VadPauseSegmenter {
   private speechFrames = 0
   private silentFrames = 0
   private vadFailed = false
+  /** Stream samples pushed so far; positions below count in these. */
+  private pushed = 0
+  /** Where the audio handed to the open phrase ends. */
+  private phraseFedTo = 0
+  /** Where the open phrase's speech frames end, until the slice holding them returns. */
+  private speechFrameEnds: number[] = []
+  private readonly speechPhrases = new WeakSet<Float32Array>()
+  private readonly phraseEnds = new WeakMap<Float32Array, number>()
 
   /** `cutsAtPauses` false: phrases end only at the decode bound and at stop, as without a detector. */
   constructor(
@@ -53,10 +61,21 @@ export class VadPauseSegmenter {
     return this.inSpeech && (this.vadFailed || this.speechFrames >= this.minSpeechFrames)
   }
 
+  /** A returned phrase whose own frames held at least the minimum speech, so an empty decode of it is suspect. */
+  isSpeech(phrase: Float32Array): boolean {
+    return this.speechPhrases.has(phrase)
+  }
+
+  /** Stream position where a returned phrase ends, before any silence dropped after it. */
+  phraseEnd(phrase: Float32Array): number | undefined {
+    return this.phraseEnds.get(phrase)
+  }
+
   /** Return the phrases that ended (or reached the decode bound) within these samples. */
   async push(samples: Float32Array, signal?: AbortSignal): Promise<Float32Array[]> {
+    this.pushed += samples.length
     if (this.vadFailed) {
-      return this.phrase.push(samples)
+      return this.feedPhrase(samples, this.pushed)
     }
     this.unscored = concat(this.unscored, samples)
     try {
@@ -80,10 +99,13 @@ export class VadPauseSegmenter {
       }
     }
     const rest = this.inSpeech ? this.phrase.flush() : null
+    if (rest) {
+      ready.push(...this.settle([rest], this.phraseFedTo))
+    }
     this.inSpeech = false
     this.preroll = []
     this.prerollLength = 0
-    return rest ? [...ready, rest] : ready
+    return ready
   }
 
   // A detector error must not cost the dictation: keep every held sample and finish as bounded chunks.
@@ -92,8 +114,11 @@ export class VadPauseSegmenter {
     this.vadFailed = true
     this.inSpeech = true
     const ready: Float32Array[] = []
+    // Preroll ends where the unscored audio starts.
+    let fedTo = this.pushed - this.unscored.length - this.prerollLength
     for (const held of [...this.preroll, this.unscored]) {
-      ready.push(...this.phrase.push(held))
+      fedTo += held.length
+      ready.push(...this.feedPhrase(held, fedTo))
     }
     this.preroll = []
     this.prerollLength = 0
@@ -103,28 +128,34 @@ export class VadPauseSegmenter {
 
   private route(probs: readonly number[], last = false): Float32Array[] {
     const ready: Float32Array[] = []
+    const unscoredAt = this.pushed - this.unscored.length
     let offset = 0
     for (const probability of probs) {
       // The flushed last frame is zero padded past the real audio.
       const end = Math.min(this.unscored.length, offset + this.frameSamples)
       const frame = this.unscored.subarray(offset, end)
-      offset = end
       if (!this.inSpeech && probability >= SPEECH_PROBABILITY) {
         this.inSpeech = true
         this.speechFrames = 0
         this.silentFrames = 0
+        let fedTo = unscoredAt + offset - this.prerollLength
         for (const held of this.preroll) {
-          ready.push(...this.phrase.push(held))
+          fedTo += held.length
+          ready.push(...this.feedPhrase(held, fedTo))
         }
         this.preroll = []
         this.prerollLength = 0
       }
+      offset = end
       if (!this.inSpeech) {
         this.holdPreroll(frame)
         continue
       }
-      ready.push(...this.phrase.push(frame))
-      this.speechFrames += probability >= SPEECH_PROBABILITY ? 1 : 0
+      if (probability >= SPEECH_PROBABILITY) {
+        this.speechFrames += 1
+        this.speechFrameEnds.push(unscoredAt + end)
+      }
+      ready.push(...this.feedPhrase(frame, unscoredAt + end))
       this.silentFrames = probability < SILENCE_PROBABILITY ? this.silentFrames + 1 : 0
       if (
         this.silentFrames >= this.pauseFrames &&
@@ -134,12 +165,36 @@ export class VadPauseSegmenter {
         this.inSpeech = false
         const rest = this.phrase.flush()
         if (rest) {
-          ready.push(rest)
+          ready.push(...this.settle([rest], this.phraseFedTo))
         }
       }
     }
     this.unscored = last ? new Float32Array(0) : this.unscored.slice(offset)
     return ready
+  }
+
+  /** Hands the open phrase audio ending at stream position `fedTo`; returns the slices it completes. */
+  private feedPhrase(samples: Float32Array, fedTo: number): Float32Array[] {
+    this.phraseFedTo = fedTo
+    return this.settle(this.phrase.push(samples), fedTo - this.phrase.heldSamples)
+  }
+
+  /** Records where each contiguous returned slice ends and whether its own frames hold enough speech. */
+  private settle(slices: Float32Array[], end: number): Float32Array[] {
+    let sliceEnd = end - slices.reduce((total, slice) => total + slice.length, 0)
+    for (const slice of slices) {
+      sliceEnd += slice.length
+      this.phraseEnds.set(slice, sliceEnd)
+      let speech = 0
+      while (this.speechFrameEnds.length > 0 && this.speechFrameEnds[0] <= sliceEnd) {
+        this.speechFrameEnds.shift()
+        speech += 1
+      }
+      if (!this.vadFailed && speech >= this.minSpeechFrames) {
+        this.speechPhrases.add(slice)
+      }
+    }
+    return slices
   }
 
   private holdPreroll(frame: Float32Array): void {
