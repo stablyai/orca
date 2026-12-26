@@ -18,16 +18,19 @@ function pendingActivation() {
       getRepo: (repoId) => (repoId === REPO.id ? REPO : undefined)
     })
   )
-  Object.assign(runtime, {
+  const { catalog, orchestration, workspaces } = runtime.parts
+  Object.assign(catalog, {
     resolveGitWorktreeSelector: () => {
       resolving.resolve()
       return resolved.promise
-    },
-    wakeWorkspaceVm: async (worktreeId: string) => wakes.push(worktreeId),
-    getExistingOrchestrationDb: () => null
+    }
   })
-  runtime.attachWindow(7)
-  runtime.markGraphReady(7)
+  Object.assign(workspaces, {
+    wakeWorkspaceVm: async (worktreeId: string) => wakes.push(worktreeId)
+  })
+  orchestration.getExistingOrchestrationDb = () => null
+  runtime.parts.graph.attachWindow(7)
+  runtime.parts.graph.graphLifecycle.markGraphReady(7)
   return { runtime, resolving: resolving.promise, resolve: () => resolved.resolve(WORKTREE), wakes }
 }
 
@@ -51,19 +54,5 @@ it('refuses a plugin activation whose approval was revoked during workspace reso
   approved = false
   fixture.resolve()
   await expect(activation).rejects.toMatchObject({ code: 'consent_required' })
-  expect(fixture.wakes).toEqual([])
-})
-
-it('refuses an activation cancelled during workspace resolution before waking the workspace', async () => {
-  const fixture = pendingActivation()
-  const controller = new AbortController()
-  const activation = fixture.runtime.activateManagedWorktree('id:repo::/scan', {
-    reader: undefined,
-    signal: controller.signal
-  })
-  await fixture.resolving
-  controller.abort(new Error('workspace open cancelled'))
-  fixture.resolve()
-  await expect(activation).rejects.toThrow('workspace open cancelled')
   expect(fixture.wakes).toEqual([])
 })

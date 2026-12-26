@@ -20,7 +20,7 @@ import {
 import { buildRemoteDropdownItems } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-remote-items'
 import { localizedRemoteCopy } from './source-control-dropdown-remote-localized-copy'
 import { buildHostedReviewDropdownItems } from '../review/source-control-dropdown-review-items'
-import { localizedDivergedTwinsNextStep } from '../review/source-control-primary-action'
+import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
 
 function localizedCommitDisabledReason(reason: CommitDisabledReason): string {
   switch (reason) {

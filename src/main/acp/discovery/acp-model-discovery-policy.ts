@@ -121,11 +121,18 @@ export type AcpModelDiscovery =
   | {
       kind: 'command'
       args: readonly string[]
-      parse(stdout: string): AgentSessionModelOption[]
+      usesConfigFiles?: true
+      parse(stdout: string, input?: AcpModelConfigInput): AgentSessionModelOption[]
       listingNamesConfiguredModel: boolean
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean
-      otherReleasesListInSession?: true
+      /** `true` lists in the chat's folder; the private form lists once per account. */
+      otherReleasesListInSession?:
+        | true
+        | (Pick<AcpSessionModelDiscovery, 'envInSessionFolder' | 'signInMayComeFromProject'> & {
+            inPrivateFolder: true
+            supportsVersion(version: string): boolean
+          })
     }
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
@@ -143,8 +150,12 @@ export type AcpSessionModelDiscovery = {
     env: Readonly<Record<string, string>>,
     options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
   ): string[] | Promise<string[]>
+  /** Environment that keeps the agent's session storage in the listing's disposable folder. */
+  envInSessionFolder?(folder: string): Record<string, string>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
+  /** A refusal in the private folder does not show that the account is signed out. */
+  signInMayComeFromProject?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
@@ -202,9 +213,23 @@ export function acpModelListingForRelease(
   if (version !== null && discovery.supportsVersion(version)) {
     return discovery
   }
-  return discovery.otherReleasesListInSession
-    ? { kind: 'session', listingNamesConfiguredModel: discovery.listingNamesConfiguredModel }
-    : null
+  const inSession = discovery.otherReleasesListInSession
+  const listing = {
+    kind: 'session' as const,
+    listingNamesConfiguredModel: discovery.listingNamesConfiguredModel
+  }
+  if (inSession === true) {
+    return listing
+  }
+  if (!inSession || version === null || !inSession.supportsVersion(version)) {
+    return null
+  }
+  return {
+    ...listing,
+    inPrivateFolder: true,
+    envInSessionFolder: inSession.envInSessionFolder,
+    signInMayComeFromProject: inSession.signInMayComeFromProject
+  }
 }
 
 export type AcpListingCoverage = { listsEveryModel?: true }

@@ -4,22 +4,23 @@ import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-f
 import {
   automaticAccountSwitchAfter,
   formatHandledSwitchWalkEntry,
-  parseHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
   normalizeAntigravityHitAccountId
-} from '../../antigravity/agy-usage-limit-accounts'
+} from '../../antigravity/accounts/agy-usage-limit-accounts'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import { cutMarks, renewals } from './automatic-switch-adapter'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 import type {
@@ -28,7 +29,7 @@ import type {
   AutomaticSwitchProvider
 } from './automatic-switch-adapter'
 
-export { formatHandledSwitchWalkEntry, parseHandledSwitchWalkEntry, readHandledSwitchRoot }
+export { formatHandledSwitchWalkEntry, readHandledSwitchRoot }
 
 export const SWITCH_BOUNDED_TIMEOUT = Symbol('switch-bounded-timeout')
 export const SWITCH_LOCAL_OP_TIMEOUT_MS = 15_000
@@ -170,7 +171,7 @@ export function onwardAdapterMethods(
   provider: OrderedAccountProvider | 'antigravity',
   settings: () => AccountSwitchSettings,
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
-): Pick<AutomaticSwitchAdapter, 'holdsAcquire' | 'onwardAccount' | 'isSignedOutContinueBlocked'> {
+): Partial<AutomaticSwitchAdapter> {
   const readSelected = (s: AccountSwitchSettings, record?: AgentSessionRecord) => {
     if (provider === 'antigravity') {
       const selectedId = record ? launchAccountId?.(record) : undefined
@@ -190,6 +191,14 @@ export function onwardAdapterMethods(
   }
   return {
     ...(provider === 'antigravity' ? { holdsAcquire: true } : {}),
+    isRenewed: (id, cut, now) => {
+      const stop = { ...cut, turnEndedAt: cut.turnEndedAt ?? Infinity }
+      const payer = codec.hostCooldownPayer(provider, id)
+      const renewed = renewals(readAutomaticAccountSwitchHandledCuts(settings(), provider))
+      const marks = payer && Object.values(cutMarks(provider, payer, stop, now, renewed))
+      const covered = marks?.every((m) => Object.keys(m).length === 0) === true
+      return covered && codec.effectiveCutCooldownResetAt(stop, now) > now
+    },
     onwardAccount: (cutId, record, failedId) => {
       const s = settings()
       const target =

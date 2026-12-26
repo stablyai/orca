@@ -8,7 +8,10 @@ import {
   type CodexHistoryTranslator,
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
-import { settleCodexJournalSession } from './codex-structured-journal-settlement'
+import {
+  settleCodexGoneCommands,
+  settleCodexJournalSession
+} from './codex-structured-journal-settlement'
 import {
   restoreCodexHistoryItem,
   restoreCodexJournalThread
@@ -77,14 +80,16 @@ function createCodexTranslation(
   })
 
   return {
-    seedTurnOrdinals: (threadId, turnId, ids) =>
-      ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
+    seedTurnOrdinals: (threadId, turnId, ids, restored) =>
+      items.ordinals.seed(threadId, turnId, ids, restored),
     seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
     seedRunningItems: (threadId, turnId, running, identities) =>
       running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
+    settleGoneCommands: (owner, threadId, itemIds) =>
+      settleCodexGoneCommands({ owner, threadId, itemIds, sink: deps.sink, items, attributionFor }),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
       return restoreCodexJournalThread({

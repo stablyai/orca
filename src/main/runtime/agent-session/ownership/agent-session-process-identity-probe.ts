@@ -20,10 +20,12 @@ export const PROCESS_START_TIME_TOLERANCE_MS = 2_000
 
 const PROCESS_START_TIME_TIMEOUT_MS = 5_000
 
+type ProcessObservation = { startTimeMs: number; exited: boolean }
+
 export type AgentSessionProcessProbeDeps = {
   /** False is proof that the PID is absent. */
   isPidPresent?: (pid: number) => boolean
-  readProcessStartTimeMs?: (pid: number, platform?: NodeJS.Platform) => Promise<number | null>
+  readProcess?: typeof readProcessObservation
   /** Token the running child echoed back through the adapter handshake or provider hook. */
   readEchoedSpawnToken?: (identity: AgentSessionProcessIdentity) => Promise<string | null>
   platform?: NodeJS.Platform
@@ -47,7 +49,7 @@ async function defaultIsPidPresent(pid: number, platform: NodeJS.Platform): Prom
   }
 }
 
-async function readLinuxProcessStartTimeMs(pid: number): Promise<number | null> {
+async function readLinuxProcess(pid: number): Promise<ProcessObservation | null> {
   try {
     const [stat, systemStat] = await Promise.all([
       readFile(`/proc/${pid}/stat`, 'utf-8'),
@@ -60,38 +62,25 @@ async function readLinuxProcessStartTimeMs(pid: number): Promise<number | null> 
     if (!Number.isFinite(ticks) || !Number.isFinite(bootTimeSeconds)) {
       return null
     }
-    return Math.round(bootTimeSeconds * 1000 + (ticks / 100) * 1000)
-  } catch {
-    return null
-  }
-}
-
-async function readDarwinProcessStartTimeMs(pid: number): Promise<number | null> {
-  try {
-    const args = ['-o', 'lstart=', '-p', String(pid)]
-    const env = psLocaleEnvironment()
-    const result =
-      (await runPsInProcess(args, { env, timeoutMs: PROCESS_START_TIME_TIMEOUT_MS })) ??
-      (await runProcess({ program: 'ps', args, env, timeoutMs: PROCESS_START_TIME_TIMEOUT_MS }))
-    if (result.timedOut || result.code !== 0) {
-      return null
+    return {
+      startTimeMs: Math.round(bootTimeSeconds * 1000 + (ticks / 100) * 1000),
+      // A zombie thread-group leader can still have live threads (field 20).
+      exited: /^[ZXx]$/.test(fields[0]) && fields[17] === '1'
     }
-    const parsed = Date.parse(result.stdout.trim())
-    return Number.isFinite(parsed) ? parsed : null
   } catch {
     return null
   }
 }
 
-async function readDarwinProcessStartTimesMs(
+async function readDarwinProcesses(
   pids: readonly number[]
-): Promise<Map<number, number | null>> {
-  const observed = new Map<number, number | null>()
+): Promise<Map<number, ProcessObservation>> {
+  const observed = new Map<number, ProcessObservation>()
   if (pids.length === 0) {
     return observed
   }
   try {
-    const args = ['-o', 'pid=,lstart=', '-p', pids.join(',')]
+    const args = ['-o', 'pid=,stat=,lstart=', '-p', pids.join(',')]
     const env = psLocaleEnvironment()
     const result =
       (await runPsInProcess(args, { env, timeoutMs: PROCESS_START_TIME_TIMEOUT_MS })) ??
@@ -100,14 +89,17 @@ async function readDarwinProcessStartTimesMs(
       return observed
     }
     for (const line of result.stdout.split('\n')) {
-      const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line)
+      // A row without its state must not match: lstart's weekday (`Thu`) is no state.
+      const match = /^\s*(\d+)\s+([A-Z?][A-Zs<+]*)\s+(.+?)\s*$/.exec(line)
       if (!match) {
         continue
       }
       const pid = Number(match[1])
-      const parsed = Date.parse(match[2])
-      if (Number.isSafeInteger(pid) && Number.isFinite(parsed)) {
-        observed.set(pid, parsed)
+      const stat = match[2]
+      const startTimeMs = Date.parse(match[3])
+      if (Number.isSafeInteger(pid) && Number.isFinite(startTimeMs)) {
+        // E is XNU's P_WEXIT: exit is committed. Plain U can still return from I/O.
+        observed.set(pid, { startTimeMs, exited: stat.startsWith('Z') || stat.includes('E') })
       }
     }
   } catch {
@@ -121,29 +113,44 @@ function readFreshWindowsIdentities() {
   return readWindowsProcessIdentityTableFresh().catch(() => null)
 }
 
-async function readWindowsProcessStartTimeMs(pid: number): Promise<number | null> {
-  // Without creation-time capability, a full native scan would only return null.
-  if (!isWindowsProcessStartTimeAvailable()) {
-    return null
+async function readProcessObservations(
+  pids: readonly number[],
+  platform: NodeJS.Platform
+): Promise<Map<number, ProcessObservation>> {
+  const unique = new Set(pids)
+  if (platform === 'darwin') {
+    return readDarwinProcesses([...unique])
   }
-  const rows = await readFreshWindowsIdentities()
-  return rows?.find((row) => row.pid === pid)?.creationTimeMs ?? null
-}
-
-async function readWindowsProcessStartTimesMs(
-  pids: readonly number[]
-): Promise<Map<number, number | null>> {
-  const observed = new Map<number, number | null>(pids.map((pid) => [pid, null]))
-  if (pids.length === 0 || !isWindowsProcessStartTimeAvailable()) {
+  const observed = new Map<number, ProcessObservation>()
+  if (platform === 'linux') {
+    await Promise.all(
+      [...unique].map(async (pid) => {
+        const row = await readLinuxProcess(pid)
+        if (row) {
+          observed.set(pid, row)
+        }
+      })
+    )
+    return observed
+  }
+  // Without creation-time capability, a full native scan would only return null.
+  if (platform !== 'win32' || unique.size === 0 || !isWindowsProcessStartTimeAvailable()) {
     return observed
   }
   // A missing process table is unknown, never evidence that every owner exited.
-  const table = await readFreshWindowsIdentities()
-  const startTimesByPid = new Map(table?.map((row) => [row.pid, row.creationTimeMs ?? null]))
-  for (const pid of pids) {
-    observed.set(pid, startTimesByPid.get(pid) ?? null)
+  for (const { pid, creationTimeMs } of (await readFreshWindowsIdentities()) ?? []) {
+    if (unique.has(pid) && creationTimeMs !== undefined) {
+      observed.set(pid, { startTimeMs: creationTimeMs, exited: false })
+    }
   }
   return observed
+}
+
+async function readProcessObservation(
+  pid: number,
+  platform: NodeJS.Platform = process.platform
+): Promise<ProcessObservation | null> {
+  return (await readProcessObservations([pid], platform)).get(pid) ?? null
 }
 
 /** Start time guards PID reuse when no provider hook can echo the spawn token. */
@@ -151,45 +158,14 @@ export async function readProcessStartTimeMs(
   pid: number,
   platform: NodeJS.Platform = process.platform
 ): Promise<number | null> {
-  if (platform === 'linux') {
-    return readLinuxProcessStartTimeMs(pid)
-  }
-  if (platform === 'darwin') {
-    return readDarwinProcessStartTimeMs(pid)
-  }
-  if (platform === 'win32') {
-    return readWindowsProcessStartTimeMs(pid)
-  }
-  return null
-}
-
-export async function readProcessStartTimesMs(
-  pids: readonly number[],
-  platform: NodeJS.Platform = process.platform
-): Promise<Map<number, number | null>> {
-  const uniquePids = [...new Set(pids)]
-  if (platform === 'darwin') {
-    const table = await readDarwinProcessStartTimesMs(uniquePids)
-    return new Map(uniquePids.map((pid) => [pid, table.get(pid) ?? null]))
-  }
-  if (platform === 'win32') {
-    return readWindowsProcessStartTimesMs(uniquePids)
-  }
-  return new Map(
-    await Promise.all(
-      uniquePids.map(async (pid) => [pid, await readProcessStartTimeMs(pid, platform)] as const)
-    )
-  )
+  return (await readProcessObservation(pid, platform))?.startTimeMs ?? null
 }
 
 export type AgentSessionProcessBatchProbeDeps = Omit<
   AgentSessionProcessProbeDeps,
-  'readProcessStartTimeMs'
+  'readProcess'
 > & {
-  readProcessStartTimesMs?: (
-    pids: readonly number[],
-    platform?: NodeJS.Platform
-  ) => Promise<Map<number, number | null>>
+  readProcesses?: typeof readProcessObservations
 }
 
 export async function probeAgentSessionProcessIdentities(args: {
@@ -201,8 +177,10 @@ export async function probeAgentSessionProcessIdentities(args: {
   const pids = args.identities
     .filter((identity) => identity.processStartTimeMs !== null)
     .map((identity) => identity.pid)
-  const readStartTimes = deps.readProcessStartTimesMs ?? readProcessStartTimesMs
-  const startTimes = await readStartTimes(pids, platform).catch(() => new Map())
+  const readProcesses = deps.readProcesses ?? readProcessObservations
+  const rows = await readProcesses(pids, platform).catch(
+    () => new Map<number, ProcessObservation>()
+  )
   return Promise.all(
     args.identities.map((identity) =>
       probeAgentSessionProcessIdentity({
@@ -210,25 +188,20 @@ export async function probeAgentSessionProcessIdentities(args: {
         deps: {
           ...deps,
           platform,
-          readProcessStartTimeMs: async (pid) => startTimes.get(pid) ?? null
+          readProcess: async (pid) => rows.get(pid) ?? null
         }
       })
     )
   )
 }
 
-/** Observed exit of this exact owner outranks other identity probes. */
 export async function probeAgentSessionProcessIdentity(args: {
   identity: AgentSessionProcessIdentity
-  observedExit?: boolean
   deps?: AgentSessionProcessProbeDeps
 }): Promise<AgentSessionOwnerProbe> {
   const { identity } = args
   const deps = args.deps ?? {}
   const platform = deps.platform ?? process.platform
-  if (args.observedExit) {
-    return { outcome: 'exit-observed' }
-  }
   const isPidPresent =
     deps.isPidPresent?.(identity.pid) ?? (await defaultIsPidPresent(identity.pid, platform))
   if (!isPidPresent) {
@@ -243,15 +216,21 @@ export async function probeAgentSessionProcessIdentity(args: {
     matchedOn.push('spawn-token')
   }
   if (identity.processStartTimeMs !== null) {
-    const readStartTime = deps.readProcessStartTimeMs ?? readProcessStartTimeMs
-    const observed = await readStartTime(identity.pid, platform).catch(() => null)
-    if (observed !== null) {
-      if (Math.abs(observed - identity.processStartTimeMs) > PROCESS_START_TIME_TOLERANCE_MS) {
+    const readProcess = deps.readProcess ?? readProcessObservation
+    const observed = await readProcess(identity.pid, platform).catch(() => null)
+    if (observed) {
+      if (
+        Math.abs(observed.startTimeMs - identity.processStartTimeMs) >
+        PROCESS_START_TIME_TOLERANCE_MS
+      ) {
         if (matchedOn.includes('spawn-token')) {
           // Contradictions cannot prove a token-authenticated child dead.
           return { outcome: 'indeterminate', reason: 'process identity evidence contradicted' }
         }
         return { outcome: 'identity-mismatch', field: 'process-start-time' }
+      }
+      if (observed.exited) {
+        return { outcome: 'exit-observed' }
       }
       matchedOn.push('process-start-time')
     }

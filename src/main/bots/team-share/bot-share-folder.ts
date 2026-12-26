@@ -4,7 +4,7 @@
 // swapped for a symlink meanwhile answers nothing. A watch ends if its folder moves or is replaced.
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import type { BotFolderRead } from '../../../shared/bots/bot-share-rpc-methods'
+import type { BotFolderRead } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

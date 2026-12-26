@@ -6,6 +6,7 @@ import type {
   EphemeralVmCleanupOwner,
   EphemeralVmProvisionedRuntimeRecord,
   EphemeralVmRuntimeRecord,
+  EphemeralVmWorkspaceDeletion,
   EphemeralVmWorkspaceLifecycleResult
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
@@ -78,9 +79,11 @@ export type EphemeralVmApi = {
   suspendWorkspace: (args: { workspaceId: string }) => Promise<EphemeralVmWorkspaceLifecycleResult>
   /** Fires after any runtime record write; re-list to read the new lifecycle status. */
   onRuntimesChanged: (callback: () => void) => () => void
+  /** Destroys the VM; after a workspace `deletion`, only once the VM is proven empty. */
   cleanup: (args: {
     runtimeId: string
     owner?: EphemeralVmCleanupOwner
+    deletion?: EphemeralVmWorkspaceDeletion
   }) => Promise<EphemeralVmRuntimeRecord>
   stopCleanup: (args: { runtimeId: string }) => Promise<EphemeralVmRuntimeRecord>
   /** Drops an interrupted write-ahead record that never received a recipe result. */

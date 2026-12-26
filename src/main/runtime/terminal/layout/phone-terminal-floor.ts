@@ -1,0 +1,195 @@
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { clampTerminalViewport } from '#shared/terminal/viewport/terminal-viewport'
+import type { RuntimeTerminalDriverController } from '../driver/runtime-terminal-driver-controller'
+import type { DesktopTakeBack } from './desktop-take-back'
+import type { MobileDisplayModes } from './mobile-display-modes'
+import { pickMostRecentActor } from './mobile-subscriber-picks'
+import type { PhoneFitMemory } from './phone-fit-memory'
+import type { PhoneTerminalFit } from './phone-terminal-fit'
+import type { PhoneViewers } from './phone-viewers'
+import type { RemoteDesktopTerminalFloor } from './remote-desktop-terminal-floor'
+import type { TerminalLayouts } from './terminal-layouts'
+import type { TerminalSizeHost } from './terminal-size-host'
+import type { TerminalSizeRecords } from './terminal-size-records'
+
+type PhoneTerminalFloorParts = {
+  records: TerminalSizeRecords
+  phones: PhoneViewers
+  phoneFits: PhoneFitMemory
+  layouts: TerminalLayouts
+  drivers: RuntimeTerminalDriverController
+  remoteDesktops: RemoteDesktopTerminalFloor
+  displayModes: MobileDisplayModes
+  desktopTakeBack: DesktopTakeBack
+  phoneFit: PhoneTerminalFit
+}
+
+/** Moves a terminal between its desktop size and the size of the phone acting on it. */
+export class PhoneTerminalFloor {
+  constructor(
+    private readonly host: Pick<TerminalSizeHost, 'getTerminalSize'>,
+    private readonly parts: PhoneTerminalFloorParts
+  ) {}
+
+  // Apply the most recent actor's viewport and earliest valid restore baseline; return whether no fit override remains, including failed-restore rollback (#7588).
+  async applyDisplayMode(ptyId: string): Promise<boolean> {
+    const { records, phones, phoneFits, layouts, displayModes, desktopTakeBack, phoneFit } =
+      this.parts
+    const mode = displayModes.get(ptyId)
+    const inner = phones.subscribers.get(ptyId)
+    const subscriber = inner ? pickMostRecentActor(inner) : null
+    const subscriberRecord = subscriber && inner ? inner.get(subscriber.clientId) : null
+
+    if (mode === 'desktop') {
+      if (phoneFits.savedBaseline(ptyId)) {
+        return desktopTakeBack.reclaim(ptyId)
+      }
+      // Clear fitted flags for future auto toggles, but retain them for rollback if resize fails.
+      const clearedFitSubscribers = inner
+        ? [...inner.values()].filter((sub) => sub.wasResizedToPhone)
+        : []
+      for (const sub of clearedFitSubscribers) {
+        sub.wasResizedToPhone = false
+      }
+      const anyWasResized = clearedFitSubscribers.length > 0
+      // Held overrides can outlive all fitted subscriber flags after null-viewport resubscribe; restore from the common baseline resolver (#7588).
+      if (
+        anyWasResized ||
+        records.fitOverrides.has(ptyId) ||
+        (records.layouts.get(ptyId)?.kind === 'phone' && records.rendererSizes.has(ptyId))
+      ) {
+        const restore = layouts.resolveDesktopRestoreTarget(ptyId)
+        const result = await layouts.enqueue(ptyId, {
+          kind: 'desktop',
+          cols: restore.cols,
+          rows: restore.rows
+        })
+        // Failed restore retains the override; re-arm flags so a later finite unsubscribe still schedules restoration (#7588).
+        if (!result.ok && records.layouts.get(ptyId)?.kind === 'phone') {
+          for (const sub of clearedFitSubscribers) {
+            sub.wasResizedToPhone = true
+          }
+        }
+      } else {
+        layouts.notifyModeChange(ptyId, mode)
+      }
+    } else {
+      // Auto fits only a measured subscriber that has not yet been fitted.
+      if (subscriberRecord && !subscriberRecord.wasResizedToPhone) {
+        const viewport = subscriberRecord.viewport
+        if (viewport) {
+          await phoneFit.subscribe(ptyId, subscriberRecord.clientId, viewport)
+          // Report the same no-held-override postcondition for auto mode too.
+          return !records.fitOverrides.has(ptyId)
+        }
+      }
+      layouts.notifyModeChange(ptyId, mode)
+    }
+    return !records.fitOverrides.has(ptyId)
+  }
+
+  // Mobile gestures reclaim desktop take-back and fit the active viewport; mobile-to-mobile handoffs preserve resize.
+  async takeFloor(
+    ptyId: string,
+    clientId: string,
+    previousFloor?: RuntimeTerminalDriverState,
+    isCurrent?: () => boolean
+  ): Promise<void> {
+    const { records, phones, phoneFits, layouts, drivers, remoteDesktops, displayModes } =
+      this.parts
+    if (!isCurrent) {
+      await drivers.beginMobileInputFloor(ptyId, clientId)?.commit()
+      return
+    }
+    const inner = phones.subscribers.get(ptyId)
+    const sub = inner?.get(clientId)
+    const softLeaver = phones.softLeavers.get(ptyId)
+    // Why: native chat pauses terminal output, so its later sends have no
+    // subscriber lifecycle that could release a newly-created desktop lock.
+    if (!sub && softLeaver?.clientId !== clientId) {
+      return
+    }
+    if (sub) {
+      sub.lastActedAt = Date.now()
+    }
+    const prev = previousFloor ?? drivers.get(ptyId)
+    const currentMode = displayModes.get(ptyId)
+    const pinnedDesktop = displayModes.isPinnedToDesktop(ptyId)
+    // Mobile input clears temporary desktop holds and passive defaults while preserving explicit width choices.
+    if (pinnedDesktop) {
+      if (phoneFits.savedBaseline(ptyId)) {
+        const releaseFreshLayout = records.freshLayouts.acquire(ptyId)
+        try {
+          await layouts.enqueue(ptyId, remoteDesktops.getDesktopWidthTarget(ptyId))
+        } finally {
+          releaseFreshLayout()
+        }
+      } else if (records.layouts.get(ptyId)?.kind === 'phone') {
+        await this.applyDisplayMode(ptyId)
+      }
+    } else if (prev.kind === 'desktop' || currentMode === 'desktop') {
+      if (currentMode === 'desktop') {
+        displayModes.commit(ptyId, 'auto')
+      }
+      await this.applyDisplayMode(ptyId)
+    }
+    // Newer input or disconnect can supersede an asynchronous phone-fit.
+    if (!isCurrent() || !phones.isPresent(ptyId, clientId)) {
+      return
+    }
+    drivers.set(ptyId, { kind: 'mobile', clientId })
+  }
+
+  // Update subscribed viewports inline to avoid banner flashes and recapturing phone-fit restore baselines during resubscribe.
+  async updateViewport(
+    ptyId: string,
+    clientId: string,
+    viewport: { cols: number; rows: number },
+    claim = false
+  ): Promise<{ updated: boolean; applied: boolean }> {
+    const { records, phones, drivers, displayModes, phoneFit } = this.parts
+    const inner = phones.subscribers.get(ptyId)
+    const sub = inner?.get(clientId)
+    if (!sub) {
+      return { updated: false, applied: false }
+    }
+    if (claim) {
+      if (!displayModes.releaseDesktopRestoreHold(ptyId)) {
+        return { updated: true, applied: false }
+      }
+      const sz = records.rendererSizes.get(ptyId) ?? this.host.getTerminalSize(ptyId)
+      sub.previousCols ??= sz?.cols ?? null
+      sub.previousRows ??= sz?.rows ?? null
+    }
+    sub.viewport = viewport
+    sub.lastActedAt = Date.now()
+
+    const mode = displayModes.get(ptyId)
+    if (mode === 'desktop') {
+      // Watching at desktop dims — viewport is informational only.
+      return { updated: true, applied: false }
+    }
+    if (!claim && drivers.get(ptyId).kind === 'desktop') {
+      return { updated: true, applied: false }
+    }
+    // Drive PTY dims by the most-recent-actor (just updated to this client).
+    const winner = pickMostRecentActor(inner!)
+    if (!winner) {
+      return { updated: false, applied: false }
+    }
+    const winnerSub = inner!.get(winner.clientId)
+    const driveViewport = winnerSub?.viewport ?? viewport
+    const { cols: clampedCols, rows: clampedRows } = clampTerminalViewport(
+      driveViewport.cols,
+      driveViewport.rows
+    )
+
+    return {
+      updated: true,
+      applied: await phoneFit.fit(ptyId, winner.clientId, {
+        cols: clampedCols,
+        rows: clampedRows
+      })
+    }
+  }
+}

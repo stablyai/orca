@@ -17,6 +17,14 @@ export type DelimToken = {
 export type InlineToken = string | DelimToken
 type OpenerEntry = { tokenIndex: number; token: DelimToken }
 
+function isEscapedAt(text: string, index: number): boolean {
+  let start = index
+  while (start > 0 && text[start - 1] === '\\') {
+    start -= 1
+  }
+  return (index - start) % 2 === 1
+}
+
 /** O(n) precomputed code-span end offsets: escaped backticks cannot open, but can close a span. */
 export function indexCodeSpans(text: string): Map<number, number> {
   const spans = new Map<number, number>()
@@ -31,15 +39,11 @@ export function indexCodeSpans(text: string): Map<number, number> {
       continue
     }
     const start = i
-    let backslashes = 0
-    while (start - 1 - backslashes >= 0 && text[start - 1 - backslashes] === '\\') {
-      backslashes += 1
-    }
     while (i < text.length && text[i] === '`') {
       i += 1
     }
     const length = i - start
-    runs.push({ start, length, escaped: backslashes % 2 === 1 })
+    runs.push({ start, length, escaped: isEscapedAt(text, start) })
     const list = runsByLength.get(length) ?? []
     if (list.length === 0) {
       runsByLength.set(length, list)
@@ -47,9 +51,17 @@ export function indexCodeSpans(text: string): Map<number, number> {
     list.push(start)
   }
   const cursorByLength = new Map<number, number>()
+  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
+  let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
   let minStart = 0
   for (const { start, length, escaped } of runs) {
     const openStart = escaped ? start + 1 : start
+    while (commentAt !== -1 && commentAt < openStart) {
+      if (commentAt >= minStart && !isEscapedAt(text, commentAt)) {
+        minStart = Math.max(minStart, findHtmlCommentEnd(text, commentAt, lastCommentClose))
+      }
+      commentAt = text.indexOf('<!--', Math.max(commentAt + 4, minStart))
+    }
     const openLength = start + length - openStart
     const list = openStart >= minStart && openLength > 0 ? runsByLength.get(openLength) : undefined
     if (!list) {
@@ -208,4 +220,49 @@ function findOpener(
   // Exclude only tokens strictly before closerIdx so a both-flanking token can still open for later closers.
   bottoms.set(key, closerIdx - 1)
   return -1
+}
+
+const BR_TAG = /<br\s*\/?>/iy
+const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
+const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
+
+export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
+  regex.lastIndex = index
+  return regex.exec(text)
+}
+
+/** End offset after a closed HTML comment starting at `start` (`<!--...-->`, `<!-->`, `<!--->`), or -1. */
+export function findHtmlCommentEnd(text: string, start: number, lastClose: number): number {
+  if (text.startsWith('<!-->', start)) {
+    return start + 5
+  }
+  if (text.startsWith('<!--->', start)) {
+    return start + 6
+  }
+  if (start + 4 > lastClose) {
+    return -1
+  }
+  const close = text.indexOf('-->', start + 4)
+  return close === -1 ? -1 : close + 3
+}
+
+/** Matches an inline HTML comment, `<br>`, Slack link, or autolink at `index`, or null. */
+export function matchAngleToken(
+  text: string,
+  index: number,
+  lastCommentClose: number
+): { replacement: string; end: number } | null {
+  if (text.startsWith('<!--', index)) {
+    const end = findHtmlCommentEnd(text, index, lastCommentClose)
+    if (end !== -1) {
+      return { replacement: '', end }
+    }
+  }
+  const match =
+    execAt(BR_TAG, text, index) ??
+    execAt(SLACK_LABELED_LINK, text, index) ??
+    execAt(AUTOLINK, text, index)
+  return match
+    ? { replacement: match[1] !== undefined ? match[1].trim() : ' ', end: index + match[0].length }
+    : null
 }

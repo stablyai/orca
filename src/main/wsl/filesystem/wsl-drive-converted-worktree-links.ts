@@ -12,6 +12,7 @@ import type {
   WslWorktreeRepairResult
 } from '../../../shared/wsl-move/wsl-worktree-repair-types'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
+import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {
   repairWslDriveProjectWorktrees,
   type WslDriveProjectRepairDeps
@@ -65,6 +66,20 @@ export async function repairWslDriveProjectWorktreesForRuntime(
   deps: ConvertedWorktreeLinkDeps,
   request: WslDriveProjectWorktreeRepairRequest
 ): Promise<WslWorktreeRepairResult> {
+  try {
+    return await repairWorktreesForRuntime(deps, request)
+  } catch (error) {
+    if (!(error instanceof WorktreeLinksUnreadableError)) {
+      throw error
+    }
+    return { outcome: 'records-unreadable', path: error.adminPath }
+  }
+}
+
+async function repairWorktreesForRuntime(
+  deps: ConvertedWorktreeLinkDeps,
+  request: WslDriveProjectWorktreeRepairRequest
+): Promise<WslWorktreeRepairResult> {
   const project = deps.getProjects().find((entry) => entry.id === request.projectId)
   if (!project || !projectRunsWindowsGit(project)) {
     return repairWslDriveProjectWorktrees(deps, request)
@@ -87,6 +102,9 @@ export async function repairWslDriveProjectWorktreesForRuntime(
   }
   // Per pair, only sides still reading as WSL Git wrote them; already-converted pairs aren't planned.
   const { written } = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
+  if (written === plan.links.length) {
+    return { outcome: 'repaired', repaired: written }
+  }
   // Trust the records: a locked pair, or one changed since the plan, may still name a Linux path.
   const remaining = await convertedWslAuthoredWorktreePaths(deps, repo.path)
   if (written === 0 && remaining.length > 0) {

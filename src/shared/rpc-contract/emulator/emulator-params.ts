@@ -1,7 +1,9 @@
 import { z } from 'zod'
+import { ANDROID_GPU_MODES } from '../../emulator/emulator-boot-settings'
 import { EMULATOR_CAPTURE_CHUNK_BYTES } from '../../emulator/emulator-capture'
 import { EMULATOR_KEY_NAMES, normalizeEmulatorKeyName } from '../../emulator/emulator-key-name'
 import { parseEmulatorUrl } from '../../emulator/emulator-url'
+import { isRuntimePathAbsolute } from '../../file-access/cross-platform-path'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const WorktreeParam = lazyZodSchema(() =>
@@ -43,6 +45,8 @@ export const TypeParams = lazyZodSchema(() =>
     text: z.string(),
     // The pane's paste: one pasteboard insert that keeps newlines as text.
     paste: z.boolean().optional(),
+    /** Fail instead of letting the text reach a process's arguments or the device's clipboard. */
+    sensitive: z.boolean().optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
@@ -146,11 +150,18 @@ export const PermissionsParams = lazyZodSchema(() =>
     })
 )
 
-export const AxParams = lazyZodSchema(() =>
+export const ScreenshotParams = lazyZodSchema(() =>
   z.object({
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
+  })
+)
+
+export const AxParams = lazyZodSchema(() =>
+  ScreenshotParams.extend({
+    /** Give up on a slow iOS read sooner than the host's own limit. */
+    readTimeoutMs: z.number().int().positive().max(20_000).optional()
   })
 )
 
@@ -164,8 +175,6 @@ export const OpenUrlParams = lazyZodSchema(() =>
     worktree: z.string().optional()
   })
 )
-
-export const ScreenshotParams = AxParams
 
 export const ReadCaptureParams = lazyZodSchema(() =>
   z.object({
@@ -185,9 +194,21 @@ export const LogcatParams = lazyZodSchema(() =>
   })
 )
 
+export const AddFileParams = lazyZodSchema(() =>
+  z.object({
+    path: z.string().refine((value) => isRuntimePathAbsolute(value), {
+      message: 'path must be absolute'
+    }),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
 export const AttachParams = lazyZodSchema(() =>
   z.object({
     userInitiated: z.boolean().optional(),
+    gpu: z.enum(ANDROID_GPU_MODES).optional(),
     device: z.string().optional(),
     /** Only devices of this backend: a paired desktop can show a server's iOS simulators, not its
      *  Android emulators. Older servers drop it, so their callers still check what attached. */
@@ -247,4 +268,20 @@ export const EmulatorAvailabilityParams = lazyZodSchema(() =>
 
 export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
+)
+
+export const EmulatorRepairInputParams = lazyZodSchema(() =>
+  z.object({
+    /** The device the user confirmed; the host refuses when the workspace has moved to another. */
+    device: z.string(),
+    worktree: z.string()
+  })
+)
+
+export const EmulatorKeyboardParams = lazyZodSchema(() =>
+  z.object({
+    action: z.enum(['status', 'toggle-software', 'connect-hardware', 'disconnect-hardware']),
+    device: z.string(),
+    worktree: z.string()
+  })
 )

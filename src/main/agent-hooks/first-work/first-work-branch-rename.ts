@@ -14,6 +14,7 @@ import {
   computeBranchName,
   getConfiguredBranchPrefix
 } from '../../workspaces/creation/worktree-branch-name'
+import { withStoredBranchPrefixCase } from '../../workspaces/creation/stored-branch-prefix'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -29,18 +30,27 @@ import {
 import { prepareGenerationTarget, stoppedGenerationDistro } from './first-work-generation-target'
 import { runFolderWorkspaceTitleAutoRename } from './first-work-workspace-title-rename'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import { isFirstWorkGenerationBackingOff } from './first-work-generation-backoff'
 import {
+  isFirstWorkGenerationBackingOff,
+  pauseFirstWorkAutomaticAttempts
+} from './first-work-generation-backoff'
+import {
+  exhaustedFolderHistory,
   folderRetryPrompt,
+  firstFolderTurn,
+  recordFirstFolderTurn,
+  retainFolderPrompt,
   isFirstWorkRenameSettled,
   rememberFolderRetryPrompt,
   runningFirstWorkAttempt,
+  settleFirstWorkRename,
   startFirstWorkAttempt,
   type FirstWorkAttempt,
   type FirstWorkRenameVerdict
 } from './first-work-rename-attempts'
 import {
   failedGenerationVerdict,
+  unlistedBranchNamesVerdict,
   unpreparedTargetVerdict,
   resolveFirstWorkContext,
   verdictBuilders,
@@ -66,31 +76,102 @@ export async function maybeAutoRenameBranchOnFirstWork(
   if (event.isReplay || event.state !== 'working') {
     return
   }
-  if (!deps.getSettings().autoRenameBranchFromWork) {
+  const enabled = deps.getSettings().autoRenameBranchFromWork === true
+  if (!enabled && (event.isRemoteHost || !event.prompt)) {
     return
   }
   // Prefer authoritative tab mapping over an agent-echoed workspace ID.
   const tabId = parsePaneKey(event.paneKey)?.tabId ?? event.tabId
-  const worktreeId = (tabId ? deps.resolveWorktreeIdForTab(tabId) : undefined) ?? event.worktreeId
+  if (!enabled && !tabId && event.isRemoteHost !== undefined) {
+    return
+  }
+  const worktreeId = tabId
+    ? (deps.resolveWorktreeIdForTab(tabId, event.worktreeId, enabled) ??
+      (enabled ? event.worktreeId : undefined))
+    : event.worktreeId
   // Folder instance IDs can match across hosts. Only a local turn can name a local project.
   if (!worktreeId || (event.isRemoteHost && deps.getFolderProject?.(worktreeId))) {
     return
   }
+  const fromTerminal = event.isRemoteHost !== undefined || !!event.paneKey
+  if (!enabled) {
+    // A later turn must not replace the first one if naming is switched back on.
+    const project = deps.getFolderProject?.(worktreeId)
+    if (
+      project &&
+      !firstFolderTurn(deps.getFolderRenameMeta?.(worktreeId)) &&
+      deps.isPendingFirstAgentMessageRename?.(worktreeId) &&
+      event.prompt?.trim()
+    ) {
+      recordFirstFolderTurn(worktreeId, deps, {
+        observedAt: event.receivedAt ?? Date.now(),
+        fromTerminal,
+        workspaceAgent: event.agentType
+      })
+    }
+    return
+  }
   const incarnation = deps.readIncarnation(worktreeId)
-  if (
-    !incarnation ||
-    isFirstWorkRenameSettled(worktreeId, incarnation) ||
+  if (!incarnation || isFirstWorkRenameSettled(worktreeId, incarnation)) {
+    return
+  }
+  const suppressed =
     runningFirstWorkAttempt(worktreeId, incarnation) ||
     isFirstWorkGenerationBackingOff(worktreeId, incarnation)
-  ) {
-    return
+  if (suppressed) {
+    const row = deps.getFolderRenameMeta?.(worktreeId)
+    if (!row?.pendingFirstAgentMessageRename || firstFolderTurn(row)) {
+      return
+    }
   }
   const prompt = event.prompt?.trim()
   if (!prompt) {
     return
   }
-  const previous = folderRetryPrompt(incarnation)
-  const observedAt = Date.now()
+  const observedAt = event.receivedAt ?? Date.now()
+  const project = deps.getFolderProject?.(worktreeId)
+  if (project && !deps.isPendingFirstAgentMessageRename?.(worktreeId)) {
+    settleFirstWorkRename(worktreeId, incarnation)
+    return
+  }
+  const meta = project && deps.getFolderRenameMeta?.(worktreeId)
+  let previous = folderRetryPrompt(incarnation, meta)
+  if (!fromTerminal && previous && observedAt < previous.observedAt) {
+    previous.checkHistory = true
+  }
+  const checkHistory =
+    meta && (!fromTerminal || (meta.createdAt ?? Infinity) < Math.trunc(performance.timeOrigin))
+  const workspaceAgent = previous?.workspaceAgent ?? event.agentType
+  const { previous: saved, blocked } = project
+    ? recordFirstFolderTurn(worktreeId, deps, {
+        observedAt: previous?.observedAt ?? observedAt,
+        fromTerminal,
+        workspaceAgent
+      })
+    : {}
+  if (!saved && !previous && (blocked || checkHistory)) {
+    previous = { prompt, observedAt, workspaceAgent, checkHistory }
+    retainFolderPrompt(incarnation, previous)
+  }
+  if (blocked || suppressed) {
+    if (blocked === 'interrupted') {
+      pauseFirstWorkAutomaticAttempts(worktreeId, incarnation)
+    }
+    return
+  }
+  if (saved && exhaustedFolderHistory(saved)) {
+    return
+  }
+  if ((saved && !previous) || previous?.checkHistory) {
+    // A held turn must not replace the first one while the original prompt is out of memory.
+    if (saved?.historyUnavailable) {
+      settleFirstWorkRename(worktreeId, incarnation)
+    } else {
+      pauseFirstWorkAutomaticAttempts(worktreeId, incarnation)
+      await deps.resumeFolderRename?.(worktreeId, incarnation)
+    }
+    return
+  }
   const source: FirstWorkContextSource = async () => ({
     kind: 'context',
     context: previous
@@ -101,12 +182,13 @@ export async function maybeAutoRenameBranchOnFirstWork(
     worktreeId,
     incarnation,
     (attempt) => runFirstWorkRename(worktreeId, source, deps, attempt),
-    deps
+    deps,
+    workspaceAgent
   ).promise
   rememberFolderRetryPrompt(
     worktreeId,
     incarnation,
-    previous ?? { prompt, observedAt },
+    previous ?? { prompt, observedAt, workspaceAgent },
     outcome,
     deps
   )
@@ -134,7 +216,25 @@ async function runAutoRename(
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const project = deps.getFolderProject?.(worktreeId)
   if (workspaceScope?.type === 'folder' || project) {
-    return runFolderWorkspaceTitleAutoRename(worktreeId, source, deps, attempt, verdicts, project)
+    try {
+      return await runFolderWorkspaceTitleAutoRename(
+        worktreeId,
+        source,
+        deps,
+        attempt,
+        verdicts,
+        project
+      )
+    } catch (error) {
+      if (!project || !attempt.isCurrent()) {
+        throw error
+      }
+      console.warn('[auto-branch-rename] folder generation interrupted:', error)
+      return {
+        ...defer('interrupted', 'could not complete workspace naming'),
+        generationFailed: true
+      }
+    }
   }
 
   const repo = deps.getRepo(getRepoIdFromWorktreeId(worktreeId))
@@ -196,7 +296,13 @@ async function runAutoRename(
     generateBranchNameFromContext,
     resolveCommitMessageSettings: resolveTextGenerationParams
   } = await import('../../text-generation/commit-message-text-generation')
-  const resolvedParams = resolveTextGenerationParams(settings, hostKey, 'branchName', repo)
+  const resolvedParams = resolveTextGenerationParams(
+    settings,
+    hostKey,
+    'branchName',
+    repo,
+    attempt.workspaceAgent
+  )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, true)
@@ -241,22 +347,32 @@ async function runAutoRename(
   const renamed = await withCheckoutLock(
     worktreePath,
     async (): Promise<FirstWorkRenameVerdict | string> => {
-      const username = (await resolveLocalGitUsername(repo.path)) || null
+      const username = (await resolveLocalGitUsername(repo)) || null
+      // Companions take this name too, and each repo may store the prefix in its own case.
+      const branchSettings =
+        companions.length > 0
+          ? settings
+          : await withStoredBranchPrefixCase(worktreePath, {}, settings, username)
       // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
       const slug = sanitizeBranchSlug(
         generated.rawOutput,
-        getConfiguredBranchPrefix(settings, username)
+        getConfiguredBranchPrefix(branchSettings, username)
       )
       if (!slug) {
         return stop('no-distinct-name', 'model produced only the configured prefix', true)
       }
       const newBranch = await resolveUniqueBranchName(
-        [exec, ...companions.map((member) => checkoutGitExec(member.checkoutPath))],
+        exec,
+        companions.map((member) => checkoutGitExec(member.checkoutPath)),
         slug,
         // Use the nonthrowing builder so invalid prefixes follow this background task's stop/retry policy.
-        (slugLeaf) => computeBranchName(slugLeaf, settings, username),
-        currentBranch
-      )
+        (slugLeaf) => computeBranchName(slugLeaf, branchSettings, username),
+        currentBranch,
+        'publishable'
+      ).catch((error: unknown) => unlistedBranchNamesVerdict(error, verdicts))
+      if (newBranch && typeof newBranch !== 'string') {
+        return newBranch
+      }
       if (!newBranch || newBranch === currentBranch) {
         return stop('no-distinct-name', `no distinct unique branch name for slug "${slug}"`, true)
       }

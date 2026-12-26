@@ -60,7 +60,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
   }
   config.hooks = hookPlan.hooks
   invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
-  writeCodexHooksJson(configPath, hookPlan.hooks)
+  writeCodexHooksJson(configPath, hookPlan.hooks, { managedHome: true })
 
   try {
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)

@@ -1,4 +1,4 @@
-import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
+import type { JournalFirstSubmittedPrompt } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt'
 
 export type NativeFirstMessageLookup =
   | { kind: 'found'; prompt: string; submittedAt: number }
@@ -7,7 +7,7 @@ export type NativeFirstMessageLookup =
    *  certified, so name from changes. */
   | { kind: 'incomplete' }
   /** Read failed, the scan was abandoned, or the feature's read capacity is full: retryable. */
-  | { kind: 'unreadable' }
+  | { kind: 'unreadable'; atCapacity?: true }
 
 export type NativeFirstMessageReads = {
   listSessions: () => Promise<{ sessionIds: string[]; hasUnreadable: boolean }>
@@ -36,7 +36,7 @@ export function leaseNativeFirstMessageRead(
     return draining.promise
   }
   if (physicalReads.size >= MAX_NATIVE_FIRST_MESSAGE_READS) {
-    return Promise.resolve({ kind: 'unreadable' })
+    return Promise.resolve({ kind: 'unreadable', atCapacity: true })
   }
   const wanters = new Set([wanted])
   const stillWanted = () => [...wanters].some((isWanted) => isWanted())

@@ -1,4 +1,4 @@
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {

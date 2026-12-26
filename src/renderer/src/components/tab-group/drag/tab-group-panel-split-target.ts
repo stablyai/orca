@@ -12,7 +12,7 @@ import {
   type TabDragItemData
 } from './tab-drag-data'
 import {
-  isDesktopCreatedTabInFrameDrawnServerWorkspace,
+  isTabUnplacedByServerFrames,
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 
@@ -170,7 +170,7 @@ export function resolvePanelEdgePaneColumnSplit({
   bodyRect?: DOMRect | null
 }): PaneColumnSplitTarget | null {
   // A tab this desktop created has no place of its own in the server's groups: no split.
-  if (isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, activeDrag.unifiedTabId)) {
+  if (isTabUnplacedByServerFrames(worktreeId, activeDrag.unifiedTabId)) {
     return null
   }
   const panelRect = providedPanelRect ?? getTabGroupPanelRect(targetGroupId, worktreeId)

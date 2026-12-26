@@ -1,11 +1,11 @@
 import type { BrowserExtensionSidePanel } from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
 import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '../../../../../shared/browser/guest-lifecycle/browser-guest-window-close'
 import { ORCA_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
-import { BROWSER_SIDE_PANEL_WIDTH_VARIABLE } from '../host-guest/viewport/browser-page-viewport'
+import { BROWSER_SIDE_PANEL_WIDTH_VARIABLE } from '@/lib/browser/guest/browser-page-viewport'
 import {
   isWebviewDragPassthroughActive,
   registerWebviewDragPassthroughSurface
-} from '../host-guest/drag/webview-drag-passthrough'
+} from '@/lib/browser/guest/webview-drag-passthrough'
 
 /** A workspace's panel box: React draws the header into `chrome`, guests live in `guests`. */
 export type BrowserExtensionSidePanelHost = {

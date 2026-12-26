@@ -1,8 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
-import {
-  maybeAutoRenameBranchOnFirstWork,
-  type FirstWorkBranchRenameDeps
-} from './first-work-branch-rename'
+import { dispatchFirstWorkRename } from './first-work-branch-rename-event'
+import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename-deps'
 
 export function maybeAutoRenameWorkspaceOnFirstStructuredTurn(
   summary: AgentSessionStatusSummary,
@@ -12,16 +10,18 @@ export function maybeAutoRenameWorkspaceOnFirstStructuredTurn(
   if (summary.status !== 'working') {
     return
   }
-  return maybeAutoRenameBranchOnFirstWork(
+  return dispatchFirstWorkRename(
     {
       // Structured sessions use workspace identity rather than a terminal pane.
       paneKey: '',
+      receivedAt: summary.statusStartedAt ?? Date.now(),
       tabId: undefined,
       worktreeId: summary.workspaceId,
       state: 'working',
       prompt: summary.latestPrompt,
       assistantMessage: undefined,
-      isReplay: options.replay
+      isReplay: options.replay,
+      agentType: summary.agent
     },
     deps
   )

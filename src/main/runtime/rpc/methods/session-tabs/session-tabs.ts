@@ -35,6 +35,7 @@ export const SESSION_TAB_METHODS = [
     name: 'session.tabs.listAll',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, context) => {
       await prepareStructuredTabsIfSupported(context)
@@ -49,6 +50,7 @@ export const SESSION_TAB_METHODS = [
     name: 'session.tabs.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SessionTabListRead,
     handler: async (params, context, emit) => {
       const {
@@ -91,7 +93,7 @@ export const SESSION_TAB_METHODS = [
         // Switch point: a phone holding the workspace's session open is looking at it.
         const closePhoneSession =
           ORCA_SIDEBAR_INPUTS_IS_MAIN && clientKind === 'mobile' && !watching
-            ? runtime.sidebarFacts?.readAndHoldPhoneSession(worktreeId, callerScope)
+            ? runtime.parts.sidebar.sidebarFacts?.readAndHoldPhoneSession(worktreeId, callerScope)
             : undefined
         runtime.registerSubscriptionCleanup(
           subscriptionId,
@@ -175,7 +177,7 @@ export const SESSION_TAB_METHODS = [
       // Verdicts move on every agent step; project and re-send only when this workspace's unread tabs change.
       const stopObservingVerdicts =
         unreadClient === 'mobile'
-          ? runtime.onAgentListChanged((paneKeys) => {
+          ? runtime.agentList.subscribe((paneKeys) => {
               if (
                 released ||
                 !currentSnapshot ||
@@ -215,7 +217,7 @@ export const SESSION_TAB_METHODS = [
           return
         }
         const viewed = watching
-          ? await runtime.listViewedSessionTabs(params.worktree, watching)
+          ? await runtime.clientTabLists.readViewed(params.worktree, watching)
           : null
         const initial =
           viewed?.frame ?? (await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId))
@@ -285,6 +287,7 @@ export const SESSION_TAB_METHODS = [
     name: 'session.tabs.subscribeAll',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: SessionTabsSubscribeAllParams,
     handler: (params, context, emit) => subscribeSessionTabsInventory(context, emit, params?.scope)
   }),

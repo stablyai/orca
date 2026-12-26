@@ -14,6 +14,10 @@ import { noteQuestionEdge } from '../../../../orchestration/db/messages/question
 
 const SEND_TIMEOUT_MS = 30_000
 
+export function questionNoticeRequestId(messageId: string): string {
+  return `question-notice:${messageId}`
+}
+
 /** Notices on their way to a paired computer; a decision while one is out doesn't send it again. */
 const sending = new Set<string>()
 /** Paired computers a notice couldn't reach: their next successful pull sends it again. */
@@ -83,10 +87,17 @@ export function remoteAskNotices(
           threadId: messageId
         },
         timeoutMs: SEND_TIMEOUT_MS,
-        requestId: `question-notice:${messageId}`,
+        requestId: questionNoticeRequestId(messageId),
         whileLink: ['open']
       })
-        .then(() => ended(dropped === null ? 'unanswered' : 'dropped'))
+        .then((receipt) => {
+          const expired =
+            typeof receipt === 'object' &&
+            receipt !== null &&
+            'expired' in receipt &&
+            receipt.expired === true
+          ended(expired || dropped !== null ? 'dropped' : 'unanswered')
+        })
         .catch((error: unknown) => {
           if (isRemoteServerUnreachable(error)) {
             unreachable.add(question.environment_id)

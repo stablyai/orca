@@ -16,9 +16,9 @@ import type {
 import { acquireProfileStateRuntimeAdmission } from '../../../src/main/persistence/profile-state/access/profile-state-access'
 import { openProfileStateDatabaseReadOnly } from '../../../src/main/persistence/profile-state/database/profile-state-database'
 import { PROFILE_STATE_DOCUMENT_PARTS_TABLE } from '../../../src/main/persistence/profile-state/database/profile-state-database-schema'
-import { readPersistedProfileState } from './persisted-profile-state'
+import { readPersistedProfileState } from '../../e2e/desktop/electron-fixtures/persisted-profile-state'
 
-/** Capability advertised by servers implementing the pure-client layout contract (PR 1). */
+/** Capability advertised by servers implementing the pure-client layout contract. */
 export const LAYOUT_REMOTE_CLIENT_CAPABILITY = 'layout.remoteClient.v1' as const
 
 type PublishedPaneWithHandle = PublishedPane & { terminalHandle?: string }

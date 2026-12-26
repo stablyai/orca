@@ -18,10 +18,7 @@ import {
 } from '../cli/wsl/wsl-cli-status'
 import { runSerializedWslCliRegistrationOperation } from '../cli/wsl/wsl-cli-registration-operation'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
-import {
-  hydrateShellPath,
-  mergePathSegments
-} from '../startup/shell-environment/hydrate-shell-path'
+import { hydrateShellPath, mergePathSegments } from '../shell-environment/hydrate-shell-path'
 import { getDefaultWslDistro } from '../wsl/discovery/distro-catalog'
 import {
   blockedWslDistroForExec,
@@ -164,7 +161,7 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
       // Keep status reads independent of long repairs; re-polling corrects transient state.
       const distro = resolveWslCliDistro(args)
       const readStatus = async (): Promise<CliInstallStatus> => {
-        // Opening Settings must not start a stopped distro (E9); its refresh button wakes it.
+        // Opening Settings must not start a stopped distro; its refresh button wakes it.
         const blocked = await blockedWslDistroForExec(distro)
         if (blocked) {
           // A distro-wide exec is never a bridge project's path; offline reads as stopped.

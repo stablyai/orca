@@ -1,6 +1,6 @@
 import { journalItemsAtSequence, journalItemsById } from './agent-session-journal-item-index'
 import { compareAgentJournalItems } from '../../../../../shared/agent-session/journal/agent-session-journal-position'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/records/agent-session-fork'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -112,7 +112,8 @@ function deriveForkMarkerGroup(
       forkedFrom: {
         sessionId: marker.forkedFrom.sessionId,
         ...(marker.sourceForked ? { sourceForked: true as const } : {}),
-        ...(marker.sourceMissing ? { sourceMissing: true as const } : {})
+        ...(marker.sourceMissing ? { sourceMissing: true as const } : {}),
+        ...(marker.forkedFrom.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
       }
     }
   })

@@ -83,7 +83,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         throw new Error('Runtime graph sync requires a full app window')
       }
       const frame = event.senderFrame
-      const result = await runtime.syncWindowGraph(window.id, graph)
+      const result = await runtime.parts.graph.syncWindowGraph(window.id, graph)
       if (window.isDestroyed() || frame !== event.sender.mainFrame) {
         throw new Error('Runtime graph sender changed during publication')
       }
@@ -125,7 +125,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     if (registered && registered.trust !== 'full') {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.syncRendererAgentStatus(window.id, batch)
+    return runtime.rendererStatusBatches.apply(window.id, batch)
   })
 
   ipcMain.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {

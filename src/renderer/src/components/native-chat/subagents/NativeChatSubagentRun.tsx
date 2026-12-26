@@ -93,6 +93,7 @@ function NativeChatSubagentRow({
       cutTitle={name}
       onOpen={onOpen ? () => onOpen(agent.id) : undefined}
       chevronInline
+      timestamp={agent.startedAt ?? null}
       disclosureKey={disclosureKey}
       details={
         details ? (

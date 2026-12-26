@@ -137,7 +137,8 @@ export const GitPushTargetParam = lazyZodSchema(() =>
     branchName: z.string(),
     remoteUrl: z.string().optional(),
     remoteCreated: z.boolean().optional(),
-    localBranchName: z.string().optional()
+    localBranchName: z.string().optional(),
+    formerBranchTip: FullGitObjectId.optional()
   })
 )
 
@@ -174,7 +175,7 @@ export const GitForkSync = lazyZodSchema(() =>
       repo: z.string().trim().min(1),
       host: z.string().trim().optional()
     }),
-    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it (E9).
+    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it.
     background: z.boolean().optional()
   })
 )

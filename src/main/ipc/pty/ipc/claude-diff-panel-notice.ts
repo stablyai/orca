@@ -6,8 +6,8 @@ import { claudeDiffPanelMayAutoOpen } from '../../../claude/configuration/claude
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
-import { ptyOwnership } from '../provider/ownership-state'
-import { tryGetProviderForPty } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 
 type Deps = { getLocalPtyProviderStartupPromise: () => Promise<void> | undefined }
 

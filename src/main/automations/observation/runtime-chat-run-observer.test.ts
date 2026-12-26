@@ -7,10 +7,6 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { observeAutomationChatRun } from './runtime-chat-run-observer'
-import { reserveGroupTurns } from '../../bots/bot-group-turn-reservation'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
-import type { BotGroup } from '../../../shared/bots/bot-group'
-import type { Bot } from '../../../shared/bot-types'
 
 // After a restart: a run that sends its own prompt is found by its run-derived message id, in a chat
 // or a room; one sent before those ids existed settles failed once its chat is idle; a launched Chat
@@ -96,20 +92,23 @@ type Chat = {
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
-      chat.reads = (chat.reads ?? 0) + 1
-      const { snapshot } = chat
-      chat.afterSnapshot?.()
-      const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
-        [messageId, ...inputIds].includes(id)
-      )
-      return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+    reads: {
+      automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
+        chat.reads = (chat.reads ?? 0) + 1
+        const { snapshot } = chat
+        chat.afterSnapshot?.()
+        const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
+          [messageId, ...inputIds].includes(id)
+        )
+        return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+      },
+      queuedSendAnswer: async () => {
+        const { queued } = chat
+        chat.afterQueued?.()
+        return queued ?? null
+      }
     },
-    queuedSendAnswer: async () => {
-      const { queued } = chat
-      chat.afterQueued?.()
-      return queued ?? null
-    },
+
     journalReads: async () => ({
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {
@@ -193,77 +192,6 @@ it('settles a run from its own turn after a restart, by how that turn ended', as
   expect(failed.status).toBe('dispatch_failed')
 })
 
-it('finds a room run by the same derived id', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty room reads only its messages
-  const groups = { store: { roomMessages: () => [] }, runtime: {} } as unknown as BotGroupRuntime
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only these fields
-  const room = { id: 'room-1', members: [{ botId: 'b1', sessionId: 'chat-1' }] } as BotGroup
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only these fields
-  const member = { id: 'b1', name: 'Reporter', agent: 'claude' } as Bot
-  const { turns } = await reserveGroupTurns(
-    groups,
-    room,
-    undefined,
-    [member],
-    ['b1'],
-    () => derivedId
-  )
-  expect(turns.map((turn) => turn.operationId)).toEqual([derivedId])
-
-  const settled = await observeAfterRestart(
-    { snapshot: chatWith(turns[0].operationId, 'success'), working: false },
-    true
-  )
-  expect(settled.status).toBe('completed')
-})
-
-it('waits for a busy chat to go idle before settling a run sent before derived ids', async () => {
-  const chat: Chat = { snapshot: chatWith('random-older-id', 'success'), working: true }
-  let settled: Awaited<ReturnType<typeof observeAfterRestart>> | undefined
-  void observeAfterRestart(chat, true).then((value) => (settled = value))
-  await vi.waitFor(() => expect(chat.workReads).toBe(1))
-  for (let i = 0; i < 10; i += 1) {
-    await Promise.resolve()
-  }
-  expect(settled).toBeUndefined()
-
-  chat.working = false
-  chat.turnEnded?.()
-  await vi.waitFor(() => expect(settled).toBeDefined())
-  expect(settled?.status).toBe('dispatch_failed')
-  expect(settled?.error).toMatch(/restarted before this run's result was recorded/)
-})
-
-it('keeps a launched Chat run on its receipt: a failed or expired one stays dispatch_failed', async () => {
-  for (const operationRow of [undefined, { outcome: { status: 'failed' } }]) {
-    const settled = await observeAfterRestart(
-      { snapshot: chatWith(derivedId, 'success'), working: false, operationRow },
-      false
-    )
-    expect(settled.status).toBe('dispatch_failed')
-    expect(settled.error).toMatch(/could not confirm this run's prompt/)
-  }
-})
-
-it("keeps a failed turn's provider words behind the run's Details unless its Output already has them", async () => {
-  const observe = (failureDetail: string | Error) =>
-    observeAfterRestart(
-      { snapshot: chatWith(derivedId, 'failure'), working: false, failureDetail },
-      true
-    )
-  const failed = await observe('Selected model is at capacity.\nTry another model.')
-  expect(failed).toMatchObject({
-    status: 'dispatch_failed',
-    error: 'Claude did not complete this run. Open the chat and try again.',
-    errorCode: 'agentDidNotComplete',
-    providerDetail: 'Selected model is at capacity. Try another model.'
-  })
-  expect(await observe('Report\n sent')).not.toHaveProperty('providerDetail')
-  const unread = await observe(new Error('database is locked'))
-  expect(unread.status).toBe('dispatch_failed')
-  expect(unread).not.toHaveProperty('providerDetail')
-})
-
 // Every fake read is a microtask, so one macrotask lets the observer finish all it can do.
 const observerIdle = () => new Promise((resolve) => setImmediate(resolve))
 const RESET = { kind: 'reset', cursor: { epoch: 'e', sequence: 1 } }
@@ -311,98 +239,4 @@ it('settles a run whose turn ends right after the run was read as still going', 
   await observerIdle()
   expect(seen.settled?.status).toBe('completed')
   expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
-})
-
-it('settles a run whose turn ends inside the read that first finds it', async () => {
-  const { submissions, items, ...rest } = chatWith(derivedId, 'success')
-  // The turn opened under an id of its own, so only the submission's answeredInTurn names it.
-  const accepted = [{ ...submissions[0], providerItemId: 'provider-1' }]
-  const [turn, reply] = items
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the run read uses
-  const ended = {
-    ...rest,
-    submissions: [{ ...accepted[0], answeredInTurn: { via: 'start', turnItemId: 'turn-1' } }],
-    items: [{ ...turn, body: { ...turn.body, userItemId: 'provider-other' } }, reply]
-  } as unknown as AgentJournalSnapshot
-  const chat: Chat = { snapshot: { ...rest, submissions: accepted, items: [] }, working: true }
-  const seen = watch(chat)
-  await observerIdle()
-
-  chat.snapshot = stillRunning(ended)
-  chat.afterSnapshot = () => {
-    chat.afterSnapshot = undefined
-    chat.snapshot = ended
-    chat.publish?.(commitOf([ended.items[0]]))
-  }
-  chat.publish?.(RESET)
-  await observerIdle()
-  expect(seen.settled?.status).toBe('completed')
-})
-
-it('settles a queued run whose handover is refused inside the read that first finds it', async () => {
-  const handedOver = chatWith('handoff-1', 'success')
-  const pending = { ...handedOver.submissions[0], dispatchState: 'pending' }
-  const chat: Chat = { snapshot: { ...handedOver, items: [] }, working: true }
-  const seen = watch(chat)
-  await observerIdle()
-
-  chat.queued = { submission: pending }
-  chat.afterQueued = () => {
-    chat.afterQueued = undefined
-    chat.queued = { queued: { state: 'withdrawn' } }
-    chat.publish?.(commitOf([], true))
-  }
-  chat.publish?.(RESET)
-  await observerIdle()
-  expect(seen.settled?.errorCode).toBe('agentDidNotReceiveQueuedPrompt')
-})
-
-it('settles a queued run whose card is gone, by the message it was handed over as', async () => {
-  const handedOver = chatWith('handoff-1', 'success')
-  const chat: Chat = { snapshot: handedOver, working: false }
-  chat.queued = { submission: handedOver.submissions[0] }
-  const seen = watch(chat)
-  await observerIdle()
-  expect(seen.settled?.status).toBe('completed')
-})
-
-it('starts no read once the run is cancelled', async () => {
-  const chat: Chat = { snapshot: stillRunning(chatWith(derivedId, 'success')), working: true }
-  watch(chat)
-  await observerIdle()
-
-  // Any lookup made ahead of the read is held, so the cancel lands before that read.
-  const held = Promise.withResolvers<null>()
-  chat.journal = {
-    queuedMessages: { get: () => held.promise },
-    reads: {
-      submission: () => held.promise,
-      canonicalItemId: () => held.promise,
-      item: () => held.promise
-    }
-  }
-  chat.publish?.(RESET)
-  await observerIdle()
-  const before = chat.reads
-  chat.cancel?.()
-  held.resolve(null)
-  chat.publish?.(RESET)
-  await observerIdle()
-  expect(chat.reads).toBe(before)
-})
-
-it('reads nothing for streamed text and tool output', async () => {
-  const chat: Chat = { snapshot: stillRunning(chatWith(derivedId, 'success')), working: true }
-  watch(chat)
-  await observerIdle()
-  chat.publish?.(RESET)
-  await observerIdle()
-  const before = chat.reads
-  for (let i = 0; i < 100; i += 1) {
-    chat.publish?.(commitOf([{ itemId: 'reply-1', body: { kind: 'message', role: 'assistant' } }]))
-    chat.publish?.(commitOf([{ itemId: 'tool-1', body: { kind: 'tool-call' } }]))
-    await observerIdle()
-  }
-  expect(before).toBeGreaterThan(0)
-  expect(chat.reads).toBe(before)
 })

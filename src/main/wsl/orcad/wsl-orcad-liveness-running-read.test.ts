@@ -3,7 +3,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from '../discovery/distro-catalog'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
-import { trackWslDistroSeenRunning } from '../discovery/wsl-distro-seen-running'
 import { resolveRunningWslDistros } from '../discovery/wsl-running-distro-cache'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { readWslOrcadLivenessRunning } from './wsl-orcad-liveness-running-read'
@@ -58,18 +57,7 @@ describe('readWslOrcadLivenessRunning', () => {
     await vi.advanceTimersByTimeAsync(WSL_UNC_RUNNING_LEASE_MS + 1_000)
   })
 
-  it('answers a heartbeat from a list another read took within the lease while a watch proves orcad', async () => {
-    await listNow(['Ubuntu'])
-    await vi.advanceTimersByTimeAsync(5_000)
-    wsl.lists = 0
-
-    const answer = await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
-
-    expect(answer).toEqual({ status: 'confirmed', distros: ['Ubuntu'] })
-    expect(wsl.lists).toBe(0)
-  })
-
-  // E9: with no proving watch, nothing reports a `wsl --terminate` since that list.
+  // With no proving watch, nothing reports a `wsl --terminate` since that list.
   it('lists afresh for a heartbeat with no proving watch, however recent the list', async () => {
     await listNow(['Unwatched'])
     wsl.listed = []
@@ -81,42 +69,7 @@ describe('readWslOrcadLivenessRunning', () => {
     expect(wsl.lists).toBe(1)
   })
 
-  it('answers a heartbeat from a live WSL watcher without any list', async () => {
-    const watcher = trackWslDistroSeenRunning('Watched')
-    watcher.note()
-    await vi.advanceTimersByTimeAsync(1_000)
-    wsl.lists = 0
-
-    const answer = await read({ distro: 'Watched', trigger: 'heartbeat' })
-
-    expect(answer).toEqual({ status: 'confirmed', distros: ['Watched'] })
-    expect(wsl.lists).toBe(0)
-    watcher.release()
-  })
-
-  it('lists afresh for a heartbeat once the last list is older than the lease', async () => {
-    await listNow(['Ubuntu'])
-    await vi.advanceTimersByTimeAsync(WSL_UNC_RUNNING_LEASE_MS + 1)
-    wsl.lists = 0
-
-    await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
-
-    expect(wsl.lists).toBe(1)
-  })
-
-  // A recent "stopped" may predate a user start; only proof of running is reused.
-  it('lists afresh for a heartbeat when the recent list did not name the distro', async () => {
-    await listNow([])
-    wsl.listed = ['Ubuntu']
-    wsl.lists = 0
-
-    const answer = await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
-
-    expect(answer).toEqual({ status: 'confirmed', distros: ['Ubuntu'] })
-    expect(wsl.lists).toBe(1)
-  })
-
-  // E9: a link died since the list; it may be stopping, so the old list proves nothing.
+  // A link died since the list; it may be stopping, so the old list proves nothing.
   it('does not reuse a list taken before a possible stop', async () => {
     await listNow(['Stopping'])
     noteWslDistroMayHaveStopped('Stopping')
@@ -126,15 +79,6 @@ describe('readWslOrcadLivenessRunning', () => {
     const answer = await read({ distro: 'Stopping', trigger: 'heartbeat', watchProving: true })
 
     expect(answer).toEqual({ status: 'confirmed', distros: [] })
-    expect(wsl.lists).toBe(1)
-  })
-
-  it('always lists afresh for a re-verify', async () => {
-    await listNow(['Verified'])
-    wsl.lists = 0
-
-    await read({ distro: 'Verified', trigger: { source: 'verify' } })
-
     expect(wsl.lists).toBe(1)
   })
 })

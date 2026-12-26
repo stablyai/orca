@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type {
   ConversationEvent,
   ConversationWatchListener
@@ -21,7 +21,7 @@ export const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 export const APP_PIP = 'cli_a1b2c3d4e5f60002'
 export const APP_EXTERNAL = 'cli_a1b2c3d4e5f60099'
 
-export type CapturedTurn = {
+type CapturedTurn = {
   kind: 'start' | 'send'
   externalId: string
   deliveryId: string
@@ -60,43 +60,7 @@ export function historyTextMsg(input: {
   }
 }
 
-/** Matches the real Card JSON 2.0 shape returned by Feishu GET /im/v1/messages (markdown body omitted). */
-export function historyCard2Msg(input: {
-  id: string
-  threadId: string
-  rootId?: string
-  createTime: string
-  senderId: string
-  title: string | null
-}): Record<string, unknown> {
-  return {
-    message_id: input.id,
-    chat_id: 'oc_topic_grp',
-    thread_id: input.threadId,
-    ...(input.rootId ? { root_id: input.rootId } : {}),
-    msg_type: 'interactive',
-    create_time: input.createTime,
-    sender: {
-      id: input.senderId,
-      id_type: 'app_id',
-      sender_type: 'app',
-      tenant_key: 'tenant_fixture'
-    },
-    body: {
-      content: JSON.stringify({
-        title: input.title,
-        elements: [
-          [
-            { tag: 'img', image_key: 'img_v3_placeholder' },
-            { tag: 'text', text: ' ' }
-          ]
-        ]
-      })
-    }
-  }
-}
-
-export function topicMentionEvent(input: {
+function topicMentionEvent(input: {
   id: string
   threadId?: string
   rootId?: string
@@ -130,7 +94,7 @@ export function topicMentionEvent(input: {
   }
 }
 
-export function makeFakeSeam(preLinked: string[] = []) {
+function makeFakeSeam(preLinked: string[] = []) {
   const linked = new Set<string>(preLinked)
   const gone = new Set<string>()
   const turns: CapturedTurn[] = []

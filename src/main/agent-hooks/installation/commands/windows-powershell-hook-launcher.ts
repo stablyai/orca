@@ -21,7 +21,10 @@ const HOOK_PROGRESS_SILENCER = "$ProgressPreference='SilentlyContinue'; "
 const HOOK_EXECUTION_POLICY_BYPASS =
   'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; '
 
-export type WindowsPowerShellHookOptions = { useProcessPolicyEnvironment?: boolean }
+export type WindowsPowerShellHookOptions = {
+  useProcessPolicyEnvironment?: boolean
+  executablePath?: string
+}
 
 // Encoding prevents cmd.exe and MSYS from rewriting paths and switches.
 export function encodeWindowsPowerShellHookCommand(
@@ -39,7 +42,7 @@ export function wrapWindowsPowerShellEncodedCommand(
   command: string,
   options: WindowsPowerShellHookOptions = {}
 ): string {
-  const exe = getWindowsPowerShellExecutablePath()
+  const exe = options.executablePath ?? getWindowsPowerShellExecutablePath()
   const launcher = /\s/.test(exe) ? `"${exe}"` : exe
   return `${launcher} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
 }

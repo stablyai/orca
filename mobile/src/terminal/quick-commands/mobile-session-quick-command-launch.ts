@@ -1,29 +1,15 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { buildMobileQuickCommandLaunch, type MobileQuickCommandLaunch } from './quick-commands'
 
 import { triggerError } from '../../platform/haptics/haptics'
 import { translate } from '../../i18n/mobile-i18n'
+import type { AgentStartupShell } from '../../../../src/shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { MobileNewTabAgentOption } from '../../session/agent-launch/mobile-new-tab-agent-options'
-import type { MobileSessionAttachmentsModel } from '../../files/attachments/use-mobile-session-attachments'
-
-export type MobileSessionQuickCommandLaunchScope = Pick<
-  MobileSessionAttachmentsModel,
-  | 'client'
-  | 'connState'
-  | 'creatingTerminalRef'
-  | 'creatingBrowser'
-  | 'creatingMarkdown'
-  | 'showToast'
->
 
 type launchMobileSessionQuickCommandController = Pick<
-  MobileSessionQuickCommandLaunchScope,
-  | 'client'
-  | 'connState'
-  | 'creatingTerminalRef'
-  | 'creatingBrowser'
-  | 'creatingMarkdown'
-  | 'showToast'
+  MobileSessionGroups,
+  'connection' | 'creation' | 'feedback'
 >
 
 export function launchMobileSessionQuickCommand(
@@ -32,21 +18,23 @@ export function launchMobileSessionQuickCommand(
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileQuickCommandLaunch['options'] & { errorToast?: string }
   ) => Promise<unknown>,
-  command: TerminalQuickCommand
+  command: TerminalQuickCommand,
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
 ): boolean {
   if (
-    !scope.client ||
-    scope.connState !== 'connected' ||
-    scope.creatingTerminalRef.current ||
-    scope.creatingBrowser ||
-    scope.creatingMarkdown
+    !scope.connection.client ||
+    scope.connection.connState !== 'connected' ||
+    scope.creation.creatingTerminalRef.current ||
+    scope.creation.creatingBrowser ||
+    scope.creation.creatingMarkdown
   ) {
     return false
   }
-  const launch = buildMobileQuickCommandLaunch(command)
+  const launch = buildMobileQuickCommandLaunch(command, hostPlatform, shellFamily)
   if (!launch) {
     triggerError()
-    scope.showToast(
+    scope.feedback.showToast(
       translate(
         'session.quickCommandLaunch.editBeforeRunning',
         'Edit this quick command before running it'

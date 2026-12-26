@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { RelayFenceBrokerConfig } from './config.js'
-import {
-  metadataIdentityToken,
-  metadataServiceAccountEmail
-} from './google-metadata.js'
+import { metadataIdentityToken, metadataServiceAccountEmail } from './google-metadata.js'
 
 const exec = promisify(execFile)
 const MAX_OUTPUT_BYTES = 10 * 1024 * 1024
@@ -83,10 +80,7 @@ function relayFenceArguments(
 
 async function runRelayFenceCommand(
   config: RelayFenceBrokerConfig,
-  argumentsForTopology: (
-    topologyFile: string,
-    brokerServiceAccount: string
-  ) => string[]
+  argumentsForTopology: (topologyFile: string, brokerServiceAccount: string) => string[]
 ): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), 'orca-relay-fence-operation-'))
   const topologyFile = join(directory, 'topology.json')
@@ -106,16 +100,8 @@ async function runRelayFenceCommand(
     await writeFile(topologyFile, topology.stdout, { mode: 0o600 })
     const brokerToken = await metadataIdentityToken(config.adminAudience)
     const brokerServiceAccount = await metadataServiceAccountEmail()
-    const environment = fenceChildEnvironment(
-      config,
-      brokerToken,
-      brokerToken
-    )
-    await run(
-      'node',
-      argumentsForTopology(topologyFile, brokerServiceAccount),
-      environment
-    )
+    const environment = fenceChildEnvironment(config, brokerToken, brokerToken)
+    await run('node', argumentsForTopology(topologyFile, brokerServiceAccount), environment)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -126,11 +112,7 @@ export function sourceFenceArguments(
   topologyFile: string,
   targetCellIds: string[]
 ): string[] {
-  return [
-    ...relayFenceArguments(config, topologyFile, targetCellIds),
-    '--mode',
-    'fence-source'
-  ]
+  return [...relayFenceArguments(config, topologyFile, targetCellIds), '--mode', 'fence-source']
 }
 
 export async function runSourceFence(
@@ -147,10 +129,7 @@ export async function runTargetSupersession(
   recovery?: CompletedFenceRecovery
 ): Promise<void> {
   await runRelayFenceCommand(config, (topologyFile, brokerServiceAccount) => {
-    const targets = [
-      config.failedTargetCellId,
-      config.replacementTargetCellId
-    ]
+    const targets = [config.failedTargetCellId, config.replacementTargetCellId]
     const args = [
       ...relayFenceArguments(config, topologyFile, targets),
       '--failed-target-cell-id',

@@ -12,7 +12,7 @@ import {
 } from './daemon-restart-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
-import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as probes from '../../launch/daemon-cleanup-probes'

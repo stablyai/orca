@@ -7,7 +7,7 @@ import { persistWorkspaceCleanupScanResult } from './workspace-cleanup-scan-snap
 
 /**
  * Persists a fleet scan and returns its reply. A repo refused for a stopped WSL distro was not
- * scanned, so the reply waits for the snapshot and carries that repo's kept rows (E9).
+ * scanned, so the reply waits for the snapshot and carries that repo's kept rows.
  */
 export function persistWorkspaceCleanupScanReply(
   snapshotDirectory: string,

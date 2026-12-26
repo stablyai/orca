@@ -9,10 +9,11 @@ export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_METHODS = [
     name: 'agentSession.regenerateName',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      return { accepted: host.regenerateConversationName(params.sessionId) }
+      return { accepted: host.mutations.regenerateConversationName(params.sessionId) }
     }
   })
 ]

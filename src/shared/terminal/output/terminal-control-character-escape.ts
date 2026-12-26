@@ -3,7 +3,7 @@ export function escapeTerminalControlCharacters(value: string, escapeLineBreaks 
     .map((character) => {
       const code = character.charCodeAt(0)
       if (
-        (!escapeLineBreaks && character === '\n') ||
+        (!escapeLineBreaks && (character === '\n' || character === '\t')) ||
         (code >= 0x20 && code < 0x7f) ||
         code > 0x9f
       ) {

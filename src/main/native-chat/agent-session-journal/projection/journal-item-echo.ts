@@ -1,5 +1,5 @@
-import { memoryJournalMap } from '../journal-memory-collections'
-import type { JournalKeyedRead } from '../journal-keyed-storage'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
+import type { JournalKeyedRead } from '../in-memory/journal-keyed-storage'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 import type { JournalReducerState } from './journal-reducer'
 import {

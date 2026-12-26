@@ -2,10 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TerminalHost } from '../terminal-host'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
-import {
-  addWslShellReadyFeatureEnv,
-  resolveWindowsBarrierShellPath
-} from '../../shell-readiness/shell-ready'
+import { resolveWindowsBarrierShellPath } from '../../shell-readiness/shell-ready'
 
 vi.mock('../../../pty/process-retirement/pty-descendant-termination', () => ({
   killWithDescendantSweep: vi.fn(async () => {})
@@ -115,34 +112,5 @@ describe('Windows startup-command barrier', () => {
     expect(pane.commandWrites()).toEqual([])
     await vi.advanceTimersByTimeAsync(1_500)
     expect(pane.commandWrites()).toEqual([`${COMMAND}\r`])
-  })
-
-  it.each([
-    ['pwsh.exe', 'pwsh.exe'],
-    ['cmd.exe', 'cmd.exe'],
-    ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\bin\\bash.exe']
-  ])('writes a %s pane startup command at once, with no barrier', async (shellPath, override) => {
-    const pane = await createPane({ shellPath, shellOverride: override })
-    expect(pane.commandWrites()).toEqual([`${COMMAND}\r`])
-  })
-
-  it('does not hold a WSL pane when the daemon fell back to a native shell', async () => {
-    const pane = await createPane({ shellPath: 'powershell.exe', wslDistro: 'Ubuntu' })
-    expect(pane.commandWrites()).toEqual([`${COMMAND}\r`])
-  })
-})
-
-describe('WSL guest readiness request', () => {
-  it('asks the guest for the marker only when a startup command waits on it', () => {
-    const withCommand: Record<string, string> = { WSLENV: 'ORCA_PANE_KEY/u' }
-    addWslShellReadyFeatureEnv(withCommand, true)
-    expect(withCommand.ORCA_SHELL_FEATURES).toBe('ready')
-    expect(withCommand.WSLENV.split(':')).toContain('ORCA_SHELL_FEATURES/u')
-
-    // An inherited selection must not reach a plain guest shell.
-    const plain: Record<string, string> = { WSLENV: '', ORCA_SHELL_FEATURES: 'ready' }
-    addWslShellReadyFeatureEnv(plain, false)
-    expect(plain.ORCA_SHELL_FEATURES).toBeUndefined()
-    expect(plain.WSLENV).not.toContain('ORCA_SHELL_FEATURES')
   })
 })

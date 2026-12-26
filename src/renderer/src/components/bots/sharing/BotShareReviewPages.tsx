@@ -4,11 +4,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_SHARE_MEMORY_INDEX,
   type BotShareReview
-} from '../../../../../shared/bots/bot-share-received'
-import { textLineCount } from '../../../../../shared/bots/bot-text-scan'
+} from '../../../../../shared/bots/sharing/bot-share-received'
+import { textLineCount } from '../../../../../shared/bots/sharing/bot-text-scan'
 import { botShareFlagLabel, botShareFlagPage, botShareFlagWhere } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
-import { reviewPartFiles, toolHost } from '../../../../../shared/bots/bot-share-review-files'
+import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
+import {
+  reviewPartFiles,
+  toolHost
+} from '../../../../../shared/bots/sharing/bot-share-review-files'
 import {
   reviewAccounts,
   reviewFlagPage,

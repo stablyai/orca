@@ -15,6 +15,7 @@ const readUtf8 = (p: string, max: number) =>
 async function readRuntimesAsync(
   userDataPath: string
 ): Promise<{ runtimes: EphemeralVmRuntimeRecord[]; cacheable: boolean }> {
+  const mainPath = mainStore.getEphemeralVmRuntimeStorePath(userDataPath)
   let cacheable = true
   const readSidecar = <T>(path: string, max: number, parse: (s: string) => T[]) =>
     readUtf8(path, max)
@@ -25,24 +26,20 @@ async function readRuntimesAsync(
         }
         return []
       })
-  const [mainText, writeAhead] = await Promise.all([
-    readUtf8(
-      mainStore.getEphemeralVmRuntimeStorePath(userDataPath),
-      mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES
-    ).catch((e: unknown) => {
+  // Write-ahead first: a write moves a row to the main file before pruning it here, so none is missed.
+  const writeAhead = await readSidecar(
+    walStore.getEphemeralVmWriteAheadRuntimeStorePath(userDataPath),
+    walStore.MAX_WRITE_AHEAD_STORE_FILE_BYTES,
+    walStore.parseWriteAheadRuntimesJson
+  )
+  let main = await readUtf8(mainPath, mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES)
+    .then((text) => EphemeralVmRuntimeStoreSchema.parse(JSON.parse(text)).runtimes)
+    .catch((e: unknown): EphemeralVmRuntimeRecord[] => {
       if (isFileMissing(e)) {
-        return null
+        return []
       }
-      throw e
-    }),
-    readSidecar(
-      walStore.getEphemeralVmWriteAheadRuntimeStorePath(userDataPath),
-      walStore.MAX_WRITE_AHEAD_STORE_FILE_BYTES,
-      walStore.parseWriteAheadRuntimesJson
-    )
-  ])
-  let main: EphemeralVmRuntimeRecord[] =
-    mainText !== null ? EphemeralVmRuntimeStoreSchema.parse(JSON.parse(mainText)).runtimes : []
+      throw mainStore.unreadableRuntimeStoreError(mainPath)
+    })
   if (main.length > 0) {
     const features = await readSidecar(
       featureStore.getEphemeralVmRuntimeFeatureStorePath(userDataPath),
@@ -62,13 +59,15 @@ async function readRuntimesAsync(
   }
 }
 
-/** Capture owners before a destructive request. Another process may have changed the store. */
-export async function listWorkspaceVmRuntimes(
+/** Uncached: another process may have changed the store. */
+export async function listEphemeralVmRuntimesAsync(
   userDataPath: string,
-  workspaceId: string
+  workspaceId?: string
 ): Promise<EphemeralVmRuntimeRecord[]> {
   const { runtimes } = await readRuntimesAsync(userDataPath)
-  return runtimes.filter((runtime) => runtime.workspaceId === workspaceId)
+  return workspaceId === undefined
+    ? runtimes
+    : runtimes.filter((runtime) => runtime.workspaceId === workspaceId)
 }
 
 type CacheEntry = {

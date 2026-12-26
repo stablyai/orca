@@ -88,9 +88,11 @@ export async function markWorktreeCheckoutArchived(
     isArchived: true,
     archivedCheckout: { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
   })
-  await (store.flushPendingOrThrowAsync
-    ? store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-    : store.flushOrThrow?.())
+  await flushArchiveChange(store)
+}
+
+async function flushArchiveChange(store: RuntimeStore): Promise<void> {
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
 }
 
 /** Archive marks the row before Git deletes; a plain delete drops a leftover mark so its row is purged. */
@@ -123,26 +125,30 @@ export async function unmarkArchiveIfCheckoutRemains(
   if (!mark) {
     return
   }
-  if (options?.checkoutKnownPresent) {
+  if (!options?.checkoutKnownPresent) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+    if (owner.kind !== 'resolved') {
+      return
+    }
+    const registered = await listWorktreesStrict(
+      owner.repo.path,
+      getLocalProjectWorktreeGitOptions(store, owner.repo)
+    ).catch(() => null)
+    if (!registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
+      return
+    }
+  }
+  try {
     store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
       isArchived: mark.wasArchived === true,
       archivedCheckout: undefined
     })
-    return
-  }
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
-  if (owner.kind !== 'resolved') {
-    return
-  }
-  const registered = await listWorktreesStrict(
-    owner.repo.path,
-    getLocalProjectWorktreeGitOptions(store, owner.repo)
-  ).catch(() => null)
-  if (registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
-    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
-      isArchived: mark.wasArchived === true,
-      archivedCheckout: undefined
+    await flushArchiveChange(store).catch((error) => {
+      console.warn('[archive] Failed to save rollback, retrying', error)
+      return flushArchiveChange(store)
     })
+  } catch (error) {
+    console.error('[archive] Failed to roll back archive mark', error)
   }
 }
 

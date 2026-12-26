@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { serializeSshTargetConnectionSettings } from '#shared/remote-runtime/ssh/ssh-target-connection-settings'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
@@ -15,13 +16,13 @@ type TestOutcome = { ok: true } | { ok: false; message: string }
 const BULK_TEST_CONCURRENCY = 4
 const TEST_SUCCESS_MS = 3500
 
-export function useSshTargetTests(): {
+export function useSshTargetTests(targets: readonly SshTarget[]): {
   testingIds: ReadonlySet<string>
-  /** Hosts whose own test just passed; kept here because filtering or scrolling unmounts a row. */
+  /** Hosts whose current connection settings just passed; kept here because filtering or scrolling unmounts a row. */
   passedIds: ReadonlySet<string>
   /** Must stay mounted while rows come and go, so a pass is always announced. */
   passedStatusRegion: React.JSX.Element
-  testOne: (targetId: string) => Promise<void>
+  testOne: (target: SshTarget) => Promise<void>
   testMany: (targets: readonly SshTarget[]) => Promise<void>
   bulkTesting: boolean
 } {
@@ -30,7 +31,25 @@ export function useSshTargetTests(): {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [testingIds, setTestingIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkTesting, setBulkTesting] = useState(false)
-  const [passedIds, setPassedIds] = useState<ReadonlySet<string>>(new Set())
+  // Keyed by host id; the value is what was tested, so an edited host never shows an old pass.
+  const [passedSettings, setPassedSettings] = useState<ReadonlyMap<string, string>>(new Map())
+  const passedIds = useMemo(
+    () =>
+      new Set(
+        targets
+          .filter(
+            (target) =>
+              passedSettings.has(target.id) &&
+              passedSettings.get(target.id) === serializeSshTargetConnectionSettings(target)
+          )
+          .map((target) => target.id)
+      ),
+    [targets, passedSettings]
+  )
+  const targetsRef = useRef(targets)
+  useEffect(() => {
+    targetsRef.current = targets
+  }, [targets])
   const passedTimersRef = useRef(new Map<string, number>())
   const {
     announce,
@@ -46,14 +65,14 @@ export function useSshTargetTests(): {
   const clearPassed = (targetId: string): void => {
     window.clearTimeout(passedTimersRef.current.get(targetId))
     passedTimersRef.current.delete(targetId)
-    setPassedIds((prev) =>
-      prev.has(targetId) ? new Set([...prev].filter((id) => id !== targetId)) : prev
+    setPassedSettings((prev) =>
+      prev.has(targetId) ? new Map([...prev].filter(([id]) => id !== targetId)) : prev
     )
   }
 
-  const showPassed = (targetId: string): void => {
+  const showPassed = (targetId: string, testedSettings: string): void => {
     clearPassed(targetId)
-    setPassedIds((prev) => new Set(prev).add(targetId))
+    setPassedSettings((prev) => new Map(prev).set(targetId, testedSettings))
     passedTimersRef.current.set(
       targetId,
       window.setTimeout(() => clearPassed(targetId), TEST_SUCCESS_MS)
@@ -105,14 +124,18 @@ export function useSshTargetTests(): {
     }
   }
 
-  const testOne = async (targetId: string): Promise<void> => {
+  const testOne = async (target: SshTarget): Promise<void> => {
     clearAnnouncement()
-    const outcome = await runTest(targetId)
+    const testedSettings = serializeSshTargetConnectionSettings(target)
+    const outcome = await runTest(target.id)
     if (!mountedRef.current) {
       return
     }
     if (outcome.ok) {
-      showPassed(targetId)
+      const current = targetsRef.current.find((candidate) => candidate.id === target.id)
+      if (current && serializeSshTargetConnectionSettings(current) === testedSettings) {
+        showPassed(target.id, testedSettings)
+      }
     } else {
       toast.error(outcome.message)
     }

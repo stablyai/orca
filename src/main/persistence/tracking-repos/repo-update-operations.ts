@@ -227,6 +227,10 @@ export class RepoUpdatePersistenceOperations {
       delete repo.worktreeBasePath
       delete sanitizedUpdates.worktreeBasePath
     }
+    if ('worktreeBaseRef' in sanitizedUpdates && sanitizedUpdates.worktreeBaseRef === undefined) {
+      delete repo.worktreeBaseRef
+      delete sanitizedUpdates.worktreeBaseRef
+    }
     if (
       'externalWorktreeVisibility' in sanitizedUpdates &&
       (sanitizedUpdates.externalWorktreeVisibility === undefined ||

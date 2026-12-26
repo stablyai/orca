@@ -6,6 +6,7 @@
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import {
   wslMappedDriveComparisonKeyToLinux,
+  wslMappedDriveOf,
   wslMoveSourcePathToLinux
 } from './wsl-mapped-drive-paths'
 import { getRepoIdFromWorktreeId, rewriteWorktreeIdPath } from '../worktree/id'
@@ -16,6 +17,8 @@ export type WslMoveRendererRewriteScope = {
   hostWorktreeId: (worktreeId: string) => string | null
   /** The host's path for a UNC path of the moved distro; null for anything else. */
   hostPath: (path: string) => string | null
+  /** `hostPath` for a file that must run in the distro: nothing on a Windows drive counts. */
+  hostDistroPath: (path: string) => string | null
   /** Whether a host path lies in one of the moved projects' directories. */
   inMovedRoot: (hostPath: string) => boolean
   /** The host's route, in the shape the renderer resolves for a runtime-owned worktree. */
@@ -35,6 +38,7 @@ export function wslMoveRendererRewriteScope(
     | 'destinationEnvironmentId'
     | 'scopeRootPaths'
     | 'mappedDrives'
+    | 'unmovedWorktreePaths'
   >
 ): WslMoveRendererRewriteScope {
   const repoIds = new Set(move.scopeRepoIds)
@@ -42,6 +46,9 @@ export function wslMoveRendererRewriteScope(
   const distro = move.distro.toLowerCase()
   const mappedDrives = move.mappedDrives ?? []
   const hostPath = (path: string): string | null => {
+    if (move.unmovedWorktreePaths?.includes(path)) {
+      return null
+    }
     // A folded `w:/…` key lost the case Linux needs; the moved roots restore it.
     const key = wslMappedDriveComparisonKeyToLinux(path, distro, mappedDrives, move.scopeRootPaths)
     const linux = key ?? wslMoveSourcePathToLinux(path, distro, mappedDrives)
@@ -73,6 +80,8 @@ export function wslMoveRendererRewriteScope(
   return {
     hostWorktreeId,
     hostPath,
+    hostDistroPath: (path) =>
+      wslMappedDriveOf(path, mappedDrives)?.folder === undefined ? hostPath(path) : null,
     inMovedRoot: (path) =>
       move.scopeRootPaths.some(
         (root) => path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)

@@ -1,10 +1,10 @@
-// L80: emulate the PTY host's binding commit before registration.
+// Emulate the PTY host's binding commit before registration.
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { asProfileSessionStore, storeOf } from './profile-session-store.test-fixture'
 import { reusedTerminalIdUnbinding } from '../../../persistence/loading-store/terminal-bindings/reused-terminal-id-unbind'
 import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type BoundPane = {
   worktreeId: string
@@ -78,6 +78,10 @@ export function withBoundPane(
   }
 }
 
+export function storeOf(runtime: OrcaRuntimeService): RuntimeStore | null {
+  return runtime.parts.host.store
+}
+
 /** Bind before registration, creating an in-memory session when absent; no-op with the switch off. */
 export function bindPaneFirst(
   runtime: OrcaRuntimeService,
@@ -88,9 +92,8 @@ export function bindPaneFirst(
   if (!store) {
     throw new Error('bindPaneFirst needs a runtime with a store: main binds panes in its layout')
   }
-  const session = asProfileSessionStore(store, hostId)
-  const current = session.get(hostId)
-  session.set(withBoundPane(current, pane), hostId)
+  const bound = withBoundPane(store.getWorkspaceSession(hostId), pane)
+  store.parts.sessionSnapshots.setWorkspaceSession(bound, hostId)
 }
 
 /** Main's layout closes a tab, as a close command would; no-op with the switch off. */
@@ -100,12 +103,12 @@ export function closeTabFirst(
   hostId = 'local'
 ): void {
   const store = storeOf(runtime)
-  const session = store?.getWorkspaceSession?.(hostId)
-  if (!store?.setWorkspaceSession || !session) {
+  const session = store?.getWorkspaceSession(hostId)
+  if (!store || !session) {
     throw new Error('closeTabFirst needs a pane bindPaneFirst bound')
   }
   const { [tab.tabId]: _left, ...layouts } = session.terminalLayoutsByTabId
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       tabsByWorktree: {

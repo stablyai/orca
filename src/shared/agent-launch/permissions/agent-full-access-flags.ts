@@ -9,15 +9,23 @@ const CLAUDE_FORMS: readonly FullAccessForm[] = [
   ['--permission-mode', 'bypassPermissions']
 ]
 
+// OpenCode documents --auto; the other two are its hidden aliases.
+const OPENCODE_FORMS: readonly FullAccessForm[] = [
+  ['--auto'],
+  ['--yolo'],
+  ['--dangerously-skip-permissions']
+]
+
 // Other spellings of each agent's bypass, beside the one Orca itself passes.
 export const EXTRA_FULL_ACCESS_FORMS: Partial<Record<TuiAgent, readonly FullAccessForm[]>> = {
   claude: CLAUDE_FORMS,
   'claude-agent-teams': CLAUDE_FORMS,
-  openclaude: CLAUDE_FORMS,
+  openclaude: [...CLAUDE_FORMS, ['--yolo'], ['--permission-mode', 'fullAccess']],
   codebuddy: CLAUDE_FORMS,
   qoder: CLAUDE_FORMS,
   'qoder-cn': CLAUDE_FORMS,
-  opencode: [['--dangerously-skip-permissions']],
+  opencode: OPENCODE_FORMS,
+  opencode2: OPENCODE_FORMS,
   kilo: [['--dangerously-skip-permissions']],
   codex: [['--yolo'], ['-s', 'danger-full-access'], ['--sandbox', 'danger-full-access']],
   grok: [['--always-approve'], ['--yolo'], ['--dangerously-skip-permissions']],

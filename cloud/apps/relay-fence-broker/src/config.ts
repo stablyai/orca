@@ -10,26 +10,13 @@ const environmentSchema = z.object({
   ORCA_RELAY_FENCE_REQUESTER_SERVICE_ACCOUNT: z.string().email(),
   ORCA_RELAY_FENCE_RUNTIME_SERVICE_ACCOUNT: z.string().email(),
   ORCA_RELAY_FENCE_SOURCE_CELL_ID: z.string().regex(/^[a-z][a-z0-9-]{0,127}$/),
-  ORCA_RELAY_FENCE_FAILED_TARGET_CELL_ID: z
-    .string()
-    .regex(/^[a-z][a-z0-9-]{0,127}$/),
-  ORCA_RELAY_FENCE_REPLACEMENT_TARGET_CELL_ID: z
-    .string()
-    .regex(/^[a-z][a-z0-9-]{0,127}$/),
+  ORCA_RELAY_FENCE_FAILED_TARGET_CELL_ID: z.string().regex(/^[a-z][a-z0-9-]{0,127}$/),
+  ORCA_RELAY_FENCE_REPLACEMENT_TARGET_CELL_ID: z.string().regex(/^[a-z][a-z0-9-]{0,127}$/),
   ORCA_RELAY_FENCE_IMAGE_COMMIT: z.string().regex(/^[a-f0-9]{40}$/),
   // Resolved against the broker's working directory, which the image sets to the copied tree root.
   ORCA_RELAY_FENCE_TERRAFORM_DIR: z.string().min(1).default('infra/terraform'),
-  ORCA_RELAY_FENCE_UNOBSERVED_CONNECTION_BOUND: z.coerce
-    .number()
-    .int()
-    .nonnegative()
-    .max(499),
-  ORCA_RELAY_FENCE_CONNECTION_CEILING: z.coerce
-    .number()
-    .int()
-    .positive()
-    .max(600)
-    .default(600)
+  ORCA_RELAY_FENCE_UNOBSERVED_CONNECTION_BOUND: z.coerce.number().int().nonnegative().max(499),
+  ORCA_RELAY_FENCE_CONNECTION_CEILING: z.coerce.number().int().positive().max(600).default(600)
 })
 
 export type RelayFenceBrokerConfig = {
@@ -50,9 +37,7 @@ export type RelayFenceBrokerConfig = {
   connectionCeiling: number
 }
 
-export function loadConfig(
-  environment: NodeJS.ProcessEnv = process.env
-): RelayFenceBrokerConfig {
+export function loadConfig(environment: NodeJS.ProcessEnv = process.env): RelayFenceBrokerConfig {
   const parsed = environmentSchema.parse(environment)
   const director = new URL(parsed.ORCA_RELAY_FENCE_DIRECTOR_ORIGIN)
   const audience = new URL(parsed.ORCA_RELAY_FENCE_ADMIN_AUDIENCE)
@@ -70,7 +55,9 @@ export function loadConfig(
     parsed.ORCA_RELAY_FENCE_FAILED_TARGET_CELL_ID,
     parsed.ORCA_RELAY_FENCE_REPLACEMENT_TARGET_CELL_ID
   ])
-  if (cells.size !== 3) throw new Error('broker cells must be distinct')
+  if (cells.size !== 3) {
+    throw new Error('broker cells must be distinct')
+  }
   return {
     port: parsed.PORT,
     project: parsed.ORCA_RELAY_FENCE_PROJECT,
@@ -85,8 +72,7 @@ export function loadConfig(
     replacementTargetCellId: parsed.ORCA_RELAY_FENCE_REPLACEMENT_TARGET_CELL_ID,
     imageCommit: parsed.ORCA_RELAY_FENCE_IMAGE_COMMIT,
     terraformDir: parsed.ORCA_RELAY_FENCE_TERRAFORM_DIR,
-    unobservedConnectionBound:
-      parsed.ORCA_RELAY_FENCE_UNOBSERVED_CONNECTION_BOUND,
+    unobservedConnectionBound: parsed.ORCA_RELAY_FENCE_UNOBSERVED_CONNECTION_BOUND,
     connectionCeiling: parsed.ORCA_RELAY_FENCE_CONNECTION_CEILING
   }
 }

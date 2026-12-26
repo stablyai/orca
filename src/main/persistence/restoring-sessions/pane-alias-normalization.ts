@@ -43,9 +43,6 @@ export function legacyMigrationUnsupportedRowsToAliasEntries(
   return aliasEntries
 }
 
-// Bound history so SSH-target remove/re-add churn cannot grow state forever.
-export const MAX_REMOVED_SSH_TARGET_TOMBSTONES = 50
-
 export function normalizeMigrationUnsupportedPtyEntries(
   value: unknown
 ): MigrationUnsupportedPtyEntry[] {

@@ -9,11 +9,11 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { paneKeyPtyId } from './key-state'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { paneKeyPtyId } from '../../../pty/pane/key-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { getRegisteredPtyPid } from '../../../memory/pty-registry'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { getProviderForPty } from '../provider/registry'
+import { getProviderForPty } from '../../../providers/pty/registry'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isRemoteExecutionHostPtyId } from '../../../../shared/execution-host/remote-execution-host-pty-id'
@@ -21,6 +21,7 @@ import {
   confirmRootShellAloneFromProcessTable,
   paneAgentProcess
 } from '../../../runtime/terminal/lifecycle/run-terminal-shell-alone'
+import { readLocalPtyForegroundCommandLine } from '../../../runtime/terminal/lifecycle/local-pty-foreground-command-line'
 
 // Startup asks once per saved row; a session is replaced on every change, never edited in place.
 const tabLookupBySession = new WeakMap<WorkspaceSessionState, TerminalTabLookup>()
@@ -34,12 +35,41 @@ function terminalTabLookupFor(session: WorkspaceSessionState): TerminalTabLookup
   return lookup
 }
 
+export function isTerminalPanePlaced(
+  store: Pick<Store, 'getWorkspaceSession'> | undefined,
+  row: { paneKey: string; worktreeId?: string; connectionId?: string | null }
+): boolean | undefined {
+  if (!store || !row.worktreeId) {
+    return undefined
+  }
+  const parsed = parsePaneKey(row.paneKey)
+  if (!parsed) {
+    return false
+  }
+  const session = store.getWorkspaceSession(
+    paneSessionPartition(
+      row.worktreeId,
+      isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
+    )
+  )
+  const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
+  if (root && !collectLeafIds(root).includes(parsed.leafId)) {
+    return false
+  }
+  // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
+  if (!terminalTabLookupFor(session).get(parsed.tabId)) {
+    return false
+  }
+  return root ? true : undefined
+}
+
 export function bindTerminalPaneStatusLifecycle(
   runtime: OrcaRuntimeService | undefined,
   store: Store | undefined
 ): void {
   agentHookServer.setTerminalPaneLifecycle({
-    retireSavedRecord: (paneKey, exitedAt) => runtime?.retireExitedPaneResume(paneKey, exitedAt),
+    retireSavedRecord: (paneKey, exitedAt) =>
+      runtime?.parts.resume.retireExitedPaneResume(paneKey, exitedAt),
     agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
       (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
@@ -63,13 +93,21 @@ export function bindTerminalPaneStatusLifecycle(
     // Windows gives a command mark no proof against a nested shell, so the mark stands, as on main.
     confirmShellAlone: async (paneKey, agent) =>
       process.platform === 'win32' ? null : paneShellAlone(runtime, paneKey, agent),
+    readForegroundCommandLine: async (paneKey, agent) => {
+      try {
+        const ptyId = runtime && resolvePanePty(runtime, paneKey).ptyId
+        return ptyId ? await readLocalPtyForegroundCommandLine(ptyId, agent) : null
+      } catch {
+        return null
+      }
+    },
     readSavedRecord: (paneKey) => {
       try {
         const worktreeId = runtime?.getTerminalWorktreeIdForPaneKey(paneKey)
         if (!worktreeId) {
           return undefined
         }
-        return runtime?.getWorkspaceSessionForWorktree(worktreeId)
+        return runtime?.parts.sessions.getWorkspaceSessionForWorktree(worktreeId)
           ?.sleepingAgentSessionsByPaneKey?.[paneKey]
       } catch {
         return undefined
@@ -109,27 +147,7 @@ export function bindTerminalPaneStatusLifecycle(
     },
     isReversibleStop: (ptyId, incarnationId) =>
       runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ?? false,
-    isPlaced: (row) => {
-      if (!store || !row.worktreeId) {
-        return undefined
-      }
-      const parsed = parsePaneKey(row.paneKey)
-      if (!parsed) {
-        return false
-      }
-      const session = store.getWorkspaceSession(
-        paneSessionPartition(
-          row.worktreeId,
-          isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
-        )
-      )
-      // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
-      if (!terminalTabLookupFor(session).get(parsed.tabId)) {
-        return false
-      }
-      const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
-      return root ? collectLeafIds(root).includes(parsed.leafId) : undefined
-    }
+    isPlaced: (row) => isTerminalPanePlaced(store, row)
   })
   agentHookServer.pruneUnplacedPanes()
 }

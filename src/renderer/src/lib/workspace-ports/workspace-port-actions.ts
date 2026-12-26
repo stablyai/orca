@@ -43,6 +43,7 @@ import type {
 } from '../../../../shared/workspace/ports/workspace-ports'
 import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { sleep } from '#shared/timers/sleep'
 
 const WORKSPACE_PORT_STOP_SETTLE_MS = 500
 function workspacePortTargetUnavailableReason(): string {
@@ -56,10 +57,6 @@ export function canStopWorkspacePort(
   port: WorkspacePort
 ): port is WorkspacePort & { kind: 'workspace'; pid: number } {
   return port.kind === 'workspace' && Boolean(port.pid) && port.processName !== 'Electron'
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
 export function goToWorkspacePortOwner(group: WorkspacePortGroup): boolean {
@@ -274,7 +271,7 @@ export async function refreshWorkspacePortScanAfterStop(
     publishWorkspacePortScanForHost({ ...args, request: first, scan: firstScan })
 
     // SIGTERM can leave listeners briefly visible; rescan after settling. Ignore refresh failure because the first scan already updated UI and stop succeeded.
-    await delay(WORKSPACE_PORT_STOP_SETTLE_MS)
+    await sleep(WORKSPACE_PORT_STOP_SETTLE_MS)
     if (!first.isCurrent()) {
       return { ok: true }
     }

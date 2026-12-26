@@ -1,7 +1,7 @@
 // Which of a bot's items a notification from one of its chats is about, so opening the notification opens that
 // item on the right, not just the bot's Home.
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { BOT_ITEM_OPEN_STATUSES } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { BOT_ITEM_OPEN_STATUSES } from '../../../../../shared/bots/items/bot-items'
 import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import {
   isStructuredAgentSessionHostTabId,

@@ -1,5 +1,5 @@
 import type { SkillCloudOperation } from '../../../shared/skills/sharing/skill-cloud-contract'
-import { botPackageName } from '../../../shared/bots/bot-share-status'
+import { botPackageName } from '../../../shared/bots/sharing/bot-share-status'
 
 type ShareListing = { listShares(): Promise<SkillCloudOperation<{ id: string; name: string }[]>> }
 

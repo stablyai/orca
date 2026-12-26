@@ -69,7 +69,9 @@ const stateSchema = lazyZodSchema(() =>
       nextAttemptAt: z.number(),
       reason: z.string(),
       waits: z.number().int().nonnegative().optional(),
-      retries: z.number().int().nonnegative().optional().catch(undefined)
+      retries: z.number().int().nonnegative().optional().catch(undefined),
+      error: z.string().max(2_000).optional().catch(undefined),
+      detail: z.string().max(200).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
@@ -91,7 +93,7 @@ const stateSchema = lazyZodSchema(() =>
       unreachable: z.literal(true).optional().catch(undefined),
       error: z.string().max(2_000).optional().catch(undefined),
       failed: z
-        .enum(['folders-unreadable', 'registry-unreadable', 'move-running'])
+        .enum(['folders-unreadable', 'registry-unreadable', 'move-running', 'window-not-saved'])
         .optional()
         .catch(undefined)
     }),

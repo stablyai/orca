@@ -73,19 +73,21 @@ export function ompDefaultAgentDir(
 
 /** OMP takes a named profile's folder, under its own home, over PI_CODING_AGENT_DIR. */
 export function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
-  const profile = normalizedOmpProfile(
-    readEnvironmentVariable(env, 'OMP_PROFILE') ?? readEnvironmentVariable(env, 'PI_PROFILE')
-  )
-  return profile
-    ? join(
-        readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ||
-          homedir(),
-        readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp',
-        'profiles',
-        profile,
-        'agent'
-      )
-    : readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')
+  const piProfile = readEnvironmentVariable(env, 'PI_PROFILE')
+  const profile = normalizedOmpProfile(readEnvironmentVariable(env, 'OMP_PROFILE') ?? piProfile)
+  const home =
+    readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') || homedir()
+  const profileAgentDir = (name: string): string =>
+    join(home, readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp', 'profiles', name, 'agent')
+  if (profile) {
+    return profileAgentDir(profile)
+  }
+  const agentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')
+  const inheritedProfile = normalizedOmpProfile(piProfile)
+  // OMP ignores a folder a parent run derived from the PI_PROFILE that OMP_PROFILE now overrides.
+  return inheritedProfile && agentDir === profileAgentDir(inheritedProfile)
+    ? ompDefaultAgentDir(home, env)
+    : agentDir
 }
 
 /** OMP's string forms of `enabled`; anything else counts as unset. */

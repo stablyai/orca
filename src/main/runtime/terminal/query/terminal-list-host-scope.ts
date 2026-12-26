@@ -23,7 +23,7 @@ export class TerminalListHostScope {
     includeConfiguredHosts = true
   ): Set<ExecutionHostId> {
     const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const hostId of this.host.getStore()?.getWorkspaceSessionHostIds?.() ?? []) {
+    for (const hostId of this.host.getStore()?.getWorkspaceSessionHostIds() ?? []) {
       hostIds.add(hostId)
     }
     for (const hostId of additionalHostIds) {
@@ -44,6 +44,13 @@ export class TerminalListHostScope {
       }
     }
     return hostIds
+  }
+
+  knowsHostOutside(queriedHostIds: ReadonlySet<ExecutionHostId>): boolean {
+    return [...this.knownHostIds(queriedHostIds)].some((hostId) => {
+      const parsed = parseExecutionHostId(hostId)
+      return parsed?.kind !== 'runtime' && !queriedHostIds.has(hostId)
+    })
   }
 
   build(

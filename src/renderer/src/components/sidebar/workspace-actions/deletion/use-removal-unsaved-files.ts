@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -8,7 +8,12 @@ import {
   flushRemovalPendingEdits,
   lastViewUnsavedFiles
 } from '@/components/editor/save/flush/removal-unsaved-editor-files'
-import { runAfterEditorFramesFlush } from '@/components/editor/save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import {
+  listOtherWindowUnsavedFiles,
+  NO_UNSAVED_FILES,
+  type RemovalUnsavedFile
+} from './other-window-unsaved-files'
 
 function collectRemovalUnsavedFiles(
   openFiles: AppState['openFiles'],
@@ -19,11 +24,45 @@ function collectRemovalUnsavedFiles(
   return lastViewUnsavedFiles(state, worktreePurgeClosedFileIds(state, targets))
 }
 
+/** Files other windows hold unsaved, listed again when the user comes back from one. */
+function useOtherWindowUnsavedFiles(
+  targets: readonly WorktreePurgeTarget[],
+  enabled: boolean
+): readonly RemovalUnsavedFile[] {
+  const [files, setFiles] = useState(NO_UNSAVED_FILES)
+
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    let current = true
+    const list = (): void => {
+      listOtherWindowUnsavedFiles(targets).then(
+        (listed) => {
+          if (current) {
+            setFiles(listed)
+          }
+        },
+        (error: unknown) => console.warn('[editor] listing unsaved files elsewhere failed', error)
+      )
+    }
+    list()
+    window.addEventListener('focus', list)
+    return () => {
+      current = false
+      window.removeEventListener('focus', list)
+    }
+  }, [enabled, targets])
+
+  return files
+}
+
 /** Unsaved editor files a removal would discard. Memoize targets so the set stays stable. */
 export function useRemovalUnsavedFiles(
   targets: readonly WorktreePurgeTarget[],
   enabled: boolean
-): ReturnType<typeof lastViewUnsavedFiles> {
+): readonly RemovalUnsavedFile[] {
+  const elsewhere = useOtherWindowUnsavedFiles(targets, enabled)
   const openFiles = useAppStoreKey('openFiles', (openFiles) => (enabled ? openFiles : null))
   const editorDrafts = useAppStoreKey('editorDrafts', (editorDrafts) =>
     enabled ? editorDrafts : null
@@ -44,6 +83,9 @@ export function useRemovalUnsavedFiles(
     if (!openFiles || !editorDrafts) {
       return []
     }
-    return collectRemovalUnsavedFiles(openFiles, editorDrafts, targets)
-  }, [editorDrafts, openFiles, targets])
+    return [
+      ...collectRemovalUnsavedFiles(openFiles, editorDrafts, targets),
+      ...elsewhere.filter((file) => targets.some((target) => target.id === file.worktreeId))
+    ]
+  }, [editorDrafts, elsewhere, openFiles, targets])
 }

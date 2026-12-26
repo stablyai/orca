@@ -1,9 +1,9 @@
 // The Google account a google.* call acts as, once the calling run may use Google at all, and who a
 // bot's write is for when someone other than its owner asked.
-import { askedByLine, withAskedBy, type BotWriteTurn } from '../../bots/bot-owner-writes'
-import { readGoogleRefusal } from '../../bots/bot-google-access'
-import { botOfToken } from '../../bots/bot-of-caller'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { askedByLine, withAskedBy, type BotWriteTurn } from '../../bots/access/bot-owner-writes'
+import { readGoogleRefusal } from '../../bots/connectors/bot-google-access'
+import { botOfToken } from '../../bots/access/bot-of-caller'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { googleApi, type GoogleApi } from '../../google/google-api-client'
 import { listGoogleAccounts, readGoogleDefaultAccount } from '../../google/google-credential-store'
 import { gmailLinksAccount } from '../../google/google-gmail-ref'
@@ -15,7 +15,7 @@ import {
   googleAccountNotAllowed
 } from '../../../shared/google/google-bot-accounts'
 import { InvalidArgumentError, type RpcContext } from './core'
-import { readBotWriteTurn } from './methods/bot-write-turn'
+import { readBotWriteTurn } from './methods/bots/access/write-turn'
 
 type GoogleCaller = { botToken?: string; callerSessionId?: string }
 

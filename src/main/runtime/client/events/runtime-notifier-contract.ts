@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
-import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../../shared/bots/core/bot-change-scope'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type {
@@ -57,7 +57,9 @@ export type ActivateWorktreeContext = {
   creatorWindowKey?: string
 }
 
-export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
+export type FocusEditorTabOptions =
+  | { userInitiated: true; roomMemberSessionId?: string }
+  | { inPlace: true }
 export type RuntimeNotifier = {
   /** CLI hooks a launch in this terminal set up, for the window showing it. */
   agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
@@ -173,7 +175,11 @@ export type RuntimeNotifier = {
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
    *  worktree without showing that worktree. */
   focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
-  closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
+  closeSessionTab?(
+    tabId: string,
+    worktreeId: string,
+    options?: { force?: boolean }
+  ): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
   movePaneToNewTab?(

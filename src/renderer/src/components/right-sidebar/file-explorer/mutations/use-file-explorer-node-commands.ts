@@ -1,7 +1,7 @@
 import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
-import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
+import { createNewTerminalTab } from '@/lib/workspace/tabs/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   buildAddProjectFromFolderModalData,
@@ -11,7 +11,7 @@ import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projec
 import type { FileExplorerSelectionMode } from '../selection/file-explorer-selection'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
 import type { InlineInput } from './file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'

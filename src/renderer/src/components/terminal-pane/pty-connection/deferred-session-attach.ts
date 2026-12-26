@@ -1,5 +1,7 @@
-import type { ConnectPanePtySession } from './connect-pane-pty-session'
-import { runDeferredSessionReattachChoice } from './reattach/deferred-session-reattach-choice'
+import {
+  runDeferredSessionReattachChoice,
+  type DeferredSessionReattachChoiceSession
+} from './reattach/deferred-session-reattach-choice'
 import { connectUnservedSshPaneTarget } from './host-ownership/unserved-ssh-pane-connect'
 import { startDeferredSessionReattach } from './reattach/deferred-session-reattach-connect'
 import { isPureClientPairedPane, mainStartsLocalPane } from './spawn/main-starts-pane'
@@ -10,7 +12,7 @@ import {
   restartMainStartedPane
 } from './attach/main-pane-attach'
 
-export function runDeferredSessionAttach(session: ConnectPanePtySession): void {
+export function runDeferredSessionAttach(session: DeferredSessionReattachChoiceSession): void {
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): reattach the relay-era terminal it still runs.
   if (session.legacyRelayBridgePtyId && !session.pendingReplacedPtyId) {
     startDeferredSessionReattach(session, session.legacyRelayBridgePtyId)

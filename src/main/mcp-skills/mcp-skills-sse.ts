@@ -1,8 +1,8 @@
-import { record } from './mcp-skill-entries'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export function parsedMessage(text: string): Record<string, unknown> | null {
   try {
-    return record(JSON.parse(text))
+    return asPlainRecord(JSON.parse(text))
   } catch {
     return null
   }
@@ -15,7 +15,7 @@ export function isAnswerTo(message: Record<string, unknown> | null, id: number):
   if ('result' in message) {
     return !('error' in message)
   }
-  const error = record(message.error)
+  const error = asPlainRecord(message.error)
   return typeof error?.code === 'number' && typeof error.message === 'string'
 }
 

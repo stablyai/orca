@@ -17,7 +17,7 @@ import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import {
   refusedForOlderHostPurposeLimit,
   type BotProposal
-} from '../../../../src/shared/bots/bot-proposal'
+} from '../../../../src/shared/bots/create/bot-proposal'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'

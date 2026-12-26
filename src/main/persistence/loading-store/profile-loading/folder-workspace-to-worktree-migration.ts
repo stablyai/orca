@@ -6,7 +6,7 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceInstanceId } from '../../../ipc/worktrees/folder-workspace-model'
+import { getFolderWorkspaceInstanceId } from '../../../workspaces/catalog/folder-workspace-model'
 import { migrateWorktreeIdentity } from '../../tracking-repos/worktree-identity-migration'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -50,7 +50,7 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
     linkedTask,
     updatedAt: _updatedAt,
     orcadRetained: _orcadRetained,
-    // First-message rename state is folder-title state; project instance ids have no title-rename path.
+    // Migration pins the existing title, so a pending rename must not follow it.
     pendingFirstAgentMessageRename: _pendingFirstAgentMessageRename,
     firstAgentMessageRenameError: _firstAgentMessageRenameError,
     ...shared

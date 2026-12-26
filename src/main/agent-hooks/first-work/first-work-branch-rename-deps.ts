@@ -1,3 +1,4 @@
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -17,6 +18,9 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     getRepo: (repoId: string) => Repo | undefined
     getCurrentDisplayName: (worktreeId: string) => string | undefined
     getFolderProject?: (worktreeId: string) => Repo | undefined
+    getFolderRenameMeta?: (id: string) => WorktreeMeta | undefined
+    setFolderRenameSource?: (id: string, source: WorktreeMeta['folderRenameSource']) => void
+    resumeFolderRename?: (worktreeId: string, incarnation: string) => Promise<unknown> | undefined
     getFolderWorkspacePath?: (worktreeId: string) => string | undefined
     isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
     isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
@@ -34,6 +38,10 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
       error: string | null,
       failureOutput?: AgentGenerationFailureOutput | null
     ) => void
-    resolveWorktreeIdForTab: (tabId: string) => string | undefined
+    resolveWorktreeIdForTab: (
+      tabId: string,
+      hint?: string,
+      allowScan?: boolean
+    ) => string | undefined
     onRenamed: (repoId: string) => void
   }

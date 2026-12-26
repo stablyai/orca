@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 const capture = (name: string): string =>
   readFileSync(join(__dirname, '../../__fixtures__', `${name}.txt`), 'utf8')
@@ -29,28 +28,37 @@ const A_TO_B: ClaudeAccountSelectionChange = {
 }
 
 class ComposerRuntime extends OrcaRuntimeService {
+  constructor() {
+    super()
+    const moves = this.parts.usageLimits['paneMoves'].claude
+    vi.spyOn(moves, 'paneOf').mockImplementation((pty) => {
+      const running = moves.restartedPanes.get(pty.ptyId)
+      return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
+    })
+  }
+
   async show(ptyId: string, agent: TuiAgent, screen: string): Promise<void> {
     this.registerPty(ptyId, 'wt-1')
-    this.ptysById.get(ptyId)!.launchAgent = agent
-    this.onPtyData(ptyId, screen, 1)
-    await this.headlessTerminals.get(ptyId)!.writeChain
+    this.parts.records.ptysById.get(ptyId)!.launchAgent = agent
+    this.parts.ingestion.onPtyData(ptyId, screen, 1)
+    await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
   }
 
   selectClaudeElsewhere(change: ClaudeAccountSelectionChange) {
-    return this.onClaudeAccountSelected(change)
+    return this.parts.usageLimits.onClaudeAccountSelected(change)
   }
 
   showSelectedClaudeAccount(accountId: string): void {
-    vi.spyOn(this.accounts, 'getClaudeAccountsSnapshot').mockReturnValue(at(accountId).state)
+    vi.spyOn(this.parts.host.accounts, 'getClaudeAccountsSnapshot').mockReturnValue(
+      at(accountId).state
+    )
   }
 
   runClaudeConversation(ptyId: string, accountId: string): void {
-    this.restartedClaudePanes.set(ptyId, { session: { key: 'session_id', id: ptyId }, accountId })
-  }
-
-  protected claudePaneOf(pty: RuntimePtyWorktreeRecord) {
-    const running = this.restartedClaudePanes.get(pty.ptyId)
-    return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
+    this.parts.usageLimits['paneMoves'].claude.restartedPanes.set(ptyId, {
+      session: { key: 'session_id', id: ptyId },
+      accountId
+    })
   }
 }
 
@@ -105,48 +113,10 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     ['agy-ready', 'antigravity', capture('antigravity-1-4-11-ready-background-task')],
     ['no-composer', 'claude', 'plain output\r\n']
   ])
-  expect(shown.filter((ptyId) => panes.composerHoldsUnsentText(ptyId))).toEqual([
+  expect(shown.filter((ptyId) => panes.parts.input.composerHoldsUnsentText(ptyId))).toEqual([
     'claude-draft',
     'codex-tall-draft',
     'agy-draft'
-  ])
-})
-
-it('names the Claude terminals that may have unsent text when the CLI or a phone switches accounts', async () => {
-  const panes = await runtimeShowing([
-    ['draft', 'claude', CLAUDE_DRAFT],
-    ['empty', 'claude', CLAUDE_EMPTY],
-    // Stopped inside a synchronized frame, so what the prompt holds is unknown.
-    ['mid-frame', 'claude', `${CLAUDE_EMPTY}\x1b[?2026h`],
-    ['codex', 'codex', CODEX_TALL_DRAFT]
-  ])
-  // Reattached after a relaunch, before anything showed them: only the provider has their screens.
-  for (const ptyId of ['unshown-draft', 'unshown-empty']) {
-    panes.registerPty(ptyId, 'wt-1')
-    panes['ptysById'].get(ptyId)!.launchAgent = 'claude'
-    shown.push(ptyId)
-  }
-  panes.attachWindow(1)
-  const accountSelectedElsewhere = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch calls only this notice.
-  panes.setNotifier({ accountSelectedElsewhere } as never)
-  // The desktop undid the first switch while its prompts were being read.
-  panes.showSelectedClaudeAccount('a')
-  await panes.selectClaudeElsewhere(A_TO_B)
-  await panes.selectClaudeElsewhere({ ...A_TO_B, before: at('b'), after: at('a') })
-
-  await vi.waitFor(() => expect(accountSelectedElsewhere).toHaveBeenCalled())
-  expect(accountSelectedElsewhere.mock.calls).toEqual([
-    [
-      'claude',
-      {
-        ...A_TO_B,
-        before: at('b'),
-        after: at('a'),
-        unsentPtyIds: ['draft', 'mid-frame', 'unshown-draft'],
-        promptsReadAt: expect.any(Number)
-      }
-    ]
   ])
 })
 
@@ -159,16 +129,16 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   panes.runClaudeConversation('mid-frame', 'a')
   panes.showSelectedClaudeAccount('b')
   const wouldStop: [ptyId: string, stops: boolean][] = []
-  vi.spyOn(panes, 'restartAgentPaneInPlace').mockImplementation(
+  vi.spyOn(panes.parts.restarts, 'restartAgentPaneInPlace').mockImplementation(
     async (ptyId, _session, stillCurrent, beforeStop) => {
-      panes.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
+      panes.parts.ingestion.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
       const current = await stillCurrent?.()
-      wouldStop.push([ptyId, !!current && !!beforeStop?.(panes['ptysById'].get(ptyId)!)])
+      wouldStop.push([ptyId, !!current && !!beforeStop?.(panes.parts.records.ptysById.get(ptyId)!)])
       return { ok: false, reason: 'busy' }
     }
   )
 
-  await panes.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
+  await panes.parts.usageLimits.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
   // The plan read both prompts as empty, so one unreadable by now still moves as announced.
   const switched = [
     ['typed', false],
@@ -176,8 +146,10 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   ]
   await vi.waitFor(() => expect(wouldStop).toEqual(switched))
   // Under Ask, the switch leaves the same terminals running until a person answers.
-  expect(await panes.moveRunningClaudePanes(A_TO_B)).toMatchObject({ canRestart: 2 })
-  await panes.moveRunningClaudePanes({ ...A_TO_B, answersAskFor: 'b' })
+  expect(await panes.parts.usageLimits.moveRunningClaudePanes(A_TO_B)).toMatchObject({
+    canRestart: 2
+  })
+  await panes.parts.usageLimits.moveRunningClaudePanes({ ...A_TO_B, answersAskFor: 'b' })
   await vi.waitFor(() =>
     expect(wouldStop).toEqual([...switched, ['typed', true], ['mid-frame', true]])
   )

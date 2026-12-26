@@ -133,7 +133,7 @@ export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, conte
 
 function outcomeRecord(
   record: WslMoveOrchestratorRecord,
-  outcome: WslMoveOutcome,
+  outcome: Exclude<WslMoveOutcome, { next: 'distro-replaced' }>,
   context: {
     now: number
     appVersion: string
@@ -171,7 +171,7 @@ function outcomeRecord(
       )
     }
     case 'transient':
-      return failedAttempt(record, outcome.reason, now, appVersion, context.paused === true)
+      return failedAttempt(record, outcome, now, appVersion, context.paused === true)
     case 'parked':
       return outcome.reason === 'not-now'
         ? withWslMoveOrchestratorState(

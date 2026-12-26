@@ -39,7 +39,7 @@ export type WslOrcadLaunch =
   | ({
       outcome: 'deferred'
       distro: string
-      /** The incumbent could not start because the slot guard refused it; the deferral follows from that. */
+      /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
       launchBlocked?: OrcadLaunchBlockedError
     } & WslHostDeferredUpdate)
 
@@ -51,11 +51,15 @@ export type WslOrcadDeployOptions = {
   intent?: OrcadUpdateIntent
   /** With intent `update`: pass live terminals (or a confirmed uncounted census), only over this build. */
   pastLiveTerminals?: WslHostPastLiveTerminals
+  /** The user asked to set the last server's leftover files aside once it is proven gone. */
+  setAsideLeftovers?: boolean
   signal?: AbortSignal
   /** Defaults to one created over `userData`; the app should pass its shared instance. */
   holder?: WslDistroHolder
   createTransport?: (target: WslOrcadHostTarget) => OrcadHostTransport & { dispose?(): void }
   readRegistryId?: (distro: string) => Promise<string | null>
+  /** The registry id the host was paired under; null when the user's Connect accepts another. */
+  recordedDistroId?: string | null
   readIncumbent?: typeof readWslOrcadIncumbent
   /** This desktop's enrolled pairing, which the incumbent's terminal count authenticates with. */
   pairedOffer?: PairingOffer | null
@@ -73,5 +77,5 @@ export type WslOrcadDeployOptions = {
 /** What a bridge connect passes straight through to its deploy. */
 export type WslOrcadConnectDeployOptions = Pick<
   WslOrcadDeployOptions,
-  'pastLiveTerminals' | 'requireInstalled'
+  'pastLiveTerminals' | 'requireInstalled' | 'setAsideLeftovers'
 >

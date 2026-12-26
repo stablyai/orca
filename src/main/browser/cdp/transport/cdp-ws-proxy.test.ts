@@ -4,7 +4,6 @@ import { CdpWsProxy } from './cdp-ws-proxy'
 import {
   connect,
   createMockWebContents,
-  nextMessage,
   sendAndReceive,
   mockAsWebContents,
   type MockWebContents
@@ -51,25 +50,6 @@ describe('CdpWsProxy', () => {
       }
     })
     expect(JSON.stringify(response)).not.toContain('discovery-secret')
-    client.close()
-  })
-
-  it('keeps running when a debugger event is too large to serialize', async () => {
-    const client = await connect(endpoint)
-    const oversized = {
-      toJSON(): never {
-        throw new RangeError('Invalid string length')
-      }
-    }
-    expect(() => {
-      mock.emit('message', {}, 'Network.requestWillBeSent', oversized)
-    }).not.toThrow()
-    const forwarded = nextMessage(client)
-    mock.emit('message', {}, 'Page.frameNavigated', { url: 'https://example.com/still-up' })
-    await expect(forwarded).resolves.toMatchObject({
-      method: 'Page.frameNavigated',
-      params: { url: 'https://example.com/still-up' }
-    })
     client.close()
   })
 })

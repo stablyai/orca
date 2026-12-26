@@ -2,7 +2,7 @@ import { useCardBot } from '@/lib/bot-catalog'
 import { Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botToolSubtitle, botToolTitle } from '../../../../shared/bots/bot-tool-labels'
+import { botToolSubtitle, botToolTitle } from '../../../../shared/bots/tools/bot-tool-labels'
 import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
 import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
@@ -12,7 +12,7 @@ import {
   BOT_TOOL_ADDED_CARD_COPY,
   botToolAddedCardView,
   type BotToolAddedCardSay
-} from '../../../../shared/bots/bot-tool-added-card-view'
+} from '../../../../shared/bots/tools/bot-tool-added-card-view'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import {

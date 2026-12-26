@@ -66,7 +66,7 @@ export async function chooseWorkerFollowUpPlacement(
   found: WorkerTerminalResourceRow | undefined,
   release: LeftoverShellRelease
 ): Promise<WorkerFollowUpPlacement> {
-  const worker = db.getWorkerDispatch(found?.origin_dispatch_id ?? latest.id)
+  const worker = db.workerDispatches.getWorkerDispatch(found?.origin_dispatch_id ?? latest.id)
   const worktreeId = found?.worktree_id ?? worker?.worktree_id
   if (!worker || !worktreeId) {
     throw notRestartable(latest.id)
@@ -129,7 +129,9 @@ export async function chooseWorkerFollowUpPlacement(
     return { delivery: 'follow_up', worktreeId, terminal: open }
   }
   // Read after any close above, which saves the conversation the pane last reported.
-  const session = readWorkerResumeSession(resource && db.getWorkerTerminalResource(resource.id))
+  const session = readWorkerResumeSession(
+    resource && db.workerTerminals.getWorkerTerminalResource(resource.id)
+  )
   if (session && isResumableTuiAgent(session.agent)) {
     const userTab = await userTabHoldingSession(runtime, session)
     return userTab
@@ -142,7 +144,13 @@ export async function chooseWorkerFollowUpPlacement(
           reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
           reopen: (dispatchId, launchPreferences) =>
-            reopenWorkerTerminal(runtime, worktreeId, session, dispatchId, launchPreferences)
+            reopenWorkerTerminal(
+              runtime.parts.mobileTerminals,
+              worktreeId,
+              session,
+              dispatchId,
+              launchPreferences
+            )
         }
   }
   if (!options.agent) {
@@ -214,7 +222,7 @@ async function releaseLeftoverShell(
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
-  const requested = db.requestWorkerTerminalRelease(dispatchId)
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
     await completeWorkerTerminalRelease({
@@ -236,7 +244,7 @@ async function settledRelease(
   let current = resource
   while (releaseInProgress(current) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 250))
-    current = db.getWorkerTerminalResource(resource.id) ?? current
+    current = db.workerTerminals.getWorkerTerminalResource(resource.id) ?? current
   }
   return current
 }

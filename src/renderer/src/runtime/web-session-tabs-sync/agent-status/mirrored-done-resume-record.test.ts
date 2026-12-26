@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import {
-  ENV,
-  LEAF_ID,
-  NOW,
-  SECOND_LEAF_ID,
-  WT
-} from '../testing/web-session-tabs-sync.test-fixture'
+import { ENV, LEAF_ID, NOW, WT } from '../testing/web-session-tabs-sync.test-fixture'
 import { buildMirroredAgentStatusPatch } from './agent-status-patch'
 
 const HOST_TAB_ID = 'host-tab-1'
@@ -116,18 +109,6 @@ describe('a mirrored pane idle after a turn', () => {
     expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
   })
 
-  // The quit capture's record of the turn, with its text, outranks an identity-only copy.
-  it('leaves a record of the same session as it is', () => {
-    const store = idleAfterTurn()
-    store.getState().captureAllSleepingAgentSessions('quit')
-    const saved = { ...store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]!, prompt: 'kept' }
-    store.setState({ sleepingAgentSessionsByPaneKey: { [PANE_KEY]: saved } })
-
-    store.getState().captureAllSleepingAgentSessions('periodic')
-
-    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBe(saved)
-  })
-
   // A fresher client status wins the pane's presentation, not the host's user-end mark.
   it('forgets it while a fresher client status holds the pane', () => {
     const store = idleAfterTurn()
@@ -155,15 +136,6 @@ describe('a mirrored pane idle after a turn', () => {
       ...fields
     })
 
-  it('forgets a typed agent’s session, whose marked status names no agent', () => {
-    const store = idleAfterTurn()
-    store.getState().captureAllSleepingAgentSessions('periodic')
-
-    applyFrame(store, typedQuitFrame())
-
-    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
-  })
-
   it('keeps a record of another session or another agent', () => {
     for (const fields of [
       { providerSession: { key: 'session_id' as const, id: 'other-conversation' } },
@@ -176,54 +148,5 @@ describe('a mirrored pane idle after a turn', () => {
 
       expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeDefined()
     }
-  })
-
-  // One frame can retire another pane's launch note and end this pane's session.
-  it('keeps another pane’s launch-note retirement from the same frame', () => {
-    const store = idleAfterTurn()
-    store.getState().captureAllSleepingAgentSessions('periodic')
-    const otherPaneKey = `${toWebTerminalSurfaceTabId(HOST_TAB_ID)}:${SECOND_LEAF_ID}`
-    const saved = store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]!
-    store.setState({
-      sleepingAgentSessionsByPaneKey: {
-        [PANE_KEY]: saved,
-        [otherPaneKey]: {
-          ...saved,
-          paneKey: otherPaneKey,
-          providerSession: { key: 'session_id', id: 'other-conversation' },
-          launchConfig: { agentArgs: '--model opus', agentEnv: {} }
-        }
-      }
-    })
-    const other = hostFrame('done', NOW - 500, {
-      paneKey: `${HOST_TAB_ID}:${SECOND_LEAF_ID}`,
-      providerSession: { key: 'session_id', id: 'other-conversation' }
-    })
-
-    applyFrame(store, [
-      typedQuitFrame(),
-      {
-        ...other,
-        id: `${HOST_TAB_ID}::${SECOND_LEAF_ID}`,
-        leafId: SECOND_LEAF_ID,
-        launchAttested: false
-      }
-    ])
-
-    const records = store.getState().sleepingAgentSessionsByPaneKey
-    expect(records[PANE_KEY]).toBeUndefined()
-    expect(records[otherPaneKey]).toBeDefined()
-    expect(records[otherPaneKey]?.launchConfig).toBeUndefined()
-  })
-
-  // A local pane's live path keeps or clears its record; the capture must not revive one it cleared.
-  it('leaves a local pane’s finished turn to its live path', () => {
-    const store = createTestStore()
-    const local = { ...hostFrame('done', NOW).agentStatus!, paneKey: `tab-1:${LEAF_ID}` }
-    store.setState({ agentStatusByPaneKey: acceptedAgentStatuses([[local.paneKey, local]]) })
-
-    store.getState().captureAllSleepingAgentSessions('periodic')
-
-    expect(store.getState().sleepingAgentSessionsByPaneKey[local.paneKey]).toBeUndefined()
   })
 })

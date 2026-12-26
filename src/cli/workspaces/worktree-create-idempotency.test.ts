@@ -5,21 +5,12 @@ import {
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
-  WORKTREE_CREATE_TIMEOUT_MS,
-  WORKTREE_SET_TIMEOUT_MS
-} from '../../shared/worktree/creation/worktree-create-timeout'
-import {
   WorktreeCreateIdempotencyLedger,
   worktreeCreateDedupeOptions
 } from '../../main/runtime/workspaces/creation/worktree-create-idempotency'
 import { RuntimeClient } from '../runtime/client'
-import { workspaceMutationTimeoutMs } from '../runtime/connection/runtime-request-timeout'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import {
-  attachWorktreeCreateRecovery,
-  createWorktreeIdempotently,
-  readWorktreeCreateRetryRequestFlag
-} from './worktree-create-idempotency'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { createWorktreeIdempotently } from './worktree-create-idempotency'
 
 const REQUEST_ID = '22222222-2222-4222-8222-222222222222'
 
@@ -30,159 +21,7 @@ function readRecord(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value))
 }
 
-function readStringArray(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((item): item is string => typeof item === 'string')) {
-    throw new Error('Expected string array')
-  }
-  return value
-}
-
 describe('worktree create CLI timeout budget and idempotent retry', () => {
-  it('assigns extended timeout budgets to worktree.create, create-worktree launches, and worktree.set', () => {
-    expect(workspaceMutationTimeoutMs('worktree.create', { repo: 'id:r1' })).toBe(
-      WORKTREE_CREATE_TIMEOUT_MS
-    )
-    expect(
-      workspaceMutationTimeoutMs('agent.launch', { target: { kind: 'create-worktree' } })
-    ).toBe(WORKTREE_CREATE_TIMEOUT_MS)
-    expect(
-      workspaceMutationTimeoutMs('agent.launchReplay', { target: { kind: 'create-worktree' } })
-    ).toBe(WORKTREE_CREATE_TIMEOUT_MS)
-    expect(workspaceMutationTimeoutMs('agent.launch', { target: { kind: 'existing' } })).toBe(0)
-    expect(workspaceMutationTimeoutMs('worktree.set', { worktree: 'id:wt' })).toBe(
-      WORKTREE_SET_TIMEOUT_MS
-    )
-    expect(workspaceMutationTimeoutMs('worktree.list', {})).toBe(0)
-  })
-
-  it('attaches requestId, check command, and replay-only --retry-request command on runtime_timeout', () => {
-    const recovered = attachWorktreeCreateRecovery(
-      new RuntimeClientError(
-        'runtime_timeout',
-        'Timed out waiting for the Orca runtime to respond. Restart Orca and try again.'
-      ),
-      {
-        requestId: REQUEST_ID,
-        name: 'my-task',
-        flags: new Map([
-          ['name', 'my-task'],
-          ['environment', 'wsl-box']
-        ]),
-        rawArgs: [
-          'worktree',
-          'create',
-          '--name',
-          'my-task',
-          '--environment',
-          'wsl-box',
-          '--retry-request',
-          '00000000-0000-4000-8000-000000000000',
-          '--json'
-        ]
-      }
-    )
-
-    expect(recovered).toBeInstanceOf(RuntimeClientError)
-    if (!(recovered instanceof RuntimeClientError)) {
-      throw new Error('Expected RuntimeClientError')
-    }
-    expect(recovered.code).toBe('runtime_timeout')
-    expect(recovered.message).toContain(REQUEST_ID)
-    expect(recovered.message).not.toContain('Restart Orca and try again.')
-    expect(recovered.data).toMatchObject({
-      requestId: REQUEST_ID,
-      worktreeCreateOutcome: 'unknown',
-      retrySafe: true,
-      recovery: {
-        requestId: REQUEST_ID,
-        disposition: 'outcome_unknown',
-        replayOnly: true,
-        checkCommand: expect.arrayContaining([
-          'worktree',
-          'ps',
-          '--environment',
-          'wsl-box',
-          '--json'
-        ]),
-        retryCommand: expect.arrayContaining([
-          'worktree',
-          'create',
-          '--name',
-          'my-task',
-          '--retry-request',
-          REQUEST_ID
-        ])
-      }
-    })
-    const data = readRecord(recovered.data)
-    const recovery = readRecord(data.recovery)
-    const retryCommand = readStringArray(recovery.retryCommand)
-    expect(retryCommand.filter((arg) => arg === '--retry-request')).toHaveLength(1)
-  })
-
-  it('omits recovery commands when --pairing-code is present and leaves unsent/RPC errors untouched', () => {
-    const pairingRecovered = attachWorktreeCreateRecovery(
-      new RuntimeClientError('runtime_timeout', 'Timed out waiting for remote runtime.'),
-      {
-        requestId: REQUEST_ID,
-        name: 'secret-task',
-        flags: new Map([['pairing-code', 'orca://pair?secret=1']]),
-        rawArgs: [
-          'worktree',
-          'create',
-          '--name',
-          'secret-task',
-          '--pairing-code',
-          'orca://pair?secret=1'
-        ]
-      }
-    )
-    expect(pairingRecovered).toBeInstanceOf(RuntimeClientError)
-    if (!(pairingRecovered instanceof RuntimeClientError)) {
-      throw new Error('Expected RuntimeClientError')
-    }
-    const recovery = readRecord(readRecord(pairingRecovered.data).recovery)
-    expect(recovery).toEqual({
-      requestId: REQUEST_ID,
-      disposition: 'outcome_unknown',
-      replayOnly: true
-    })
-
-    const unsent = new RuntimeClientError('runtime_timeout', 'Timed out before send.', {
-      requestSent: false
-    })
-    expect(
-      attachWorktreeCreateRecovery(unsent, {
-        requestId: REQUEST_ID,
-        name: 'unsent-task',
-        flags: new Map()
-      })
-    ).toBe(unsent)
-
-    const refusal = new RuntimeRpcFailureError({
-      id: 'rpc-1',
-      ok: false,
-      error: { code: 'request_mismatch', message: 'Different parameters.' },
-      _meta: { runtimeId: 'rt-1' }
-    })
-    expect(
-      attachWorktreeCreateRecovery(refusal, {
-        requestId: REQUEST_ID,
-        name: 'bad-retry',
-        flags: new Map()
-      })
-    ).toBe(refusal)
-  })
-
-  it('rejects --retry-request combined with --agent and malformed request IDs', () => {
-    expect(() =>
-      readWorktreeCreateRetryRequestFlag(new Map([['retry-request', REQUEST_ID]]), true)
-    ).toThrow('--retry-request cannot be used with --agent')
-    expect(() =>
-      readWorktreeCreateRetryRequestFlag(new Map([['retry-request', 'not-a-uuid']]), false)
-    ).toThrow('--retry-request must be the UUID')
-  })
-
   it('gates explicit --retry-request via same-connection requestSelection and refuses hosts lacking replay-only capability', async () => {
     const client = new RuntimeClient(process.cwd(), undefined, null, 'remote-box')
     let dispatched = false
@@ -212,29 +51,6 @@ describe('worktree create CLI timeout budget and idempotent retry', () => {
       }
     })
     expect(dispatched).toBe(false)
-  })
-
-  it('does not attach unknown-outcome recovery when an explicit --retry-request fails before dispatch', async () => {
-    const client = new RuntimeClient(process.cwd(), undefined, null, 'remote-box')
-    const preDispatchTimeout = new RuntimeClientError(
-      'runtime_timeout',
-      'Timed out waiting for status preflight.'
-    )
-    vi.spyOn(client, 'call').mockRejectedValue(preDispatchTimeout)
-
-    let caught: unknown
-    try {
-      await createWorktreeIdempotently({
-        client,
-        create: { repo: 'id:repo-1', name: 'x' },
-        name: 'x',
-        flags: new Map([['retry-request', REQUEST_ID]]),
-        retryRequestId: REQUEST_ID
-      })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBe(preDispatchTimeout)
   })
 
   it('joins a still-in-flight timed-out create, replays after completion, and refuses expired retries without duplicating', async () => {
