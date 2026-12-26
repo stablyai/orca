@@ -193,10 +193,10 @@
         "removalUnrecorded": "Orca konnte nicht erfassen, was nach dem Entfernen noch läuft: {{detail}}",
         "serverIdentityReset": "Dort läuft ein zurückgesetzter oder neu installierter Server, nicht der, mit dem dieser Computer gekoppelt wurde. Füge den Host erneut hinzu, um ihn zu koppeln.",
         "runsAsOtherUser": "Läuft als {{user}}. Um {{defaultUser}} zu verwenden, entferne den Host und füge ihn erneut hinzu.",
-        "installLockWait_one": "Warte, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Orca in etwa {{count}} Minute.",
-        "installLockWait_other": "Warte, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Orca in etwa {{count}} Minuten.",
-        "installLockWaitGivesUp_one": "Warte, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minute auf zu warten.",
-        "installLockWaitGivesUp_other": "Warte, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minuten auf zu warten.",
+        "installLockWait_one": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Orca in etwa {{count}} Minute.",
+        "installLockWait_other": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls übernimmt Orca in etwa {{count}} Minuten.",
+        "installLockWaitGivesUp_one": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minute auf zu warten.",
+        "installLockWaitGivesUp_other": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minuten auf zu warten.",
         "installLockWaitHolderGone": "Die andere Orca-Installation in dieser Distribution wurde beendet. Orca übernimmt in wenigen Sekunden.",
         "setAsideServerRunning": "In {{distro}} läuft noch ein Orca-Server (Prozess {{pid}}). Schließe Orca überall sonst, wo es mit {{distro}} verbunden ist. Läuft der Server weiter, beende ihn mit `kill {{pid}}` in {{distro}}. Dadurch werden auch seine offenen Terminals und Agenten beendet. Versuche es dann erneut.",
         "setAsidePortHere": "Ein Programm in {{distro}} verwendet Port {{port}}. Schließe es und versuche es dann erneut.",
@@ -777,7 +777,7 @@
       "annotateMode": "Anmerken, Erfassen oder Zeichnen"
     },
     "loadStall": {
-      "waitingForHost": "Warte auf {{host}}…"
+      "waitingForHost": "Warten auf {{host}}…"
     },
     "annotatePalette": {
       "annotateTooltip": "Anmerken: Element kommentieren (A)",
@@ -814,7 +814,7 @@
       "collapseNotes": "Notizen einklappen",
       "expandNotes": "Notizen ausklappen",
       "clearNotes": "Notizen löschen",
-      "waitingForPage": "Warte auf Seite…",
+      "waitingForPage": "Warten auf Seite…",
       "pageDidNotLoad": "Seite wurde nicht geladen",
       "discardDrawing": "Zeichnung verwerfen",
       "discardDrawingTitle": "Zeichnung verwerfen (Esc)",
@@ -4762,7 +4762,7 @@
           "tokenRefreshFailed": "Token-Aktualisierung fehlgeschlagen",
           "unknown": "Unbekannter Fehler",
           "usagePageFetchFailed": "Abruf der Nutzungsseite fehlgeschlagen ({{status}})",
-          "waitingForClaudeSession": "Warte auf Claude-Sitzung",
+          "waitingForClaudeSession": "Warten auf Claude-Sitzung",
           "workspacesFetchFailed": "Abruf der Arbeitsbereiche fehlgeschlagen ({{status}})",
           "wslClaudeConfigUnavailable": "WSL-Claude-Konfiguration für {{distro}} nicht verfügbar",
           "wslCodexHomeUnavailable": "WSL-Codex-Home-Verzeichnis für {{distro}} nicht verfügbar",
@@ -32386,7 +32386,7 @@
       "wslSetupFailedShort": "Einrichtung nicht abgeschlossen",
       "wslSettingUp": "Wird eingerichtet…",
       "wslSetup": {
-        "waiting": "Warte auf {{distro}}…",
+        "waiting": "Warten auf {{distro}}…",
         "installing": "Orcas Server wird in ~/.orca-remote installiert",
         "connecting": "Verbindung wird hergestellt",
         "installingHint": "Beim ersten Mal wird auch die Linux-Node-Laufzeit heruntergeladen.",
