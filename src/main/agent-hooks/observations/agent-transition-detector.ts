@@ -43,6 +43,8 @@ export type AgentPaneChange =
       kind: 'observed'
       paneKey: string
       workspace: AgentPaneWorkspace | null
+      /** A live turn boundary arrived without changing the idle phase. */
+      idleBoundary?: AgentStatusIpcPayload
       phase: AgentPhase
       at: number
     }
@@ -127,7 +129,7 @@ export class AgentTransitionDetector {
     const unsubscribe = store.subscribeStatusRowMutations(({ before, after }) => {
       for (const paneKey of new Set([before?.paneKey, after?.paneKey])) {
         if (paneKey) {
-          this.observe(paneKey, false)
+          this.observe(paneKey, false, !!before && !!after && before.paneKey !== after.paneKey)
         }
       }
     })
@@ -214,7 +216,7 @@ export class AgentTransitionDetector {
     }
   }
 
-  private observe(paneKey: string, seed: boolean): void {
+  private observe(paneKey: string, seed: boolean, paneMoved = false): void {
     const now = this.deps.now()
     const row = this.latestRow(paneKey)
     const worktreeId = row
@@ -229,7 +231,12 @@ export class AgentTransitionDetector {
       this.track(paneKey, workspace, observed)
       return
     }
-    this.emit({ kind: 'observed', paneKey, workspace, phase: observed, at: now })
+    const news: AgentPaneChange = { kind: 'observed', paneKey, workspace, phase: observed, at: now }
+    if (!paneMoved && observed === 'done' && workspace && row?.observation?.boundary) {
+      const prior = this.phaseOf(paneKey)
+      news.idleBoundary = nextAgentPhase(prior, observed) === prior ? row : undefined
+    }
+    this.emit(news)
     this.advance(paneKey, row ? workspace : null, observed, now, (from, to) =>
       row ? hookRowTransition(from, to, row) : null
     )

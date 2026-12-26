@@ -1,5 +1,5 @@
 import { matchesClaudeOpening } from './claude-terminal-onward-gate'
-import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -13,6 +13,7 @@ import {
   classifyTerminalAdapterLimit,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
+  terminalLimitKey,
   observeTerminalLimitGate,
   isTerminalPaneCurrent,
   type TerminalLimitSwitchOutcome,
@@ -104,6 +105,9 @@ export class TerminalUsageLimit {
       return
     }
     const row = this.deps.readHookRow(change.paneKey)
+    if (row?.agentType === 'claude' && row.observation?.origin === 'launch') {
+      return
+    }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
     const entry = this.outcomeByPane.get(change.paneKey)
@@ -121,7 +125,6 @@ export class TerminalUsageLimit {
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(
         this.limitReached,
-        change.paneKey,
         eligibleRow,
         now,
         this.startedAt,
@@ -158,7 +161,6 @@ export class TerminalUsageLimit {
     if (!onward) {
       noteLocalTerminalLimit(
         this.limitReached,
-        change.paneKey,
         eligibleRow,
         adapter,
         limit,
@@ -296,6 +298,7 @@ export class TerminalUsageLimit {
     }
     entry.resolvedAccount = true
     const isCurrent = () =>
+      this.outcomeByPane.get(paneKey) === entry &&
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
@@ -303,6 +306,8 @@ export class TerminalUsageLimit {
     return continueLimitedTerminal({
       dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
       worker: captured,
+      reportAttempt: (props) =>
+        this.limitReached.terminalAttempt(terminalLimitKey(row, entry.turnEndedAt), props),
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       row,

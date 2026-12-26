@@ -10,6 +10,7 @@ import {
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import { claudeLimitTurnEnd, type Turn } from './claude-terminal-limit'
 import { liveClaudeOpening, matchesClaudeOpening } from './claude-terminal-onward-gate'
 import type {
   TerminalLimitSwitchOutcome,
@@ -33,10 +34,13 @@ export type TerminalOutcomeEntry = {
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
 
-export const terminalRowTurnEndedAt = (row: {
+type OutcomeRow = Turn & {
   stateStartedAt: number
   mainAgent?: { stateStartedAt?: number }
-}): number => row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+}
+
+export const terminalRowTurnEndedAt = (row: OutcomeRow): number =>
+  claudeLimitTurnEnd(row) ?? row.mainAgent?.stateStartedAt ?? row.stateStartedAt
 
 export function trackTerminalWorkingTurn(
   change: AgentPaneChange,
@@ -83,9 +87,13 @@ export function trackTerminalWorkingTurn(
 
 export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
-  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
+  row: OutcomeRow | null
 ): boolean => {
   if (!entry || !row) {
+    return false
+  }
+  const end = claudeLimitTurnEnd(row)
+  if (end !== undefined && end !== entry.turnEndedAt) {
     return false
   }
   const same =
@@ -162,7 +170,7 @@ export function trackTerminalOutcome(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  row: { agentType?: string; stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
+  row: OutcomeRow,
   run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {

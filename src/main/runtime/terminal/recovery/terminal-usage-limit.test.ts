@@ -31,11 +31,14 @@ import {
   type AccountPane
 } from './terminal-usage-limit-gate.test-fixture'
 import {
+  makeCompletedTurn,
+  makeEarlyLimit,
   makeMockRuntime,
   makePty,
   makeRow,
   movedToDone,
   NOW,
+  observeLimitThenMove,
   PANE_KEY,
   PTY_ID
 } from './terminal-usage-limit.test-fixture'
@@ -164,7 +167,7 @@ function makeClaudeHarness(options?: {
   const terminalAdapter = {
     ...realClaude,
     panes: async () => (options?.laterPaneRestart ? [currentPane, laterPane] : [currentPane]),
-    paneForKey: (key: string) => (key === PANE_KEY ? currentPane : null),
+    paneForKey: (key: string) => (key === row?.paneKey ? { ...currentPane, paneKey: key } : null),
     paneAccount: paneAccountSpy,
     hostAccount: hostAccountSpy,
     paneStillMoves: () => true,
@@ -220,13 +223,40 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
-  it.each(['refused', 'timeout', 'adopted', 'accepted', 'off', 'queued', 'hook', 'title'])(
+  it.each(['restore', 'drag'])('continues once on reattach after %s', async (scenario) => {
+    const row = makeEarlyLimit()
+    const fresh = makeClaudeHarness({ row })
+    if (scenario === 'drag') {
+      fresh.switchSpy.mockImplementationOnce(async () => {
+        row.paneKey = PANE_KEY.replace('tab-1:', 'tab-2:')
+        return undefined
+      })
+      fresh.trigger.observe(movedToDone())
+      await fresh.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+    }
+    fresh.trigger.reconcileHydratedPane(row.paneKey)
+    fresh.trigger.reconcileHydratedPane(row.paneKey)
+    expect(await fresh.trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
+    expect(fresh.restarted).toHaveLength(1)
+    const completed = makeCompletedTurn(CONTINUE_PROMPT)
+    const again = makeClaudeHarness({ row: completed })
+    again.trigger.reconcileHydratedPane(PANE_KEY)
+    expect(again.trigger.awaitLimitSwitch(PANE_KEY, completed.stateStartedAt)).toBeNull()
+  })
+
+  it.each(['early', 'refused', 'timeout', 'adopted', 'accepted', 'off', 'queued', 'hook', 'title'])(
     'reports the original worker stop when continuation fails before a new turn (%s)',
     async (delivery) => {
-      vi.useFakeTimers()
+      const early = delivery === 'early'
+      if (!early) {
+        vi.useFakeTimers()
+      }
       const db = new OrchestrationDb(':memory:')
       try {
-        const row = makeRow()
+        const row = early ? makeEarlyLimit() : makeRow()
         const continuations: string[] = []
         const laterPane = delivery === 'queued' ? Promise.withResolvers<void>() : null
         const titleTurn = delivery === 'title'
@@ -236,6 +266,7 @@ describe('TerminalUsageLimit', () => {
         let replacementRow: AgentStatusIpcPayload | null = null
         const h = makeClaudeHarness({
           row,
+          switchImpl: early ? async () => undefined : undefined,
           continuesAfterLimit: delivery !== 'off',
           laterPaneRestart: laterPane?.promise,
           followup: {
@@ -287,11 +318,25 @@ describe('TerminalUsageLimit', () => {
           isWaitingForMail: () => false,
           notify: () => {}
         })
-        const change = movedToDone()
-        h.trigger.observe(change)
-        stops.observe(change)
-        const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
         const reports = () => db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
+        if (early) {
+          await withTelemetryCapture(true, async () => {
+            await observeLimitThenMove(row, h.trigger, (change) => stops.observe(change))
+            expect(capturedTelemetry.map((e) => e.event)).toEqual([
+              'automatic_account_switch_limit_reached',
+              'automatic_account_switch_attempt'
+            ])
+            expect(reports().map(({ payload }) => JSON.parse(payload ?? '{}').failureKind)).toEqual(
+              ['usageLimitReached']
+            )
+            expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(`incarnation:${PTY_ID}:${NOW}`)
+          })
+          return
+        }
+        const end = movedToDone()
+        h.trigger.observe(end)
+        stops.observe(end)
+        const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
         if (delivery === 'timeout') {
           await vi.advanceTimersByTimeAsync(89_999)
           expect(h.currentPtyId()).toBe('pty-1-next')
@@ -306,7 +351,7 @@ describe('TerminalUsageLimit', () => {
           await vi.advanceTimersByTimeAsync(0)
           if (titleTurn) {
             const working: AgentPaneChange = {
-              ...change,
+              ...end,
               kind: 'seeded',
               phase: 'working',
               fromTitle: true
