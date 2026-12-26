@@ -171,6 +171,46 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
   expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
 })
 
+it('blocks mobile, plugin, and agent RPC callers from writing antigravityAutoSwitchStrategy while allowing desktop', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const update = (options: RpcDispatchStreamingOptions) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      {
+        id: 'settings',
+        authToken: 'test',
+        method: 'settings.update',
+        params: { antigravityAutoSwitchStrategy: 'gemini' }
+      },
+      options
+    )
+  const blocked: Record<string, RpcDispatchStreamingOptions> = {
+    mobile: { callerScope: { kind: 'mobile' }, pairedDeviceId: 'phone-1', clientKind: 'mobile' },
+    agent: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+    },
+    plugin: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+  }
+  for (const [who, options] of Object.entries(blocked)) {
+    await expect(update(options), who).resolves.toMatchObject({ ok: false })
+  }
+  expect(store.getSettings().antigravityAutoSwitchStrategy).toBeUndefined()
+
+  await expect(
+    update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { antigravityAutoSwitchStrategy: 'gemini' } }
+  })
+  expect(store.getSettings().antigravityAutoSwitchStrategy).toBe('gemini')
+})
+
 it('lets a person, but no agent or plugin, change which server receives the Gitea token', async () => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)

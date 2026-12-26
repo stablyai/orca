@@ -6,6 +6,7 @@ import { followAgyHostMove } from '../../../providers/accounts/automatic-antigra
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { resolveAntigravityAutoSwitchStrategy } from '../../../../shared/agent-accounts/antigravity/antigravity-account-switch-settings'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { roomReadingAt } from '../../../../shared/settings/account-fallback-cooldowns'
 import {
@@ -234,7 +235,11 @@ export function createHostAutomaticSwitchAdapters(
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,
     stateKey: (now) =>
-      deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
+      deps.stateKey(
+        'antigravity',
+        now,
+        `:${antigravityChatSignIn.get().revision}:${resolveAntigravityAutoSwitchStrategy(deps.settings().antigravityAutoSwitchStrategy)}`
+      ),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
     followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
