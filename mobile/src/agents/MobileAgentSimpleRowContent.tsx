@@ -221,7 +221,7 @@ export function simpleSessionLines(
     const detail =
       botLatestRequestLine(agent) || agent.lastAssistantMessage?.trim().split('\n')[0] || null
     // Every bot's Home is named alike, so only the bot's name tells them apart.
-    const namesBot = footer === 'workspace' && agent.conversationName === BOT_HOME_NAME
+    const namesBot = footer === 'workspace' && row.title === BOT_HOME_NAME
     return {
       title: namesBot ? row.entry.bot.name : row.title,
       chatTitle: !namesBot,
