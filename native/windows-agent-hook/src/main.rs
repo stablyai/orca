@@ -141,7 +141,6 @@ struct LateState {
     port: String,
     token: String,
     stage: &'static str,
-    deadline: Instant,
     reported: bool,
 }
 
@@ -149,13 +148,12 @@ struct LateState {
 struct Watchdog(Arc<Mutex<LateState>>);
 
 impl Watchdog {
-    fn new(source: &str, deadline: Instant) -> Self {
+    fn new(source: &str) -> Self {
         Self(Arc::new(Mutex::new(LateState {
             source: source.to_string(),
             port: var("ORCA_AGENT_HOOK_PORT"),
             token: var("ORCA_AGENT_HOOK_TOKEN"),
             stage: "files",
-            deadline,
             reported: false,
         })))
     }
@@ -179,19 +177,18 @@ impl Watchdog {
                 return None;
             }
             s.reported = true;
-            Some((s.source.clone(), s.port.clone(), s.token.clone(), explicit_stage.unwrap_or(s.stage), s.deadline))
+            Some((s.source.clone(), s.port.clone(), s.token.clone(), explicit_stage.unwrap_or(s.stage)))
         });
-        if let Some((source, port, token, stage, hard_deadline)) = target {
-            report_late(&source, &port, &token, stage, hard_deadline.min(Instant::now() + LATE_REPORT_TIMEOUT));
+        if let Some((source, port, token, stage)) = target {
+            report_late(&source, &port, &token, stage);
         }
     }
 }
 
-/// Bounds the whole process — stuck files, stdin, listener, or stdout — with one clock.
-/// Reserves the late-report window inside `limit` so reporting cannot push exit past it.
+/// Bounds the whole process — stuck files, stdin, listener, or stdout — to limit plus at most 0.2 s
+/// (at the limit, connecting and writing the late report together get at most 200 ms before exit).
 fn exit_after(started_at: Instant, limit: Duration, code: i32, watchdog: Option<Watchdog>) {
-    let reserve = if watchdog.is_some() { LATE_REPORT_TIMEOUT.min(limit / 2) } else { Duration::ZERO };
-    let wake_at = started_at + limit.saturating_sub(reserve);
+    let wake_at = started_at + limit;
     thread::spawn(move || {
         if let Some(wait) = wake_at.checked_duration_since(Instant::now()) {
             thread::sleep(wait);
@@ -235,7 +232,7 @@ fn main() {
         };
         let extra_args: Vec<String> = args.map(|v| v.to_string_lossy().into_owned()).collect();
         let limit = Duration::from_millis(limit_ms);
-        let watchdog = Watchdog::new(source, started_at + limit);
+        let watchdog = Watchdog::new(source);
         exit_after(started_at, limit, HANDLED_EXIT_CODE, Some(watchdog.clone()));
         std::process::exit(run_post(source, limit_ms, &extra_args, started_at, &watchdog));
     }
@@ -251,7 +248,7 @@ fn main() {
     let admitted = agent.filter(|a| {
         !vetoes_reporting(a, var) && !identity_value(PANE_KEY, a.restores_scrubbed_identity, var).is_empty()
     });
-    let watchdog = admitted.as_ref().map(|a| Watchdog::new(a.source, started_at + DEFAULT_PROCESS_LIMIT));
+    let watchdog = admitted.as_ref().map(|a| Watchdog::new(a.source));
     exit_after(started_at, DEFAULT_PROCESS_LIMIT, exit_code, watchdog.clone());
     if !reply.is_empty() {
         let mut stdout = io::stdout();
@@ -361,14 +358,18 @@ fn run_post(source: &str, limit_ms: u64, extra_args: &[String], started_at: Inst
     }
     let budget = (started_at + Duration::from_millis(limit_ms.saturating_sub(POST_STDIN_HEADROOM_MS)))
         .saturating_duration_since(Instant::now());
-    let max_bytes = if payload_env.is_some() { 0 } else { REQUEST_BYTE_LIMIT };
-    let stdin_payload = read_json_payload(&Limits { first_byte: budget, idle: budget, total: budget, max_bytes });
-    if !stdin_payload.complete {
-        watchdog.report(Some("input"));
-        return HANDLED_EXIT_CODE;
-    }
+    let stdin_payload = read_json_payload(&Limits {
+        first_byte: budget,
+        idle: budget,
+        total: budget,
+        max_bytes: REQUEST_BYTE_LIMIT,
+    });
     let payload = match payload_env {
         Some(env_name) => var(env_name).into_bytes(),
+        None if !stdin_payload.complete => {
+            watchdog.report(Some("input"));
+            return HANDLED_EXIT_CODE;
+        }
         None if stdin_payload.oversized => return HANDLED_EXIT_CODE,
         None => stdin_payload.bytes,
     };
@@ -581,21 +582,23 @@ fn arm(stream: &TcpStream, deadline: Instant) -> bool {
         && stream.set_write_timeout(Some(remaining)).is_ok()
 }
 
-/// Fire-and-forget late signal: sends only `agent` and `stage` without waiting for a reply.
-fn report_late(source: &str, port: &str, token: &str, stage: &str, deadline: Instant) {
+/// Fire-and-forget late signal: sends only `agent` and `stage` without waiting for a reply,
+/// with at most 0.2 s for connecting and writing together.
+fn report_late(source: &str, port: &str, token: &str, stage: &str) {
     let Some(port) = parse_endpoint(port, token).filter(|_| !source.is_empty()) else {
         return;
     };
-    let connect_budget = deadline.saturating_duration_since(Instant::now());
-    if connect_budget.is_zero() {
-        return;
-    }
+    let deadline = Instant::now() + LATE_REPORT_TIMEOUT;
     let mut body = Vec::with_capacity(64);
     append_form_field(&mut body, "agent", source.as_bytes());
     body.push(b'&');
     append_form_field(&mut body, "stage", stage.as_bytes());
     let request = http_request("/hook-late", port, token, &body);
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let connect_budget = deadline.saturating_duration_since(Instant::now());
+    if connect_budget.is_zero() {
+        return;
+    }
     let Ok(mut stream) = TcpStream::connect_timeout(&address, connect_budget) else {
         return;
     };
