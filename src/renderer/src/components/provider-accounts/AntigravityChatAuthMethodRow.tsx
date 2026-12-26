@@ -99,7 +99,11 @@ export function AntigravityChatAuthMethodRow({
         )
       }
       actions={
-        <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+        <DropdownMenu
+          modal={false}
+          open={open}
+          onOpenChange={(next) => setOpen(next && !auth.pending)}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
@@ -107,7 +111,9 @@ export function AntigravityChatAuthMethodRow({
                   type="button"
                   variant="ghost-muted-inset"
                   size="icon-toolbar"
-                  disabled={auth.pending}
+                  // Not `disabled`: focus returns here when the menu closes while the switch saves.
+                  aria-disabled={auth.pending || undefined}
+                  className="aria-disabled:cursor-default"
                   aria-label={moreLabel}
                 >
                   <MoreHorizontal className="size-4" />
