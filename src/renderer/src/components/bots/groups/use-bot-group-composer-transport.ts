@@ -44,29 +44,6 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   invokeAction: async () => ({ snapshot: [] })
 }
 
-async function askJev(
-  group: BotGroup,
-  threadId: string | undefined,
-  text: string,
-  imageCount: number,
-  t: ReturnType<typeof useTranslate>
-): Promise<string | null> {
-  const jev = window.api.botGroupJev
-  if (!jev || group.hostId !== 'local' || imageCount) {
-    return null
-  }
-  try {
-    return await jev.choose({ groupId: group.id, revision: group.revision, threadId, text })
-  } catch {
-    throw new Error(
-      t(
-        'bots.groups.smartUnavailable',
-        'Jev is unavailable. Check your key or mention a bot with @.'
-      )
-    )
-  }
-}
-
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
@@ -139,32 +116,49 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[]
   ): Promise<BotGroupMessage | null> => {
     try {
-      if (sendGroup.replyMode.kind === 'mentions' && sendGroup.replyMode.smart) {
-        const addressed = await smartReplyText(sendGroup, bots, props.messages, text, () =>
-          askJev(sendGroup, sendThreadId, text, images.length, t)
-        )
-        if (activeRef.current?.id !== messageId) {
+      const post = {
+        groupId: sendGroup.id,
+        threadId: sendThreadId,
+        revision: sendGroup.revision,
+        messageId,
+        followUps
+      }
+      const addressed =
+        sendGroup.replyMode.kind === 'mentions' && sendGroup.replyMode.smart
+          ? await smartReplyText(sendGroup, bots, props.messages, text, async () => null)
+          : text
+      if (activeRef.current?.id !== messageId) {
+        return null
+      }
+      let message: BotGroupMessage
+      if (addressed === null) {
+        // The host rechecks local history and, if necessary, uses Jev within send admission.
+        const result =
+          sendGroup.hostId === 'local' && !images.length
+            ? await window.api.botGroupJev?.send({ ...post, text })
+            : null
+        if (result === 'unavailable') {
+          onError(
+            t(
+              'bots.groups.smartUnavailable',
+              'Jev is unavailable. Check your key or mention a bot with @.'
+            )
+          )
           return null
         }
-        if (!addressed) {
+        if (!result) {
           onError(t('bots.groups.smartChoose', 'No clear recipient. Mention a bot with @ to send.'))
           return null
         }
-        text = addressed
-      }
-      const { message } = await callBotRpc<{ message: BotGroupMessage }>(
-        sendGroup,
-        'bots.groups.send',
-        {
-          groupId: sendGroup.id,
-          threadId: sendThreadId,
-          revision: sendGroup.revision,
-          messageId,
-          followUps,
-          text,
+        message = result
+      } else {
+        const sent = await callBotRpc<{ message: BotGroupMessage }>(sendGroup, 'bots.groups.send', {
+          ...post,
+          text: addressed,
           ...(images.length > 0 ? { images } : {})
-        }
-      )
+        })
+        message = sent.message
+      }
       onSent(message)
       onError(null)
       return message

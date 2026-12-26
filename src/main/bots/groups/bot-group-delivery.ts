@@ -1,6 +1,8 @@
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
+import type { Bot } from '#shared/bot-types'
 import type {
+  BotGroup,
   BotGroupMessage,
   BotGroupSend,
   BotGroupTurn
@@ -38,6 +40,8 @@ import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
+  /** Trusted desktop only. Resolve a recipient inside the same queue as edits and deletion. */
+  address?: (room: BotGroup, bots: Bot[], sealedKey: string | null) => Promise<string>
 }
 
 export async function sendBotGroupMessage(
@@ -60,7 +64,10 @@ export async function sendBotGroupMessage(
       }
       return existing
     }
-    const group = groups.store.room(input.groupId, input.threadId)
+    const smart = options.address
+      ? groups.store.smartReplyRoom(input.groupId, input.threadId)
+      : undefined
+    const group = smart?.room ?? groups.store.room(input.groupId, input.threadId)
     if (group.revision !== input.revision) {
       throw new BotFailureError('groupChangedBeforeSend')
     }
@@ -72,7 +79,8 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
+    // Ordinary sends validate their audience before claiming any uploads.
+    const reach = smart ? null : botGroupPostReach(input.text, requestedImages.length, group, bots)
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
@@ -86,6 +94,10 @@ export async function sendBotGroupMessage(
       input.text,
       requestedImages
     )
+    const text =
+      smart && options.address ? await options.address(group, bots, smart.sealedKey) : input.text
+    const { audience, command } =
+      reach ?? botGroupPostReach(text, requestedImages.length, group, bots)
     const { turns, contexts, history, completed } = await reserveGroupTurns(
       groups,
       group,
@@ -98,7 +110,7 @@ export async function sendBotGroupMessage(
       audience,
       history,
       completed,
-      { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
+      { id: input.messageId, text, images, ...(command ? { command } : {}) },
       groups.store.get(group.id).name
     )
     const stored = groups.store.append(
@@ -107,7 +119,7 @@ export async function sendBotGroupMessage(
         groupId: group.id,
         ...(input.threadId ? { threadId: input.threadId } : {}),
         author: { kind: 'owner' },
-        text: input.text,
+        text,
         ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
         ...(command ? { command } : {}),

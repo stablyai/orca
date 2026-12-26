@@ -103,7 +103,7 @@ export function registerLazySecondaryIpcHandlers(
   keybindings?: KeybindingService
 ): void {
   registerLazyIpcHandleGroup(
-    ['botGroupJev:configured', 'botGroupJev:save', 'botGroupJev:choose'],
+    ['botGroupJev:configured', 'botGroupJev:save', 'botGroupJev:send'],
     async (ipc) => {
       const { registerBotGroupJev } = await import('../accounts/bot-group-jev')
       const { isFullTrustUIRendererMainFrame } = await import('../ui')

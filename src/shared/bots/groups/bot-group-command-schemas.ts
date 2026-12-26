@@ -76,6 +76,26 @@ export const BotGroupSend = lazyZodSchema(() =>
   )
 )
 
+export const BotGroupSmartSettings = lazyZodSchema(() =>
+  Revision.extend({
+    topics: z.record(z.string(), z.string().trim().max(160)),
+    key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(512)
+      .regex(/^[\x21-\x7e]+$/)
+      .nullish()
+  }).strict()
+)
+export type BotGroupSmartSettings = z.infer<typeof BotGroupSmartSettings>
+
+/** Only a text send from the group's own desktop is eligible for provider selection. */
+export const BotGroupSmartSend = lazyZodSchema(() =>
+  BotGroupSend.safeExtend({ images: z.never().optional() }).strict()
+)
+export type BotGroupSmartSend = z.infer<typeof BotGroupSmartSend>
+
 export const BotGroupStop = lazyZodSchema(() =>
   Room.extend({ botId: z.string().min(1).optional() })
 )

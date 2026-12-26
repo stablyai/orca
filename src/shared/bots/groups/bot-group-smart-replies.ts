@@ -134,7 +134,7 @@ export async function smartReplyText(
   bots: readonly Member[],
   messages: readonly BotGroupMessage[],
   text: string,
-  choose: () => Promise<string | null>
+  choose: (plan: NonNullable<ReturnType<typeof smartReplyPlan>>) => Promise<string | null>
 ): Promise<string | null> {
   const plan = smartReplyPlan(group, bots, messages, text, Date.now())
   if (!plan) {
@@ -142,7 +142,7 @@ export async function smartReplyText(
   }
   let pick = plan.pick
   if (!pick && plan.members.length > 1) {
-    const id = await choose()
+    const id = await choose(plan)
     pick = plan.members.find((member) => member.id === id)
   }
   if (!pick) {

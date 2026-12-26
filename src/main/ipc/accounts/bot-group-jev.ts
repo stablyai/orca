@@ -1,8 +1,11 @@
 import type { IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { BotGroupUpdate } from '#shared/bots/groups/bot-group-command-schemas'
-import { smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
+import {
+  BotGroupSmartSettings,
+  BotGroupSmartSend
+} from '#shared/bots/groups/bot-group-command-schemas'
+import { smartReplyText } from '#shared/bots/groups/bot-group-smart-replies'
 import {
   sealProjectSecretString,
   unsealProjectSecretString
@@ -69,29 +72,10 @@ async function chooseGroupMember(key: string, input: unknown): Promise<number | 
   return result.confidence >= 0.8 && index !== -1 ? index : null
 }
 
-const settings = lazyZodSchema(() =>
-  BotGroupUpdate.pick({ groupId: true, revision: true }).extend({
-    topics: z.record(z.string(), z.string().trim().max(160)),
-    key: z.unknown().optional()
-  })
-)
-const draft = lazyZodSchema(() =>
-  BotGroupUpdate.pick({ groupId: true, revision: true })
-    .extend({
-      threadId: z.string().min(1).optional(),
-      text: z.string().trim().min(1).max(100_000)
-    })
-    .strict()
-)
-
-async function sealKey(value: unknown) {
-  if (value === undefined || value === null) {
-    return value
+class SmartReplyRefusal extends Error {
+  constructor(readonly result: 'unavailable' | null) {
+    super('No smart recipient')
   }
-  if (typeof value !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(value)) {
-    throw new Error('Invalid Jev key')
-  }
-  return sealProjectSecretString(value)
 }
 
 export function registerBotGroupJev(
@@ -112,34 +96,47 @@ export function registerBotGroupJev(
   })
   ipc.handle('botGroupJev:save', async (event, input: unknown) => {
     const groups = await rooms(event)
-    const { groupId, revision, topics, key } = settings.parse(input)
-    const sealed = await sealKey(key)
+    const { groupId, revision, topics, key } = BotGroupSmartSettings.parse(input)
+    const sealed = key == null ? key : await sealProjectSecretString(key)
     return groups.update(
       { groupId, revision, replyMode: { kind: 'mentions', smart: topics } },
       sealed
     )
   })
-  ipc.handle('botGroupJev:choose', async (event, raw: unknown) => {
+  ipc.handle('botGroupJev:send', async (event, raw: unknown) => {
     const groups = await rooms(event)
-    const { groupId, threadId, revision, text } = draft.parse(raw)
-    const { room, sealedKey: sealed } = groups.store.smartReplyRoom(groupId, threadId)
-    if (room.revision !== revision || room.replyMode.kind !== 'mentions' || !room.replyMode.smart) {
-      return null
+    const post = BotGroupSmartSend.parse(raw)
+    try {
+      return await groups.send(post, {
+        local: true,
+        async address(room, bots, sealed) {
+          const history = groups.store.roomMessages(post.groupId, post.threadId)
+          const text = await smartReplyText(room, bots, history, post.text, async (plan) => {
+            if (!sealed) {
+              return null
+            }
+            try {
+              const index = await chooseGroupMember(unsealProjectSecretString(sealed), {
+                message: post.text.slice(0, 1500),
+                previous: plan.previous,
+                members: plan.members.map(({ name, topics }) => ({ name, topics }))
+              })
+              return index === null ? null : plan.members[index].id
+            } catch {
+              throw new SmartReplyRefusal('unavailable')
+            }
+          })
+          if (!text || text === post.text) {
+            throw new SmartReplyRefusal(null)
+          }
+          return BotGroupSmartSend.parse({ ...post, text }).text
+        }
+      })
+    } catch (error) {
+      if (error instanceof SmartReplyRefusal) {
+        return error.result
+      }
+      throw error
     }
-    if (!sealed) {
-      return null
-    }
-    // Only the new text comes from the composer. Rebuild the audience and history from this room.
-    const history = groups.store.roomMessages(groupId, threadId)
-    const plan = smartReplyPlan(room, runtime.bots.list(), history, text, Date.now())
-    if (!plan || plan.pick || plan.members.length < 2) {
-      return null
-    }
-    const index = await chooseGroupMember(unsealProjectSecretString(sealed), {
-      message: text.slice(0, 1500),
-      previous: plan.previous,
-      members: plan.members.map(({ name, topics }) => ({ name, topics }))
-    })
-    return index === null ? null : plan.members[index].id
   })
 }

@@ -234,10 +234,12 @@ async function retireMembers(
       ...group.members.map((m) => m.botId),
       ...(group.remoteMembers ?? []).map(remoteMemberKey)
     ]
+    // A paused seat may have no editor. An explicit empty string still clears its topics.
+    const saved = previous.replyMode.kind === 'mentions' ? previous.replyMode.smart : undefined
     const topics = replyMode.smart
     group.replyMode = {
       kind: 'mentions',
-      smart: Object.fromEntries(ids.map((id) => [id, topics[id] ?? '']))
+      smart: Object.fromEntries(ids.map((id) => [id, topics[id] ?? saved?.[id] ?? '']))
     }
   }
   const kept = new Set(
