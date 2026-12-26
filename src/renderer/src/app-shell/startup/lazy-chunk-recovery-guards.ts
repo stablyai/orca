@@ -1,5 +1,6 @@
 // Keep the reload guard across landed reloads, but let a surviving document clear its own token.
-const RELOAD_GUARD_KEY = 'orca:lazy-chunk-reload-attempted'
+// Why per build: a browser tab outlives many server updates, and each one needs its own reload.
+const RELOAD_GUARD_KEY = `orca:lazy-chunk-reload-attempted:${ORCA_BUILD_COMMIT}`
 // Kept across the session up to MAX_RESTART_ATTEMPTS_PER_SESSION so reload-landed recovery cannot loop.
 const RESTART_GUARD_KEY = 'orca:lazy-chunk-restart-attempted'
 const MAX_RESTART_ATTEMPTS_PER_SESSION = 2
