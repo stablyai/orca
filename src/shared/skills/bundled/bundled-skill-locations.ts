@@ -1,5 +1,6 @@
 import type { BundledSkillLeaveReason, BundledSkillOp } from './bundled-skill-plan'
 import { isBundledSkillLeaveReason } from './bundled-skill-plan'
+import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { SKILL_INSTALL_PROVIDERS } from '../installation/skill-install-providers'
 
 export type BundledSkillLocationState =
@@ -41,9 +42,9 @@ function isWindowsHome(homeDirectory: string): boolean {
   return /^[a-z]:[\\/]|^\\\\/iu.test(homeDirectory)
 }
 
-/** A backslash is a legal character in POSIX folder names, so only Windows homes treat it as a separator. */
+/** A backslash is legal in POSIX folder names; it separates only after drive or UNC homes, including `//server/share`. */
 function trimHomeSeparators(homeDirectory: string): string {
-  return homeDirectory.replace(isWindowsHome(homeDirectory) ? /[\\/]+$/u : /\/+$/u, '')
+  return homeDirectory.replace(isWindowsAbsolutePathLike(homeDirectory) ? /[\\/]+$/u : /\/+$/u, '')
 }
 
 /** Windows homes compare case-insensitively and may use either separator. */
@@ -53,7 +54,9 @@ export function collapseHomePath(path: string, homeDirectory: string): string {
   const home = trimHomeSeparators(homeDirectory)
   const head = fold(path.slice(0, home.length))
   const separator = path.charAt(home.length)
-  if (home && head === fold(home) && (separator === '/' || (windows && separator === '\\'))) {
+  const isSeparator =
+    separator === '/' || (separator === '\\' && isWindowsAbsolutePathLike(homeDirectory))
+  if (home && head === fold(home) && isSeparator) {
     return `~${path.slice(home.length)}`
   }
   return path
