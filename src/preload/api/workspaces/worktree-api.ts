@@ -124,8 +124,8 @@ export type WorktreeApi = {
     pane: { worktreeId: string; tabId: string; leafId: string; passive?: true },
     automatic?: boolean
   ) => Promise<boolean | 'removing'>
-  /** Drops main's workspace-sleep record only while no tab holds its pane. */
-  retireStrandedSleepRecord: (args: { worktreeId: string; paneKey: string }) => Promise<void>
+  /** Drops main's sleeping records, keeping any whose tab still exists. */
+  retireStrandedSleepRecords: (args: { worktreeId: string; paneKeys: string[] }) => Promise<void>
   remove: (args: {
     worktreeId: string
     hostId?: ExecutionHostId
