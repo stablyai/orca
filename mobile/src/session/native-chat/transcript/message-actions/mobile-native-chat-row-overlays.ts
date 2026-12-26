@@ -38,6 +38,8 @@ export type MobileNativeChatRowOverlays = {
   routeLink?: (url: string, ask: (url: string) => void) => void
   /** Absent where the host can't open a browser tab for this chat. */
   openLinkInOrca?: (url: string) => void
+  /** Whether the chat's composer is shown; Select text must not quote into a hidden draft. */
+  reportComposerPresent?: (present: boolean) => void
 }
 
 export const MobileNativeChatRowOverlaysContext = createContext<MobileNativeChatRowOverlays>({
