@@ -4161,23 +4161,14 @@ svg.stale-review-shimmer {
   }
 }
 
-/* A quiet turn that just settled: its rows fade (300 ms), then their space and the gap close (280 ms). */
+/* A quiet turn that just settled: its rows, their space and the gap close as they fade, in one step. */
 @keyframes native-chat-quiet-turn-leave {
-  0% {
+  from {
     opacity: 1;
     grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: ease;
+    margin-top: var(--native-chat-quiet-leave-gap, 0);
   }
-  52% {
-    opacity: 0;
-    grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  }
-  100% {
+  to {
     opacity: 0;
     grid-template-rows: 0fr;
     margin-top: var(--native-chat-quiet-leave-top, 0);
@@ -4187,7 +4178,7 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave {
   display: grid;
-  animation: native-chat-quiet-turn-leave 580ms linear forwards;
+  animation: native-chat-quiet-turn-leave 180ms ease-in-out forwards;
 }
 
 /* The gap that closes with it: a row's own (gap-4), or the transcript's between rows. */
@@ -4197,6 +4188,10 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave[data-gap='below'] {
   --native-chat-quiet-leave-bottom: -1rem;
+}
+
+.native-chat-quiet-turn-leave[data-gap='line'] {
+  --native-chat-quiet-leave-gap: 1rem;
 }
 
 .native-chat-quiet-turn-leave[data-gap='row'] {

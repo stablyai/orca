@@ -44,7 +44,7 @@ function failedWorker(
   )
 }
 
-/** A drawn background update with nothing of its own around it (a bar, a diff, a receipt). */
+/** A drawn background update with nothing of its own around it (a diff, a receipt, a bar that stays). */
 export function nativeChatSlotIsBotUpdate(
   slot: NativeChatTranscriptSlot,
   workers: readonly OrchestrationSessionWorker[],
@@ -54,9 +54,9 @@ export function nativeChatSlotIsBotUpdate(
     slot.kind !== 'message' ||
     !slot.drawsMessage ||
     slot.folded ||
-    slot.leaving !== undefined ||
+    slot.leaving === 'row' ||
     slot.receipt !== undefined ||
-    slot.status !== undefined ||
+    (slot.status !== undefined && slot.leaving !== 'bar') ||
     slot.turnDiff !== undefined ||
     slot.openedPullRequests !== undefined ||
     slot.workRun !== undefined ||
@@ -189,6 +189,8 @@ export function nativeChatBotChatFolds(
     : NO_TIMED_ANCHORS
   const result: NativeChatTranscriptSlot[] = []
   let members: NativeChatMessageSlot[] = []
+  // A fading turn counts as gone, so updates fold across it at once; what the fold takes in goes with it.
+  let fading: NativeChatMessageSlot[] = []
   const flush = (): void => {
     if (members.length > 1) {
       result.push(foldSlot(members, typography))
@@ -196,14 +198,29 @@ export function nativeChatBotChatFolds(
       const sole = members[0]!
       result.push({ ...sole, botUpdateKey: oldestId(sole.message) })
     }
+    result.push(...fading)
     members = []
+    fading = []
   }
   for (const slot of slots) {
+    if (slot.kind === 'message' && slot.leaving === 'row' && members.length > 0) {
+      fading.push(slot)
+      continue
+    }
     if (
       nativeChatSlotIsBotUpdate(slot, workers, resolvedAskMessageIds) &&
       !timedAnchors.has(slot.message.id)
     ) {
-      if (!unfoldBotUpdates && isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
+      const hidden = !unfoldBotUpdates && isHiddenBotRequestMail(slot.message, foldedRequestMail)
+      const joins = members.length > 0 && (fading.length > 0 || members.at(-1)?.leaving === 'bar')
+      if (
+        slot.leaving === 'bar'
+          ? hidden || (!unfoldBotUpdates && members.length > 0)
+          : joins && !hidden
+      ) {
+        fading.push({ ...slot, leaving: 'row' })
+      }
+      if (hidden) {
         // The request card already shows this mail; skip it without splitting surrounding updates.
         continue
       }

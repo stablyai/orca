@@ -6,6 +6,10 @@ import {
   type NativeChatMarkdownImageSources
 } from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image-answers'
 import { nativeChatEventPlan } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
+import {
+  NO_LEAVING_TURNS,
+  type NativeChatLeavingTurns
+} from '../turns/use-native-chat-quiet-turn-leave'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { isHiddenBotRequestMail, nativeChatBotTimedAnchors } from './native-chat-bot-chat-folds'
@@ -13,18 +17,26 @@ import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/t
 
 type QuietTurns = ReturnType<typeof quietTurns>
 
-const NO_QUIET: QuietTurns = { rows: new Set(), turns: new Set() }
+type LeavingTurns = QuietTurns & { lines: NativeChatLeavingTurns }
+
+const NONE_LEAVING: LeavingTurns = { rows: new Set(), turns: new Set(), lines: NO_LEAVING_TURNS }
 
 /** The rows and turn bars quiet turns hide (a turn with a diff or an opened PR stays), split into
- *  those gone and those still fading out (`leavingTurnKeys`). */
+ *  those gone and those still fading out (`leavingTurns`, and a watched turn that just settled). */
 function nativeChatQuietTurns(
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'turnKeys' | 'turnDiffs' | 'openedPullRequests' | 'turnStatuses' | 'leavingTurnKeys' | 'botChat'
+    | 'turnKeys'
+    | 'turnDiffs'
+    | 'openedPullRequests'
+    | 'turnStatuses'
+    | 'leavingTurns'
+    | 'turnWatch'
+    | 'botChat'
   >,
   rows: readonly NativeChatMessage[]
-): { quiet: QuietTurns; leaving: QuietTurns } {
-  const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, leavingTurnKeys, botChat } = input
+): { quiet: QuietTurns; leaving: LeavingTurns } {
+  const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, botChat } = input
   const all = quietTurns(
     rows,
     turnKeys,
@@ -32,16 +44,61 @@ function nativeChatQuietTurns(
     (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true,
     { botChat }
   )
-  if (!leavingTurnKeys?.size) {
-    return { quiet: all, leaving: NO_QUIET }
+  const { leavingTurns = NO_LEAVING_TURNS } = input
+  const watched = input.turnWatch?.read()
+  const lines =
+    watched && all.turns.has(watched.key)
+      ? new Map(leavingTurns).set(watched.key, watched.line)
+      : leavingTurns
+  if (lines.size === 0) {
+    return { quiet: all, leaving: NONE_LEAVING }
   }
   const split = (leaving: boolean): QuietTurns => ({
-    rows: new Set(
-      [...all.rows].filter((index) => leavingTurnKeys.has(turnKeys[index]!) === leaving)
-    ),
-    turns: new Set([...all.turns].filter((key) => leavingTurnKeys.has(key) === leaving))
+    rows: new Set([...all.rows].filter((index) => lines.has(turnKeys[index]!) === leaving)),
+    turns: new Set([...all.turns].filter((key) => lines.has(key) === leaving))
   })
-  return { quiet: split(false), leaving: split(true) }
+  return { quiet: split(false), leaving: { ...split(true), lines } }
+}
+
+/** The settled turns, less those fading out: such a turn stays as it stood, open and unfolded. */
+export function nativeChatSettledPastLeaving(
+  settledTurnKeys: ReadonlySet<string>,
+  { turns }: LeavingTurns
+): ReadonlySet<string> {
+  return turns.size === 0
+    ? settledTurnKeys
+    : new Set([...settledTurnKeys].filter((key) => !turns.has(key)))
+}
+
+/** Whether a fading turn's live line still discloses this thought, whose own row then draws nothing. */
+export function nativeChatLeavingLineShows(
+  { lines }: LeavingTurns,
+  message: NativeChatMessage,
+  turnKey: string | undefined
+): boolean {
+  return turnKey !== undefined && lines.get(turnKey)?.reasoning?.message.id === message.id
+}
+
+/** Keeps each fading turn's rows drawn as live, and hands its live line to its last slot, which it
+ *  stood under. */
+export function keepNativeChatLeavingSlotsLive(
+  slots: readonly NativeChatTranscriptSlot[],
+  { turns, lines }: LeavingTurns
+): void {
+  if (turns.size === 0) {
+    return
+  }
+  for (const slot of slots) {
+    if (slot.kind === 'message' && slot.leaving === 'row') {
+      slot.activeTurnIsWorking = true
+    }
+  }
+  for (const key of turns) {
+    const last = slots.findLast((slot) => slot.kind === 'message' && slot.turnKey === key)
+    if (last?.kind === 'message') {
+      last.leavingLine = lines.get(key) ?? undefined
+    }
+  }
 }
 
 /** The rows the transcript draws from: item notes folded (only asks stay; comments and status moves
@@ -51,7 +108,7 @@ export function nativeChatShownRows(
   input: NativeChatTranscriptSlotsInput,
   settledTurnKeys: ReadonlySet<string>,
   imageSources: NativeChatMarkdownImageSources
-): { quiet: QuietTurns; leaving: QuietTurns; messages: readonly NativeChatMessage[] } {
+): { quiet: QuietTurns; leaving: LeavingTurns; messages: readonly NativeChatMessage[] } {
   const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
   const notes = foldBotItemNotes(input.messages, turnKeys)
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)

@@ -48,7 +48,14 @@ import {
 } from '../../messages/actions/native-chat-side-chat-fork-point'
 import { chargeNativeChatResponseControls } from './native-chat-response-controls-height'
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
-import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
+import {
+  keepNativeChatLeavingSlotsLive,
+  nativeChatBotIntroTurn,
+  nativeChatLeavingLineShows,
+  nativeChatSettledPastLeaving,
+  nativeChatShownRows
+} from './native-chat-quiet-turn-rows'
+import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
 
@@ -83,6 +90,10 @@ export type NativeChatMessageSlot = {
   barJoinsBelow?: boolean
   /** In a quiet turn that just settled, what fades out and then goes: the row, or only its bar. */
   leaving?: 'row' | 'bar'
+  /** On such a turn's last slot: the live line it ended under, which goes with it. */
+  leavingLine?: NativeChatLiveLine
+  /** A fading row right under one of its turn that stays: it holds the small gap between them. */
+  joinsStaying?: boolean
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
   folded: boolean
   /** False when only turn chrome draws: empty/folded rows or reasoning owned by the live line. */
@@ -188,9 +199,10 @@ export function buildNativeChatTranscript(
   const foldRows = messages.map((message, index) =>
     nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
   )
+  const foldingTurnKeys = nativeChatSettledPastLeaving(settledTurnKeys, leaving)
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
-    settledTurnKeys,
+    settledTurnKeys: foldingTurnKeys,
     expandedTurnKeys
   })
   const bars = nativeChatTurnBarRows(messages, turnKeys)
@@ -247,7 +259,8 @@ export function buildNativeChatTranscript(
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
-        message.id !== liveReasoningId)
+        message.id !== liveReasoningId &&
+        !nativeChatLeavingLineShows(leaving, message, turnKey))
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
         kind: 'message',
@@ -261,9 +274,13 @@ export function buildNativeChatTranscript(
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
-        ...(!input.unfoldBotUpdates && leaving.rows.has(index)
-          ? { leaving: 'row' as const }
-          : status !== undefined && leaving.turns.has(turnKey!) && { leaving: 'bar' as const }),
+        // Always written: a field some rows lack slows building every row.
+        leaving:
+          !input.unfoldBotUpdates && leaving.rows.has(index)
+            ? 'row'
+            : status !== undefined && leaving.turns.has(turnKey!)
+              ? 'bar'
+              : undefined,
         folded,
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
@@ -282,6 +299,7 @@ export function buildNativeChatTranscript(
   pushHeadsBefore(undefined)
   // Item notes cluster; a bot's chat folds its background updates instead.
   const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input)
+  keepNativeChatLeavingSlotsLive(drawn, leaving)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
@@ -322,6 +340,7 @@ export function buildNativeChatTranscript(
     (slot) =>
       slot.kind === 'message' &&
       slot.drawsMessage &&
+      slot.leaving !== 'row' &&
       !slot.receipt &&
       slot.message.role === 'assistant' &&
       (slot.endsResponse === true ||
@@ -333,7 +352,7 @@ export function buildNativeChatTranscript(
   // A settled turn the reader has not opened shows only what it keeps (subagent and task rows) above its answer.
   markNativeChatTurnContinuations(
     drawn,
-    (turnKey) => !settledTurnKeys.has(turnKey) || expandedTurnKeys.has(turnKey),
+    (turnKey) => !foldingTurnKeys.has(turnKey) || expandedTurnKeys.has(turnKey),
     typography
   )
   if (input.inSubagentSheet !== true) {

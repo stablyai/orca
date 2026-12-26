@@ -7,6 +7,7 @@ import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRo
 import { NativeChatResolutionReceipt } from '../../prompts/NativeChatResolutionReceipt'
 import { NativeChatWorkingStatus } from '../../conversation/turns/NativeChatWorkingStatus'
 import { NativeChatQuietTurnLeave } from '../../conversation/turns/NativeChatQuietTurnLeave'
+import { NativeChatTurnActivityLine } from '../reasoning/NativeChatTurnActivityLine'
 import { NativeChatTurnDiffRollup } from '../../tools/diffs/NativeChatTurnDiffRollup'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
 import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
@@ -181,7 +182,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           '-mb-2',
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
-        joinsActivityAbove && '-mt-2.5'
+        joinsActivityAbove ? '-mt-2.5' : slot.joinsStaying && '-mt-2'
       )}
     >
       {newRowsMarker?.place === 'above-row' ? marker : null}
@@ -281,5 +282,15 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       )}
     </div>
   )
-  return leavesWhole ? <NativeChatQuietTurnLeave gap="row">{row}</NativeChatQuietTurnLeave> : row
+  return (
+    <>
+      {leavesWhole ? <NativeChatQuietTurnLeave gap="row">{row}</NativeChatQuietTurnLeave> : row}
+      {/* Beside the row, not in it: a closing row would cut its last line off first. */}
+      {slot.leavingLine ? (
+        <NativeChatQuietTurnLeave gap="line">
+          <NativeChatTurnActivityLine line={slot.leavingLine} context={context} />
+        </NativeChatQuietTurnLeave>
+      ) : null}
+    </>
+  )
 })
