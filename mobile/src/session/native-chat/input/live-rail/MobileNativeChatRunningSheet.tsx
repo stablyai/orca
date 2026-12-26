@@ -13,6 +13,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import { MobileNativeChatChecklist } from '../tasks/MobileNativeChatTaskList'
 import { MobileNativeChatWorkflowRows } from './MobileNativeChatWorkflowRows'
+import { MobileNativeChatClearFailedButton } from './MobileNativeChatClearFailedButton'
 import { ElapsedTime, SheetClock } from './mobile-native-chat-running-sheet-clock'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
@@ -49,6 +50,8 @@ type SheetContent = {
   /** Whether the host takes a Stop for one task; a nested row's stored canStop isn't enough. */
   supportsTaskStop: boolean
   onOpenWorker: ((dispatchId: string, name: string) => void) | null
+  /** The desktop dock's Clear failed; null where the host refuses it or nothing can be cleared. */
+  clearFailed: { pending: boolean; onPress: () => void } | null
 }
 
 type Props = {
@@ -100,7 +103,8 @@ function RunningSheetContent(): React.JSX.Element {
     onStopTask,
     offersStopAll,
     supportsTaskStop,
-    onOpenWorker
+    onOpenWorker,
+    clearFailed
   } = useRunningSheet()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -142,6 +146,7 @@ function RunningSheetContent(): React.JSX.Element {
             <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
               {failed.map((worker) => workerRow(worker, true))}
             </ListGroup>
+            {clearFailed ? <MobileNativeChatClearFailedButton {...clearFailed} /> : null}
           </>
         ) : null}
         {plan && plan.tasks.length ? (

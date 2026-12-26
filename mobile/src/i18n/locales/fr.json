@@ -1891,6 +1891,7 @@
     "liveRail": {
       "title": "En cours",
       "failedSection": "Échecs",
+      "clearFailed": "Effacer les échecs",
       "planSection": "Plan",
       "planProgress": "Progression : {{value0}} sur {{value1}}",
       "tasksSection": "En arrière-plan",

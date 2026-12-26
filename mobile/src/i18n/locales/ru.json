@@ -1864,6 +1864,7 @@
     "liveRail": {
       "title": "Сейчас выполняется",
       "failedSection": "С ошибкой",
+      "clearFailed": "Очистить с ошибками",
       "planSection": "План",
       "planProgress": "Выполнено {{value0}} из {{value1}}",
       "tasksSection": "В фоновом режиме",

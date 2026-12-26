@@ -1835,6 +1835,7 @@
     "liveRail": {
       "title": "現在実行中",
       "failedSection": "失敗",
+      "clearFailed": "失敗分をクリア",
       "planSection": "計画",
       "planProgress": "{{value1}} 件中 {{value0}} 件完了",
       "tasksSection": "バックグラウンドで実行中",

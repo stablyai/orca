@@ -3,6 +3,7 @@ import type { TextInputInstance } from 'react-native'
 import { MobileNativeChatLiveRail } from '../../input/live-rail/MobileNativeChatLiveRail'
 import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker-approvals'
+import type { MobileWorkerDockClear } from '../../input/tasks/use-mobile-worker-dock-clear'
 import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
 import {
   MobileNativeChatQueuedMessages,
@@ -47,6 +48,7 @@ export function useMobileNativeChatComposerTray({
   taskList,
   backgroundTasks,
   workerDock,
+  clearWorkerDock,
   workerApprovals
 }: {
   queued: MobileNativeChatQueuedMessagesProps & {
@@ -56,6 +58,7 @@ export function useMobileNativeChatComposerTray({
   taskList: NativeChatTaskList | null
   backgroundTasks: MobileStructuredBackgroundTasks | null
   workerDock: readonly WorkerDockEntry[]
+  clearWorkerDock: MobileWorkerDockClear | null
   /** Open worker approvals, which mark their workers in the strip as waiting on you. */
   workerApprovals: readonly MobileWorkerApproval[]
 }): MobileNativeChatComposerTray {
@@ -91,6 +94,7 @@ export function useMobileNativeChatComposerTray({
           taskList,
           backgroundTasks,
           workerDock,
+          clearWorkerDock,
           workerApprovals
         }),
         createElement(MobileNativeChatQueuedMessages, {
@@ -138,6 +142,7 @@ export function useMobileNativeChatComposerTray({
       taskList,
       backgroundTasks,
       workerDock,
+      clearWorkerDock,
       workerApprovals,
       cards,
       sendAll,
