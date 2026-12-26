@@ -1,5 +1,5 @@
 import type { IpcMainInvokeEvent } from 'electron'
-import { relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
+import { announceRuntimeRelaunch, relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { fullAppWindows } from '../../window/app-window-registry'
 import { prepareWindowForRestart } from '../../window/renderer-relays/native-unload-coordinator'
@@ -11,9 +11,14 @@ export function restartToFinishMove(
 ): void {
   void prepareEveryWindow(event).finally(() => {
     // Quit, not exit: the window and the store flush the slept panes on the way out.
-    setTimeout(() => {
-      relaunchAppIfPossible(reason)
-      quitProcess()
+    setTimeout(async () => {
+      try {
+        if (relaunchAppIfPossible(reason)) {
+          await announceRuntimeRelaunch()
+        }
+      } finally {
+        quitProcess()
+      }
     }, 150)
   })
 }

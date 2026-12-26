@@ -4,12 +4,15 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const electron = await vi.hoisted(async () => {
   const { EventEmitter: Emitter } = await import('node:events')
-  return { ipc: new Emitter(), quit: vi.fn(), relaunch: vi.fn() }
+  return { ipc: new Emitter(), quit: vi.fn(), relaunch: vi.fn(), announce: vi.fn() }
 })
 const windows: { window: unknown }[] = vi.hoisted(() => [])
 
 vi.mock('electron', () => ({ app: { quit: electron.quit }, ipcMain: electron.ipc }))
-vi.mock('../../startup/quit/app-relaunch', () => ({ relaunchAppIfPossible: electron.relaunch }))
+vi.mock('../../startup/quit/app-relaunch', () => ({
+  relaunchAppIfPossible: electron.relaunch,
+  announceRuntimeRelaunch: electron.announce
+}))
 vi.mock('../../window/app-window-registry', () => ({ fullAppWindows: () => windows }))
 
 import { restartToFinishMove } from './restart-to-finish-move'
@@ -47,7 +50,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   windows.length = 0
   electron.quit.mockClear()
-  electron.relaunch.mockClear()
+  electron.relaunch.mockReset().mockReturnValue(true)
+  electron.announce.mockReset()
   return () => vi.useRealTimers()
 })
 
@@ -77,5 +81,33 @@ it('gives the other windows back when one has to ask about its files', async () 
   await vi.advanceTimersByTimeAsync(1_000)
 
   expect(main.sent).toEqual(['app:prepare-native-unload', 'app:native-unload-canceled'])
+  expect(electron.quit).toHaveBeenCalledOnce()
+})
+
+it('tells surviving terminals that Orca comes back before it quits', async () => {
+  let written = (): void => {}
+  electron.announce.mockReturnValue(new Promise<void>((resolve) => (written = resolve)))
+  const main = openWindow()
+
+  restartToFinishMove({ sender: main.contents }, 'wsl-drive-conversion')
+  main.answer(true)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(electron.announce).toHaveBeenCalledOnce()
+  expect(electron.quit).not.toHaveBeenCalled()
+
+  written()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(electron.quit).toHaveBeenCalledOnce()
+})
+
+it('quits without that promise when the relaunch could not be registered', async () => {
+  electron.relaunch.mockReturnValue(false)
+  const main = openWindow()
+
+  restartToFinishMove({ sender: main.contents }, 'wsl-drive-conversion')
+  main.answer(true)
+  await vi.advanceTimersByTimeAsync(1_000)
+
+  expect(electron.announce).not.toHaveBeenCalled()
   expect(electron.quit).toHaveBeenCalledOnce()
 })
