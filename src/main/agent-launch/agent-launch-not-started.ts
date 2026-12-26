@@ -25,3 +25,27 @@ export function trackTerminalSpawnDispatch(): TerminalSpawnDispatch {
       !dispatched && notStarted !== undefined && notStarted.error === error
   }
 }
+
+/** Per launch: a worktree create that failed with nothing left on disk, so no agent ran either. */
+export type WorktreeCreateRefusal = {
+  onCheckoutLeft: () => void
+  rethrow: (error: unknown) => never
+  refused: (error: unknown) => boolean
+}
+
+export function trackWorktreeCreateRefusal(): WorktreeCreateRefusal {
+  let checkoutLeft = false
+  let refusal: { error: unknown } | undefined
+  return {
+    onCheckoutLeft: () => {
+      checkoutLeft = true
+    },
+    rethrow: (error) => {
+      if (!checkoutLeft) {
+        refusal = { error }
+      }
+      throw error
+    },
+    refused: (error) => refusal !== undefined && refusal.error === error
+  }
+}

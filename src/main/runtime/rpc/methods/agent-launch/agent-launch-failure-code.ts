@@ -18,7 +18,10 @@ import {
   AgentLaunchSessionAlreadyExistsError,
   AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE
 } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
-import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
+import type {
+  TerminalSpawnDispatch,
+  WorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
@@ -46,9 +49,7 @@ export function agentLaunchFailureMessage(
   return (
     formatTerminalStartFailure(error) ??
     (error instanceof OrchestrationError ||
-    (error instanceof RuntimeLineageError &&
-      error.code === LINEAGE_PARENT_AMBIGUOUS &&
-      targetKind === 'create-worktree')
+    (error instanceof Error && targetKind === 'create-worktree')
       ? sliceAtCodeUnitLimit(error.message, REFUSAL_TEXT_MAX_LENGTH)
       : undefined)
   )
@@ -68,7 +69,8 @@ function folderCreateRefusalCode(error: FolderWorkspaceCreateRefusedError): stri
 export function launchFailureWithoutEffectsCode(
   error: unknown,
   targetKind: AgentLaunchTarget['kind'],
-  terminalSpawn: TerminalSpawnDispatch
+  terminalSpawn: TerminalSpawnDispatch,
+  worktreeCreate?: WorktreeCreateRefusal
 ): string | null {
   if (error instanceof WorktreeCreateCollisionError) {
     return WORKTREE_CREATE_COLLISION_CODE
@@ -99,6 +101,11 @@ export function launchFailureWithoutEffectsCode(
   }
   if (terminalSpawn.failedBeforeDispatch(error) && targetKind === 'existing') {
     return agentLaunchFailureCode(error)
+  }
+  if (worktreeCreate?.refused(error)) {
+    return error instanceof Error && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : agentLaunchFailureCode(error)
   }
   return null
 }
