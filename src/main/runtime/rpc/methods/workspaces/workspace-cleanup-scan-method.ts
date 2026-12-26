@@ -27,6 +27,7 @@ export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
   name: 'workspaceCleanup.scan',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkspaceCleanupScanParams,
   handler: async (params, { runtime, signal, connectionId }) => {
     // orcad has no renderer filling its PR cache; read stale linked PRs first, bounded (#50758).
@@ -44,6 +45,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
   name: 'workspaceCleanup.scanStream',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkspaceCleanupScanParams,
   handler: async (params, ctx, emit) => {
     const store = ctx.runtime.requireStore()
@@ -112,6 +114,7 @@ export const WORKSPACE_CLEANUP_CACHED_SCAN_METHOD = defineMethod({
   name: 'workspaceCleanup.getCachedScan',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { runtime }) => {
     const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory?.()
