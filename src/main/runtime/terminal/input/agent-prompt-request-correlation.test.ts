@@ -106,3 +106,50 @@ it('still reserves the title edge of a watched prompt that holds only its hook s
     true
   )
 })
+
+it('does not reserve a duplicate hook edge when the accepted turn already owns its hook claim', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  const activity = {
+    generation: 1,
+    permissionSequence: 0,
+    workingSequence: 0,
+    explicitWorkingStartedAt: null,
+    explicitRestedAt: null,
+    outputSequence: 0,
+    status: null
+  }
+  correlation.registerWatched('pty', 'first', activity, undefined)
+  correlation.registerWatched('pty', 'second', activity, undefined)
+
+  // First turn's hook arrives before its lifecycle edge is accepted.
+  correlation.settleHookReport('pty', {
+    ...activity,
+    workingSequence: 1,
+    explicitWorkingStartedAt: 1_000
+  })
+
+  expect(
+    correlation.acceptTurnStart('pty', 1, 'first', 0, null, {
+      kind: 'lifecycle',
+      workingSequence: 1,
+      workingStartedAt: 1_000,
+      restedAt: null
+    })
+  ).toBe(true)
+
+  // A subsequent hook-only turn for the second prompt must not be consumed by the first prompt.
+  correlation.settleHookReport('pty', {
+    ...activity,
+    workingSequence: 1,
+    explicitWorkingStartedAt: 2_000
+  })
+
+  expect(
+    correlation.acceptTurnStart('pty', 1, 'second', 0, null, {
+      kind: 'hook',
+      workingSequence: 1,
+      workingStartedAt: 2_000,
+      restedAt: null
+    })
+  ).toBe(true)
+})

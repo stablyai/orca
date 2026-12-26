@@ -164,15 +164,7 @@ export class AgentPromptRequestCorrelation {
 
   /** Gives a hook turn start to the oldest request without one, even after its observer stopped waiting. */
   settleHookTurnStart(ptyId: string, generation: number, workingStartedAt: number): void {
-    const alreadyClaimed = this.claimsByPty
-      .get(ptyId)
-      ?.some(
-        (claim) =>
-          claim.generation === generation &&
-          claim.kind === 'hook' &&
-          claim.value === workingStartedAt
-      )
-    if (alreadyClaimed) {
+    if (this.claimOwner(ptyId, { generation, kind: 'hook', value: workingStartedAt })) {
       return
     }
     const oldest = this.requestsByPty
@@ -231,6 +223,10 @@ export class AgentPromptRequestCorrelation {
       return false
     }
     this.forget(ptyId, generation, requestId)
+    const otherKind: TurnStartKind = evidence.kind === 'lifecycle' ? 'hook' : 'lifecycle'
+    if (this.ownsClaim(ptyId, generation, otherKind, requestId)) {
+      return true
+    }
     // A lost turn end leaves an earlier turn's credited start showing.
     const lastHookStart = Math.max(
       baselineExplicitWorkingStartedAt ?? 0,
