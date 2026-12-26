@@ -1,4 +1,3 @@
-import { globSync } from 'node:fs'
 import { defaultExclude } from 'vitest/config'
 
 // Why one constant: the cross-version-wire job runs this directory, so a new file there runs with no list to update.
@@ -31,9 +30,3 @@ export const UNIT_SETUP_FILES = [
 export const VENDORED_XTERM_TESTS = 'src/packages/xterm/**'
 
 export const UNIT_EXCLUDE = [...defaultExclude, `${CROSS_VERSION_WIRE_DIR}**`, VENDORED_XTERM_TESTS]
-
-export function discoverUnitFiles(root = process.cwd()) {
-  return globSync(UNIT_INCLUDE, { cwd: root, exclude: UNIT_EXCLUDE })
-    .map((file) => file.replaceAll('\\', '/'))
-    .sort()
-}
