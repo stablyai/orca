@@ -9,11 +9,7 @@ import {
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { createOAuthUsageError } from './claude-oauth-usage-error'
-import {
-  PROXY_NOT_SETTLED,
-  requestClaudeOAuthEndpoint,
-  type ClaudeUsageAccount
-} from './claude-oauth-usage-request'
+import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
 import {
   clearClaudeUsageAdmissionForTests,
   type ClaudeDispatchHooks
@@ -270,11 +266,6 @@ export async function fetchClaudeResetGrants(
   } catch (error) {
     if (error instanceof H.ClaudeAdmissionHeldError) {
       throw error
-    }
-    if (error instanceof Error && error.name === PROXY_NOT_SETTLED) {
-      hooks?.onSkipped?.()
-      console.warn('[claude-reset-grants] skipped read: usage proxy unavailable')
-      return null
     }
     if (!signal?.aborted) {
       console.warn('[claude-reset-grants] read failed', {

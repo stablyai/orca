@@ -21,7 +21,6 @@ import {
 } from '../../../../../../shared/shell/launch/environment-overlay'
 import { claudeLaunchDestinationHome } from '../../../../../claude/structured/launch/claude-launch-destination-home'
 import { fetchActiveClaudeRateLimits } from '../../../../../rate-limits/providers/claude/claude-active-usage-fetch'
-import { claudeOAuthUsageStopSignal } from '../../../../../rate-limits/providers/claude/claude-oauth-usage-stop'
 import { claudeUsesNonSubscriptionAuth } from '../../../../../rate-limits/providers/claude/claude-non-subscription-auth'
 import {
   CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
@@ -42,7 +41,6 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   signal
 }) => {
   const settings = runtime.requireStore().getSettings()
-  const oauthStop = claudeOAuthUsageStopSignal()
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -125,8 +123,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       known = null
     }
   }
-  // Usage can be turned off while the login above is being read; the fetch below watches from here on.
-  if (settings.claudeOAuthUsageEnabled === false || oauthStop.aborted) {
+  if (settings.claudeOAuthUsageEnabled === false) {
     return { status: 'ok', account, rateLimits: known ?? claudeOAuthUsageDisabledResult() }
   }
   const limits = await fetchActiveClaudeRateLimits({
@@ -149,10 +146,6 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     failure === 'missing-credentials'
   ) {
     account = { kind: 'unknown', reason: 'signedOut' }
-  }
-  // Turning usage off mid-fetch ends it with no outcome: answer as a read with usage off does.
-  if (oauthStop.aborted && !signal?.aborted && limits.status === 'error' && !failure) {
-    return { status: 'ok', account, rateLimits: known ?? claudeOAuthUsageDisabledResult() }
   }
   const fallback =
     failure === 'rate-limited' || failure === 'stale-token' || failure === 'missing-scope'

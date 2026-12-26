@@ -8,8 +8,7 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { readClaudeProfilePlanType } from './claude-oauth-profile-plan'
-import { claudeUsageAccountProxy, fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
-import { claudeOAuthUsageStopSignal } from './claude-oauth-usage-stop'
+import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { fetchClaudeResetGrants, isClaudeResetGrantEligible } from './claude-reset-grants'
 import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
@@ -43,7 +42,6 @@ export async function fetchActiveClaudeRateLimits(
 async function readActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  const oauthStop = claudeOAuthUsageStopSignal()
   const exp = options?.explicit === true
   const emitOutcome = (outcome: H.ClaudeUsageAdmissionOutcome, retryAtMs?: number) => {
     options?.onAdmissionOutcome?.(outcome, retryAtMs)
@@ -169,7 +167,7 @@ async function readActiveClaudeRateLimits(
     ...req,
     ep: 'base',
     pace: options?.paceBeforeDispatch,
-    shouldCancelBeforeSend: () => oauthStop.aborted || Boolean(options?.shouldCancelBeforeSend?.()),
+    shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
     grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
       const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, credentials.planType)
@@ -190,17 +188,15 @@ async function readActiveClaudeRateLimits(
     emitOutcome(bRes.outcome)
     return usage
   }
-  const usageProxy = proxy && { ...proxy, usageProxy: claudeUsageAccountProxy(usage) }
   const elO = { ...options, runtime: auth?.runtime, explicit: exp, authProvenance: prov }
   const elig = isClaudeResetGrantEligible(usage, { ...elO, readingAccount: auth?.readingAccount })
   const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
     const f = { c: false, s: false }
     const gh = { ...h, onCacheable: () => void (f.c = true), onSkipped: () => void (f.s = true) }
-    const value = await fetchClaudeResetGrants(tok, s, usageProxy, undefined, gh)
+    const value = await fetchClaudeResetGrants(tok, s, proxy, undefined, gh)
     return { kind: 'ok' as const, value, cacheable: f.c, skipped: f.s }
   }
-  const route = JSON.stringify(usageProxy?.usageProxy)
-  const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', route, run: runGrant }) : null
+  const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', run: runGrant }) : null
   const g = gRes && gRes.kind !== 'aborted' ? gRes : null
   const gDeny = g?.outcome === 'fresh-http-denial'
   const gOk = !sig?.aborted && (!elig || (g?.kind === 'ok' && g.ok && !gDeny))
@@ -210,17 +206,17 @@ async function readActiveClaudeRateLimits(
   }
   const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
   emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
-  // Optional profile request: same proxy, and never sent once cancelled, once OAuth usage is turned
-  // off, while rate limited, or once a 401 or 403 holds this token.
+  // Optional profile request: same proxy settings, and never sent once cancelled, while rate
+  // limited, or once a 401 or 403 holds this token.
   // It runs after this read settles, so it only asks whether to stop and never marks the caller stopped.
   const skipProfile = options?.shouldSkipBackgroundSend
   // The refresh token names the login, so an access token refresh keeps the plan already confirmed.
   const planType =
     readClaudeProfilePlanType(
       tok,
-      usageProxy,
+      proxy,
       credentials.planType,
-      sig ? AbortSignal.any([sig, oauthStop]) : oauthStop,
+      sig,
       () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, 'base', true)),
       credentials.refreshTokenHash
     ) ?? credentials.planType

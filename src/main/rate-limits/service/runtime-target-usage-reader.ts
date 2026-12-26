@@ -19,7 +19,6 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
-import { claudeOAuthUsageStopSignal } from '../providers/claude/claude-oauth-usage-stop'
 import { raceDeadline } from './antigravity-target-usage-read'
 import { usageReadError } from './target-usage-read-error'
 import {
@@ -219,15 +218,13 @@ export class RuntimeTargetUsageReader {
     if (!this.host.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
-    // Taken with the enabled check: turning usage back on does not revive this read.
-    const oauthStop = claudeOAuthUsageStopSignal()
-    const stopSignal = AbortSignal.any([this.host.providerUsageAbortSignal('claude'), oauthStop])
-    const combinedSignal = AbortSignal.any([signal, stopSignal])
+    const providerSignal = this.host.providerUsageAbortSignal('claude')
+    const combinedSignal = AbortSignal.any([signal, providerSignal])
     const loaded = await Promise.all([
       raceDeadline(this.host.prepareClaudeAuth(target), combinedSignal),
       import('../providers/claude/claude-active-usage-fetch')
-    ]).catch((error: unknown) => (stopSignal.aborted ? null : Promise.reject(error)))
-    if (!loaded || stopSignal.aborted || isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
+    ]).catch((error: unknown) => (providerSignal.aborted ? null : Promise.reject(error)))
+    if (!loaded || isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     const [preparation, { fetchActiveClaudeRateLimits }] = loaded
@@ -235,7 +232,7 @@ export class RuntimeTargetUsageReader {
     const login = recordLogin
       ? await readWslClaudeUsageLogin(preparation, combinedSignal)
       : undefined
-    if (stopSignal.aborted || isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
+    if (isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     const reading = await fetchActiveClaudeRateLimits({
@@ -246,7 +243,7 @@ export class RuntimeTargetUsageReader {
       explicit,
       signal: combinedSignal
     })
-    if (stopSignal.aborted || isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
+    if (isBlocked() || !this.host.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     return { reading, readingAccountId: preparation?.readingAccount?.accountId, login }

@@ -7,7 +7,6 @@ import {
   ensureElectronProxyFromEnvironment,
   isProxySessionApplicationReady
 } from '../../../network/proxy-settings'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { getMainHttpClient, type MainHttpFetchInit } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -87,7 +86,6 @@ type ClaudeOAuthRequestOptions = {
   shouldAbortBeforeSend?: () => boolean
   checkBeforeSend?: () => void
   onBeforeDispatch?: () => void
-  onAccountProxy?: (proxy: NetworkProxySettings) => void
 }
 
 function oauthRequestInit(
@@ -115,15 +113,6 @@ export type ClaudeUsageAccount = {
   /** The account's Claude folder, whose settings.json and agent env proxy Claude uses over the app-wide route. */
   configDir: string
   networkProxySettings?: ClaudeUsageProxySettings
-  /** The route the usage request took: its account proxy, or null for none. An optional request that no longer resolves to it is skipped, never sent another way. */
-  usageProxy?: NetworkProxySettings | null
-}
-
-// Kept by reading: a cached or shared reading keeps the route of the request that fetched it.
-const accountProxyByUsage = new WeakMap<ProviderRateLimits, NetworkProxySettings>()
-
-export function claudeUsageAccountProxy(usage: ProviderRateLimits): NetworkProxySettings | null {
-  return accountProxyByUsage.get(usage) ?? null
 }
 
 const FAILED_PROXY_BACKOFF_MS = 60_000
@@ -151,10 +140,6 @@ function recordFailedAccountProxy(proxyUrl: string, error: unknown, now: number)
   failedAccountProxyBackoff.set(proxyUrl, { until: now + FAILED_PROXY_BACKOFF_MS, message })
 }
 
-function proxyNotSettled(message: string): Error {
-  return Object.assign(new Error(message), { name: PROXY_NOT_SETTLED })
-}
-
 export async function requestClaudeOAuthEndpoint(
   url: string,
   token: string,
@@ -170,14 +155,6 @@ export async function requestClaudeOAuthEndpoint(
           client.appliesConfiguredProxy !== false && Boolean(client.fetchThroughProxy)
       })
     : null
-  const usageProxy = account?.usageProxy
-  if (
-    usageProxy !== undefined &&
-    (accountProxy?.httpProxyUrl !== usageProxy?.httpProxyUrl ||
-      accountProxy?.httpProxyBypassRules !== usageProxy?.httpProxyBypassRules)
-  ) {
-    throw proxyNotSettled('The proxy the usage request went through is unavailable')
-  }
   const abortIf = (): void => {
     if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
       throw new DOMException('Request aborted before send', 'AbortError')
@@ -209,7 +186,6 @@ export async function requestClaudeOAuthEndpoint(
       if (!options.skipProxyBackoff) {
         failedAccountProxyBackoff.delete(proxyKey)
       }
-      options.onAccountProxy?.(accountProxy)
       return response
     } catch (error) {
       const skip =
@@ -223,7 +199,7 @@ export async function requestClaudeOAuthEndpoint(
   if (options.requireSettledProxy) {
     const session = client.proxySession()
     if (session && !isProxySessionApplicationReady(session)) {
-      throw proxyNotSettled('Proxy policy is not settled')
+      throw Object.assign(new Error('Proxy policy is not settled'), { name: PROXY_NOT_SETTLED })
     }
   } else {
     await ensureProxyFromEnvironment(url)
@@ -248,16 +224,11 @@ export async function fetchClaudeOAuthUsage(
   }
 
   let data: OAuthUsageResponse
-  let accountProxy: NetworkProxySettings | undefined
   try {
     const response = await requestClaudeOAuthEndpoint(
       OAUTH_USAGE_URL,
       token,
-      {
-        checkBeforeSend: hooks?.checkBeforeSend,
-        onBeforeDispatch: hooks?.onBeforeDispatch,
-        onAccountProxy: (proxy) => void (accountProxy = proxy)
-      },
+      { checkBeforeSend: hooks?.checkBeforeSend, onBeforeDispatch: hooks?.onBeforeDispatch },
       signal,
       account
     )
@@ -283,7 +254,7 @@ export async function fetchClaudeOAuthUsage(
   }
   const session = mapClaudeUsageWindow(data.five_hour, 300)
   const weekly = mapClaudeUsageWindow(data.seven_day, 10080)
-  const usage: ProviderRateLimits = {
+  return {
     provider: 'claude',
     session,
     weekly,
@@ -295,8 +266,4 @@ export async function fetchClaudeOAuthUsage(
     error: null,
     status: 'ok'
   }
-  if (accountProxy) {
-    accountProxyByUsage.set(usage, accountProxy)
-  }
-  return usage
 }

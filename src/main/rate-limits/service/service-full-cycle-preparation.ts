@@ -174,8 +174,6 @@ export class FullCyclePreparation {
     const miniMaxGeneration = siblings.miniMax.generation.current
     const zcodeGeneration = siblings.zcode.generation.current
     const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
-    // Taken with the enabled check: turning usage off or switching accounts replaces the signal.
-    const claudeUsageSignal = this.deps.claude.signal
     // Live display does not waive automated Retry-After or 5-min freshness gates.
     const cp = claudeFresh.resolveFullCycleClaudePlan(
       options,
@@ -242,7 +240,7 @@ export class FullCyclePreparation {
       ...siblingGates,
       cycleSignal: signal,
       providerSignals,
-      claudeFetchSignal: AbortSignal.any([signal, claudeUsageSignal, providerSignals.claude]),
+      claudeFetchSignal: AbortSignal.any([signal, this.deps.claude.signal, providerSignals.claude]),
       networkProxySettings: this.deps.networkProxySettings(),
       claudeDisabled,
       claudeFetchGated,

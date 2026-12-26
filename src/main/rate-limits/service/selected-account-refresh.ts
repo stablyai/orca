@@ -13,7 +13,6 @@ import {
   normalizeClaudeAccountSelectionTarget,
   type ClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
-import { stopClaudeOAuthUsage } from '../providers/claude/claude-oauth-usage-stop'
 import type { ActiveReadings } from './active-readings'
 import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { CodexUsageAccount } from './codex-usage-account'
@@ -173,7 +172,6 @@ export class SelectedAccountRefresh {
   // Retain only readings actually received from the terminal feed.
   discardClaudeOAuthUsage(): void {
     const { claude, inactiveClaude, backoff, gate, readings, queue } = this.deps
-    stopClaudeOAuthUsage()
     claude.abortReads()
     claude.generation += 1
     inactiveClaude.discardRunningReads()
