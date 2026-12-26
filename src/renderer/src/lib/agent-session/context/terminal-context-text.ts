@@ -2,6 +2,8 @@ import type { IBuffer, Terminal } from '@xterm/xterm'
 import { isWideGlyphWrapPadding } from '../../../../../shared/terminal/viewport/terminal-line-applied-columns'
 
 const CONTEXT_SCROLLBACK_ROWS = 800
+// Kitty stores image coordinates as combining marks on a single placeholder cell.
+const KITTY_IMAGE_CELL = /\u{10EEEE}\p{M}*/gu
 
 // Why: SerializeAddon output is a replay stream whose cursor moves encode visible gaps (#38888).
 export function readTerminalContextText(terminal: Pick<Terminal, 'buffer' | 'cols'>): string {
@@ -25,7 +27,7 @@ function readBufferText(buffer: IBuffer, firstRow: number, cols: number): string
     const end = next?.isWrapped && isWideGlyphWrapPadding(line, next, cols) ? cols - 1 : cols
     logicalLine += line.translateToString(false, 0, end)
     if (!next?.isWrapped) {
-      lines.push(logicalLine.trimEnd())
+      lines.push(logicalLine.replace(KITTY_IMAGE_CELL, ' ').trimEnd())
       logicalLine = ''
     }
   }
