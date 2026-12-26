@@ -277,7 +277,8 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
-    handler: async (params, { runtime }) => runtime.reopenHeldTerminalPanes(params.panes)
+    handler: async (params, { runtime }) =>
+      runtime.parts.restoredPanes.reopenHeldTerminalPanes(params.panes)
   }),
   // The user's Start on panes held for a stopped WSL distro; main's frames show their start.
   defineMethod({
@@ -286,7 +287,8 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
-    handler: async (params, { runtime }) => runtime.startWslHeldTerminalPanes(params.panes)
+    handler: async (params, { runtime }) =>
+      runtime.parts.restarts.startWslHeldTerminalPanes(params.panes)
   })
 ]
 

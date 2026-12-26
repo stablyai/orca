@@ -73,7 +73,7 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 | You are adding                                                   | Put it in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Something the UI, CLI, phone or another computer can ask for     | An RPC method. See [adding an RPC method](#adding-an-rpc-method).                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Phone access to an RPC method                                    | The method's `callers.phone`, or for a domain still [listed by hand](#phone-and-teammate-access-to-an-rpc-method), a route in [`runtime-rpc-mobile-method-routing.ts`](../src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts). Methods without either are refused.                                                                                                                                                                                                         |
+| Phone access to an RPC method                                    | The method's [`callers.phone`](#phone-and-teammate-access-to-an-rpc-method). A method without it is refused.                                                                                                                                                                                                                                                                                                                                                                             |
 | Behavior of projects, workspaces, terminals or agents            | [`src/main/runtime/`](../src/main/runtime). It also runs in `orcad`, so it must not import `electron`; CI checks this. `OrcaRuntimeService` is built from named [parts](../src/main/runtime/parts/runtime-part-list.ts), each owning one job and its state: put new behavior in the part whose state it needs, or in a collaborator that part holds. See [Inside the runtime](#inside-the-runtime).                                                                                      |
 | Something only the desktop shell can do (dialogs, windows, dock) | A handler in [`src/main/ipc/`](../src/main/ipc) and a bridge in [`src/preload/api/`](../src/preload/api). See [adding an IPC channel](#adding-an-ipc-channel).                                                                                                                                                                                                                                                                                                                           |
 | A CLI command                                                    | See [adding a CLI command](#adding-a-cli-command).                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -93,9 +93,9 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 
 - [`runtime-part-list.ts`](../src/main/runtime/parts/runtime-part-list.ts) lists every part with its one job. Start here to find where something lives.
 - Each part is two files: `<name>-contract.ts` says what it offers and which parts it needs, and `<name>-part.ts` is the class that owns the state.
-- A contract has two lists. Its type is what other parts may call. Its `_API` list is what callers outside the runtime get on the service. A method only they use needs just the `_API` list.
+- A contract's type is what other parts may call. Code outside the runtime uses the part itself, `runtime.parts.<part>`.
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
-- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers every part's `_API` list.
+- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI fails when their total grows.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
 
@@ -107,16 +107,16 @@ To let a part use another one:
 
 A part has no way to the whole runtime except `host.service`, kept for code that still takes the whole runtime; do not add uses. To look up something kept per runtime, pass `host.key`.
 
-To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, add it to `runtime-part-list.ts`, and add its `_API` list to `runtime-api.ts`.
+To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, and add it to `runtime-part-list.ts`. Callers outside the runtime reach it as `runtime.parts.<part>`; a function that needs only one part takes that part, not the runtime.
 
 A test that replaces a method must do it on the part (`runtime.parts.mail`), because the other parts call it there, not on the service.
 
 ### Adding an RPC method
 
 1. If it takes parameters, add their schema to the domain's folder in [`src/shared/rpc-contract/`](../src/shared/rpc-contract). Otherwise its `params` are `null`.
-2. Define it in its domain's folder in [`src/main/runtime/rpc/methods/`](../src/main/runtime/rpc/methods), such as `terminal/`, and add it to the list its siblings are in. `permission` says what a paired client must be granted to call it. `share` says whether a teammate who only has an agent's chats may; most methods spread `...notShared('workspace')` for both. A new domain gets a folder. Many `bots-*`, `connector-*`, `google-*` and `mcp-*` files still sit loose; put a new method beside the siblings it extends until they are moved.
+2. Define it in its domain's folder in [`src/main/runtime/rpc/methods/`](../src/main/runtime/rpc/methods), such as `terminal/`, and add it to the list its siblings are in. `permission` says what a paired client must be granted to call it. `share` says whether a teammate who only has an agent's chats may; most methods spread `...notShared('workspace')` for both. A new domain gets a folder. Agent methods are split by area in `bots/`, such as `bots/items/`; `connectors/` holds what an agent does on Slack and the like, and `bots/connectors/` holds setting those up. A file in `bots/` drops the words its folder already says, unless only one word would be left. `bots.ts`, `bots-chats.ts` and `bots-update.ts` still sit loose because many open PRs edit them.
 3. Only if no list fits, add a new one to a [lazy group](../src/main/runtime/rpc/methods/lazy-rpc-method-groups.ts), or to the [eager list](../src/main/runtime/rpc/methods/eager-rpc-method-registry.ts) if startup needs it. A group finds its methods by name: one outside its prefixes goes in `exactNames`, and a stream also goes in `streamingNames`. The method types, the params catalog and the tests read every method from these groups.
-4. Say in the method's `callers` whether a phone may call it and what a workspace teammate may do with it, as [below](#phone-and-teammate-access-to-an-rpc-method). `pnpm tc:node` fails while it is missing, unless the domain is still listed by hand.
+4. Say in the method's `callers` whether a phone may call it and what a workspace teammate may do with it, as [below](#phone-and-teammate-access-to-an-rpc-method). `pnpm tc:node` fails while it is missing.
 5. Run `pnpm generate:rpc-params-catalog`, which gives clients the method's name and parameter types, and gives admission its `callers`. `pnpm tc:node` fails until a new method is in it; CI fails while any of it is out of date.
 
 An older host answers `method_not_found`, so decide what its clients show. The UI calls the method with [`callRuntimeRpc`](../src/renderer/src/runtime/rpc/calls/runtime-rpc-call.ts); list its reply in [`rpc-result-by-method.ts`](../src/shared/rpc-contract/rpc-result-by-method.ts) to have callers' types checked against the handler.
@@ -134,20 +134,12 @@ defineMethod({
   },
 ```
 
-[`rpc-method-callers.ts`](../src/main/runtime/rpc/callers/rpc-method-callers.ts) has every value, and `phone` and `teammate` both take `'refused'`. A call is admitted before its method loads, so the host reads them from the generated [`declared-rpc-callers.generated.ts`](../src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts). A method in neither that file nor the lists below is refused.
+[`rpc-method-callers.ts`](../src/main/runtime/rpc/callers/rpc-method-callers.ts) has every field and value; `phone` and `teammate` both take `'refused'`. A call is admitted before its method loads, so the host reads them from the generated [`declared-rpc-callers.generated.ts`](../src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts). A method missing from that file is refused.
 
-**Older domains are still listed by hand.** `RPC_DOMAINS_LISTED_BY_HAND` in the same file names them. Their methods may not set `callers`. Instead:
+- A `browser` method a teammate can reach also needs a bucket in [`teammate-browser-methods.ts`](../src/main/bots/team-share/teammate-browser-methods.ts); without one it stays refused.
+- A `bots`, `google` or `webhooks` method a teammate can reach is held to the shared agent. One that would change the owner's other agents takes `teammate: 'accountWide'`, which refuses it.
 
-- For a phone, add a route in [`runtime-rpc-mobile-method-routing.ts`](../src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts) or a list it spreads.
-- For a teammate, add the method to a class in [`teammate-method-classes.json`](../src/main/runtime/rpc/callers/teammate-method-classes.json), and one they can reach to `hostWindow` too. No check reports a method you leave out; teammates are refused it. A `bots`, `google` or `webhooks` method they can reach also goes in `sharedAgentOnly` or `accountWide`, which `pnpm test src/main/bots/team-share/teammate-rules.test.ts` checks.
-
-To move a domain, do all of it in one change:
-
-1. Save the output of `node config/scripts/plugin-authoring/rpc-catalog/print-rpc-caller-access.mjs`, which prints what every kind of caller may do with every method.
-2. Remove the domain from `RPC_DOMAINS_LISTED_BY_HAND`. `pnpm tc:node` then names each method to declare and each phone route to delete, and `pnpm generate:rpc-params-catalog` names each leftover in the JSON file.
-3. Run the script again. Its output must be identical.
-
-`sharedAgentOnly`, `accountWide` and `viewOwnerWindow` have no field in `callers` yet, so the first domain that needs one adds it.
+To check a change to who may call what, compare the output of `node config/scripts/plugin-authoring/rpc-catalog/print-rpc-caller-access.mjs` before and after. It prints what every kind of caller may do with every method.
 
 ### Adding an IPC channel
 

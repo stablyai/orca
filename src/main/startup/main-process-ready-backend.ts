@@ -1,4 +1,4 @@
-import { app, ipcMain, session, type BrowserWindow } from 'electron'
+import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
@@ -14,8 +14,6 @@ import {
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
-import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
-import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
@@ -23,6 +21,7 @@ import {
   forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
+import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
@@ -47,7 +46,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { registerBackendNativeIpc } from './backend-native-ipc'
 import {
   clearDesktopCoreOwnerPendingBootOnCleanQuit,
@@ -56,12 +55,11 @@ import {
 } from './desktop-core-owner-store'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
-import { restartApp } from './quit/app-relaunch'
 import { abortMainProcessQuit } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
-import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
+import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
@@ -178,6 +176,7 @@ export async function initializeBackendOwnedMainProcessReady(
     trackSender: (sender) => forwarder.trackSender(sender)
   })
   const backendCheckpoints = createBackendShutdownCheckpointService(backend)
+  const nativeUiWrites = createBackendNativeUiWrites({ nativeSettings, backend })
   const windowHostBridge = createBackendWindowHostBridge({
     backend,
     nativeSettings,
@@ -190,32 +189,34 @@ export async function initializeBackendOwnedMainProcessReady(
   setDesktopSettingsSnapshotHandler((next) => nativeSettings.applySettings(next))
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
-  state.awaitPendingBackendShutdownCheckpoint = () => backendCheckpoints.awaitPending()
+  state.awaitPendingBackendShutdownCheckpoint = async () => {
+    const [checkpoint] = await Promise.all([
+      backendCheckpoints.awaitPending(),
+      nativeUiWrites.flushForQuit().finally(() => nativeUiWrites.dispose())
+    ])
+    return checkpoint
+  }
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
-  const disposeUiChromeBridge = registerBackendUiChromeBridge({ coreIpcForwarder, nativeSettings })
+  const disposeUiChromeBridge = registerBackendUiChromeBridge({
+    coreIpcForwarder,
+    nativeSettings,
+    nativeUiWrites
+  })
   const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   const disposeBackendNativeIpc = registerBackendNativeIpc({
     nativeSettings,
     canonicalUserDataPath,
-    onQuit: () => app.quit()
+    onQuit: () => app.quit(),
+    onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart()
   })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
   registerLazyPetWindowHandlers(() => Promise.resolve(nativeSettings))
   terminalForwarder.register()
-  ipcMain.handle('app:restart', async (event) => {
-    if (!isFullTrustRendererSender(event.sender)) {
-      throw new Error('Unauthorized app:restart sender')
-    }
-    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
-      return
-    }
-    await restartApp('renderer-request')
-  })
   // macOS app activation skips DOM focus events, so emit the AI Vault refresh signal from main.
   const onAiVaultWindowFocus = (_event: unknown, window: BrowserWindow): void => {
     if (!window.isDestroyed()) {
@@ -225,6 +226,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const visibility = installBackendWorktreeVisibility(backend)
   const windowGraphLifecycle = installBackendWindowGraphLifecycle(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
+    nativeUiWrites.onConnectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
@@ -261,7 +263,6 @@ export async function initializeBackendOwnedMainProcessReady(
     clearDesktopCoreOwnerPendingBootOnCleanQuit({
       backendUnavailable: backend.getConnectionState().unavailable
     })
-    ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
     disposePowerSignals()
     disposeWslSignals()
@@ -291,7 +292,7 @@ export async function initializeBackendOwnedMainProcessReady(
   state.mainProcessI18nReady = i18nAndMenuReady.catch(() => {})
   const [i18nResult, mainWinResult] = await Promise.allSettled([
     i18nAndMenuReady,
-    options.openMainWindow()
+    nativeUiWrites.seedMainWindowPlace(windowListReady).then(() => options.openMainWindow())
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason

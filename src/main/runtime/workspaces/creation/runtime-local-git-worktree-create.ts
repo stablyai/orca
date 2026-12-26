@@ -32,6 +32,8 @@ export type RuntimeLocalBaseRefRefresh = {
 export function startRuntimeLocalBaseRefRefresh(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
+  /** The refresh choosing the base already ran. */
+  refreshResult?: RemoteFetchResult
   allowLocalBaseFallback?: boolean
   localWorktreeGitOptions: LocalGitExecOptions
   hasRemoteTrackingRef?: (
@@ -49,11 +51,13 @@ export function startRuntimeLocalBaseRefRefresh(args: {
 }): RuntimeLocalBaseRefRefresh {
   const { remoteTrackingBase, deferredRefresh } = args.base
   if (remoteTrackingBase && deferredRefresh === 'tracking_ref') {
-    const refresh = args.refreshRemoteTrackingBase(
-      args.repoPath,
-      remoteTrackingBase,
-      args.localWorktreeGitOptions
-    )
+    const refresh = args.refreshResult
+      ? Promise.resolve(args.refreshResult)
+      : args.refreshRemoteTrackingBase(
+          args.repoPath,
+          remoteTrackingBase,
+          args.localWorktreeGitOptions
+        )
     // Handle refresh rejection even if naming throws before finish awaits it.
     void refresh.catch(() => undefined)
     let settledRefresh: Promise<RemoteFetchResult> | null = null

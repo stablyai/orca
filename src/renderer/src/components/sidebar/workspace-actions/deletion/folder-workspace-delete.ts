@@ -14,7 +14,10 @@ export function deleteFolderWorkspaceUnlessUnsaved(
   getState: () => AppState,
   folderWorkspaceId: string,
   executionHostId?: ExecutionHostId,
-  options?: Pick<FolderWorkspaceDeleteOptions, 'remove' | 'allowFailedArchiveHook'>
+  options?: Pick<
+    FolderWorkspaceDeleteOptions,
+    'remove' | 'allowFailedArchiveHook' | 'confirmedDiscards'
+  >
 ): Promise<boolean | null> {
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
   const ownerHostId = getExecutionHostIdForFolderWorkspace(
@@ -31,11 +34,15 @@ export function deleteFolderWorkspaceUnlessUnsaved(
     selectFolderWorkspaces(getState()).find((workspace) => workspace.id === folderWorkspaceId)
       ?.name ?? folderWorkspaceId
   // Why block, not confirm: the files stay on disk, so the user saves or closes them first.
-  const deletion = blockRemovalForUnsavedFilesInAnyWindow(
-    getState,
-    [{ id: workspaceKey, hostId: ownerHostId }],
-    name
-  )
+  // An offline folder can't be saved to, so its dialog lists them and passes `confirmedDiscards`.
+  const blocking = options?.confirmedDiscards
+    ? Promise.resolve(false)
+    : blockRemovalForUnsavedFilesInAnyWindow(
+        getState,
+        [{ id: workspaceKey, hostId: ownerHostId }],
+        name
+      )
+  const deletion = blocking
     .then(async (blocked) => {
       if (blocked) {
         return null
@@ -43,6 +50,7 @@ export function deleteFolderWorkspaceUnlessUnsaved(
       const deleted = await getState().deleteFolderWorkspace(folderWorkspaceId, {
         executionHostId,
         ...(options?.remove ? { remove: options.remove } : {}),
+        ...(options?.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
         ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {})
       })
       const current = getState()
