@@ -74,7 +74,7 @@ export function updateIpynbCellKind(
   }
   const changes =
     kind === 'code'
-      ? { cell_type: kind }
+      ? { cell_type: kind, attachments: undefined }
       : { cell_type: kind, outputs: undefined, execution_count: undefined }
   const edits: CellEdits = []
   edits[rawCellIndex(notebook, index)] = changes
