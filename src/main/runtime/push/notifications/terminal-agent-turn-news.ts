@@ -24,7 +24,7 @@ export type TerminalAgentTurnNewsDeps<Prepared> = {
    *  Stop decided the news, and only the row, never what `prepare` read, takes it. */
   deliver: (prepared: Prepared, row: AgentStatusIpcPayload) => void
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
-  /** Opt-in: a permission request still held when the host stops is news then. */
+  /** Opt-in: a permission request waits its quiet second out first, and is news at once if the host stops. */
   onHostStop?: (deliverNow: () => void) => () => void
   /** Opt-in: a turn began (a prompt went in), told at once. */
   started?: (news: TerminalAgentTurnNewsItem) => void
@@ -59,7 +59,7 @@ export class TerminalAgentTurnNews<Prepared> {
   observe(change: AgentPaneChange): void {
     const { paneKey } = change
     if (change.kind === 'seeded') {
-      this.clearQuietAttention(paneKey)
+      this.quietAttentionByPane.get(paneKey)?.leave()
       if (change.phase !== 'rest') {
         this.seed(paneKey)
       }
@@ -73,8 +73,12 @@ export class TerminalAgentTurnNews<Prepared> {
       }
       return
     }
-    this.clearQuietAttention(paneKey)
     const { transition } = change
+    if (transition === 'needs-input') {
+      this.clearQuietAttention(paneKey)
+    } else {
+      this.quietAttentionByPane.get(paneKey)?.leave()
+    }
     this.tellOptIn(change)
     const finished = transition === 'turn-finished' || transition === 'errored'
     const row = finished || transition === 'needs-input' ? this.deps.readHookRow(paneKey) : null
@@ -101,7 +105,7 @@ export class TerminalAgentTurnNews<Prepared> {
       return
     }
     if (transition === 'needs-input') {
-      if (attentionQuietMs(row) > 0) {
+      if (attentionQuietMs(row, this.deps.onHostStop !== undefined) > 0) {
         this.deferAttention(paneKey, change.workspace.worktreeId, row)
       } else {
         this.announce(paneKey, change.workspace.worktreeId, row, false)

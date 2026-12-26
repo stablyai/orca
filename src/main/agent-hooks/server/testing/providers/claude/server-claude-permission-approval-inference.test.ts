@@ -139,7 +139,23 @@ it.each([
   { order: 'a hook answers it', settleAt: 400, alertedAt: [] },
   { order: 'nobody answers it', alertedAt: [1000] },
   { order: 'a second request joins it', joinAt: 300, settleAt: 400, alertedAt: [300] },
-  { order: 'the host stops', stopAt: 300, alertedAt: [300] }
+  { order: 'the host stops', stopAt: 300, alertedAt: [300] },
+  { order: 'a hook answers it behind a subagent', subagentAt: 200, settleAt: 400, alertedAt: [] },
+  // The subagent's hook takes over the row, so the lead's next hook releases it with the dialog still open.
+  {
+    order: 'a subagent and then a new lead call move the row',
+    subagentAt: 200,
+    leadAt: 300,
+    leadHook: 'PreToolUse',
+    alertedAt: [300]
+  },
+  {
+    order: 'a subagent and then a failed lead call move the row',
+    subagentAt: 200,
+    leadAt: 300,
+    leadHook: 'PostToolUseFailure',
+    alertedAt: [300]
+  }
 ])('alerts for a held permission request when $order', async (step) => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   const detector = new AgentTransitionDetector({
@@ -171,6 +187,14 @@ it.each([
       const other = { tool_name: 'Bash', tool_input: { command: 'ls /tmp' } }
       await hook({ hook_event_name: 'PreToolUse', ...other, tool_use_id: 'toolu_ls' })
       await hook({ hook_event_name: 'PermissionRequest', ...other })
+    }
+    const read = { tool_name: 'Read', tool_input: { file_path: '/tmp/notes' } }
+    if (now === step.subagentAt) {
+      const subagent = { agent_id: 'agent-1', agent_type: 'Explore', tool_use_id: 'toolu_child' }
+      await hook({ hook_event_name: 'PreToolUse', ...read, ...subagent })
+    }
+    if (now === step.leadAt) {
+      await hook({ hook_event_name: step.leadHook, ...read, tool_use_id: 'toolu_read' })
     }
     if (now === step.settleAt) {
       await hook({

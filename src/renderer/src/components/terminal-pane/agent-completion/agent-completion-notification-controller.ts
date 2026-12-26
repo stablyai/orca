@@ -327,6 +327,7 @@ export function createAgentCompletionNotificationController({
     doneShouldUseQuietWindow,
     clearPendingHookDone,
     clearQuietAttention: quietAttention.clear,
+    leaveQuietAttention: quietAttention.leave,
     dispatchCompletion,
     dispatchAttention,
     scheduleHookDoneCompletion,

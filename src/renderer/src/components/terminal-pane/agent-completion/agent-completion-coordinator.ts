@@ -265,7 +265,7 @@ export function createAgentCompletionCoordinator(
     establishAgentEvidence,
     recordPaneActivity,
     clearPendingHookDone,
-    clearQuietAttention: notification.clearQuietAttention,
+    leaveQuietAttention: notification.leaveQuietAttention,
     dispatchAttention,
     dispatchCompletion: (source, title, override) =>
       dispatchCompletion(
