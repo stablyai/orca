@@ -1,25 +1,61 @@
 import { expect, it } from 'vitest'
-import { addSyntheticSession, openSessionSearchHarness } from './session-search-engine-test-fixture'
+import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-transcript-consumers'
+import {
+  openSessionSearchIndexFile,
+  syntheticCandidate,
+  syntheticSession
+} from '../storage/session-search-index-test-fixture'
+import { SessionSearchStore } from '../storage/session-search-store'
+import { SessionSearchEngine } from './session-search-engine'
+
+type Message = [role: TranscriptMessageRole, text: string]
+
+/** Session ids count from 1 in the given order, each one day newer than the one before. */
+async function openIndexOf(sessions: readonly Message[][]) {
+  const index = await openSessionSearchIndexFile('ss-inner-words')
+  const store = new SessionSearchStore(index.path, (error) => {
+    throw error
+  })
+  const engine = new SessionSearchEngine(index.db)
+  sessions.forEach((messages, at) => {
+    const sessionId = String(at + 1)
+    const timestamp = `2026-09-0${sessionId}T00:00:00.000Z`
+    const path = `/synthetic/${sessionId}.jsonl`
+    const write = store.beginWrite(syntheticCandidate({ path }), 'replace', 0)
+    for (const [role, text] of messages) {
+      write?.add({ role, text, timestamp })
+    }
+    const session = syntheticSession({ sessionId, filePath: path, updatedAt: timestamp })
+    expect(write?.commit({ session, byteOffset: 50, incomplete: false })).toBe(true)
+  })
+  return {
+    engine,
+    close: async () => {
+      store.close()
+      await index.close()
+    }
+  }
+}
 
 it('finds words written inside a path or before a full stop, after those written alone', async () => {
-  const index = await openSessionSearchHarness('ss-inner-words')
-  try {
-    const texts = [
-      'Open refundService.ts',
-      'refund refund service: rounding is wrong in src/billing/refundService.ts:42',
-      // Has every piece of refundService.ts, but in two other files.
-      'Edited src/billing/refundService.js and src/index.ts',
-      'We need a retry queue for the webhooks',
-      'Add a retry queue.',
-      'The queue will retry'
+  const index = await openIndexOf([
+    [['user', 'Open refundService.ts']],
+    [['user', 'refund refund service: rounding is wrong in src/billing/refundService.ts:42']],
+    // Has every piece of refundService.ts, but in two other files.
+    [['user', 'Edited src/billing/refundService.js and src/index.ts']],
+    [['user', 'We need a retry queue for the webhooks']],
+    [['user', 'Add a retry queue.']],
+    [['user', 'The queue will retry']],
+    [
+      ['user', 'Done'],
+      ['tool', 'retry queue.']
+    ],
+    [
+      ['user', 'See src/billing/refundService.ts'],
+      ['tool', 'rounding in src/billing/refundService.ts']
     ]
-    texts.forEach((text, at) => addSyntheticSession(index.db, { id: at + 1, text }))
-    addSyntheticSession(index.db, { id: 7, text: 'Done', toolText: 'retry queue.' })
-    addSyntheticSession(index.db, {
-      id: 8,
-      text: 'See src/billing/refundService.ts',
-      toolText: 'rounding'
-    })
+  ])
+  try {
     const ids = (query: string, scope: 'all' | 'conversation'): string[] =>
       index.engine.search({ query, scope }).hits.map((hit) => hit.sessionId)
 
@@ -61,9 +97,8 @@ it.each([
 ])(
   'lists "$first" before the looser matches for "$query", and keeps those',
   async ({ query, first, others, inConversation = others.length + 1 }) => {
-    const index = await openSessionSearchHarness('ss-inner-words')
+    const index = await openIndexOf([first, ...others].map((text) => [['user', text]]))
     try {
-      ;[first, ...others].forEach((text, at) => addSyntheticSession(index.db, { id: at + 1, text }))
       const all = index.engine.search({ query, scope: 'all' }).hits
       const conversation = index.engine.search({ query, scope: 'conversation' }).hits
 
