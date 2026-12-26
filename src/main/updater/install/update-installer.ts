@@ -14,6 +14,7 @@ import {
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
   type UpdateInstallTrigger
 } from '../lifecycle/updater-state'
+import { prepareWindowsUpdateRelaunch } from '../lifecycle/windows-administrator-update'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { getMacUpdateRunningInstances } from '../mac-install/macos-update-running-instances'
 import {
@@ -137,6 +138,10 @@ export class UpdateInstaller {
         }
         if (!canProceed()) {
           return
+        }
+        if (process.platform === 'win32') {
+          // Retry an inconclusive startup check before handing off to NSIS.
+          await prepareWindowsUpdateRelaunch(feed.autoUpdater())
         }
         await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
         // Deferred staging begins inside the native install call below.
