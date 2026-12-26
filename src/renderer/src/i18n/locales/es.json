@@ -31250,6 +31250,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "El turno del bot falló, pero esta ejecución no guardó el error del proveedor. El chat original puede contener más detalles.",
       "providerDetail": "Error: {{detail}}",
+      "precheckExitLine": "Código de salida {{exitCode}} · {{line}}",
       "noDispatchHost": "No había ninguna ventana de Orca disponible para iniciar la automatización.",
       "unevaluableSchedule": "Orca no pudo evaluar esta automatización y omitió esta ejecución.",
       "noRunnableHost": "Esta automatización no tiene host donde ejecutarse.",
@@ -31317,6 +31318,7 @@
       "agentCommandMissing": "El agente de automatización no se inició; este host no pudo ejecutar su comando ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} no informó un resultado en 6 horas. Abre el chat antes de volver a ejecutar.",
       "agentUnconfirmedAfterRestart": "{{agent}} no pudo confirmar esta ejecución después de que Orca se reiniciara. Abre su espacio de trabajo antes de volver a ejecutar.",
+      "agentStoppedOnError": "{{agent}} se detuvo por un error antes de terminar esta ejecución.",
       "agentStoppedReporting": "{{agent}} dejó de informar el resultado de esta ejecución. Abre el chat antes de volver a ejecutar."
     },
     "extraAgentArgs": {
