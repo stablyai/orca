@@ -226,7 +226,7 @@ export async function directAutoInstall(
     ) {
       return null
     }
-    for (const folder of [join(home, '.local'), dirname(program)]) {
+    for (const folder of [home, join(home, '.local'), dirname(program)]) {
       const dir = await lstat(folder)
       if (!dir.isDirectory() || dir.uid !== uid || dir.mode & 0o022 || !(dir.mode & 0o200)) {
         return null
