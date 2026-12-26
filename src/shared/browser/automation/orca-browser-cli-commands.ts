@@ -109,19 +109,20 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
   ]
 } as const satisfies Record<string, readonly string[]>
 
-// Match full browser command paths (canonical `browser <cmd>` and legacy bare forms) so
-// unrelated root commands sharing a first word (e.g. `orca tab move`) stay non-browser.
-const BROWSER_COMMAND_PATHS: readonly (readonly string[])[] = Object.values(
-  ORCA_BROWSER_CLI_COMMAND_KEYS
-).flatMap((keys) =>
-  keys.flatMap((key) => {
-    const words = key.split(' ')
-    if (key === 'open-url' || words[0] === 'browser') {
-      return [words]
-    }
-    return [['browser', ...words], words]
-  })
-)
+// Why full paths: root commands such as `orca tab move` share a first word with browser ones.
+const BROWSER_COMMAND_PATHS: readonly (readonly string[])[] = [
+  // Alias of `browser identity get`; the keys above only list commands that have a handler.
+  ['browser', 'identity', 'show'],
+  ...Object.values(ORCA_BROWSER_CLI_COMMAND_KEYS).flatMap((keys) =>
+    keys.flatMap((key) => {
+      const words = key.split(' ')
+      if (key === 'open-url' || words[0] === 'browser') {
+        return [words]
+      }
+      return [['browser', ...words], words]
+    })
+  )
+]
 const VALUE_FLAGS = [...CLI_GLOBAL_VALUE_FLAGS, 'page']
 
 export type OrcaBrowserCommand = {
