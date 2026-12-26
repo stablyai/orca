@@ -146,9 +146,10 @@ export function canMatchPunctuationChord(
       return false
     }
     const physicalKey = physicalPunctuationKey(input)
+    const semanticKey = semanticPunctuationKey(input)
     if (
       physicalKey === null ||
-      (altGraphState === undefined && physicalKey !== semanticPunctuationKey(input))
+      (altGraphState === undefined && semanticKey !== null && physicalKey !== semanticKey)
     ) {
       return false
     }
