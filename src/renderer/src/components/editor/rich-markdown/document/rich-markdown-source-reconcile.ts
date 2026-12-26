@@ -23,6 +23,8 @@ export type ReconcileSerializedMarkdownParams = {
   edited: string
   /** Reparse through the live pipeline; null is a failed proof requiring canonical fallback. */
   roundTrip: (markdown: string) => string | null
+  /** Milliseconds left for the next diff; without any left, the edit is kept as it is. */
+  timeLeft?: () => number
 }
 
 export function restoreMarkdownSourceEol(markdown: string, source: string): string {
@@ -34,7 +36,8 @@ export function reconcileSerializedMarkdown({
   originalSource,
   baseCanonical,
   edited,
-  roundTrip
+  roundTrip,
+  timeLeft = () => RECONCILE_DIFF_TIMEOUT_MS
 }: ReconcileSerializedMarkdownParams): string {
   if (edited === baseCanonical) {
     return originalSource
@@ -69,7 +72,12 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
-  const mergedLf = mergeLines3Way(matchTablePadding(baseLf), mergeOurs, matchTablePadding(editedLf))
+  const mergedLf = mergeLines3Way(
+    matchTablePadding(baseLf),
+    mergeOurs,
+    matchTablePadding(editedLf),
+    timeLeft
+  )
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
@@ -122,7 +130,11 @@ function normalizeLineForAlignment(line: string): string {
   return stripped.length > 0 ? stripped : trimmed
 }
 
-function trimmedLineEdits(baseLines: string[], theirsLines: string[]): BaseEdit<string[]>[] | null {
+function trimmedLineEdits(
+  baseLines: string[],
+  theirsLines: string[],
+  timeout: number
+): BaseEdit<string[]>[] | null {
   const minLen = Math.min(baseLines.length, theirsLines.length)
   let prefix = 0
   while (prefix < minLen && baseLines[prefix] === theirsLines[prefix]) {
@@ -144,7 +156,7 @@ function trimmedLineEdits(baseLines: string[], theirsLines: string[]): BaseEdit<
   if (midBase.length === 0 || midTheirs.length === 0) {
     return [{ start: prefix, end: baseLines.length - suffix, replacement: midTheirs }]
   }
-  const changes = diffArrays(midBase, midTheirs, { timeout: RECONCILE_DIFF_TIMEOUT_MS })
+  const changes = diffArrays(midBase, midTheirs, { timeout })
   return changes ? arrayChangesToLineEdits(midBase, midTheirs, changes, prefix) : null
 }
 
@@ -219,12 +231,17 @@ function applyLineEdits(
   return out.join('')
 }
 
-function mergeLines3Way(base: string, ours: string, theirs: string): string | null {
+function mergeLines3Way(
+  base: string,
+  ours: string,
+  theirs: string,
+  timeLeft: () => number
+): string | null {
   const baseLines = splitLinesKeepNewline(base)
   const oursLines = splitLinesKeepNewline(ours)
   const theirsLines = splitLinesKeepNewline(theirs)
 
-  const theirsEdits = trimmedLineEdits(baseLines, theirsLines)
+  const theirsEdits = trimmedLineEdits(baseLines, theirsLines, timeLeft())
   if (!theirsEdits) {
     return null
   }
@@ -234,7 +251,7 @@ function mergeLines3Way(base: string, ours: string, theirs: string): string | nu
 
   const baseNorm = baseLines.map(normalizeLineForAlignment)
   const oursNorm = oursLines.map(normalizeLineForAlignment)
-  const oursChanges = diffArrays(baseNorm, oursNorm, { timeout: RECONCILE_DIFF_TIMEOUT_MS })
+  const oursChanges = diffArrays(baseNorm, oursNorm, { timeout: timeLeft() })
   if (!oursChanges) {
     return null
   }
@@ -255,6 +272,6 @@ function mergeLines3Way(base: string, ours: string, theirs: string): string | nu
     applyCluster: applyLineEdits,
     toText: (lines) => lines.join(''),
     seqToText: (lines) => lines.join(''),
-    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, RECONCILE_DIFF_TIMEOUT_MS)
+    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, timeLeft)
   })
 }

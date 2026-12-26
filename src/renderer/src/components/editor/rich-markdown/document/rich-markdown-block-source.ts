@@ -23,9 +23,10 @@ function widestSeparator(blocks: SourceBlock[]): string {
   return (blocks.find((block) => block.separator.includes('\n\n')) ?? blocks[0]).separator
 }
 
-// The merge blocks Save, and its cost grows with the text and with its blocks; together these keep it within a 16 ms frame.
+// The merge blocks Save: the size caps bound its parses, and the time limit bounds all its diffs together, whose cost grows with the edited lines.
 const MERGE_SIZE_CAP_CODE_UNITS = 5_000
 const MERGE_SIZE_CAP_LINES = 600
+const MERGE_DIFF_TIME_LIMIT_MS = 8
 
 function fitsMerge(source: string): boolean {
   return (
@@ -41,6 +42,10 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
     return restoreMarkdownSourceEol(edited, originalSource)
   }
   try {
+    let deadline: number | undefined
+    // Counts from the first diff: a slow first parse must not cost the merge.
+    const timeLeft = (): number =>
+      (deadline ??= performance.now() + MERGE_DIFF_TIME_LIMIT_MS) - performance.now()
     const unsplit = parse(editor, context, toLf(originalSource))
     const original = splitSoftBreakParagraphs(unsplit)
     const baseCanonical = context.serialize(original)
@@ -65,13 +70,15 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
       reconcileRichMarkdownBlockSource(editor, originalSource, edited, {
         original,
         baseCanonical,
-        proves
+        proves,
+        timeLeft
       }) ??
       reconcileSerializedMarkdown({
         originalSource,
         baseCanonical,
         edited,
-        roundTrip: (candidate) => (proves(candidate) ? edited : null)
+        roundTrip: (candidate) => (proves(candidate) ? edited : null),
+        timeLeft
       })
     )
   } catch {
@@ -87,12 +94,14 @@ type BlockProof =
       original: ProseMirrorNode
       baseCanonical: string
       proves: (candidate: string) => boolean
+      timeLeft: () => number
     }
 
 type CanonicalProof = {
   canonical: string | null
   /** Null when only the assembled document is proved. */
   roundTrip: ((source: string) => string | null) | null
+  timeLeft?: () => number
 }
 
 /** The edited blocks, each with as much of the source of the block it replaces as its edit leaves. */
@@ -149,7 +158,7 @@ function mergeChangedBlocks(
 function reconcileBlock(
   previous: SourceBlock,
   block: SourceBlock,
-  { canonical, roundTrip }: CanonicalProof
+  { canonical, roundTrip, timeLeft }: CanonicalProof
 ): string {
   return canonical === null
     ? block.source
@@ -157,7 +166,8 @@ function reconcileBlock(
         originalSource: previous.source,
         baseCanonical: canonical,
         edited: block.source,
-        roundTrip: roundTrip ?? (() => block.source)
+        roundTrip: roundTrip ?? (() => block.source),
+        timeLeft
       })
 }
 
@@ -221,7 +231,8 @@ export function reconcileRichMarkdownBlockSource(
       const roundTrip = 'proves' in proof ? null : proof.roundTrip
       return {
         canonical: canonicalBlocks?.[index].source ?? roundTrip?.(block.source) ?? null,
-        roundTrip
+        roundTrip,
+        timeLeft: 'proves' in proof ? proof.timeLeft : undefined
       }
     })
     // A moved EOF block needs a separator before the next block.
