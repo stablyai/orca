@@ -1,11 +1,11 @@
 // Local RPC: `bots.chats.continueInConnector` — push a native Bot chat into the owner's paired local IM DM topic.
-import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { actsForOwner } from '../../../../shared/bots/access/bot-acts-for'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
-import { botShareAskerOf } from '../../../../shared/bots/chats/bot-home-of'
-import { BotChatContinueInConnector } from '../../../../shared/rpc-contract/bots-params'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { actsForOwner } from '#shared/bots/access/bot-acts-for'
+import { BOT_CHAT_ID_PREFIX } from '#shared/bots/chats/bot-chat-row'
+import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import { BotChatContinueInConnector } from '#shared/rpc-contract/bots-params'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readBotConversationActsFor } from '../../../bots/access/bot-conversation-acts-for'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
@@ -31,8 +31,8 @@ import { readSessionParties } from '../../orchestration/addressing/session-party
 import { localSessionParty } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
-import { botNamed, namedOrCallerBot } from './bots-caller-bot'
-import { botChatMailReach } from './bots-chat-reach'
+import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
+import { botChatMailReach } from './bots/chats/chat-reach'
 import { readFirstMessageActsFor } from './orchestration/messaging/bot-first-message-acts-for'
 
 function stripChatPrefix(raw: string): string {
@@ -158,6 +158,7 @@ function resolveAuthorizedBotAndCaller(
 export const BOT_CHATS_CONTINUE_METHOD = defineMethod({
   name: 'bots.chats.continueInConnector',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotChatContinueInConnector,
   handler: async (params, context): Promise<ContinueInConnectorResult> => {
     const { runtime } = context

@@ -1,9 +1,9 @@
 // Unidirectional adapter contract and registry for continuing a native Bot chat in a paired local IM DM topic.
 // Never imports platform connector modules (`lark/`, `telegram/`, `imessage/`).
-import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { Bot } from '../../shared/bot-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { NativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { Bot } from '#shared/bot-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'

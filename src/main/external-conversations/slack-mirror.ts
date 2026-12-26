@@ -14,7 +14,7 @@ import {
   cloudConversation,
   type ConnectorAsker
 } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import {
   clientMessageIdOf,

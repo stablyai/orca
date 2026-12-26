@@ -10,10 +10,10 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { readFolderFromHost } from '@/store/folder-workspaces/folder-workspace-host-read'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
-import { botLarkApps, type Bot } from '../../../../../../shared/bot-types'
-import type { LarkRegion } from '../../../../../../shared/connector-bot-lark-contract'
-import type { ExternalConversationLink } from '../../../../../../shared/connectors/external-conversation-link'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { botLarkApps, type Bot } from '#shared/bot-types'
+import type { LarkRegion } from '#shared/connector-bot-lark-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 
 export type ContinueImBrandKind = LarkRegion
 

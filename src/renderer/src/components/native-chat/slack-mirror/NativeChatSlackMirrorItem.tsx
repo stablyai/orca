@@ -20,7 +20,7 @@ import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { openSlackSetup } from '@/components/bots/slack/slack-setup-request'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
-import { conversationMirrorView } from '../../../../../shared/connectors/conversation-mirror-presentation'
+import { conversationMirrorView } from '#shared/connectors/conversation-mirror-presentation'
 import {
   slackPlaceOfConversation,
   slackThreadUrl,

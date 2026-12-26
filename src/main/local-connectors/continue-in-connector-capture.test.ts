@@ -1,9 +1,9 @@
 // Regression tests for mid-handoff turn capture scoping, retry retention, and Lark mirror refusal reporting.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import type { Bot } from '../../shared/bot-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { Bot } from '#shared/bot-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { chatPaneKey } from '../external-conversations/external-conversation-chat'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import { larkContinueInConnectorAdapter } from '../lark/lark-continue-in-connector'

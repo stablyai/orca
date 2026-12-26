@@ -444,6 +444,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.chats': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.chats.adoptContinuedHome': { phone: 'refused', teammate: 'refused' },
   'bots.chats.close': { phone: 'refused', teammate: 'refused' },
+  'bots.chats.continueInConnector': { phone: 'refused', teammate: 'refused' },
   'bots.chats.open': { phone: 'refused', teammate: 'refused' },
   'bots.chats.own': {
     phone: 'execution-host',

@@ -1,6 +1,6 @@
 // Feishu / Lark adapter for pushing a native Bot chat into the paired owner DM as a topic thread.
 import { randomUUID } from 'node:crypto'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   ContinueInConnectorError,
   type ContinueInConnectorAdapter,

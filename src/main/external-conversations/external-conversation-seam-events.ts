@@ -1,7 +1,7 @@
 // Builds ConversationEvents for ExternalConversationSeam with unwatched fallback wired.
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { slackChannelPlaceOf } from '../../shared/connectors/slack-place'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { slackChannelPlaceOf } from '#shared/connectors/slack-place'
 import { botChatFor } from './external-conversation-bots'
 import { fetchAskerImages } from './connector-asker-images'
 import { chatTurnFacts, sessionProviderOf, watchChatNews } from './external-conversation-chat'
