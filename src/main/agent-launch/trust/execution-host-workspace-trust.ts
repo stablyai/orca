@@ -12,7 +12,8 @@ import {
   markCopilotFolderTrusted,
   markCursorWorkspaceTrusted,
   markFreehandWorkspaceTrusted,
-  markKimiWorkspaceTrusted
+  markKimiWorkspaceTrusted,
+  resolveFreehandTrustRoot
 } from './agent-trust-presets'
 import { awaitAgentTrustWriteWithinDeadline } from './agent-trust-write-deadline'
 import { getAntigravityTrustLedgerPath } from './antigravity-workspace-trust-ownership'
@@ -164,11 +165,12 @@ async function writePreset(
     case 'freehand': {
       const home = readEnvironmentVariable(host.agentEnv ?? {}, 'FREEHAND_HOME')?.trim()
       const freehandHome = home && isAbsolute(home) ? home : join(host.agentHome, '.freehand')
-      return markFreehandWorkspaceTrusted(
-        storedPath,
-        freehandHome,
-        await resolveClaudeGitTrustRoot(storedPath)
-      )
+      const trustRoot = await resolveFreehandTrustRoot(storedPath)
+      // The launch folder passed the guard; its repository root can still be a home or root folder.
+      if (await wouldTrustAHomeAsync(trustRoot, homes)) {
+        return
+      }
+      return markFreehandWorkspaceTrusted(freehandHome, trustRoot)
     }
   }
 }
