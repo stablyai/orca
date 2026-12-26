@@ -22,10 +22,14 @@ const APP_RAIL_ITEM_IDS = [
   'revealCurrent',
   'account'
 ] as const
-export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number]
+/** `plugin:` ids are plugin pages. */
+export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number] | `plugin:${string}`
 
 export function isAppRailItemId(value: unknown): value is AppRailItemId {
-  return APP_RAIL_ITEM_IDS.some((id) => id === value)
+  return (
+    APP_RAIL_ITEM_IDS.some((id) => id === value) ||
+    (typeof value === 'string' && value.startsWith('plugin:'))
+  )
 }
 
 type AppRailButtonProps = Omit<React.ComponentProps<'button'>, 'id'> & {

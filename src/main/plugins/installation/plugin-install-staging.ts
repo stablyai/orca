@@ -28,6 +28,7 @@ import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-in
 import { publishPluginInstall } from './plugin-install-publication'
 import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
+import { readPluginPages } from '../pages/plugin-pages-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
@@ -133,7 +134,8 @@ export async function inspectPluginInstallTree(input: {
   }
   return {
     ok: true,
-    manifest,
+    // After the release check: a catalog entry describes the manifest, not the pages file.
+    manifest: (await readPluginPages(input.rootDir, manifest)).manifest,
     pluginKey,
     contentHash: treeHash.hash,
     consentFingerprint: fingerprintPluginConsent(manifest, treeHash.hash)

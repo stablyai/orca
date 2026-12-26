@@ -20,6 +20,8 @@ export type PluginHostPanel = {
   /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
    *  hosts, which close a hidden panel as before. */
   retainWhenHidden?: true
+  /** A full page opened from the app rail, not a right-sidebar tab. Absent on older hosts. */
+  page?: true
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

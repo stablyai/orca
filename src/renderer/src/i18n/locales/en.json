@@ -22909,6 +22909,11 @@
           "sortName": "Name",
           "showMore": "Show more · {{value0}} left",
           "showEverything": "All plugins"
+        },
+        "railPages": {
+          "close": "Close page",
+          "paletteDescription": "{{value0}} plugin page",
+          "paletteKeyword": "plugin page"
         }
       },
       "agent-workspace-trust-decision": {

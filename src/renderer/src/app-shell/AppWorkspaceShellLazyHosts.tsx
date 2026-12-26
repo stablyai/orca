@@ -25,6 +25,7 @@ import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
 import { LazyBotNowProbe } from '@/components/bots/needs-you/LazyBotNowProbe'
+import { PluginPageHost } from '@/components/plugins/rail-pages/PluginPageHost'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
@@ -103,7 +104,12 @@ function SendTaskToBotMount(): React.JSX.Element | null {
 
 /** Share the exact eager pending page and loading cue with fixtures so cold shared-bot opens never cover the page with a blank layer. */
 export function SharedBotPendingPageHost(): React.JSX.Element | null {
-  return <SharedBotPendingPage />
+  return (
+    <>
+      <SharedBotPendingPage />
+      <PluginPageHost />
+    </>
+  )
 }
 
 /**

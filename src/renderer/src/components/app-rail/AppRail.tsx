@@ -41,9 +41,9 @@ import {
 import { AppRailMoreMenu, useAppRailSlotCapacity } from './AppRailMoreMenu'
 import { AppRailCustomizeMenu, type AppRailCustomizeRow } from './AppRailCustomizeMenu'
 import { AppRailAccountMenu } from './AppRailAccountMenu'
-import { partitionAppRail } from './app-rail-overflow'
 import { railItemOwningFocus } from './app-rail-focus-ownership'
 import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
+import { usePluginRail, usePluginRailFocusOwner } from '../plugins/rail-pages/PluginRailPages'
 import {
   APP_RAIL_DESTINATION_IDS,
   activateRailDestination,
@@ -76,7 +76,7 @@ export function AppRail({
   const workspaceBoardAvailable = useAppStoreKey('settings', isWorkspaceBoardAvailable)
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
-  const currentDestination = useAppStore(selectCurrentRailDestination)
+  const { currentDestination, ...pages } = usePluginRail(useAppStore(selectCurrentRailDestination))
   const listRegionPresent = useWorkspaceListRegionPresent()
   const setupProgress = useSetupGuideProgressSnapshot()
   // The account menu's Milestones row and ring read the app-wide setup reading; the rail runs no setup checks itself.
@@ -100,7 +100,7 @@ export function AppRail({
     setToolbar(node)
   }, [])
   // Focus ownership sampled at the moment a fold/unfold is about to commit; only that transition may recover it.
-  const transitionOwnerRef = useRef<AppRailItemId | null>(null)
+  const transitionOwnerRef = usePluginRailFocusOwner(toolbarRef)
   const capacity = useAppRailSlotCapacity(toolbar, () => {
     transitionOwnerRef.current = toolbarRef.current ? railItemOwningFocus(toolbarRef.current) : null
   })
@@ -126,7 +126,7 @@ export function AppRail({
             railItemOwningFocus(toolbarRef.current) ?? transitionOwnerRef.current
         }
       }),
-    []
+    [transitionOwnerRef]
   )
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
@@ -137,10 +137,7 @@ export function AppRail({
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
   const fixedExtraSlots =
     (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
-  const partition = partitionAppRail(
-    shownDestinations.length,
-    Math.max(0, capacity - fixedExtraSlots)
-  )
+  const partition = pages.partition(shownDestinations, capacity - fixedExtraSlots)
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
   const destinationActive = (id: AppRailDestinationId): boolean => id === currentDestination
@@ -148,7 +145,7 @@ export function AppRail({
   const renderedItems: AppRailItemId[] = [
     'workspaces',
     ...(activityInbox ? (['activity'] as const) : []),
-    ...railDestinations,
+    ...pages.items(partition, shownDestinations),
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
@@ -166,7 +163,7 @@ export function AppRail({
           : 'more'
         : settingsActive
           ? 'account'
-          : null
+          : pages.activeItem(partition, shownDestinations)
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
     lastFocusedItem && renderedItems.includes(lastFocusedItem)
@@ -208,9 +205,9 @@ export function AppRail({
         ?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-    // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
-    // consumed, not kept for a later unrelated transition.
-  }, [renderedKey, shownDestinationsKey, railListState])
+    // The shown set, the plugin pages and the list state are deps so a sample taken for a change that moved nothing on
+    // the rail is consumed, not kept for a later unrelated transition.
+  }, [renderedKey, shownDestinationsKey, pages.key, railListState, transitionOwnerRef])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
@@ -399,8 +396,10 @@ export function AppRail({
               />
             </RailItem>
           ))}
+          {pages.buttons(partition, shownDestinations, tabStopItem)}
           {partition.more ? (
             <AppRailMoreMenu
+              pluginPages={pages.folded(partition, shownDestinations)}
               tabStop={tabStopItem === 'more'}
               customizeRows={customizeRows}
               destinations={foldedDestinations.map((id) => ({

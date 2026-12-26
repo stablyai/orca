@@ -5,6 +5,7 @@ import { rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { setPluginPageRoute } from '../../plugins/navigation/plugin-page-route'
 
 export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -184,6 +185,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         routeAppViewToMainWindow({ view: 'plugins' })
         return
       }
+      setPluginPageRoute(null)
       set((state) => ({
         activeView: 'plugins',
         previousViewBeforePlugins:

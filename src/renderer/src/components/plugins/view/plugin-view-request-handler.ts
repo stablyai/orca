@@ -33,6 +33,7 @@ import {
 } from './plugin-view-panel-settle'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
+import { openPluginPageView } from '../rail-pages/plugin-page-view-request'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
@@ -103,6 +104,10 @@ async function openPanel(
     )
   if (!known) {
     return fail(requestId, 'panel_unavailable', `This window does not list ${tabKey} yet.`)
+  }
+  const page = openPluginPageView(request, tabKey, capturePanel)
+  if (page) {
+    return page
   }
   if (capture?.ifShown) {
     // Never open or switch: the person may have moved on to another tab.

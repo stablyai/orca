@@ -24,15 +24,19 @@ const LazyAppRailMoreMenuContent = lazyWithRetry(
  */
 export function AppRailMoreMenu({
   tabStop,
-  destinations,
+  destinations: builtIns,
+  pluginPages,
   customizeRows
 }: {
   tabStop: boolean
   /** Folded destinations, in rail order: plain rows that open their page. */
   destinations: readonly AppRailMoreDestination[]
+  /** Folded plugin pages, below them. */
+  pluginPages: readonly AppRailMoreDestination[]
   customizeRows: readonly AppRailCustomizeRow[]
 }): React.JSX.Element {
   const t = useTranslate()
+  const destinations = [...builtIns, ...pluginPages]
   const label = t('appRail.more', 'More')
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)

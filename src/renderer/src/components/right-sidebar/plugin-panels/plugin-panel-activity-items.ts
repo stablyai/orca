@@ -198,10 +198,11 @@ export function withDistinctPluginPanelNames(
 }
 
 export function getPluginPanelActivityItems(
-  panels: ActivePluginPanel[],
+  installed: ActivePluginPanel[],
   panelErrors: Readonly<Record<string, true>> = {},
   builtInNames: ReadonlySet<string> = NO_NAMES
 ): ActivityBarItem[] {
+  const panels = installed.filter((panel) => !panel.page)
   return panels.map((panel) => ({
     id: panel.tabKey,
     pluginKey: panel.pluginKey,

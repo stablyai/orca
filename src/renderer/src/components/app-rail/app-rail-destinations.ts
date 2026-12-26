@@ -10,6 +10,7 @@ import {
 import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
 import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
+import { pluginPageCovers } from '@/store/plugins/navigation/plugin-page-route'
 
 export { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
 
@@ -100,7 +101,7 @@ export function activateRailDestination(id: AppRailDestinationId): void {
       useAppStore.getState().closeSettingsPage()
     }
     const state = useAppStore.getState()
-    if (state.activeView === id) {
+    if (state.activeView === id && !pluginPageCovers(id)) {
       return
     }
     DESTINATION_OPEN[id](state)
