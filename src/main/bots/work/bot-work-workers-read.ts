@@ -43,6 +43,16 @@ export async function readWorkers(
     lostTerminalsEnded: true,
     prefetched
   })
+  function linkedTurnEnded(read: (typeof workerReads)[number], creator: string | null): boolean {
+    const id = read.chatSessionId
+    const worker = id && chat.structuredWorkerIdentities.getBySessionId(id)
+    if (worker) {
+      linkedWorkerCreators.set(worker, creator)
+    }
+    return (
+      (!id || !!worker) && read.activity === 'done' && !read.pendingQuestion && !read.backgroundWait
+    )
+  }
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
   const remoteCandidateIds: string[] = []
@@ -57,11 +67,6 @@ export async function readWorkers(
     }
     const read = reads.get(latest.id)
     const durable = prefetched.workerDispatches.get(latest.id)
-    const handle = durable?.agent_terminal_handle ?? latest.assignee_handle
-    const identity = lineageOf && handle && chat.structuredWorkerIdentities.get(handle)
-    if (identity && read?.state === 'working') {
-      linkedWorkerCreators.set(identity, latest.creator_orca_session_id)
-    }
     const federated = prefetched.federatedDispatches.get(latest.id)
     workers.set(dispatchId, {
       dispatchId: latest.id,
@@ -71,10 +76,9 @@ export async function readWorkers(
       state: read?.state ?? 'unverifiable',
       idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,
       turnEnded:
+        !!lineageOf &&
         read?.state === 'working' &&
-        read.activity === 'done' &&
-        !read.pendingQuestion &&
-        !read.backgroundWait,
+        linkedTurnEnded(read, latest.creator_orca_session_id),
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),

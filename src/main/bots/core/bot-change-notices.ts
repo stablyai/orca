@@ -144,10 +144,8 @@ export function botPhaseChangeScopes(
   const tabId = parsePaneKey(change.paneKey)?.tabId
   const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
   const chatWorker = sessionId && resolveStructuredWorkerIdentityForSession(sessionId, null)
-  const creator = !botId && chatWorker && linkedWorkerCreators.get(chatWorker)
-  if (creator) {
-    botId = facts.botOfSession(creator)
-  }
+  const creator = chatWorker && linkedWorkerCreators.get(chatWorker)
+  botId ??= creator ? facts.botOfSession(creator) : null
   const kinds: BotChangeKind[] = worker || chatWorker ? ['status', 'workers'] : ['status']
   if (botId) {
     scopes.push({ botIds: [botId], kinds })
