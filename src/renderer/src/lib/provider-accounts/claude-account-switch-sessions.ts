@@ -1,5 +1,7 @@
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ClaudeAccountSelectResult,
@@ -14,6 +16,8 @@ import {
 } from './account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
 import { claudeAccountMovePromptStore as prompts } from './claude-account-switch-prompt'
+import { warnRunningSessionsUnchecked } from './account-switch-unchecked-toast'
+import { restartClaudeWslSessions } from './claude-wsl-account-switch'
 
 // Listing waits for a running move (30s) and reads each session.
 const LIST_TIMEOUT_MS = 120_000
@@ -23,6 +27,7 @@ const picks = new Map<string, number>()
 type ClaudeAccountSnapshot = Parameters<typeof getClaudeAccountLabel>[0]
 type Switched = {
   owner: RuntimeClientTarget
+  target: CodexAccountSelectionTarget
   before: { state: ClaudeAccountSnapshot; accountId: string | null }
   after: { state: ClaudeAccountSnapshot; accountId: string | null }
 } & Pick<ClaudeAccountSelectResult, 'manualSwitchId'> & {
@@ -41,6 +46,17 @@ export async function handleRunningClaudeSessionsAfterSwitch(
   const current = (): boolean => picks.get(ownerKey) === pick
   const askToastId = `claude-account-switch-host-ask:${ownerKey}`
   dismissHostAskToast(askToastId)
+  if (owner.kind === 'local' && args.target.runtime === 'wsl') {
+    const side = ({ state, accountId }: Switched['after']) => ({
+      id: claudeLaunchAccountId(state, accountId),
+      label: getClaudeAccountLabel(state, accountId)
+    })
+    return restartClaudeWslSessions({
+      target: args.target,
+      from: side(args.before),
+      to: side(after)
+    })
+  }
   if (!manualSwitchId) {
     return askOlderServer(args, current, askToastId)
   }
@@ -91,6 +107,9 @@ export async function handleRunningClaudeSessionsAfterSwitch(
       { ...selection, offerId: offer.offerId },
       { timeoutMs: LIST_TIMEOUT_MS }
     )
+    if (!current()) {
+      return
+    }
     if ('offerId' in reply) {
       // A sleeping session started meanwhile, so the question now warns about interrupting it.
       ask(reply)
@@ -109,21 +128,26 @@ export async function handleRunningClaudeSessionsAfterSwitch(
         { ...selection, statusId: offer.offerId },
         { timeoutMs: LIST_TIMEOUT_MS }
       ).catch(() => null)
+      // A later pick asks about what is left itself.
+      if (!current()) {
+        return
+      }
       if (!status) {
         failures += 1
         continue
       }
-      failures = 0
-      // A later pick asks about what is left itself.
-      if (status.action !== 'progress' || !current()) {
-        return
+      if (status.action !== 'progress') {
+        break
       }
+      failures = 0
       if (status.done) {
         const left = Object.values(status.skipped).reduce<number>((n, m) => n + (m ?? 0), 0)
         warnNotMoved(left, status.skipped.busy ?? 0, accountLabel)
         return
       }
     }
+    // Orca restarted, or stopped answering, before it could say how the move ended.
+    warnRunningSessionsUnchecked('claude')
   }
 }
 

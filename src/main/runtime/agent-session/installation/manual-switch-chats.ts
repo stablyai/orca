@@ -9,7 +9,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import * as tabs from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import * as prompts from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-queue'
-import { moving } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
+import {
+  moving,
+  owesOutsideAnswer
+} from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import { hostCanStartRecord } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { chatMoveAssignment } from '../../orchestration/workers/turn-stops/chat-worker-move'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
@@ -50,10 +53,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       return
     }
     const pending = pendingAccountMove(record)
-    const from =
-      !host.moveSession(id)?.child && pending && pick.hasAccount(pending.accountId)
-        ? pending.accountId
-        : source
+    const from = pending && pick.hasAccount(pending.accountId) ? pending.accountId : source
     if (from === accountId) {
       return
     }
@@ -140,13 +140,13 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       return
     }
     const { record, session, writer } = movable
+    const owes = !!writer && (await owesOutsideAnswer(store, id))
     const work = session && (await host.currentWork(id))
     const active = work?.activeTurn()
     const userItemId = active && readAgentJournalTurn(active.item.body)?.userItemId
     if (
-      (session && !work) ||
-      (active && (!userItemId || !writer)) ||
-      !!work?.working() !== !!active
+      !owes &&
+      ((session && !work) || (active && (!userItemId || !writer)) || !!work?.working() !== !!active)
     ) {
       return waiting
     }
@@ -160,12 +160,12 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           }
         : undefined
     const queue = session && (await prompts.captureMoveQueue(session.journal))
-    if (queue && (queue.pending || queue.floor || queue.pauses.length)) {
+    if (!owes && queue && (queue.pending || queue.floor || queue.pauses.length)) {
       return queue.pending ? waiting : undefined
     }
     return {
       key,
-      live: !!writer,
+      live: !!writer && !owes,
       run: async () => {
         if (!open() || keyFor(id) !== key || host.moveSession(id) !== session) {
           return 'changed'

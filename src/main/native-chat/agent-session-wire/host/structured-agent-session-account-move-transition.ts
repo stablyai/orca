@@ -186,6 +186,14 @@ export function admitMove(
   return undefined
 }
 
+/** Someone outside, as in Slack, still waits for this chat's answer. */
+export async function owesOutsideAnswer(
+  store: Pick<Deps['store'], 'connectorReplies'>,
+  id: string
+) {
+  return (await store.connectorReplies().read(id, { unfilledOnly: true })).length > 0
+}
+
 export async function stopWriter(
   h: Pick<StructuredAgentSessionHostContextSource, 'sessions' | 'lifetime' | 'deps'>,
   input: AccountMove,

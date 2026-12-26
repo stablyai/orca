@@ -176,9 +176,14 @@ export function ClaudeSwitcherForOwner({
             await fetchSettings()
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
-          if (runningSessions || manualSwitchId) {
+          const switchedWsl =
+            target.runtime === 'wsl' &&
+            !chatAction &&
+            previousActiveAccountId !== nextActiveAccountId
+          if (runningSessions || manualSwitchId || switchedWsl) {
             handleRunningClaudeSessionsAfterSwitchLazily({
               owner: runtimeTarget,
+              target,
               before: { state: accountState, accountId: previousActiveAccountId ?? null },
               after: { state: next, accountId: nextActiveAccountId ?? null },
               manualSwitchId,

@@ -129,6 +129,16 @@ it('continues when the closing agent writes the end of its cut turn itself, as C
   expect(await move).toEqual({ outcome: 'continued' })
   expect(await storedTurnEnd(itemId)).toBe('cancellation')
 })
+it('saves the move and lets a chat that owes an answer outside finish it', async () => {
+  const input = await (await busy(false))()
+  const read = vi.fn(async () => [{ deliveryId: 'slack' }])
+  vi.spyOn(rig.store, 'connectorReplies').mockReturnValue({ read } as never)
+  expect(await rig.host.moveAccount(input)).toEqual({ outcome: 'assigned' })
+  expect(rig.host.reads.agentRunning(id)).toBe(true)
+  expect(await storedTurnEnd(input.turn!.itemId)).toBe('running')
+  expect(await rig.journal().stopMarks.latest()).toBeNull()
+  expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({ accountId: 'b', launchFence: 1 })
+})
 it('refuses an unidentified worker before stopping its writer', async () => {
   const snapshot = await busy()
   const input = await snapshot()
