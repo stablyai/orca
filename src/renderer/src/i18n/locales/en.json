@@ -2533,7 +2533,16 @@
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "effortRange": {
+        "title": "Effort for workers and subagents",
+        "description": "{{name}} picks an effort in this range for each agent it starts. Its own chats don’t change.",
+        "updateHost": "Update Orca on {{host}} to change this setting there.",
+        "lowest": "Lowest effort",
+        "highest": "Highest effort",
+        "noMinimum": "No minimum",
+        "noMaximum": "No maximum"
+      }
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

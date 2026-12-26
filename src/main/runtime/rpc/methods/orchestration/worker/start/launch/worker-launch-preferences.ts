@@ -19,7 +19,9 @@ export type OrchestrationWorkerLaunchSelection = {
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
-  requested: OrchestrationWorkerLaunchSelection
+  /** `ownerEffort`: the caller said the bot's owner named this effort (`--owner-effort`), here or, with
+   *  no effort requested, at the start whose chat this one continues. */
+  requested: OrchestrationWorkerLaunchSelection & { ownerEffort?: true }
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
@@ -36,6 +38,16 @@ export function createWorkerLaunchReceipt(args: {
     effort: args.effort ?? null
   }
   return { requested: selection, effective: { ...selection } }
+}
+
+/** Kept with the start, so a retry of it is outside the bot's effort range too. */
+export function withOwnerEffort(
+  receipt: OrchestrationWorkerLaunchReceipt,
+  ownerEffort: true | undefined
+): OrchestrationWorkerLaunchReceipt {
+  return ownerEffort && receipt.requested.effort
+    ? { ...receipt, requested: { ...receipt.requested, ownerEffort } }
+    : receipt
 }
 
 /** A chat worker launches with the model and effort its session was seeded with, not only those the caller asked for. */
@@ -203,8 +215,11 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     agent?: string
     model?: string
     effort?: string
+    ownerEffort?: true
     inheritedLaunchPreferences?: boolean
   }
+  /** What the caller asked for, when `params.effort` was moved into a range here. */
+  askedEffort?: string
   createsWorktree: boolean
   capabilities?: readonly string[]
   serverName: string
@@ -251,20 +266,33 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   return {
     model,
     effort,
-    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+    requestedLaunch: withOwnerEffort(
+      createPendingWorkerLaunchReceipt({
+        agent: tuiAgent,
+        model,
+        effort: effort && (args.askedEffort ?? effort)
+      }),
+      params.ownerEffort
+    ),
     ...(warning ? { warning } : {})
   }
 }
 
+/** What ran comes from the server; what was asked for is known only here, where a range moved it. */
 export function resolveFederatedWorkerLaunchReceipt(
-  remote: OrchestrationWorkerLaunchReceipt | undefined,
-  requested: OrchestrationWorkerLaunchReceipt,
-  remoteReady: boolean
+  remote: { state: string; launch?: OrchestrationWorkerLaunchReceipt },
+  local: OrchestrationWorkerLaunchReceipt,
+  sentEffort: string | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  if (remote) {
-    return remote
+  const { requested } = local
+  const { agent, model, effort } = requested
+  if (remote.launch) {
+    return {
+      ...remote.launch,
+      requested: { ...requested, agent: agent ?? remote.launch.requested?.agent ?? null }
+    }
   }
-  return remoteReady
-    ? { requested: requested.requested, effective: { ...requested.requested } }
-    : requested
+  return remote.state === 'ready'
+    ? { requested, effective: { agent, model, effort: (effort && sentEffort) ?? null } }
+    : local
 }

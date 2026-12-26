@@ -1409,7 +1409,16 @@
       "queueFollowUps": "봇이 작업하는 동안 후속 메시지를 대기열에 추가",
       "queueFollowUpsDescription": "봇이 완료될 때까지 기다립니다. 끄면 다음 단계에서 후속 메시지를 읽습니다. Slack에는 영향이 없습니다.",
       "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
-      "askAgentSwitchDescription": "홈 채팅에서 에이전트를 전환하면 봇의 기본 에이전트도 변경됩니다."
+      "askAgentSwitchDescription": "홈 채팅에서 에이전트를 전환하면 봇의 기본 에이전트도 변경됩니다.",
+      "effortRange": {
+        "title": "워커와 서브에이전트의 추론 수준",
+        "description": "{{name}}이(가) 시작하는 에이전트마다 이 범위 안에서 추론 수준을 고릅니다. 봇 자신의 채팅은 바뀌지 않습니다.",
+        "updateHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
+        "lowest": "최저 추론 수준",
+        "highest": "최고 추론 수준",
+        "noMinimum": "하한 없음",
+        "noMaximum": "상한 없음"
+      }
     },
     "windowMaterial": {
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",

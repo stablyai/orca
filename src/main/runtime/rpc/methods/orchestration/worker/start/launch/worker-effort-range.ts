@@ -1,0 +1,223 @@
+// Keeps a worker a bot starts inside that bot's effort range; a start by anyone else is untouched.
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import {
+  findCatalogModel,
+  findCatalogOption,
+  getAgentSessionOptionLaunchCatalog
+} from '#shared/agent-session/options/agent-session-option-catalog'
+import { isAntigravityLeveledModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { resolveAgentSessionOptionLaunch } from '#shared/agent-session/options/launch/agent-session-option-launch'
+import {
+  confirmsListedEffortAtSend,
+  usesModelSpecificAcpEfforts
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import {
+  describeEffortRange,
+  effortIsInRange,
+  effortIsRanked,
+  effortWithinRange,
+  type BotAgentEffortRange
+} from '#shared/bots/settings/bot-agent-effort-range'
+import {
+  explicitStructuredLaunchSeedOptions,
+  structuredLaunchModelSeedOptions
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { botOfHome } from '../../../../../../../bots/workspaces/bot-home-membership'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../../../orchestration/addressing/orchestration-caller-identity'
+import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
+import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
+import type { WorkerStartInput } from '../worker-start-input'
+import type { preflightWorkerLaunchMode } from './worker-agent-host-preflight'
+
+type Surface = 'structured' | 'terminal'
+type WorkerLaunch = Awaited<ReturnType<typeof preflightWorkerLaunchMode>>['launch']
+type OfferedEfforts = { levels: readonly string[]; standard?: string }
+
+/** The range this start is under: its own bot's, or the one a paired Orca sent for its bot. An effort
+ *  the owner named is under none. */
+export function workerStartEffortRange(
+  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  params: Pick<WorkerStartInput, 'agentEffortRange' | 'effort' | 'ownerEffort'>,
+  caller: OrchestrationEntryCaller | undefined
+): BotAgentEffortRange | undefined {
+  if (params.ownerEffort && params.effort) {
+    return undefined
+  }
+  return caller?.kind === 'peer'
+    ? params.agentEffortRange
+    : botOfHome(runtime.bots, sessionCallerOf(caller))?.agentEffortRange
+}
+
+/** A reused terminal or reopened chat keeps the effort it runs; only a new agent process takes one. */
+export function startsWorkerProcess(
+  params: Pick<WorkerStartInput, 'terminal'>,
+  followUp: WorkerFollowUp | undefined
+): boolean {
+  const reopensChat = Boolean(followUp?.reopen) && !followUp?.reopensTerminal
+  return !params.terminal && !followUp?.retainedChat && !reopensChat
+}
+
+/** `launch` at an effort in `range`. A model that offers none launches as it would without a range. */
+export async function withWorkerEffortInRange(args: {
+  runtime: Pick<OrcaRuntimeService, 'requireStore' | 'structuredAgentModelCatalog'>
+  agent: TuiAgent
+  surface: Surface
+  range: BotAgentEffortRange
+  launch: WorkerLaunch
+}): Promise<{ launch: WorkerLaunch; warning?: string }> {
+  const { agent, surface, range, launch } = args
+  const { listedEfforts: _listed, ...asked } = launch.preferences ?? {}
+  const settings = args.runtime.requireStore().getSettings()
+  // What this worker would run without a range: the start's own choice over Settings > Agents.
+  const seed = asked.model
+    ? structuredLaunchModelSeedOptions(settings, agent, { ...asked, model: asked.model })
+    : { ...explicitStructuredLaunchSeedOptions(settings, agent), ...asked }
+  const offered = await offeredEfforts(args.runtime, agent, surface, seed.model)
+  const effort =
+    offered && effortWithinRange(offered.levels, startingEffort(seed.effort, offered), range)
+  if (!effort || !launchTakesEffort(agent, surface, asked.model, effort, offered.levels)) {
+    return {
+      launch,
+      warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: Orca knows no effort in it for ${seed.model ?? `${agent}'s default model`}, so the worker started as it would without a range.`
+    }
+  }
+  const { receipt } = launch
+  return {
+    launch: {
+      preferences: {
+        ...asked,
+        effort,
+        ...(agent === 'antigravity' ? { listedEfforts: offered.levels } : {})
+      },
+      receipt: { ...receipt, effective: { ...(receipt.effective ?? receipt.requested), effort } }
+    },
+    ...(asked.effort && asked.effort !== effort
+      ? { warning: movedEffortWarning(asked.effort, effort, range) }
+      : {})
+  }
+}
+
+/** A server too old to take the range: an effort named here moves here, and one left out can't be set. */
+export function withEffortForOlderServer<
+  T extends Pick<
+    WorkerStartInput,
+    'agent' | 'model' | 'effort' | 'ownerEffort' | 'terminal' | 'agentEffortRange'
+  >
+>(
+  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  params: T,
+  caller: OrchestrationEntryCaller | undefined,
+  serverName: string
+): { params: T; warning?: string } {
+  const range = workerStartEffortRange(runtime, params, caller)
+  if (!range || params.terminal) {
+    return { params }
+  }
+  const { agent, model, effort: asked } = params
+  const offered = agent && model && asked ? builtInEfforts(agent, model) : undefined
+  const effort =
+    offered && asked
+      ? effortWithinRange(offered.levels, startingEffort(asked, offered), range)
+      : undefined
+  if (!effort) {
+    return {
+      params,
+      warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: ${serverName} runs an older Orca that can't take one. Update Orca there, or pass --model and --effort.`
+    }
+  }
+  return effort === asked
+    ? { params }
+    : { params: { ...params, effort }, warning: movedEffortWarning(asked!, effort, range) }
+}
+
+/** A name that is no strength can't be placed in a range, so it counts as leaving the effort to the model. */
+const startingEffort = (named: string | undefined, offered: OfferedEfforts): string =>
+  [named, offered.standard].find((level) => level !== undefined && effortIsRanked(level)) ??
+  'medium'
+
+const movedEffortWarning = (asked: string, effort: string, range: BotAgentEffortRange): string =>
+  effortIsInRange(asked, range)
+    ? `The chosen model has no effort ${asked}, so the worker started at ${effort}, inside this bot's effort range (${describeEffortRange(range)}).`
+    : `Effort ${asked} is not in this bot's effort range (${describeEffortRange(range)}), so the worker started at ${effort}.`
+
+async function offeredEfforts(
+  runtime: Pick<OrcaRuntimeService, 'structuredAgentModelCatalog'>,
+  agent: TuiAgent,
+  surface: Surface,
+  model: string | undefined
+): Promise<OfferedEfforts | undefined> {
+  // These can refuse a level their model turns out to lack, and a range must never fail a start.
+  if (
+    confirmsListedEffortAtSend(agent) ||
+    (usesModelSpecificAcpEfforts(agent) && !model) ||
+    (model && isAntigravityLeveledModel(agent, model))
+  ) {
+    return undefined
+  }
+  const row = await savedModelRow(runtime, agent, model)
+  if (row && row.effortsKnown !== false) {
+    const choices = surface === 'structured' ? structuredModelEfforts(row) : row.efforts
+    return { levels: choices.map(({ value }) => value), standard: row.defaultEffort }
+  }
+  return usesModelSpecificAcpEfforts(agent) ? undefined : builtInEfforts(agent, model)
+}
+
+/** Only a listing already on disk: a start never waits for one. */
+async function savedModelRow(
+  runtime: Pick<OrcaRuntimeService, 'structuredAgentModelCatalog'>,
+  agent: TuiAgent,
+  model: string | undefined
+) {
+  try {
+    const catalog = await runtime.structuredAgentModelCatalog()
+    const listing = await catalog?.read({ agent, progress: false, savedOnly: true })
+    return listing && listing.origin !== 'unknown'
+      ? listing.models.find((row) => (model ? row.id === model : row.isDefault))
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function builtInEfforts(agent: string, model: string | undefined): OfferedEfforts | undefined {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  const row =
+    catalog &&
+    (model ? findCatalogModel(catalog, model) : catalog.models.find(({ isDefault }) => isDefault))
+  const option = row
+    ? findCatalogOption(row, 'effort')
+    : catalog?.unknownModelOptions?.find(({ id }) => id === 'effort')
+  return option?.kind.type === 'select'
+    ? { levels: option.kind.choices.map(({ value }) => value), standard: option.kind.defaultValue }
+    : undefined
+}
+
+function launchTakesEffort(
+  agent: TuiAgent,
+  surface: Surface,
+  model: string | undefined,
+  effort: string,
+  listed: readonly string[]
+): boolean {
+  if (surface === 'structured') {
+    return supportedStructuredSeedOptions(agent, { effort }).effort === effort
+  }
+  // OpenCode applies a terminal's effort from its config overlay, which needs the model.
+  return agent === 'opencode'
+    ? model !== undefined
+    : resolveAgentSessionOptionLaunch(
+        agent,
+        { ...(model ? { model } : {}), effort },
+        [],
+        false,
+        [],
+        undefined,
+        undefined,
+        agent === 'antigravity' ? listed : undefined
+      ).appliedValues.effort === effort
+}

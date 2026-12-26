@@ -2755,7 +2755,16 @@
       "queueFollowUps": "Folgenachrichten bei laufender Bot-Aufgabe einreihen",
       "queueFollowUpsDescription": "Warten, bis der Bot fertig ist. Wenn deaktiviert, liest er Folgenachrichten beim nächsten Schritt. Slack ist nicht betroffen.",
       "askAgentSwitch": "Vor dem Wechseln des Agenten eines Bots nachfragen",
-      "askAgentSwitchDescription": "Ein Agentenwechsel im Home-Chat ändert auch den Standardagenten des Bots."
+      "askAgentSwitchDescription": "Ein Agentenwechsel im Home-Chat ändert auch den Standardagenten des Bots.",
+      "effortRange": {
+        "title": "Denkaufwand für Worker und Unteragenten",
+        "description": "{{name}} wählt für jeden gestarteten Agenten einen Denkaufwand in diesem Bereich. Die eigenen Chats ändern sich nicht.",
+        "updateHost": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
+        "lowest": "Niedrigster Denkaufwand",
+        "highest": "Höchster Denkaufwand",
+        "noMinimum": "Kein Minimum",
+        "noMaximum": "Kein Maximum"
+      }
     },
     "windowMaterial": {
       "description": "Was hinter durchscheinenden Terminals angezeigt wird. Erfordert einen Neustart.",

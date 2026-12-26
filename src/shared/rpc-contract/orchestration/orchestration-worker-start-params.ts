@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { BotAgentEffortRangeSchema } from '../../bots/settings/bot-agent-effort-range'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
   CrossStoreParentRefSchema,
@@ -39,6 +40,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      /** The caller says the bot's owner named this effort, so the bot's effort range leaves it alone. */
+      ownerEffort: z.literal(true).optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
@@ -56,7 +59,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** Only from the paired Orca coordinating this Run: the effort range of the bot starting this worker. */
+      agentEffortRange: BotAgentEffortRangeSchema.optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {
@@ -71,6 +76,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['spec'],
           message: '--task and --spec are mutually exclusive'
+        })
+      }
+      if (params.ownerEffort && !params.effort) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ownerEffort'],
+          message: '--owner-effort needs --effort <level> with the effort your owner named'
         })
       }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.

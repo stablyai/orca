@@ -1653,7 +1653,16 @@
       "queueFollowUps": "ボットの作業中は追加メッセージをキューに入れる",
       "queueFollowUpsDescription": "ボットの作業完了まで待ちます。オフの場合は次のステップで追加のメッセージを読みます。Slack には影響しません。",
       "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
-      "askAgentSwitchDescription": "ホームチャットで Agent を切り替えると、ボットのデフォルト Agent も変わります。"
+      "askAgentSwitchDescription": "ホームチャットで Agent を切り替えると、ボットのデフォルト Agent も変わります。",
+      "effortRange": {
+        "title": "ワーカーとサブ Agent の推論レベル",
+        "description": "{{name}} は、起動する Agent ごとにこの範囲から推論レベルを選びます。ボット自身のチャットは変わりません。",
+        "updateHost": "この設定を変更するには、{{host}} の Orca を更新してください。",
+        "lowest": "最低の推論レベル",
+        "highest": "最高の推論レベル",
+        "noMinimum": "下限なし",
+        "noMaximum": "上限なし"
+      }
     },
     "sharedLinks": {
       "bots": "ボット",

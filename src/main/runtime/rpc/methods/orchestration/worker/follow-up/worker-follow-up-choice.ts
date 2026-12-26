@@ -51,12 +51,14 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  ownerEffort?: true
   inheritedLaunchPreferences?: true
   reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  chatEffort?: WorkerFollowUp['chatEffort']
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -116,6 +118,7 @@ export async function chooseWorkerFollowUpPlacement(
       delivery: 'reopened',
       worktreeId,
       ...(isTuiAgent(chatAgent) ? { agent: chatAgent } : {}),
+      chatEffort: runningWorkerChat(db, handle)?.record.options?.effort,
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
         : { retainedChat })
@@ -162,13 +165,16 @@ export async function chooseWorkerFollowUpPlacement(
 function inheritedLaunchPreferencesFor(
   agent: string,
   options: ReturnType<typeof parseStartOptions>
-): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'inheritedLaunchPreferences'> {
+): Pick<
+  WorkerFollowUpPlacement,
+  'model' | 'effort' | 'ownerEffort' | 'inheritedLaunchPreferences'
+> {
   if (options.agent !== agent || (!options.model && !options.effort)) {
     return {}
   }
   return {
     ...(options.model ? { model: options.model } : {}),
-    ...(options.effort ? { effort: options.effort } : {}),
+    ...(options.effort ? { effort: options.effort, ownerEffort: options.ownerEffort } : {}),
     inheritedLaunchPreferences: true
   }
 }
@@ -252,10 +258,15 @@ function released(resource: WorkerTerminalResourceRow): boolean {
 }
 
 function chatTabOpen(db: OrchestrationDb, resource: WorkerTerminalResourceRow): boolean {
-  const identity = resolveStructuredWorkerIdentity(resource.terminal_handle, db)
   const host = getStructuredAgentSessionHost()
+  const running = runningWorkerChat(db, resource.terminal_handle)
+  return !!running && !!host && workerChatTabVisible(host, running)
+}
+
+function runningWorkerChat(db: OrchestrationDb, handle: string) {
+  const identity = resolveStructuredWorkerIdentity(handle, db)
   const running = identity && structuredWorkerSession(identity)
-  return running?.kind === 'here' && !!host && workerChatTabVisible(host, running)
+  return running?.kind === 'here' ? running : undefined
 }
 
 /** The user resumed the conversation in a tab of their own: the follow-up goes there and the tab stays theirs. */

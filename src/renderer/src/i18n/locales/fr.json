@@ -2139,7 +2139,16 @@
       "queueFollowUps": "Mettre les messages en attente pendant le travail du bot",
       "queueFollowUpsDescription": "Attendez que le bot ait terminé. Sinon, il lit les messages suivants à sa prochaine étape. Slack n’est pas concerné.",
       "askAgentSwitch": "Demander avant de changer l’agent d’un bot",
-      "askAgentSwitchDescription": "Changer d’agent dans Home Chat modifie aussi l’agent par défaut du bot."
+      "askAgentSwitchDescription": "Changer d’agent dans Home Chat modifie aussi l’agent par défaut du bot.",
+      "effortRange": {
+        "title": "Effort des workers et sous-agents",
+        "description": "{{name}} choisit un effort dans cette plage pour chaque agent qu’il démarre. Ses propres chats ne changent pas.",
+        "updateHost": "Mettez à jour Orca sur {{host}} pour y modifier ce réglage.",
+        "lowest": "Effort minimal",
+        "highest": "Effort maximal",
+        "noMinimum": "Sans minimum",
+        "noMaximum": "Sans maximum"
+      }
     },
     "windowMaterial": {
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",

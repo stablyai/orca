@@ -37,6 +37,8 @@ export type WorkerFollowUp = {
   /** Continuing a closed terminal worker, which stays a terminal whatever new workers now use. */
   reopensTerminal?: true
   retainedChat?: RetainedWorkerTerminal
+  /** The effort a closed chat's next turn runs at, read before it is reopened. */
+  chatEffort?: string
   /** The send this follow-up answers, whose pending receipt names the Dispatch it accepted. */
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */

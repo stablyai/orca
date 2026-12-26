@@ -2397,7 +2397,16 @@
       "queueFollowUps": "Bot 工作時將後續訊息排入佇列",
       "queueFollowUpsDescription": "等到 bot 完成後再處理。關閉時，會在下一步讀取後續訊息。Slack 不受影響。",
       "askAgentSwitch": "切換 bot 的代理程式前先詢問",
-      "askAgentSwitchDescription": "在主聊天中切換代理程式，也會變更 bot 的預設代理程式。"
+      "askAgentSwitchDescription": "在主聊天中切換代理程式，也會變更 bot 的預設代理程式。",
+      "effortRange": {
+        "title": "工作者和子代理程式的推理強度",
+        "description": "{{name}} 會為其啟動的每個代理程式選擇此範圍內的推理強度。它自己的聊天不變。",
+        "updateHost": "請更新 {{host}} 上的 Orca 以在那裡變更此設定。",
+        "lowest": "最低推理強度",
+        "highest": "最高推理強度",
+        "noMinimum": "無下限",
+        "noMaximum": "無上限"
+      }
     },
     "windowMaterial": {
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",

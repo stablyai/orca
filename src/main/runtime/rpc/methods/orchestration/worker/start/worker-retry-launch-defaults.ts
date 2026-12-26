@@ -104,7 +104,7 @@ export async function withRetryWorkerLaunchDefaults<
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  const { model, effort } = prior
+  const { model, effort, ownerEffort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
@@ -113,7 +113,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, ownerEffort, inheritedLaunchPreferences: true } : {})
   }
 }
 
