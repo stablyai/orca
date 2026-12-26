@@ -1,5 +1,6 @@
 // Each bot host's state for views, apart from bot-catalog so a row reads it without loading the list.
 import { useSyncExternalStore } from 'react'
+import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   readLiveBotHostIds,
@@ -19,6 +20,11 @@ export function readBotHostDown(hostId: ExecutionHostId): BotHostDown {
 
 export function isBotHostDown(hostId: ExecutionHostId): boolean {
   return readBotHostDown(hostId) !== null
+}
+
+/** Whether the bot can take a task now: its host answers and it isn't paused. */
+export function canTakeTask(bot: Bot): boolean {
+  return !bot.paused && !isBotHostDown(bot.hostId)
 }
 
 /** Away or full: down, and no first link is being made. */
