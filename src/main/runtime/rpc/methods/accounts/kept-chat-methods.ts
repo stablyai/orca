@@ -33,12 +33,10 @@ import {
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineMethod, notShared, type RpcContext } from '../../core'
 
-/** The press as sent: `accountId` is the one the button named, null the system default. */
 export type KeptSend = ReturnType<(typeof UseAccountParams)['parse']> & {
   caller: StructuredAgentSessionCaller
   operationId: string
   workerActive: (sessionId: string) => boolean
-  /** Undefined while the account has usage left. */
   spentUntil?: (accountId: string | null, model: string | undefined) => number | null | undefined
 }
 

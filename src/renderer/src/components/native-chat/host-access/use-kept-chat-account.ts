@@ -125,13 +125,17 @@ export function useKeptChatAccount(input: {
   const { cards, shown } = input.queue
   const keeps = useKeepsAccounts(target, input.agent)
   const { waiting, own } = useMemo(() => {
-    const held = (why: 'kept' | 'account') =>
-      cards
-        .filter((card) => keeps && card.state === 'returned')
-        .filter((card) => waitsForChatAccount(card.returnedRejection) === why)
-        .map((card) => card.messageId)
-    const own = new Set(held('kept'))
-    return { own, waiting: new Set([...own, ...held('account')]) }
+    if (!keeps) {
+      return { waiting: NONE, own: NONE }
+    }
+    const [own, waiting] = [new Set<string>(), new Set<string>()]
+    for (const card of cards) {
+      const why = card.state === 'returned' && waitsForChatAccount(card.returnedRejection)
+      for (const held of why === 'kept' ? [own, waiting] : why ? [waiting] : []) {
+        held.add(card.messageId)
+      }
+    }
+    return { own, waiting }
   }, [keeps, cards])
   const [first] = waiting
   const [attempt, setAttempt] = useState(0)
