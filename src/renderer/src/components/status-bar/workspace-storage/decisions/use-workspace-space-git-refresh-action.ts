@@ -19,6 +19,17 @@ import { translate } from '@/i18n/i18n'
 
 type WorkspaceSpaceManagerBindings = ReturnType<typeof useWorkspaceSpaceManagerBindings>
 
+function countChangedFiles(entries: readonly { path: string }[]): number {
+  if (entries.length < 2) {
+    return entries.length
+  }
+  const paths = new Set<string>()
+  for (const entry of entries) {
+    paths.add(entry.path)
+  }
+  return paths.size
+}
+
 export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManagerBindings) {
   const {
     analysis,
@@ -115,7 +126,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
         },
         {
           includeLineStats: false,
-          includeUpstreamStatus: false,
+          includeUpstreamStatus: worktree.isMainWorktree,
           admissionTier: 'background',
           signal: ownerTarget.kind === 'local' ? signal : undefined
         }
@@ -134,9 +145,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
               branch: status.branch,
               upstreamStatus: status.upstreamStatus,
               didHitLimit: status.didHitLimit,
-              changedFileCount: worktree.isMainWorktree
-                ? new Set(status.entries.map((entry) => entry.path)).size
-                : status.entries.length,
+              changedFileCount: countChangedFiles(status.entries),
               entries: worktree.isMainWorktree ? undefined : status.entries
             },
             null

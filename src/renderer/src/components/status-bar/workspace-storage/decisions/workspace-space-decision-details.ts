@@ -139,13 +139,14 @@ export function getWorkspaceDecisionDetails(
   const dirtyEditorBufferCount = openFiles.filter(
     (file) => file.isDirty || inputs.editorDrafts[file.id] !== undefined
   ).length
-  const gitStatus = inputs.gitStatusByWorktreeIdentity.get(
-    getWorkspaceSpaceWorktreeIdentity(worktree)
-  )
+  const repo = hostId && findRepoOfWorktree(inputs.repos, { repoId: worktree.repoId, hostId })
+  const gitStatus =
+    repo && repo.path === worktree.repoPath && !isFolderRepo(repo)
+      ? inputs.gitStatusByWorktreeIdentity.get(getWorkspaceSpaceWorktreeIdentity(worktree))
+      : undefined
   const branch = workspaceRecord
     ? branchDisplayName(workspaceRecord.branch)
     : getWorkspaceSpaceBranchLabel(worktree, t)
-  const repo = hostId && findRepoOfWorktree(inputs.repos, { repoId: worktree.repoId, hostId })
   const ownerExecutionHostId = repo?.executionHostId ?? hostId ?? null
   const reviewCacheKey = hostId
     ? getHostedReviewCacheKey(

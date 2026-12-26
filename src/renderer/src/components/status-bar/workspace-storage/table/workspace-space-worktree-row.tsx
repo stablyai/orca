@@ -1,5 +1,5 @@
 import { AlertTriangle, Folder, GitBranch, Server, Trash2 } from 'lucide-react'
-import { useState, useEffect, useEffectEvent, useMemo } from 'react'
+import { useState, useEffect, useEffectEvent } from 'react'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { cn } from '@/lib/class-names'
@@ -82,13 +82,7 @@ export function WorkspaceSpaceWorktreeRow({
       ? inspectStatus()
       : undefined
   }, [contextMenuOpen, hoverOpen, inspectable, folderOwner])
-  const fileCount = useMemo(
-    () =>
-      changedFiles?.length
-        ? new Set(changedFiles.map((entry) => entry.path)).size
-        : decisionDetails.changedFileCount,
-    [changedFiles, decisionDetails.changedFileCount]
-  )
+  const fileCount = decisionDetails.changedFileCount
   const isDeleting = deleteState?.isDeleting ?? false
   const BranchIcon = worktree.isFolder ? Folder : GitBranch
   const deleteError = deleteState?.error
@@ -228,7 +222,7 @@ export function WorkspaceSpaceWorktreeRow({
             </HoverCardTrigger>
             <WorkspaceDecisionHoverCard
               worktree={worktree}
-              details={{ ...decisionDetails, changedFileCount: fileCount }}
+              details={decisionDetails}
               gitRefreshState={folderOwner ? undefined : gitRefreshState}
               onOpenWorkspace={onOpenWorkspace}
             />
