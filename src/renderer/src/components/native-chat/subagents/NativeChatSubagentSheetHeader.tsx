@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import {
   normalizeSubagentState,
@@ -26,7 +27,7 @@ import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/op
 import { SubagentElapsed } from './NativeChatSubagentRun'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 import {
-  sayNativeChatSubagentGroupTranslated as say,
+  sayNativeChatSubagentGroupWith,
   sayNativeChatSubagentStateHeading
 } from './native-chat-subagent-group-words-text'
 import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher-items'
@@ -94,7 +95,7 @@ export function NativeChatSubagentSheetHeader({
         </TooltipContent>
       </Tooltip>
       {state ? <NativeChatSubagentStatusIcon state={state} still /> : null}
-      <div className="flex min-w-0 flex-1">
+      <div className="flex min-w-20 flex-1">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="inlineChip" className="min-w-0 shrink">
@@ -141,17 +142,26 @@ export function NativeChatSubagentSheetHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="mr-1 flex shrink-0 items-center text-xs whitespace-nowrap text-chat-foreground-faint tabular-nums">
+      <div className="mr-1 flex min-w-0 items-center text-xs whitespace-nowrap text-chat-foreground-faint tabular-nums">
         {/* While it works its live line already says so; only the clock shows here. */}
         <span
           aria-live="polite"
-          className={counting ? 'sr-only' : state === 'failed' ? 'text-destructive' : undefined}
+          className={
+            counting ? 'sr-only' : cn('min-w-0 truncate', state === 'failed' && 'text-destructive')
+          }
         >
           {state ? sayNativeChatSubagentStateHeading(state) : null}
         </span>
         {entry?.startedAt !== undefined ? (
           // Ticking digits stay out of live announcements.
-          <span aria-hidden={counting || undefined} className="@max-[20rem]/subagent-sheet:hidden">
+          <span
+            aria-hidden={counting || undefined}
+            // A state's word needs the room more than its clock does.
+            className={cn(
+              'shrink-0',
+              counting ? '@max-[20rem]/subagent-sheet:hidden' : '@max-[24rem]/subagent-sheet:hidden'
+            )}
+          >
             {counting ? null : <span className="whitespace-pre">{' · '}</span>}
             <SubagentElapsed
               startedAt={subagentWorkStartedAt(entry) ?? entry.startedAt}
@@ -191,7 +201,9 @@ export function NativeChatSubagentReadOnlyBar({
     runsOn,
     role,
     typeof entry?.tokens === 'number'
-      ? say('tokens', { value0: formatContextTokenCount(entry.tokens) })
+      ? sayNativeChatSubagentGroupWith(t)('tokens', {
+          value0: formatContextTokenCount(entry.tokens)
+        })
       : null
   ].filter((fact) => fact !== null && fact !== undefined && fact !== '')
   return (

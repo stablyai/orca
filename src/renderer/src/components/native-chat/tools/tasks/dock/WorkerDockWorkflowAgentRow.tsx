@@ -16,7 +16,7 @@ import { WorkerDockGrow } from './WorkerDockGrow'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockAgentFacts } from './worker-dock-agent-facts'
 import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
-import { sayNativeChatSubagentGroupTranslated as say } from '../../../subagents/native-chat-subagent-group-words-text'
+import { sayNativeChatSubagentGroupWith } from '../../../subagents/native-chat-subagent-group-words-text'
 import { WORKFLOW_GLYPH, workflowStateWord } from './worker-dock-workflow-words'
 import { workerDockActivityInput, workerDockAgentLabel } from './worker-dock-activity-words'
 
@@ -69,7 +69,9 @@ export function WorkerDockWorkflowAgentRow({
       : ''
   const tokens =
     agent.tokens && state !== 'queued'
-      ? say('tokens', { value0: formatContextTokenCount(agent.tokens) })
+      ? sayNativeChatSubagentGroupWith(t)('tokens', {
+          value0: formatContextTokenCount(agent.tokens)
+        })
       : ''
   const title = workerDockAgentLabel(agent.label, phaseTitle)
   const ended =

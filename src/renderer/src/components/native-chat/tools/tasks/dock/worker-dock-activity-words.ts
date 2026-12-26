@@ -3,12 +3,12 @@ import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-ac
 // `cd <dir> &&` and `NAME=value;` before the command a shell tool actually runs. Quoting or
 // substitution it can't read plainly never matches, so that command stays as written.
 const SHELL_SETUP =
-  /^(?:(?:cd\s+(?:"[^"\\`$]*"|'[^']*'|[^\s;&|"'`()\\]+)|[A-Za-z_]\w*=(?:"[^"\\`$]*"|'[^']*'|[^\s;&|"'`()\\]*))\s*(?:&&|;)\s*)+/
-const HOME = /(^|[\s"'=:(])(?:\/Users|\/home)\/[^/\s"'`;&|<>()]+(?=[/\s"'`;&|<>()]|$)/g
-// Quoted names can have spaces; a row has no room to tell them from two words.
-const POSIX_PATH = /^(?:~|\/)[^\s"']*$/
+  /^(?:(?:cd\s+(?:"[^"\\`$]*"|'[^']*'|[^\s;&|"'`(){}$\\]+)|[A-Za-z_]\w*=(?:"[^"\\`$]*"|'[^']*'|[^\s;&|"'`(){}$\\]*))\s*(?:&&|;)\s*)+/
+// Tools whose input is one file; a search tool's can be a pattern that only looks like a path.
+const FILE_TOOL = /^(?:read|write|edit|multi_?edit|notebook_?edit)(?:_?file)?$/i
+const POSIX_PATH = /^\//
 // The agent's machine may run Windows whatever this one runs.
-const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\)[^\s"']*$/
+const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\)/
 
 /** A path's last two names: a row has room for where it ends, not where it starts. */
 function pathEnd(path: string, separator: RegExp): string {
@@ -26,13 +26,16 @@ export function workerDockActivityInput(
   const line = input.trim()
   if (isCommandToolName(toolName ?? '')) {
     // A command that is only setup stays as written.
-    return (line.replace(SHELL_SETUP, '') || line).replace(HOME, '$1~')
+    return line.replace(SHELL_SETUP, '') || line
   }
-  if (WINDOWS_PATH.test(line)) {
-    return pathEnd(line, /[\\/]/)
+  if (!FILE_TOOL.test(toolName ?? '')) {
+    return line
   }
-  const short = line.replace(HOME, '$1~')
-  return POSIX_PATH.test(short) ? pathEnd(short, /\//) : short
+  return WINDOWS_PATH.test(line)
+    ? pathEnd(line, /[\\/]/)
+    : POSIX_PATH.test(line)
+      ? pathEnd(line, /\//)
+      : line
 }
 
 /** An agent's label without the phase it is listed under: `review:sidebar` under Review is `sidebar`. */
