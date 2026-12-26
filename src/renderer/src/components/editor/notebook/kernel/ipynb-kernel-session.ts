@@ -65,9 +65,8 @@ function pump(filePath: string): void {
   void window.api.notebook.execute({ filePath, code: next.code })
 }
 
-function isOpen(filePath: string): boolean {
-  return filePath in store.getState().sessions
-}
+const isOpen = (filePath: string): boolean => filePath in store.getState().sessions
+const errorDetail = (error: unknown): string => readIpcErrorDetail(error) ?? String(error)
 
 const isCurrentStart = (filePath: string, startToken: symbol): boolean =>
   isOpen(filePath) && currentStarts.get(filePath) === startToken
@@ -223,10 +222,6 @@ function failSetup(filePath: string, detail: string): void {
   updateSession(filePath, ({ setup }) => ({
     setup: setup && { ...setup, phase: 'idle', error: detail }
   }))
-}
-
-function errorDetail(error: unknown): string {
-  return readIpcErrorDetail(error) ?? String(error)
 }
 
 export async function installIpykernel(filePath: string): Promise<void> {

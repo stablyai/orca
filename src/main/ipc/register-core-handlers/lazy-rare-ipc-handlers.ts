@@ -1,10 +1,7 @@
 import { ipcMain } from 'electron'
-import { NOTEBOOK_IPC_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { registerNotebookHandlersOn } from '../notebook-ipc-registration'
-
-export { NOTEBOOK_IPC_CHANNELS }
 
 export const PET_IPC_CHANNELS = [
   'pet:import',
