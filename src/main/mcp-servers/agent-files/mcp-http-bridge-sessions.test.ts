@@ -16,6 +16,7 @@ describe('HttpBridge sessions left on the server', () => {
   let opened = 0
   let refuse: (method: string) => number | null = () => null
   let holdInitializeAnswer = false
+  let beforeInitializeAnswer: Promise<void> | null = null
   let bridge: Promise<void>
   let shutdown: () => void
   let agent: InMemoryTransport
@@ -57,6 +58,7 @@ describe('HttpBridge sessions left on the server', () => {
     const created = randomUUID()
     opened += 1
     open.add(created)
+    await beforeInitializeAnswer
     res.writeHead(200, { ...type, 'mcp-session-id': created })
     if (holdInitializeAnswer) {
       res.flushHeaders()
@@ -82,6 +84,7 @@ describe('HttpBridge sessions left on the server', () => {
     answers = []
     refuse = () => null
     holdInitializeAnswer = false
+    beforeInitializeAnswer = null
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const url = `http://127.0.0.1:${Address.parse(server.address()).port}/mcp`
@@ -134,6 +137,20 @@ describe('HttpBridge sessions left on the server', () => {
     await agent.send({ jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: {} })
     await vi.waitFor(() => expect(open.size).toBe(2))
     shutdown()
+    await bridge
+    expect([...open]).toEqual([])
+  })
+
+  it('ends a session the server had not answered yet at shutdown', async () => {
+    refuse = (method) => (method === 'tools/call' ? 403 : null)
+    const answer = Promise.withResolvers<void>()
+    beforeInitializeAnswer = answer.promise
+    await agent.send({ jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: {} })
+    await vi.waitFor(() => expect(open.size).toBe(2))
+    shutdown()
+    // The current session ends first; the new one has no id to end until the answer below.
+    await vi.waitFor(() => expect(open.size).toBe(1))
+    answer.resolve()
     await bridge
     expect([...open]).toEqual([])
   })

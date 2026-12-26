@@ -43,6 +43,8 @@ export class HttpBridge {
   private readonly sending = new Set<string | number>()
   /** Sessions being ended on their server; shutdown waits for them. */
   private readonly ending = new Map<UpstreamTransport, Promise<void>>()
+  /** Replayed handshakes still being sent: a session has no id to end until the server answers. */
+  private readonly opening = new Map<UpstreamTransport, Promise<void>>()
   private readonly replies = new Map<
     string | number,
     {
@@ -104,7 +106,11 @@ export class HttpBridge {
     if (running) {
       return running
     }
-    const ended = terminateSessionWithTimeout(upstream, this.terminateSessionTimeoutMs)
+    const ended = terminateSessionWithTimeout(
+      upstream,
+      this.terminateSessionTimeoutMs,
+      this.opening.get(upstream)
+    )
       .then(() => upstream.close())
       .catch(() => {})
       .finally(() => this.ending.delete(upstream))
@@ -333,8 +339,10 @@ export class HttpBridge {
     })
     // Shutdown rejects this while the send is still in flight, before anything awaits it.
     void answered.catch(() => {})
+    const sent = upstream.send({ ...handshake, id })
+    this.opening.set(upstream, sent)
     try {
-      await Promise.race([upstream.send({ ...handshake, id }), answered, expired])
+      await Promise.race([sent, answered, expired])
       const answer = await Promise.race([answered, expired])
       if ('error' in answer) {
         throw new Error(answer.error.message || 'The server rejected the replayed handshake.')
@@ -350,6 +358,7 @@ export class HttpBridge {
     } finally {
       cancel()
       this.replies.delete(id)
+      void sent.catch(() => {}).finally(() => this.opening.delete(upstream))
     }
   }
 }
