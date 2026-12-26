@@ -4499,6 +4499,7 @@
       "commandRefused": "Este comando não foi executado.",
       "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
       "commandUnavailable": "Este comando não está disponível em chats de {{agent}}, por isso não foi enviado.",
+      "contextFull": "O contexto está cheio. Inicie uma nova thread.",
       "compactionFailed": "Falha na compactação.",
       "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
       "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",

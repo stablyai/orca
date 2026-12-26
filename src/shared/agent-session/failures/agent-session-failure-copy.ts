@@ -189,6 +189,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   agentStillWorking: AGENT_STILL_WORKING,
   runCommandWhenDone: "Run /{{command}} when it's done.",
   commandAfterAnswer: "Answer the agent's question or approval, then run /{{command}}.",
+  contextFull: 'Context is full. Start a new thread.',
   compactionFailed: 'Compaction failed.',
   compactionFailedQuoted: 'Compaction failed: {{detail}}.',
   compactionUnconfirmed: 'Compaction completion is unconfirmed.',

@@ -210,7 +210,7 @@ const FAILURE_SENTENCES = {
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
-  contextFull: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
+  contextFull: (_context, _fact, _surface, say) => say('contextFull'),
   providerRejected: quotingForAgent('providerRejected', 'providerRejectedQuoted'),
   pluginInputRequired: (context, fact, _surface, say) =>
     say('pluginInputRequired', {

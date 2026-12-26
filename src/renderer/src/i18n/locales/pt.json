@@ -25200,6 +25200,7 @@
         "notDeliveredSendAgain": "Esta mensagem não foi entregue. Envie-a novamente para continuar.",
         "commandRefused": "Este comando não foi executado.",
         "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
+        "contextFull": "O contexto está cheio. Inicie uma nova thread.",
         "compactionFailed": "Falha na compactação.",
         "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
         "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",

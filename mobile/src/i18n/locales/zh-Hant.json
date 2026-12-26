@@ -4324,6 +4324,7 @@
       "commandRefused": "此命令未執行。",
       "commandRefusedTryAgain": "此命令未執行。請重試。",
       "commandUnavailable": "此命令無法在 {{agent}} 聊天中使用，因此未傳送。",
+      "contextFull": "上下文已滿。請建立新討論串。",
       "compactionFailed": "壓縮失敗。",
       "compactionFailedQuoted": "壓縮失敗：{{detail}}。",
       "compactionUnconfirmed": "未確認壓縮是否完成。",

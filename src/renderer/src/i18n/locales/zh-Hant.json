@@ -23370,6 +23370,7 @@
         "notDeliveredSendAgain": "此訊息未送達。請重新傳送以繼續。",
         "commandRefused": "此命令未執行。",
         "commandRefusedTryAgain": "此命令未執行。請重試。",
+        "contextFull": "上下文已滿。請建立新討論串。",
         "compactionFailed": "壓縮失敗。",
         "compactionFailedQuoted": "壓縮失敗：{{detail}}。",
         "compactionUnconfirmed": "未確認壓縮是否完成。",

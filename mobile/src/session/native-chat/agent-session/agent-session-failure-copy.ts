@@ -84,6 +84,8 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           "Answer the agent's question or approval, then run /{{command}}.",
           values
         ),
+      contextFull: (values) =>
+        t('session.failure.contextFull', 'Context is full. Start a new thread.', values),
       compactionFailed: (values) =>
         t('session.failure.compactionFailed', 'Compaction failed.', values),
       compactionFailedQuoted: (values) =>

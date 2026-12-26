@@ -2680,6 +2680,7 @@
         "commandRefused": "This command didn't run.",
         "commandRefusedTryAgain": "This command didn't run. Try it again.",
         "commandUnavailable": "This command isn't available in {{agent}} chats, so it was not sent.",
+        "contextFull": "Context is full. Start a new thread.",
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",

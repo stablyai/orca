@@ -69,7 +69,7 @@ function textTurnRecorder() {
     translator.flush()
     return [...rows].filter(([key]) => key.startsWith('codex:'))
   }
-  return { tombstones, translator, send, message, delta, completeTurn }
+  return { rows, tombstones, translator, send, message, delta, completeTurn }
 }
 
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
@@ -178,4 +178,34 @@ it('discards a draft a silent retry supersedes, but never across a steer or for 
     ['codex:t:turn-1:1', expect.stringContaining('Model prefix and suffix')],
     ['codex:t:turn-1:2', expect.stringContaining('Async note')]
   ])
+})
+
+it('says the context is full only once compacting has failed too', () => {
+  const { send, rows } = textTurnRecorder()
+  const contextCompaction = (id: string) => ({ item: { type: 'contextCompaction', id } })
+  const refuse = (turnId: string): boolean => {
+    const error = {
+      message: "Codex ran out of room in the model's context window.",
+      codexErrorInfo: 'contextWindowExceeded'
+    }
+    send('error', { turnId, error, willRetry: false })
+    send('turn/completed', { turnId, turn: { id: turnId, status: 'failed', error } })
+    const shown = [...rows.values()].join().includes('Context is full. Start a new thread.')
+    rows.clear()
+    return shown
+  }
+  // One long turn that compacted twice, then the first refusal: the next message can still compact.
+  for (const id of ['c1', 'c2']) {
+    send('item/started', contextCompaction(id))
+    send('item/completed', contextCompaction(id))
+  }
+  expect(refuse('turn-1')).toBe(false)
+
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('item/started', { turnId: 'turn-2', ...contextCompaction('c3') })
+  expect(refuse('turn-2')).toBe(true)
+
+  // Codex does not try to compact again; every later message is refused at once.
+  send('turn/started', { turnId: 'turn-3', turn: { id: 'turn-3' } })
+  expect(refuse('turn-3')).toBe(true)
 })

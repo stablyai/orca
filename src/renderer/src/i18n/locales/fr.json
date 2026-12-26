@@ -23098,6 +23098,7 @@
         "notDeliveredSendAgain": "Ce message n'a pas été remis. Renvoyez-le pour continuer.",
         "commandRefused": "Cette commande n'a pas été exécutée.",
         "commandRefusedTryAgain": "Cette commande n'a pas été exécutée. Réessayez.",
+        "contextFull": "Le contexte est plein. Démarrez un nouveau fil.",
         "compactionFailed": "La compaction a échoué.",
         "compactionFailedQuoted": "La compaction a échoué : {{detail}}.",
         "compactionUnconfirmed": "La fin de la compaction n'est pas confirmée.",

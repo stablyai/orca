@@ -4178,6 +4178,7 @@
       "commandRefused": "Bu komut çalışmadı.",
       "commandRefusedTryAgain": "Bu komut çalışmadı. Yeniden deneyin.",
       "commandUnavailable": "Bu komut {{agent}} sohbetlerinde kullanılamadığı için gönderilmedi.",
+      "contextFull": "Bağlam doldu. Yeni bir ileti dizisi başlatın.",
       "compactionFailed": "Bağlam sıkıştırılamadı.",
       "compactionFailedQuoted": "Bağlam sıkıştırılamadı: {{detail}}.",
       "compactionUnconfirmed": "Bağlam sıkıştırma işleminin tamamlandığı doğrulanamadı.",

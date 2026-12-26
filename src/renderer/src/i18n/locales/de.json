@@ -23330,6 +23330,7 @@
         "notDeliveredSendAgain": "Diese Nachricht wurde nicht zugestellt. Zum Fortfahren erneut senden.",
         "commandRefused": "Dieser Befehl wurde nicht ausgeführt.",
         "commandRefusedTryAgain": "Dieser Befehl wurde nicht ausgeführt. Erneut versuchen.",
+        "contextFull": "Der Kontext ist voll. Einen neuen Thread starten.",
         "compactionFailed": "Die Komprimierung ist fehlgeschlagen.",
         "compactionFailedQuoted": "Die Komprimierung ist fehlgeschlagen: {{detail}}.",
         "compactionUnconfirmed": "Der Abschluss der Komprimierung ist nicht bestätigt.",

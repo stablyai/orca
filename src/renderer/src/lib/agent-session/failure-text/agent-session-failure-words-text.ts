@@ -270,6 +270,8 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.commandAfterAnswer,
         values
       ),
+    contextFull: () =>
+      translate('components.native-chat.failureWords.contextFull', COPY.contextFull),
     compactionFailed: () =>
       translate('components.native-chat.failureWords.compactionFailed', COPY.compactionFailed),
     compactionFailedQuoted: (values) =>

@@ -23232,6 +23232,7 @@
         "notDeliveredSendAgain": "Bu mesaj iletilmedi. Devam etmek için yeniden gönderin.",
         "commandRefused": "Bu komut çalışmadı.",
         "commandRefusedTryAgain": "Bu komut çalışmadı. Yeniden deneyin.",
+        "contextFull": "Bağlam doldu. Yeni bir ileti dizisi başlatın.",
         "compactionFailed": "Bağlam sıkıştırılamadı.",
         "compactionFailedQuoted": "Bağlam sıkıştırılamadı: {{detail}}.",
         "compactionUnconfirmed": "Bağlam sıkıştırmanın tamamlandığı doğrulanamadı.",

@@ -4501,6 +4501,7 @@
       "commandRefused": "Cette commande n'a pas été exécutée.",
       "commandRefusedTryAgain": "Cette commande n'a pas été exécutée. Réessayez.",
       "commandUnavailable": "Cette commande n'est pas disponible dans les chats {{agent}}, elle n'a donc pas été envoyée.",
+      "contextFull": "Le contexte est plein. Démarrez un nouveau fil.",
       "compactionFailed": "La compaction a échoué.",
       "compactionFailedQuoted": "La compaction a échoué : {{detail}}.",
       "compactionUnconfirmed": "La fin de la compaction n'est pas confirmée.",

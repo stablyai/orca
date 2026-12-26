@@ -9,6 +9,7 @@ import {
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { providerContextFullFailure } from '../../../../shared/agent-session/failures/provider-context-full'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -117,6 +118,10 @@ export function writeClaudeAutoCompactionFailure(
   // Claude also reports compactions it declined (too_few_groups) or a Stop cut as failed and
   // carries on; only a turn that then failed was hurt by it.
   if (claudeResultOutcome(message) === 'failure') {
-    sink.appendItem(held.identity, held.body, { turnScope: turn.turnScope })
+    const full = providerContextFullFailure({ message: message.result })
+    const body = full
+      ? { ...held.body, ...agentSessionFailureWords(full, { surface: 'row' }) }
+      : held.body
+    sink.appendItem(held.identity, body, { turnScope: turn.turnScope })
   }
 }

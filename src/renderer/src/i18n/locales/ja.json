@@ -22196,6 +22196,7 @@
         "notDeliveredSendAgain": "このメッセージは配信されませんでした。続けるには、もう一度送信してください。",
         "commandRefused": "このコマンドは実行されませんでした。",
         "commandRefusedTryAgain": "このコマンドは実行されませんでした。もう一度お試しください。",
+        "contextFull": "コンテキストがいっぱいです。新しいスレッドを開始してください。",
         "compactionFailed": "圧縮に失敗しました。",
         "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
         "compactionUnconfirmed": "圧縮の完了は確認されていません。",

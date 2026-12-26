@@ -4372,6 +4372,7 @@
       "commandRefused": "이 명령이 실행되지 않았습니다.",
       "commandRefusedTryAgain": "이 명령이 실행되지 않았습니다. 다시 시도하세요.",
       "commandUnavailable": "이 명령은 {{agent}} 채팅에서 사용할 수 없어 전송되지 않았습니다.",
+      "contextFull": "컨텍스트가 가득 찼습니다. 새 스레드를 시작하세요.",
       "compactionFailed": "압축에 실패했습니다.",
       "compactionFailedQuoted": "압축에 실패했습니다: {{detail}}.",
       "compactionUnconfirmed": "압축 완료가 확인되지 않았습니다.",

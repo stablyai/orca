@@ -22441,6 +22441,7 @@
         "notDeliveredSendAgain": "Este mensaje no se entregó. Vuelva a enviarlo para continuar.",
         "commandRefused": "Este comando no se ejecutó.",
         "commandRefusedTryAgain": "Este comando no se ejecutó. Vuelva a intentarlo.",
+        "contextFull": "El contexto está lleno. Inicie un hilo nuevo.",
         "compactionFailed": "La compactación falló.",
         "compactionFailedQuoted": "La compactación falló: {{detail}}.",
         "compactionUnconfirmed": "No se confirmó que la compactación haya terminado.",

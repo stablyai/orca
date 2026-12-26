@@ -4374,6 +4374,7 @@
       "commandRefused": "このコマンドは実行されませんでした。",
       "commandRefusedTryAgain": "このコマンドは実行されませんでした。もう一度お試しください。",
       "commandUnavailable": "このコマンドは {{agent}} のチャットでは使用できないため、送信されませんでした。",
+      "contextFull": "コンテキストがいっぱいです。新しいスレッドを開始してください。",
       "compactionFailed": "圧縮に失敗しました。",
       "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
       "compactionUnconfirmed": "圧縮の完了は確認されていません。",

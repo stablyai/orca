@@ -75,6 +75,7 @@ export class CodexJournalCompactions {
     const source = event.method === 'item/completed' ? 'item' : 'legacy'
     const previous = this.turns.get(key)
     if (previous?.source === 'item' || previous?.source === source) {
+      this.running.delete(event.threadId)
       return CODEX_JOURNAL_ADMITTED
     }
     // The canonical item replacing its legacy fallback keeps the sizes measured for it.
@@ -102,6 +103,9 @@ export class CodexJournalCompactions {
     }
     return CODEX_JOURNAL_ADMITTED
   }
+
+  /** Codex began compacting this thread and never completed it. */
+  readonly unfinished = (threadId: string): boolean => this.running.has(threadId)
 
   observeUsage(threadId: string, params: unknown): void {
     const usage = codexUsage(params)
