@@ -195,6 +195,14 @@ export function markRemotePlacementNeverSent(
     .run(taskId, requestKey, sendAttempt)
 }
 
+/** Whether a send under this start's key may have reached the server; undefined when none is recorded. */
+export function startMayHaveArrived(db: OrchestrationDb, requestKey: string): boolean | undefined {
+  const placement = db.db
+    .prepare('SELECT never_sent_at IS NULL AS sent FROM remote_placements WHERE request_key = ?')
+    .get(requestKey)
+  return placement && 'sent' in placement ? placement.sent === 1 : undefined
+}
+
 /**
  * A cancel of the Task retires its reservation when no start for it can have reached the server:
  * no attempt there, and every send failed before leaving this Orca. Any other reservation may

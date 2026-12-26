@@ -17,6 +17,7 @@ import {
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
+import { startMayHaveArrived } from '../../db/remote-owned/remote-placement-hold'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
@@ -37,6 +38,7 @@ import {
   numberField,
   paramsForServer,
   serverNeverAnswered,
+  startedNoWorker,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -207,18 +209,21 @@ async function routeServerCall(
       throw error
     }
   }
-  const requestId =
-    request.method === 'orchestration.workerStart'
-      ? request.orchestrationRequestId
-      : stringField(values, 'request')
+  const starts = request.method === 'orchestration.workerStart'
+  const requestId = starts ? request.orchestrationRequestId : stringField(values, 'request')
+  const startKey = starts && remoteForwardKey(runtime, ctx, stringField(values, 'from'), requestId)
+  const mayHaveArrived = () => startKey && startMayHaveArrived(db, startKey.key)
   if (
     holdsLocalMutationReceipt(db, ctx, requestId) ||
-    !(await serverOwnsPlacedWorkers(runtime, server))
+    !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
+      // Only a status read went out, so a start is there only if an earlier try sent it.
+      throw starts && !mayHaveArrived() ? startedNoWorker(error, server.name) : error
+    }))
   ) {
     // Local receipts and older paired servers stay on this Orca's ordinary path.
     return LOCAL
   }
-  if (request.method === 'orchestration.workerStart') {
+  if (starts) {
     refuseReplayOnly(request)
     return {
       handled: true,
@@ -227,7 +232,10 @@ async function routeServerCall(
         WorkerStartParams.parse(values),
         ctx,
         request.orchestrationRequestId
-      )
+      ).catch((error: unknown) => {
+        // A reset can drop the record of a start that went out: only a kept one proves it did not.
+        throw mayHaveArrived() === false ? startedNoWorker(error, server.name) : error
+      })
     }
   }
   // The server keyed the request by this caller's scoped key, as the forward that sent it did.

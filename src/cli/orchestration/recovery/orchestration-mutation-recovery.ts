@@ -37,6 +37,9 @@ export function orchestrationMutationRecoveryError(
   }
   // The same mail is still being admitted on the paired server; only the same request id joins it.
   const inProgress = error.code === 'delivery_in_progress'
+  // The start never left the Orca this command reached, whose message already says so.
+  const startUnsent = data?.startSent === false
+  const notSent = unsent || startUnsent
   const dispatchId = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const parsedOriginalCommand = commandParts(data?.originalCommand)
   const originalCommand = parsedOriginalCommand
@@ -77,7 +80,7 @@ export function orchestrationMutationRecoveryError(
     ...(queryCommand ? { queryCommand } : {}),
     ...(retryCommand ? { retryCommand } : {}),
     recoveryBlocked: !retryCommand,
-    disposition: inProgress ? 'in_progress' : unsent ? 'not_sent' : 'outcome_unknown',
+    disposition: inProgress ? 'in_progress' : notSent ? 'not_sent' : 'outcome_unknown',
     workerDeathInferred: false
   }
   const retryStep = retryCommand
@@ -93,9 +96,9 @@ export function orchestrationMutationRecoveryError(
       ? [
           `In a moment, run ${renderCommand(retryCommand)} from this same terminal. --retry-request resends the same message, so it is delivered once; a fresh send would be a second message.`
         ]
-      : unsent
+      : notSent
         ? [
-            `Once Orca responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
+            `Once ${startUnsent && receiptServer ? receiptServer : 'Orca'} responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
           ]
         : [
             queryCommand
@@ -107,7 +110,7 @@ export function orchestrationMutationRecoveryError(
   ]
   const message = [
     stripUnsafeRetryAdvice(error.message, requestId),
-    inProgress
+    inProgress || startUnsent
       ? undefined
       : unsent
         ? 'Nothing was sent: Orca did not answer the check that runs before the orchestration mutation, so the mutation did not run.'

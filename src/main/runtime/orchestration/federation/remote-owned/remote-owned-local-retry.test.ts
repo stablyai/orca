@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -22,6 +23,9 @@ import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { OrchestrationError } from '../../orchestration-error'
 import { startRemoteOwnedWorker } from './remote-owned-start'
+import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+import { RpcDispatcher } from '../../../rpc/dispatcher'
+import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -360,3 +364,59 @@ it.each([
     })
   }
 )
+
+it('says no worker started only while no send of that start may have reached the server', async () => {
+  await withPairedServer(async ({ home }) => {
+    const call = vi.mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
+    const answer = call.getMockImplementation()!
+    let failsAt: { method: string; stage: 'connect' | 'runtime' }
+    call.mockImplementation(async (...args) => {
+      if (args[1] === failsAt.method) {
+        throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Could not connect.', {
+          pairingStage: failsAt.stage
+        })
+      }
+      return answer(...args)
+    })
+    const dispatcher = new RpcDispatcher({ runtime: home.runtime, methods: ORCHESTRATION_METHODS })
+    const start = (requestId: string) =>
+      dispatcher.dispatch({
+        id: 'start',
+        authToken: 'fixture',
+        method: 'orchestration.workerStart',
+        params: {
+          from: 'term_coord',
+          on: 'server',
+          worktree: 'id:repo::worktree',
+          spec: 'Fix the login page',
+          agent: 'codex'
+        },
+        orchestrationRequestId: requestId,
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+      })
+    const noWorker = {
+      ok: false,
+      error: {
+        code: 'remote_runtime_unavailable',
+        message:
+          'Nothing was sent to server, so this command started no worker. Could not connect.',
+        data: { startSent: false }
+      }
+    }
+
+    failsAt = { method: 'status.get', stage: 'connect' }
+    expect(await start('req_check_failed')).toMatchObject(noWorker)
+
+    failsAt = { method: 'orchestration.workerStart', stage: 'connect' }
+    expect(await start('req_unsent')).toMatchObject(noWorker)
+
+    // Sent, then its connection dropped: neither it nor its offline retry may claim no worker.
+    failsAt = { method: 'orchestration.workerStart', stage: 'runtime' }
+    const lost = await start('req_lost')
+    failsAt = { method: 'orchestration.workerStart', stage: 'connect' }
+    for (const maybeSent of [lost, await start('req_lost')]) {
+      expect(maybeSent).toMatchObject({ ok: false, error: { message: 'Could not connect.' } })
+      expect(maybeSent).not.toHaveProperty('error.data.startSent')
+    }
+  })
+})

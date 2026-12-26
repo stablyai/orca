@@ -123,6 +123,18 @@ export function errorData(error: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
+/** A start that failed before it left this Orca, so the caller need not wonder whether it runs. */
+export function startedNoWorker(error: unknown, server: string): unknown {
+  const said = inServerTerms(error, { server })
+  return said instanceof OrchestrationError
+    ? new OrchestrationError(
+        said.code,
+        `Nothing was sent to ${server}, so this command started no worker. ${said.message}`,
+        { ...errorData(said), startSent: false }
+      )
+    : error
+}
+
 /** What the server's answer says that this Orca says otherwise. */
 export type ServerTerms = {
   server: string
