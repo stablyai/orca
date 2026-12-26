@@ -17,6 +17,10 @@ const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = new RegExp(
   `^(?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})+$`,
   'u'
 )
+const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
+  String.raw`(?:^|[\s•*>(-])(?:~|[A-Za-z]:|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
+  'u'
+)
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
 const TERMINAL_LINE_HASH_FRAGMENT_STICKY = new RegExp(TERMINAL_LINE_HASH_FRAGMENT, 'uy')
 
@@ -66,10 +70,7 @@ export function canStartHardWrappedPath(text: string): boolean {
   if (isHardWrappedPathFragment(text)) {
     return true
   }
-  return new RegExp(
-    `(?:^|[\\s•*>(-])(?:~|[A-Za-z]:|[\\p{L}\\p{N}\\p{M}._-]+)?[\\\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
-    'u'
-  ).test(text)
+  return HARD_WRAPPED_PATH_START_PATTERN.test(text)
 }
 
 // A completed label (path) must not absorb the next row. Literal names like docs/notes(1) can continue.
