@@ -21,6 +21,7 @@ import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
+import { getOllamaUsageSummary } from './usage-roster-summary'
 
 function ScopedUsageFlag({
   p,
@@ -78,6 +79,17 @@ export function UsageRosterRowSummary({
     )
   }
   if (!headline) {
+    const ollamaSummary = getOllamaUsageSummary(p, t, intlLocale)
+    if (ollamaSummary !== null) {
+      return (
+        <span
+          data-usage-ollama-summary
+          className="ml-auto shrink-0 text-right text-[12px] font-medium tabular-nums text-foreground"
+        >
+          {ollamaSummary}
+        </span>
+      )
+    }
     // Why: a Fable/MCP-only reading is still a reading; show it where the value goes, at any level.
     const only = getTopScopedSection(p, t)
     return (

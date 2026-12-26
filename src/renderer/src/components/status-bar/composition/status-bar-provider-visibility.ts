@@ -26,6 +26,7 @@ export type UsageProviderSettings = Pick<
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
   deepseekApiKeyConfigured?: boolean
+  ollamaApiKeyConfigured?: boolean
   // Derived in the status bar from PATH detection, saved accounts, or remote sign-out status.
   antigravityConfigured?: boolean
 }
@@ -43,6 +44,7 @@ type UsageProviderSnapshots = {
   copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  ollama?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
   mistralVibe?: ProviderRateLimits | null
 }
@@ -97,6 +99,7 @@ export function hasUsageProviderSettings(
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
+    settings?.ollamaApiKeyConfigured === true ||
     settings?.antigravityConfigured === true
   )
 }
@@ -140,6 +143,9 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
+  }
+  if (providerId === 'ollama') {
+    return settings.ollamaApiKeyConfigured === true
   }
   if (providerId === 'antigravity') {
     return settings.antigravityConfigured === true
@@ -221,6 +227,7 @@ export function buildStatusBarUsageSettings(options: {
     cursorAuthConfigured: rateLimits.cursorAuthConfigured,
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
+    ollamaApiKeyConfigured: rateLimits.ollamaApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
     antigravityConfigured: isAntigravityUsageConfigured({
       remoteOwned,
@@ -272,7 +279,8 @@ export function isUsageEmptyState(
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
     (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
-    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
+    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe)) ||
+    (providers.ollama !== undefined && isProviderSnapshotPending(providers.ollama))
   ) {
     return false
   }
@@ -291,7 +299,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
     !isProviderConfigured(providers.deepseek) &&
-    !isProviderConfigured(providers.mistralVibe)
+    !isProviderConfigured(providers.mistralVibe) &&
+    !isProviderConfigured(providers.ollama)
   )
 }
 
@@ -309,6 +318,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.zcode,
     providers.muse,
     providers.deepseek,
-    providers.mistralVibe
+    providers.mistralVibe,
+    providers.ollama
   ].some((provider) => provider?.status === 'fetching')
 }

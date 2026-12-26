@@ -33,6 +33,7 @@ import { DetailMetric } from './usage-roster-metrics'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
+import { getOllamaUsageSummary } from './usage-roster-summary'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
 
@@ -65,7 +66,9 @@ export function UsageRow({
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
+  const ollamaUsageSummary = getOllamaUsageSummary(p, t, intlLocale)
+  const hasUsage =
+    sections.length > 0 || ollamaUsageSummary !== null || Boolean(p.prepaidBalance) || showSpend
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
@@ -214,6 +217,10 @@ export function UsageRow({
       ) : showDetails && p.prepaidBalance ? (
         <div className={pulseClass}>
           <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        </div>
+      ) : showDetails && ollamaUsageSummary !== null ? (
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]">
+          {ollamaUsageSummary}
         </div>
       ) : null}
     </div>

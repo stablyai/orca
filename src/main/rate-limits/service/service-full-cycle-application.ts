@@ -2,10 +2,12 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { codexUsageProvenance } from './codex-usage-account'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
-import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
+import { startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import type { FullCycleDeps, FullCyclePreparation } from './service-full-cycle-preparation'
 import { resolveMistralVibeCycleState } from './service-mistral-vibe-usage-fetch'
-import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import { startMuseUsageFetch } from './service-muse-usage-fetch'
+import { resolveMuseAndDeepseekLegs } from './service-muse-deepseek-legs'
+import { resolveOllamaFullCycleResult } from './service-full-cycle-ollama-result'
 import {
   applyStalePolicy,
   hasKnownProvenanceChange,
@@ -201,10 +203,11 @@ export class FullUsageCycle {
             reading: readings.current.codex
           }
         : null
-    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [geminiSettled, cursorSettled, zcodeSettled, ollamaSettled] = await Promise.all([
       prepared.geminiResultPromise,
       prepared.cursorResultPromise,
-      prepared.zcodeResultPromise
+      prepared.zcodeResultPromise,
+      prepared.ollamaResultPromise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -219,6 +222,7 @@ export class FullUsageCycle {
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
+    const ollama = resolveOllamaFullCycleResult(prepared, ollamaSettled, this.deps, isCurrent)
     const zcode =
       shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
         ? zcodeAccountChangedReading(settledZcode)
@@ -247,7 +251,8 @@ export class FullUsageCycle {
         : prepared.zcodeConfigChanged ||
             (zcode.status === 'error' && !isSameZcodeAccount(previousState.zcode, zcode))
           ? zcode
-          : applyStalePolicy(zcode, previousState.zcode)
+          : applyStalePolicy(zcode, previousState.zcode),
+      ollama
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
@@ -267,29 +272,22 @@ export class FullUsageCycle {
     if (shouldApplyGrok) {
       backoff.trackWatched('grok', grok)
     }
-    const muse = resolveMuseCycleState({
-      museEnabledAtStart: museEnabled,
-      museEnabledNow: gate.isEnabled('muse'),
-      aborted: museProviderSignal.aborted,
-      settled: museSettled,
-      beforeFetch: museBeforeFetch,
-      current: readings.current.muse,
+    const { muse, deepseek } = resolveMuseAndDeepseekLegs({
+      museSettled,
+      museEnabled,
+      museProviderSignalAborted: museProviderSignal.aborted,
+      museBeforeFetch,
+      museCurrent: readings.current.muse,
+      deepseekProviderSignalAborted: deepseekProviderSignal.aborted,
+      deepseekCurrentGeneration: siblings.deepSeek.generation.current,
+      deepseekFetch,
+      deepseekBeforeFetch,
+      deepseekCurrent: readings.current.deepseek,
+      isMuseEnabledNow: gate.isEnabled('muse'),
+      isDeepseekEnabledNow: gate.isEnabled('deepseek'),
       hasDisabledMuseOverride: gate.hasDisabledMuseOverride(),
       applyStalePolicy,
-      onSettled: (reading) => backoff.track('muse', reading)
-    })
-    const deepseek = resolveDeepSeekCycleState({
-      enabledNow: gate.isEnabled('deepseek'),
-      aborted: deepseekProviderSignal.aborted,
-      currentGeneration: siblings.deepSeek.generation.current,
-      fetchGeneration: deepseekFetch.generation,
-      configChanged: deepseekFetch.configChanged,
-      skipped: deepseekFetch.skipped,
-      settled: deepseekFetch.settled,
-      beforeFetch: deepseekBeforeFetch,
-      current: readings.current.deepseek,
-      applyStalePolicy,
-      onSettled: (reading) => backoff.track('deepseek', reading)
+      trackActiveFailureStreak: (...args) => backoff.track(...args)
     })
     const mistralVibe = resolveMistralVibeCycleState({
       enabledNow: gate.isEnabled('mistral-vibe'),
