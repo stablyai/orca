@@ -7612,6 +7612,7 @@
             "earlierReading": "Relevé antérieur du {{time}}",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
             "resetsIn": "Réinitialisation dans {{duration}}",
+            "resetAt": "Réinitialisé : {{time}}",
             "refreshProvider": "Actualiser l’utilisation de {{provider}}",
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7798,6 +7799,7 @@
             "accounts": "Comptes"
           },
           "InlineUsageBars": {
+            "resetAt": "réinitialisé : {{time}}",
             "resetsIn": "réinitialisation dans {{duration}}"
           },
           "UsageDisplayToggle": {

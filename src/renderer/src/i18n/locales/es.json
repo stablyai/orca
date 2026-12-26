@@ -6958,6 +6958,7 @@
             "earlierReading": "Lectura anterior del {{time}}",
             "modelWeeklyLimit": "Límite semanal de {{model}}: {{usage}}",
             "resetsIn": "Se restablece en {{duration}}",
+            "resetAt": "Restablecido: {{time}}",
             "refreshProvider": "Actualizar uso de {{provider}}",
             "refreshing": "Actualizando…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7141,6 +7142,7 @@
             "accounts": "Cuentas"
           },
           "InlineUsageBars": {
+            "resetAt": "restablecido: {{time}}",
             "resetsIn": "se restablece en {{duration}}"
           },
           "UsageDisplayToggle": {
