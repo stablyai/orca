@@ -2900,7 +2900,8 @@
           "pendingRemovalRefused": "El servidor conservó un proyecto que eliminaste mientras estaba sin conexión",
           "removeProjectHostUnreachable": "No se puede acceder a su servidor. Elimínalo ahora de este escritorio y Orca lo eliminará del servidor cuando se vuelva a conectar.",
           "removeProjectLocallyNow": "Eliminar de este escritorio ahora",
-          "removeProjectHostDisconnected": "Su servidor está desconectado. Elimínalo ahora de este escritorio y Orca lo eliminará del servidor cuando te vuelvas a conectar."
+          "removeProjectHostDisconnected": "Su servidor está desconectado. Elimínalo ahora de este escritorio y Orca lo eliminará del servidor cuando te vuelvas a conectar.",
+          "actionNotLoaded": "Inténtalo de nuevo. Si vuelve a fallar, reinicia Orca."
         },
         "settings": {
           "e12dab333b": "No se pudo cambiar de servidor"
@@ -8087,6 +8088,7 @@
           "folder": "Carpeta",
           "projectType": "Tipo de proyecto",
           "gitRequiredForGitRepo": "Se necesita Git para un repositorio Git. Elige Carpeta para crear uno sin Git.",
+          "insideGitRepo": "Esta ubicación está en el repositorio Git {{repo}}. El proyecto será un repositorio independiente anidado dentro de él. Elige Carpeta para crear uno sin repositorio propio.",
           "5e97f0c4b9": "Proyecto creado",
           "2c12db1511": "Proyecto ya agregado",
           "875dda0995": "Introduce una ruta padre del host.",
@@ -28222,6 +28224,7 @@
       "fullPageView": "Esta página no tiene fila en la barra lateral",
       "archived": "Los espacios de trabajo archivados no aparecen en la barra lateral",
       "botsOff": "Este bot no aparece en la lista porque la barra lateral no muestra los bots",
+      "projectsHidden": "Muestra la sección Proyectos para ver este espacio de trabajo",
       "botHidden": "Este bot está en pausa y oculto por las opciones de bots",
       "renameBotPage": "La página de un bot o grupo no es un worktree. Para renombrarlo, usa Renombrar en el menú de su fila.",
       "renameUnlisted": "Este espacio de trabajo no aparece ahora en la barra lateral, así que no se puede renombrar allí."
@@ -28545,7 +28548,8 @@
     "workspaceDelete": {
       "startFailed": "No se pudo iniciar la eliminación",
       "startFailedDetail": "No se eliminó nada. Inténtalo de nuevo."
-    }
+    },
+    "workspaceChangeNotSaved": "No se pudo guardar el cambio. Inténtalo de nuevo."
   },
   "rendererRecovery": {
     "reload": "Recargar",
