@@ -2,6 +2,7 @@ import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import {
   isLongWaitRuntimeMethod,
   isBackgroundRuntimeMethod,
+  isTerminalAttachRuntimeMethod,
   limitedRead,
   type LimitedRead,
   RuntimeReadBudget,
@@ -13,8 +14,8 @@ const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
 export const REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY = 4
-export const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
-export const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
+const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
+const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
 export const RUNTIME_RPC_QUEUE_OVERLOAD_CODE = 'runtime_rpc_queue_overloaded'
 
 export class RuntimeRpcCallQueueOverloadError extends Error {
@@ -48,8 +49,6 @@ type RuntimeCallQueue = {
   background: (QueuedRuntimeCall<unknown> | undefined)[]
   backgroundHead: number
 }
-
-export { isBackgroundRuntimeMethod }
 
 export function isTimedPRRead(method: string, params: unknown): boolean {
   return (
@@ -101,13 +100,15 @@ export class RuntimeRpcCallQueuePool {
       ? `${selector}\u0000long-wait`
       : isStreamControlRuntimeMethod(method)
         ? `${selector}\u0000stream-control`
-        : bulkRead
-          ? `${selector}\u0000bulk-read`
-          : bulkWrite
-            ? `${selector}\u0000bulk-write`
-            : timedPR
-              ? timedKey
-              : selector
+        : isTerminalAttachRuntimeMethod(method)
+          ? `${selector}\u0000terminal-attach`
+          : bulkRead
+            ? `${selector}\u0000bulk-read`
+            : bulkWrite
+              ? `${selector}\u0000bulk-write`
+              : timedPR
+                ? timedKey
+                : selector
     const read = limitedRead(method)
     const background = !timedPR && isBackgroundRuntimeMethod(method)
     const current = this.queues.get(queueKey)

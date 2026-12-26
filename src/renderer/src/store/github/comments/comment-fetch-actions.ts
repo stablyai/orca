@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
@@ -13,6 +12,7 @@ import {
   type PRCommentReactionChange
 } from '../requests/request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
+import { keepKnownReviewThreads } from '../../../../../shared/github/comments/keep-known-review-threads'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
@@ -24,8 +24,8 @@ import {
 
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 export const createCommentFetchActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchPRComments' | 'readPRComments'> => {
   const readPRComments: GitHubSlice['readPRComments'] = async (repoPath, prNumber, options) => {
     const repo = findRepoForGitHubOwner(
@@ -75,7 +75,7 @@ export const createCommentFetchActions = (
         )
         reply =
           requestContext.target.kind === 'environment'
-            ? callRuntimeRpc<PRComment[]>(
+            ? callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.prComments',
                 {
@@ -112,6 +112,7 @@ export const createCommentFetchActions = (
           const latest = get().commentsCache[cacheKey]
           return latest?.data && latest.fetchedAt >= requestStartedAt ? latest.data : comments
         }
+        comments = keepKnownReviewThreads(comments, get().commentsCache[cacheKey]?.data ?? [])
         if (postedComments.length > 0) {
           const currentById = new Map(
             (get().commentsCache[cacheKey]?.data ?? []).map((comment) => [comment.id, comment])

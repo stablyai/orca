@@ -8,7 +8,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { selectBotComputerLabel } from '../use-bot-host-label'
+import { selectBotComputerLabel } from '../hosts/use-bot-host-label'
 import { LARK_SETUP_ERR, type LarkAppAlreadyLinkedError } from './lark-setup-step'
 
 function remoteComputerName(hostId: ExecutionHostId, label: string | null): string | null {

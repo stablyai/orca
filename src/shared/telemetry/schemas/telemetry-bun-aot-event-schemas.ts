@@ -8,7 +8,8 @@ export const BUN_AOT_HELPER_SWITCH_STATES = [
   'all_killed',
   'breaker',
   'opted_out',
-  'not_in_rollout'
+  'not_in_rollout',
+  'no_binary'
 ] as const
 export type BunAotHelperSwitchState = (typeof BUN_AOT_HELPER_SWITCH_STATES)[number]
 
@@ -58,6 +59,8 @@ export const bunAotRuntimeLifecycleSchema = lazyZodSchema(() =>
       ]),
       platform: z.enum(['darwin', 'linux', 'win32']),
       arch: z.enum(['arm64', 'x64']),
+      // Absent for `orca-runtime`, which runs the other helpers.
+      component: z.enum(['daemon_jit']).optional(),
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       duration_ms: z.number().int().nonnegative().optional(),
       bytes: z.number().int().nonnegative().optional(),
@@ -78,12 +81,18 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       fallback_reason: z.string().max(120).optional(),
       exit_code: z.number().int().optional(),
       // Absent on start and failed-start rows.
-      phase: z.enum(['adopted', 'exited', 'memory']).optional(),
+      phase: z.enum(['adopted', 'exited', 'memory', 'busy']).optional(),
       daemon_kind: z.enum(['terminal', 'provider_relay']).optional(),
+      // Which Bun build a daemon row is about; `jit` is the fast one. Absent on plain Node rows.
+      daemon_build: z.enum(['jit', 'aot']).optional(),
+      // Whether a Node terminal daemon uses xterm's fast path; Bun always does.
+      xterm_fast_path: z.boolean().optional(),
       daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional(),
       helper_switch: z.enum(BUN_AOT_HELPER_SWITCH_STATES).optional(),
       uptime_bucket: z.enum(BUN_AOT_HELPER_UPTIME_BUCKETS).optional(),
       exit_signal: z.enum(BUN_AOT_HELPER_EXIT_SIGNALS).optional(),
+      busy_reply_ms: z.number().int().nonnegative().optional(),
+      busy_reply_max_ms: z.number().int().nonnegative().optional(),
       memory_mb: z.number().int().nonnegative().optional(),
       memory_metric: z.enum(['pss', 'footprint', 'rss']).optional(),
       sample_rate: z.literal(BUN_AOT_NODE_SAMPLE_RATE).optional()
