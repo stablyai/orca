@@ -135,13 +135,13 @@ export class BridgeHostRequests {
   }
 
   open(message: RequestMessage): void {
-    const { id } = message
+    const { id, method } = message
     // Refuse a colliding newcomer without settling the existing request under that id.
     if (this.pending.has(id) || this.deps.isIdTaken(id)) {
       this.deps.sendError(id, this.deps.capExceeded('that id is already in flight'))
       return
     }
-    const cap = bridgePendingRequestCap(isBridgeNativeMethod(message.method))
+    const cap = bridgePendingRequestCap(isBridgeNativeMethod(method))
     if (this.inFlight >= cap) {
       this.deps.sendError(id, this.deps.capExceeded(`over ${cap} requests`))
       return
@@ -162,7 +162,7 @@ export class BridgeHostRequests {
         this.inFlight -= 1
         // A closed page loses its reply, but the host still needs the cleanup warning.
         if (
-          message.method === 'bots.delete' &&
+          method === 'bots.delete' &&
           payload.ok &&
           botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
         ) {
