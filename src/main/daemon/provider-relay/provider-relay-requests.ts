@@ -8,6 +8,7 @@ import {
   type ProviderRelayRequest
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
+import { readProviderRelayRefusal } from '../protocol/provider-relay-refusal'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { ProviderRelayHost } from './provider-relay-host'
 import { relayAttachmentTag } from './provider-relay-attachment'
@@ -131,7 +132,7 @@ function ackEach(
       try {
         return relays.ack(clientId, fields.relayId, fields.seq, fields.keepFrom, fields)
       } catch (error) {
-        return { error: errorMessage(error) }
+        return { error: errorMessage(error), relayRefusal: readProviderRelayRefusal(error) }
       }
     })
   }

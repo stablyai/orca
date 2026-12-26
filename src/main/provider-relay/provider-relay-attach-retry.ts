@@ -1,4 +1,5 @@
 import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
+import { readProviderRelayRefusal } from '../daemon/protocol/provider-relay-refusal'
 
 /** A same-host reattach is tried this many times in all before its agent counts as lost. */
 export const RELAY_ATTACH_ATTEMPTS = 3
@@ -46,11 +47,7 @@ export async function retryRelayAttach<T>(
       const result = await retry.attach(cursor)
       return retry.current() ? { fromSeq: cursor, result } : null
     } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === 'Relay not found' &&
-        (await retry.removed())
-      ) {
+      if (readProviderRelayRefusal(error) === 'relay_not_found' && (await retry.removed())) {
         return null
       }
       if (!retry.current()) {

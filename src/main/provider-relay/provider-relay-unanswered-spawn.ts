@@ -2,9 +2,9 @@ import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
   DaemonConnectionLostError,
   DaemonRequestNotWrittenError,
-  DaemonRequestTimeoutError,
-  PROVIDER_RELAY_SPAWN_UNPROVEN
+  DaemonRequestTimeoutError
 } from '../daemon/protocol/daemon-errors'
+import { readProviderRelayRefusal } from '../daemon/protocol/provider-relay-refusal'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { beginProviderRelaySpawn, retainProviderRelay } from './provider-relay-ownership'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
@@ -110,7 +110,7 @@ export async function settleUnansweredSpawn(
 function spawnMayHaveStarted(error: unknown): boolean {
   return (
     error instanceof DaemonRequestTimeoutError ||
-    (error instanceof Error && error.message === PROVIDER_RELAY_SPAWN_UNPROVEN) ||
+    readProviderRelayRefusal(error) === 'relay_spawn_unproven' ||
     // `request` throws this before sending anything when there is no socket.
     (error instanceof DaemonConnectionLostError && !(error instanceof DaemonRequestNotWrittenError))
   )

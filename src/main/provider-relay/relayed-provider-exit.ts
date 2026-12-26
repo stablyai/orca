@@ -1,5 +1,6 @@
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { readProviderRelayRefusal } from '../daemon/protocol/provider-relay-refusal'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { RelayedProviderOutput } from './relayed-provider-output'
 
@@ -71,7 +72,7 @@ export class RelayedProviderExitCleanup {
         }
       })
       .catch((error: unknown) => {
-        if (error instanceof Error && error.message === 'Relay not found') {
+        if (readProviderRelayRefusal(error) === 'relay_not_found') {
           // Another daemon never had this relay, so only its owner proves its end.
           this.exitConfirmed ||=
             this.ownerInstance !== null && this.channel.daemonInstance === this.ownerInstance
