@@ -12,6 +12,7 @@ import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
 } from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { installMultiplexCleanup } from './terminal-multiplex-cleanup'
@@ -148,7 +149,7 @@ it('sends the final batch before end when another pane releases shared credit', 
   ])
 })
 
-it('releases credit for a waiting pane if the exiting peer never acknowledges', async () => {
+it('sends the final output and frees shared credit if the exiting peer never acknowledges', async () => {
   vi.useFakeTimers()
   const { events, open, exitWithTail } = connectionWithSixBytesOfCredit()
   const exiting = await open(1)
@@ -158,8 +159,127 @@ it('releases credit for a waiting pane if the exiting peer never acknowledges', 
   waiting.outputBatcher.flush()
   expect(events).toEqual([[1, 'abcdef']])
   vi.runAllTimers()
-  expect(events).toContainEqual([2, 'next'])
-  expect(events).toContainEqual({ type: 'end', streamId: 1, verdict: 'exited' })
+  expect(events).toEqual([
+    [1, 'abcdef'],
+    [1, 'tail'],
+    [2, 'next'],
+    { type: 'end', streamId: 1, verdict: 'exited' }
+  ])
+})
+
+const END = { type: 'end', streamId: 1, verdict: 'exited' }
+
+function numberedLines(from: number, to: number): string {
+  let text = ''
+  for (let line = from; line < to; line++) {
+    text += `${`line ${line} `.padEnd(98, '.')}\r\n`
+  }
+  return text
+}
+
+/** A stream whose PTY belongs to a daemon, which alone keeps the history. */
+async function openDaemonStream(serializeProviderBuffer = async () => null) {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, events, open } = connection
+  state.ackTotalWindowBytes = 2 * 1024 * 1024
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => ({ cols: 100, rows: 24 }),
+    canProvideAuthoritativeBufferSnapshot: () => true,
+    serializeProviderBuffer
+  })
+  const stream = await open(1)
+  const exit = () => {
+    runtime.onPtyExit(stream.ptyId, 0)
+    state.detachStream(1, 'exited')
+  }
+  const paint = async () => {
+    const client = new HeadlessEmulator({ cols: 100, rows: 24, scrollback: 1000 })
+    for (const event of events) {
+      if (Array.isArray(event)) {
+        await client.write(event[1])
+      }
+    }
+    return client
+  }
+  return { ...connection, stream, exit, paint }
+}
+
+it.each([true, false])(
+  'ends an overflowed stream with the final screen and scrollback, peer acknowledging: %s',
+  async (acknowledges) => {
+    const { runtime, receive, events, stream, exit, paint } = await openDaemonStream()
+    const status = '\x1b[24;1HBUILD STATUS\x1b[1;23r\x1b[1;1H'
+    runtime.onPtyData(stream.ptyId, numberedLines(0, 6_500), Date.now())
+    // Sets up the screen inside the part the full queue drops.
+    runtime.onPtyData(stream.ptyId, status, Date.now())
+    runtime.onPtyData(stream.ptyId, numberedLines(6_500, 10_500), Date.now())
+    exit()
+    if (acknowledges) {
+      receive(stream, TerminalStreamOpcode.Ack, { bytes: 512 * 1024 })
+    }
+    await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+
+    expect(events.filter((event) => !Array.isArray(event))).toEqual([END])
+    expect(events.at(-1)).toEqual(END)
+    const client = await paint()
+    const screen = client.getVisibleLines()
+    expect(screen[21]).toContain('line 10499 ')
+    expect(screen[23]).toContain('BUILD STATUS')
+    expect(client.getBufferTailLines(1_000).join('\n')).toContain('line 9600 ')
+  }
+)
+
+it('waits for a busy host to finish the final screen, and only for a bounded time', async () => {
+  vi.useFakeTimers()
+  const { runtime, events, stream, exit } = await openDaemonStream()
+  const screen = Promise.withResolvers<{ data: string; cols: number; rows: number }>()
+  vi.spyOn(runtime, 'serializeMainTerminalBuffer').mockReturnValue(screen.promise)
+  runtime.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
+  exit()
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(events).not.toContainEqual(END)
+  screen.resolve({ data: 'FINAL SCREEN', cols: 100, rows: 24 })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(events.at(-2)).toEqual([1, expect.stringContaining('FINAL SCREEN')])
+  expect(events.at(-1)).toEqual(END)
+
+  const stuck = await openDaemonStream()
+  vi.spyOn(stuck.runtime, 'serializeMainTerminalBuffer').mockReturnValue(new Promise(() => {}))
+  stuck.runtime.onPtyData(stuck.stream.ptyId, numberedLines(0, 10_500), Date.now())
+  stuck.exit()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(stuck.events.at(-2)).toEqual([1, expect.stringContaining('line 10499 ')])
+  expect(stuck.events.at(-1)).toEqual(END)
+})
+
+it('never paints a new process reusing the PTY ID into the exited stream', async () => {
+  const { runtime, events, stream, exit, paint } = await openDaemonStream()
+  runtime.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
+  exit()
+  runtime.onPtyData(stream.ptyId, '\x1b[2J\x1b[Hnew shell', Date.now())
+  await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+  const screen = (await paint()).getVisibleLines().join('\n')
+  expect(screen).toContain('line 10499 ')
+  expect(screen).not.toContain('new shell')
+})
+
+it('reports exited, not an error, when the PTY exits during an overflow recovery', async () => {
+  const providerRead = Promise.withResolvers<null>()
+  const { runtime, receive, events, stream, exit } = await openDaemonStream(
+    () => providerRead.promise
+  )
+  runtime.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
+  stream.outputBatcher.flush()
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 512 * 1024 })
+  expect(stream.ackRecoverySnapshotInFlight).toBe(true)
+  exit()
+  providerRead.resolve(null)
+  await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+  expect(events.filter((event) => !Array.isArray(event))).toEqual([END])
+  expect(events.join()).toContain('line 10499 ')
 })
 
 it('does not end a replacement stream when the previous drain completes', async () => {

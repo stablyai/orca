@@ -1,11 +1,10 @@
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { beginExitDrain } from './terminal-multiplex-exit-drain'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
 import {
   releaseAckPendingHoldbackIfDrained,
   releaseAckWindow
 } from './terminal-multiplex-ack-window'
-
-const EXIT_DRAIN_TIMEOUT_MS = 1_000
 
 export function installMultiplexCleanup(state: TerminalMultiplexConnection): void {
   const { runtime, streams, pendingPtyWaitControllers, emit, signal } = state
@@ -45,21 +44,9 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
         stream.ackOutput &&
         !stream.outputPaused &&
         !stream.buffering &&
-        !stream.ackPendingOutputOverflowed &&
-        !stream.ackRecoverySnapshotInFlight &&
-        stream.ackPendingOutput.length > 0
+        (stream.ackPendingOutputOverflowed || stream.ackPendingOutput.length > 0)
       ) {
-        stream.resizeGeneration++
-        stream.ackRecoveryHistoryOwed = false
-        // A fallback reply after the drain could reach a new process reusing this PTY ID.
-        stream.yieldedQueries = []
-        // Keep the ACK handler and window until the final output is sent or the peer stops responding.
-        stream.exitDrainTimer = setTimeout(() => {
-          if (streams.get(streamId) === stream) {
-            state.detachStream(streamId, 'exited')
-          }
-        }, EXIT_DRAIN_TIMEOUT_MS)
-        stream.exitDrainTimer.unref?.()
+        beginExitDrain(state, stream)
         return
       }
     }
@@ -73,6 +60,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     stream.ackRecoveryHistoryOwed = false
     answerUndeliveredYieldedQueries(runtime, stream)
     stream.unregisterBinaryHandler()
+    stream.releaseHeldScreen()
     streams.delete(streamId)
     state.flushAllAckPendingOutput()
     // Delete before abort so the released exit-waiter's catch cannot re-detach.
