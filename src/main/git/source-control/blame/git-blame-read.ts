@@ -88,15 +88,16 @@ async function readMailmapIdentity(
         )
       : ''
   ])
-  if (!stamp || !canProveUnchangedByStamp(stamp) || oid === null) {
+  if (!stamp || oid === null) {
     return null
   }
   if (!oid && stamp.newestTimestampMs === Number.NEGATIVE_INFINITY) {
     return ''
   }
-  return createHash('sha256')
+  const identity = createHash('sha256')
     .update(JSON.stringify([stamp.value, oid]))
     .digest('hex')
+  return canProveUnchangedByStamp(stamp) ? identity : `recent:${identity}`
 }
 
 async function readAttributionInputs(
@@ -183,7 +184,7 @@ export async function getBlame(
       ? `${committedBaseline}+unverified`
       : `${committedBaseline}${ignoreIdentity && `+ignore:${ignoreIdentity}`}`
   const baseline =
-    mailmap === '' ? ignoredBaseline : `${ignoredBaseline}+mailmap:${mailmap ?? randomUUID()}`
+    mailmap === '' ? ignoredBaseline : `${ignoredBaseline}+mailmap:${mailmap ?? 'unverified'}`
   if (baseline === knownHeadOid) {
     return { kind: 'unchanged' }
   }
@@ -212,7 +213,6 @@ export async function getBlame(
       boundary !== null &&
       boundary === nextBoundary &&
       ignoreIdentity === next.ignore &&
-      mailmap !== null &&
       mailmap === next.mailmap
     if (result.kind === 'ready') {
       // The renderer also compares ready tokens, so a result whose inputs changed must never match.
