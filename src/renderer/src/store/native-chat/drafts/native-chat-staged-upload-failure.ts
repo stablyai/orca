@@ -2,9 +2,15 @@
 import type * as HostWait from './native-chat-staged-upload-host-wait'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import type { NativeChatStagedUploadState } from './native-chat-staged-uploads'
-import type { AgentSessionAttachmentPathUploadResult as PathResult } from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  CODEX_AUDIO_FILE,
+  type AgentSessionAttachmentPathUploadResult as PathResult
+} from '#shared/agent-session/agent-session-attachments'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
-import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
+  nativeChatTextAttachmentParts,
+  type ChatAttachmentSpan
+} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { StructuredAgentSessionUploadFailureReason as FailureReason } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
@@ -85,21 +91,59 @@ export function uploadResultFailureError(res: PathResult, sourcePath: string): E
 }
 export const oldHostUploadError = (notice: string) =>
   hostAnsweredUploadError(notice, { kind: 'old-host' })
-export const rewriteUploadedStagedInput = <
+export type PreparedStagedInput<T> = T & {
+  audioRefs?: readonly ChatAttachmentSpan[]
+  pickedAudio?: readonly ChatAttachmentSpan[]
+}
+export function rewriteUploadedStagedInput<
   T extends {
     text: string
+    audioRefs?: readonly ChatAttachmentSpan[]
     attachments?: readonly { path: string; connectionId?: string | null }[]
   }
 >(
   input: T,
-  uploaded: ReadonlyMap<string, string>
-): T => ({
-  ...input,
-  text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
-    .map((p) => (p.path ? formatNativeChatFileReference(uploaded.get(p.path)!) : p.text))
-    .join(''),
-  attachments: input.attachments?.map((i) => ({ ...i, path: uploaded.get(i.path) ?? i.path }))
-})
+  uploaded: ReadonlyMap<string, string>,
+  pickedAudio?: readonly ChatAttachmentSpan[],
+  codexAudio = false
+): PreparedStagedInput<T> {
+  const remaining: ChatAttachmentSpan[] = []
+  const audioRefs: ChatAttachmentSpan[] = []
+  const restored = new Map(input.audioRefs?.map((span) => [span.start, span.path]))
+  const picked = new Map(pickedAudio?.map((span) => [span.start, span.path]))
+  let offset = 0
+  let text = ''
+  for (const part of nativeChatTextAttachmentParts(
+    input.text,
+    true,
+    (path) =>
+      uploaded.has(path) || Boolean((restored.size || picked.size) && CODEX_AUDIO_FILE.test(path))
+  )) {
+    const { path } = part
+    const start = text.length
+    const retained = path && restored.get(offset) === path
+    const selected = path && picked.get(offset) === path
+    const remote =
+      path && (!pickedAudio || !CODEX_AUDIO_FILE.test(path) || selected)
+        ? uploaded.get(path)
+        : undefined
+    const token = remote ? formatNativeChatFileReference(remote) : part.text
+    text += token
+    offset += part.text.length
+    if (path && (retained || (codexAudio && remote && CODEX_AUDIO_FILE.test(remote)))) {
+      audioRefs.push({ path: remote ?? path, token, start, end: text.length })
+    } else if (selected && !remote) {
+      remaining.push({ path, token, start, end: text.length })
+    }
+  }
+  return {
+    ...input,
+    text,
+    pickedAudio: remaining.length ? remaining : undefined,
+    ...(audioRefs.length || input.audioRefs ? { audioRefs } : {}),
+    attachments: input.attachments?.map((i) => ({ ...i, path: uploaded.get(i.path) ?? i.path }))
+  }
+}
 export function enrichPrepareFailure(
   err: unknown,
   states: ReadonlyMap<string, NativeChatStagedUploadState>,

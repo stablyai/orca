@@ -40,6 +40,7 @@ const UPLOAD_ID = new RegExp(`^${UPLOAD_ID_SOURCE}$`)
 
 export function isAgentSessionAttachmentPartFile(name: string): boolean {
   return (
+    /^\.audio-owner-[a-f0-9]{64}$/.test(name) ||
     name === AGENT_SESSION_ATTACHMENT_PART_FILE ||
     (name.startsWith(`${AGENT_SESSION_ATTACHMENT_PART_FILE}-`) &&
       isAgentSessionAttachmentUploadId(name.slice(AGENT_SESSION_ATTACHMENT_PART_FILE.length + 1)))

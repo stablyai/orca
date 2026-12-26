@@ -1,7 +1,11 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
+  CODEX_AUDIO_FILE,
+  isAgentSessionAttachmentStorePath
+} from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  type ChatAttachmentSpan,
   isAbsoluteChatPath,
   nativeChatTextAttachmentParts
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -133,7 +137,14 @@ export function abortStagedUploadRequests(
   }
 }
 
-type StagedInput = {
+export type StagedUploadPrepareControls = {
+  pickedAudio?: readonly ChatAttachmentSpan[]
+  codexAudio?: boolean
+  onProgress?: () => void
+  signal?: AbortSignal
+}
+
+export type StagedInput = {
   text: string
   attachments?: readonly { path: string; connectionId?: string | null }[]
 }
@@ -171,6 +182,9 @@ export function addRestoredNativeChatDraftImages(scope: string, paths: readonly 
   list.forEach((p) => dest.add(p))
   restoredDraftPaths.set(scope, dest)
 }
+
+export const isRestoredNativeChatDraftPath = (scope: string, path: string): boolean =>
+  restoredDraftPaths.get(scope)?.has(path) ?? false
 
 export const hasRestoredNativeChatDraftPaths = (scope: string): boolean =>
   (restoredDraftPaths.get(scope)?.size ?? 0) > 0 || (restoredHeldPaths.get(scope)?.size ?? 0) > 0
@@ -247,13 +261,23 @@ export async function resolveRestoredRemoteClientFiles(
   ).filter((p): p is string => p !== null)
 }
 
-export function stagedInputPaths(paths: ReadonlySet<string>, input: StagedInput): string[] {
+export function stagedInputPaths(
+  paths: ReadonlySet<string> | undefined,
+  input?: StagedInput,
+  pickedAudio?: readonly ChatAttachmentSpan[]
+): string[] {
+  if (!paths || !input) {
+    return [...(paths ?? [])]
+  }
   const referenced = new Set(
     nativeChatTextAttachmentParts(input.text, true, (path) => paths.has(path)).flatMap((part) =>
       part.path ? [part.path] : []
     )
   )
   return [...paths].filter(
-    (path) => input.attachments?.some((image) => image.path === path) || referenced.has(path)
+    (path) =>
+      input.attachments?.some((image) => image.path === path) ||
+      (referenced.has(path) &&
+        (!pickedAudio || !CODEX_AUDIO_FILE.test(path) || pickedAudio.some((p) => p.path === path)))
   )
 }

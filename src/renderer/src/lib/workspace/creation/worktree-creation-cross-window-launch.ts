@@ -12,7 +12,7 @@ import {
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
-import { snapshotCrossWindowComposerDraft } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
+import { snapshotCrossWindowComposerDraft } from '@/store/native-chat/drafts/native-chat-cross-window-draft'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
@@ -32,7 +32,7 @@ function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] |
   if (!messages?.length) {
     return undefined
   }
-  return messages.map(({ id, text, attachments, skills }) => ({
+  return messages.map(({ id, text, attachments, skills, pickedAudio }) => ({
     id,
     text,
     ...(attachments?.length
@@ -45,6 +45,7 @@ function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] |
           }))
         }
       : {}),
+    ...(pickedAudio?.length ? { pickedAudio } : {}),
     ...(skills?.length ? { skills } : {})
   }))
 }
@@ -249,6 +250,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
             }))
           }
         : {}),
+      ...(pending?.heldChatAudio?.length ? { heldChatAudio: pending.heldChatAudio } : {}),
       ...(pending?.heldChatSkills?.length ? { heldChatSkills: pending.heldChatSkills } : {}),
       ...(hasPendingChatInput ? { hasPendingChatInput: true } : {}),
       ...(heldStagedPaths.length > 0 ? { stagedAttachmentPaths: heldStagedPaths } : {}),

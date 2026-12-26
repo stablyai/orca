@@ -9,7 +9,7 @@ import {
   readNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
-import { nativeChatPastedTextAdmission } from '../../paste/native-chat-composer-pasted-text-references'
+import { nativeChatPastedTextAdmission } from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import { promptSkillRefs } from '../editor/native-chat-prompt-document'
 import { readNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'

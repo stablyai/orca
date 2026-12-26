@@ -7,7 +7,7 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
-import { projectNativeChatPastedText } from '@/components/native-chat/paste/native-chat-composer-pasted-text-references'
+import { projectNativeChatPastedText } from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { openMovedProjectChat } from './structured-chat-moved-project'
 

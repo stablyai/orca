@@ -1,3 +1,5 @@
+import { captureLocalAudio } from './native-chat-local-audio-upload'
+import type { PreparedStagedInput } from './native-chat-staged-upload-failure'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
@@ -8,6 +10,7 @@ import * as queue from './native-chat-staged-upload-queue'
 export {
   addRestoredNativeChatDraftImages,
   hasRestoredNativeChatDraftPaths,
+  isRestoredNativeChatDraftPath,
   isNativeChatStagedFileInScope,
   noteRestoredNativeChatDraft,
   noteRestoredNativeChatHeldImages,
@@ -15,16 +18,11 @@ export {
   useNativeChatStagedScopePaths
 } from './native-chat-staged-upload-queue'
 
-export type NativeChatStagedInput = {
-  text: string
-  attachments?: readonly { path: string; connectionId?: string | null }[]
-}
+export type NativeChatStagedInput = queue.StagedInput
 
 const UNRECONCILED = Symbol('unreconciled')
 
-type StagedFiles = {
-  scope: string
-  paths: Set<string>
+type StagedFiles = stagedUploads.StagedUploadStore & {
   draftPaths: Set<string>
   heldInputs: Set<Set<string>>
   leases: Set<Set<string>>
@@ -32,8 +30,6 @@ type StagedFiles = {
   referenceText?: string
   textReferences: Set<string>
   movedTo?: StagedFiles
-  uploads: Map<string, Map<string, Promise<string>>>
-  activeRequests: Map<string, Set<string>>
 }
 const staged = new Map<string, StagedFiles>()
 
@@ -43,9 +39,7 @@ export const isNativeChatStagedUploadPath = (path: string): boolean =>
   stagedUploads.getNativeChatStagedUploadState(path) !== undefined ||
   queue.hasTrackedStagedPath(path)
 
-export const getNativeChatStagedFilePaths = (s: string): string[] => [
-  ...(staged.get(s)?.paths ?? [])
-]
+export const getNativeChatStagedFilePaths = (s: string) => [...(staged.get(s)?.paths ?? [])]
 
 /** Drop local staging tracking without unlinking temp files when ownership transfers to another window. */
 export const detachNativeChatStagedFiles = (scope: string): void => {
@@ -244,10 +238,15 @@ stagedUploads.setNativeChatStagedUploadRetryHandler(
 )
 
 /** Keep the submitted files across draft moves, and retain successful uploads after a partial failure. */
-export function captureNativeChatStagedInput(scope: string, input?: NativeChatStagedInput) {
+export function captureNativeChatStagedInput(
+  scope: string,
+  input?: NativeChatStagedInput,
+  pickedAudio?: stagedUploads.StagedUploadPrepareControls['pickedAudio']
+) {
   let files = staged.get(scope)
   let released = false
-  const paths = files ? (input ? queue.stagedInputPaths(files.paths, input) : [...files.paths]) : []
+  const paths = queue.stagedInputPaths(files?.paths, input, pickedAudio)
+  const local = captureLocalAudio(paths, () => released)
   const matching = [...(files?.heldInputs ?? [])].filter(
     (held) => paths.length === held.size && paths.every((path) => held.has(path))
   )
@@ -255,6 +254,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
   const lease = matching.find((held) => !files?.leases.has(held)) ?? matching[0] ?? new Set(paths)
   files?.leases.add(lease)
   return {
+    ...(pickedAudio?.length && { committedAudio: local.committedAudio }),
     release: (input?: NativeChatStagedInput): void => {
       released = true
       if (files) {
@@ -272,16 +272,16 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       input: T,
       session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string },
       controls?: stagedUploads.StagedUploadPrepareControls
-    ): Promise<T> => {
+    ): Promise<PreparedStagedInput<T>> => {
+      const options = { ...controls, pickedAudio }
       if (!session.runtimeEnvironmentId) {
-        return input
+        return local.prepare(input, session.sessionId, options)
       }
-      const resolveScope = files ? currentFiles(files).scope : scope
-      const combined = new Set(
-        files ? queue.stagedInputPaths(currentFiles(files).paths, input) : []
-      )
+      local.reset()
+      const resolveScope = () => (files ? currentFiles(files).scope : scope)
+      const combined = new Set(queue.stagedInputPaths(lease, input))
       const existing = await queue.resolveRestoredRemoteClientFiles(
-        resolveScope,
+        resolveScope(),
         input,
         files ? currentFiles(files).paths : new Set<string>(),
         session.worktreeId
@@ -290,13 +290,12 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
         throw new Error('Upload cancelled.')
       }
       if (existing.length) {
-        const currentScope = files ? currentFiles(files).scope : scope
         for (const p of existing) {
-          stageNativeChatDraftFile(currentScope, p, false)
+          stageNativeChatDraftFile(resolveScope(), p, false)
           lease.add(p)
           combined.add(p)
         }
-        files = files ? currentFiles(files) : staged.get(currentScope)
+        files = files ? currentFiles(files) : staged.get(resolveScope())
         files?.leases.add(lease)
       }
       if (!files || !combined.size) {
@@ -316,7 +315,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
         input,
         [...combined],
         { sessionId, runtimeEnvironmentId },
-        controls,
+        options,
         canAbortPath
       )
     }

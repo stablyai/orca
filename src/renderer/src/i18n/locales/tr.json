@@ -23214,7 +23214,7 @@
         "attachmentTooMany": "Bu mesajda çok fazla görsel olduğu için mesaj gönderilmedi.",
         "attachmentAtMost": "{{agent}} tek mesajda en fazla {{limit}} görsel kabul ettiği için bu mesaj gönderilmedi.",
         "attachmentTotalTooLarge": "Bu mesajdaki görsellerin toplam boyutu çok büyük olduğu için mesaj gönderilmedi.",
-        "attachmentTotalMoreThan": "Bu mesajdaki görsellerin toplam boyutu {{size}} MB sınırını aştığı için mesaj gönderilmedi.",
+        "attachmentTotalMoreThan": "Bu mesajdaki eklerin toplam boyutu {{size}} MB sınırını aştığı için mesaj gönderilmedi.",
         "attachmentUnsupportedType": "{{agent}} yalnızca PNG, JPEG, GIF ve WebP görselleri kabul ettiği için bu mesaj gönderilmedi.",
         "attachmentNotAFile": "Bu mesajdaki bir görsel dosya olmadığı için mesaj gönderilmedi.",
         "attachmentNoSource": "Bu mesajdaki bir görselin gönderilecek dosyası bulunmadığı için mesaj gönderilmedi.",

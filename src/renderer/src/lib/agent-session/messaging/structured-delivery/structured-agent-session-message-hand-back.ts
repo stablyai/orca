@@ -1,3 +1,4 @@
+import { agentSessionDraftText } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JSONContent } from '@tiptap/react'
 import {
   nativeChatReplyTargetFromSentText,
@@ -15,8 +16,14 @@ import type {
   NativeChatComposerDraftOwner
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { appendToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import {
+  isNativeChatStagedUploadPath,
+  stageNativeChatDraftFile
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import {
+  structuredAgentSessionDraftScopeKey,
+  structuredAgentSessionIdOfDraftScope
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { unavailableNativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { promptMarkersToImageReferences } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
@@ -26,9 +33,11 @@ import {
   seedPromptSkillReferences
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
-function seedPromptFileReferences(
+export function seedPromptFileReferences(
   document: JSONContent,
-  spans: readonly ChatAttachmentSpan[]
+  spans: readonly ChatAttachmentSpan[],
+  audio?: ReadonlyMap<number, string>,
+  picked?: ReadonlyMap<number, string>
 ): JSONContent {
   if (spans.length === 0 || !document.content?.length) {
     return document
@@ -70,7 +79,18 @@ function seedPromptFileReferences(
         if (localStart > localPos) {
           next.push({ type: 'text', text: child.text.slice(localPos, localStart) })
         }
-        next.push({ type: FILE_REFERENCE_NODE, attrs: { token: span.token, path: span.path } })
+        next.push({
+          type: FILE_REFERENCE_NODE,
+          attrs: {
+            token: span.token,
+            path: span.path,
+            ...(!audio || picked?.get(span.start) === span.path
+              ? { pickedFile: true }
+              : audio.has(span.start)
+                ? { audioSession: audio.get(span.start) }
+                : {})
+          }
+        })
         localPos = localEnd
         spanIndex += 1
       }
@@ -89,7 +109,7 @@ function seedPromptFileReferences(
 }
 
 export function structuredAgentSessionMessageText(body: AgentJournalMessageItem): string {
-  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  return agentSessionDraftText(body)
 }
 
 /** Append returned input without replacing later typing; return true once durable. */
@@ -107,7 +127,8 @@ export function returnMessageToComposer(
    *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
   replyCustody?: number | null,
   /** For a chat whose tab may be gone, so its workspace's removal still finds the draft. */
-  owner?: NativeChatComposerDraftOwner
+  owner?: NativeChatComposerDraftOwner,
+  pickedAudio?: readonly ChatAttachmentSpan[]
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -150,7 +171,40 @@ export function returnMessageToComposer(
     : []
   let document = skills?.length || fileSpans.length > 0 ? promptTextContent(text) : undefined
   if (document && fileSpans.length > 0) {
-    document = seedPromptFileReferences(document, fileSpans)
+    const audio = new Map<number, string>()
+    let offset = sentText.length - sent.length
+    const sessionId = structuredAgentSessionIdOfDraftScope(composerScopeKey)
+    for (const block of blocks) {
+      if (block.type !== 'text') {
+        continue
+      }
+      if (sessionId && block.audioPath && offset >= 0) {
+        const id = agentSessionAttachmentUploadIdOfPath(block.audioPath)
+        if (id && !expiredUploadIds?.has(id)) {
+          audio.set(
+            promptMarkersToImageReferences(sentText.slice(0, offset), imageIds).length,
+            sessionId
+          )
+        }
+      }
+      offset += block.text.length
+    }
+    const picked = new Map<number, string>()
+    for (const span of pickedAudio ?? []) {
+      const start = span.start + sentText.length - sent.length
+      if (start >= 0 && sentText.startsWith(span.token, start)) {
+        picked.set(
+          promptMarkersToImageReferences(sentText.slice(0, start), imageIds).length,
+          span.path
+        )
+      }
+    }
+    for (const span of fileSpans) {
+      if (picked.get(span.start) === span.path) {
+        stageNativeChatDraftFile(composerScopeKey, span.path)
+      }
+    }
+    document = seedPromptFileReferences(document, fileSpans, audio, picked)
   }
   if (document && skills?.length) {
     document = seedPromptSkillReferences(document, skills)
@@ -174,7 +228,8 @@ export function handBackStructuredAgentSessionMessage(
   body: AgentJournalMessageItem,
   imageConnectionIds?: readonly (string | null)[],
   expiredUploadIds?: ReadonlySet<string>,
-  replyCustody?: number | null
+  replyCustody?: number | null,
+  pickedAudio?: readonly ChatAttachmentSpan[]
 ): boolean {
   return returnMessageToComposer(
     structuredAgentSessionDraftScopeKey(sessionId),
@@ -183,6 +238,8 @@ export function handBackStructuredAgentSessionMessage(
     imageConnectionIds,
     expiredUploadIds,
     body.skills,
-    replyCustody
+    replyCustody,
+    undefined,
+    pickedAudio
   )
 }

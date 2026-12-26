@@ -4296,7 +4296,7 @@
       "attachmentNotAFile": "此訊息中的一張圖片不是檔案，因此訊息未傳送。",
       "attachmentTooLarge": "此訊息中的一張圖片過大，因此訊息未傳送。",
       "attachmentTooMany": "此訊息包含的圖片過多，因此未傳送。",
-      "attachmentTotalMoreThan": "此訊息中的圖片總計超過 {{size}} MB，因此訊息未傳送。",
+      "attachmentTotalMoreThan": "此訊息中的附件總計超過 {{size}} MB，因此訊息未傳送。",
       "attachmentTotalTooLarge": "此訊息中的圖片總大小過大，因此訊息未傳送。",
       "attachmentUnreadable": "無法讀取此訊息中的附件，因此訊息未傳送。",
       "attachmentUnsupportedType": "{{agent}} 僅接受 PNG、JPEG、GIF 和 WebP 圖片，因此此訊息未傳送。",

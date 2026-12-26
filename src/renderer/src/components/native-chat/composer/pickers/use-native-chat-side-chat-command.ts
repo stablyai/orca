@@ -20,7 +20,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { promptHasAttachmentReferences } from '../editor/native-chat-prompt-document'
-import { promptHasAgentReferences } from './native-chat-agent-reference-send'
+import { promptHasAgentReferences } from '@/store/native-chat/drafts/native-chat-agent-reference-send'
 
 export function withNativeChatSideChatRows(
   commands: readonly SlashCommandSuggestion[],

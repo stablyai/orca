@@ -106,5 +106,8 @@ export function withRideAlong(
   if (parts.length === 0) {
     return body
   }
+  if (body.blocks.some((block) => block.type !== 'text' || block.audioPath)) {
+    return { ...body, blocks: [{ type: 'text', text: parts.join('\n\n') }, ...body.blocks] }
+  }
   return { ...body, blocks: [{ type: 'text', text: [...parts, messageWords(body)].join('\n\n') }] }
 }

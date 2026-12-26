@@ -22422,7 +22422,7 @@
         "attachmentTooMany": "Este mensaje tiene demasiadas imágenes, así que no se envió.",
         "attachmentAtMost": "{{agent}} acepta como máximo {{limit}} imágenes por mensaje, así que este mensaje no se envió.",
         "attachmentTotalTooLarge": "Las imágenes de este mensaje son demasiado grandes en conjunto, así que el mensaje no se envió.",
-        "attachmentTotalMoreThan": "Las imágenes de este mensaje suman más de {{size}} MB, así que el mensaje no se envió.",
+        "attachmentTotalMoreThan": "Los archivos adjuntos de este mensaje suman más de {{size}} MB, así que el mensaje no se envió.",
         "attachmentUnsupportedType": "{{agent}} solo acepta imágenes PNG, JPEG, GIF y WebP, así que este mensaje no se envió.",
         "attachmentNotAFile": "Una imagen de este mensaje no es un archivo, así que el mensaje no se envió.",
         "attachmentNoSource": "Una imagen de este mensaje no tiene ningún archivo que enviar, así que el mensaje no se envió.",

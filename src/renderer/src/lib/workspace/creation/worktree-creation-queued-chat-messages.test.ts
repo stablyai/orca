@@ -1,3 +1,4 @@
+import { pickedAudioFiles } from '@/store/native-chat/drafts/native-chat-audio-references'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
@@ -9,6 +10,9 @@ import {
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import {
   holdNativeChatStagedInput,
+  moveNativeChatStagedFiles,
+  releaseNativeChatStagedFiles,
+  isNativeChatStagedFileInScope,
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
@@ -70,6 +74,38 @@ afterEach(() => {
 })
 
 describe('messages queued while a worktree is created', () => {
+  it('returns unsent picked audio to the new draft when the opening message fails', async () => {
+    const sessionId = 'queued-audio'
+    const source = pendingCreationChatDraftScopeKey('creation-audio')
+    const destination = structuredAgentSessionDraftScopeKey(sessionId)
+    const path = '/client/a.wav'
+    const token = '@/client/a.wav'
+    const text = '@/client/a.wav @/client/a.wav'
+    const pickedAudio = [{ path, token, start: 15, end: 29 }]
+    stageNativeChatDraftFile(source, path)
+    holdNativeChatStagedInput(source, { text }, { keepEarlier: true })
+    reconcileNativeChatStagedDraft(source, { text: '', images: [] })
+    const queued = capturePendingCreationQueuedChatMessages(source, {
+      request: { agent: 'codex' },
+      queuedChatMessages: [{ id: 'q', text, pickedAudio }]
+    })
+    moveNativeChatStagedFiles(source, destination)
+    try {
+      await queued.deliver({
+        sessionId,
+        target: { kind: 'environment', environmentId: 'paired' },
+        joinsTurn: true,
+        isLive: () => true,
+        firstMessage: Promise.resolve(false)
+      })
+      const draft = readNativeChatComposerDraft(destination)
+      expect(draft.text).toBe(text)
+      expect(pickedAudioFiles(draft.document, draft.text).picked).toEqual(pickedAudio)
+      expect(isNativeChatStagedFileInScope(destination, path)).toBe(true)
+    } finally {
+      releaseNativeChatStagedFiles(destination)
+    }
+  })
   it('keep their files through a refused chat open and Retry, until the creation is dismissed', async () => {
     const creationId = 'creation-retry'
     const scope = pendingCreationChatDraftScopeKey(creationId)

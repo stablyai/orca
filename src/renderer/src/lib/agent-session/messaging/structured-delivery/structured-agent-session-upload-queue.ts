@@ -5,7 +5,10 @@ import {
   structuredAgentSessionSendOut,
   updateStructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
-import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
+import type {
+  StructuredAgentSessionSendInput,
+  StructuredAgentSessionReservedSend
+} from './structured-agent-session-send-slot'
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
 
 /** Fail an upload attempt if zero byte progress arrives for this long. */
@@ -48,9 +51,7 @@ export type ChainedSendReservation = {
   outcome: Promise<StructuredAgentSessionSendOutcome>
   legacy: () => void
   active: () => boolean
-  prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
-  ) => boolean
+  prepare: StructuredAgentSessionReservedSend['prepare']
   send: (target: RuntimeClientTarget) => unknown
 }
 
@@ -80,6 +81,12 @@ export function enqueueChainedSend(
   }
 
   const prepareAttachments = input.prepareAttachments
+  const preserveCommitted = () => {
+    const snapshot = prepareAttachments.committedAudio?.(input.sessionId)
+    if (snapshot) {
+      reservation.prepare({ ...input, ...snapshot })
+    }
+  }
   let attemptId = 0
   let activeAbort: AbortController | null = null
   let stallTimer: ReturnType<typeof setTimeout> | null = null
@@ -123,6 +130,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
+        preserveCommitted()
         attemptAbort.abort('stalled')
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
           uploadState: 'failed',
@@ -179,6 +187,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
+        preserveCommitted()
         if (!attemptAbort.signal.aborted) {
           attemptAbort.abort('failed')
         }

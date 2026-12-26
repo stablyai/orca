@@ -1,14 +1,8 @@
+import { applyCrossWindowComposerDraft } from '@/store/native-chat/drafts/native-chat-cross-window-draft'
+import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useAppStore } from '@/store/index'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import {
-  appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import {
-  reconcileNativeChatStagedDraft,
-  stageNativeChatDraftFile
-} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { stageNativeChatDraftFile } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
@@ -26,6 +20,7 @@ import type {
 export type WorktreeCreationCrossWindowHandoff = {
   readonly hasPendingChatInput?: boolean
   readonly heldChatAttachments?: OwnershipWorktreeCreationLaunchPayload['heldChatAttachments']
+  readonly heldChatAudio?: readonly ChatAttachmentSpan[]
   readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
   readonly stagedAttachmentPaths?: readonly string[]
   readonly composerDraft?: OwnershipWorktreeCreationComposerDraft
@@ -36,30 +31,6 @@ export type WorktreeCreationCrossWindowHandoff = {
 /** Owner-private staging scope for the opening turn; never touches the creator's persisted pending draft scope. */
 export function crossWindowHandoffStagingScopeKey(creationId: string): string {
   return `cross-window-handoff:${creationId}`
-}
-
-export function snapshotCrossWindowComposerDraft(
-  sourceScope: string
-): OwnershipWorktreeCreationComposerDraft | undefined {
-  const raw = readNativeChatComposerDraft(sourceScope)
-  const hasPasted = Boolean(raw.pastedTextFiles && Object.keys(raw.pastedTextFiles).length > 0)
-  if (raw.text === '' && raw.images.length === 0 && !hasPasted) {
-    return undefined
-  }
-  return {
-    text: raw.text,
-    ...(hasPasted ? { pastedTextFiles: { ...raw.pastedTextFiles } } : {}),
-    ...(raw.images.length > 0
-      ? {
-          images: raw.images.map(({ id, path, connectionId, unavailableName }) => ({
-            id,
-            path,
-            ...(connectionId ? { connectionId } : {}),
-            ...(unavailableName !== undefined ? { unavailableName } : {})
-          }))
-        }
-      : {})
-  }
 }
 
 export function resolveStructuredSessionHandoffSource(
@@ -126,37 +97,12 @@ export function applyCrossWindowWorktreeChatHandoffInput(
         request: { agent }
       })
     : null
-  if (composerDraft) {
-    const existing = snapshotCrossWindowComposerDraft(destScope)
-    if (!existing) {
-      updateNativeChatComposerDraft(
-        destScope,
-        {
-          text: composerDraft.text,
-          document: undefined,
-          images: composerDraft.images ?? [],
-          pastedTextFiles: composerDraft.pastedTextFiles ?? {},
-          ...(owner ? { owner } : {})
-        },
-        'immediate'
-      )
-    } else {
-      appendToNativeChatComposerDraft(
-        destScope,
-        {
-          text: composerDraft.text,
-          images: composerDraft.images ?? [],
-          ...(composerDraft.pastedTextFiles
-            ? { pastedTextFiles: composerDraft.pastedTextFiles }
-            : {})
-        },
-        owner
-      )
-    }
-  }
-  if (inputStagedAttachmentPaths?.length) {
-    reconcileNativeChatStagedDraft(destScope, readNativeChatComposerDraft(destScope))
-  }
+  applyCrossWindowComposerDraft(
+    destScope,
+    composerDraft,
+    owner,
+    Boolean(inputStagedAttachmentPaths?.length)
+  )
   if (syncedQueued) {
     void syncedQueued.deliverToTab(tabId, firstMessage)
   }

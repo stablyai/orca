@@ -23311,7 +23311,7 @@
         "attachmentTooMany": "Diese Nachricht enthält zu viele Bilder und wurde daher nicht gesendet.",
         "attachmentAtMost": "{{agent}} akzeptiert höchstens {{limit}} Bilder pro Nachricht, daher wurde diese Nachricht nicht gesendet.",
         "attachmentTotalTooLarge": "Die Bilder in dieser Nachricht sind zusammen zu groß, daher wurde die Nachricht nicht gesendet.",
-        "attachmentTotalMoreThan": "Die Bilder in dieser Nachricht sind insgesamt größer als {{size}} MB, daher wurde die Nachricht nicht gesendet.",
+        "attachmentTotalMoreThan": "Die Anhänge in dieser Nachricht sind insgesamt größer als {{size}} MB, daher wurde die Nachricht nicht gesendet.",
         "attachmentUnsupportedType": "{{agent}} akzeptiert nur Bilder im Format PNG, JPEG, GIF und WebP, daher wurde diese Nachricht nicht gesendet.",
         "attachmentNotAFile": "Ein Bild in dieser Nachricht ist keine Datei, daher wurde die Nachricht nicht gesendet.",
         "attachmentNoSource": "Für ein Bild in dieser Nachricht fehlt die zu sendende Datei, daher wurde die Nachricht nicht gesendet.",

@@ -1,10 +1,12 @@
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-request-error'
+import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -148,9 +150,13 @@ export async function prepareCodexMessageDispatch(
     checkAbort()
     throw error
   })
+  const audio = input.body.blocks.some((block) => block.type === 'text' && block.audioPath)
+    ? await prepareAudio(session, input.sessionId, input.body, input.signal)
+    : undefined
   checkAbort()
   return {
     ...input,
+    audio,
     turnOptions,
     admitFreshInput: withPickedSkillRefresh(session, input),
     isCurrent: () =>
@@ -161,18 +167,93 @@ export async function prepareCodexMessageDispatch(
   }
 }
 
+async function prepareAudio(
+  session: CodexSession,
+  sessionId: string,
+  body: AgentJournalMessageItem,
+  signal?: AbortSignal
+) {
+  const reject = (kind: 'attachmentUnreadable' | 'writeFailed'): never => {
+    throw new StructuredAgentSessionInputNotAdmitted({
+      state: 'rejected',
+      ...codexDispatchRejection({ ...agentSessionFailureFact(kind), neverReachedAgent: true })
+    })
+  }
+  const store = getAgentSessionAttachmentStore()
+  if (!store) {
+    return reject('attachmentUnreadable')
+  }
+  const sizes = new Map<string, number>()
+  for (const block of body.blocks) {
+    if (signal?.aborted) {
+      return undefined
+    }
+    if (block.type !== 'text' || !block.audioPath) {
+      continue
+    }
+    const path = block.audioPath
+    const bytes =
+      sizes.get(path) ??
+      (await store.audioUploadBytes(sessionId, path).catch(() => reject('attachmentUnreadable')))
+    if (bytes) {
+      sizes.set(path, bytes)
+    }
+  }
+  if (!sizes.size) {
+    return undefined
+  }
+  // Ask the bound child, since cached choices may belong to an older CLI.
+  const deadline = Date.now() + 5000
+  const listing = await waitForPromiseWithSignal(
+    listCodexModelPages(async (params) => {
+      signal?.throwIfAborted()
+      const timeoutMs = deadline - Date.now()
+      if (timeoutMs <= 0) {
+        return reject('writeFailed')
+      }
+      return session.connection.request('model/list', params, { timeoutMs })
+    }),
+    signal
+  ).catch((error: unknown) => {
+    signal?.throwIfAborted()
+    if (isCodexAppServerUnsupportedError(error)) {
+      return null
+    }
+    return reject('writeFailed')
+  })
+  return listing ? { paths: sizes, models: listing.audioModels } : undefined
+}
+
 export function turnInputFor(
-  host: CodexTurnHost,
+  host: Pick<CodexTurnHost, 'skillReport'>,
   body: AgentJournalMessageItem,
   /** Leads the person's words, as the first text Codex reads. */
-  mcpAppContext?: string
+  mcpAppContext?: string,
+  audioPaths?: ReadonlyMap<string, number>
 ): Record<string, unknown>[] {
   const input: Record<string, unknown>[] = mcpAppContext
     ? [{ type: 'text', text: mcpAppContext }]
     : []
+  let audioBytes = 0
   let text = ''
-  for (const block of body.blocks as NativeChatBlock[]) {
-    if (block.type === 'text' && block.text.length > 0) {
+  for (const block of body.blocks) {
+    const path = block.type === 'text' && block.audioPath
+    const size = path && audioPaths?.get(path)
+    if (path && size) {
+      audioBytes += size
+      if (audioBytes > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        throw new StructuredAgentSessionInputNotAdmitted({
+          state: 'rejected',
+          ...codexDispatchRejection({
+            ...agentSessionFailureFact('attachmentInvalid', {
+              attachment: { reason: 'totalTooLarge', limit: AGENT_SESSION_ATTACHMENT_MAX_BYTES }
+            }),
+            neverReachedAgent: true
+          })
+        })
+      }
+      input.push({ type: 'localAudio', path })
+    } else if (block.type === 'text' && block.text.length > 0) {
       input.push({ type: 'text', text: block.text })
       text += `${block.text}\n`
     } else if (block.type === 'image-ref' && block.path) {

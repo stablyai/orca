@@ -1,3 +1,4 @@
+import type { ChatAttachmentSpan } from '../native-chat/attachments/native-chat-text-attachment-references'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { AgentLaunchInputViews } from '../agent-launch/choices/agent-launch-choices'
 import type { AgentStartupPlan } from '../agent-launch/startup/tui-agent-startup'
@@ -62,6 +63,7 @@ export type OwnershipWorktreeCreationComposerDraftImage = {
 }
 
 export type OwnershipWorktreeCreationComposerDraft = {
+  readonly pickedAudio?: readonly ChatAttachmentSpan[]
   readonly text: string
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   readonly images?: readonly OwnershipWorktreeCreationComposerDraftImage[]
@@ -71,6 +73,7 @@ export type OwnershipWorktreeCreationQueuedChatMessage = {
   readonly id: string
   readonly text: string
   readonly attachments?: readonly OwnershipWorktreeCreationComposerDraftImage[]
+  readonly pickedAudio?: readonly ChatAttachmentSpan[]
   readonly skills?: readonly AgentJournalSkillRef[]
 }
 
@@ -98,6 +101,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
     readonly path: string
     readonly connectionId?: string
   }[]
+  readonly heldChatAudio?: readonly ChatAttachmentSpan[]
   readonly heldChatSkills?: readonly AgentJournalSkillRef[]
   readonly hasPendingChatInput?: boolean
   readonly stagedAttachmentPaths?: readonly string[]

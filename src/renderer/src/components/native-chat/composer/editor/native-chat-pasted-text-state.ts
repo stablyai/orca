@@ -3,7 +3,7 @@ import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/n
 import {
   nativeChatPastedTextAdmission,
   nativeChatPastedTextState
-} from '../../paste/native-chat-composer-pasted-text-references'
+} from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 
 const Scope = createContext('')
 export function useNativeChatPastedTextScope(): string {

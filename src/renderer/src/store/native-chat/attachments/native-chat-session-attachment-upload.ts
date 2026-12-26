@@ -6,6 +6,7 @@ import type {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  AGENT_SESSION_AUDIO_UPLOADS_RUNTIME_CAPABILITY,
   AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
   AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -65,7 +66,8 @@ export async function prepareNativeChatSessionAttachmentUpload(
   owner: NativeChatRuntimeSessionAttachmentOwner,
   options: { wake?: true } = {}
 ): Promise<
-  { ok: true; target: AgentSessionAttachmentUploadTarget } | { ok: false; notice: string }
+  | { ok: true; target: AgentSessionAttachmentUploadTarget; audio?: boolean }
+  | { ok: false; notice: string }
 > {
   let status = verifiedReadySnapshotStatus(owner)
   try {
@@ -96,7 +98,11 @@ export async function prepareNativeChatSessionAttachmentUpload(
       )
     }
   }
-  return { ok: true, target: uploadTargetFromStatus(owner, status) }
+  return {
+    ok: true,
+    target: uploadTargetFromStatus(owner, status),
+    audio: status.capabilities.includes(AGENT_SESSION_AUDIO_UPLOADS_RUNTIME_CAPABILITY)
+  }
 }
 
 /** Upload to the paired chat store; chips own progress display and callers report failures. */

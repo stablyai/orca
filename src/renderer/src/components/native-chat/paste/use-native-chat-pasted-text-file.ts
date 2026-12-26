@@ -31,7 +31,7 @@ import { nativeChatImageRowIds } from '../composer/editor/native-chat-composer-i
 import {
   resolveNativeChatPastedText,
   settleNativeChatPastedText
-} from './native-chat-composer-pasted-text-references'
+} from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
 import {
   mayHideCharacters,

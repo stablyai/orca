@@ -1,5 +1,5 @@
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
+import { serializeNativeChatAgentReferences } from '@/store/native-chat/drafts/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useNativeChatViewState } from '../../pane/ownership/native-chat-view-memory'
@@ -35,7 +35,7 @@ import {
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText
-} from '../../paste/native-chat-composer-pasted-text-references'
+} from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 
 export type NativeChatComposerGoalMode = {
   /** True while the draft is an objective rather than a message. */

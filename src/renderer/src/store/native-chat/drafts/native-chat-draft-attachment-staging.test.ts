@@ -1,6 +1,17 @@
+import {
+  stageStructuredLaunchPrompt,
+  takeBackLegacyStructuredLaunchPrompts
+} from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
+import { settleStructuredAgentLaunchPrompt } from '@/lib/agent-session/launch/structured-agent-session-launch-prompt'
+import { nativeChatAttachmentSpans } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { serializeNativeChatAgentReferences } from './native-chat-agent-reference-send'
+import { agentReferenceToken } from '#shared/orchestration/mailbox/orchestration-agent-reference'
+import { captureComposerFiles, pickedAudioFiles } from './native-chat-audio-references'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentSessionAttachmentPathUploadResult } from '#shared/agent-session/agent-session-attachments'
 import {
   captureNativeChatStagedInput,
+  hasNativeChatStagedFiles,
   isNativeChatStagedFileInScope,
   moveNativeChatStagedFiles,
   noteRestoredNativeChatDraft,
@@ -13,6 +24,17 @@ import {
   getNativeChatStagedUploadState,
   retryNativeChatStagedUpload
 } from './native-chat-staged-uploads'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from './native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
+import { FILE_REFERENCE_NODE } from './native-chat-prompt-document-text'
+import {
+  dismissStructuredAgentSessionPendingSend,
+  resetStructuredAgentSessionSendsForTests,
+  sendStructuredAgentSessionMessage
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 
 const OWNER = {
   kind: 'runtime-session' as const,
@@ -96,6 +118,7 @@ describe('native-chat staged remote uploads', () => {
 
   afterEach(() => {
     releaseNativeChatStagedFiles(scope)
+    vi.unstubAllGlobals()
   })
 
   it('marks failure, supports Retry, and keeps staged files when a failed send returns to the draft', async () => {
@@ -130,6 +153,134 @@ describe('native-chat staged remote uploads', () => {
     retryNativeChatStagedUpload('/tmp/shot.png')
     await vi.waitFor(() => expect(getNativeChatStagedUploadState('/tmp/shot.png')).toBeUndefined())
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps both original selections when the first launch upload stops before handoff', async () => {
+    let journal: string | null = null
+    vi.stubGlobal('localStorage', {
+      getItem: () => journal,
+      setItem: (_key: string, value: string) => {
+        journal = value
+      },
+      removeItem: () => {
+        journal = null
+      }
+    })
+    for (const stop of [true, false]) {
+      const sessionId = stop ? 'stop-launch' : 'failed-launch'
+      const scope = `agent-session:${sessionId}`
+      const text = '@/client/a.wav then @/client/a.wav and @"/client/语 音.mp3"'
+      const pickedAudio = nativeChatAttachmentSpans(text).slice(1)
+      const session = { sessionId, runtimeEnvironmentId: 'env-1' }
+      const uploaded = (sourcePath: string, path: string) => ({
+        uploaded: [{ sourcePath, path }],
+        failed: [],
+        skipped: []
+      })
+      uploadMocks.prepare.mockResolvedValue({ ok: true, target: TARGET, audio: true })
+      uploadMocks.upload.mockResolvedValueOnce(uploaded('/client/a.wav', '/host/a.wav'))
+      if (!stop) {
+        uploadMocks.upload.mockRejectedValueOnce(new Error('Second upload failed'))
+      }
+      uploadMocks.upload.mockResolvedValueOnce(uploaded('/client/语 音.mp3', '/host/语 音.mp3'))
+      const sourceScope = stop ? 'pending:before-transfer' : scope
+      for (const { path } of pickedAudio) {
+        stageNativeChatDraftFile(sourceScope, path)
+      }
+      const captured = captureNativeChatStagedInput(sourceScope, { text }, pickedAudio)
+      const prepare = Object.assign(
+        () => captured.prepare({ text }, session, { codexAudio: true }),
+        { pickedAudio }
+      )
+      const stagedPrompt = stageStructuredLaunchPrompt(sessionId, text, { prepare })
+      try {
+        if (stop) {
+          expect(hasNativeChatStagedFiles(scope)).toBe(false)
+          takeBackLegacyStructuredLaunchPrompts(sessionId)
+        } else {
+          const result = await settleStructuredAgentLaunchPrompt({
+            launchResult: Promise.resolve({ sessionId, fence: 1 }),
+            target: { kind: 'environment', environmentId: 'fixture' },
+            options: { prompt: text },
+            stagedPrompt
+          })
+          expect(result?.inComposer).toBe(true)
+        }
+        captured.release()
+        const draft = readNativeChatComposerDraft(scope)
+        expect(draft.text).toBe(text)
+        expect(pickedAudioFiles(draft.document, draft.text).picked).toEqual(pickedAudio)
+        for (const { path } of pickedAudio) {
+          expect(isNativeChatStagedFileInScope(scope, path)).toBe(true)
+        }
+        const again = captureComposerFiles(
+          scope,
+          draft.document,
+          { text: draft.text },
+          session,
+          true
+        )!
+        const resent = await again.prepare({ text: draft.text }, () => true)
+        expect(resent.text).toBe('@/client/a.wav then @/host/a.wav and @"/host/语 音.mp3"')
+        expect(resent.audioRefs?.map((ref) => ref.path)).toEqual(['/host/a.wav', '/host/语 音.mp3'])
+        again.release()
+      } finally {
+        if (sourceScope !== scope) {
+          releaseNativeChatStagedFiles(sourceScope)
+        }
+        releaseNativeChatStagedFiles(scope)
+        resetStructuredAgentSessionSendsForTests()
+      }
+    }
+  })
+
+  it('retains only the selected occurrence when a pending upload returns before commit', async () => {
+    const path = '/client/clip.wav'
+    const text = '@/client/clip.wav and @/client/clip.wav'
+    const prefix = '@/client/clip.wav and '
+    const session = { sessionId: 'pending-audio', runtimeEnvironmentId: 'env-1' }
+    const key = structuredAgentSessionDraftScopeKey(session.sessionId)
+    const doc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: prefix },
+            {
+              type: FILE_REFERENCE_NODE,
+              attrs: { token: '@/client/clip.wav', path, pickedFile: true }
+            }
+          ]
+        }
+      ]
+    }
+    const upload = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(upload.promise)
+    stageNativeChatDraftFile(key, path)
+    await startNativeChatStagedUploads(key, OWNER, [path])
+    const selected = captureComposerFiles(key, doc, { text }, session, true)!
+    try {
+      const sent = sendStructuredAgentSessionMessage({
+        sessionId: session.sessionId,
+        target: { kind: 'environment', environmentId: 'env-1' },
+        text,
+        prepareAttachments: selected.prepare
+      })!
+      reconcileNativeChatStagedDraft(key, { text: '', images: [] })
+      dismissStructuredAgentSessionPendingSend(sent.clientMessageId)
+      expect(await sent.outcome).toBe('returned')
+      selected.release()
+      const draft = readNativeChatComposerDraft(key)
+      const { picked } = pickedAudioFiles(draft.document, draft.text)
+      expect(picked.map((span) => span.start)).toEqual([prefix.length])
+      expect(isNativeChatStagedFileInScope(key, path)).toBe(true)
+    } finally {
+      upload.reject(new Error('Aborted'))
+      updateNativeChatComposerDraft(key, { text: '', images: [], document: undefined }, 'immediate')
+      releaseNativeChatStagedFiles(key)
+      resetStructuredAgentSessionSendsForTests()
+    }
   })
 
   it('stages restored files under the moved scope when the draft moves during restore resolution', async () => {
@@ -173,4 +324,58 @@ describe('native-chat staged remote uploads', () => {
       window.api.fs.stat = origStat
     }
   })
+})
+
+it('keeps the selected file separate from matching paths in agent labels and routing notes', () => {
+  const path = '/client/a.wav'
+  const token = '@/client/a.wav'
+  const file = { type: FILE_REFERENCE_NODE, attrs: { token, path, pickedFile: true } }
+  const attrs = { label: 'see @/client/a.wav here', address: 'term_abc', hostKey: 'local' }
+  const agent = { type: 'nativeChatAgentReference', attrs }
+  for (const first of [true, false]) {
+    const [left, right] = first ? [file, agent] : [agent, file]
+    const label = agentReferenceToken(attrs)
+    for (const gap of [' ', '\n\n']) {
+      const content =
+        gap === ' '
+          ? [{ type: 'paragraph', content: [left, { type: 'text', text: gap }, right] }]
+          : [
+              { type: 'paragraph', content: [left] },
+              { type: 'paragraph' },
+              { type: 'paragraph', content: [right] }
+            ]
+      const document = { type: 'doc', content }
+      const raw = first ? `${token}${gap}${label}` : `${label}${gap}${token}`
+      const text = serializeNativeChatAgentReferences(raw, document)
+      expect(pickedAudioFiles(document, text).picked.map((span) => span.start)).toEqual([
+        first ? 0 : 24 + gap.length
+      ])
+      expect(pickedAudioFiles(document, `${text} extra`).picked).toEqual([])
+    }
+  }
+})
+
+it('keeps the picked occurrence when repeated agent labels are escaped and disambiguated', () => {
+  const path = '/client/[短 录音].mp3'
+  const token = '@"/client/[短 录音].mp3"'
+  const attrs = { label: `see ${token}`, address: 'term_a', hostKey: 'local' }
+  const other = { ...attrs, address: 'term_b' }
+  const agent = { type: 'nativeChatAgentReference', attrs }
+  const typed = { type: 'text', text: ` ${token} ` }
+  const file = { type: FILE_REFERENCE_NODE, attrs: { token, path, pickedFile: true } }
+  const content = [
+    agent,
+    typed,
+    file,
+    typed,
+    { ...agent, attrs: other },
+    { type: 'text', text: ' ' },
+    agent
+  ]
+  const document = { type: 'doc', content: [{ type: 'paragraph', content }] }
+  const label = agentReferenceToken(attrs)
+  const raw = `${label}${typed.text}${token}${typed.text}${agentReferenceToken(other)} ${label}`
+  const text = serializeNativeChatAgentReferences(raw, document)
+  const prefix = String.raw`@see @\"/client/\[短 录音\].mp3\" (1)${typed.text}`
+  expect(pickedAudioFiles(document, text).picked.map((span) => span.start)).toEqual([prefix.length])
 })

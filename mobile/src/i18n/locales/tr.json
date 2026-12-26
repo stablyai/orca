@@ -4151,7 +4151,7 @@
       "attachmentNotAFile": "Bu mesajdaki görsellerden biri dosya olmadığı için mesaj gönderilmedi.",
       "attachmentTooLarge": "Bu mesajdaki bir görsel çok büyük olduğu için mesaj gönderilmedi.",
       "attachmentTooMany": "Bu mesajda çok fazla görsel olduğu için mesaj gönderilmedi.",
-      "attachmentTotalMoreThan": "Bu mesajdaki görsellerin toplam boyutu {{size}} MB sınırını aştığı için mesaj gönderilmedi.",
+      "attachmentTotalMoreThan": "Bu mesajdaki eklerin toplam boyutu {{size}} MB sınırını aştığı için mesaj gönderilmedi.",
       "attachmentTotalTooLarge": "Bu mesajdaki görsellerin toplam boyutu çok büyük olduğu için mesaj gönderilmedi.",
       "attachmentUnreadable": "Bu mesajdaki bir ek okunamadığı için mesaj gönderilmedi.",
       "attachmentUnsupportedType": "{{agent}} yalnızca PNG, JPEG, GIF ve WebP görselleri kabul ettiği için bu mesaj gönderilmedi.",

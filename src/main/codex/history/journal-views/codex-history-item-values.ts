@@ -43,10 +43,11 @@ import {
 
 /** Canonical spellings use the same semantic readers as the live pure projection. */
 export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null {
+  const isUser = item.type === 'userMessage'
   if (
-    (item.type === 'userMessage' || item.type === 'agentMessage') &&
+    (isUser || item.type === 'agentMessage') &&
     item.role !== undefined &&
-    item.role !== (item.type === 'userMessage' ? 'user' : 'assistant')
+    item.role !== (isUser ? 'user' : 'assistant')
   ) {
     return null
   }
@@ -56,19 +57,18 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
     case 'agentMessage': {
       payload = copyKnown(item, ['clientId', 'delivery', 'questions'])
       const blocks = codexMessageBlocks(item)
-      if (
-        blocks.length ||
-        (item.type === 'userMessage' && (item.text !== undefined || item.content !== undefined))
-      ) {
-        payload.content = blocks.map((block) =>
-          block.type === 'text'
-            ? { type: 'text', text: block.text }
-            : block.type === 'image-ref'
-              ? block.path
-                ? { type: 'localImage', path: block.path }
-                : { type: 'image', url: block.url }
-              : block
-        )
+      if (blocks.length || (isUser && (item.text !== undefined || item.content !== undefined))) {
+        payload.content = blocks.map((block) => {
+          if (block.type === 'text') {
+            const { text, audioPath: path } = block
+            return path ? { type: 'localAudio', path } : { type: 'text', text }
+          }
+          if (block.type === 'image-ref') {
+            const { path, url } = block
+            return path ? { type: 'localImage', path } : { type: 'image', url }
+          }
+          return block
+        })
       }
       break
     }

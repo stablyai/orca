@@ -14,7 +14,7 @@ import {
   snapshotNativeChatComposerDraftJournal,
   type NativeChatComposerDraftJournalSnapshot
 } from './native-chat-composer-draft-journal'
-import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
+import { restoreDraftAttachments, withDraftAudio } from './native-chat-audio-references'
 import {
   launchTransferId,
   pendingCreationId,
@@ -67,6 +67,7 @@ function merge(destination: Draft | null, source: Draft, target: LaunchMoveTarge
   })
   return {
     ...merged,
+    stagedAudio: destination?.stagedAudio,
     savedAt: memory.nextSavedAt(merged.savedAt),
     targetSelection: destination?.targetSelection ?? source.targetSelection,
     owner: destination?.owner ?? target.owner
@@ -105,7 +106,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       const merged = contribution && merge(edit, contribution, target)
       const draft = merged ? { ...merged, launchReceipt: transferId } : edit
       changes.set(to, {
-        draft: draft && savedForm(draft),
+        draft: draft && savedForm(withDraftAudio(to, draft)),
         at: draft?.savedAt ?? memory.nextSavedAt()
       })
     }
@@ -138,7 +139,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
           }
           result = merge(latest, contribution, target)
         }
-        return result ? savedForm(result) : null
+        return result ? savedForm(withDraftAudio(to, result)) : null
       },
       [from],
       [transferId]
@@ -167,7 +168,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       memory.dirtyScopes.add(to)
     } else if (memory.records.get(from) === source) {
       memory.installNativeChatDraftRecord(from)
-      noteRestoredNativeChatDraft(from)
+      restoreDraftAttachments(from)
       memory.reconcileRestoredImageChecks(from, [])
       if (source) {
         prune(from, source.savedAt)
@@ -178,7 +179,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
     if (durable && journal) {
       prune(to, journal.savedAt, [transferId])
     }
-    noteRestoredNativeChatDraft(to, result ?? undefined)
+    restoreDraftAttachments(to, result)
     memory.reconcileRestoredImageChecks(to, result?.images ?? [], current?.images ?? [])
     memory.installNativeChatDraftRecord(to, result ?? undefined)
     if (current && contribution && result?.text !== current.text) {

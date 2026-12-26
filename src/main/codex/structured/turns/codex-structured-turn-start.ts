@@ -90,18 +90,13 @@ export async function startCodexTurn(
     previousInput = host.appliedTurnInputOptions
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
     previousOptions = input.turnOptions ? new Map(host.options) : null
-    if (input.turnOptions) {
-      host.options.clear()
-      for (const [key, value] of Object.entries(
-        codexMessageInputOptions(inputChoices, {}, input.turnOptions)
-      )) {
-        host.options.set(key, value)
-      }
-    }
+    const nextOptions = input.turnOptions
+      ? new Map(Object.entries(codexMessageInputOptions(inputChoices, {}, input.turnOptions)))
+      : host.options
     requested = {
       interactionMode: 'default',
       ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host, kickoffModels),
+        captureCodexMessageCompilerInputs({ ...host, options: nextOptions }, kickoffModels),
         input.turnOptions ?? Object.fromEntries(host.options)
       )
     }
@@ -118,6 +113,20 @@ export async function startCodexTurn(
             : undefined) ??
           null,
         developer_instructions: null
+      }
+    }
+    const content = turnInputFor(
+      host,
+      body,
+      input.mcpAppContext,
+      input.audio?.models.has(collaborationMode.settings.model ?? '')
+        ? input.audio.paths
+        : undefined
+    )
+    if (input.turnOptions) {
+      host.options.clear()
+      for (const [key, value] of nextOptions) {
+        host.options.set(key, value)
       }
     }
     requestControls = {
@@ -160,7 +169,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body, input.mcpAppContext),
+            input: content,
             ...permission,
             ...nativeOptions,
             collaborationMode

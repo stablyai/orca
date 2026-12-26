@@ -4353,7 +4353,7 @@
       "attachmentNotAFile": "Ein Bild in dieser Nachricht ist keine Datei, daher wurde die Nachricht nicht gesendet.",
       "attachmentTooLarge": "Ein Bild in dieser Nachricht ist zu groß, daher wurde die Nachricht nicht gesendet.",
       "attachmentTooMany": "Diese Nachricht enthält zu viele Bilder und wurde daher nicht gesendet.",
-      "attachmentTotalMoreThan": "Die Bilder in dieser Nachricht sind insgesamt größer als {{size}} MB, daher wurde die Nachricht nicht gesendet.",
+      "attachmentTotalMoreThan": "Die Anhänge in dieser Nachricht sind insgesamt größer als {{size}} MB, daher wurde die Nachricht nicht gesendet.",
       "attachmentTotalTooLarge": "Die Bilder in dieser Nachricht sind zusammen zu groß, daher wurde die Nachricht nicht gesendet.",
       "attachmentUnreadable": "Ein Anhang dieser Nachricht konnte nicht gelesen werden, daher wurde die Nachricht nicht gesendet.",
       "attachmentUnsupportedType": "{{agent}} akzeptiert nur Bilder im Format PNG, JPEG, GIF und WebP, daher wurde diese Nachricht nicht gesendet.",

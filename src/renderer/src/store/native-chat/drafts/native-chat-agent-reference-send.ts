@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { promptLeafString } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { promptLeafString } from './native-chat-prompt-document-text'
 import {
   agentReferenceNote,
   agentReferenceToken,
@@ -7,11 +7,11 @@ import {
   mayHoldAgentReferences,
   printableAgentLabel,
   type OrchestrationAgentReference
-} from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+} from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   projectNativeChatPastedText,
   projectNativeChatPastedTextParts
-} from '../../paste/native-chat-composer-pasted-text-references'
+} from './native-chat-composer-pasted-text-references'
 
 type SelectedReference = {
   reference: OrchestrationAgentReference
@@ -42,11 +42,26 @@ export function serializeNativeChatAgentReferences(
   // A goal is one line, so a typed /goal still parses as one; a message puts each note on its own line.
   layout: 'message' | 'goal' = 'message'
 ): string {
+  const { body, notes } = projectAgentReferences(text, document, files)
+  if (!notes.length) {
+    return body
+  }
+  return layout === 'goal'
+    ? `${body.trimEnd()} ${notes.join(' ')}`
+    : `${body}\n\n${notes.join('\n')}`
+}
+
+export function projectAgentReferences(
+  text: string,
+  document?: JSONContent,
+  files: Readonly<Record<string, string>> = {}
+) {
   // Only a panel Mention prints a reference; any other draft keeps the ordinary send text.
   if (!mayHoldAgentReferences(text)) {
-    return projectNativeChatPastedText(text, files)
+    return { body: projectNativeChatPastedText(text, files), notes: [] }
   }
   const selected = new Map<string, SelectedReference>()
+  const mentions = new Map<JSONContent, SelectedReference>()
   const occurrences: (SelectedReference | string)[] = []
   const render = (node: JSONContent): string => {
     if (node.type === 'nativeChatAgentReference') {
@@ -71,6 +86,7 @@ export function serializeNativeChatAgentReferences(
         }
         target.labels.add(label)
         target.safeLabels.add(framedLabel(label))
+        mentions.set(node, target)
         occurrences.push(target)
       } else {
         occurrences.push(literal)
@@ -96,7 +112,7 @@ export function serializeNativeChatAgentReferences(
     return plain
   }
   if (!document || render(document) !== text || selected.size === 0) {
-    return projectNativeChatPastedText(text, files)
+    return { body: projectNativeChatPastedText(text, files), notes: [] }
   }
   const owners = new Map<string, Set<SelectedReference>>()
   const forbidden = new Set<string>()
@@ -148,13 +164,16 @@ export function serializeNativeChatAgentReferences(
     target.label = `${target.label} (${suffix})`
     spellings.add(target.label)
   }
+  const token = (target: SelectedReference) => `@${target.label}`
   const body = projected
-    .map((part) => (typeof part === 'string' ? part : `@${part.opaque.label}`))
+    .map((part) => (typeof part === 'string' ? part : token(part.opaque)))
     .join('')
   const notes = [...selected.values()].map(({ reference, label }) =>
     agentReferenceNote(label, reference.address)
   )
-  return layout === 'goal'
-    ? `${body.trimEnd()} ${notes.join(' ')}`
-    : `${body}\n\n${notes.join('\n')}`
+  const agentTokenFor = (node: JSONContent) => {
+    const target = mentions.get(node)
+    return target && token(target)
+  }
+  return { body, notes, agentTokenFor }
 }

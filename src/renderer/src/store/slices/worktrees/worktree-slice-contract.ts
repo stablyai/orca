@@ -1,3 +1,4 @@
+import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { ActivityStamps } from './session/workspace-activity-stamps'
 import type {
   WorktreeFetchOptions,
@@ -184,6 +185,7 @@ export type WorktreeSlice = {
       worktreeId?: string
       heldChatMessage?: string
       heldChatAttachments?: PendingWorktreeCreation['heldChatAttachments']
+      heldChatAudio?: readonly ChatAttachmentSpan[]
       heldChatSkills?: PendingWorktreeCreation['heldChatSkills']
       queuedChatMessages?: PendingWorktreeCreation['queuedChatMessages']
       chatInputHandedOff?: boolean

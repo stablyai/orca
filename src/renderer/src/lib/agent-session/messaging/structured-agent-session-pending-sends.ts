@@ -1,3 +1,4 @@
+import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import type {
   structuredAgentSessionSendBody,
   StructuredAgentSessionTargetSelection
@@ -13,6 +14,7 @@ export type StructuredAgentSessionPendingSend = {
   clientMessageId: string
   sessionId: string
   body: ReturnType<typeof structuredAgentSessionSendBody>
+  pickedAudio?: readonly ChatAttachmentSpan[]
   previewUris: readonly string[]
   queuedAt: number
   /** Staged uploads join the dispatch queue only after their files are ready. */

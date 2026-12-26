@@ -1,5 +1,6 @@
 import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import type { StructuredAgentSessionAttachmentPreparation } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
@@ -21,11 +22,24 @@ import {
   type DraftSubmission
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import type { PendingQueuedChatMessage, PendingWorktreeCreation } from './pending-worktree-creation'
+import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { PendingWorktreeCreation } from './pending-worktree-creation'
 
 const SLOT_POLL_MS = 200
 
+export type PendingQueuedChatMessage = {
+  id: string
+  text: string
+  attachments?: readonly NativeChatComposerDraftImage[]
+  pickedAudio?: readonly ChatAttachmentSpan[]
+  skills?: readonly AgentJournalSkillRef[]
+}
+
 type QueuedInput = {
+  codexAudio: boolean
+  pickedAudio: PendingQueuedChatMessage['pickedAudio']
   id: string
   text: string
   attachments: StructuredAgentSessionAttachment[]
@@ -99,7 +113,13 @@ export function capturePendingCreationQueuedChatMessages(
       text: message.text,
       attachments,
       skills: message.skills,
-      files: captureNativeChatStagedInput(sourceScope, { text: message.text, attachments })
+      pickedAudio: message.pickedAudio,
+      codexAudio: pending?.request?.agent === 'codex' && Boolean(message.pickedAudio?.length),
+      files: captureNativeChatStagedInput(
+        sourceScope,
+        { text: message.text, attachments },
+        message.pickedAudio ?? []
+      )
     }
   })
   const delivery: PendingCreationQueuedChatDelivery = {
@@ -174,7 +194,8 @@ export function capturePendingCreationQueuedChatMessages(
               undefined,
               body.skills,
               undefined,
-              draftClaim?.draft?.owner
+              draftClaim?.draft?.owner,
+              input.pickedAudio
             )
           } catch (error) {
             console.error('worktree create: a queued message could not be returned', error)
@@ -247,6 +268,18 @@ async function sendWhenSlotFree(
   chat: { sessionId: string; target: RuntimeClientTarget; queues: boolean; isLive: () => boolean }
 ): Promise<ReturnType<typeof sendStructuredAgentSessionMessage> | 'closed'> {
   const runtimeEnvironmentId = chat.target.kind === 'environment' ? chat.target.environmentId : null
+  const prepareAttachments: StructuredAgentSessionAttachmentPreparation = (
+    message,
+    _isCurrent,
+    controls
+  ) =>
+    input.files.prepare(
+      message,
+      { sessionId: chat.sessionId, runtimeEnvironmentId },
+      { ...controls, codexAudio: input.codexAudio }
+    )
+  prepareAttachments.committedAudio = input.files.committedAudio
+  prepareAttachments.pickedAudio = input.pickedAudio
   const deadline = Date.now() + STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS
   for (;;) {
     if (!chat.isLive()) {
@@ -260,16 +293,7 @@ async function sendWhenSlotFree(
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(chat.queues ? { delivery: 'queue-if-active' as const } : {}),
       // Files dropped before the chat existed upload to its host first.
-      ...(runtimeEnvironmentId
-        ? {
-            prepareAttachments: (message, _isCurrent, controls) =>
-              input.files.prepare(
-                message,
-                { sessionId: chat.sessionId, runtimeEnvironmentId },
-                controls
-              )
-          }
-        : {})
+      ...(runtimeEnvironmentId || input.codexAudio ? { prepareAttachments } : {})
     })
     if (sent || Date.now() >= deadline) {
       return sent

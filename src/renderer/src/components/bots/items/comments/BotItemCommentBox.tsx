@@ -38,7 +38,7 @@ import {
 import {
   admitNativeChatPastedText,
   projectNativeChatPastedText
-} from '../../../native-chat/paste/native-chat-composer-pasted-text-references'
+} from '@/store/native-chat/drafts/native-chat-composer-pasted-text-references'
 import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemHeldAnswersLimitNotice } from '../questions/bot-item-held-answers'
 import {
