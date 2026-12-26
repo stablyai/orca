@@ -205,6 +205,7 @@ function BotItemCommentField({
     pastedTextEditor: attachments.scopeEditor,
     // A paste past the comment's limit becomes a "Pasted text" file instead of being refused.
     longPasteThreshold: BOT_ITEM_LIMITS.text,
+    notesBlocked: useLatestHandler(() => (takesFiles ? null : 'images')),
     setNotice
   })
   const events = useNativeChatDraftEvents({

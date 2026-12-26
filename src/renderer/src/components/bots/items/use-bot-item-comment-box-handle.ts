@@ -4,6 +4,7 @@ import { useImperativeHandle, useLayoutEffect, type Ref, type RefObject } from '
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-item-held-answers'
 import type { NativeChatComposerInput } from '../../native-chat/composer/editor/native-chat-composer-input'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import { registerNativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { registerDictationComposerTarget } from '../../dictation/dictation-insertion-target'
@@ -56,6 +57,14 @@ export function useBotItemCommentBoxHandle(
     holdEscape: boolean
   }
 ): () => void {
+  // Notes drawn on the box's own images go back into its draft.
+  useLayoutEffect(
+    () =>
+      box.current
+        ? registerNativeChatComposerDestination(box.current, composer, true, scopeKey)
+        : undefined,
+    [box, composer, scopeKey]
+  )
   useLayoutEffect(() => {
     const element = box.current
     if (!element) {

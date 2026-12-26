@@ -29,6 +29,15 @@ import {
 
 type Editor = ReturnType<typeof useNativeChatNotesEditor>
 
+/** The chat `opener` is in, or its own message box where that stands outside a chat (an item's comment). */
+function notesRootOf(opener: Element | null): HTMLElement | null {
+  return (
+    opener?.closest<HTMLElement>('[data-native-chat-root]') ??
+    opener?.closest<HTMLElement>('[data-native-chat-composer-scope]') ??
+    null
+  )
+}
+
 /** Resolves the registered primary message box in `root`, verifying it still belongs to `scopeKey`
  *  (if already locked). Supports a structured dock temporarily unmounting and recreating its primary
  *  composer for the same draft, while refusing any other draft or chat. */
@@ -107,8 +116,7 @@ export function useNativeChatNotesDelivery({
     unsubscribeObserverRef.current = null
   }
   const resolveDestination = (): NativeChatNotesDestination | null => {
-    const root =
-      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    const root = notesRootOf(opener.current) ?? chatRootRef.current
     if (root) {
       chatRootRef.current = root
     }
@@ -131,8 +139,7 @@ export function useNativeChatNotesDelivery({
       stopObservingPrimary()
       return
     }
-    const root =
-      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    const root = notesRootOf(opener.current) ?? chatRootRef.current
     if (!root) {
       return
     }
