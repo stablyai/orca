@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { validateHeaderName, validateHeaderValue } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -10,13 +11,18 @@ import {
 import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { record } from '../../mcp-skills/mcp-skill-entries'
 import { toClaudeTrustKey } from '../configuration/claude-folder-trust-file'
+import { resolveClaudeGitTrustRoot } from '../configuration/claude-git-trust-root'
 import { resolveClaudeGlobalConfigFileAsync } from '../configuration/claude-folder-trust-file-async'
 
-async function readConfig(path: string) {
+// Parsing blocks the main process, and a workspace controls its own file.
+const MAX_PROJECT_CONFIG_BYTES = 256 * 1024
+const MAX_USER_CONFIG_BYTES = 2 * 1024 * 1024
+
+async function readConfig(path: string, maxBytes: number) {
   try {
     const { handle, stats } = await openLocalRegularFile(path)
     try {
-      const bytes = await readLocalFileBounded(handle, 8 * 1024 * 1024, stats.size)
+      const bytes = await readLocalFileBounded(handle, maxBytes, stats.size)
       return record(JSON.parse(withoutByteOrderMark(bytes.toString('utf8'))))
     } finally {
       await handle.close()
@@ -80,16 +86,19 @@ export async function claudeUserPromptServers(cwd: string, env: NodeJS.ProcessEn
     readEnvironmentVariable(env, style === 'win32' ? 'USERPROFILE' : 'HOME', process.platform) ||
     homedir()
   const path = await resolveClaudeGlobalConfigFileAsync({ env, homeDir, style, cwd })
-  const config = await readConfig(path)
+  const config = await readConfig(path, MAX_USER_CONFIG_BYTES)
   const servers = record(config?.mcpServers)
   if (!servers) {
     return {}
   }
-  const project = await readConfig(join(cwd, '.mcp.json'))
+  const project = await readConfig(join(cwd, '.mcp.json'), MAX_PROJECT_CONFIG_BYTES)
   if (!project) {
     return {}
   }
-  const folder = record(record(config?.projects)?.[toClaudeTrustKey(cwd, style)])
+  // Claude keys disabled and local servers to the main checkout, also for linked worktrees.
+  const projectRoot =
+    (await resolveClaudeGitTrustRoot(cwd)) ?? (await realpath(cwd).catch(() => cwd))
+  const folder = record(record(config?.projects)?.[toClaudeTrustKey(projectRoot, style)])
   const excluded = new Set([
     ...Object.keys(record(project.mcpServers) ?? {}),
     ...Object.keys(record(folder?.mcpServers) ?? {}),

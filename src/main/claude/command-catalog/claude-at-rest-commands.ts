@@ -79,6 +79,8 @@ async function scanClaudeAtRest(
           accountHomePath: account,
           isCurrent,
           signal,
+          // Older clients list every chat they show; only an opened menu needs the prompts.
+          mayContactMcpServers: () => demand.independent,
           ...(discovery
             ? { discovery: (launch: ClaudeCliLaunch) => discovery(record, launch) }
             : {})

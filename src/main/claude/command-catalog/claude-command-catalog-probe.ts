@@ -27,12 +27,14 @@ export type ClaudeCommandCatalogProbe = (request: {
   isCurrent?: () => boolean
   /** The chat's discovery flags, so the list matches what its launch would load. */
   discovery?: (launch: ClaudeCliLaunch) => Promise<readonly string[]>
+  /** Whether this listing may contact the user's MCP servers. */
+  mayContactMcpServers?: () => boolean
 }) => Promise<AgentSessionSlashCommand[]>
 
 export function createClaudeCommandCatalogProbe(
   deps: ClaudeModelCatalogProbeDeps
 ): ClaudeCommandCatalogProbe {
-  return async ({ cwd, accountHomePath, isCurrent, signal, discovery }) => {
+  return async ({ cwd, accountHomePath, isCurrent, signal, discovery, mayContactMcpServers }) => {
     let sentServers = false
     const stdout = await runClaudeListing(deps, {
       accountHomePath,
@@ -44,7 +46,10 @@ export function createClaudeCommandCatalogProbe(
         timeoutMs: 3000
       },
       strictMcpInput: async (env, args) => {
-        if (args.some((arg) => /^--(?:strict-mcp-config|mcp-config)(?:=|$)/.test(arg))) {
+        if (
+          !mayContactMcpServers?.() ||
+          args.some((arg) => /^--(?:strict-mcp-config|mcp-config)(?:=|$)/.test(arg))
+        ) {
           return ''
         }
         const deadline = AbortSignal.timeout(1000)

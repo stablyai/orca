@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -6,12 +6,15 @@ import { toClaudeTrustKey } from '../configuration/claude-folder-trust-file'
 import { claudeUserPromptServers } from './claude-user-mcp-prompts'
 
 it('only admits enabled user HTTP targets and never carries executable config into the probe', async () => {
-  const cwd = await mkdtemp(join(tmpdir(), 'claude-prompts-'))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'claude-prompts-')))
+  const cwd = join(root, 'app')
   try {
+    await mkdir(join(root, '.git'))
+    await mkdir(cwd)
     const target = { type: 'http', url: 'https://example.org/mcp' }
     const headers = { example: 'fixed' }
     const oauth = { clientId: 'fixture', callbackPort: 10001 }
-    const key = toClaudeTrustKey(cwd, process.platform === 'win32' ? 'win32' : 'posix')
+    const key = toClaudeTrustKey(root, process.platform === 'win32' ? 'win32' : 'posix')
     const config = {
       mcpServers: {
         team: { ...target, headers, oauth, command: 'ignored' },
@@ -39,6 +42,6 @@ it('only admits enabled user HTTP targets and never carries executable config in
       }
     })
   } finally {
-    await rm(cwd, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true })
   }
 })
