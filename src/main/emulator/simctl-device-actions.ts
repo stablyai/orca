@@ -29,7 +29,7 @@ export function captureSimulatorScreenshot(udid: string): Promise<Buffer> {
       if (!(error instanceof EmulatorError) || !error.message.includes('(primary-1)')) {
         throw error
       }
-      const display = await duoScreenshotDisplay(udid)
+      const display = await duoScreenshotDisplay(udid).catch(() => undefined)
       if (!display) {
         throw error
       }
