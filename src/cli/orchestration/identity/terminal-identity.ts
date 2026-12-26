@@ -31,8 +31,8 @@ export async function resolveOrchestrationTerminalHandle(
   if (explicit) {
     return explicit
   }
-  const envHandle = process.env.ORCA_TERMINAL_HANDLE?.trim()
-  if (envHandle) {
+  const envHandle = process.env.ORCA_TERMINAL_HANDLE
+  if (envHandle && envHandle.length > 0) {
     if (flagName === 'from' && options.validateEnvHandle) {
       // Shells can retain stale handles after remint; validate before embedding them in coordinator preambles.
       const live = await isLiveTerminalHandle(envHandle, client)
@@ -46,7 +46,10 @@ export async function resolveOrchestrationTerminalHandle(
     }
     return envHandle
   }
-  // Never guess a caller from cwd/workspace tabs: another agent in the same folder would be impersonated or have its mailbox consumed.
+  if (hasStructuredSessionMarker()) {
+    throw structuredSessionRefusal(flagName)
+  }
+  // The folder's only terminal may be another agent's; guessing it would send as that agent or consume its mail.
   throwNoActiveSenderTerminal(flagName)
 }
 
@@ -163,11 +166,11 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
     )
   }
   // Lifecycle sends can refuse before the structured guard; distinguish missing identity from stale handles.
-  if (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE?.trim()) {
+  if (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE) {
     throw structuredSessionRefusal(flagName)
   }
   // Codex sets CODEX_THREAD_ID after the env filter that can drop Orca identity (#25775).
-  if (process.env.CODEX_THREAD_ID && !process.env.ORCA_TERMINAL_HANDLE?.trim()) {
+  if (process.env.CODEX_THREAD_ID && !process.env.ORCA_TERMINAL_HANDLE) {
     throw new RuntimeClientError(
       'no_active_sender_terminal',
       'Codex ran this orchestration command without ORCA_TERMINAL_HANDLE. If Codex was started in ' +
@@ -180,8 +183,8 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
   }
   throw new RuntimeClientError(
     'no_active_sender_terminal',
-    'Could not determine the calling terminal or chat for this orchestration command. ' +
+    'Could not determine the calling terminal for this orchestration command. ' +
       `Pass --${flagName} with your own terminal's handle — another pane's handle would act on its mailbox — ` +
-      'or run the command inside a live Orca terminal (ORCA_TERMINAL_HANDLE) or chat.'
+      'or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set.'
   )
 }
