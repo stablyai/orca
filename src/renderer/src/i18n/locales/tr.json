@@ -4068,7 +4068,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobil Emülatör"
+            "372d21d428": "Mobil Emülatör",
+            "shuttingDown": "Kapatılıyor…"
           }
         }
       },
@@ -6622,6 +6623,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "{{agent}} terminalde açılıyor",
+            "queueInChat": "Beklerken mesajları kuyruğa alın.",
+            "switchToChat": "Sohbete geç",
             "dabd226118": "Kapat",
             "34dd5ee38b": "Yeniden dene",
             "ed2a664f8b": "Worktree oluşturulamadı",
@@ -7882,6 +7886,7 @@
             "earlierReading": "Önceki veri: {{time}}",
             "modelWeeklyLimit": "{{model}} haftalık sınırı: {{usage}}",
             "resetsIn": "{{duration}} içinde sıfırlanır",
+            "resetAt": "Sıfırlandı: {{time}}",
             "wslUsageNotShown": "WSL kullanımı henüz gösterilmiyor",
             "refreshProvider": "{{provider}} kullanımını yenile",
             "refreshing": "Yenileniyor…",
@@ -8052,6 +8057,7 @@
             "accounts": "Hesaplar"
           },
           "InlineUsageBars": {
+            "resetAt": "sıfırlandı: {{time}}",
             "resetsIn": "{{duration}} içinde sıfırlanır"
           },
           "UsageDisplayToggle": {
@@ -8497,7 +8503,7 @@
           "updateAction_one": "{{count}} beceriyi güncelle"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca'nın kopyasıyla değiştir (yedek saklanır)"
+          "replaceWithOrca": "Bu Orca sürümünün kopyasıyla değiştir (yedek saklanır)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Güncelleme mevcut",
@@ -9225,10 +9231,7 @@
           "0e0e6764af": "İçerdiği projeler",
           "55f75628c0": "Diskteki proje klasörleri silinmez.",
           "removeContainedProjects_other": "İçerdiği {{count}} projeyi kaldır",
-          "removeContainedProjects_one": "İçerdiği {{count}} projeyi kaldır",
-          "deleteGroupDescription": "<name>{{name}}</name> silinecek.",
-          "moreProjects_other": "+{{count}} tane daha",
-          "moreProjects_one": "+{{count}} tane daha"
+          "removeContainedProjects_one": "İçerdiği {{count}} projeyi kaldır"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "İptal",
@@ -10575,6 +10578,7 @@
           "dbdb0b0bd8": "Çalışma alanı kimliği geçersiz kılma",
           "d70a5287a4": "Otomatik arama başarısız olursa isteğe bağlı çalışma alanı kimliği geçersiz kılma.",
           "62ab430f94": "Tarayıcınızın DevTools → Network → herhangi bir opencode.ai isteğinden, __Host-console_session dahil tam Cookie başlığını yapıştırın (örn.",
+          "d5267cce63": "). Eski kimlik doğrulama çerezi tek başına yeterli değildir. OpenCode Go kimlik doğrulaması web tabanlıdır ve Windows ile WSL terminalleri arasında paylaşılır.",
           "67e3c33670": "OpenCode Go oturum çerezi",
           "0335bd31d5": "Oran sınırı verilerini almak için __Host-console_session dahil tam opencode.ai Cookie başlığını yapıştırın.",
           "ea631977b5": "OpenCode Go sağlayıcı ayarlarını yapılandırın.",
@@ -15676,8 +15680,8 @@
           "updateServerDefaults": "Görünürlük varsayılanlarını yapılandırmak için bu sunucuyu güncelleyin."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Temizleme durdurulsun mu?",
-          "description": "VM çalışır durumda kalabilir ve ücret oluşturabilir. Temizlemeyi daha sonra tekrar deneyebilirsiniz.",
+          "title": "{{name}} için temizleme durdurulsun mu?",
+          "description": "VM çalışmaya devam edip ücret oluşturabilir. Daha sonra tekrar deneyebilirsiniz.",
           "cancel": "Temizlemeye devam et",
           "stopping": "Durduruluyor…",
           "confirm": "Temizlemeyi durdur"
@@ -15917,6 +15921,7 @@
           "linkedProjectsNoAutomations": "Bu ana makinenin Orca sunucusunda {{paths}} zaten bulunduğu için bu masaüstü artık sunucudaki kopyayı kullanıyor. Bu masaüstünün oradaki sekmeleri taşınmadı; orada oluşturduğu worktree'ler ise harici worktree olarak görünüyor.",
           "automationsLeftDisabled_one": "Bu sunucunun Orca sunucusuna devredilen {{count}} otomasyon yeniden etkinleştirilemedi. Otomasyonlar bölümünden etkinleştirin.",
           "automationsLeftDisabled_other": "Bu sunucunun Orca sunucusuna devredilen {{count}} otomasyon yeniden etkinleştirilemedi. Otomasyonlar bölümünden etkinleştirin.",
+          "unsavedEditsAfterRestart": "Taşınan projelerdeki kaydedilmemiş değişiklikleriniz Orca’yı yeniden başlattıktan sonra görünecek.",
           "launchSessionEnded": "Bu ana makinenin Orca sunucusunu başlatan SSH oturumu sona erdiği için bu Mac'teki terminaller yerel ağ erişimini kaybetmiş olabilir. Erişimi geri getirmek için Orca sunucusunu yeniden başlatın.",
           "behindRolledBack": "Bu uygulamadakinden daha eski bir Orca sunucusu sürümü çalışıyor; son güncelleme geri alındı. Yeniden denemek için Sunucuyu güncelle seçeneğini kullanın.",
           "behindNoTemplate": "Bu uygulamanın güncelleyemediği bir Orca sunucusu sürümü çalışıyor; bu derlemede bu ana makine için sunucu bulunmuyor.",
@@ -16163,7 +16168,10 @@
           "title": "Kaldırılan ana makineler geri getirilsin mi?",
           "description": "Kaldırılmış ~/.ssh/config ana makinelerini Ayarlar'a ve tüm ana makine seçicilerine geri getirin.",
           "none": "~/.ssh/config kaynaklı kaldırılmış ana makine yok.",
-          "confirm": "Geri getir"
+          "confirm": "Geri getir",
+          "showHosts": "Ana makineleri göster",
+          "titleCount_one": "Kaldırılan {{count}} ana makine geri getirilsin mi?",
+          "titleCount_other": "Kaldırılan {{count}} ana makine geri getirilsin mi?"
         },
         "SshTargetList": {
           "addedInOrca": "Orca'da eklendi",
@@ -18077,9 +18085,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} satır eklendi, {{value1}} satır silindi",
                       "8a9b97b666": "{{value0}} satır eklendi",
                       "52c366d88d": "{{value0}} satır silindi",
+                      "additions_one": "{{count}} ekleme",
+                      "additions_other": "{{count}} ekleme",
+                      "deletions_one": "{{count}} silme",
+                      "deletions_other": "{{count}} silme",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} - test kodu: {{value1}} satır eklendi, {{value2}} satır silindi",
                       "6b2d0f14a7": "Testler",
                       "9e4a3c5081": "Test olmayan",
@@ -18239,6 +18251,8 @@
             "allScope": "Tümü",
             "viewOptionsAriaLabel": "Oturum Geçmişi görünüm seçenekleri",
             "viewOptions": "Görünüm seçenekleri",
+            "viewOptionsChangedAriaLabel": "Oturum Geçmişi görünüm seçenekleri (varsayılana göre {{count}} değişiklik)",
+            "viewOptionsChanged": "Görünüm seçenekleri ({{count}} değişiklik)",
             "agents": "Ajanlar",
             "selectAllAgents": "Tümünü seç",
             "clearAgents": "Temizle",
@@ -18860,6 +18874,7 @@
             "listLabel": "Projeler",
             "noProjects": "Henüz proje yok.",
             "projectDetail": "Proje",
+            "hostsConfigured": "{{count}} ana makine yapılandırıldı",
             "manageProjects": "Projeleri yönet"
           },
           "RunTargetCombobox": {
@@ -19856,6 +19871,8 @@
           "94756f08ba": "Satır içi diff'e geç",
           "c98ce191da": "Bu diff'in açılacak değiştirilmiş taraf dosyası yok",
           "9b80bbe1de": "Dosya sekmesini aç",
+          "executableAdded": "Çalıştırma biti eklendi",
+          "executableRemoved": "Çalıştırma biti kaldırıldı",
           "f0fd4174b5": "Zengin markdown düzenlemeyi kullanmak için dosya sekmesini açın",
           "a10d9b8337": "Dosyayı aç",
           "2076ecfc9c": "Önceki değişiklik",
@@ -21741,7 +21758,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "Kaydedilen çalıştırma ana makinesi artık bu proje kurulumuyla eşleşmiyor.",
-          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}."
+          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}.",
+          "missingProject": "Hedef proje artık kullanılamıyor.",
+          "missingWorkspace": "Hedef çalışma alanı artık kullanılamıyor.",
+          "connectSshHost": "Elle çalıştırmadan önce bu SSH sunucusuna bağlanın.",
+          "sshHostConnecting": "Bu SSH sunucusuna hâlâ bağlanılıyor.",
+          "checkingRemoteServer": "Elle çalıştırmadan önce seçilen uzak sunucu kontrol ediliyor.",
+          "reconnectRemoteServer": "Elle çalıştırmadan önce bu uzak sunucuya yeniden bağlanın.",
+          "remoteServerNotReady": "Seçilen uzak sunucu henüz otomasyonları çalıştırmaya hazır değil."
         },
         "launchSettings": {
           "needsFreshSession": "Aracı başlatma ayarları her çalıştırmada yeni bir oturum gerektirir."
@@ -27101,6 +27125,8 @@
     "title": "Ajanlar",
     "total": "toplam {{count}}",
     "close": "Panoyu kapat",
+    "overWorkspace": "Çalışma alanınızın üzerinde",
+    "escClose": "Kapat",
     "settings": {
       "showIdle": "Boştaki ajanları göster",
       "showIdleCopy": "İşlerini tamamladıklarını bildirmeden 30 dakikadır sessiz kalan ajanları dahil edin. Varsayılan olarak gizlidir."
@@ -29276,6 +29302,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "klasör",
     "table": {
       "lastActive": "Son etkinlik",
       "actions": "İşlemler"
@@ -29307,7 +29334,8 @@
       "moreErrors": "{{value0}} tarama hatası daha"
     },
     "status": {
-      "notManaged": "Yönetilmiyor"
+      "notManaged": "Yönetilmiyor",
+      "keepFolder": "Koru: klasör"
     },
     "chart": {
       "folderSizes": "Klasör boyutları",
@@ -29334,6 +29362,7 @@
     "delete": {
       "pending": "Silme işlemi devam ediyor.",
       "main": "Ana worktree korunuyor.",
+      "folder": "Klasör projeleri korunuyor.",
       "unmanaged": "Bu çalışma alanı artık Orca tarafından yönetilmiyor.",
       "unavailable": "Bu çalışma alanı korunuyor veya kullanılamıyor."
     },
@@ -30368,7 +30397,9 @@
       "openSome": "{{n}} tanesini aç",
       "open": "Aç",
       "later": "Daha sonra",
-      "hide": "Bir daha gösterme"
+      "hide": "Bir daha gösterme",
+      "handedOver_one": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın.",
+      "handedOver_other": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın."
     }
   },
   "automations": {

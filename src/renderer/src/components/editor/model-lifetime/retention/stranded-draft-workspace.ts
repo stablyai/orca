@@ -25,6 +25,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
@@ -73,7 +74,16 @@ export function strandedDraftWorkspace(
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
         : isFloating || validWorktrees().has(worktreeId)
-    return mayExist ? 'wait' : 'active'
+    if (mayExist) {
+      return 'wait'
+    }
+    const sibling = siblingOfGoneWorkspace(state, worktreeId, draftHostId)
+    const siblingHost = parseExecutionHostId(sibling?.executionHostId)
+    // Its text would stay unseen until that server is back.
+    return sibling &&
+      (siblingHost?.kind !== 'runtime' || isRuntimeConnected(state, siblingHost.environmentId))
+      ? sibling
+      : 'active'
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)

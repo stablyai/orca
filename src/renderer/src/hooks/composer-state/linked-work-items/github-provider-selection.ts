@@ -122,6 +122,7 @@ export function useGitHubProviderSelection(
           ? { isCrossRepository: normalizedItem.isCrossRepository }
           : {})
       })
+      startPointSelection.pending = resolvePrBase
       void resolvePrBase
         .then((result) => {
           if (smartSourceSelectionRef.current !== startPointSelection) {
@@ -143,6 +144,7 @@ export function useGitHubProviderSelection(
           if (smartSourceSelectionRef.current !== startPointSelection) {
             return
           }
+          startPointSelection.pending = undefined
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)
