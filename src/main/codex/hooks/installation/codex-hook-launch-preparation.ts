@@ -20,6 +20,9 @@ import {
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import { CodexLaunchPreparationCache } from './codex-launch-preparation-cache'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
@@ -36,6 +39,31 @@ export type CodexLaunchConfigPreparation = {
   settle: (result: { value: boolean } | { error: Error }) => void
 }
 
+/** One settings copy: later runs return its first result or rethrow its error. */
+export function createCodexConfigMirrorOnce(
+  homes: CodexSettingsPromotionHomes
+): CodexLaunchConfigPreparation {
+  let result: { value: boolean } | { error: unknown } | undefined
+  return {
+    pendingMirror: () => (result ? null : homes),
+    settle: (settled) => (result ??= settled),
+    run: () => {
+      if (!result) {
+        try {
+          result = { value: syncSystemConfigIntoManagedCodexHome(homes) }
+        } catch (error) {
+          result = { error }
+        }
+      }
+      if ('error' in result) {
+        throw result.error
+      }
+      return result.value
+    },
+    complete: () => {}
+  }
+}
+
 // Separate hooks-on/off and Codex/terminal runs: their trust outcomes and wait budgets differ.
 function launchPrepKey(
   lane: 'install' | 'codex-launch' | 'refresh' | 'mirror',
@@ -44,14 +72,12 @@ function launchPrepKey(
   return `${lane}\0${normalizeRuntimePathForComparison(runtimeHomePath)}`
 }
 
-function skippedLaunchHooks(): AgentHookInstallStatus {
-  return {
-    agent: 'codex',
-    state: 'skipped',
-    configPath: '',
-    managedHooksPresent: false,
-    detail: null
-  }
+const SKIPPED_LAUNCH_HOOKS: AgentHookInstallStatus = {
+  agent: 'codex',
+  state: 'skipped',
+  configPath: '',
+  managedHooksPresent: false,
+  detail: null
 }
 
 export class CodexHookLaunchPreparation {
@@ -62,11 +88,12 @@ export class CodexHookLaunchPreparation {
   }
   /** A completed preparation that ran the config mirror still matches every file it read. */
   isConfigPreparationCurrent(runtimeHomePath: string): Promise<boolean> {
-    const keys = (['install', 'codex-launch', 'refresh'] as const).map(
-      (lane) => `${launchPrepKey(lane, runtimeHomePath)}\0config`
-    )
-    const mirrorKey = launchPrepKey('mirror', runtimeHomePath)
-    return this.completedLaunchPrep.matches(runtimeHomePath, keys, mirrorKey)
+    return this.completedLaunchPrep.matches(runtimeHomePath, [
+      [launchPrepKey('mirror', runtimeHomePath), 'mirror'],
+      [launchPrepKey('refresh', runtimeHomePath), 'refresh'],
+      [`${launchPrepKey('install', runtimeHomePath)}\0config`, 'install'],
+      [`${launchPrepKey('codex-launch', runtimeHomePath)}\0config`, 'install']
+    ])
   }
   install(
     runtimeHomePath: string,
@@ -184,11 +211,11 @@ export class CodexHookLaunchPreparation {
     isHooksEnabled: () => boolean,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
-    const homePath = runtimeHomePath
-    const key = launchPrepKey(launchesCodex ? 'codex-launch' : 'install', homePath)
-    const run = (): Promise<AgentHookInstallStatus> =>
+    const home = runtimeHomePath
+    const key = launchPrepKey(launchesCodex ? 'codex-launch' : 'install', home)
+    const run = () =>
       this.prepareLocalInstall(
-        homePath,
+        home,
         launchesCodex,
         isHooksEnabled,
         configPreparation ? `${key}\0config` : key,
@@ -206,7 +233,7 @@ export class CodexHookLaunchPreparation {
   ): Promise<AgentHookInstallStatus> {
     const home = config?.pendingMirror()?.runtimeHomePath
     if (config && home) {
-      const result = await runExclusivelyForRuntimeAndSystemTrustConfig(home, () =>
+      await runExclusivelyForRuntimeAndSystemTrustConfig(home, () =>
         this.completedLaunchPrep.reuse(
           launchPrepKey('mirror', home),
           home,
@@ -220,15 +247,14 @@ export class CodexHookLaunchPreparation {
             if (effects.kind === 'written' && config.run()) {
               done?.()
             }
-            return skippedLaunchHooks()
-          }
+            return { ...SKIPPED_LAUNCH_HOOKS }
+          },
+          'mirror'
         )
       )
-      config.complete()
-      return result
     }
     config?.complete()
-    return skippedLaunchHooks()
+    return { ...SKIPPED_LAUNCH_HOOKS }
   }
 
   async refreshRuntimeUserHooksForLaunchPrep(
@@ -236,42 +262,58 @@ export class CodexHookLaunchPreparation {
     getStatus: (home: string) => AgentHookInstallStatus,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
-    const homePath = runtimeHomePath
-    if (configPreparation && !configPreparation.check) {
-      await this.mirrorConfigForLaunchPrep(configPreparation)
-      return this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
-    }
-    const key = `${launchPrepKey('refresh', homePath)}${configPreparation ? '\0config' : ''}`
-    const run = (): Promise<AgentHookInstallStatus> =>
-      runExclusivelyForRuntimeAndSystemTrustConfig(homePath, async () => {
-        if (configPreparation?.check) {
-          await configPreparation.check()
-        }
-        const refresh = (onComplete?: () => void): Promise<AgentHookInstallStatus> =>
-          refreshCodexRuntimeUserHooksExclusively(
-            homePath,
-            getStatus,
-            onComplete,
-            configPreparation
-          )
-        const answer = readKnownCodexHookAnswer()
-        if (answer?.kind !== 'hashes') {
-          this.completedLaunchPrep.delete(key)
-          return refresh()
-        }
-        const answerKey = JSON.stringify(answer)
-        return this.completedLaunchPrep.reuse(
+    const key = launchPrepKey('refresh', runtimeHomePath)
+    const mirrorKey = launchPrepKey('mirror', runtimeHomePath)
+    const runPass = (config: CodexLaunchConfigPreparation, onStart?: () => void) =>
+      runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
+        onStart?.()
+        await config.check?.()
+        return this.completedLaunchPrep.reuseRefresh(
           key,
-          homePath,
-          answerKey,
-          () => JSON.stringify(readKnownCodexHookAnswer()),
-          refresh
+          mirrorKey,
+          runtimeHomePath,
+          ({ mirrorCurrent, onComplete, onMirrorComplete }) => {
+            if (mirrorCurrent) {
+              config.settle({ value: true })
+            }
+            return refreshCodexRuntimeUserHooksExclusively(
+              runtimeHomePath,
+              getStatus,
+              onComplete,
+              config,
+              { skipConfigMirror: mirrorCurrent, onConfigComplete: onMirrorComplete }
+            )
+          }
         )
       })
-    const status = await (configPreparation
-      ? run()
-      : dedupeInFlightRun(this.launchPrepInFlight, key, run))
-    configPreparation?.complete()
-    return status
+    if (configPreparation?.check) {
+      const status = await runPass(configPreparation)
+      configPreparation.complete()
+      return status
+    }
+    try {
+      const homes = configPreparation?.pendingMirror() ?? {
+        runtimeHomePath,
+        systemHomePath: getSystemCodexHomePath()
+      }
+      const status = await dedupeInFlightRun(this.launchPrepInFlight, key, async () => {
+        const config = createCodexConfigMirrorOnce(homes)
+        try {
+          // Later starts may have newer settings, so they wait for the next pass.
+          return await runPass(config, () => this.launchPrepInFlight.delete(key))
+        } catch (error) {
+          config.run()
+          return errorStatus('codex', error)
+        }
+      })
+      configPreparation?.complete()
+      return status
+    } catch (error) {
+      // Only the settings copy rejects; every start that shared it reports that failure.
+      configPreparation?.settle({
+        error: error instanceof Error ? error : new Error(String(error))
+      })
+      throw error
+    }
   }
 }

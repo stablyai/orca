@@ -23,7 +23,7 @@ import { writeCodexOffStripEffects } from './codex-hook-off-strip'
 
 export type CodexHookPassRequest =
   | { mode: 'install'; runtimeHomePath: string; hashes: CodexHookHashes }
-  | { mode: 'refresh'; runtimeHomePath: string }
+  | { mode: 'refresh'; runtimeHomePath: string; skipConfigMirror?: boolean }
   | { mode: 'strip'; runtimeHomePath: string; codexHashes: CodexHookHashes[] }
   /** Recovery after a worker death: only the owed config mirror; the hook pass is never replayed. */
   | { mode: 'mirror'; runtimeHomePath: string }
@@ -75,6 +75,23 @@ function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
 function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult {
   if (request.guard) {
     assertNamedCodexHome(request.guard)
+  }
+  if (request.mode === 'refresh') {
+    let config: CodexHookPassWorkerResult['config']
+    try {
+      const effects = writeCodexRuntimeUserHookRefreshEffects(request.runtimeHomePath, {
+        skipConfigMirror: request.skipConfigMirror,
+        configMirror: request.configMirror ?? undefined,
+        onConfigSettled: request.configMirror
+          ? (settled) => {
+              config = 'error' in settled ? { error: toTransportedError(settled.error) } : settled
+            }
+          : undefined
+      })
+      return { config, effects }
+    } catch (error) {
+      return { config, effectsError: toTransportedError(error) }
+    }
   }
   let config: CodexHookPassWorkerResult['config']
   if (request.configMirror) {

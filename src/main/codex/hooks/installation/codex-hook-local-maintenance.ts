@@ -29,11 +29,17 @@ export async function refreshCodexRuntimeUserHooksExclusively(
   runtimeHomePath: string,
   getStatus: (runtimeHomePath: string) => AgentHookInstallStatus,
   onComplete?: () => void,
-  configPreparation?: CodexLaunchConfigPreparation
+  configPreparation?: CodexLaunchConfigPreparation,
+  options?: { skipConfigMirror?: boolean; onConfigComplete?: () => void }
 ): Promise<AgentHookInstallStatus> {
   const effects = await runCodexHookPassEffectsOffMain(
-    { mode: 'refresh', runtimeHomePath },
-    configPreparation
+    {
+      mode: 'refresh',
+      runtimeHomePath,
+      ...(options?.skipConfigMirror ? { skipConfigMirror: true } : {})
+    },
+    configPreparation,
+    options?.onConfigComplete
   )
   return finishCodexHookPass(runtimeHomePath, effects, getStatus, onComplete)
 }
