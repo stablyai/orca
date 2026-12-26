@@ -57,6 +57,11 @@ export function buildKeybindingSearchMatcher(
   const query = spellMetaKeyForParser(rawQuery, platform)
   const chord = parseKeybinding(query)
   if (chord) {
+    // A key name alone (ArrowLeft) should find the same modified shortcuts as its glyph (←).
+    if (!query.includes('+')) {
+      return (_actionId, bindings) =>
+        bindings.some((binding) => parseKeybinding(binding)?.key === chord.key)
+    }
     const identity = keybindingConflictIdentityForParsed(chord, platform)
     return (actionId, bindings) =>
       bindings.some((binding) =>

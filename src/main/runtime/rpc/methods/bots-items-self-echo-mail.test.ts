@@ -175,11 +175,13 @@ async function createRig() {
     setStructuredAgentSessionHost({
       deps: hostDeps,
       ...startJournal,
-      skipAsyncQuestions: async (sessionId: string, itemId: string) => {
-        if (skipFails) {
-          throw new Error('chat unavailable')
+      mutations: {
+        skipAsyncQuestions: async (sessionId: string, itemId: string) => {
+          if (skipFails) {
+            throw new Error('chat unavailable')
+          }
+          skippedThrough.set(sessionId, itemId)
         }
-        skippedThrough.set(sessionId, itemId)
       }
     } as unknown as StructuredAgentSessionHost)
 
