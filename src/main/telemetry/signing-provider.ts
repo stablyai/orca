@@ -77,11 +77,11 @@ export function mergeAppOpenedProps(
   }
 }
 
-export type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {
+type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {
   signing_provider?: WindowsSigningProvider
 }
 
-export function withAppOpenedPlatformProps(emit: (extra: AppOpenedPlatformProps) => void): void {
+function withAppOpenedPlatformProps(emit: (extra: AppOpenedPlatformProps) => void): void {
   if (process.platform === 'win32') {
     void readWindowsSigningProvider().then((provider) =>
       emit(provider ? { signing_provider: provider } : {})
@@ -93,4 +93,49 @@ export function withAppOpenedPlatformProps(emit: (extra: AppOpenedPlatformProps)
     return
   }
   emit({})
+}
+
+/** Coordinates once-per-session async app_opened dispatch with a synchronous pre-shutdown fallback. */
+export function createAppOpenedTracker(
+  emit: (platformProps: AppOpenedPlatformProps) => boolean,
+  isShuttingDown: () => boolean
+): { trackOnce: () => void; flushPending: () => void; reset: () => void } {
+  let tracked = false
+  let pending: (() => void) | null = null
+
+  const run = (platformProps: AppOpenedPlatformProps): void => {
+    if (isShuttingDown() || tracked) {
+      return
+    }
+    tracked = emit(platformProps)
+  }
+
+  return {
+    trackOnce: () => {
+      if (isShuttingDown() || tracked || pending) {
+        return
+      }
+      const flushFallback = (): void => {
+        pending = null
+        run({})
+      }
+      pending = flushFallback
+      withAppOpenedPlatformProps((platformProps) => {
+        if (pending !== flushFallback) {
+          return
+        }
+        pending = null
+        run(platformProps)
+      })
+    },
+    flushPending: () => {
+      const flush = pending
+      pending = null
+      flush?.()
+    },
+    reset: () => {
+      tracked = false
+      pending = null
+    }
+  }
 }

@@ -9,7 +9,7 @@ import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runti
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
-import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../orcad/updates/orcad-release-source'
+import { GITHUB_RELEASE_STORAGE_HOSTS } from './github-release-storage-hosts'
 import { isWindowsArm64 } from '../../windows-arm64'
 import {
   readLinuxPackageType,
