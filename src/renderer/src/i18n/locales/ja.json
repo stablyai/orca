@@ -36865,5 +36865,39 @@
   "resetUndo": {
     "message": "「{{setting}}」を既定値に戻しました",
     "undo": "元に戻す"
+  },
+  "gitea": {
+    "status": {
+      "added": "追加済み",
+      "modified": "修正済み",
+      "deleted": "削除済み",
+      "renamed": "名前変更済み",
+      "copied": "コピー済み",
+      "changed": "変更済み",
+      "open": "オープン",
+      "closed": "クローズ",
+      "merged": "マージ済み",
+      "draft": "下書き",
+      "pending": "保留中",
+      "success": "成功",
+      "failure": "失敗",
+      "error": "エラー",
+      "warning": "警告",
+      "merge": "マージ",
+      "squash": "スカッシュしてマージする",
+      "rebase": "リベースしてマージ",
+      "cancelled": "キャンセル済み",
+      "skipped": "スキップ",
+      "running": "実行中"
+    },
+    "errors": {
+      "loadPullRequest": "プルリクエストの一部のデータを読み込めませんでした。"
+    },
+    "readFailed": {
+      "retry": "再試行",
+      "comments": "コメントを読み込めませんでした。",
+      "reviewComments": "行コメントを読み込めませんでした。",
+      "files": "変更されたファイルを読み込めませんでした。"
+    }
   }
 }

@@ -1,5 +1,6 @@
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { requestJsonPageAtBase } from './api-request'
+import type { GiteaResolvedAuth } from './requests/gitea-request'
 import { findOwnedBranchPullRequests } from './pull-request-head-ownership'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
@@ -27,7 +28,7 @@ const staleMergedReviewMemos = createStaleMergedReviewMemos(5 * 60_000)
 type RawCommit = { sha?: string | null; parents?: { sha?: string | null }[] | null }
 
 async function readPullRequestCommits(
-  apiBase: string,
+  auth: GiteaResolvedAuth,
   commitsPath: string
 ): Promise<MergedReviewCommits> {
   const ids = new Set<string>()
@@ -35,10 +36,11 @@ async function readPullRequestCommits(
   for (let page = 1; page <= COMMITS_MAX_PAGES; page += 1) {
     // The commit graph needs neither signature verification nor file details.
     const response = await requestJsonPageAtBase<RawCommit>(
-      apiBase,
+      auth.apiBaseUrl,
       commitsPath,
       {
-        searchParams: { page, limit: COMMITS_PAGE_LIMIT, verification: 'false', files: 'false' }
+        searchParams: { page, limit: COMMITS_PAGE_LIMIT, verification: 'false', files: 'false' },
+        token: auth.token
       },
       true
     )
@@ -77,7 +79,7 @@ async function readPullRequestCommits(
 export async function findVisibleBranchPullRequest(
   pulls: readonly RawGiteaPullRequest[],
   args: {
-    apiBase: string
+    auth: GiteaResolvedAuth
     pullsPath: string
     repoPath: string
     branchName: string
@@ -86,7 +88,7 @@ export async function findVisibleBranchPullRequest(
     options: BranchLookupOptions
   }
 ): Promise<RawGiteaPullRequest | null | undefined> {
-  const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
+  const { auth, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
   const localGitOptions = getHostedReviewLocalGitOptions(options)
   const { current: raw, newerClosed } = await findOwnedBranchPullRequests(pulls, {
     repoPath,
@@ -124,8 +126,8 @@ export async function findVisibleBranchPullRequest(
     memos: staleMergedReviewMemos,
     reviewHead: frozenRef ? raw.head?.sha?.trim() || null : null,
     baseBranchName: raw.base?.ref?.trim() || undefined,
-    commitsKey: JSON.stringify([apiBase, commitsPath]),
-    readCommits: () => readPullRequestCommits(apiBase, commitsPath),
+    commitsKey: JSON.stringify([auth.apiBaseUrl, commitsPath]),
+    readCommits: () => readPullRequestCommits(auth, commitsPath),
     repoPath,
     connectionId,
     localGitOptions,

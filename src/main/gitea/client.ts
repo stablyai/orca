@@ -159,7 +159,7 @@ export async function getGiteaPullRequestForBranch(
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
   const findVisible = (pulls: readonly RawGiteaPullRequest[]) =>
     findVisibleBranchPullRequest(pulls, {
-      apiBase,
+      auth,
       pullsPath,
       repoPath,
       branchName,
@@ -173,7 +173,7 @@ export async function getGiteaPullRequestForBranch(
       : undefined
   // A stranger's fork PR can hide this branch's own one behind the one-item limit.
   const direct = byHead ? await findVisible([byHead]) : byHead
-  const scanKey = giteaPullRequestScanKey(repo, apiBase)
+  const scanKey = giteaPullRequestScanKey(repo, auth.apiBaseUrl)
   const scan =
     branchName && direct === undefined
       ? await scanGiteaPullRequests(
@@ -201,7 +201,7 @@ export async function getGiteaPullRequestForBranch(
       : null
   const raw = direct === undefined ? await findVisible(scan?.pullRequests ?? []) : direct
   if (raw) {
-    const review = await normalizePullRequest(repo, raw)
+    const review = await normalizePullRequest(repo, auth, raw)
     if (!review && creationBase) {
       throw new Error('Gitea returned an invalid pull request')
     }

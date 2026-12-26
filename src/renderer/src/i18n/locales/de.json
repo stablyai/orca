@@ -36884,5 +36884,39 @@
   "resetUndo": {
     "message": "{{setting}} auf Standardwert zurückgesetzt",
     "undo": "Rückgängig"
+  },
+  "gitea": {
+    "status": {
+      "added": "Hinzugefügt",
+      "modified": "Geändert",
+      "deleted": "Gelöscht",
+      "renamed": "Umbenannt",
+      "copied": "Kopiert",
+      "changed": "Verändert",
+      "open": "Offen",
+      "closed": "Geschlossen",
+      "merged": "Gemergt",
+      "draft": "Entwurf",
+      "pending": "Ausstehend",
+      "success": "Erfolgreich",
+      "failure": "Fehlgeschlagen",
+      "error": "Fehler",
+      "warning": "Warnung",
+      "merge": "Mergen",
+      "squash": "Squashen und mergen",
+      "rebase": "Rebasen und mergen",
+      "cancelled": "Abgebrochen",
+      "skipped": "Übersprungen",
+      "running": "Läuft"
+    },
+    "errors": {
+      "loadPullRequest": "Einige Pull-Request-Daten konnten nicht geladen werden."
+    },
+    "readFailed": {
+      "retry": "Erneut versuchen",
+      "comments": "Kommentare konnten nicht geladen werden.",
+      "reviewComments": "Zeilenkommentare konnten nicht geladen werden.",
+      "files": "Geänderte Dateien konnten nicht geladen werden."
+    }
   }
 }

@@ -11,18 +11,9 @@ import {
   getSmartNameSelection as getFolderSmartNameSelection
 } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
-import {
-  getLinearIssueWorkspaceName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../../shared/workspace/naming/workspace-name'
-import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
-import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type {
-  JiraIssueSelectOptions,
-  SmartWorkspaceNameSelection
-} from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { SmartWorkspaceGiteaItem } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import { getLinearIssueWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import type { SmartWorkspaceNameSelection } from '@/lib/workspace/creation/smart-workspace-name-field-model'
+import { useTaskSourceItemActions } from './task-source-item-actions'
 
 export function useIssueSourceActions(
   groups: Pick<

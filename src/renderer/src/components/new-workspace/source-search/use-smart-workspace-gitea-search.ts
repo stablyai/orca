@@ -3,7 +3,7 @@ import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 import { giteaTaskRepoScope } from '@/components/task-page/gitea/use-task-page-gitea-list'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import type { SmartWorkspaceGiteaItem } from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
+import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>

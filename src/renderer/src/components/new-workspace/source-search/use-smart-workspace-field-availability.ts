@@ -6,7 +6,12 @@ import {
   SEARCH_DEBOUNCE_MS,
   type NormalizedWorkItemSourceSearchProps
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
+import {
+  canUseGitLabSmartSource,
+  canUseGiteaSmartSource
+} from './smart-workspace-provider-availability'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { useJiraSourceConnection } from './use-jira-source-connection'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
