@@ -76,7 +76,8 @@ export function isPendingClaudeResume(pending: PendingTerminalOnward, row: Agent
     row.hasEarlierTurns &&
     row.turnEndedAt === undefined &&
     row.providerSession?.id === pending.sessionId &&
-    row.launchToken === pending.launchToken
+    // Reopening a retired worker pane strips the token from SessionStart. It cannot bind a turn.
+    (row.launchToken === undefined || row.launchToken === pending.launchToken)
   )
 }
 

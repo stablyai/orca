@@ -404,16 +404,17 @@ async function withTelemetryCapture(
 
 describe('TerminalUsageLimit Claude refusal and onward gate', () => {
   it('binds the first prompt hook after accepting a resumed launch before its working report', async () => {
-    for (const message of [
-      'Please run /login · API Error: 401 OAuth token has expired',
-      'OAuth token revoked · Please run /login',
-      'API Error: 403 QA policy refuses this conversation'
+    for (const { message, worker } of [
+      { message: 'Please run /login · API Error: 401 OAuth token has expired' },
+      { message: 'OAuth token revoked · Please run /login' },
+      { message: 'API Error: 403 QA policy refuses this conversation' },
+      { message: 'Please run /login · API Error: 401 OAuth token has expired', worker: true }
     ]) {
       await withTelemetryCapture(true, async (events) => {
         const g = await createClaudeHookGate()
         try {
           await g.triggerQuotaOnA(PANE)
-          g.launchReplacement(PANE)
+          g.launchReplacement(PANE, worker)
           await g.accept(PANE)
           const refused = message.startsWith('API Error')
           const resume = () => g.post(PANE, { hook_event_name: 'SessionStart', source: 'resume' })
@@ -423,6 +424,11 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
           g.reportWorking()
           if (!refused) {
             await resume()
+          }
+          if (worker) {
+            const resumeRow = g.detector.latestRow(PANE)
+            expect(resumeRow?.sessionBoundary).toBe(true)
+            expect(resumeRow?.launchToken).toBeUndefined()
           }
           await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
           await g.stopAuth(PANE, message)

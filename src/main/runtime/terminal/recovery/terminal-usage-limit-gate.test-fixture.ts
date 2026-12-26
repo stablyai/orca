@@ -211,10 +211,12 @@ export async function createClaudeHookGate(
     server.clearPaneState(k, { forgetAgentExit: true })
     oldGone.add(k)
   }
-  const launchReplacement = (k: string) => {
+  const launchReplacement = (k: string, retired = false) => {
     const stopped = detector.latestRow(k)!
-    const providerSession = stopped.providerSession!
     clear(k)
+    if (retired) {
+      server.retirePaneAuthority(k)
+    }
     server.setTerminalPaneLifecycle({
       ownsProcess: () => true,
       isStopping: () => false,
@@ -224,7 +226,7 @@ export async function createClaudeHookGate(
         paneKey: k,
         worktreeId: 'wt-1',
         agent: 'claude',
-        providerSession,
+        providerSession: stopped.providerSession!,
         state: 'done',
         mainAgent: stopped.mainAgent,
         prompt: '',
@@ -237,7 +239,7 @@ export async function createClaudeHookGate(
       paneKey: k,
       worktreeId: 'wt-1',
       agentType: 'claude',
-      providerSession,
+      providerSession: stopped.providerSession!,
       launchedAt: clock
     })
     expect(detector.latestRow(k)?.observation?.origin).toBe('launch')
