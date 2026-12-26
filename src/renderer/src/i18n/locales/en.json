@@ -8418,7 +8418,8 @@
               "33d38e2177": "Output",
               "c2d7b23d57": "Input",
               "9d166247ee": "Cache write",
-              "cc28cb965e": "Cache read"
+              "cc28cb965e": "Cache read",
+              "throughDate": "Through {{date}}"
             }
           }
         },
@@ -17762,6 +17763,11 @@
                 "sendComment": "Send",
                 "commentingRequiresGitHubPrTarget": "Commenting requires a GitHub PR repository target.",
                 "selectWorkspaceBeforeAiAction": "Select a workspace before launching an AI action.",
+                "commentLaunchStillFinishing": "Still finishing the previous comment launch.",
+                "commentsStillLoading": "Comments are still loading.",
+                "openReviewBeforeAiAction": "Open a PR or MR before launching an AI action.",
+                "openGitHubPrBeforeResolvingComments": "Open a GitHub PR before resolving comments.",
+                "openGitLabMrBeforeResolvingComments": "Open a GitLab MR before resolving comments.",
                 "operation": {
                   "rebase": "Rebase",
                   "merge": "Merge",
