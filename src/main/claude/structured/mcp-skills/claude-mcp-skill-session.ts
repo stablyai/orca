@@ -193,6 +193,7 @@ export async function withClaudeMcpSkill(
   session: ClaudeSession,
   content: readonly unknown[],
   signal?: AbortSignal,
+  canUseMcpTools = false,
   read = L.readMcpSkillMarkdown,
   refresh = refreshClaudeMcpSkills,
   invalidate: (serverName: string) => void = (name) => L.mcpSkillsListings.invalidateServer(name)
@@ -229,7 +230,19 @@ export async function withClaudeMcpSkill(
   }
   const offerOf = () => session.mcpSkills?.offerFor(inv.name, session.commands.commands)
   const formerOf = () => session.mcpSkills?.formerServerOf(inv.name, session.commands.commands)
+  const requireToolAccess = () => {
+    if (!canUseMcpTools) {
+      const message = 'Only the host’s own clients can read signed-in MCP skills'
+      throw new ClaudeDispatchContentError(
+        message,
+        agentSessionFailureFact('providerRejected', {
+          detail: providerDiagnostic(message, 'person')
+        })
+      )
+    }
+  }
   if (session.connection?.mcp && !offerOf() && !session.mcpSkills?.hasCheckedServer(inv.server)) {
+    requireToolAccess()
     await boundedRefresh(refresh(session, { probeStdioServer: inv.server }), signal)
   }
   let offer = offerOf()
@@ -243,6 +256,7 @@ export async function withClaudeMcpSkill(
   const selected = offer
   const tools = selected.tools
   if (tools) {
+    requireToolAccess()
     const generation = session.mcpSkills?.generation(inv.server)
     const validate = () => {
       const current = offerOf()
@@ -276,6 +290,7 @@ export async function withClaudeMcpSkill(
       if (!(firstError instanceof E.McpSkillVerificationError) || signal?.aborted) {
         throw firstError
       }
+      requireToolAccess()
       invalidate(offer.server.name)
       await boundedRefresh(refresh(session, { probeStdioServer: offer.server.name }), signal)
       offer = offerOf()

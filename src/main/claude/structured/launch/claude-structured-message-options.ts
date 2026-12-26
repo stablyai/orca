@@ -270,6 +270,7 @@ export async function dispatchClaudeMessage(
         await readSkill(target)
         if (messageOptions) {
           await applyModelOptions(session, messageOptions, timeoutMs, input.signal)
+          await applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
         }
       }
       if (freshTurn) {

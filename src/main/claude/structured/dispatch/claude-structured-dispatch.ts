@@ -145,16 +145,13 @@ export async function dispatchClaudeTurn(
   try {
     const content = await claudeDispatchMessageContent(input.body)
     rejectClaudeBuiltinReset(content, session.commands)
-    expanded = await withClaudeMcpSkill(session, content, input.signal)
     const sender = input.body.typedBy
-    if (expanded.prepare && sender?.by !== 'host' && !sender?.mcpTools) {
-      const detail = providerDiagnostic(
-        'Only the host’s own clients can read signed-in MCP skills',
-        'person'
-      )
-      const failure = agentSessionFailureFact('providerRejected', { detail })
-      return { state: 'rejected', ...claudeDispatchRejection(failure) }
-    }
+    expanded = await withClaudeMcpSkill(
+      session,
+      content,
+      input.signal,
+      sender?.by === 'host' || sender?.mcpTools === true
+    )
   } catch (error) {
     if (isAbortSignalReason(input.signal, error)) {
       throw error
