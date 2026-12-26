@@ -7,12 +7,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
+import { botItemQuestionLine } from '../../../../../shared/bots/items/bot-item-ask'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   botItemHeldAnswerShown,
   type BotItemHeldAnswer
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import { stripImagePromptMarker } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NativeChatImageAttachmentPreview } from '../../native-chat/attachments/chips/NativeChatImageAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../../native-chat/media/images/native-chat-markdown-image-owner'

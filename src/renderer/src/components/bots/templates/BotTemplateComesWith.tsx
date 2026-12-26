@@ -6,8 +6,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAppBrandLogo, hasBotAppBrand } from '../apps/BotAppBrandLogo'
-import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../../shared/bots/bot-templates'
-import { botTemplatePartWords } from '../../../../../shared/bots/bot-template-text'
+import {
+  BOT_CONNECTOR_NAMES,
+  type BotTemplate
+} from '../../../../../shared/bots/create/bot-templates'
+import { botTemplatePartWords } from '../../../../../shared/bots/create/bot-template-text'
 
 export function BotTemplateComesWithHeading(): React.JSX.Element {
   const t = useTranslate()

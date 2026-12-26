@@ -12,7 +12,9 @@ import {
   resetEventSamplingForSession,
   telemetryEventSampleRate
 } from './event-sampling'
+import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
+import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './agent-hook-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
@@ -22,13 +24,7 @@ import {
   telemetryWithOptIn
 } from './consent'
 import * as postHogStart from './posthog-client-start'
-import {
-  buildCommonProps,
-  createPostHogClient,
-  isPostHogSdkLoaded,
-  loadPostHogSdk,
-  observeTeamPolicyConsentSync
-} from './posthog-transport'
+import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as remote from './remote-outcome-rollup'
@@ -86,12 +82,14 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   resetBurstCapsForSession()
   dailyRows = observationExpiries.length = 0
   resetEventSamplingForSession()
+  openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
   appOpenedTrackedThisSession = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
+  bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -109,7 +107,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     return
   }
 
-  commonProps = buildCommonProps(installId, randomUUID(), BUILD_IDENTITY)
+  commonProps = transport.buildCommonProps(installId, randomUUID(), BUILD_IDENTITY)
 
   // Official builds only; contributor builds retain the original announcement behavior.
   Object.assign(commonProps, experimentCohortProps(store))
@@ -123,20 +121,22 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   }
 
   posthog = null
-  stopObservingTeamCapabilities = observeTeamPolicyConsentSync({
+  stopObservingTeamCapabilities = transport.observeTeamPolicyConsentSync({
     getClient: () => posthog,
     getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
-    onTelemetryEnabled: () => telemetryAdmissionListeners.notify()
+    onTelemetryEnabled: () => telemetryAdmissionListeners.notify(),
+    onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
+  openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
 }
 
 /** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
 async function startPostHogClient(): Promise<PostHog | null> {
   if (!posthog && postHogStart.isStartDeferred()) {
-    await loadPostHogSdk().catch((err: unknown) => {
+    await transport.loadPostHogSdk().catch((err: unknown) => {
       // Terminal for the session: stop holding captures that could never drain.
       postHogStart.resetStart()
       console.warn('[telemetry] PostHog SDK failed to load:', err)
@@ -147,13 +147,13 @@ async function startPostHogClient(): Promise<PostHog | null> {
 
 function ensurePostHogClient(): PostHog | null {
   // Without the SDK, keep the start deferred so held captures survive until it loads.
-  const start = posthog || !isPostHogSdkLoaded() ? null : postHogStart.takeStart()
+  const start = posthog || !transport.isPostHogSdkLoaded() ? null : postHogStart.takeStart()
   if (!start || !storeRef) {
     return posthog
   }
   try {
     // Apply consent as it stands now; the live per-event check already gated each held capture.
-    posthog = createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
+    posthog = transport.createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
     if (optOutPending) {
       start.held = start.held.filter((m) => m.event !== 'remote_outcomes_daily')
     }
@@ -282,20 +282,17 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     return
   }
   optOutPending ||= !optedIn
+  void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
+  void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
   try {
     // Start before consent changes: opt-out must flush held events and enqueue its own event first.
     await startPostHogClient()
-    const settings = storeRef.getSettings()
     // Deep-merge opt-in without clobbering installation identity or cohort.
-    storeRef.updateSettings(
-      { telemetry: telemetryWithOptIn(settings, optedIn) },
-      { notifyListeners: true }
-    )
+    const telemetry = telemetryWithOptIn(storeRef.getSettings(), optedIn)
+    storeRef.updateSettings({ telemetry }, { notifyListeners: true })
   } finally {
-    if (!optedIn) {
-      optOutPending = false
-    }
+    optOutPending &&= optedIn
   }
 
   const client = posthog
@@ -345,9 +342,13 @@ export function trackAppOpenedOnce(): void {
 }
 
 export async function shutdownTelemetry(): Promise<void> {
+  // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
+  openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
+  // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
   dailyRows = observationExpiries.length = 0
+  bindAgentHookTelemetrySession(null)
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog

@@ -3,13 +3,13 @@
 // note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
 // changes only show the passive chat note without waking the bot.
 import type { Bot } from '../../../../shared/bot-types'
-import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
+import { botItemEventId, type BotItemActor } from '../../../../shared/bots/items/bot-items'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/items/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
-import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
-import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
-import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/items/bot-item-mail-sender'
+import { botMailSession, botMailSessionStillCurrent } from '../../../bots/chats/bot-mail-chat'
+import { ownerCommentAttachmentBody } from '../../../bots/items/bot-item-comment-attachment-body'
+import { takeAdmittedCommentClaim } from '../../../bots/items/bot-item-comment-admitted-claims'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionAttachmentExpiredError } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
@@ -21,16 +21,19 @@ import {
   agentSessionAttachmentClaimWithoutUploads,
   agentSessionAttachmentReferences
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import type { BotItemNoteBy } from '../../../../shared/bots/bot-item-note'
-import { normalizeBotItemOwner } from '../../../../shared/bots/bot-item-owner'
-import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-notes'
+import type { BotItemNoteBy } from '../../../../shared/bots/items/bot-item-note'
+import { normalizeBotItemOwner } from '../../../../shared/bots/items/bot-item-owner'
+import { appendBotItemNote, botItemNote } from '../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
   botItemMailImages,
   botItemMailWithoutExpiredImages
-} from '../../../bots/bot-items-mail-text'
-import type { BotItemMail } from '../../../bots/bot-items-schema'
-import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
+} from '../../../bots/items/bot-items-mail-text'
+import type { BotItemMail } from '../../../bots/items/bot-items-schema'
+import {
+  isBotItemChatQuestion,
+  type BotItemChatQuestion
+} from '../../../bots/items/bot-items-input'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteQuestionEdge } from '../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -162,7 +165,7 @@ export async function sendBotItemMail(
 ): Promise<boolean> {
   const db = runtime.getOrchestrationDb()
   const id = botItemMailId(owed.id)
-  if (db.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
+  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
   const mail = botItemChangeMail(owed.changes)
@@ -249,7 +252,7 @@ export async function sendBotItemMail(
       ...(asker ? { askedInConversation: asker } : {})
     })
     const to = `orca_session_id:${sessionId}`
-    db.insertMessage({
+    db.messages.insertMessage({
       id,
       from: BOT_ITEM_MAIL_SENDER,
       to,

@@ -7,12 +7,14 @@ import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulator
 import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
-import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
+import { useSimulatorInputRepair } from './input/use-simulator-input-repair'
+import { EmulatorPaneNotice } from './emulator-pane-notice'
 import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
+import type { EmulatorStreamOrientation, StreamSize } from './frame/emulator-device-frame-layout'
 import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
@@ -66,13 +68,15 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
+  const uprightStreamSizeRef = useRef<StreamSize | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
     worktreeId,
     deviceId,
     deviceName: displayName,
     sendButton,
-    sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
+    sendRotate: (direction) =>
+      sendRotate(platform, reportedOrientationRef.current, uprightStreamSizeRef.current, direction)
   })
   const dropRootProps = useEmulatorFileDrop({
     worktreeId,
@@ -81,7 +85,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   })
   // Physical Android phones have no emulator console to fake the accelerometer with.
   const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
-  const visibleError = error ?? inputError
+  const { repairing, repairError, dismissRepairError, repairInput } = useSimulatorInputRepair({
+    worktreeId,
+    deviceId,
+    selectedUdid,
+    deviceName: displayName,
+    reattach: attach
+  })
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
@@ -103,18 +113,25 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
       <EmulatorPaneToolbar
         displayName={displayName}
         isLive={isLive}
-        loading={loading}
+        loading={loading || repairing}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
         openPickerOnMount={asksForDevice}
         isActive={isActive}
         onSelectDevice={(udid) => {
+          dismissRepairError()
           setSelectedUdid(udid)
           void attach(udid)
         }}
-        onAttach={() => void attach(selectedUdid ?? undefined)}
-        onShutdown={() => void shutdown(selectedUdid ?? undefined)}
+        onAttach={() => {
+          dismissRepairError()
+          void attach(selectedUdid ?? undefined)
+        }}
+        onShutdown={() => {
+          dismissRepairError()
+          void shutdown(selectedUdid ?? undefined)
+        }}
         frame={frame}
         onFrameChange={setFrame}
         platform={platform}
@@ -124,7 +141,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           onRotate: rotate,
           onShake: canShake ? shake : undefined,
           onScreenshot: takeScreenshot,
-          onOpenUrl: openUrl
+          onOpenUrl: openUrl,
+          onRepairInput: isAndroid ? undefined : () => void repairInput()
         }}
         keyboard={{
           worktreeId,
@@ -139,14 +157,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
         </p>
       )}
-      {visibleError ? (
-        <div
-          data-emulator-error=""
-          className="wrap-anywhere border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {visibleError}
-        </div>
-      ) : null}
+      <EmulatorPaneNotice
+        error={[repairError, error ?? inputError].filter(Boolean).join('\n') || null}
+        repairing={repairing}
+        onRepairInput={!error && inputError && !loading ? () => void repairInput() : undefined}
+      />
 
       <div
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted px-3 py-6"
@@ -156,7 +171,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onPasteCapture={checkOnInteraction}
       >
         <MobileEmulatorAgentSetupGuideLayer isActive={isActive}>
-          {!isLive && !loading ? (
+          {!isLive && !loading && !repairing ? (
             <p className="mb-4 text-center text-xs text-muted-foreground">
               {t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')}
             </p>
@@ -172,6 +187,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}
+            uprightStreamSizeRef={uprightStreamSizeRef}
             keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}

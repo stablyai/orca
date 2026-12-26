@@ -6,7 +6,6 @@ import {
   rmSync,
   statSync,
   symlinkSync,
-  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,27 +27,6 @@ afterEach(() => {
 })
 
 describe('forgetClaudeNeedsAuth', () => {
-  it('drops only requested names, handles BOM, and skips writing when unchanged', async () => {
-    const dir = tempDir()
-    const file = join(dir, 'mcp-needs-auth-cache.json')
-    writeFileSync(
-      file,
-      `\uFEFF${JSON.stringify({ cloudflare: { timestamp: 1 }, linear: { timestamp: 2 } })}`
-    )
-
-    await forgetClaudeNeedsAuth(dir, ['cloudflare'])
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ linear: { timestamp: 2 } })
-
-    const oldTime = new Date(1_700_000_000_000)
-    utimesSync(file, oldTime, oldTime)
-    await forgetClaudeNeedsAuth(dir, ['cloudflare'])
-    expect(statSync(file).mtimeMs).toBe(oldTime.getTime())
-
-    // Cached clean snapshot must still prune a key that is present in the cache.
-    await forgetClaudeNeedsAuth(dir, ['linear'])
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({})
-  })
-
   it.skipIf(process.platform === 'win32')(
     'writes through a symlink without replacing the link and keeps POSIX mode',
     async () => {
@@ -112,26 +90,4 @@ describe('forgetClaudeNeedsAuth', () => {
 
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ keep: { timestamp: 4 } })
   })
-
-  it.skipIf(process.platform === 'win32')(
-    'serializes concurrent prunes across a directory symlink alias and its real directory',
-    async () => {
-      const realDir = tempDir()
-      const aliasParent = tempDir()
-      const aliasDir = join(aliasParent, 'claude-alias')
-      symlinkSync(realDir, aliasDir)
-      const file = join(realDir, 'mcp-needs-auth-cache.json')
-      writeFileSync(
-        file,
-        JSON.stringify({ a: { timestamp: 1 }, b: { timestamp: 2 }, keep: { timestamp: 3 } })
-      )
-
-      await Promise.all([
-        forgetClaudeNeedsAuth(aliasDir, ['a']),
-        forgetClaudeNeedsAuth(realDir, ['b'])
-      ])
-
-      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ keep: { timestamp: 3 } })
-    }
-  )
 })

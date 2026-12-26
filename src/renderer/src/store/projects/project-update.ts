@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { Project } from '../../../../shared/project/project-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
@@ -38,7 +37,7 @@ export function createProjectUpdateActions(
           target.kind === 'local'
             ? await window.api.projects.update({ projectId, updates })
             : (
-                await callRuntimeRpc<{ project: Project }>(
+                await callRuntimeRpc(
                   target,
                   'project.update',
                   { projectId, updates: outboundUpdates },
@@ -94,7 +93,7 @@ export function createProjectUpdateActions(
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
                 return siblingTarget.kind === 'local'
                   ? window.api.projects.update({ projectId, updates: { config: updates.config } })
-                  : callRuntimeRpc<{ project: Project }>(
+                  : callRuntimeRpc(
                       siblingTarget,
                       'project.update',
                       { projectId, updates: { config: updates.config } },
