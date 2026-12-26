@@ -35,11 +35,12 @@ export function buildAgentResumeLaunchCommand(
   agent: ResumableTuiAgent,
   baseCommand: string,
   resumeArgv: readonly string[],
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  keepForkArg = false
 ): string {
   const argv = resumeArgv.slice(1)
   if (agent === 'claude') {
-    return buildClaudeResumeLaunchCommand(baseCommand, argv, shell)
+    return buildClaudeResumeLaunchCommand(baseCommand, argv, shell, keepForkArg)
   }
   const resumeArgs = argv.map((arg) => quoteStartupArg(arg, shell)).join(' ')
   return resumeArgs ? `${baseCommand} ${resumeArgs}` : baseCommand
@@ -49,7 +50,8 @@ export function buildAgentResumeLaunchCommand(
 export function buildClaudeResumeLaunchCommand(
   baseCommand: string,
   resumeArgs: readonly string[],
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  keepForkArg = false
 ): string {
   const quotedResume = resumeArgs.map((arg) => quoteStartupArg(arg, shell)).join(' ')
   if (!quotedResume) {
@@ -96,7 +98,7 @@ export function buildClaudeResumeLaunchCommand(
       terminatorStart = spans[i].start
       break
     }
-    if (!isClaudeResumeSelector(token)) {
+    if (!isClaudeResumeSelector(token) || (keepForkArg && token === '--fork-session')) {
       if (required.includes(token)) {
         i += 1
       }

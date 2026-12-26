@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { buildAiVaultLocalResumeStartup } from '../../ai-vault/resume/ai-vault-resume-startup'
 import { buildAgentStartupPlan } from './tui-agent-startup'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
@@ -27,6 +28,24 @@ it.each([
     '--resume',
     '8c0c939d-45ed-42e0-9869-c09131cf717a'
   ])
+})
+
+it('copies from History under a default --fork-session, then restores that copy', () => {
+  const history = buildAiVaultLocalResumeStartup({
+    session: { agent: 'claude', sessionId: 'open-elsewhere', cwd: null, codexHome: null },
+    host: { platform: 'linux', codexHome: null, liveShell: 'posix' },
+    settings: { agentDefaultArgs: { claude: '--fork-session' } },
+    embedCwd: false
+  })
+  expect(history.command).toBe("claude '--fork-session' '--resume' 'open-elsewhere'")
+  const restored = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    platform: 'linux',
+    cmdOverrides: {},
+    ...history.launchConfig,
+    providerSession: { key: 'session_id', id: 'copy' }
+  })
+  expect(restored!.launchCommand).toBe("claude '--resume' 'copy'")
 })
 
 it('keeps Claude option values and prompt text while making one explicit fork', () => {
