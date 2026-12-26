@@ -16,6 +16,7 @@ import { resolveProjectPrimaryMembersForWorktree } from '../../../../runtime/wor
 import { taskFolderAnchorBases } from '../../../../runtime/workspaces/task-folder/task-folder-git'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 import { resolveLocalWorktreeCreateBase } from '../../../../workspaces/creation/local-worktree-create-base'
+import { fetchMissingCreateBase } from '../../../../workspaces/creation/missing-create-base-fetch'
 import { computeWorkspaceRootAsync } from '../../../../workspaces/paths/worktree-logic'
 import { emitLocalCreateProgress, type LocalWorktreeCreate } from './local-create-context'
 
@@ -132,10 +133,12 @@ async function startUntrackedBase(
     return { base, refresh: null, legacyFetch: null }
   }
   emitLocalCreateProgress(create, 'fetching')
-  const legacyFetch = runtime.remoteFetches
-    .fetchRemoteWithCache(repo.path, 'origin', ...gitOptionArgs)
-    .then(() => undefined)
-    .catch(() => undefined)
+  const legacyFetch = fetchMissingCreateBase(
+    repo,
+    baseBranch,
+    runtime.remoteFetches,
+    ...gitOptionArgs
+  ).catch(() => undefined)
   const remoteTrackingBase = await resolveRemoteOnlyBase(
     repo.path,
     baseBranch,

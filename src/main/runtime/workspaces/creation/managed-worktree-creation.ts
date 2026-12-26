@@ -1,3 +1,4 @@
+import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { withLineageProvenance } from '../lineage/runtime-worktree-lineage-resolution'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -196,8 +197,8 @@ export class ManagedWorktreeCreation {
         this.remoteFetches.hasRemoteTrackingRef(path, base, ...options),
       refreshRemoteTrackingBase: (path, base, ...options) =>
         this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
-      fetchRemote: (path, remote, ...options) =>
-        this.remoteFetches.fetchRemoteWithCache(path, remote, ...options),
+      fetchMissingBase: (base, options) =>
+        fetchMissingCreateBase(repo, base, this.remoteFetches, options),
       onWorktreeMetadataPersisted: (persistedWorktree) => {
         onWorkspaceCreated(persistedWorktree.id)
         return this.host.lineage.record(persistedWorktree, lineageResolution)

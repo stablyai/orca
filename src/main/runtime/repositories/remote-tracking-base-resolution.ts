@@ -92,7 +92,7 @@ export async function resolveRemoteOnlyBase(
   branch: string,
   gitOptions: LocalGitExecOptions,
   refresh: (base: RemoteTrackingBase) => Promise<RemoteFetchResult>,
-  fetchOrigin: () => Promise<void>
+  fetchRemote: () => Promise<void>
 ): Promise<RemoteTrackingBase | null> {
   if (
     branch.startsWith('refs/') ||
@@ -102,7 +102,7 @@ export async function resolveRemoteOnlyBase(
     return null
   }
   // Preserve Git's precedence even for non-commit tags and objects only brought in by fetch.
-  await fetchOrigin()
+  await fetchRemote()
   try {
     await gitExecFileAsync(
       ['rev-parse', '--verify', '--quiet', branch],

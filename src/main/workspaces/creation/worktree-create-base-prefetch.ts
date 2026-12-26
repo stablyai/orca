@@ -8,6 +8,7 @@ import {
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/resolution/repo-default-base-ref'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
+import { fetchMissingCreateBase } from './missing-create-base-fetch'
 import {
   resolveLocalWorktreeCreateBase,
   type RemoteTrackingBaseProbes
@@ -96,7 +97,7 @@ async function prefetchLocalWorktreeCreateBase(
   }
 
   // Share create's fallback fetch key so it can reuse this work.
-  await runtime.fetchRemoteWithCache(repo.path, 'origin', ...optionArgs)
+  await fetchMissingCreateBase(repo, resolvedBaseBranch, runtime, ...optionArgs)
   return resolvedBaseBranch
 }
 
