@@ -127,7 +127,7 @@ export async function resolveUnlaunchedIntent(
       : preflight
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
   if (intent.claudeAccountId) {
-    await assertClaudeLaunchAccountUsable(intent.claudeAccountId)
+    assertClaudeLaunchAccountUsable(intent.claudeAccountId)
   }
   return { intent, decidedMode }
 }

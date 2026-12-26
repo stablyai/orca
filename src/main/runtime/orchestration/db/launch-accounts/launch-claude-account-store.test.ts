@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
+import { AgentLaunchSessionAlreadyExistsError } from '#shared/agent-launch/contracts/agent-launch-session-already-exists'
 import {
   claudeAccountPinFor,
   installClaudeAccountPins
@@ -187,7 +187,7 @@ it('keeps the binding when a same-account peer threw after committing and the la
 })
 
 it('clears a binding a crash left before a create naming no account', async () => {
-  db.recordLaunchClaudeAccount('session-1', 'work')
+  db.launchClaudeAccounts.recordLaunchClaudeAccount('session-1', 'work')
   await launch('session-1', undefined)
   expect(launchClaudeAccountOf(db, 'session-1')).toBeNull()
 })

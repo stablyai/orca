@@ -105,7 +105,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
-  const claudeAccountId = await botWorkerClaudeAccount(args, {
+  const claudeAccountId = botWorkerClaudeAccount(args, {
     callerWorkspaceId: coordinatorWorktreeId,
     agent,
     mode: mode.mode

@@ -1,22 +1,25 @@
-import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
+import { AgentLaunchSessionAlreadyExistsError } from '#shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { LaunchClaudeAccountStore } from './launch-claude-account-store'
 
-type LaunchAccountStore = {
-  getLaunchClaudeAccount(sessionId: string): string | null
-  recordLaunchClaudeAccount(sessionId: string, accountId: string): void
-  deleteLaunchClaudeAccount(sessionId: string): void
-}
+type LaunchAccountStore = Pick<
+  LaunchClaudeAccountStore,
+  'getLaunchClaudeAccount' | 'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'
+>
+type LaunchAccountDb = { launchClaudeAccounts: LaunchAccountStore }
 
 /** The account chat `sessionId` was started on, read by its /clear root so a cleared chat keeps it. */
 export function launchClaudeAccountOf(
-  db: Pick<LaunchAccountStore, 'getLaunchClaudeAccount'> | null,
+  db: { launchClaudeAccounts: Pick<LaunchAccountStore, 'getLaunchClaudeAccount'> } | null,
   sessionId: string
 ): string | null {
   if (!db) {
     return null
   }
-  return db.getLaunchClaudeAccount(createChatOrcaSessionIdResolver()(sessionId))
+  return db.launchClaudeAccounts.getLaunchClaudeAccount(
+    createChatOrcaSessionIdResolver()(sessionId)
+  )
 }
 
 /** Creates of a chat id in progress on this host: the account they bind (null for none), how many
@@ -52,7 +55,7 @@ const UNBOUND_MESSAGE = 'The chat could not be started on its Claude account. Tr
  *  committed the chat or the chat's record exists, whatever the creates answered.
  *  A create naming no account clears a binding a crash left behind. */
 export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(input: {
-  db: LaunchAccountStore | null
+  db: LaunchAccountDb | null
   sessionId: string
   accountId: string | undefined
   /** Installs the session host, whose store says whether the chat already exists. */
@@ -122,7 +125,7 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
       // Claude starts), and that record was founded on this account, so it keeps the binding.
       const gone = !entry.committed && !exists(sessionId)
       if (db && entry.recorded && gone) {
-        db.deleteLaunchClaudeAccount(sessionId)
+        db.launchClaudeAccounts.deleteLaunchClaudeAccount(sessionId)
       }
     }
   }
@@ -132,7 +135,7 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
  *  a crash left when it names none. False on a host or store failure: the create then installs
  *  the host again and refuses with its own reason. */
 async function bindLaunchAccount(
-  db: LaunchAccountStore,
+  db: LaunchAccountDb,
   sessionId: string,
   accountId: string | null,
   entry: CreateInProgress,
@@ -143,12 +146,12 @@ async function bindLaunchAccount(
     await ensureHost()
     if (!exists(sessionId)) {
       if (accountId) {
-        db.recordLaunchClaudeAccount(sessionId, accountId)
+        db.launchClaudeAccounts.recordLaunchClaudeAccount(sessionId, accountId)
         entry.recorded = true
-      } else if (db.getLaunchClaudeAccount(sessionId) !== null) {
+      } else if (db.launchClaudeAccounts.getLaunchClaudeAccount(sessionId) !== null) {
         // Read first: a new chat almost never has a binding, and a write here can wait on, and
         // fail behind, another connection's lock.
-        db.deleteLaunchClaudeAccount(sessionId)
+        db.launchClaudeAccounts.deleteLaunchClaudeAccount(sessionId)
       }
     }
     return true
@@ -158,7 +161,7 @@ async function bindLaunchAccount(
 }
 
 type LaunchAccountRuntime = {
-  getOrchestrationDb(): LaunchAccountStore
+  getOrchestrationDb(): LaunchAccountDb
   ensureStructuredAgentSessionHost(): Promise<unknown>
 }
 
