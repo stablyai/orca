@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
-import { lstat, readFile, readlink } from 'node:fs/promises'
-import { basename, dirname, resolve } from 'node:path'
+import { lstat, readFile, readlink, realpath, stat } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import type { CliInstallMethod, CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import type { CliAppImage } from '../appimage/cli-appimage'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
@@ -15,10 +16,58 @@ import {
 } from './cli-install-environment'
 import { isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
 import { extractLegacyAppImageCliWrapperTarget } from '../appimage/legacy-appimage-cli-wrapper'
+import { isOrcaPreferencesDomain } from '../../window/desktop-integration/macos-press-and-hold-default'
 import { isFileMissing } from '../../../shared/errors/errno-code'
 
 // Match after-install.sh's electron-builder name variants when reclaiming packaged launchers.
 const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt/orca']
+
+const MAC_APP_LAUNCHER_RE = /^(.*?\.app)[/\\]Contents[/\\]Resources[/\\]bin[/\\][^/\\]+$/
+
+const OTHER_APP_READ_MS = 1000
+
+/** The other Orca .app bundle that owns `target`, when `target` exists and is not in the bundle of
+ *  `launcherPath`. A bundle that does not answer (a dead network volume) must not hold up its caller. */
+export async function otherMacAppBundle(
+  target: string | null,
+  launcherPath: string
+): Promise<string | null> {
+  const other = target?.match(MAC_APP_LAUNCHER_RE)?.[1]
+  if (!target || !other) {
+    return null
+  }
+  return Promise.race([
+    readOtherMacAppBundle(target, other, launcherPath),
+    setTimeout(OTHER_APP_READ_MS, null, { ref: false })
+  ])
+}
+
+async function readOtherMacAppBundle(
+  target: string,
+  other: string,
+  launcherPath: string
+): Promise<string | null> {
+  const ours = launcherPath.match(MAC_APP_LAUNCHER_RE)?.[1]
+  try {
+    // realpath throws for a missing path. A missing app cannot take the link back.
+    await realpath(target)
+    // Another path to our own bundle is not another app. Compare the folder, not realpath's text:
+    // macOS keeps /Applications and /System/Volumes/Data/Applications apart there.
+    const oursOnDisk = ours ? await stat(ours).catch(() => null) : null
+    const otherOnDisk = await stat(other)
+    if (otherOnDisk.ino === oursOnDisk?.ino && otherOnDisk.dev === oursOnDisk.dev) {
+      return null
+    }
+    // Users can rename or move Orca.app, so the bundle identifier decides, not the name.
+    const plist = await readFile(join(other, 'Contents', 'Info.plist'), 'utf8')
+    const bundleId = /<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)<\/string>/
+      .exec(plist)?.[1]
+      ?.trim()
+    return bundleId && isOrcaPreferencesDomain(bundleId) ? other : null
+  } catch {
+    return null
+  }
+}
 
 export function isPackagedLinuxLauncherTarget(
   resolvedTarget: string,
@@ -100,6 +149,9 @@ export class CliCommandInspection {
         !isInstalled &&
         (resolvedCurrentTarget === resolvedLauncher ||
           this.isManagedSymlinkTarget(resolvedCurrentTarget, launcherPath))
+      const otherApp = isManagedStaleTarget
+        ? await otherMacAppBundle(resolvedCurrentTarget, resolvedLauncher)
+        : null
       return this.buildStatus({
         commandPath,
         launcherPath,
@@ -109,9 +161,11 @@ export class CliCommandInspection {
         currentTarget: resolvedCurrentTarget,
         detail: isInstalled
           ? `Registered at ${commandPath}.`
-          : isManagedStaleTarget
-            ? `${commandPath} points to an older Orca launcher.`
-            : `${commandPath} points to a non-Orca launcher.`
+          : isManagedStaleTarget && otherApp
+            ? `${commandPath} belongs to another Orca app (${otherApp}). Register replaces it. To switch back, register the CLI again in that app.`
+            : isManagedStaleTarget
+              ? `${commandPath} points to an older Orca launcher.`
+              : `${commandPath} points to a non-Orca launcher.`
       })
     } catch (error) {
       if (isFileMissing(error)) {
