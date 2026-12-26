@@ -7539,7 +7539,7 @@
           "connectHost": "SSH 호스트 연결 필요"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca 사본으로 교체(백업 보관)"
+          "replaceWithOrca": "이 Orca 버전의 사본으로 교체(백업 보관)"
         },
         "host": {
           "local": "이 컴퓨터",
@@ -30455,7 +30455,8 @@
       "changed": "이전에 이동된 후 이전 버전의 Orca가 여기에서 변경했습니다. 다시 이동하지 않습니다.",
       "chatsStay": "기존 채팅은 이 컴퓨터에 남습니다. 이 프로젝트의 새 채팅은 WSL 호스트에서 시작됩니다.",
       "browserLoginsConflict": "호스트의 브라우저 프로필이 이미 사용 중이므로 브라우저 로그인은 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요.",
-      "browserLoginsNotCarried": "브라우저 로그인은 이 호스트로 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요."
+      "browserLoginsNotCarried": "브라우저 로그인은 이 호스트로 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요.",
+      "relayedPhones": "다른 컴퓨터를 통해 연결된 휴대폰에서는 이동 후 이 프로젝트들이 보이지 않습니다."
     },
     "cancel": "취소",
     "progress": {
