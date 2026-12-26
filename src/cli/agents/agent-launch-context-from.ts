@@ -30,9 +30,15 @@ export async function prepareAgentLaunchContinuation(
   client: RuntimeClient,
   source: string,
   retrying: boolean,
+  /** Resolves the caller's --worktree, inside the retry hint: that lookup can fail on the connection too. */
+  resolveWorktree?: () => Promise<string>
+): Promise<{
+  continuation: AgentContinuationResult
+  capabilities: readonly string[]
   worktree?: string
-): Promise<{ continuation: AgentContinuationResult; capabilities: readonly string[] }> {
+}> {
   try {
+    const worktree = await resolveWorktree?.()
     const capabilities = await getAgentLaunchCapabilities(client)
     if (!capabilities?.includes(AGENT_LAUNCH_CONTEXT_FROM_RUNTIME_CAPABILITY)) {
       throw new RuntimeClientError(
@@ -44,7 +50,11 @@ export async function prepareAgentLaunchContinuation(
       source: normalizeAgentReference(source),
       ...(worktree === undefined ? {} : { worktree })
     })
-    return { continuation: reply.result, capabilities }
+    return {
+      continuation: reply.result,
+      capabilities,
+      ...(worktree === undefined ? {} : { worktree })
+    }
   } catch (error) {
     // A source that ended since the first attempt refuses here, while that attempt may have started an agent.
     if (retrying && error instanceof RuntimeClientError) {
