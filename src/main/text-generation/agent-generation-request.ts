@@ -30,6 +30,7 @@ import {
   runCancelableLocalGeneration
 } from './execution/source-control-generation-lanes'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
+import { selectsExternalOpenCodeServer } from '../opencode/text-tasks/opencode-text-task-input'
 import { cleanAgentAnswer, emptyResultFailure } from './failures/source-control-agent-failure'
 import { runRemoteSourceControlPlan } from './execution/source-control-remote-generation'
 import type {
@@ -74,21 +75,23 @@ export async function runGenerationRequest(input: {
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
+  const openCodeArgs = planned.plan.openCodeTask?.runArgs
+  const lookupTarget = openCodeArgs && selectsExternalOpenCodeServer(openCodeArgs) ? null : local
   const lookupStartedAt = Date.now()
-  const resolvedBinary = local
+  const resolvedBinary = lookupTarget
     ? await runCancelableLocalGeneration(
         input.operation,
-        local.cwd,
+        lookupTarget.cwd,
         (_isCanceled, signal) =>
           resolveGenerationBinary({
             agentId: params.agentId,
             agentCommandOverride: params.agentCommandOverride,
             plan: planned.plan,
-            target: local,
+            target: lookupTarget,
             useCwdForNative: true,
             signal
           }),
-        local.laneId,
+        lookupTarget.laneId,
         SOURCE_CONTROL_GENERATION_TIMEOUT_MS
       )
     : null
@@ -100,11 +103,11 @@ export async function runGenerationRequest(input: {
     success: false as const,
     ...textGenerationFailure('timedOut', { seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000 })
   }
-  const lookupElapsedMs = local ? Math.max(0, Date.now() - lookupStartedAt) : 0
+  const lookupElapsedMs = lookupTarget ? Math.max(0, Date.now() - lookupStartedAt) : 0
   if (lookupElapsedMs >= SOURCE_CONTROL_GENERATION_TIMEOUT_MS) {
     return timedOut
   }
-  if (local && resolvedBinary === null) {
+  if (lookupTarget && resolvedBinary === null) {
     return input.shouldExecute?.() === false
       ? CANCELED_GENERATION_RESULT
       : {
