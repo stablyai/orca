@@ -94,7 +94,10 @@ it.each([
   ['- Answer\n\n      NO_REPLY', '- Answer\n\n      NO_REPLY'],
   ['```ts\nDone. NO_REPLY', '```ts\nDone. NO_REPLY'],
   ['```ts\nNO_REPLY', '```ts\nNO_REPLY'],
-  ['```ts\nNO_REPLY\n```\nNO_REPLY', '```ts\nNO_REPLY\n```']
+  ['```ts\nNO_REPLY\n```\nNO_REPLY', '```ts\nNO_REPLY\n```'],
+  ['- ```bash\n  npm test\n  ```\n\nNO_REPLY', '- ```bash\n  npm test\n  ```'],
+  ['- x\n  ```\n  code\n\nNO_REPLY', '- x\n  ```\n  code'],
+  ['Fixed.\n```NO_REPLY', 'Fixed.']
 ])('keeps the words of a non-quiet bot answer (%j)', (input, expected) => {
   expect(
     quietBotAnswer(input, {

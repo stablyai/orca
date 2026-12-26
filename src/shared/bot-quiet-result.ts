@@ -87,17 +87,39 @@ function isLineInCodeBlock(message: string, start: number, line: string): boolea
   if (!message.includes('```') && !message.includes('~~~')) {
     return false
   }
-  const fences = createMarkdownFenceTracker()
+  let fences = createMarkdownFenceTracker()
+  // Text columns of the open list items; a line left of one ends it, and a fence inside it.
+  const itemColumns: number[] = []
+  const endItemsRightOf = (indent: number): void => {
+    while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
+      itemColumns.pop()
+      fences = createMarkdownFenceTracker()
+    }
+  }
   for (let pos = 0; pos < start;) {
     const end = findMarkdownLineEnd(message, pos)
-    fences.consumeRange(message, pos, Math.min(end, start))
-    const next = skipMarkdownLineBreak(message, end)
-    if (next <= pos) {
-      break
+    const text = message.slice(pos, end)
+    if (text.trim()) {
+      let indent = indentWidth(text)
+      endItemsRightOf(indent)
+      let content = text.trimStart()
+      const itemPrefix =
+        !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
+          ? LIST_ITEM_PREFIX.exec(text)?.[0]
+          : undefined
+      if (itemPrefix) {
+        indent = columnWidth(itemPrefix)
+        itemColumns.push(indent)
+        content = text.slice(itemPrefix.length)
+      }
+      if (indent < (itemColumns.at(-1) ?? 0) + 4) {
+        fences.consume(content)
+      }
     }
-    pos = next
+    pos = skipMarkdownLineBreak(message, end)
   }
-  return fences.insideFence || fences.consume(line)
+  endItemsRightOf(indentWidth(line))
+  return fences.insideFence
 }
 
 function withoutTrailingMarker(message: string, streaming: boolean): string {
