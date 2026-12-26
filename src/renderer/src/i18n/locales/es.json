@@ -87,8 +87,7 @@
       "appearance": "Apariencia",
       "notifications": "Notificaciones",
       "keyboardShortcuts": "Atajos de teclado",
-      "privacySecurity": "Privacidad y seguridad",
-      "usageAccounts": "Uso y cuentas"
+      "privacySecurity": "Privacidad y seguridad"
     },
     "chat": {
       "permissionsAgentsLink": "Configuración → Agentes",
@@ -2105,7 +2104,11 @@
       "hostReadFailed": "No se pudo cargar la configuración de publicación de habilidades desde {{host}}.",
       "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para compartir habilidades. Actualiza Orca en {{host}}."
     },
+    "orcaAccount": {
+      "optional": "(opcional)"
+    },
     "linkedAccounts": {
+      "description": "Permite que los bots compartidos contigo sepan que eres tú en cada servicio.",
       "unlink": "Desvincular",
       "linkAccount": "Vincular cuenta",
       "anotherAccount": "Otra cuenta",
@@ -14804,11 +14807,11 @@
           "reportingDisclosure": "La vista Dispositivos muestra la versión de Orca, el canal de versiones, el nombre del dispositivo, la plataforma, el estado de las actualizaciones, los plugins obligatorios que Orca no pudo instalar y cuándo informó el dispositivo por última vez.",
           "benefitsTitle": "Incluido con tu cuenta",
           "artifactsTitle": "Compartir artefactos",
-          "artifactsDescription": "Publique archivos HTML y Markdown, luego administre cada enlace compartido desde Orca.",
+          "artifactsDescription": "Publica archivos HTML y Markdown como enlaces que cualquiera puede abrir.",
           "relayTitle": "Relevo de Orca",
-          "relayDescription": "Conecte Orca Mobile a esta computadora de escritorio a través de celular o cualquier Wi-Fi.",
+          "relayDescription": "Accede a este equipo desde tu teléfono en cualquier red.",
           "skillsTitle": "Compartir habilidades",
-          "skillsDescription": "Comparte habilidades mediante un enlace no listado e instálalas en otros dispositivos.",
+          "skillsDescription": "Envía habilidades por enlace e instálalas en otros dispositivos.",
           "keywordAccount": "cuenta",
           "keywordLogout": "cerrar sesión",
           "keywordSignIn": "iniciar sesión",
