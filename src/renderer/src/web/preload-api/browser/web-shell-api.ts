@@ -32,12 +32,13 @@ function pickBrowserFiles(options: { multiple: boolean; accept?: string }): Prom
 
 /** Follows the desktop's `shell:pickRepoIconImage`, for a file the browser picked. */
 async function pickRepoIconImage(): Promise<RepoIconPickResult> {
-  const [file] = await pickBrowserFiles({ multiple: false, accept: 'image/png' })
+  const [file] = await pickBrowserFiles({ multiple: false, accept: 'image/png,.png' })
   if (!file) {
     return null
   }
   // The user can pick another type: `accept` only filters what the picker shows first.
-  if (file.type !== 'image/png') {
+  // Why: a browser reports an empty type when the OS doesn't know the extension.
+  if (file.type ? file.type !== 'image/png' : !/\.png$/i.test(file.name)) {
     return repoIconPickFailure('notPng')
   }
   if (file.size > MAX_REPO_ICON_UPLOAD_BYTES) {
