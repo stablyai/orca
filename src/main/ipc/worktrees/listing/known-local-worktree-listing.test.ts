@@ -15,7 +15,7 @@ import { partialRuntimeStore } from '../../../runtime/construction/test-context/
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
-import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
+import { invalidateDetectedWorktreeScanCache } from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { listKnownLocalWorktrees } from './known-local-worktree-listing'
 
 const git = promisify(execFile)

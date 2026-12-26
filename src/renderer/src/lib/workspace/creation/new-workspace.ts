@@ -50,11 +50,6 @@ export function renderIssueCommandTemplate(
   return rendered
 }
 
-export function getAttachmentLabel(pathValue: string): string {
-  const segments = pathValue.split(/[/\\]/)
-  return segments.at(-1) || pathValue
-}
-
 export function getWorkspaceSeedName(args: {
   explicitName: string
   prompt: string
