@@ -8,8 +8,14 @@ import {
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
-import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
+import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import { liveClaudeOpening } from './claude-terminal-onward-gate'
+import type {
+  TerminalLimitSwitchOutcome,
+  TerminalUsageLimitDeps
+} from './terminal-usage-limit-detect'
+import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-usage-limit-onward'
 
 export type TerminalOutcomeEntry = {
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
@@ -21,7 +27,7 @@ export type TerminalOutcomeEntry = {
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
-  firstTurnAt?: number
+  opening?: { turnStartedAt: number; launchToken?: string; sessionId?: string }
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
@@ -30,6 +36,37 @@ export const terminalRowTurnEndedAt = (row: {
   stateStartedAt: number
   mainAgent?: { stateStartedAt?: number }
 }): number => row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+
+export function trackTerminalWorkingTurn(
+  change: AgentPaneChange,
+  previousStop: TerminalOutcomeEntry | undefined,
+  pendingByPane: ReadonlyMap<string, PendingTerminalOnward>,
+  deps: Pick<TerminalUsageLimitDeps, 'readHookRow'>
+): void {
+  const pending =
+    change.kind === 'moved' && pendingByPane.size
+      ? pendingByPane.get(paneIdentityKey(change.paneKey))
+      : undefined
+  const row =
+    previousStop || pending?.provider === 'claude' ? deps.readHookRow(change.paneKey) : null
+  if (change.kind === 'moved' && row?.agentType === 'claude') {
+    const opening = liveClaudeOpening(row)
+    if (previousStop?.resolvedAccount) {
+      previousStop.opening ??= opening
+    }
+    if (pending?.provider === 'claude') {
+      pending.opening ??= opening
+    }
+  }
+  if (
+    previousStop &&
+    (!row ||
+      (!previousStop.resolvedAccount && terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt))
+  ) {
+    previousStop.superseded = true
+    previousStop.unhydrated = undefined
+  }
+}
 
 export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,

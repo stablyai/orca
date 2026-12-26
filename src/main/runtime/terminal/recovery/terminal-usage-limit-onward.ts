@@ -1,3 +1,5 @@
+import type { continueLimitedTerminal } from './terminal-usage-limit-join'
+import type { TerminalOutcomeEntry } from './terminal-outcome-tracking'
 import * as claudeOnward from './claude-terminal-onward-gate'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -39,7 +41,7 @@ export type PendingTerminalOnward = {
   sourceAccountId: string | null
   sessionId?: string
   hop: number
-  turnStartedAt?: number
+  opening?: TerminalOutcomeEntry['opening']
 }
 
 export type ActiveTerminalOnward = PendingTerminalOnward & {
@@ -54,7 +56,7 @@ export function takeTerminalOnward(
   row: AgentStatusIpcPayload | null,
   adapter: { provider: AutomaticSwitchProvider; terminal?: unknown } | undefined,
   limit?: AutomaticSwitchTerminalLimit | null
-): claudeOnward.TerminalOnwardTakeResult {
+) {
   // Authority transfer removes the working row before the replacement row arrives.
   if (!row || !map.size) {
     return null
@@ -97,38 +99,41 @@ export function takeTerminalOnward(
 }
 
 export function maybeRememberTerminalOnward(
-  map: Map<string, PendingTerminalOnward>,
-  paneKey: string,
-  provider: AutomaticSwitchProvider,
-  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
-  previousPty: { ptyId: string; incarnationId?: string | null },
-  sourceAccountId: string | null,
+  context: Parameters<typeof continueLimitedTerminal>[0],
   originalCut: AutomaticAccountSwitchCut['cut'],
-  outcome: TerminalLimitSwitchOutcome,
-  state: claudeOnward.RememberOnwardRowState
+  originalId: string,
+  hop: number
 ): void {
-  const { latest, startStamp, originalId, hop = 0 } = state
-  if (outcome.outcome !== 'moved' || !outcome.continued) {
-    return
-  }
-  const replaced = terminal.paneForKey?.(paneKey)
-  const isNewIncarnation =
-    replaced &&
-    (replaced.pty.ptyId !== previousPty.ptyId ||
-      replaced.pty.incarnationId !== previousPty.incarnationId)
-  const acct = isNewIncarnation ? terminal.paneAccount(replaced) : undefined
-  if (typeof acct !== 'string' || acct === sourceAccountId) {
-    return
-  }
+  const {
+    pendingOnwardByPane: map,
+    entry,
+    account: sourceAccountId,
+    adapter,
+    terminal,
+    row
+  } = context
+  const { paneKey, pty, session } = context.pane
+  const { provider } = adapter
+  const latest = context.deps.readHookRow(paneKey)
   const allowed =
     provider === 'claude'
-      ? claudeOnward.canRememberClaudeTerminalOnward(state, replaced!.session?.id)
-      : !latest || latest.stateStartedAt === startStamp
+      ? claudeOnward.canRememberClaudeTerminalOnward(latest, entry, row.turnEndedAt, session?.id)
+      : !latest || latest.stateStartedAt === entry.stateStartedAt
   if (!allowed) {
     return
   }
-  const turnStartedAt =
-    provider === 'claude' ? claudeOnward.liveClaudeLeadTurnStartedAt(latest) : undefined
+  const replaced = terminal.paneForKey?.(paneKey)
+  if (
+    !replaced ||
+    (replaced.pty.ptyId === pty.ptyId && replaced.pty.incarnationId === pty.incarnationId) ||
+    (provider === 'claude' && replaced.session?.id !== session?.id)
+  ) {
+    return
+  }
+  const acct = terminal.paneAccount(replaced)
+  if (typeof acct !== 'string' || acct === sourceAccountId) {
+    return
+  }
   const key = paneIdentityKey(paneKey)
   map.delete(key)
   if (map.size >= 64) {
@@ -139,13 +144,14 @@ export function maybeRememberTerminalOnward(
     originalCut,
     originalId,
     cutId: automaticSwitchCutIdentity(originalId, originalCut),
-    ptyId: replaced!.pty.ptyId,
-    incarnationId: replaced!.pty.incarnationId,
-    sessionId: replaced!.session?.id,
+    ptyId: replaced.pty.ptyId,
+    incarnationId: replaced.pty.incarnationId,
+    sessionId: replaced.session?.id,
     accountId: acct,
     sourceAccountId,
     hop,
-    ...(turnStartedAt !== undefined && { turnStartedAt })
+    opening:
+      provider === 'claude' ? (entry.opening ?? claudeOnward.liveClaudeOpening(latest)) : undefined
   })
 }
 

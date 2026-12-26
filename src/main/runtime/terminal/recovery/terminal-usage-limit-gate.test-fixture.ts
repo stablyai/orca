@@ -1,6 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
+import { resolveOnwardHostAccount } from '../../../providers/accounts/automatic-switch-onward'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { expect, vi } from 'vitest'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -24,11 +27,7 @@ import { TerminalUsageLimit } from './terminal-usage-limit'
 
 export type AccountPane = AutomaticSwitchTerminalPane & { account: string }
 
-export const flushMicrotasks = async () => {
-  for (let i = 0; i < 6; i++) {
-    await Promise.resolve()
-  }
-}
+type HookOptions = { oldProcess?: boolean; promptId?: string; omitToken?: boolean }
 
 export function makeMoverTestDouble(movePane: AutomaticPaneMover['movePane']): AutomaticPaneMover {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticPaneMover double for unit tests
@@ -43,13 +42,22 @@ export function makeOnwardTestAdapter(args: {
   onSwitch: (cut: AutomaticAccountSwitchCut) => AutomaticAccountSwitchResult
   limit: NonNullable<NonNullable<AutomaticSwitchAdapter['terminal']>['limit']>
 }): AutomaticSwitchAdapter {
+  const handled: string[] = []
   return {
     provider: args.provider,
     label: args.provider,
     after: () => 0,
     idle: () => true,
     stateKey: () => 'k',
-    onwardAccount: (_c, _r, id) => (id === args.host() ? id : undefined),
+    onwardAccount: (root, _r, id) =>
+      resolveOnwardHostAccount(
+        { automaticAccountSwitchHandledCuts: { [args.provider]: handled } },
+        args.provider,
+        args.host(),
+        root,
+        id,
+        3
+      ),
     terminal: {
       agents: [args.provider],
       resumes: true,
@@ -60,11 +68,20 @@ export function makeOnwardTestAdapter(args: {
       warm: async () => true,
       limit: args.limit
     },
-    switch: async ({ cuts: [cut] }) => args.onSwitch(cut)
+    switch: async ({ cuts: [cut] }) => {
+      const result = args.onSwitch(cut)
+      if (!('reasons' in result)) {
+        handled.push(automaticSwitchCutIdentity(cut.id, cut.cut))
+      }
+      return result
+    }
   }
 }
 
-export async function createClaudeHookGate(paneKeys: readonly string[] = [PANE]) {
+export async function createClaudeHookGate(
+  paneKeys: readonly string[] = [PANE],
+  options: { processless?: boolean; tokenless?: boolean; differentSession?: boolean } = {}
+) {
   let clock = NOW
   const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock)
   const dir = mkdtempSync(join(tmpdir(), 'orca-claude-gate-'))
@@ -91,13 +108,17 @@ export async function createClaudeHookGate(paneKeys: readonly string[] = [PANE])
     k === PANE ? 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' : 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   const panes = new Map<string, AccountPane>()
   const gates = new Map<string, PromiseWithResolvers<boolean>[]>()
+  const deliveries = new Map<string, Promise<unknown>[]>()
   const moves: string[] = []
   const switches: { paneKey: string; onward: boolean; hop: number }[] = []
   let host = 'acc-a'
   const makePane = (k: string, account: string): AccountPane => ({
     agent: 'claude',
     paneKey: k,
-    session: { key: 'session_id', id: sidOf(k) },
+    session: {
+      key: 'session_id',
+      id: options.differentSession && account !== 'acc-a' ? sidOf('other') : sidOf(k)
+    },
     pty: { ...makePty(`${k}:${account}`), incarnationId: `inc:${account}` },
     account
   })
@@ -118,17 +139,21 @@ export async function createClaudeHookGate(paneKeys: readonly string[] = [PANE])
       return { ...cut, movedTo: host, ...(hop > 0 ? { hop } : {}) }
     }
   })
-  const moveCounts = new Map<string, number>()
   const mover = makeMoverTestDouble(async (_p, _t, pane, opts) => {
     const target = opts?.target ?? ''
-    const idx = moveCounts.get(pane.paneKey) ?? 0
-    moveCounts.set(pane.paneKey, idx + 1)
+    const previous = deliveries.get(pane.paneKey) ?? []
+    const outcome = trigger.awaitLimitSwitch(
+      pane.paneKey,
+      detector.latestRow(pane.paneKey)!.stateStartedAt
+    )!
+    deliveries.set(pane.paneKey, [...previous, outcome])
     moves.push(`${pane.paneKey === PANE ? '1' : '2'}:${target}`)
     panes.set(pane.paneKey, makePane(pane.paneKey, target))
     return {
       moved: true as const,
       ptyId: `${pane.paneKey}:${target}`,
-      followupAccepted: gates.get(pane.paneKey)?.[idx]?.promise ?? Promise.resolve(false)
+      followupAccepted:
+        gates.get(pane.paneKey)?.[previous.length]?.promise ?? Promise.resolve(false)
     }
   })
   const trigger = new TerminalUsageLimit({
@@ -143,11 +168,7 @@ export async function createClaudeHookGate(paneKeys: readonly string[] = [PANE])
   })
   detector.subscribe((c) => trigger.observe(c))
   const promptSeq = new Map<string, number>()
-  const post = async (
-    k: string,
-    payload: Record<string, unknown>,
-    opts?: { oldProcess?: boolean; promptId?: string }
-  ) => {
+  const post = async (k: string, payload: Record<string, unknown>, opts?: HookOptions) => {
     clock += 20
     const isOld = opts?.oldProcess ?? !oldGone.has(k)
     const n = (promptSeq.get(k) ?? 0) + (payload.hook_event_name === 'UserPromptSubmit' ? 1 : 0)
@@ -161,29 +182,31 @@ export async function createClaudeHookGate(paneKeys: readonly string[] = [PANE])
     const res = await postHookEvent(
       server,
       buildBody(
-        { session_id: sidOf(k), ...(pid ? { prompt_id: pid } : {}), ...payload },
+        { session_id: panes.get(k)!.session!.id, ...(pid ? { prompt_id: pid } : {}), ...payload },
         {
           paneKey: k,
           tabId: k === PANE ? 'tab-1' : 'tab-good',
-          agentProcess,
-          launchToken: `${isOld ? 'old' : 'new'}-${k}`
+          agentProcess: options.processless ? undefined : agentProcess,
+          launchToken:
+            options.tokenless || opts?.omitToken ? undefined : `${isOld ? 'old' : 'new'}-${k}`
         }
       )
     )
     expect(res.status).toBe(204)
-    await flushMicrotasks()
   }
-  const clearAndResume = async (k: string) => {
+  const clear = (k: string) => {
     clock += 20
     server.clearPaneState(k, { forgetAgentExit: true })
     oldGone.add(k)
-    await flushMicrotasks()
+  }
+  const clearAndResume = async (k: string) => {
+    clear(k)
     await post(k, { hook_event_name: 'SessionStart', source: 'resume' })
   }
   const accept = async (k: string, index = 0) => {
     clock += 20
     gates.get(k)![index]!.resolve(true)
-    await flushMicrotasks()
+    expect((await withTimeoutResult(deliveries.get(k)![index]!, 2000)).ok).toBe(true)
   }
   const triggerQuotaOnA = async (k: string) => {
     await post(k, { hook_event_name: 'SessionStart', source: 'startup' })
@@ -199,11 +222,7 @@ export async function createClaudeHookGate(paneKeys: readonly string[] = [PANE])
     await post(k, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
     await accept(k, index)
   }
-  const stopAuth = (
-    k: string,
-    message: string,
-    opts?: { oldProcess?: boolean; promptId?: string }
-  ) =>
+  const stopAuth = (k: string, message: string, opts?: HookOptions) =>
     post(
       k,
       {
@@ -229,6 +248,7 @@ export async function createClaudeHookGate(paneKeys: readonly string[] = [PANE])
     clearAndResume,
     accept,
     triggerQuotaOnA,
+    clear,
     followupAndAccept,
     stopAuth,
     cleanup

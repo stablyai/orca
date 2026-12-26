@@ -7,10 +7,7 @@ import type {
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
-import {
-  consumeTerminalOnwardResult,
-  noteClaudeWorkingTurnStart
-} from './claude-terminal-onward-gate'
+import { trackAutomaticAccountSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   classifyTerminalAdapterLimit,
   noteDisabledOrRemoteTerminalLimit,
@@ -60,24 +57,15 @@ export class TerminalUsageLimit {
     const beganWorking =
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
-    const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
     if (beganWorking) {
-      const row = noteClaudeWorkingTurnStart(
+      outcomes.trackTerminalWorkingTurn(
         change,
+        this.outcomeByPane.get(change.paneKey),
         this.pendingOnwardByPane,
-        previousStop,
-        this.deps.readHookRow
+        this.deps
       )
-      if (
-        previousStop &&
-        (!row ||
-          (!previousStop.resolvedAccount &&
-            outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt))
-      ) {
-        previousStop.superseded = true
-        previousStop.unhydrated = undefined
-      }
     }
+
     const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const switchingEnabled = this.deps.isSwitchingEnabled()
     const disabled = !switchingEnabled && this.sawEnabled
@@ -129,20 +117,19 @@ export class TerminalUsageLimit {
     if (isRestored && limit?.cause === 'prediction-denied') {
       return
     }
-    const onward = consumeTerminalOnwardResult(
-      retry
-        ? (retry.onward ?? null)
-        : isTurnEnd
-          ? takeTerminalOnward(
-              this.pendingOnwardByPane,
-              change.paneKey,
-              eligibleRow,
-              adapter,
-              limit
-            )
-          : null
-    )
-    if (onward === 'refused') {
+    const onward = retry
+      ? (retry.onward ?? null)
+      : isTurnEnd
+        ? takeTerminalOnward(this.pendingOnwardByPane, change.paneKey, eligibleRow, adapter, limit)
+        : null
+    if (onward && 'refused' in onward) {
+      trackAutomaticAccountSwitchContinued({
+        provider: 'claude',
+        surface: 'terminal',
+        hop: onward.hop,
+        result: 'failed_other',
+        reason: onward.refused
+      })
       return
     }
     if (!onward) {
@@ -291,8 +278,7 @@ export class TerminalUsageLimit {
       onward,
       onwardAccount: onwardAccount ?? undefined,
       turnEndedAt: entry.turnEndedAt,
-      stateStartedAt: () => entry.stateStartedAt,
-      firstTurnAt: () => entry.firstTurnAt,
+      entry,
       deps: this.deps,
       now,
       deadline,

@@ -1,3 +1,4 @@
+import { isLimitSwitchContinued, type TerminalOutcomeEntry } from './terminal-outcome-tracking'
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -177,10 +178,9 @@ export async function continueLimitedTerminal(
     terminal: AutomaticSwitchTerminalAdapter
     agy: boolean
     deps: TerminalUsageLimitDeps
+    entry: TerminalOutcomeEntry
     now: number
     deadline: number
-    stateStartedAt: () => number
-    firstTurnAt: () => number | undefined
     canContinue: () => boolean
   }
 ): Promise<TerminalLimitSwitchOutcome> {
@@ -277,25 +277,15 @@ export async function continueLimitedTerminal(
     isCurrent,
     canContinue
   })
-  const hop = switched.value && !('reasons' in switched.value) ? (switched.value.hop ?? 0) : 0
-  maybeRememberTerminalOnward(
-    args.pendingOnwardByPane,
-    paneKey,
-    adapter.provider,
-    terminal,
-    pane.pty,
-    account,
-    originalCut,
-    outcome,
-    {
-      latest: deps.readHookRow(paneKey),
-      startStamp: args.stateStartedAt(),
-      originalId,
-      hop,
-      firstTurnAt: args.firstTurnAt(),
-      originalEnd: row.turnEndedAt
-    }
-  )
-  trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
+  const { provider } = adapter
+  const moved = switched.value && !('reasons' in switched.value) ? switched.value : undefined
+  const hop = moved?.hop ?? 0
+  const continued = isLimitSwitchContinued(outcome)
+  if (continued && (provider !== 'claude' || canContinue())) {
+    maybeRememberTerminalOnward(args, originalCut, originalId, hop)
+  }
+  if (moved || outcome.outcome === 'moved') {
+    trackTerminalSwitchContinued(provider, hop, continued, deps.now() - turnEndedAt)
+  }
   return outcome
 }

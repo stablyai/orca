@@ -190,19 +190,14 @@ export function trackAutomaticAccountSwitchContinued(args: {
 
 export function trackTerminalSwitchContinued(
   provider: string,
-  result: AutomaticAccountSwitchResult | undefined,
-  outcome: { outcome: 'moved'; continued: boolean } | { outcome: 'unmoved' | 'superseded' },
+  hop: number,
+  continued: boolean,
   recoverMs: number
 ): void {
-  const movedResult = result && !('reasons' in result) ? result : undefined
-  if (!movedResult && outcome.outcome !== 'moved') {
-    return
-  }
-  const continued = outcome.outcome === 'moved' && outcome.continued
   trackAutomaticAccountSwitchContinued({
     provider,
     surface: 'terminal',
-    hop: movedResult?.hop ?? 0,
+    hop,
     result: continued ? 'turn_started' : 'not_continued',
     ...(continued ? { recoverMs } : {})
   })

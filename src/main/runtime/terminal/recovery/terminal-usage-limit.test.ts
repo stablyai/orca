@@ -1,3 +1,4 @@
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -25,7 +26,6 @@ import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/pr
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import {
   createClaudeHookGate,
-  flushMicrotasks,
   makeMoverTestDouble,
   makeOnwardTestAdapter,
   type AccountPane
@@ -391,7 +391,7 @@ async function withTelemetryCapture(
   const starts: (() => void)[] = []
   initTelemetry(store, (fn) => (starts.push(fn), () => {}))
   starts[0]?.()
-  await flushMicrotasks()
+  await new Promise<void>((resolve) => setImmediate(resolve))
   try {
     await run(() =>
       capturedTelemetry.filter((e) => e.event === 'automatic_account_switch_continued')
@@ -582,7 +582,54 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
     }
   })
 
-  it('handles two Claude terminals on B with different ends independently', async () => {
+  it.each(['other token', 'missing token', 'no tokens', 'other session'])(
+    'ignores an unowned failure with %s',
+    async (variant) => {
+      const g = await createClaudeHookGate([PANE], {
+        processless: true,
+        tokenless: variant === 'no tokens',
+        differentSession: variant === 'other session'
+      })
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE)
+        await g.stopAuth(PANE, LOGIN_EXPIRED, {
+          oldProcess: variant !== 'other session',
+          promptId: '',
+          omitToken: variant === 'missing token'
+        })
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  )
+
+  it('does not arm a delivery superseded by working activity during the cleared gap', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        g.clear(PANE)
+        g.trigger.observe({
+          ...movedToDone(),
+          paneKey: PANE,
+          kind: 'seeded',
+          phase: 'working',
+          fromTitle: true
+        })
+        await g.accept(PANE)
+        await g.post(PANE, { hook_event_name: 'SessionStart', source: 'resume' })
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+        await g.stopAuth(PANE, REFUSED_ORG)
+        expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(0)
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
+  it('keeps the refused terminal and its follower on B when only the follower expires', async () => {
     await withTelemetryCapture(true, async (events) => {
       const g = await createClaudeHookGate([PANE, GOOD_PANE])
       try {
@@ -592,11 +639,8 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
         await g.followupAndAccept(GOOD_PANE, 0)
         await g.stopAuth(PANE, REFUSED_ORG)
         await g.stopAuth(GOOD_PANE, LOGIN_EXPIRED)
-        expect(g.moves).toEqual(['1:acc-b', '2:acc-b', '2:acc-c'])
-        expect(g.switches).toEqual([
-          { paneKey: PANE, onward: false, hop: 0 },
-          { paneKey: GOOD_PANE, onward: true, hop: 1 }
-        ])
+        expect(g.moves).toEqual(['1:acc-b', '2:acc-b'])
+        expect(g.switches).toEqual([{ paneKey: PANE, onward: false, hop: 0 }])
         expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(1)
       } finally {
         g.cleanup()
@@ -672,7 +716,7 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
           now: () => NOW
         })
         trigger.observe(movedToDone())
-        await movedToB.promise
+        expect((await withTimeoutResult(movedToB.promise, 2000)).ok).toBe(true)
         row = stampChanged ? makeRow({ agentType: provider, stateStartedAt: NOW - 500 }) : null
         gate.resolve(true)
         await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
