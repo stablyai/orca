@@ -15,6 +15,10 @@ import {
   isWslMoveDesktopRewriteRegistryComplete,
   pendingWslMoveDesktopRewriteStores
 } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import {
+  wslMoveFinishedMoveOf,
+  type WslMoveFinishedMove
+} from '../quiescence/wsl-move-moved-distro-check'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export class WslMoveJournalUnreadableError extends Error {
@@ -93,16 +97,14 @@ export function readWslMoveChainSummary(
   journalKey: string
 ): {
   headPhase: WslMoveCutover['phase'] | undefined
-  finished: { migrationId: string; distroGuid?: string } | null
+  finished: WslMoveFinishedMove | null
 } {
   const chain = orderWslMoveCutoverChain(scanWslMoveCutovers(userDataPath), journalKey)
   const committed = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-  const move = chain.findLast((entry) => WSL_MOVE_CUTOVER_PHASES.indexOf(entry.phase) >= committed)
-  const distroGuid = move?.manifest.source.distroGuid
-  return {
-    headPhase: chain.at(-1)?.phase,
-    finished: move ? { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) } : null
-  }
+  const moves = chain
+    .filter((entry) => WSL_MOVE_CUTOVER_PHASES.indexOf(entry.phase) >= committed)
+    .map(({ migrationId, manifest }) => ({ migrationId, distroGuid: manifest.source.distroGuid }))
+  return { headPhase: chain.at(-1)?.phase, finished: wslMoveFinishedMoveOf(moves) }
 }
 
 /** Oldest-first delta chain; forks and gaps fail closed. */

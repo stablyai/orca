@@ -8,26 +8,45 @@ vi.mock('../../../wsl/host-lifecycle/wsl-host-gate', () => ({
 }))
 
 /** Only the host's connect: planning, exporting or asking about terminals would throw. */
-function depsWithUnprovenHost(): WslMoveDriverDeps {
+function depsWithUnprovenHost(
+  verdict: Awaited<ReturnType<WslMoveDriverDeps['checkDistro']>> = 'present'
+) {
+  const connectHost = vi.fn(async () => ({
+    environmentId: 'wsl:Ubuntu',
+    name: 'Ubuntu',
+    capabilities: [ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY],
+    serverState: 'restart-offered'
+  }))
   const deps = {
     userDataPath: '/unused',
-    connectHost: async () => ({
-      environmentId: 'wsl:Ubuntu',
-      name: 'Ubuntu',
-      capabilities: [ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY],
-      serverState: 'restart-offered'
-    })
+    checkDistro: async () => verdict,
+    connectHost
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal reads only these.
-  return deps as unknown as WslMoveDriverDeps
+  return { deps: deps as unknown as WslMoveDriverDeps, connectHost }
 }
 
 it('refuses a move before anything pauses when the host cannot prove its distro', async () => {
   expect(
-    await prepareWslMove(depsWithUnprovenHost(), { distro: 'Ubuntu' }, 'move-1', new Date(0))
+    await prepareWslMove(depsWithUnprovenHost().deps, { distro: 'Ubuntu' }, 'move-1', new Date(0))
   ).toEqual({
     outcome: 'refused',
     code: 'wsl_move_host_update_required',
     detail: 'host-distro-id-unproven'
   })
 })
+
+it.each([
+  ['replaced', 'wsl_move_distro_replaced'],
+  ['unknown', 'wsl_move_distro_unverified']
+] as const)(
+  'connects no host, so installs nothing, when the distro is %s',
+  async (verdict, code) => {
+    const { deps, connectHost } = depsWithUnprovenHost(verdict)
+    expect(await prepareWslMove(deps, { distro: 'Ubuntu' }, 'move-1', new Date(0))).toEqual({
+      outcome: 'refused',
+      code
+    })
+    expect(connectHost).not.toHaveBeenCalled()
+  }
+)

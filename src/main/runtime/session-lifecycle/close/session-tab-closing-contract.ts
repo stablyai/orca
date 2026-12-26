@@ -12,6 +12,7 @@ import type { TerminalSurfaceRetirements } from '../../session-tabs/terminal-ret
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
@@ -26,6 +27,7 @@ export type SessionTabClosing = {
 }
 
 export type SessionTabClosingDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration

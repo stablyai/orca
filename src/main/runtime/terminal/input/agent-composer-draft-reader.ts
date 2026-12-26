@@ -16,6 +16,11 @@ import {
 } from '../wait/antigravity-readiness-screen'
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readCursorAgentPasteDraft } from '../../../../shared/terminal/input/cursor-agent-composer-draft'
+import { readKimiComposerDraft } from '../../../../shared/terminal/input/kimi-composer'
+import {
+  miniMaxCodeProjectedDraftHolds,
+  readMiniMaxCodeComposerDraft
+} from '../../../../shared/terminal/input/minimax-code-composer'
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
@@ -119,12 +124,18 @@ function isInsideOpenCodeComposerBox(context: TerminalCursorContext): boolean {
   return cursorLine > 0 && !rows[0] && spacer > cursorLine && spacer < rows.length - 1
 }
 
-function readPiOrOmpComposerDraft(
+function readAgentEditorDraft(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
 ): string | null {
   if (agent === 'pi') {
     return readPiComposerDraft(context)
+  }
+  if (agent === 'kimi') {
+    return readKimiComposerDraft(context)
+  }
+  if (agent === 'minimax-code') {
+    return readMiniMaxCodeComposerDraft(context)
   }
   // Why: OMP's other shapes fall back to the standard reader, which knows only the `❯` ones.
   return agent === 'omp' ? readOmpComposerDraft(context) : null
@@ -150,7 +161,7 @@ export function readRecognizedAgentComposerDraftFromContext(
     }
     return isInsideOpenCodeComposerBox(context) ? '' : null
   }
-  const agentDraft = readPiOrOmpComposerDraft(context, agent)
+  const agentDraft = readAgentEditorDraft(context, agent)
   if (agentDraft !== null) {
     return agentDraft
   }
@@ -190,7 +201,7 @@ export function readAgentComposerDraftFromScreen(
   if (agent === 'opencode' || agent === 'opencode2') {
     return (context && readOpenCodeComposerDraft(context)) ?? undefined
   }
-  const agentDraft = readPiOrOmpComposerDraft(context, agent)
+  const agentDraft = readAgentEditorDraft(context, agent)
   if (agentDraft !== null) {
     return agentDraft || undefined
   }
@@ -227,6 +238,7 @@ export function verifyDeferredPointerOnProviderScreen(
     agent === 'opencode2' ||
     agent === 'pi' ||
     agent === 'omp' ||
+    agent === 'kimi' ||
     agent === 'copilot'
   ) {
     return composerDraft && isHeldAgentPromptDraft(composerDraft, pointer, 0)
@@ -242,6 +254,7 @@ export function verifyDeferredPointerOnProviderScreen(
 /** True when a provider snapshot (without a live whole-screen model) shows a user draft in the composer. */
 export function providerVisibleScreenHasComposerDraft(
   screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
+  agent: TerminalAgent | null,
   isAntigravity: boolean,
   allowProjectedDraft: boolean
 ): boolean {
@@ -256,7 +269,12 @@ export function providerVisibleScreenHasComposerDraft(
   }
   // Why gate projected draft on driving input: the painted composer can hold a Claude dim
   // suggestion on an untouched reattached pane (#38015).
-  return allowProjectedDraft && Boolean(projectedComposerDraft(screen))
+  return (
+    allowProjectedDraft &&
+    (agent === 'minimax-code'
+      ? miniMaxCodeProjectedDraftHolds(screen.draft)
+      : Boolean(projectedComposerDraft(screen)))
+  )
 }
 
 function isAntigravityVisibleComposerEmpty(lines: readonly string[]): boolean {

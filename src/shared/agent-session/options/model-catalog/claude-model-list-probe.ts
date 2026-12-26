@@ -80,6 +80,9 @@ function claudeAliasLabel(
   return `${qualified} ${suffix}`
 }
 
+/** Aliases that run another model in plan mode, so they never stand in for the one the CLI says they resolve to. */
+const PLAN_MODE_ALIASES: ReadonlySet<string> = new Set(['haiku', 'opusplan'])
+
 export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
 
 /** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,
@@ -88,10 +91,41 @@ export function claudeListingRows<
   T extends { id: string; label: string; resolvedModel?: string | null }
 >(entries: readonly T[]): ClaudeListingRow<T>[] {
   const choices = entries.filter((entry) => entry.id !== 'default')
+  const customLabel = (id: string, label: string) =>
+    label !== id &&
+    label !== claudeListedModelLabel(id) &&
+    (!hasWindowSuffix(id) || label !== claudeListedModelLabel(withoutWindowSuffix(id)))
+  const labelledModels = new Set(
+    choices
+      .filter(
+        ({ id, label, resolvedModel }) =>
+          claudeListedRowId(id, resolvedModel) === id && customLabel(id, label)
+      )
+      .map(({ id, resolvedModel }) => resolvedModel || id)
+  )
+  // Settings that name both a model's row and its alias (`modelPicker.options`) get no third, id-named row.
+  const labelledAliases = choices.filter(({ id, label, resolvedModel }) => {
+    const runs = claudeListedRowId(id, resolvedModel)
+    return (
+      runs !== id &&
+      !PLAN_MODE_ALIASES.has(id) &&
+      !hasWindowSuffix(id) &&
+      labelledModels.has(runs) &&
+      customLabel(id, label) &&
+      customLabel(runs, label)
+    )
+  })
+  const aliasedModels = new Set(
+    labelledAliases.map(({ id, resolvedModel }) => claudeListedRowId(id, resolvedModel))
+  )
   const rows: ClaudeListingRow<T>[] = []
   for (const entry of choices) {
     const id = claudeListedRowId(entry.id, entry.resolvedModel)
-    if (id !== 'default' && !rows.some((row) => row.id === id)) {
+    if (
+      id !== 'default' &&
+      (entry.id === id || !aliasedModels.has(id)) &&
+      !rows.some((row) => row.id === id)
+    ) {
       const label = id === entry.id ? entry.label : claudeListedModelLabel(id)
       rows.push({ entry, id, label, isDefault: false })
     }
@@ -110,11 +144,29 @@ export function claudeListingRows<
       row.label = `${row.label}${labelFromModelId(row.id.slice(plain.length))}`
     }
   }
+  const addAliases = (aliases: readonly T[]) => {
+    for (const entry of aliases) {
+      if (!rows.some((row) => row.id === entry.id)) {
+        rows.push({
+          entry,
+          id: entry.id,
+          label: claudeAliasLabel(entry.id, entry.label, rows),
+          isDefault: false
+        })
+      }
+    }
+  }
+  addAliases(labelledAliases)
   const defaultEntry = entries.find((entry) => entry.id === 'default')
   const defaultRuns = defaultEntry?.resolvedModel
   if (defaultEntry && defaultRuns && defaultRuns !== 'default') {
     const runs =
       rows.find((row) => row.id === defaultRuns) ??
+      rows.find(
+        (row) =>
+          row.entry.resolvedModel === defaultRuns &&
+          hasWindowSuffix(row.id) === hasWindowSuffix(defaultRuns)
+      ) ??
       rows.find((row) => baseModelId(row.id) === baseModelId(defaultRuns))
     if (runs) {
       runs.isDefault = true
@@ -127,16 +179,7 @@ export function claudeListingRows<
       })
     }
   }
-  for (const entry of choices) {
-    if (!rows.some((row) => row.id === entry.id)) {
-      rows.push({
-        entry,
-        id: entry.id,
-        label: claudeAliasLabel(entry.id, entry.label, rows),
-        isDefault: false
-      })
-    }
-  }
+  addAliases(choices)
   return rows
 }
 

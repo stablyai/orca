@@ -161,7 +161,6 @@ const TS_SOURCE_TWINS = {
   '.cjs': ['.cts']
 }
 
-// Why not ci-unit-dependency-graph: it keeps every plausible candidate, which cannot prove a run.
 export function resolveRuntimeImport(importer, specifier, files) {
   const base = sourceImportPath(importer, specifier)
   if (base === null) {

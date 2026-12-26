@@ -15,6 +15,12 @@ import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
+import {
+  getRepoLocationKey,
+  missingRemoteConfigs,
+  readRemoteConfigStamp
+} from './missing-remote-config'
 
 const NO_IDENTITY_RETRY_TTL_MS = 5 * 60 * 1000
 // Refresh renamed/transferred projects without probing on every list call.
@@ -50,10 +56,6 @@ const probeRetryAfterByLocation = new Map<string, number>()
 const pendingChangeListeners = new Set<() => void>()
 let sweepInFlight: Promise<void> | null = null
 let rerunRequested = false
-
-function getRepoLocationKey(repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>): string {
-  return `${getRepoExecutionHostId(repo)}\0${repo.path}`
-}
 
 // Bare runtime stamps address files here; nested SSH targets belong to the peer.
 function getRepoProbeHostId(repo: Repo): ExecutionHostId | null {
@@ -146,12 +148,18 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     const git = getProjectRuntimeReadGitOptions(store, repo)
     // Git on a stopped distro's repo boots it; no deadline, so the next sweep retries once it runs.
     // Checked synchronously first so host repos keep probing without an extra await.
-    if (
-      wslDistroForPath(repo.path, git.wslDistro) &&
-      (await blockedWslDistroForPath(repo.path, git.wslDistro))
-    ) {
+    const distro = wslDistroForPath(repo.path, git.wslDistro)
+    if (distro && (await blockedWslDistroForPath(repo.path, git.wslDistro))) {
       return false
     }
+    // A desktop window's Git watcher reports config changes. Read before Git so none is missed.
+    const configStamp =
+      !repo.gitRemoteIdentity &&
+      hostId === LOCAL_EXECUTION_HOST_ID &&
+      !hasLiveFullWindowOrFallback(null) &&
+      !distro
+        ? await readRemoteConfigStamp(repo, controller.signal)
+        : null
     const result = await probeGitRemoteIdentity(repo.path, hostId, {
       signal: controller.signal,
       // Only the project-runtime Git router reads it, to wait for a stopped distro; main's sweep keeps its tier.
@@ -173,7 +181,13 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     if (!identity) {
       probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
       // Unreachable hosts leave identity pending; only a successful git read can settle no-remote.
-      return result.status === 'no-remote' ? writeIdentity(store, repo, null) : false
+      if (result.status !== 'no-remote') {
+        return false
+      }
+      if (configStamp) {
+        missingRemoteConfigs.set(locationKey, configStamp)
+      }
+      return writeIdentity(store, repo, null)
     }
 
     probeRetryAfterByLocation.set(locationKey, Date.now() + RESOLVED_IDENTITY_REFRESH_TTL_MS)
@@ -200,6 +214,7 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
 
 function retireLocation(locationKey: string): void {
   probeRetryAfterByLocation.delete(locationKey)
+  missingRemoteConfigs.delete(locationKey)
   inFlightProbesByLocation.get(locationKey)?.controller.abort()
   inFlightProbesByLocation.delete(locationKey)
 }

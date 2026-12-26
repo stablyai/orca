@@ -441,7 +441,8 @@
       "overrides": [
         {
           "files": [
-            "resources/plugins/declarative/*.mjs"
+            "resources/plugins/declarative/*.mjs",
+            "src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts"
           ],
           "rules": [
             "eslint/max-lines"

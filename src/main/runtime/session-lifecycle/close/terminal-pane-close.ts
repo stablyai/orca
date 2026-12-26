@@ -31,7 +31,7 @@ export class TerminalPaneClose {
     const { records, sessions, tabs } = this.deps
     const { tabId } = target
     return resolveTerminalCloseTarget(target, {
-      rendererListsTab: records.tabs.has(tabId),
+      rendererListsTab: records.windowTabs.has(tabId),
       snapshotRows: (tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs ?? []).filter(
         (row): row is RuntimeMobileSessionTerminalTab =>
           row.type === 'terminal' && row.parentTabId === tabId
@@ -71,7 +71,11 @@ export class TerminalPaneClose {
     const pty = tabs.findPtyForMobileTerminalTab(worktreeId, tab)
     if (pty) {
       ptyHost.ptyController?.kill(pty.ptyId)
-    } else if (!records.tabs.has(tab.parentTabId) && tab.ptyId && parseAppSshPtyId(tab.ptyId)) {
+    } else if (
+      !records.windowTabs.has(tab.parentTabId) &&
+      tab.ptyId &&
+      parseAppSshPtyId(tab.ptyId)
+    ) {
       // Without renderer kill ownership, a dormant SSH pane's durable id is the stop authority.
       ptyHost.ptyController?.kill(tab.ptyId)
     }
@@ -88,7 +92,7 @@ export class TerminalPaneClose {
         candidate.leafId === leafId
     )
     // Why: a renderer that lists the tab republishes its own snapshot once it drops the pane.
-    if (!snapshot || !row || records.tabs.has(tabId)) {
+    if (!snapshot || !row || records.windowTabs.has(tabId)) {
       return
     }
     const proof = tabEdits.sessionRowTerminals.retirementProofOf(worktreeId, row)

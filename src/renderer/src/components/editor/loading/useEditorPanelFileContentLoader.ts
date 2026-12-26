@@ -268,7 +268,7 @@ export function useEditorPanelFileContentLoader({
           : null
         const loaded = byteSource ? { ...result, byteSource } : result
         setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
-        stampCleanTabDiskBaseline(id, result)
+        stampCleanTabDiskBaseline(id, result, result.diskSignature)
         noteExtOk('content', options, useAppStore.getState(), id, result, filePath)
       } catch (err) {
         if (!requestCurrent()) {

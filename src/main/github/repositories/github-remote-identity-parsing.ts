@@ -1,4 +1,7 @@
-import { normalizeGitHubRemoteHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import {
+  foldGitHubWwwRemoteHost,
+  normalizeGitHubRemoteHost
+} from '../../../shared/git/remotes/git-remote-host-alias'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
@@ -87,7 +90,7 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
   const sshMatch = SCP_REMOTE_PATTERN.exec(trimmed)
   if (sshMatch) {
     const path = parseGitHubRemotePath(sshMatch[2])
-    return path ? { host: normalizeGitHubRemoteHost(sshMatch[1]), ...path } : null
+    return path ? { host: foldGitHubWwwRemoteHost(sshMatch[1]), ...path } : null
   }
   const userless = userlessGitHubScpRemote(trimmed)
   const userlessPath = userless && parseGitHubRemotePath(userless.path)
@@ -105,7 +108,7 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)
-    return path ? { host: normalizeGitHubRemoteHost(hostFromRemoteUrl(url)), ...path } : null
+    return path ? { host: foldGitHubWwwRemoteHost(hostFromRemoteUrl(url)), ...path } : null
   } catch {
     return null
   }
