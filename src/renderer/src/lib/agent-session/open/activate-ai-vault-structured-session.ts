@@ -1,6 +1,6 @@
 import { openDesktopStructuredSessionInteraction } from './open-existing-structured-session'
 import type { StructuredSessionOpenAdapterDeps } from './open-existing-structured-session'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
@@ -20,11 +20,15 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { nativeChatRestartStillStarting } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
 import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-failure-toast'
-import { openOnPairedServer, pairedServerToAsk } from './paired-server-open'
+import {
+  followPairedOpenRedirect,
+  selectPairedOpenRedirect,
+  type PairedOpenRedirect
+} from './remote-paired-server-redirect'
 import { openingSessionId } from './structured-session-restore'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
 import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import {
   openBotGroupMemberRoom,
   openLocatedBotGroupMemberRoom,
@@ -68,11 +72,12 @@ export async function activateAiVaultStructuredSession(
     deps?: StructuredSessionActivationDeps
     feedback?: StructuredSessionOpenFeedback
     retry: () => Promise<unknown>
+    current?: () => boolean
     onSuperseded?: () => void
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
-  if (!session.structuredSession) {
+  if (!session.structuredSession || options?.current?.() === false) {
     return false
   }
   if (!options?.deps?.signal) {
@@ -90,7 +95,7 @@ export async function activateAiVaultStructuredSession(
   const intent = watchChatOpenIntent(
     options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
   )
-  const current = () => !intent.moved()
+  const current = () => !intent.moved() && options?.current?.() !== false
   try {
     if (
       !isBotGroupMemberSession(session.structuredSession.sessionId) &&
@@ -133,6 +138,7 @@ export async function activateAiVaultStructuredSession(
 type DesktopStructuredSessionOpenOptions = {
   target?: RuntimeClientTarget
   pairedServer?: string
+  allowPairedRedirect?: boolean
   deps?: StructuredSessionActivationDeps
   locate?: StructuredSessionOpenDeps['locate']
   feedback?: StructuredSessionOpenFeedback
@@ -160,11 +166,13 @@ async function openDesktopStructuredSessionWhileCurrent(
   options: DesktopStructuredSessionOpenOptions,
   current: () => boolean
 ): Promise<StructuredSessionOpenResult> {
-  const { target, deps, locate, feedback, retry } = options
+  const { target, deps, locate, feedback, retry, allowPairedRedirect = true } = options
+  const agent = source.kind === 'sender' ? source.displayName : source.agent
+  const base = feedback ?? deps ?? structuredSessionOpenFeedback
   // Read when the open starts: the selection may move before it settles.
   const pairedHostId = openingPairedHostId(source, target)
   const retryOpen = retry === 'open' ? () => openDesktopStructuredSession(source, options) : retry
-  let pairedServer: string | undefined
+  let redirect: PairedOpenRedirect | undefined
   let groupMember: LocatedBotGroupMember | undefined
   const result = await openDesktopStructuredSessionInteraction(source, {
     target,
@@ -178,43 +186,43 @@ async function openDesktopStructuredSessionWhileCurrent(
       if (groupMember) {
         return
       }
-      pairedServer = pairedServerToAsk(answer, owner, options.pairedServer)
-      if (!pairedServer) {
-        presentDesktopStructuredSession(
-          answer,
-          source,
-          feedback ?? deps ?? structuredSessionOpenFeedback,
-          pairedHostId,
-          { owner, retry: retryOpen }
-        )
+      redirect = allowPairedRedirect
+        ? selectPairedOpenRedirect(answer, owner, options.pairedServer)
+        : undefined
+      if (!redirect) {
+        presentDesktopStructuredSession(answer, source, base, pairedHostId, {
+          owner,
+          retry: retryOpen
+        })
       }
     }
   })
   if (groupMember) {
-    return openLocatedBotGroupMemberRoom(
-      groupMember,
-      source.kind === 'sender' ? source.displayName : source.agent,
-      {
-        current: () => current() && deps?.current?.() !== false,
-        feedback: feedback ?? deps ?? structuredSessionOpenFeedback,
-        retry: retryOpen ?? (() => openDesktopStructuredSession(source, options)),
-        signal: deps?.signal
-      }
-    )
+    return openLocatedBotGroupMemberRoom(groupMember, agent, {
+      current: () => current() && deps?.current?.() !== false,
+      feedback: base,
+      retry: retryOpen ?? (() => openDesktopStructuredSession(source, options)),
+      signal: deps?.signal
+    })
   }
-  if (!pairedServer || !current()) {
-    return pairedServer ? { kind: 'superseded' } : result
+  if (!redirect) {
+    return result
   }
-  // This computer started it on a paired server, which alone knows where it runs: ask there, as
-  // `worker-show --environment` does.
-  const agent = source.kind === 'sender' ? source.displayName : source.agent
-  const base = feedback ?? deps ?? structuredSessionOpenFeedback
-  return openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
-    openDesktopStructuredSessionWhileCurrent(
-      source,
-      { ...options, pairedServer: undefined, locate: undefined, target: host, feedback: onServer },
-      current
-    )
+  const redirectOptions = (host: RuntimeClientTarget, onHost: StructuredSessionOpenFeedback) => ({
+    ...options,
+    pairedServer: undefined,
+    allowPairedRedirect: false,
+    locate: undefined,
+    target: host,
+    feedback: onHost
+  })
+  return followPairedOpenRedirect(
+    redirect,
+    agent,
+    base,
+    (host, onHost) =>
+      openDesktopStructuredSessionWhileCurrent(source, redirectOptions(host, onHost), current),
+    { current: () => current() && deps?.current?.() !== false, signal: deps?.signal }
   )
 }
 

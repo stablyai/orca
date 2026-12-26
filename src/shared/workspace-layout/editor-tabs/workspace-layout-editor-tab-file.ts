@@ -117,7 +117,7 @@ function tabEntityIds(tabs: readonly { entityId: string }[]): ReadonlySet<string
   return ids
 }
 
-/** The record an editor tab shows; in a layout-owner build a bare path skips owned-id tabs' records. */
+/** The record an editor tab shows; a bare path skips owned-id tabs' records. */
 export function editorTabFile<F extends FileOwner>(
   workspace: EditorWorkspace<F>,
   entityId: string
@@ -237,4 +237,28 @@ export function keptAfterEditorClose<F extends FileOwner>(
     }
   }
   return (file) => !closed.has(file) || shown.has(file)
+}
+
+/** Whether another non-preview editor tab in the workspace holds the same file record as `tabId`. */
+export function hasOtherEditorView<F extends FileOwner>(
+  workspace: {
+    worktreeId: string
+    tabs: readonly { id: string; entityId: string; kind?: string; contentType?: string }[]
+    editorFiles?: readonly F[]
+    editorViews?: Readonly<Record<string, { view: { mode: string } }>>
+  },
+  tabId: string,
+  entityId: string
+): boolean {
+  const file = editorTabFile(workspace, entityId)
+  if (!file) {
+    return false
+  }
+  return workspace.tabs.some(
+    (entry) =>
+      entry.id !== tabId &&
+      (entry.kind === 'editor' || entry.contentType === 'editor') &&
+      workspace.editorViews?.[entry.id]?.view.mode !== 'markdown-preview' &&
+      editorTabNamesFile(workspace, entry.entityId, file)
+  )
 }

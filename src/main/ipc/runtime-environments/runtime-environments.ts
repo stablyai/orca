@@ -11,6 +11,7 @@ import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { noteWslHostWorktreeListing } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
@@ -19,11 +20,13 @@ import {
 import { isRuntimeEnvironmentManuallyDisconnected } from './connectivity/runtime-environment-manual-disconnect'
 import {
   closeRemoteRuntimeRequestConnection,
-  getRuntimeEnvironmentStatusOwner
+  getRuntimeEnvironmentStatusOwner,
+  getRuntimeEnvironmentStatusSnapshots
 } from './connections/runtime-environment-request-connections'
+import { createSavedRuntimeEnvironmentStatusActivator } from './status/runtime-environment-status-activation'
 import { setRefusedPairingHandlers } from './pairing/runtime-environment-pairing-refusal-registry'
 import { setManagedOrcadPairingRepairedListener } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
-import { forgetManagedOrcadAutomaticFailures } from '../../managed-server/lifecycle/orcad-managed-tunnel'
+import { forgetManagedOrcadAutomaticFailures } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
 import {
   advanceRuntimeEnvironmentTransportGeneration,
   onRuntimeEnvironmentTransportGenerationRetired
@@ -31,7 +34,7 @@ import {
 import { resetSharedControlSupport } from './connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
-import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
+import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
@@ -43,10 +46,7 @@ import {
   type RemovedRuntimeEnvironmentReconciler
 } from './catalog/runtime-environment-removed-transports'
 import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
-import {
-  forgetPortForwardsOfRemovedEnvironments,
-  registerRuntimeEnvironmentPortForwardHandlers
-} from './port-forwarding/runtime-environment-port-forward-handlers'
+import { registerRuntimeEnvironmentPortForwardHandlers } from './port-forwarding/runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
 import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
@@ -156,35 +156,30 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-/** The known hosts prove which are gone; their sessions and port forwards go with them. */
-async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const known = await readKnownRuntimeHostIds(getUserDataPath())
-  try {
-    reconcileOrphanedRuntimeSessions(store, known)
-  } catch (error) {
-    console.warn('[runtime-environments] orphaned session reconcile failed:', error)
-  }
-  await forgetPortForwardsOfRemovedEnvironments(known)
-}
-
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
 let retireRemovedHosts: (() => Promise<void>) | null = null
 let removedServers: RemovedRuntimeEnvironmentReconciler | undefined
+let savedEnvironmentsRoot: string | null = null
+let savedEnvironmentsGeneration = 0
+let handlersRegistered = false
 
 /** A share ended or was removed: its host's saved session goes now, not at a later restart. */
 export function retireStateOfEndedSharedHosts(): Promise<void> {
   return retireRemovedHosts?.() ?? Promise.resolve()
 }
 
-export async function registerRuntimeEnvironmentHandlers(
+/** Saved servers' status and removal, owned by main whether or not a window opens (headless serve). */
+export async function startSavedRuntimeEnvironments(
   store: Store,
-  readDesktopConnectorAccount: () => string | null,
-  hostInitialization?: Promise<void>,
-  shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
+  hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
   removedServers?.stop()
+  const generation = ++savedEnvironmentsGeneration
+  const isCurrent = (): boolean => generation === savedEnvironmentsGeneration
+  savedEnvironmentsRoot = getUserDataPath()
+  const statusActivator = createSavedRuntimeEnvironmentStatusActivator(getUserDataPath, isCurrent)
   // Settings' Remove invalidates its own server; a CLI or script removal only rewrites the
   // registry, and the server's sockets would otherwise redial until restart (#20995).
   const reconciler = createRemovedRuntimeEnvironmentReconciler({
@@ -193,22 +188,88 @@ export async function registerRuntimeEnvironmentHandlers(
     load: async () => void (await keptSharedHostEnvironmentIds()),
     readKnown: () => readKnownRuntimeHostIds(getUserDataPath()),
     listHeldIds: listHeldEnvironmentIds,
-    retire: invalidateRuntimeEnvironmentTransport
+    retire: (environmentId) => {
+      // Its owner goes with it, so a same-id re-add the next pass lists counts as new.
+      statusActivator.forget(environmentId)
+      return invalidateRuntimeEnvironmentTransport(environmentId)
+    }
   })
   removedServers = reconciler
   retireRemovedHosts = () => retireStateOfRemovedEnvironments(store)
-  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
-    reconciler.request()
-    // CLI and recipe removals skip the Settings path; drop their session partitions here too.
-    await retireStateOfRemovedEnvironments(store)
-    publishRuntimeEnvironmentCatalogChanged()
+  setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
+  setRefusedPairingHandlers({
+    recover: async (environmentId) => {
+      const { recoverRefusedManagedPairing } =
+        await import('./pairing/runtime-environment-managed-pairing-refusal')
+      return await recoverRefusedManagedPairing(getUserDataPath(), environmentId)
+    },
+    sharedControl: async (environmentId, refusedPairingKey) => {
+      const { handleManagedSharedControlRefusal } =
+        await import('./pairing/runtime-environment-managed-pairing-refusal')
+      return await handleManagedSharedControlRefusal(
+        getUserDataPath(),
+        environmentId,
+        refusedPairingKey
+      )
+    },
+    connectRequested: (environmentId) =>
+      forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)
   })
+  const launchReady = (async () => {
+    await hostInitialization
+    await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])
+  })()
+  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
+    if (!isCurrent()) {
+      return
+    }
+    reconciler.request()
+    try {
+      // CLI and recipe removals skip the Settings path; drop their session partitions here too.
+      await retireStateOfRemovedEnvironments(store)
+      if (!isCurrent()) {
+        return
+      }
+      publishRuntimeEnvironmentCatalogChanged()
+      // Headless serve has no window to open status for a server saved while it runs (CLI add).
+      await launchReady
+      if (!isCurrent()) {
+        return
+      }
+      await statusActivator.activate({ onlyNew: true })
+    } catch (error) {
+      console.warn('[runtime-environments] registry watch update failed:', error)
+    }
+  })
+  await launchReady
+  if (!isCurrent()) {
+    return
+  }
+  reconciler.request()
+  await retireStateOfRemovedEnvironments(store)
+  if (!isCurrent()) {
+    return
+  }
+  await statusActivator.activate()
+}
+
+export async function registerRuntimeEnvironmentHandlers(
+  store: Store,
+  readDesktopConnectorAccount: () => string | null,
+  hostInitialization?: Promise<void>,
+  shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
+): Promise<void> {
   for (const pending of pendingSubscriptions.values()) {
     pending.close()
   }
   pendingSubscriptions.clear()
-  // Direct re-registration must not accumulate binary-send listeners.
-  resetSharedControlSupport()
+  // Opening a desktop window on a running headless serve keeps its live owners and sockets intact.
+  const keepLiveServeOwners = !handlersRegistered && savedEnvironmentsRoot === getUserDataPath()
+  handlersRegistered = true
+  if (!keepLiveServeOwners) {
+    // Direct re-registration must not accumulate binary-send listeners.
+    resetSharedControlSupport()
+  }
   for (const channel of RUNTIME_ENVIRONMENT_HANDLER_CHANNELS) {
     ipcMain.removeHandler(channel)
   }
@@ -218,29 +279,25 @@ export async function registerRuntimeEnvironmentHandlers(
     getUserDataPath,
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
-  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
+  registerRuntimeEnvironmentPortForwardHandlers({
+    getUserDataPath,
+    savedForwards: store.parts.pairedPortForwards,
+    getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
+  })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
-    (environment, method, response) =>
-      recordHostRepoCatalogAnswer(store, environment, method, response),
+    (environment, method, response) => {
+      recordHostRepoCatalogAnswer(
+        store.parts.hostRepoCatalogSnapshots,
+        environment,
+        method,
+        response
+      )
+      noteWslHostWorktreeListing(environment, method, response)
+    },
     store
   )
-  setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
-  setRefusedPairingHandlers({
-    recover: async (environmentId) => {
-      const { recoverRefusedManagedPairing } =
-        await import('./pairing/runtime-environment-managed-pairing-refusal')
-      return await recoverRefusedManagedPairing(getUserDataPath(), environmentId)
-    },
-    sharedControl: async (environmentId) => {
-      const { handleManagedSharedControlRefusal } =
-        await import('./pairing/runtime-environment-managed-pairing-refusal')
-      return await handleManagedSharedControlRefusal(getUserDataPath(), environmentId)
-    },
-    connectRequested: (environmentId) =>
-      forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)
-  })
   registerLazyRuntimeEnvironmentHandlers({
     store,
     getUserDataPath,
@@ -257,24 +314,8 @@ export async function registerRuntimeEnvironmentHandlers(
         return
       }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store, environmentId, method, response)
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
     }
   })
-  await hostInitialization
-  await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])
-  reconciler.request()
-  await retireStateOfRemovedEnvironments(store)
-  await Promise.all(
-    (await listEnvironments(getUserDataPath())).map(async (environment) => {
-      if (
-        !isRuntimeEnvironmentManuallyDisconnected(environment.id) &&
-        !isGatedOffWslHost(environment)
-      ) {
-        const owner = await getRuntimeEnvironmentStatusOwner(getUserDataPath(), environment.id)
-        if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-          owner.activate()
-        }
-      }
-    })
-  )
+  await startSavedRuntimeEnvironments(store, hostInitialization)
 }

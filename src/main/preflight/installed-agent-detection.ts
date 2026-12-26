@@ -8,11 +8,8 @@ import {
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
 } from '../../shared/agent-launch/catalog/tui-agent-detection-commands'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
 import { normalizeDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
@@ -30,10 +27,6 @@ export type InstalledAgentDetectionOptions = {
   onlyTuiAgent?: TuiAgent
   /** Passive revalidation: reuse already-hydrated Windows registry PATH and Codex app dirs without new queries. */
   useCachedPathOnly?: boolean
-  /** Optional workspace/folder/repo cwd for version-manager shim resolution; host rosters default to home. */
-  cwd?: string
-  /** Clear cached version-manager shim probes before scanning (explicit Refresh). */
-  clearShimCache?: boolean
 }
 
 function activeDetectionCommands(
@@ -110,11 +103,6 @@ export async function detectInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
 ): Promise<string[]> {
-  if (options?.clearShimCache) {
-    ;(
-      await import('../../shared/shell/command-resolution/version-manager-shims.js')
-    ).clearVersionManagerShimCache()
-  }
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
@@ -127,8 +115,7 @@ export async function detectInstalledAgents(
   ]
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
-    ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {}),
-    ...(options?.cwd ? { cwd: options.cwd } : {})
+    ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
   })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
   // Orca's own copies live on this host, not in a WSL guest; terminals get their folders on PATH.

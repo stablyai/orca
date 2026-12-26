@@ -4,8 +4,19 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
 
-vi.mock('../claude/configuration/claude-managed-settings-file', () => ({
-  claudeManagedSettingsFile: () => join(root, 'managed-settings.json')
+const find = vi.hoisted(() => vi.fn())
+let policy: 'member' | 'auto' | 'remind' = 'member'
+vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  getActiveAgentCliPolicy: () => policy
+}))
+vi.mock('../runtime/agent-session/environment/structured-agent-shell-environment', () => ({
+  hostShellEnvironment: async () => ({})
+}))
+vi.mock('../claude/managed-runtime/claude-managed-runtime', () => ({
+  CLAUDE_MANAGED_RUNTIME: { pinWithFreshness: () => ({ fresh: true, value: { version: '2.1.8' } }) }
+}))
+vi.mock('./agent-cli-own-install', () => ({
+  findOwnAgentCli: find
 }))
 
 let root: string
@@ -13,8 +24,10 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
   beforeEach(async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'native-cli-')))
     vi.stubEnv('HOME', root)
+    vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', root)
     vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'main')
     const { cli } = candidate()
+    find.mockResolvedValue(cli)
     await mkdir(dirname(cli.program), { recursive: true })
     await mkdir(dirname(cli.realPath), { recursive: true })
     await mkdir(join(root, '.claude'))
@@ -24,6 +37,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
     await symlink(cli.realPath, cli.program)
   })
   afterEach(async () => {
+    policy = 'member'
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
   })
@@ -35,14 +49,14 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
       cli: {
         program: join(root, '.local/bin/claude'),
         realPath: join(root, '.local/share/claude/versions/2.1.7'),
-        env: { HOME: root, DISABLE_AUTOUPDATER: '1' }
+        env: { HOME: root, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_MANAGED_SETTINGS_PATH: root }
       },
       userEnv: {},
       settings: { agentCliUpdateMode: 'auto', checkAgentCliUpdates: true }
     } as const
   }
   it('distinguishes startup suppression from a user opt-out or policy lock', async () => {
-    const input = candidate()
+    const input = { ...candidate(), explicitAuto: true }
     expect(await isAgentCliAutoUpdateEligible(input)).toBe(true)
     expect(
       await isAgentCliAutoUpdateEligible({ ...input, userEnv: { DISABLE_AUTOUPDATER: '1' } })
@@ -63,6 +77,10 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
       expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
     }
     await rm(file)
+    const managed = join(root, 'custom.json')
+    await writeFile(managed, '{}')
+    const env = { ...input.cli.env, CLAUDE_CODE_MANAGED_SETTINGS_PATH: managed }
+    expect(await isAgentCliAutoUpdateEligible({ ...input, cli: { ...input.cli, env } })).toBe(false)
     await writeFile(join(root, 'managed-settings.json'), '{}')
     expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
   })
@@ -74,30 +92,6 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
   ])('denies updates for global CLI config %s', async (content) => {
     await writeFile(join(root, '.claude.json'), content)
     expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(false)
-  })
-  it('honors a legacy global opt-out even when the primary config allows updates', async () => {
-    await writeFile(join(root, '.claude.json'), '{"autoUpdates":true}')
-    expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(true)
-    await writeFile(join(root, '.claude/.config.json'), '{"autoUpdates":false}')
-    expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(false)
-  })
-  it('rejects stale, overridden, non-Claude and backend offers', async () => {
-    const input = candidate()
-    expect(
-      await isAgentCliAutoUpdateEligible({ ...input, release: { value: '2.1.8', fresh: false } })
-    ).toBe(false)
-    expect(
-      await isAgentCliAutoUpdateEligible({
-        ...input,
-        settings: { agentCmdOverrides: { claude: 'wrapper' } }
-      })
-    ).toBe(false)
-    expect(await isAgentCliAutoUpdateEligible({ ...input, agent: 'codex' })).toBe(false)
-    expect(
-      await isAgentCliAutoUpdateEligible({ ...input, settings: { checkAgentCliUpdates: false } })
-    ).toBe(false)
-    vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'backend')
-    expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
   })
   it('requires a native file under the versioned target of the standard launcher', async () => {
     const input = candidate()

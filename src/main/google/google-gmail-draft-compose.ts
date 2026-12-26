@@ -107,7 +107,7 @@ async function savedAttachments(api: GoogleApi, message: Message): Promise<MimeA
     return {
       name: got.name,
       ...(got.type ? { type: got.type } : {}),
-      data: Buffer.from(got.data, 'base64')
+      data: got.bytes
     }
   })
 }

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import {
   setActivityTerminalPortals,
@@ -36,13 +37,13 @@ export default function ActivityPrototypePage(): React.JSX.Element {
   // Auto-acknowledge each selected thread turn once.
   const autoAcknowledgedTurnRef = useRef<string | null>(null)
   // Share persisted read-filter preference with the sidebar agent list.
-  const readFilter = useAppStore((s) => s.agentsReadFilter)
+  const readFilter = useAppStoreKey('agentsReadFilter')
   const setReadFilter = appStoreActions.setAgentsReadFilter
-  const groupBy = useAppStore((s) => s.agentsGroupBy)
+  const groupBy = useAppStoreKey('agentsGroupBy')
   const setGroupBy = appStoreActions.setAgentsGroupBy
-  const compactMode = useAppStore((s) => s.agentsCompactMode)
+  const compactMode = useAppStoreKey('agentsCompactMode')
   const setCompactMode = appStoreActions.setAgentsCompactMode
-  const showChildAgents = useAppStore((s) => s.agentsShowChildAgents)
+  const showChildAgents = useAppStoreKey('agentsShowChildAgents')
   const setShowChildAgents = appStoreActions.setAgentsShowChildAgents
   const [selectedPaneKey, setSelectedPaneKey] = useState<string | null>(null)
   const [displayedPaneKey, setDisplayedPaneKey] = useState<string | null>(null)
@@ -71,6 +72,7 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     selectedPaneKeyIsLive,
     effectiveSelectedPaneKey,
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     visibleThreadGroups
   } = useAgentPaneThreads({ query, readFilter, groupBy, selectedPaneKey, showChildAgents })
@@ -255,9 +257,12 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents,
@@ -349,6 +354,8 @@ export default function ActivityPrototypePage(): React.JSX.Element {
           onMarkThreadUnread={markThreadUnread}
           onMarkThreadsRead={markThreadsRead}
           onMarkThreadsUnread={markThreadsUnread}
+          onClearThread={clearThread}
+          onClearThreads={clearThreads}
           canJumpToWorkspace={canJumpToWorkspace}
           isThreadListResizing={isThreadListResizing}
           onResizeStart={onResizeStart}

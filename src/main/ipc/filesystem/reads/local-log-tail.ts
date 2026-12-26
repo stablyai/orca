@@ -1,4 +1,4 @@
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { watch, type FSWatcher } from 'node:fs'
 import type {
@@ -9,7 +9,7 @@ import type {
 } from '../../../../shared/file-content/local-log-tail-types'
 import { readLocalLogTailRange } from '../../../ai-vault/transcripts/local-log-tail-reader'
 import type { Store } from '../../../persistence/loading-store/store'
-import { resolveUserNamedRegularFile } from '../access/local-file-access-resolution'
+import { resolveUserNamedRegularFile } from '../../../filesystem/access/local-file-access-resolution'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 
 type TailSenderOwner = {
@@ -144,10 +144,7 @@ async function startWatch(
   }
 }
 
-export function registerLocalLogTailHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerLocalLogTailHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'fs:readLocalLogTail',
     async (_event, args: LocalLogTailReadArgs): Promise<LocalLogTailReadResult> => {
@@ -175,9 +172,4 @@ export function closeAllLocalLogTailWatchers(): void {
   for (const owner of senderOwners.values()) {
     closeSenderWatches(owner)
   }
-}
-
-/** Test-only: verifies tab/window teardown does not retain native watchers. */
-export function getActiveLocalLogTailWatcherCount(): number {
-  return tailWatches.size
 }
