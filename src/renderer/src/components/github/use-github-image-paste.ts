@@ -112,8 +112,10 @@ export function useGitHubImagePaste(
     pending: uploads.pending,
     attachDrop: events.attachDrop,
     handlePaste: (_view: unknown, event: ClipboardEvent) => {
-      // Spreadsheets put a picture of the copied cells beside them.
-      if (clipboardEventHasRealText(event) || !events.paste(event)) {
+      // Spreadsheets put a picture beside cells and HTML; Finder may shorten a file's name but adds no HTML.
+      const textWins =
+        clipboardEventHasRealText(event) && !!event.clipboardData?.getData('text/html')
+      if (textWins || !events.paste(event)) {
         return false
       }
       event.preventDefault()
