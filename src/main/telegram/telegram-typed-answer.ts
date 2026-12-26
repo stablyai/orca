@@ -23,9 +23,11 @@ export function answerTelegramByTyping(input: {
     ...input,
     key: { source: 'telegram', externalId: routed.externalId },
     message: { text, asker, reply },
-    // A file's caption is no answer: the file would be lost.
+    // A caption is no answer, as its file would be lost; nor are words the person did not type.
     mayAnswer: (card) =>
       message.text !== undefined &&
+      !message.via_bot &&
+      !message.forward_origin &&
       message.message_id > card.messageId &&
       canActOnLocalConversation(
         bot,

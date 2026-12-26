@@ -16,6 +16,7 @@ import { TelegramBridge } from './telegram-bridge'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
+import type { TelegramMessage } from './telegram-api-types'
 import { TelegramStateStore } from './telegram-state-store'
 
 const TOKEN = ['100001001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
@@ -168,7 +169,8 @@ async function createHarness() {
     name: string,
     text: string,
     messageId: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    more?: Partial<TelegramMessage>
   ) => {
     const routed = await router.routeUpdate(CRED, {
       update_id: updateId++,
@@ -179,7 +181,8 @@ async function createHarness() {
         date: NOW / 1000,
         chat: { id: -700, type: 'supergroup', title: 'Garden', is_forum: true },
         from: { id: from, is_bot: false, first_name: name },
-        text
+        text,
+        ...more
       }
     })
     if (routed.kind === 'message') {
@@ -314,8 +317,17 @@ it('takes a typed answer only from someone who may answer the question the chat 
   await h.type(500001, 'Maya', 'Tulips', 1_999, AbortSignal.abort())
   // Written before the question was there.
   await h.type(500001, 'Maya', 'also water the roses', 900)
+  // Put in the chat by Maya, typed by somebody else.
+  await h.type(500001, 'Maya', 'a rose poem', 2_010, undefined, {
+    via_bot: { id: 9, is_bot: true, first_name: 'Poems' }
+  })
   expect(h.answer).not.toHaveBeenCalled()
-  expect(h.delivered).toEqual(['good morning', 'plant weeds', 'also water the roses'])
+  expect(h.delivered).toEqual([
+    'good morning',
+    'plant weeds',
+    'also water the roses',
+    'a rose poem'
+  ])
 
   await h.type(500002, 'Leo', 'Poppies', 2_002)
   expect(h.answer).toHaveBeenCalledExactlyOnceWith(
