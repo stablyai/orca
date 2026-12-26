@@ -27,7 +27,6 @@ import {
 } from '../../../../bots/host-bot-row-facts'
 import { useMobileCrossHostMentions } from '../../../../bots/hosts/use-mobile-cross-host-mentions'
 import {
-  botPurposeEpoch,
   botPurposesQuery,
   mobileMentionReadLimiter,
   readHostBotPurposesRaw,
@@ -179,7 +178,7 @@ export function useMobileNativeChatMentionBots(
         return
       }
       const k = { exec: executionHost }
-      const pOpt = { clientId: botClientId(client), epoch: botPurposeEpoch(client, executionHost) }
+      const pOpt = { clientId: botClientId(client) }
       const o = hostQueryOptions(botPurposesQuery, client, pairedHostId, k, pOpt)
       if (!queryClient.isFetching({ queryKey: o.queryKey, exact: true })) {
         await queryClient

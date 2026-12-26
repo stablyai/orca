@@ -11,6 +11,7 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { serverRouteRpcClient } from '../../worktree/execution-hosts/server-route-rpc-client'
 import {
@@ -19,8 +20,13 @@ import {
   noteListedBots,
   useBotAvatarUpload
 } from '../avatars/bot-avatar-uploads'
-import { mobileMentionReadLimiter, useBotPurposes } from '../create/use-bot-purposes'
 import {
+  botPurposesQuery,
+  mobileMentionReadLimiter,
+  useBotPurposes
+} from '../create/use-bot-purposes'
+import {
+  BOT_PURPOSES_FAMILY,
   evictUnwatchedHostBots,
   forgetHostBots,
   publishHostBots,
@@ -123,9 +129,18 @@ it.each([10, 100])(
   }
 )
 
-async function watchPurposes(io: ReturnType<typeof countIo>, size: number, watchers = size) {
+async function watchPurposes(
+  io: ReturnType<typeof countIo>,
+  size: number,
+  watchers = size,
+  route: 'local' | 'routed' | 'scoped' = 'routed'
+) {
   let generation = 1
-  const client = createFakeRpcClient({ getGeneration: () => generation })
+  let connected = true
+  const client = createFakeRpcClient({
+    getGeneration: () => generation,
+    getState: () => (connected ? 'connected' : 'disconnected')
+  })
   const seen: (string | undefined)[] = []
   const reply = { wait: Promise.resolve(), fail: false, specialty: '' }
   const cache = new QueryClient()
@@ -156,9 +171,16 @@ async function watchPurposes(io: ReturnType<typeof countIo>, size: number, watch
   await feed.read()
   const purposes = new Set<string>()
   function Observer({ exec, active }: { active: boolean; exec: `runtime:${string}` }) {
-    const purpose = useBotPurposes(serverRouteRpcClient(client, exec), 'pair', exec, active).get(
-      'bot'
-    )
+    const target =
+      route === 'scoped'
+        ? scopeRpcClientToExecutionHost(client, exec)
+        : serverRouteRpcClient(client, exec)
+    const purpose = useBotPurposes(
+      route === 'local' ? client : target,
+      'pair',
+      route === 'local' ? undefined : exec,
+      active
+    ).get('bot')
     seen.push(purpose)
     if (purpose) {
       purposes.add(purpose)
@@ -184,7 +206,10 @@ async function watchPurposes(io: ReturnType<typeof countIo>, size: number, watch
   expect(purposes.size).toBe(watchers)
   reads.length = 0
   const desktop = client.streams.find((s) => !s.envelope?.executionHost)
-  const server = client.streams.find((s) => s.envelope?.executionHost === 'runtime:0')
+  const server =
+    route === 'local'
+      ? desktop
+      : client.streams.find((s) => s.envelope?.executionHost === 'runtime:0')
   if (!desktop || !server) {
     throw new Error('Missing relay or server stream')
   }
@@ -201,7 +226,12 @@ async function watchPurposes(io: ReturnType<typeof countIo>, size: number, watch
       act(() => view.update(tree(targets, active)))
     },
     async reconnect() {
+      connected = false
       generation++
+      act(() => client.pushState('disconnected'))
+      await advance()
+      expect(reads).toEqual([])
+      connected = true
       act(() => client.pushState('connected'))
       await advance()
     },
@@ -255,23 +285,31 @@ it('reads one roster per server return or bot edit and none for three relay noti
   }
 })
 
-it.each(['single', 'repeated'])(
+it.each([1, 10, 100])(
   'admits only the current queued roster after %s server returns',
-  async (mode) => {
+  async (returns) => {
     vi.useFakeTimers()
     const io = countIo()
     try {
       await expectIoAtScale(
         (size) => watchPurposes(io, size, 1),
-        async (
-          { server, advance, returnServer, reads, feed, reply, seen, render, hosts },
-          size
-        ) => {
+        async ({
+          server,
+          advance,
+          returnServer,
+          reads,
+          feed,
+          reply,
+          seen,
+          render,
+          hosts,
+          cache
+        }) => {
           const gate = Promise.withResolvers<void>()
           const holds = Array.from({ length: 4 }, () =>
             mobileMentionReadLimiter.run(() => gate.promise)
           )
-          const returns = mode === 'single' ? 1 : size
+          seen.length = 0
           try {
             server.emit({ type: 'botsChanged', kinds: ['bot'] })
             await advance()
@@ -281,6 +319,11 @@ it.each(['single', 'repeated'])(
             }
             expect(feed.getServerReturns('runtime:0')?.count).toBe(returns)
             expect(reads).toEqual([])
+            expect.soft(mobileMentionReadLimiter.pending()).toBe(1)
+            expect
+              .soft(cache.isFetching({ queryKey: ['orca', 'pair', BOT_PURPOSES_FAMILY] }))
+              .toBe(1)
+            expect.soft(seen.length).toBe(0)
             // A second reader joining and leaving must not cancel the survivor's queued read.
             render([hosts[0], hosts[0]])
             render([hosts[0]])
@@ -292,8 +335,13 @@ it.each(['single', 'repeated'])(
           }
           expect(reads).toEqual(['runtime:0'])
           expect(seen.at(-1)).toBe('Updated')
+          const matches = vi.spyOn(botPurposesQuery.signal!, 'matches')
+          server.emit({ type: 'botsChanged', kinds: ['bot'] })
+          expect.soft(matches.mock.calls.length).toBe(1)
+          matches.mockRestore()
+          await advance()
         },
-        { n: 10, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: (state) => state.cleanup() }
+        { n: 10, ceiling: { fs: 0, rpc: 2, sql: 0 }, io, cleanup: (state) => state.cleanup() }
       )
     } finally {
       io.restore()
@@ -301,17 +349,24 @@ it.each(['single', 'repeated'])(
   }
 )
 
-it.each(['reconnect', 'returnServer'] as const)(
-  'keeps descriptions through a pending and failed %s refresh',
-  async (event) => {
+const remoteRefreshes = [
+  ['routed', 'reconnect'],
+  ['scoped', 'reconnect'],
+  ['routed', 'returnServer'],
+  ['scoped', 'returnServer']
+] as const
+
+it.each(remoteRefreshes)(
+  'keeps %s descriptions through a pending and failed %s refresh',
+  async (route, event) => {
     vi.useFakeTimers()
     const io = countIo()
-    const state = await watchPurposes(io, 2, 1)
+    const state = await watchPurposes(io, 2, 1, route)
     const { seen, reads, reply, cache, advance, render, hosts } = state
     const gate = Promise.withResolvers<void>()
     try {
       render([hosts[0]], false)
-      expect.soft(seen.at(-1)).toBeUndefined()
+      expect.soft(seen.at(-1)).toBe('runtime:0')
       reply.wait = gate.promise
       reply.fail = true
       seen.length = 0
@@ -324,8 +379,13 @@ it.each(['reconnect', 'returnServer'] as const)(
       await advance()
       expect(cache.isFetching()).toBe(0)
       expect(new Set(seen)).toEqual(new Set(['runtime:0']))
+      reply.fail = false
+      seen.length = 0
       render([hosts[1]])
-      expect(seen.at(-1)).toBeUndefined()
+      expect(new Set(seen)).toEqual(new Set([undefined]))
+      await advance()
+      expect(new Set(seen)).toEqual(new Set([undefined, 'runtime:1']))
+      expect(seen.at(-1)).toBe('runtime:1')
     } finally {
       gate.resolve()
       state.cleanup()
@@ -333,6 +393,100 @@ it.each(['reconnect', 'returnServer'] as const)(
     }
   }
 )
+
+it.each(['local', 'routed', 'scoped'] as const)(
+  'renders once per settled %s edit and drops disabled demand',
+  async (route) => {
+    vi.useFakeTimers()
+    const io = countIo()
+    const { seen, reads, reply, server, advance, render, hosts, cleanup } = await watchPurposes(
+      io,
+      2,
+      1,
+      route
+    )
+    const gate = Promise.withResolvers<void>()
+    try {
+      expect.soft(seen.length).toBe(2)
+      seen.length = 0
+      reply.specialty = 'Edited'
+      server.emit({ type: 'botsChanged', kinds: ['bot'] })
+      await advance()
+      expect.soft(seen).toEqual(['Edited'])
+      const holds = Array.from({ length: 4 }, () =>
+        mobileMentionReadLimiter.run(() => gate.promise)
+      )
+      server.emit({ type: 'botsChanged', kinds: ['bot'] })
+      await advance()
+      expect(mobileMentionReadLimiter.pending()).toBe(1)
+      render([hosts[0]], false)
+      expect.soft(seen.at(-1)).toBe('Edited')
+      gate.resolve()
+      await Promise.all(holds)
+      await advance()
+      expect(reads).toHaveLength(1)
+    } finally {
+      gate.resolve()
+      cleanup()
+      io.restore()
+    }
+  }
+)
+
+it.each(remoteRefreshes)(
+  'refreshes a cached %s roster after %s while unmounted',
+  async (route, event) => {
+    vi.useFakeTimers()
+    const io = countIo()
+    const state = await watchPurposes(io, 2, 1, route)
+    const { seen, reads, reply, advance, render, hosts, cleanup } = state
+    try {
+      render([])
+      await state[event]()
+      expect(reads).toEqual([])
+      seen.length = 0
+      reply.specialty = 'Updated'
+      render([hosts[0]])
+      expect.soft(seen).toEqual(['runtime:0'])
+      await advance()
+      expect(reads).toEqual(['runtime:0'])
+      expect(seen.at(-1)).toBe('Updated')
+    } finally {
+      cleanup()
+      io.restore()
+    }
+  }
+)
+
+it('retries a scoped roster already on the wire when its server returns', async () => {
+  vi.useFakeTimers()
+  const io = countIo()
+  const { seen, reads, reply, server, returnServer, advance, cleanup } = await watchPurposes(
+    io,
+    2,
+    1,
+    'scoped'
+  )
+  const gate = Promise.withResolvers<void>()
+  try {
+    seen.length = 0
+    reply.wait = gate.promise
+    reply.specialty = 'Stale'
+    server.emit({ type: 'botsChanged', kinds: ['bot'] })
+    await advance()
+    await returnServer()
+    expect(reads).toEqual(['runtime:0'])
+    reply.specialty = 'Updated'
+    gate.resolve()
+    await advance()
+    expect(reads).toEqual(['runtime:0', 'runtime:0'])
+    expect(seen).toEqual(['Updated'])
+  } finally {
+    gate.resolve()
+    cleanup()
+    io.restore()
+  }
+})
 
 it('retries a local roster that crossed a reconnect while the reader is still mounted', async () => {
   vi.useFakeTimers()

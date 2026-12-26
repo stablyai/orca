@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useLayoutEffect } from 'react'
 import { doesBotNoticeAffectPurposes } from '../../../../src/shared/bots/core/bot-change-scope'
 import { createPairedHostReadLimiter } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
 import {
@@ -6,20 +7,23 @@ import {
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import { defineHostQuery, type HostQueryRead, useHostQuery } from '../../query/host-query'
-import type { HostQueryParams, HostQueryTarget } from '../../query/host-query-key'
+import {
+  hostQueryKey,
+  type HostQueryParams,
+  type HostQueryTarget
+} from '../../query/host-query-key'
 import { ReadCrossedReconnectError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
-import { useLastShownData } from '../../query/use-last-shown-data'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
-import { botClientId, botListEpoch, botRelayFeed } from '../core/host-bots-read'
+import { botClientId, botRelayFeed } from '../core/host-bots-read'
 import { BOT_PURPOSES_FAMILY } from '../core/host-bot-store'
 import { botRoster } from '../bot-group-operations'
 
 const NO_PURPOSES: ReadonlyMap<string, string> = new Map()
 const activePurposes = new Map<string, number>()
-const purposeScope = (h: string, ex: string, id: number) => `${h}\0${ex}\0${id}`
-const obsKey = (scope: string, epoch: HostQueryParams[string]) => `${scope}\0${epoch}`
+const purposeEpochs = new WeakMap<ReadonlyMap<string, string>, string>()
+const obsKey = (h: string, ex: string, id: number) => `${h}\0${ex}\0${id}`
 const bumpObs = (k: string, d: number, n = (activePurposes.get(k) ?? 0) + d) =>
   void (n > 0 ? activePurposes.set(k, n) : activePurposes.delete(k))
 export const mobileMentionReadLimiter = createPairedHostReadLimiter()
@@ -44,12 +48,22 @@ export async function readHostBotPurposes(
   r?: HostQueryRead
 ): Promise<ReadonlyMap<string, string>> {
   const cid = inp?.clientId
-  const k =
-    r && !r.live && t && typeof cid === 'number'
-      ? obsKey(purposeScope(r.hostId, t.exec, cid), inp?.epoch ?? null)
-      : null
+  const k = r && !r.live && t && typeof cid === 'number' ? obsKey(r.hostId, t.exec, cid) : null
   const o = { priority: true, wanted: k ? () => (activePurposes.get(k) ?? 0) > 0 : undefined }
-  const res = await mobileMentionReadLimiter.run(() => readHostBotPurposesRaw(client), o)
+  const res = await mobileMentionReadLimiter.run(async () => {
+    const exec = t?.exec ?? LOCAL_EXECUTION_HOST_ID
+    if (exec === LOCAL_EXECUTION_HOST_ID) {
+      return readHostBotPurposesRaw(client)
+    }
+    const { epoch } = purposeConnection(client, exec)
+    const started = epoch()
+    const data = await readHostBotPurposesRaw(client)
+    if (epoch() !== started) {
+      throw new ReadCrossedReconnectError()
+    }
+    purposeEpochs.set(data, started)
+    return data
+  }, o)
   if (!res) {
     throw new Error('Cancelled')
   }
@@ -73,18 +87,15 @@ export const botPurposesQuery = defineHostQuery({
   }
 })
 
-// A server return also fires the host-wide connection watcher. Only its new epoch needs a read.
+// A routed server return also triggers host-wide invalidation. Only refresh its own roster.
 const remotePurposesQuery = { ...botPurposesQuery, streamBacked: true }
 
-function purposeFeed(client: RpcClient) {
-  const paired = client.requestRoute?.(undefined)?.intermediary
-  return paired ? relayHostsFeed(paired) : botRelayFeed(client)
-}
-
-export function botPurposeEpoch(client: RpcClient | null, exec: ExecutionHostId): string | null {
-  return client && exec !== LOCAL_EXECUTION_HOST_ID
-    ? botListEpoch(client, exec, purposeFeed(client))
-    : null
+function purposeConnection(client: RpcClient, exec: ExecutionHostId) {
+  const intermediary = client.requestRoute?.(undefined)?.intermediary
+  const paired = intermediary ?? client
+  const feed = intermediary ? relayHostsFeed(intermediary) : botRelayFeed(client)
+  const epoch = () => `${hostConnectionEpoch(paired)}:${feed?.getServerReturns(exec)?.count ?? 0}`
+  return { paired, feed, epoch }
 }
 
 export function useBotPurposes(
@@ -95,26 +106,9 @@ export function useBotPurposes(
 ): ReadonlyMap<string, string> {
   const enabled = active && client !== null && !!pairedHostId
   const remote = exec !== LOCAL_EXECUTION_HOST_ID
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      if (!enabled || !remote) {
-        return () => {}
-      }
-      const stopFeed = purposeFeed(client)?.observe(notify)
-      const paired = client.requestRoute?.(undefined)?.intermediary ?? client
-      const stopState = paired.onStateChange(notify)
-      return () => {
-        stopFeed?.()
-        stopState()
-      }
-    },
-    [client, enabled, remote]
-  )
-  const snapshot = () => botPurposeEpoch(client, exec)
-  const epoch = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const queryClient = useQueryClient()
   const clientId = client ? botClientId(client) : null
-  const scope = enabled && clientId !== null ? purposeScope(pairedHostId, exec, clientId) : null
-  const key = scope && obsKey(scope, epoch)
+  const key = enabled && clientId !== null ? obsKey(pairedHostId, exec, clientId) : null
   useLayoutEffect(() => {
     if (!key) {
       return
@@ -126,8 +120,32 @@ export function useBotPurposes(
     remote ? remotePurposesQuery : botPurposesQuery,
     { hostId: pairedHostId ?? '', client },
     { exec },
-    { clientId, epoch },
+    { clientId },
     { enabled, subscribed: enabled }
   )
-  return useLastShownData(enabled ? query.data : undefined, scope) ?? NO_PURPOSES
+  useEffect(() => {
+    if (!enabled || !remote || !client || !pairedHostId || clientId === null) {
+      return
+    }
+    const { paired, feed, epoch } = purposeConnection(client, exec)
+    const queryKey = hostQueryKey(pairedHostId, BOT_PURPOSES_FAMILY, { exec }, { clientId })
+    const cached = queryClient.getQueryData<ReadonlyMap<string, string>>(queryKey)
+    let last = (cached && purposeEpochs.get(cached)) ?? epoch()
+    const refresh = () => {
+      const current = epoch()
+      if (current === last || paired.getState() !== 'connected') {
+        return
+      }
+      last = current
+      void queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+    }
+    refresh()
+    const stopFeed = feed?.observe(refresh)
+    const stopState = paired.onStateChange(refresh)
+    return () => {
+      stopFeed?.()
+      stopState()
+    }
+  }, [queryClient, enabled, remote, client, pairedHostId, exec, clientId])
+  return query.data ?? NO_PURPOSES
 }
