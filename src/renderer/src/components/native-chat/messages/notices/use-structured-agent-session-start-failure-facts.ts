@@ -4,12 +4,12 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   sameAgentSessionFailureFact,
   agentSessionVisibleFailureFacts
 } from '../../../../../../shared/agent-session/failures/agent-session-visible-failures'
-import { dispatchWasWithdrawn } from '../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionReplacedStartFailureRowIds } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
