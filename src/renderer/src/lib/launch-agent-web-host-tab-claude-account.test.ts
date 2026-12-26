@@ -108,8 +108,10 @@ it('explains a pinned refusal and offers to start on the active account', async 
   expect(relaunch).toHaveBeenCalledWith(ACTIVE_CLAUDE_ACCOUNT)
 })
 
-it('shows the generic failure for an unrelated host error', async () => {
+it("shows the generic failure with the host's reason for an unrelated host error", async () => {
   mockCreateTerminal.mockResolvedValue({ outcome: { status: 'failed', message: 'host went away' } })
   await launch(vi.fn())
-  expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining("Couldn't open a terminal"))
+  expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining("Couldn't open a terminal"), {
+    description: 'host went away'
+  })
 })
