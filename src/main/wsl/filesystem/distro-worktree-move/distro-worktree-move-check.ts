@@ -3,7 +3,7 @@
  * What the repo on the drive holds is read with Git for Windows; only the worktree's own files are
  * looked at in the distro. Anything unread blocks.
  */
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type {
@@ -28,10 +28,18 @@ export type DistroWorktreeCheckDeps = {
   canCreateSymlinks: () => Promise<boolean>
 }
 
-/** The record under `<commonDir>/worktrees`, on the Windows drive. */
-export type DistroWorktree = { repoPath: string; commonDir: string; entry: string; path: string }
+export type DistroWorktree = {
+  repoPath: string
+  /** The record under the repo's `.git/worktrees`, on the Windows drive. */
+  entry: string
+  path: string
+  /** The folders of all the repo's recorded worktrees in the distro, whoever made them. */
+  recordedPaths: readonly string[]
+}
 
 const MAX_LISTED_NAMES = 200
+// The repo on the drive sets core.ignorecase, which hides `A.txt` beside a tracked `a.txt`.
+const BY_EXACT_NAME = ['-c', 'core.ignorecase=false']
 
 export async function checkDistroWorktree(
   deps: DistroWorktreeCheckDeps,
@@ -50,6 +58,13 @@ export async function checkDistroWorktree(
   if (!folder.link || !isSameFolder(deps.drivePathOf(folder.link) ?? folder.link, entry)) {
     return blocked({ kind: 'other-repo' })
   }
+  if (await isThere(join(entry, 'locked'))) {
+    return blocked({ kind: 'locked' })
+  }
+  const inside = worktree.recordedPaths.find((recorded) => recorded.startsWith(`${path}/`))
+  if (inside) {
+    return blocked({ kind: 'worktree-inside', path: inside })
+  }
   const operation = (await isThere(join(entry, 'BISECT_LOG')))
     ? 'bisect'
     : await readOperationInGitDir(entry)
@@ -57,7 +72,15 @@ export async function checkDistroWorktree(
     return blocked({ kind: 'operation-in-progress', operation })
   }
   const status = await deps.runDistroGit(
-    ['status', '--porcelain=v2', '--branch', '--no-ahead-behind', '-z', '--untracked-files=normal'],
+    [
+      ...BY_EXACT_NAME,
+      'status',
+      '--porcelain=v2',
+      '--branch',
+      '--no-ahead-behind',
+      '-z',
+      '--untracked-files=normal'
+    ],
     path
   )
   const rows = status.split('\0').filter(Boolean)
@@ -82,7 +105,8 @@ export async function checkDistroWorktree(
   const special =
     (await findCheckoutConfig(runInRecord, entry)) ??
     findHiddenChange(index) ??
-    (await findContentFilter(runInRecord, worktree.commonDir, commit))
+    (await findContentFilter((args) => deps.runDistroGit(args, path))) ??
+    (await findContentFilter(asWindowsWouldFilter(runInRecord, entry)))
   if (special) {
     return blocked(special)
   }
@@ -99,7 +123,15 @@ export async function checkDistroWorktree(
     return blocked(problem)
   }
   const ignored = await deps.runDistroGit(
-    ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'],
+    [
+      ...BY_EXACT_NAME,
+      'ls-files',
+      '--others',
+      '--ignored',
+      '--exclude-standard',
+      '--directory',
+      '-z'
+    ],
     path
   )
   const names = ignored.split('\0').filter(Boolean)
@@ -186,23 +218,22 @@ function findHiddenChange(
   return hidden ? { kind: 'hidden-changes', path: hidden.path } : null
 }
 
-/** Any `filter=` in the attributes counts, whether or not a file matches it. */
-async function findContentFilter(
-  git: RecordGit,
-  commonDir: string,
-  commit: string
-): Promise<DistroWorktreeMoveBlocker | null> {
-  const tracked = await orNothing(
-    git(['grep', '-h', '-e', 'filter=', commit, '--', ':(top,glob)**/.gitattributes'])
-  )
-  const infoFile = join(commonDir, 'info', 'attributes')
-  const local = (await isThere(infoFile)) ? await readFile(infoFile, 'utf8') : ''
-  const filters = `${tracked}\n${local}`
-    .split(/\r?\n/)
-    .filter((line) => !line.trimStart().startsWith('#'))
-    .flatMap((line) => [...line.matchAll(/\sfilter=(\S+)/g)].map((match) => match[1]))
-  if (filters.length === 0) {
+/**
+ * The tracked files' attributes as this Git reads them: `.gitattributes`, `info/attributes` and the
+ * user's and the system's own files.
+ */
+async function findContentFilter(git: RecordGit): Promise<DistroWorktreeMoveBlocker | null> {
+  const none = [':(top,exclude,attr:!filter)', ':(top,exclude,attr:-filter)']
+  const filtered = (await git(['ls-files', '-z', '--', ...none])).split('\0').filter(Boolean)
+  if (filtered.length === 0) {
     return null
   }
-  return { kind: filters.every((filter) => filter === 'lfs') ? 'lfs' : 'content-filter' }
+  const lfs = await git(['ls-files', '-z', '--', ':(top,attr:filter=lfs)'])
+  return { kind: lfs.split('\0').length > filtered.length ? 'lfs' : 'content-filter' }
 }
+
+/** The record's folder holds no `.gitattributes`, so Git takes the ones in this worktree's index. */
+const asWindowsWouldFilter =
+  (git: RecordGit, entry: string): RecordGit =>
+  (args) =>
+    git([`--work-tree=${entry}`, '-C', entry, ...args])

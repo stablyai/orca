@@ -8,6 +8,10 @@ export type DistroWorktreeMoveBlocker =
   | { kind: 'folder-missing' | 'folder-unreadable' }
   /** Its `.git` doesn't point back at this project's record. */
   | { kind: 'other-repo' }
+  /** `git worktree lock`. */
+  | { kind: 'locked' }
+  /** Another worktree of this project lies in its folder; `path` is its full path in the distro. */
+  | { kind: 'worktree-inside'; path: string }
   | {
       kind: 'operation-in-progress'
       operation: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'git am' | 'bisect'
@@ -53,5 +57,7 @@ export type DistroWorktreeMovePlan =
   /** The distro isn't running, or may not be; it is never started for this. */
   | { outcome: 'distro-stopped' | 'distro-unverifiable'; distro: string }
   | { outcome: 'windows-git-missing' }
+  /** The project's worktree records couldn't all be read, so nothing is known. */
+  | { outcome: 'records-unreadable' }
   /** Not a WSL-runtime project with this repo on a Windows drive. */
   | { outcome: 'not-applicable' }
