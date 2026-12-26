@@ -16,7 +16,10 @@ const HEADER =
 const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
-  const runner = buildWindowsRunnerScript(script).replace('set ",orca_caret=^x"\r\n', '')
+  const runner = buildWindowsRunnerScript(script).replace(
+    'set ",orca_caret=^x"\r\nset ",orca_percent=%%"\r\n',
+    ''
+  )
   expect(runner.startsWith(HEADER)).toBe(true)
   return runner.slice(HEADER.length).split('\r\n').slice(0, -1)
 }
@@ -371,7 +374,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'npm i "a@^4.1" 100%% && for %%f in (b) do findstr "^K=" %%f',
       [
-        'call npm i "a@%%,orca_caret:x=4.1%%" 100%%%% && for %%f in (b) do call findstr "%%,orca_caret:x=K=%%" %%f',
+        'call npm i "a@%%,orca_caret:x=4.1%%" 100%%,orca_percent%% && for %%f in (b) do call findstr "%%,orca_caret:x=K=%%" %%f',
         CHECK
       ]
     ],
@@ -381,9 +384,29 @@ describe('buildWindowsRunnerScript', () => {
         'if 1==1 (',
         'for %%f in (a) do call echo %%f',
         CHECK,
-        'call echo 100%%%%',
+        'call echo 100%%,orca_percent%%',
         CHECK,
         ')',
+        CHECK
+      ]
+    ],
+    [
+      'echo "^a" > "o^1%%.txt" "b^"\nsort <r%%s.txt',
+      [
+        'call echo "%%,orca_caret:x=a%%" > "o^1%%.txt" "b%%,orca_caret:x=%%"',
+        CHECK,
+        'call sort <r%%s.txt',
+        CHECK
+      ]
+    ],
+    [
+      'echo 50% & git log "HEAD^"\nif "%CI:~0,1%"=="t" git log "HEAD^"\nfor %%f in (a) do git log --format=%%H "%%f^"',
+      [
+        'call echo 50% & call git log "HEAD^"',
+        CHECK,
+        'if "%CI:~0,1%"=="t" call git log "HEAD^"',
+        CHECK,
+        'for %%f in (a) do call git log --format=%%H "%%f^"',
         CHECK
       ]
     ],
