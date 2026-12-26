@@ -3,11 +3,11 @@ import {
   isBotGroupMemberSession,
   type BotGroupMember,
   type BotGroupTurn
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import {
   BotGroupPeerScopeSchema,
   type BotGroupPeerScope
-} from '../../../shared/bots/bot-group-schema'
+} from '../../../shared/bots/groups/bot-group-schema'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'

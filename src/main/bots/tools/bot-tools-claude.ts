@@ -35,7 +35,7 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
 }
 
 /** Claude's global config file for the account whose config dir is `configDir` (null: the default). */
-export function claudeAccountConfigFile(configDir: string | null): Promise<string> {
+function claudeAccountConfigFile(configDir: string | null): Promise<string> {
   return resolveClaudeGlobalConfigFileAsync({
     env: configDir ? { CLAUDE_CONFIG_DIR: configDir } : {},
     homeDir: homedir(),
@@ -107,14 +107,6 @@ export async function readClaudeOwnerTools(
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
   )
   return { inherited: [...servers, ...plugins], taken }
-}
-
-/** The owner's enabled servers and plugins that Claude sessions in `folder` inherit. */
-export async function readClaudeInheritedTools(
-  configDir: string | null,
-  folder?: string
-): Promise<BotInheritedTool[]> {
-  return (await readClaudeOwnerTools(configDir, folder)).inherited
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { Bot } from '../../../../../shared/bot-types'
 import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 import { openBotChat } from '@/lib/bot-catalog'
-import { openBotSession } from '../bot-session-open'
+import { openBotSession } from '../chats/bot-session-open'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { NeedRow } from './BotNeedRow'
