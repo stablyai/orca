@@ -167,8 +167,8 @@ export async function handOverSteersAheadOfSend(
       if (error instanceof QueuedMessageAdmissionUnavailableError) {
         break
       }
-      // A write can break after it committed: a written steer is still announced. Neither it nor
-      // the pressed card may be followed by a later one, so the Send fails here.
+      // A write can break after it committed: a written steer is still announced. No later steer,
+      // nor the pressed card, may go ahead of it, so the Send fails here.
       if (await handOverWritten(ctx, clientMessageId)) {
         tellQueuedMessageAdmitted(context.deps, ctx.sessionId, record, {
           clientMessageId,
