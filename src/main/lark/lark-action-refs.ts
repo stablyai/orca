@@ -82,7 +82,7 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
 
 // Code comes first, so a tag inside it stays as written; Lark mentions nobody there.
 const LARK_CODE_OR_AT_TAG_RE =
-  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(?:user_id|id)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
+  /```[^]*?```|(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|<at\s+(user_id|ids?)=["']?([^"'\s<>]+)["']?[^<>]*>([^<]*)<\/at>/gi
 
 /**
  * Resolves a card's `<at id=ou_...></at>` tags to `@Name`. The ids are the sending app's own, so a tag
@@ -91,27 +91,56 @@ const LARK_CODE_OR_AT_TAG_RE =
 export function resolveLarkCardMentions(
   text: string,
   mentions: readonly { openId?: string; name?: string }[],
-  names?: ReadonlyMap<string, string>
+  names?: ReadonlyMap<string, string>,
+  formatName?: (name: string, offset: number) => string
 ): string {
   const isAll = (id: string) => id.toLowerCase() === 'all'
-  const ids = [...text.matchAll(LARK_CODE_OR_AT_TAG_RE)].flatMap(([, , id]) =>
-    id && !isAll(id) ? [id] : []
-  )
+  // A single ids tag occupies one place per person in Lark's mention list.
+  const ids = [...text.matchAll(LARK_CODE_OR_AT_TAG_RE)].flatMap(([, , field, value]) => {
+    if (!value || isAll(value)) {
+      return []
+    }
+    return field.toLowerCase() === 'ids' ? value.split(',') : [value]
+  })
+  const seen = new Map<string, string | undefined>()
   const aligned =
     ids.length === mentions.length &&
-    ids.every((id, index) => mentions[ids.indexOf(id)]?.openId === mentions[index]?.openId)
+    ids.every((id, index) => {
+      const openId = mentions[index]?.openId
+      if (!id || (seen.has(id) && seen.get(id) !== openId)) {
+        return false
+      }
+      seen.set(id, openId)
+      return true
+    })
   let place = 0
-  return text.replace(LARK_CODE_OR_AT_TAG_RE, (match, _ticks, id: string | undefined, inner) => {
-    if (!id) {
-      return match
-    }
-    if (isAll(id)) {
-      return '@all'
-    }
+  const resolveName = (id: string) => {
     const mention = aligned ? mentions[place++] : undefined
-    const name = (mention?.name || names?.get(id))?.trim() || inner.trim()
-    return name ? `@${name}` : match
-  })
+    return (mention?.name || names?.get(id))?.trim()
+  }
+  return text.replace(
+    LARK_CODE_OR_AT_TAG_RE,
+    (match, _ticks, field, value: string | undefined, inner, offset) => {
+      if (!value) {
+        return match
+      }
+      if (isAll(value)) {
+        return '@all'
+      }
+      if (field.toLowerCase() === 'ids') {
+        // Consume the entire group even when one label is missing, so the next tag stays aligned.
+        const labels = value.split(',').map(resolveName)
+        if (!labels.every(Boolean)) {
+          return match
+        }
+        const name = labels.join(' @')
+        return `@${formatName?.(name, offset) ?? name}`
+      }
+      const resolved = resolveName(value)
+      const name = resolved ? (formatName?.(resolved, offset) ?? resolved) : inner.trim()
+      return name ? `@${name}` : match
+    }
+  )
 }
 
 /** Strips any trailing "Nothing sent/changed/deleted." before appending a partial-delivery note. */

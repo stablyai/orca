@@ -131,6 +131,8 @@ export type GitStatusResult = {
   ignoreCase?: boolean
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
+  // With upstream probing off, porcelain still reports counts against the configured tracking ref.
+  trackingAheadBehind?: Pick<GitUpstreamStatus, 'ahead' | 'behind'>
   ignoredPaths?: string[]
   // Stop oversized Git output before buffering can crash. entries keeps the first limit rows plus staged and conflicted index rows past them; statusLength counts rows seen before stopping.
   // Optional for older consumers; didHitLimit drives the SCM too-many-changes state.

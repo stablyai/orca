@@ -38,7 +38,7 @@ export type BotSessionTabHost = {
       isSessionTabVisible?: (sessionId: string) => boolean
     }
   }
-  getSessionTabId?: (sessionId: string) => string | null
+  tabs?: { getSessionTabId: (sessionId: string) => string | null }
 }
 
 /** Keeps a persisted-visible bot tab in this host's live snapshot without reloading durable visibility. */
@@ -59,7 +59,7 @@ export function syncBotSessionTabSnapshot(
     return true
   }
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const tabId = host.getSessionTabId?.(sessionId) ?? undefined
+  const tabId = host.tabs?.getSessionTabId(sessionId) ?? undefined
   if (runtime.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId, tabId)) {
     return true
   }
@@ -78,7 +78,7 @@ export function syncBotSessionTabSnapshot(
     ...(tabId ? { tabId } : {}),
     eligible: () =>
       host.deps.store.isSessionTabVisible?.(sessionId) === true &&
-      (!tabId || host.getSessionTabId?.(sessionId) === tabId)
+      (!tabId || host.tabs?.getSessionTabId(sessionId) === tabId)
   })
   return true
 }

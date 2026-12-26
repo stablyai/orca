@@ -1,10 +1,7 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  GitStatusResult,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -54,11 +51,7 @@ export type WorkspaceDecisionInputs = {
   openFiles: readonly { id: string; worktreeId: string; isDirty: boolean }[]
   editorDrafts: Record<string, string>
   browserTabsByWorktree: Record<string, unknown[]>
-  gitStatusByWorktree: Record<string, readonly unknown[]>
-  gitStatusByWorktreeIdentity?: ReadonlyMap<
-    string,
-    Pick<GitStatusResult, 'entries' | 'upstreamStatus'>
-  >
+  gitStatusByWorktreeIdentity: ReadonlyMap<string, GitStatusResult>
   hostedReviewCache: Record<
     string,
     {
@@ -90,10 +83,10 @@ function countLiveTerminals(
 }
 
 function getBranchStatus(
-  status: GitUpstreamStatus | undefined,
+  status: GitStatusResult['trackingAheadBehind'],
   t: Translate = translate
 ): string | null {
-  if (!status?.hasUpstream) {
+  if (!status) {
     return null
   }
   if (status.ahead === 0 && status.behind === 0) {
@@ -138,12 +131,9 @@ export function getWorkspaceDecisionDetails(
   const dirtyEditorBufferCount = openFiles.filter(
     (file) => file.isDirty || inputs.editorDrafts[file.id] !== undefined
   ).length
-  const gitStatus = inputs.gitStatusByWorktreeIdentity?.get(
+  const gitStatus = inputs.gitStatusByWorktreeIdentity.get(
     getWorkspaceSpaceWorktreeIdentity(worktree)
   )
-  const gitEntries = inputs.gitStatusByWorktreeIdentity
-    ? gitStatus?.entries
-    : inputs.gitStatusByWorktree[worktree.worktreeId]
   const branch = workspaceRecord
     ? branchDisplayName(workspaceRecord.branch)
     : getWorkspaceSpaceBranchLabel(worktree, t)
@@ -230,8 +220,11 @@ export function getWorkspaceDecisionDetails(
     openEditorFileCount: openFiles.length,
     dirtyEditorBufferCount,
     browserTabCount: inputs.browserTabsByWorktree[worktree.worktreeId]?.length ?? 0,
-    changedFileCount: gitEntries ? gitEntries.length : null,
-    branchStatus: getBranchStatus(gitStatus?.upstreamStatus, t),
+    changedFileCount: gitStatus?.entries.length ?? null,
+    branchStatus:
+      !worktree.isFolder && gitStatus?.branch === worktree.branch
+        ? getBranchStatus(gitStatus.trackingAheadBehind, t)
+        : null,
     reviewLabel,
     issueLabel,
     issueCacheKey,

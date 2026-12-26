@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import { useAppStore } from '../../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '../../../../store/repos/repository-catalog-index'
@@ -35,17 +35,12 @@ export function useWorkspaceSpaceManagerBindings() {
   const openFiles = useAppStoreKey('openFiles')
   const editorDrafts = useAppStoreKey('editorDrafts')
   const browserTabsByWorktree = useAppStoreKey('browserTabsByWorktree')
-  const gitStatusByWorktree = useAppStoreKey('gitStatusByWorktree')
   const hostedReviewCache = useAppStoreKey('hostedReviewCache')
   const issueCache = useAppStoreKey('issueCache')
   const linearIssueCache = useAppStoreKey('linearIssueCache')
   const settings = useAppStoreKey('settings')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
-  const setGitStatus = appStoreActions.setGitStatus
-  const updateWorktreeGitIdentity = appStoreActions.updateWorktreeGitIdentity
-  const setUpstreamStatus = appStoreActions.setUpstreamStatus
-  const fetchUpstreamStatus = appStoreActions.fetchUpstreamStatus
   const [query, setQuery] = useState('')
   const [onlyDeletable, setOnlyDeletable] = useState(false)
   const [sortKey, setSortKey] = useState<WorkspaceSpaceSortKey>('size')
@@ -86,17 +81,12 @@ export function useWorkspaceSpaceManagerBindings() {
     openFiles,
     editorDrafts,
     browserTabsByWorktree,
-    gitStatusByWorktree,
     hostedReviewCache,
     issueCache,
     linearIssueCache,
     settings,
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
-    setGitStatus,
-    updateWorktreeGitIdentity,
-    setUpstreamStatus,
-    fetchUpstreamStatus,
     query,
     setQuery,
     onlyDeletable,

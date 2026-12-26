@@ -309,6 +309,10 @@ async function runGetStatus(
           behind: upstreamAheadBehind.behind
         }
       : { hasUpstream: false, ahead: 0, behind: 0 })
+  const trackingAheadBehind =
+    statusSucceeded && options.includeUpstreamStatus === false && upstreamName
+      ? upstreamAheadBehind
+      : undefined
   const resolvedUpstreamStatus = isTargetedPushTarget
     ? effectiveUpstreamStatus
       ? { ...effectiveUpstreamStatus, hasConfiguredPushTarget: true }
@@ -330,6 +334,7 @@ async function runGetStatus(
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
     ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
+    ...(trackingAheadBehind ? { trackingAheadBehind } : {}),
     ...(statusSucceeded && options.includeUpstreamStatus !== false && resolvedUpstreamStatus
       ? { upstreamStatus: resolvedUpstreamStatus }
       : {})
