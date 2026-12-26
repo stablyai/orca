@@ -13,9 +13,12 @@ import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidat
 import { mobileRepoSelectorFromWorktreeId } from '../creation/mobile-hosted-review-service'
 import { prText } from '../github-operations/github-pr-entity-reply-schema'
 import type { GitHubPrMutationOutcome } from '../github-operations/github-pr-mutation-outcome'
+import { createdCommentSchema } from '../github-operations/github-pr-mutation-reply-schema'
 
 const gitlabOkOrErrorSchema = z.union([
-  z.looseObject({ ok: z.literal(true) }).transform(() => ({ ok: true as const })),
+  z
+    .looseObject({ ok: z.literal(true), comment: createdCommentSchema })
+    .transform((r) => ({ ok: true as const, commentId: r.comment?.id })),
   z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
     ok: false as const,
     error: r.error ?? translate('sourceControl.reviewErrors.requestFailed', 'Request failed')
@@ -94,7 +97,7 @@ const gitlabUpdateReviewersWrite = bindDeferredRpcOperation(
 
 async function settleMutation(
   method: string,
-  interpret: (reply: RpcResponse) => { ok: true } | { ok: false; error: string },
+  interpret: (reply: RpcResponse) => GitHubPrMutationOutcome,
   send: () => Promise<RpcResponse>
 ): Promise<GitHubPrMutationOutcome> {
   const fallback = translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', {
