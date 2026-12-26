@@ -149,7 +149,6 @@
     "../src/main/runtime/window-ownership/window-view-shared-split.ts",
     "../src/main/runtime/window-ownership/window-view-split-fence.ts",
     "../src/main/runtime/window-ownership/window-view-unhydrated-preserve.ts",
-    "../src/main/runtime/workspaces/creation/worktree-create-idempotency.ts",
     "../src/main/persistence/runtime-authored-workspace-session-fields.ts",
     "../src/main/runtime/terminal/recovery/shutdown-reconnect-facts.ts",
     "../src/main/persistence/applying-settings/ui-state-update.ts",
