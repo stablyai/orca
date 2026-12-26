@@ -7,7 +7,6 @@ import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
 import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
@@ -23,6 +22,8 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
+import type { SessionTabLists } from '../publication/session-tab-lists-contract'
 
 export type HeadlessEditorTab = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
 
@@ -190,24 +191,23 @@ export function retireHeadlessEditorTab(
 }
 
 export type HeadlessEditorRetirementHost = {
-  getWorkspaceSessionForWorktree(worktreeId: string): WorkspaceSessionState | null | undefined
-  setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void
-  hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
-    worktreeId: string,
-    options: { force: true }
-  ): unknown
-  notifyMobileSessionTabsChanged(worktreeId: string): void
-  mobileSessionTabsByWorktree: Map<string, RuntimeMobileSessionTabsSnapshot>
-  storeMobileSessionSnapshot(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
+  sessions: Pick<SavedSessions, 'getWorkspaceSessionForWorktree' | 'setWorkspaceSessionForWorktree'>
+  tabs: Pick<
+    SessionTabLists,
+    | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+    | 'mobileSessionTabsByWorktree'
+    | 'notifyMobileSessionTabsChanged'
+    | 'storeMobileSessionSnapshot'
+  >
 }
 
 export function retireHeadlessMobileSessionEditorTab(
-  host: HeadlessEditorRetirementHost,
+  { sessions, tabs }: HeadlessEditorRetirementHost,
   worktreeId: string,
   tab: { id: string; type: string; filePath?: string },
   force = false
 ): boolean {
-  const session = host.getWorkspaceSessionForWorktree(worktreeId)
+  const session = sessions.getWorkspaceSessionForWorktree(worktreeId)
   const next =
     session && (tab.type === 'markdown' || tab.type === 'file') && tab.filePath
       ? retireHeadlessEditorTab(session, worktreeId, { id: tab.id, filePath: tab.filePath }, force)
@@ -215,7 +215,7 @@ export function retireHeadlessMobileSessionEditorTab(
   if (!next) {
     return false
   }
-  const existing = host.mobileSessionTabsByWorktree.get(worktreeId)
+  const existing = tabs.mobileSessionTabsByWorktree.get(worktreeId)
   let saved = next
   if (existing) {
     const retired = retireMobileSessionTabSelection(
@@ -255,10 +255,10 @@ export function retireHeadlessMobileSessionEditorTab(
         activeTabIdByWorktree: { ...next.activeTabIdByWorktree, [worktreeId]: savedId }
       }
     }
-    host.storeMobileSessionSnapshot(worktreeId, retired)
+    tabs.storeMobileSessionSnapshot(worktreeId, retired)
   }
-  host.setWorkspaceSessionForWorktree(worktreeId, saved)
-  host.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
-  host.notifyMobileSessionTabsChanged(worktreeId)
+  sessions.setWorkspaceSessionForWorktree(worktreeId, saved)
+  tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
+  tabs.notifyMobileSessionTabsChanged(worktreeId)
   return true
 }

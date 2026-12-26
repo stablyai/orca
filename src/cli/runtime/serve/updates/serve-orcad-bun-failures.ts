@@ -1,11 +1,11 @@
 /** Records a supervised Bun server's failures and offers its Node partner in its place. */
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   orcadRuntimePairOf,
   type OrcadBunFailure,
   type OrcadRuntimeFallbackState
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import type { OrcadPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import type { OrcadPendingActivationIntent } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
   computeRemoteInstallDir,
