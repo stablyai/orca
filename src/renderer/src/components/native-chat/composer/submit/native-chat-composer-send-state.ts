@@ -26,8 +26,7 @@ export type NativeChatComposerSendState = {
   chordSteersHead: boolean
   /** Mid-turn sends cancel the running turn first: steer hints and previews read Interrupt & send. */
   steerInterrupts: boolean
-  /** The agent's guess at the next prompt, shown in place of the placeholder of an empty, idle composer. */
-  promptSuggestion: string | undefined
+  promptSuggestion: NativeChatStructuredComposerTransport['promptSuggestion']
 }
 
 /** What the composer's Send/Stop button offers now, and whether it can be pressed. */
@@ -152,14 +151,13 @@ export function nativeChatComposerSendState(
       (alternateSend !== undefined || !input.isWorking),
     steerInterrupts: transport?.steerInterrupts === true,
     promptSuggestion:
-      input.draft === '' &&
       input.imageAttachments.length === 0 &&
       !input.isWorking &&
       !input.disabled &&
       transport?.sendOut !== true &&
       !input.editSession &&
       input.goalMode !== true
-        ? (transport?.promptSuggestion?.text ?? undefined)
+        ? transport?.promptSuggestion
         : undefined
   }
 }
