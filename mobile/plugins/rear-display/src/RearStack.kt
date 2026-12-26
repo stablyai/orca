@@ -2,6 +2,10 @@ package dev.orca.app.rear
 
 internal data class BoardTask(val id: String, val display: String)
 
+// Ignore layer history, splash windows and similarly named activities.
+internal fun isBoardOutput(line: String, pkg: String): Boolean =
+  "Output Layer " in line && "($pkg/$pkg.RearActivity#" in line
+
 // Fail closed if the clock is not the sole visible task on the physical rear display.
 internal class RearStack(private val pkg: String, private val behindClock: String?) {
   private val root = Regex("""^RootTask id=(\d+) .*?displayId=(\d+)\b""")

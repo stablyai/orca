@@ -38,16 +38,31 @@ class RearMoveService : IRearMove.Stub() {
     return state.board()
   }
 
-  // A swipe can put the Xiaomi clock above the board. Never start a new task here.
-  override fun restoreFromClock(): Boolean = runCatching { restore() }.getOrDefault(false)
+  private fun presented(task: BoardTask): Boolean {
+    // HyperOS can report a visible task with no output layer. Never capture screen content.
+    repeat(4) {
+      Thread.sleep(250)
+      if (board() == task) {
+        var found = false
+        if (execute("/system/bin/dumpsys", "-t", "1", "SurfaceFlinger") {
+            if (isBoardOutput(it, pkg)) found = true
+          } && found && board() == task) return true
+      }
+    }
+    return false
+  }
 
-  private fun restore(): Boolean {
-    val display = target() ?: return false
-    val task = board(behindClock = display) ?: return false
-    if (target() != display || board(behindClock = display) != task) return false
-    if (!execute("/system/bin/am", "task", "focus", task.id)) return false
-    if (board() != task) return false
-    return execute("/system/bin/input", "-d", display, "keyevent", "KEYCODE_WAKEUP")
+  // A swipe can put the Xiaomi clock above the board. Never start a new task here.
+  override fun restoreFromClock(): Int = runCatching { restore() }.getOrDefault(IRearMove.FAILED)
+
+  private fun restore(): Int {
+    val display = target() ?: return IRearMove.SKIPPED
+    val task = board(behindClock = display) ?: return IRearMove.SKIPPED
+    if (target() != display || board(behindClock = display) != task) return IRearMove.SKIPPED
+    if (!execute("/system/bin/am", "task", "focus", task.id)) return IRearMove.FAILED
+    if (board() != task) return IRearMove.FAILED
+    if (!execute("/system/bin/input", "-d", display, "keyevent", "KEYCODE_WAKEUP")) return IRearMove.FAILED
+    return if (presented(task)) IRearMove.SHOWN else IRearMove.FAILED
   }
 
   override fun showBoard(): Boolean = try {
@@ -68,8 +83,7 @@ class RearMoveService : IRearMove.Stub() {
       if (board() != first || target() != display) return false
       if (!execute("/system/bin/am", "display", "move-stack", first.id, display)) return false
     }
-    Thread.sleep(750)
-    return board() == BoardTask(first.id, display)
+    return presented(BoardTask(first.id, display))
   }
 
   override fun destroy(): Unit = exitProcess(0)

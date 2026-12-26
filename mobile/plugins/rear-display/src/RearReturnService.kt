@@ -9,6 +9,7 @@ import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.widget.Toast
 import kotlin.concurrent.thread
 import rikka.shizuku.Shizuku
 
@@ -27,8 +28,16 @@ class RearReturnService : Service() {
     override fun onServiceConnected(name: ComponentName, service: IBinder) {
       if (closed || !bound) return
       thread(name = "OrcaBoardReturn") {
-        runCatching { IRearMove.Stub.asInterface(service).restoreFromClock() }
-        main.post { close() }
+        val result = runCatching { IRearMove.Stub.asInterface(service).restoreFromClock() }
+          .getOrDefault(IRearMove.FAILED)
+        main.post {
+          if (!closed && result == IRearMove.FAILED) {
+            val zh = resources.configuration.locales[0].language == "zh"
+            Toast.makeText(this@RearReturnService, if (zh) "背屏恢复失败，请重新打开 Orca 看板" else
+              "Could not restore the rear display. Reopen Orca Board.", Toast.LENGTH_LONG).show()
+          }
+          close()
+        }
       }
     }
     override fun onServiceDisconnected(name: ComponentName) = close()
@@ -51,9 +60,10 @@ class RearReturnService : Service() {
   }
 
   private fun close() {
+    // A sticky callback can close synchronously before Shizuku registers this listener.
+    Shizuku.removeBinderReceivedListener(ready)
     if (closed) return
     closed = true
-    Shizuku.removeBinderReceivedListener(ready)
     if (bound) {
       bound = false
       runCatching { Shizuku.unbindUserService(args, connection, true) }

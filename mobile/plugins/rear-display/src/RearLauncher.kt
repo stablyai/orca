@@ -3,6 +3,8 @@ package dev.orca.app.rear
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.app.AlertDialog
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
@@ -27,6 +29,7 @@ class RearLauncher : Activity() {
   }
   private var bound = false
   private var started = false
+  private var confirmation: AlertDialog? = null
   private val unavailable = Runnable { preview("请先启动 Shizuku，当前为主屏预览", "Start Shizuku to use the rear screen") }
   private val failure = Runnable { preview("背屏启动失败，可使用 Mac 脚本重试", "Could not move the board. Try the Mac script.") }
 
@@ -81,6 +84,25 @@ class RearLauncher : Activity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // Any app may invoke a launcher intent. A past Shizuku grant is not consent to a new session.
+    val zh = resources.configuration.locales[0].language == "zh"
+    confirmation = AlertDialog.Builder(this)
+      .setTitle(if (zh) "打开 Orca 看板？" else "Open Orca Board?")
+      .setMessage(if (zh) "锁屏后，背屏仍可能显示额度和任务状态。" else
+        "Quota and task status may remain visible on the rear display while the phone is locked.")
+      .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
+      .setOnCancelListener { finish() }
+      .setPositiveButton(if (zh) "打开" else "Open") { _, _ ->
+        if (getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false) {
+          startConfirmedBoard()
+        } else finish()
+      }
+      .show().also {
+        it.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true
+      }
+  }
+
+  private fun startConfirmedBoard() {
     val display = getSystemService(DisplayManager::class.java)?.displays?.singleOrNull(::isRearDisplay)
     if (display == null) {
       startActivity(board)
@@ -105,6 +127,7 @@ class RearLauncher : Activity() {
   }
 
   override fun onDestroy() {
+    confirmation?.dismiss()
     main.removeCallbacksAndMessages(null)
     Shizuku.removeBinderReceivedListener(ready)
     Shizuku.removeRequestPermissionResultListener(permission)

@@ -2,7 +2,8 @@ const {
   AndroidConfig,
   withAndroidManifest,
   withAppBuildGradle,
-  withMainActivity
+  withMainActivity,
+  withMainApplication
 } = require('expo/config-plugins')
 
 // Keep the paired app and its read-only screen in independent tasks and React lifecycles.
@@ -94,6 +95,16 @@ dependencies {
 }
 `
     }
+    return mod
+  })
+  config = withMainApplication(config, (mod) => {
+    const src = mod.modResults.contents
+    const base = 'class MainApplication : Application(),'
+    const rear = 'class MainApplication : RearApplication(),'
+    if (!src.includes(rear) && !src.includes(base)) {
+      throw new Error('Unexpected Expo Android application template')
+    }
+    mod.modResults.contents = src.replace(base, rear)
     return mod
   })
   return withMainActivity(config, (mod) => {

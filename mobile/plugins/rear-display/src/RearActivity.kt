@@ -100,13 +100,15 @@ class RearActivity : MainActivity() {
 
   override fun onResume() {
     stopped = false
-    cancelRestore()
+    // Focusing the board resumes us before SurfaceFlinger has confirmed its output.
+    main.removeCallbacks(restore)
     super.onResume()
     syncDisplay()
   }
 
   override fun onStop() {
     super.onStop()
+    cancelRestore()
     stopped = true
     scheduleRestore()
   }

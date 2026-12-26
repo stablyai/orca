@@ -2,6 +2,8 @@ package dev.orca.app.rear
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RearStackTest {
@@ -30,6 +32,13 @@ class RearStackTest {
 
   private val home = task(3, clock, true, id = 4)
   private val hidden = task(42, board, false)
+
+  @Test fun taskHistoryIsNotEvidenceOfOutput() {
+    assertTrue(isBoardOutput("Output Layer 0x1234 ($board#123)", pkg))
+    assertFalse(isBoardOutput("Layer history $board#123", pkg))
+    assertFalse(isBoardOutput("Output Layer 0x1234 (${board}Other#123)", pkg))
+    assertFalse(isBoardOutput("Output Layer 0x1234 ($pkg/$pkg.MainActivity#123)", pkg))
+  }
 
   @Test fun restoresOnlyBehindTheRearClock() {
     val camera = "camera/.Preview"
