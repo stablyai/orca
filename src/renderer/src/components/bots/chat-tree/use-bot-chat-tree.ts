@@ -64,11 +64,14 @@ function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
 }
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
+// Worker rows name their item's number and title, so an item change re-reads the tree too.
+const CHAT_TREE_KINDS = [...BOT_WORK_KINDS, 'items'] as const
+
 const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   'bots.chatTree',
   (result: BotChatTreeRead) => result,
   'Failed to read bot chats:',
-  BOT_WORK_KINDS,
+  CHAT_TREE_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,
   KEPT_CHAT_TREES,
   {

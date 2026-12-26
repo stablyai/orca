@@ -10,6 +10,8 @@ import {
 } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botChatTreeForViewer } from './bot-chat-tree-viewer'
+import { BotChatTreeReadSchema } from '#shared/bots/chat-tree/bot-chat-tree-schema'
+import { botWorkspaceTasks } from '#shared/bots/work/bot-worker-title'
 import { searchBotChats } from '../chats/bot-chat-search-host'
 import { makeTestBot } from '../core/bot.test-fixture'
 
@@ -172,4 +174,36 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
   expect(mine.chats[0]).toMatchObject({ unread: true, tab: true })
   expect(shared.chats[0]?.unread).toBe(false)
   expect(shared.chats[0]?.tab).toBeUndefined()
+})
+
+it('names a worker row’s item from that worker’s own links, to the owner only', () => {
+  const task = (id: string, worktreeId: string, workerSessionId: string, at: number) => ({
+    chatId: 'side',
+    dispatch: { ...dispatch(id, 'side', worktreeId), title: id, workerSessionId, at }
+  })
+  const placed = [
+    task('first', 'wt', 's1', 1),
+    task('follow-up', 'wt', 's1', 2),
+    task('old-worker', 'reused', 's2', 1),
+    task('new-worker', 'reused', 's3', 2)
+  ]
+  const item = { number: 12, title: 'Login retries' }
+  const workspaceTasks = botWorkspaceTasks(
+    placed,
+    undefined,
+    new Map([
+      ['first', item],
+      ['old-worker', item]
+    ])
+  )
+  const host = { chats: [], workspaceChats: {}, workspaceTasks }
+  const tasksFor = (viewer: typeof owner | typeof viewerAlice) =>
+    Object.values(
+      BotChatTreeReadSchema.parse(botChatTreeForViewer(host, viewer, { page: false }))
+        .workspaceTasks ?? {}
+    )
+
+  expect(tasksFor(owner).map((entry) => entry.item)).toEqual([item, undefined])
+  expect(tasksFor(viewerAlice).some((entry) => 'item' in entry)).toBe(false)
+  expect(tasksFor(viewerAlice)).toHaveLength(2)
 })

@@ -1,3 +1,4 @@
+import type { BotWorkspaceItem } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { IssueInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   Worktree,
@@ -74,6 +75,8 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   children: React.ReactElement
   branchName?: string
   workspaceTitle?: string
+  /** The bot's item this worker row serves. */
+  workItem?: BotWorkspaceItem
   /** The name a rename starts from, when the title shows something else. */
   renameFrom?: string
   workspaceTitleRenameDisabled?: boolean

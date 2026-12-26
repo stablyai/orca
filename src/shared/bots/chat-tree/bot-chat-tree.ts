@@ -119,7 +119,11 @@ export type BotWorkspaceTask = {
   title: string
   /** The newest task, when it is not the first. */
   latest?: string
+  /** The bot's item that worker is linked to; absent from older hosts. */
+  item?: BotWorkspaceItem
 }
+
+export type BotWorkspaceItem = { number: number; title: string }
 
 export const CHAT_TREE_CAPS = {
   runningShown: 5,

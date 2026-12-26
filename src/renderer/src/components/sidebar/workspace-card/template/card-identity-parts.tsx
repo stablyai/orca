@@ -44,6 +44,7 @@ import {
   useWorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
 import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
+import { WorktreeCardLineItem } from '../surface/WorktreeCardLineItem'
 import {
   WorktreeCardLineProject,
   WorktreeCardLineProjectName
@@ -269,6 +270,9 @@ export const CARD_IDENTITY_PARTS = {
     </>
   )),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
+  LineItem: part([], (_props, _children, card) =>
+    card.lineTask?.item ? <WorktreeCardLineItem item={card.lineTask.item} /> : null
+  ),
   LineProject: part([], (_props, _children, card) => (
     <WorktreeCardLineProject worktree={card.worktree} />
   )),

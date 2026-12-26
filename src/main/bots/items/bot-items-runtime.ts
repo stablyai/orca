@@ -12,6 +12,8 @@ import { botItemViewsFromRows, ownerShowBotItem, type BotItemViewDeps } from './
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
+import { readBotItemsOfDispatches } from './bot-item-dispatch-items'
+import type { BotWorkspaceItem } from '#shared/bots/chat-tree/bot-chat-tree'
 import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
@@ -130,6 +132,15 @@ export class BotItemsHost {
 
   private openedTracked(): TrackedBotItems | null {
     return this.stores.get(botItemsStoreFile(getProfileUserDataPath())) ?? null
+  }
+
+  /** The item each of these Dispatches is linked to, among this bot's own. */
+  async itemsOfDispatches(botId: string, dispatchIds: readonly string[]) {
+    const opened = dispatchIds.length > 0 && (await this.existingStore(false))
+    const tracked = opened ? this.openedTracked() : null
+    return tracked
+      ? readBotItemsOfDispatches(tracked, botId, dispatchIds)
+      : new Map<string, BotWorkspaceItem>()
   }
 
   async owedCommentAttachmentUploads(

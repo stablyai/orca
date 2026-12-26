@@ -344,6 +344,7 @@ export function WorktreeCardIdentityHover({
       branchName={branchName}
       workspaceTitle={workspaceTitle}
       renameFrom={card.lineTask ? worktree.displayName : undefined}
+      workItem={card.lineTask?.item}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
       ports={workspacePorts}
       portTarget={card.workspacePortTarget}

@@ -1,6 +1,10 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { handedAgentRows } from '../../../shared/bots/work/bot-activity-handed-agents'
-import type { BotChatTreeWorker } from '../../../shared/bots/chat-tree/bot-chat-tree'
+import type {
+  BotChatTreeWorker,
+  BotWorkspaceItem
+} from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,
   placeBotChatDispatches,
@@ -47,6 +51,9 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { botNewChatOptions, findReusableEmptyBotChat } from '../chats/bot-start-options'
 import type { BotNewChatOptions } from '../chats/bot-start-options'
 
+/** How long a read waits for worker rows' items; well inside the recent-chats budget. */
+const ITEMS_READ_TIMEOUT_MS = 500
+
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
   sessionRecords: () => Promise<AgentSessionRecordReader | null>
@@ -58,6 +65,11 @@ export type BotChatTreeHost = BotActivityHost & {
   index?: Pick<BotChatTreeIndex, 'base'>
   /** Keeps settled workers between reads; without it, every read re-reads every shown worker. */
   workerCache?: BotChatTreeWorkerCache
+  /** The bot's item each Dispatch is linked to, for its worker rows. */
+  itemsOfDispatches?: (
+    botId: string,
+    dispatchIds: readonly string[]
+  ) => Promise<ReadonlyMap<string, BotWorkspaceItem>>
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
   /** Whose Home a chat's work falls back to once it closes; the owner's without it. */
@@ -254,13 +266,30 @@ export async function readBotChatTreeParts(
       }
     : built
   const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
+  // An unreadable or slow items file costs the rows their numbers, never the tree.
+  const items =
+    page || !host.itemsOfDispatches
+      ? undefined
+      : await withTimeout(
+          host
+            .itemsOfDispatches(
+              bot.id,
+              placed.map((entry) => entry.dispatch.id)
+            )
+            .catch((error: unknown) => {
+              console.error('[bots] failed to read items for the chats tree:', error)
+              return undefined
+            }),
+          ITEMS_READ_TIMEOUT_MS,
+          undefined
+        )
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: folded
       ? {
           ...tree,
           chats: folded.chats,
-          workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
+          workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists, items)
         }
       : tree,
     quietRunChatIds: folded?.quietRunChatIds,
@@ -303,6 +332,7 @@ export function runtimeBotChatTreeHost(
     unreadForTree: () => botChatUnreadForTree(runtime),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
+    itemsOfDispatches: (botId, ids) => runtime.botItems.itemsOfDispatches(botId, ids),
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>

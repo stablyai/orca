@@ -35678,6 +35678,10 @@
       "unavailable": "No pending decisions available.",
       "activity": "View activity",
       "loadFailed": "Could not load pending decisions."
+    },
+    "workers": {
+      "itemBelongs": "Belongs to item {{number}}: {{title}}",
+      "itemLine": "Item #{{number}} · {{title}}"
     }
   },
   "plugins": {
