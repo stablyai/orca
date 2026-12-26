@@ -71,7 +71,7 @@ export class RuntimeWorkspaceSessionController {
     if (twinHostId) {
       return twinHostId
     }
-    const repo = store?.getRepo?.(repoId)
+    const repo = store.getRepo(repoId)
     return repo
       ? workspaceSessionPartitionHostId(getRepoExecutionHostId(repo))
       : LOCAL_EXECUTION_HOST_ID
@@ -187,7 +187,7 @@ export class RuntimeWorkspaceSessionController {
 
   getKnownWorktreeIds(): Set<string> {
     const store = this.deps.getStore()
-    const repos = store?.getRepos?.() ?? []
+    const repos = store?.getRepos() ?? []
     const repoIds = new Set(repos.map((repo) => repo.id))
     const hostIds = new Set<ExecutionHostId>(['local'])
     for (const repo of repos) {
@@ -210,7 +210,7 @@ export class RuntimeWorkspaceSessionController {
     if (!store) {
       return new Map()
     }
-    const repos = store?.getRepos?.() ?? []
+    const repos = store.getRepos()
     const repoHostIdByRepoId = new Map<string, ExecutionHostId>()
     const twinRepoIds = new Set<string>()
     for (const repo of repos) {

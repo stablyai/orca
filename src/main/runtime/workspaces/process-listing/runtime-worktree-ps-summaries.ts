@@ -53,16 +53,14 @@ export function buildRuntimeWorktreePsSummaries(args: {
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
     const hostId = worktree.identity?.executionHostId ?? worktree.hostId
     if (!hostId) {
-      return (
-        args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
-      )
+      return args.store?.getWorktreeMeta(worktree.id)
     }
     if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
       return undefined
     }
     return args.store?.peekWorktreeMetaForHost(worktree.id, hostId)
   }
-  const ghCache = args.store?.getGitHubCache?.()
+  const ghCache = args.store?.getGitHubCache()
   const prCache = ghCache && hasOwnEntries(ghCache.pr) ? ghCache.pr : null
   const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage() ?? {}
   const workspaceLineage = args.store?.getAllWorkspaceLineage()

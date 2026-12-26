@@ -32,7 +32,7 @@ export class TerminalListHostScope {
       }
     }
     if (includeConfiguredHosts) {
-      for (const repo of this.host.getStore()?.getRepos?.() ?? []) {
+      for (const repo of this.host.getStore()?.getRepos() ?? []) {
         hostIds.add(getRepoExecutionHostId(repo))
       }
       for (const folder of this.host.getStore()?.getFolderWorkspaces() ?? []) {

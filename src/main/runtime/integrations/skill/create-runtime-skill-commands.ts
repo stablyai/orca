@@ -10,7 +10,7 @@ export function createRuntimeSkillCommands({
     getRuntimeId: () => host.runtimeId,
     getUserDataPath: () => getAppEnvironment().getPath('userData'),
     isPackaged: () => getAppEnvironment().isPackaged(),
-    getSettings: () => host.store?.getSettings?.() ?? {},
+    getSettings: () => host.store?.getSettings() ?? {},
     listRepos: () => catalog.listRepos(),
     listFolderWorkspaces: () =>
       (host.store?.getFolderWorkspaces() ?? []).map((workspace) => ({

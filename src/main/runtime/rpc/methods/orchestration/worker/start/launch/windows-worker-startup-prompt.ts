@@ -124,7 +124,7 @@ async function isNativeWindowsTerminalLaunchTarget(args: {
     parsedFolderKey?.type === 'folder'
       ? (store.getFolderWorkspace(parsedFolderKey.folderWorkspaceId) ?? null)
       : (store.getFolderWorkspace(args.resolvedWorktree.id) ?? null)
-  const repo = store.getRepo?.(args.resolvedWorktree.repoId) ?? null
+  const repo = store.getRepo(args.resolvedWorktree.repoId) ?? null
   const worktreePath =
     folderWorkspace?.folderPath ??
     splitWorktreeIdForFilesystem(args.resolvedWorktree.id)?.worktreePath ??

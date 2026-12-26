@@ -10,6 +10,7 @@ import { fillMissing } from './store-fake-members'
 
 export type CatalogReads = Pick<
   RuntimeStore,
+  | 'getRepo'
   | 'getRepoForHost'
   | 'getRepoRegistrations'
   | 'getFolderWorkspace'
@@ -48,6 +49,7 @@ export function withCatalogReads<T extends object>(fake: T): T & CatalogReads {
     return meta?.hostId && meta.hostId !== hostId ? undefined : meta
   }
   const reads: CatalogReads = {
+    getRepo: (id) => store.getRepos().find((repo) => repo.id === id),
     getRepoForHost: (id, hostId) =>
       store.getRepos().find((repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId),
     getRepoRegistrations: (id) => store.getRepos().filter((repo) => repo.id === id),
