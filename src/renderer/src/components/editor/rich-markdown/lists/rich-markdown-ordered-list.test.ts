@@ -192,6 +192,18 @@ describe('blocks inside ordered list items', () => {
       ]
     ],
     [
+      'numbers that start on a nested bullet and own a fence',
+      '1. a\n   - 1. b\n     2. c\n\n        ```sh\n        x\n        y\n        ```\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: `,
+        `${item}bulletList>listItem>${item}paragraph: b`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}codeBlock: x\ny`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
       'numbers inside a nested task',
       '1. a\n   - [ ] b\n     1. c\n   - [x] d',
       [
