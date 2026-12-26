@@ -254,6 +254,10 @@ it.each([
     vi.useFakeTimers()
     try {
       const move = moveLimitedTerminalPane({
+        pendingOnwardByPane: new Map(),
+        originalId: pane.paneKey,
+        originalCut: { turnItemId: 'turn', turnEndedAt: 1, chain: 0 },
+        hop: 0,
         adapter: {
           provider: 'claude',
           label: 'Claude',
@@ -301,6 +305,10 @@ it('requires a closed reason for every missed terminal continuation', () => {
     schema.safeParse({ ...missed, result: 'failed_other', reason: 'request_refused' }).success
   ).toBe(true)
   expect(schema.safeParse(missed).success).toBe(false)
+  for (const reason of ['launch_foreground_shell', 'launch_foreground_unknown']) {
+    expect(schema.safeParse({ ...missed, reason }).success).toBe(true)
+  }
+  expect(schema.safeParse({ ...missed, reason: 'launch_foreground' }).success).toBe(false)
   expect(schema.safeParse({ ...missed, reason: 'private command' }).success).toBe(false)
   expect(schema.safeParse({ ...missed, reason: recovered.reason }).success).toBe(false)
   expect(schema.safeParse({ ...missed, reason: 'unsent_input' }).success).toBe(true)
