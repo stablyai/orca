@@ -1,5 +1,5 @@
 // Text a plugin's `contributes.chatLinks` pattern matches becomes a link its worker answers.
-import type { ComponentPropsWithoutRef, ElementType } from 'react'
+import { useMemo, type ComponentPropsWithoutRef, type ElementType } from 'react'
 import type { Root } from 'mdast'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
@@ -9,6 +9,7 @@ import {
   type PluginChatLinkMatcher
 } from '../../../../../shared/plugins/contributions/plugin-chat-link-matcher'
 import { NativeChatPluginLink } from '../links/plugin-links/NativeChatPluginLink'
+import { usePluginChatLinkMatchers } from '../links/plugin-links/plugin-chat-link-store'
 
 type SpanProps = ComponentPropsWithoutRef<'span'> & ExtraProps
 
@@ -56,4 +57,13 @@ export function withNativeChatPluginLinks(
     },
     components: { ...base.components, span: PluginLinkSpan }
   }
+}
+
+/** The chat's extension with the open plugins' chat links; only the document variant links. */
+export function useNativeChatPluginLinks(
+  base: CommentMarkdownExtension,
+  enabled: boolean
+): CommentMarkdownExtension {
+  const matchers = usePluginChatLinkMatchers(enabled)
+  return useMemo(() => withNativeChatPluginLinks(base, matchers), [base, matchers])
 }
