@@ -22,8 +22,7 @@ import {
 } from './git-checkpoint-restore-preflight'
 import {
   hasTrackedFilesInCheckpoint,
-  listFilesChangedSinceCheckpoint,
-  type DiffFileEntry
+  listFilesChangedSinceCheckpoint
 } from './git-checkpoint-restore-inspect'
 import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 export { copyGitCheckpointRefIfUnchanged, deleteGitCheckpointRefs } from './git-checkpoint-cleanup'
@@ -48,7 +47,8 @@ async function restoreGitCheckpointWithContext(
   target: CheckpointGitTarget,
   checkpointRef: string,
   options: RestoreGitCheckpointOptions,
-  preseeded?: SeededRestoreContext
+  preseeded?: SeededRestoreContext,
+  superprojectCtxs: readonly SeededRestoreContext[] = []
 ): Promise<boolean> {
   const commitOid =
     preseeded?.prevalidatedCheckpoint?.commitOid ??
@@ -92,18 +92,15 @@ async function restoreGitCheckpointWithContext(
         })
       ).stdout.trim() === 'true'
     const protectedLfsPaths = new Set<string>()
-    let restoredEntries: DiffFileEntry[] = []
     let hashGitArgs = longPaths
-    const olderFilesFinder = (pathPrefix: string, restoredPaths: readonly string[]) =>
+    const allCtxs = new Set([ctx, ...superprojectCtxs, ...seededSubmodules.values()])
+    const olderFilesFinder = (pathPrefix: string) =>
       createOlderFilesFinder({
-        topTarget,
-        wslDistro,
+        ctx,
+        allCtxs: [...allCtxs],
         pathPrefix,
         capturedAtMs: options.capturedAtMs,
-        gitArgs: hashGitArgs,
-        env: scratchEnv,
-        restoredBlobOids: restoredEntries.map((entry) => entry.expectedBlobOid),
-        restoredPaths
+        gitArgs: hashGitArgs
       })
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
@@ -159,8 +156,8 @@ async function restoreGitCheckpointWithContext(
         worktreeGitArgs = worktreeArgsFor(effectiveLfsFilters)
       }
       hashGitArgs = worktreeGitArgs
-      restoredEntries = [...diffEntries, ...manualEntries]
-      const allRestorePaths = restoredEntries.map((entry) => entry.relFromTop)
+      const allRestorePaths = [...diffEntries, ...manualEntries].map((entry) => entry.relFromTop)
+      ctx.unrestoredPaths = new Set(allRestorePaths)
       // Preflight both diffEntries and sparse manual paths BEFORE any disk mutation.
       const approvedDirs = await preflightRestoreTargets({
         target,
@@ -175,7 +172,7 @@ async function restoreGitCheckpointWithContext(
         syncLiveAttributes: liveAttrsTracker.syncPathsFromTop,
         gitInfoExcludePath,
         extraPolicyFiles: liveAttrsTracker.getPolicyFiles(),
-        findOlderFiles: olderFilesFinder('', [])
+        findOlderFiles: olderFilesFinder('')
       })
       await preflightCleanAndSeedLiveLfs({
         target,
@@ -262,6 +259,7 @@ async function restoreGitCheckpointWithContext(
         applyTrackedRestore
       )
     }
+    ctx.unrestoredPaths = new Set()
     await runRestoreCleanPasses({
       target,
       longPaths,
@@ -276,17 +274,15 @@ async function restoreGitCheckpointWithContext(
       backup: options.backup,
       assertFolderHolds: options.assertFolderHolds,
       recreateWorkspace,
-      findOlderFiles: olderFilesFinder(
-        cwdPrefix,
-        restoredEntries.map((entry) => entry.relFromTop)
-      )
+      findOlderFiles: olderFilesFinder(cwdPrefix)
     })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpointWithContext(
         { ...target, cwd: sub.cwd },
         checkpointRef,
         { ...options, includeSubmodules: false },
-        seededSubmodules.get(sub.cwd)
+        seededSubmodules.get(sub.cwd),
+        [...allCtxs]
       )
       if (!subRestored && sub.required) {
         throw new Error(`Missing submodule checkpoint ref for ${sub.cwd}`)

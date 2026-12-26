@@ -170,9 +170,13 @@ describe('RewindCheckpointService', () => {
     expect(await git(repo, ['branch', '--show-current'])).toBe('main')
   })
 
-  it.each(['', 'app'])(
-    'keeps a renamed ignored folder, which no checkpoint holds, but not a renamed tracked one (workspace "%s")',
-    async (subfolder) => {
+  it.each([
+    { subfolder: '', originalPutBack: false },
+    { subfolder: 'app', originalPutBack: false },
+    { subfolder: '', originalPutBack: true }
+  ])(
+    'keeps a renamed ignored folder, which no checkpoint holds, but not a renamed tracked one ($subfolder, original put back: $originalPutBack)',
+    async ({ subfolder, originalPutBack }) => {
       isolateProcessGitConfig()
       const workspace = path.join(await createRepo(), subfolder)
       // Git unquotes a listed path that starts with a quote, which Windows forbids in names.
@@ -197,6 +201,9 @@ describe('RewindCheckpointService', () => {
 
       await rename(path.join(workspace, 'uploads'), path.join(workspace, 'storage'))
       await rename(path.join(workspace, 'docs'), path.join(workspace, manual))
+      if (originalPutBack) {
+        await git(workspace, ['checkout', '--', 'docs'])
+      }
       // An unpacked archive or a package manager's clone is new but carries an old date.
       await writeFile(path.join(workspace, 'storage', 'unpacked.txt'), 'new\n', 'utf8')
       await utimes(path.join(workspace, 'storage', 'unpacked.txt'), new Date(0), new Date(0))
@@ -245,6 +252,35 @@ describe('RewindCheckpointService', () => {
     })
     expect(restored.ok).toBe(false)
     expect(await readFile(path.join(repo, 'tracked.txt', 'photo.txt'), 'utf8')).toBe('photo\n')
+  })
+
+  it("removes what the agent made when the workspace's file times run behind the host clock", async () => {
+    isolateProcessGitConfig()
+    const repo = await createRepo()
+    const { storage } = createSqliteStorage()
+    const hostNow = Date.UTC(2100, 0, 1)
+    const service = new RewindCheckpointService(storage, silentLogger, () => hostNow)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      cwd: repo,
+      wslDistro: null
+    })
+
+    await writeFile(path.join(repo, 'note.md'), 'note\n', 'utf8')
+    await rm(path.join(repo, 'tracked.txt'))
+    await mkdir(path.join(repo, 'tracked.txt'))
+    await writeFile(path.join(repo, 'tracked.txt', 'x.ts'), 'x\n', 'utf8')
+
+    const restored = await service.restoreForRewind({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      operationId: 'op-1',
+      isWorkspaceBusy: notBusy
+    })
+    expect(restored.ok).toBe(true)
+    expect(await fileExists(path.join(repo, 'note.md'))).toBe(false)
+    expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('v1\n')
   })
 
   it('preserves user staged index and LF/CRLF line endings under core.autocrlf=true, and cleans refs after worktree deletion', async () => {

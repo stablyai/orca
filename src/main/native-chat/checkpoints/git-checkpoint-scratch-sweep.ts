@@ -7,7 +7,7 @@ const SCRATCH_SWEEP_INTERVAL_MS = 10 * 60_000
 
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const SCRATCH_FILE_RE = new RegExp(
-  `^orca-(?:checkpoint-index|restore-(?:index|attrs))-${UUID_PATTERN}\\.lock$`
+  `^orca-(?:checkpoint-(?:index|clock)|restore-(?:index|attrs))-${UUID_PATTERN}\\.lock$`
 )
 
 const lastSweepByRoot = new Map<string, number>()

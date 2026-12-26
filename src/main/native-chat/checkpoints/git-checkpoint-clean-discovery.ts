@@ -263,7 +263,11 @@ export async function discoverCleanTargetsPreservingLfs(input: {
         protectedLfs.add(file)
       }
     }
-    for (const file of (await input.findOlderFiles?.(dirFiles)) ?? []) {
+    const olderInDirs = await input.findOlderFiles?.(
+      dirFiles.filter((file) => !allProtectedInDirs.has(file)),
+      dirCandidates
+    )
+    for (const file of olderInDirs ?? []) {
       allProtectedInDirs.add(file)
     }
     if (allProtectedInDirs.size === 0) {
