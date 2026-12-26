@@ -2,15 +2,15 @@ import { nativeChatComposerScopeDestination } from '../composer/focus/native-cha
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from './native-chat-composer-draft-store'
-import { notifyDraftAppend } from './native-chat-composer-draft-memory'
-import { appendPromptDocumentText } from '../composer/editor/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { notifyDraftAppend } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { appendPromptDocumentText } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import { dictationSeparators } from '../../../../../shared/speech/dictation/dictation-transcript-spacing'
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftOwner
-} from './native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 /** Captured new input uses ordinary insertion, never recovery replay deduplication. */
 export function insertNativeChatComposerDraftText(
