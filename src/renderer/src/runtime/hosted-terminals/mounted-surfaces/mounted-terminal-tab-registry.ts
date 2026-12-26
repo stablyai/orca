@@ -1,7 +1,7 @@
 import {
   activePaneIsCoveredByNativeChat,
   paneIsCoveredByNativeChat
-} from '@/components/terminal-pane/chat/native-chat-covered-pane'
+} from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { resolveLeafIdForManager } from '@/lib/pane-manager/pane-key-resolution'

@@ -66,6 +66,8 @@ export type StructuredAgentSessionResumeOutcome =
       accountFenced?: true
       failure?: SubmissionRejectionFact
       startKey?: string | null
+      /** The start failed only after it had published an agent child. */
+      childPublished?: true
     })
 
 const AGENT_START_CALLER_KEY = 'trusted-local:agent-start'

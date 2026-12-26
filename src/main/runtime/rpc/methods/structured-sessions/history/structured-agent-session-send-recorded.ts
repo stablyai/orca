@@ -4,7 +4,8 @@ import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-shar
 import {
   EarlierOperationsParams,
   SendRecordedParams,
-  type EarlierOperationsResult
+  type EarlierOperationsResult,
+  type SendRecordedResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
@@ -32,11 +33,16 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SendRecordedParams,
-    handler: async (params, ctx): Promise<{ recorded: boolean }> => {
-      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      return {
-        recorded: sendRecorded(await host.sendAnswer(params.sessionId, params.clientMessageId))
+    handler: async (params, ctx): Promise<SendRecordedResult> => {
+      const { sessionId, clientMessageId } = params
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      if (!params.closeIfAbsent) {
+        return { recorded: sendRecorded(await host.reads.sendAnswer(sessionId, clientMessageId)) }
       }
+      const answer = await host.closeLostSend(sessionId, clientMessageId)
+      return answer.kind === 'absent' || answer.kind === 'refused'
+        ? { recorded: false, neverAdmitted: true }
+        : { recorded: sendRecorded(answer) }
     }
   }),
   defineMethod({

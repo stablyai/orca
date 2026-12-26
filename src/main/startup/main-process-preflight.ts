@@ -199,7 +199,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   startEventLoopDelayProbe('main', getCanonicalUserDataPath(), process.env, readMainPowerContext)
   if (process.platform === 'win32') {
     void Promise.all([
-      import('../antigravity/hook-service'),
+      import('../antigravity/hooks/hook-service'),
       import('../daemon/executable-host/windows/daemon-host-relocation')
     ]).then(([{ antigravityHookService }, { getRelocatedDaemonHost }]) => {
       antigravityHookService.setWindowsRuntimePathProvider(

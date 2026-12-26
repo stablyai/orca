@@ -1,7 +1,6 @@
 // Attempt every teardown phase despite earlier failures; drain conversation writes before closing
 // the shared database last. Queued sends recover on next open.
 
-import { closeStructuredAgentSessionHandovers } from '../delivery/structured-agent-session-handing-over'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { SUPERVISED_GRACEFUL_EXIT_MS } from '../../../claude/child-process/claude-child-exit-proof-ladder'
 import { CLAUDE_REFRESH_WAIT_MS } from '../../../claude-accounts/runtime-auth/claude-refresh-lock'
@@ -151,9 +150,6 @@ export async function flushStructuredAgentSessionHost(
       trigger: AgentSessionResumeTrigger
     }
 ): Promise<void> {
-  for (const session of context.sessions.values()) {
-    closeStructuredAgentSessionHandovers(session.journal, 'hostRestarted')
-  }
   const retainSessionIds = new Set<string>()
   await tearDownStructuredAgentSessionHost({
     phases: structuredAgentSessionHostTeardownPhases({

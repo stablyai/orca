@@ -6,8 +6,8 @@ import {
   botGroupTurnReplyText,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/bot-group'
-import type { BotGroupTurnStretch } from '../../../shared/bots/bot-group-turn-takeovers'
+} from '../../../shared/bots/groups/bot-group'
+import type { BotGroupTurnStretch } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'
 import { botChatReads } from '../chats/bot-chat-reads'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
@@ -71,19 +71,20 @@ export async function completedGroupReplies(
   // for a turn that ended without one (stopped, failed). Saved on the message as it stands now.
   const settled = new Map<
     string,
-    Pick<BotGroupTurn, 'reply' | 'outcome' | 'durationMs' | 'continuedBy' | 'openerKeepsTurn'>
+    Pick<
+      BotGroupTurn,
+      'reply' | 'outcome' | 'durationMs' | 'endedAt' | 'continuedBy' | 'openerKeepsTurn'
+    >
   >()
   for (const [operationId, { items, continuedBy, openerKeepsTurn }] of read) {
     const row = items.find((item) => item.body.kind === 'turn' && item.body.state !== 'running')
     if (replies.has(operationId) || row) {
-      // The opener keeps this turn's end.
-      const end =
-        row?.body.kind === 'turn' && !openerKeepsTurn ? botGroupTurnEndFields(row.body) : {}
+      const end = row ? botGroupTurnEndFields(row) : {}
       settled.set(operationId, {
         reply: replies.get(operationId) ?? null,
         ...(continuedBy ? { continuedBy } : {}),
-        ...(openerKeepsTurn ? { openerKeepsTurn } : {}),
-        ...end
+        // The opener keeps how this turn ended.
+        ...(openerKeepsTurn ? { openerKeepsTurn, endedAt: end.endedAt } : end)
       })
     }
   }

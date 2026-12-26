@@ -5,10 +5,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
-import { stripInlineMarkdownForToc } from './markdown-toc-text'
 import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
-
-export { stripInlineMarkdownForToc }
 
 export type MarkdownTocLevel = 1 | 2 | 3 | 4 | 5
 

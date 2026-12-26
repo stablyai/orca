@@ -64,8 +64,15 @@ export async function promoteDownloadedFile(
   destinationExisted: boolean
 ): Promise<void> {
   if (!destinationExisted) {
-    await assertDestinationStillUnclaimed(destinationPath)
-    await rename(tempPath, destinationPath)
+    try {
+      // Unlike rename, link fails when another save took the name first.
+      await link(tempPath, destinationPath)
+      await cleanupLocalTransferPath(tempPath)
+    } catch {
+      // The name is taken, or the volume has no hard links.
+      await assertDestinationStillUnclaimed(destinationPath)
+      await rename(tempPath, destinationPath)
+    }
     await showSavedFileInFinder(destinationPath)
     return
   }

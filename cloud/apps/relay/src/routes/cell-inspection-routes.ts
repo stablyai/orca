@@ -28,10 +28,7 @@ export function registerCellInspectionRoutes(
   config: RelayConfig,
   operations: Pick<
     RelayAppOperations,
-    | 'assignments'
-    | 'cellIncarnation'
-    | 'reservePlacement'
-    | 'shadowSeats'
+    'assignments' | 'cellIncarnation' | 'reservePlacement' | 'shadowSeats'
   >,
   rejectAdminOperation: RejectAdminOperation
 ): void {
@@ -156,7 +153,10 @@ export function registerCellInspectionRoutes(
         context.header('Retry-After', String(config.publicAssignmentRetryAfterSeconds))
         return context.json({ error: 'reserve_status_unavailable', reason: view.reason }, 503)
       }
-      return context.json({ v: 1, status: { ...result.status, perHost: null, reserve: view.reserve } })
+      return context.json({
+        v: 1,
+        status: { ...result.status, perHost: null, reserve: view.reserve }
+      })
     } catch (error) {
       return rejectAdminOperation(context, error, 404)
     }

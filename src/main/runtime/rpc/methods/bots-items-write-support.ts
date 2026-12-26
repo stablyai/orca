@@ -15,7 +15,7 @@ import {
 import type { BotItemAskAdvice } from '../../../../shared/bots/items/bot-item-ask-advice'
 import { botNotFound } from '../../../bots/requests/bot-request-policy'
 import { BotItemError } from '../../../bots/items/bot-item-error'
-import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
+import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/items/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/items/bot-item-chat-notes'
@@ -140,7 +140,14 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   }
   if (/^https?:\/\//i.test(value)) {
     const pr = botItemPrRefOfUrl(value)
-    return pr ? { kind: 'pr', ref: pr } : { kind: 'url', ref: value }
+    if (!pr) {
+      return { kind: 'url', ref: value }
+    }
+    return {
+      kind: 'pr',
+      ref: pr,
+      ...(/^https?:\/\/www\./i.test(value) ? { legacyUrl: value } : {})
+    }
   }
   if (!value) {
     throw new BotItemError('invalid_argument', 'An empty link.')

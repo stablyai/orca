@@ -21,7 +21,11 @@ export type ManagedOrcadMigrationRecoveryHost = {
   isConnectInFlight: (targetId: string) => boolean
   isTransportConnected: (targetId: string) => boolean
   connectAutomatic: (targetId: string) => Promise<unknown>
-  publishAutomationsLeftDisabled: (targetId: string, environmentId: string, count: number) => void
+  publishAutomationsLeftDisabled: (
+    targetId: string,
+    environmentId: string,
+    automationIds: string[]
+  ) => void
 }
 
 let recoveryHost: ManagedOrcadMigrationRecoveryHost | null = null
@@ -127,7 +131,7 @@ async function retryMovedAutomations(
       targetId,
       (automation) => enableRemoteOrcadAutomation(pairingCode, automation)
     )
-    if (leftDisabled > 0) {
+    if (leftDisabled.length > 0) {
       recoveryHost?.publishAutomationsLeftDisabled(targetId, environment.id, leftDisabled)
     }
   } catch (error) {

@@ -278,6 +278,16 @@ export function readUserClaudeConfigDirAsSet(
   return configDir
 }
 
+export function claudeProfileHomeAccountId(dataRoot: string, dir: string): string | undefined {
+  const norm = (s: string) => (process.platform === 'win32' ? resolve(s).toLowerCase() : resolve(s))
+  const rel =
+    isAbsolute(dataRoot) && isAbsolute(dir)
+      ? relative(norm(join(dataRoot, 'claude-profiles')), norm(dir))
+      : ''
+  const [id, leaf, extra] = rel && !isAbsolute(rel) ? rel.split(sep) : []
+  return id && id !== '.' && id !== '..' && leaf === 'home' && extra === undefined ? id : undefined
+}
+
 export function resolveClaudeDefaultHome(userHome: string, userConfigDir?: string): string {
   return userConfigDir ?? join(userHome, '.claude')
 }

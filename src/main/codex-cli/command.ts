@@ -28,14 +28,7 @@ import {
 import { probeOpenCodeCliVersion } from '../opencode/model-launch/opencode-cli-version'
 import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 
-export {
-  getVersionManagerBinPaths,
-  resolveCliCommand,
-  resolveCliCommands,
-  resolveExecutableCommand,
-  withCliRuntimeOnPath
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
-export { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
+export { getVersionManagerBinPaths } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 
 type ResolveCommandOptions = NonNullable<Parameters<typeof resolveCliCommand>[1]>
 

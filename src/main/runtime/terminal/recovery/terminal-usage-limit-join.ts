@@ -2,7 +2,7 @@ import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
-import { UNNAMED_LOGIN } from '../../../antigravity/agy-login-key'
+import { UNNAMED_LOGIN } from '../../../antigravity/login/agy-login-key'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import { canActOnTerminalLimit, noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
@@ -128,7 +128,11 @@ async function joinOrRunTerminalSwitch(
             ...legacy,
             adapter: onward
               ? adapter
-              : { ...adapter, switch: (req) => adapter.switch(req).then(stripOnward) },
+              : {
+                  ...adapter,
+                  switch: (req: Parameters<typeof adapter.switch>[0]) =>
+                    adapter.switch(req).then(stripOnward)
+                },
             onward: {
               originalId: args.originalId,
               originalCut: args.originalCut,

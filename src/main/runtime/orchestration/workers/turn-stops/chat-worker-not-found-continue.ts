@@ -67,7 +67,7 @@ export function autoContinueOperationId(
 }
 
 export function readAutoContinuedRequestId(db: OrchestrationDb, dispatchId: string): string | null {
-  const row = db.getMessageById(autoContinueReportId(dispatchId))
+  const row = db.inbox.getMessageById(autoContinueReportId(dispatchId))
   if (!row) {
     return null
   }
@@ -170,7 +170,7 @@ export async function runAntigravityNotFoundContinue(
       admitted: async () => {
         if (!input.isDispatchOpen()) {
           cancelledAfterAdmit = true
-          await host.settleLateDispatch({
+          await host.mutations.settleLateDispatch({
             sessionId: request.sessionId,
             clientMessageId: clientOperationId,
             state: 'rejected',

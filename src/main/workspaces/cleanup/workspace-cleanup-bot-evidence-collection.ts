@@ -19,13 +19,13 @@ import {
   knownHostInstallationId,
   readExistingHostInstallationId
 } from '../../runtime/hosts/platform-probe/host-descriptor'
-import { readWorktreeBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
+import { readWorktreeBotItemsCleanupHolds } from './scan/workspace-cleanup-bot-item-holds'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   readBotOrchestrationSnapshotOffThread,
   type BotOrchestrationSnapshot
-} from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-orchestration'
 import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
@@ -33,14 +33,14 @@ import {
   isWorktreeUnderBotHome,
   type BotAutomationIndex,
   type BotItemsCleanupHolds
-} from './workspace-cleanup-bot-holds'
-import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
-import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
+} from './scan/workspace-cleanup-bot-holds'
+import { readLocalWorktreeMeta } from './scan/workspace-cleanup-bot-ownership'
+import { readWorkspaceCleanupPRVerifiedAt } from './scan/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
   toWorktreeReviewView
-} from './workspace-cleanup-bot-review-holds'
+} from './scan/workspace-cleanup-bot-review-holds'
 
 export function resolveWorkspaceCleanupPolicyScope(args: {
   repos: ReadonlyMap<string, Repo>

@@ -3,9 +3,9 @@ import {
   CSV_MAX_COLUMNS,
   CSV_RECORD_BYTES,
   CSV_PAGE_CELLS
-} from '../../document/csv-byte-index'
-import { parseCsv } from '../../document/csv-parse'
-import { CsvPreviewError } from '../../csv-preview-error'
+} from '@/lib/editor/csv/csv-byte-index'
+import { parseCsv } from '@/lib/editor/csv/csv-parse'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import type {
   CsvWorkerRequest,
   CsvWorkerResponse,

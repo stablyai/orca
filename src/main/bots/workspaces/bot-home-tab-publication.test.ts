@@ -71,7 +71,7 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
       setChatSession: vi.fn()
     }
   })
-  runtime.getOrchestrationDb = () => mail
+  runtime.parts.orchestration.getOrchestrationDb = () => mail
   const revision = {}
   const hostFields = {
     deps: {
@@ -86,25 +86,28 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
         isSessionTabRetired: (id: string) => id !== HOME || tabId === null
       }
     },
-    getSessionTabId: (id: string) => (id === HOME ? tabId : null),
-    setSessionTabVisibility: vi.fn(
-      async (
-        _sessionId: string,
-        visible: boolean,
-        requestedTabId?: string,
-        options?: { capture?: (id: string | null) => void }
-      ) => {
-        tabId = visible ? (tabId ?? requestedTabId ?? `agent-session:${HOME}`) : null
-        options?.capture?.(tabId)
-      }
-    ),
+    tabs: {
+      getSessionTabId: (id: string) => (id === HOME ? tabId : null),
+      setSessionTabVisibility: vi.fn(
+        async (
+          _sessionId: string,
+          visible: boolean,
+          requestedTabId?: string,
+          options?: { capture?: (id: string | null) => void }
+        ) => {
+          tabId = visible ? (tabId ?? requestedTabId ?? `agent-session:${HOME}`) : null
+          options?.capture?.(tabId)
+        }
+      )
+    },
+
     onSessionsChanged: () => () => {},
     subscribeStatus: () => () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structured session host stub modeling persisted visibility after restart.
   const host = hostFields as unknown as StructuredAgentSessionHost
   setStructuredAgentSessionHost(host)
-  runtime.ensureStructuredAgentSessionHost = vi.fn(async () => {})
+  runtime.parts.chatHost.ensureStructuredAgentSessionHost = vi.fn(async () => {})
   return { bot, mail, runtime }
 }
 

@@ -12,7 +12,7 @@ import {
   reserveBotOffer,
   settleBotOffer
 } from '../../../bots/requests/bot-remote-offer-journal'
-import { botTemplateCreation } from '../../../bots/bot-template-create'
+import { botTemplateCreation } from '../../../bots/create/bot-template-create'
 import { getPublishedHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'

@@ -22,7 +22,7 @@ import {
   classifyDaemonBunAotFailure,
   FALLBACK_CIRCUIT_BREAKER_WINDOW_MS
 } from './bun-aot-circuit-breaker'
-import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
+import { clearHostQuitPending, markHostQuitPending } from '../host/host-shutdown-state'
 import {
   bunAotCliEnabledMarkerPath,
   bunAotDisabledAfterFailureMarkerPath,

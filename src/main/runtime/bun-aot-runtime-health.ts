@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import type { BunAotRolloutEnrollment } from '../../shared/runtime/bun-aot-rollout-policy'
 import type { BunAotHelperSwitchState } from '../../shared/telemetry/schemas/telemetry-bun-aot-event-schemas'
-import { isHostQuitPending, isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { isHostQuitPending, isHostShuttingDown } from '../host/host-shutdown-state'
 import { readProcessRssMb } from './bun-aot-helper-memory'
 import {
   bunAotHelperKey,

@@ -77,8 +77,9 @@ export class FcmClient {
   }
 
   async send(delivery: PushDelivery, device: { token: string }): Promise<PushProviderOutcome> {
-    if (delivery.expiresAt <= (this.options.now ?? Date.now)())
+    if (delivery.expiresAt <= (this.options.now ?? Date.now)()) {
       return { status: 'error', reason: 'expired' }
+    }
     let response: FcmResponse
     try {
       const sendOnce = async (forceRefresh: boolean): Promise<FcmResponse | null> => {
@@ -121,7 +122,9 @@ export class FcmClient {
         retryable: true
       }
     }
-    if (response.status >= 200 && response.status < 300) return { status: 'sent' }
+    if (response.status >= 200 && response.status < 300) {
+      return { status: 'sent' }
+    }
     const failure = readFcmError(response.body)
     if (failure.status === 'UNREGISTERED' || failure.errorCodes.includes('UNREGISTERED')) {
       return { status: 'dead', reason: 'UNREGISTERED' }

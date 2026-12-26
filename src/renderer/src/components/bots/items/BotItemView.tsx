@@ -24,8 +24,8 @@ import {
   type NativeChatMarkdownImageOwner
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
-import { botErrorMessage } from '../bot-presentation'
-import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
+import { botErrorMessage } from '../core/bot-presentation'
+import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import {
@@ -49,7 +49,7 @@ import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemColdRestoreOutcome, type BotItemRestoreResult } from './bot-item-cold-restore'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
-import { BotItemsReadFailed } from './BotItemsReadFailed'
+import { BotItemReadFailed } from './BotItemReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemActivityLoading, BotItemLoading, BotItemUnread } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
@@ -87,7 +87,6 @@ export function BotItemView(
   }
 ): React.JSX.Element {
   const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading } = p
-  const offline = useBotItemOffline()
   const raw = useBotItemView(bot, uid, listed)
   const view = useBotItemColdRestoreOutcome(bot.hostId, uid, raw, p.onGone, p.onColdRestoreOutcome)
   const { deleted, item } = view
@@ -105,11 +104,7 @@ export function BotItemView(
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
         {deleted ? <BotItemDeletedNotice /> : null}
-        {view.failed ? (
-          <fieldset disabled={offline} className="contents">
-            <BotItemsReadFailed onRetry={view.retry} />
-          </fieldset>
-        ) : null}
+        {view.failed ? <BotItemReadFailed part="item" onRetry={view.retry} /> : null}
         {!view.failed && !deleted ? <BotItemLoading /> : null}
       </BotItemUnread>
     )
@@ -192,8 +187,9 @@ export function BotItemBody(
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
   const activityShown = view.eventsRead && activityMounted
+  const activityFailed = view.failed && !view.eventsRead
   // The skeleton takes only the room left in the pane, so it never makes the page scroll.
-  const activityLoading = !activityShown && !view.failed && !deleted
+  const activityLoading = !activityShown && !activityFailed && !deleted
   const follow = useBotTranscriptFollow({
     itemCount: view.events.length + pending.shown.length,
     isWorking: false,
@@ -265,10 +261,9 @@ export function BotItemBody(
       {...links.paneProps}
     >
       {notice}
-      {view.failed ? (
-        <fieldset disabled={offline} className="contents">
-          <BotItemsReadFailed onRetry={view.retry} />
-        </fieldset>
+      {/* Any other failed re-read stays quiet: the item is still up, and the next change reads it again. */}
+      {view.failed && view.forbidden && view.eventsRead ? (
+        <BotItemReadFailed part="item" onRetry={view.retry} />
       ) : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
@@ -358,7 +353,9 @@ export function BotItemBody(
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
-                            {view.hasEarlier ? (
+                            {view.hasEarlier && view.earlierFailed ? (
+                              <BotItemReadFailed part="earlier" onRetry={view.loadEarlier} />
+                            ) : view.hasEarlier ? (
                               <Button
                                 variant="ghost"
                                 size="xs"
@@ -382,6 +379,8 @@ export function BotItemBody(
                               </BotItemBotNamesContext>
                             ) : activityLoading ? (
                               <BotItemActivityLoading />
+                            ) : activityFailed ? (
+                              <BotItemReadFailed part="activity" onRetry={view.retry} />
                             ) : null}
                           </section>
                         </div>

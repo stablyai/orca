@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
@@ -40,7 +41,8 @@ export type BotItemReplyMark = {
   hide: () => void
   show: () => void
   reveal: () => void
-  glowing: boolean
+  /** The composer's one glow, and no caret while the mark is selected. */
+  boxClass: string
   /** Backspace at the text's start selected the mark: Backspace or Delete again hides it. */
   selected: boolean
   /** The mark's own keys; true when it took `event`. `composing`: the box's IME is composing. */
@@ -51,8 +53,8 @@ export type BotItemReplyMark = {
 }
 
 /** The box's reply mark and placeholder for the waiting question, if any: the mark hides per question
- *  (`closed`, kept with the box's draft), and comes back with `show` (Type your answer); `reveal` shows its question in Activity; `glowing` is
- *  the composer's one glow. The question's placeholder stacks the box where it would cut beside the
+ *  (`closed`, kept with the box's draft), and comes back with `show` (Type your answer); `reveal` shows
+ *  its question in Activity. The question's placeholder stacks the box where it would cut beside the
  *  controls (`field` is the text's slot in their row), and gives way to the plain one where even its own
  *  row cuts it. */
 export function useBotItemReplyMark(
@@ -165,7 +167,8 @@ export function useBotItemReplyMark(
       }
       focusText()
     },
-    glowing,
+    // Set on the box: a sibling selector from the mark slows layout of every long document.
+    boxClass: cn(glowing && 'native-chat-composer-glow', selected && 'caret-transparent'),
     placeholder: question && room.ownRow ? long : t('bots.items.comment.add', 'Add a comment…'),
     crowded: question !== null && room.ownRow && !room.inline
   }
@@ -184,7 +187,7 @@ export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.J
     // + and send buttons' centers, and the mark's edges on theirs. Selected, it takes the caret's place.
     <div
       data-selected={mark.selected || undefined}
-      className="mb-1 flex h-[22px] max-w-full min-w-0 items-center gap-1 self-start rounded-md bg-foreground/[0.06] pr-[7px] text-xs text-muted-foreground data-[selected=true]:ring-1 data-[selected=true]:ring-ring data-[selected=true]:[&~*]:caret-transparent"
+      className="mb-1 flex h-[22px] max-w-full min-w-0 items-center gap-1 self-start rounded-md bg-foreground/[0.06] pr-[7px] text-xs text-muted-foreground data-[selected=true]:ring-1 data-[selected=true]:ring-ring"
     >
       <Tooltip>
         <TooltipTrigger asChild>

@@ -8,7 +8,7 @@ import {
   BOT_WORKSPACE_LINE_LOGO,
   groupBotLineAgents
 } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
-import { chatFoldSummary } from '../../../../src/shared/bots/bot-chat-tree'
+import { chatFoldSummary } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { botSidebarWorkerPagingLabel } from '../../../../src/shared/bots/sidebar/bot-sidebar-tree'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'

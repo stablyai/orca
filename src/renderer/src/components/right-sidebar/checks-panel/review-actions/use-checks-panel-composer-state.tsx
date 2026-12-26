@@ -39,7 +39,8 @@ export function useChecksPanelComposerState({
     branch,
     repo,
     ownerSettings,
-    ownerTarget
+    ownerTarget,
+    operationStore
   } = workspace
   const { asyncResultKeyRef } = readTracking
   const { isCreatingPr, setCreatePrError } = creation
@@ -109,6 +110,7 @@ export function useChecksPanelComposerState({
     repo,
     settings: ownerSettings,
     target: ownerTarget,
+    operationStore,
     submitting: isCreatingPr,
     prCreationDefaults,
     sourceControlAiActionsVisible,

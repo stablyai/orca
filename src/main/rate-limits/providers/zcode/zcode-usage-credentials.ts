@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   readZcodeV2PlanCredential,
   localZcodeCredentialHost,
@@ -38,7 +39,7 @@ function readMainProvider(model: unknown): string | null {
 function readCredentials(configPath: string): ZcodeUsageCredentials | null {
   let config: Record<string, unknown> | null
   try {
-    config = readRecord(JSON.parse(readFileSync(configPath, 'utf8')))
+    config = readRecord(JSON.parse(withoutByteOrderMark(readFileSync(configPath, 'utf8'))))
   } catch {
     return null
   }

@@ -272,6 +272,9 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),
+    agentDashboardDialogWorktreeId: null,
+    setAgentDashboardDialogWorktreeId: (worktreeId) =>
+      set({ agentDashboardDialogWorktreeId: worktreeId }),
     statusBarVisible: true,
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)

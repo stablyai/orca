@@ -29,7 +29,7 @@ afterEach(() => {
 })
 
 const profile = () => ({
-  disableAutomations: vi.fn(() => 1),
+  parts: { automations: { disableAutomations: vi.fn(() => 1) } },
   flushPendingOrThrowAsync: async () => {}
 })
 
@@ -55,7 +55,9 @@ describe('the local copies of moved automations', () => {
     const cutover = wslMoveCutoverFixture('move-1', 'destination-committed')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store reads only the cutover.
     await store.run({ cutover } as unknown as WslMoveDesktopRewriteContext)
-    expect(local.disableAutomations).toHaveBeenCalledWith(new Set(['auto-1', 'auto-2']))
+    expect(local.parts.automations.disableAutomations).toHaveBeenCalledWith(
+      new Set(['auto-1', 'auto-2'])
+    )
   })
 
   it('turn off at startup for every earlier move, past one that fails', async () => {
@@ -72,13 +74,13 @@ describe('the local copies of moved automations', () => {
       )
     )
     const local = profile()
-    local.disableAutomations.mockImplementationOnce(() => {
+    local.parts.automations.disableAutomations.mockImplementationOnce(() => {
       throw new Error('profile write failed')
     })
     await expect(disableLocalAutomationsOfEarlierWslMoves(userDataPath, local)).resolves.toBe(
       undefined
     )
-    expect(local.disableAutomations).toHaveBeenCalledTimes(2)
+    expect(local.parts.automations.disableAutomations).toHaveBeenCalledTimes(2)
   })
 
   it('reverts local writes and rejects when flushing local automations fails', async () => {

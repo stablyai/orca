@@ -18,7 +18,7 @@ import {
   parseNativeHangCapture
 } from './hang-capture-codec'
 import { parseHangWorkerSends } from './hang-worker-sends'
-export { MACHINE_FIELDS, SNAPSHOT_FIELDS, latestHangMarker } from './hang-observation-schema'
+export { latestHangMarker } from './hang-observation-schema'
 export type {
   HangSnapshot,
   HangMachineSnapshot,

@@ -104,6 +104,10 @@ export async function shareCodexAccountHistory(
     // Linking the store into itself would park its history in a pending folder.
     return 'private'
   }
+  if (!(await lstatIfPresent(args.accountHome))) {
+    // The account was removed while this pass was queued: linking would create its home again.
+    return 'private'
+  }
   if (
     await isCodexAccountHistoryCleanlyLinked({
       accountHome: args.accountHome,

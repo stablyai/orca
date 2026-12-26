@@ -65,7 +65,7 @@ export type GitHubPRReviewSummary = {
   avatarUrl?: string | null
 }
 
-export type GitHubPRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
+type GitHubPRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
 
 export type GitHubPRReviewerRow = {
   login: string
@@ -123,17 +123,11 @@ export type GitLabTodo = {
   state?: 'pending' | 'done'
 }
 
-export type GitPushTarget = {
-  remoteName: string
-  branchName: string
-  remoteUrl?: string
-}
-
 export type SetupDecision = 'inherit' | 'run' | 'skip'
 
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
 
-export type LinearProject = {
+type LinearProject = {
   id: string
   name: string
   url?: string

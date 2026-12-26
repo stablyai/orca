@@ -91,7 +91,10 @@ export function admitSshConnectionState(
       : {}),
     ...admitSshPlainSshMode(input.plainSsh),
     ...(input.hostNodeRuntime === true ? { hostNodeRuntime: true } : {}),
-    ...admitSshManagedServerStatus(input.managedServer)
+    ...admitSshManagedServerStatus(input.managedServer),
+    ...(isSshRetainedIdentifier(input.unmovedProjectsServerId)
+      ? { unmovedProjectsServerId: input.unmovedProjectsServerId }
+      : {})
   }
 }
 
@@ -137,7 +140,8 @@ export function admitSshConnectionStateForAuthorityReconciliation(
       remotePlatform: input.remotePlatform,
       plainSsh: input.plainSsh,
       hostNodeRuntime: input.hostNodeRuntime,
-      managedServer: input.managedServer
+      managedServer: input.managedServer,
+      unmovedProjectsServerId: input.unmovedProjectsServerId
     },
     expectedTargetId
   )

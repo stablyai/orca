@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
-import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/native-file-credential-stage'
+import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
+import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/credentials/native-file-credential-stage'
 import {
   DESTINATION,
   RESET,
@@ -16,7 +16,7 @@ import {
   stopAgyHarnessRateLimits
 } from './automatic-antigravity-account-switch.test-fixture'
 
-vi.mock('../../antigravity/agy-login-change-watch', async (orig) => ({
+vi.mock('../../antigravity/login/agy-login-change-watch', async (orig) => ({
   ...(await orig()),
   followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
 }))

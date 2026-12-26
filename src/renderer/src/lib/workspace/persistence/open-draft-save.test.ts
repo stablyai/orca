@@ -38,6 +38,8 @@ const openUnsaved = (text: string, runtimeEnvironmentId?: string): void =>
     editorDrafts: { note: text }
   })
 let stops: (() => void)[] = []
+/** A project move holds every partition: main answers the write, but stores nothing. */
+let skips = false
 
 beforeEach(() => {
   calls.length = 0
@@ -47,6 +49,10 @@ beforeEach(() => {
       throw new Error('unused')
     },
     patch: (...sent: unknown[]) => answer('session', sent),
+    patchEntries: async (...sent: unknown[]) => {
+      await answer('session', skips ? undefined : sent)
+      return { status: skips ? ('skipped' as const) : ('applied' as const) }
+    },
     flush: async (options?: { unsavedTexts?: boolean }) => {
       onDisk = options?.unsavedTexts ? received : ''
       await answer('disk')
@@ -68,6 +74,7 @@ beforeEach(() => {
   ]
   received = ''
   onDisk = ''
+  skips = false
 })
 
 afterEach(() => {
@@ -102,3 +109,25 @@ it.each(['overlay', 'session', 'disk'] as const)(
     expect(calls).toContain(what)
   }
 )
+
+it.each(['the save itself', 'an earlier background save'])(
+  'rejects while main skips %s, and saves the text once it takes writes',
+  async (skipped) => {
+    openUnsaved('kept here')
+    skips = true
+    if (skipped === 'an earlier background save') {
+      await vi.waitFor(() => expect(calls).toContain('session'))
+    }
+    await expect(saveOpenDraftsNow()).rejects.toThrow()
+    await expect(saveOpenDraftsNow()).rejects.toThrow()
+    skips = false
+    await saveOpenDraftsNow()
+    expect(onDisk).toContain('kept here')
+  }
+)
+
+it('rejects when a pending text cannot be written yet', async () => {
+  openUnsaved('kept here')
+  useAppStore.setState({ hydrationSucceeded: false })
+  await expect(saveOpenDraftsNow()).rejects.toThrow()
+})

@@ -92,7 +92,17 @@ it.each([
 it.each([
   ['## Use `{{x}}`\n`` ` !a.png! ``', 'h2. Use {{\\{\\{x&#125;&#125;}}\n\n{{` \\!a.png!}}'],
   ['## Why[^1]\n\n| a | b |\n|:-|-:|\n| c | d |', 'h2. Why\\[\\^1\\]\n\n||a||b||\n|c|d|'],
-  ['```\n{code}\na\n{code}\n```', '{noformat}\n{code}\na\n{code}\n{noformat}']
+  ['```\n{code}\na\n{code}\n```', '{noformat}\n{code}\na\n{code}\n{noformat}'],
+  [
+    '~~~\n\\[~a@b.c]\n~~~\n\n`\\[~a@b.c]` \\[~a@b.c]',
+    '{noformat}\n\\[~a@b.c]\n{noformat}\n\n{{&#92;\\[\\~a@b.c\\]}} [~a@b.c]'
+  ]
 ])('still converts Markdown that only resembles wiki markup: %s', async (markdown, wiki) => {
   expect(await markdownToWikiMarkup(markdown)).toBe(wiki)
+})
+
+it('keeps the destination of links with an empty label', async () => {
+  expect(
+    await markdownToWikiMarkup('see [](https://x.y/a) and [][r] end\n\n[r]: https://x.y/b')
+  ).toBe('see [https://x.y/a] and [https://x.y/b] end')
 })

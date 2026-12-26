@@ -262,7 +262,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
     }
 
     store = createStore()
-    store.setWorkspaceSession(initialSharedBotSession, SHARED_BOT_HOST)
+    store.parts.sessionSnapshots.setWorkspaceSession(initialSharedBotSession, SHARED_BOT_HOST)
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 101)
     const botEvent = registerWindow('bot', 'win-bot', 202)

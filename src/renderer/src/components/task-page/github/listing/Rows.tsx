@@ -1,7 +1,7 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMemo } from 'react'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   buildGithubWorkItemWorkspaceAttachmentIndex,
   findGithubWorkItemWorkspaceAttachment
@@ -28,8 +28,7 @@ import { cn } from '@/lib/class-names'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import {
   GITHUB_TASK_STICKY_ID_CELL_CLASS,
-  GITHUB_TASK_STICKY_TITLE_CELL_CLASS,
-  formatRelativeTime
+  GITHUB_TASK_STICKY_TITLE_CELL_CLASS
 } from '../../task-page-source-context'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -49,38 +48,41 @@ import {
   DropdownMenuContent,
   DropdownMenuItem
 } from '@/components/ui/dropdown-menu'
-import { ButtonGroup } from '@/components/ui/button-group'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
-
-function TaskPageGitHubUpdatedLabel({ updatedAt }: { updatedAt: string }): React.JSX.Element {
-  // The shared clock can trail a just-fetched item, so read the real time on each tick.
-  const label = useNowSnapshot(60_000, () => formatRelativeTime(updatedAt))
-  return <>{label}</>
-}
+import { TaskPageGitHubUpdatedLabel } from './task-page-github-updated-label'
 
 export function TaskPageGitHubRows({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'codeHostDetail'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'workspaceActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
+  const { repos, allWorktrees } = groups.repoCatalog
+  const { selectedRepos } = groups.repoScope
+  const { openGitHubDetailPage } = groups.codeHostDetail
+  const { githubWorkItemMutation } = groups.githubMutations
   const {
-    repos,
-    allWorktrees,
-    selectedRepos,
-    openGitHubDetailPage,
-    githubWorkItemMutation,
     filteredWorkItems,
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
-    ensurePRChecksLoaded,
-    handleUseWorkItem,
-    handleOpenOrUseGitHubWorkItem
-  } = model
+    ensurePRChecksLoaded
+  } = groups.githubListing
+  const { handleUseWorkItem, handleOpenOrUseGitHubWorkItem } = groups.workspaceActions
   const indexAttachments = !showGitHubTaskSkeletons && filteredWorkItems.length > 1
   const attachmentIndex = useMemo(
     () => (indexAttachments ? buildGithubWorkItemWorkspaceAttachmentIndex(allWorktrees) : null),
@@ -141,6 +143,24 @@ export function TaskPageGitHubRows({
               )}
               <span className="font-mono text-[11px] font-normal">#{item.number}</span>
             </span>
+          )
+          const splitsStart = item.type === 'pr' || hasReachableBot
+          const menuItems = (
+            <>
+              {hasReachableBot ? (
+                <SendToBotMenuItem target={githubSendTarget(item, 'list')} />
+              ) : null}
+              {attachedWorkspace ? (
+                <DropdownMenuItem onSelect={() => handleUseWorkItem(item)}>
+                  <Plus className="size-4" />
+                  {t('auto.components.TaskPage.b6329379ca', 'Start new workspace')}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem onSelect={() => openAppHttpLink(item.url)}>
+                <ExternalLink className="size-4" />
+                {t('auto.components.TaskPage.c1d1600362', 'Open in browser')}
+              </DropdownMenuItem>
+            </>
           )
           return (
             // Why: clickable div not a <button> — it nests buttons, and button-in-button is invalid HTML that breaks hydration.
@@ -292,63 +312,24 @@ export function TaskPageGitHubRows({
               </Tooltip>
 
               <div className="flex items-center justify-start gap-1 lg:justify-end">
-                {item.type === 'pr' ? (
-                  <DropdownMenu modal={false}>
-                    <ButtonGroup>
-                      <Button
-                        type="button"
-                        variant={attachedWorkspace ? 'default' : 'outline'}
-                        size="xs"
-                        data-contextual-tour-target="tasks-start-workspace"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          handleOpenOrUseGitHubWorkItem(item)
-                        }}
-                        className={cn(
-                          'min-w-[72px] gap-1 font-semibold',
-                          attachedWorkspace ? 'shadow-xs' : 'bg-background/80'
-                        )}
-                        aria-label={
-                          attachedWorkspace
-                            ? t(
-                                'auto.components.TaskPage.67d881244c',
-                                'Resume workspace attached to PR'
-                              )
-                            : t('auto.components.TaskPage.e4b29c5bcf', 'Start workspace from PR')
-                        }
-                      >
-                        {attachedWorkspace
-                          ? t('auto.components.TaskPage.7753652524', 'Resume')
-                          : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
-                        <ArrowRight className="size-3" />
-                      </Button>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant={attachedWorkspace ? 'default' : 'outline'}
-                          size="icon-xs"
-                          onClick={(event) => event.stopPropagation()}
-                          className={cn(attachedWorkspace ? 'shadow-xs' : 'bg-background/80')}
-                          aria-label={t('auto.components.TaskPage.7deb9e59a5', 'More PR actions')}
-                        >
-                          <ChevronDown className="size-3" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                    </ButtonGroup>
-                    <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-                      {attachedWorkspace ? (
-                        <DropdownMenuItem onSelect={() => handleUseWorkItem(item)}>
-                          <Plus className="size-4" />
-                          {t('auto.components.TaskPage.b6329379ca', 'Start new workspace')}
-                        </DropdownMenuItem>
-                      ) : null}
-                      <DropdownMenuItem onSelect={() => openAppHttpLink(item.url)}>
-                        <ExternalLink className="size-4" />
-                        {t('auto.components.TaskPage.c1d1600362', 'Open in browser')}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                ) : (
+                <TaskStartSplit
+                  trigger={
+                    <Button
+                      type="button"
+                      variant={attachedWorkspace ? 'default' : 'outline'}
+                      size="icon-xs"
+                      className={cn(attachedWorkspace ? 'shadow-xs' : 'bg-background/80')}
+                      aria-label={
+                        item.type === 'pr'
+                          ? t('auto.components.TaskPage.7deb9e59a5', 'More PR actions')
+                          : t('auto.components.TaskPage.66ae7330f6', 'More actions')
+                      }
+                    >
+                      <ChevronDown className="size-3" />
+                    </Button>
+                  }
+                  menu={splitsStart ? menuItems : null}
+                >
                   <Button
                     type="button"
                     // Why: Open resumes an existing workspace — solid primary reads stronger than outline Start (new workspace).
@@ -364,21 +345,30 @@ export function TaskPageGitHubRows({
                       attachedWorkspace ? 'shadow-xs' : 'bg-background/80'
                     )}
                     aria-label={
-                      attachedWorkspace
-                        ? t(
-                            'auto.components.TaskPage.2193a99ec1',
-                            'Open workspace attached to issue'
-                          )
-                        : t('auto.components.TaskPage.e104fa3d3d', 'Start workspace from issue')
+                      item.type === 'pr'
+                        ? attachedWorkspace
+                          ? t(
+                              'auto.components.TaskPage.67d881244c',
+                              'Resume workspace attached to PR'
+                            )
+                          : t('auto.components.TaskPage.e4b29c5bcf', 'Start workspace from PR')
+                        : attachedWorkspace
+                          ? t(
+                              'auto.components.TaskPage.2193a99ec1',
+                              'Open workspace attached to issue'
+                            )
+                          : t('auto.components.TaskPage.e104fa3d3d', 'Start workspace from issue')
                     }
                   >
                     {attachedWorkspace
-                      ? t('auto.components.TaskPage.606a85c774', 'Open')
+                      ? item.type === 'pr'
+                        ? t('auto.components.TaskPage.7753652524', 'Resume')
+                        : t('auto.components.TaskPage.606a85c774', 'Open')
                       : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
                     <ArrowRight className="size-3" />
                   </Button>
-                )}
-                {item.type !== 'pr' ? (
+                </TaskStartSplit>
+                {splitsStart ? null : (
                   <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                       <button
@@ -391,19 +381,10 @@ export function TaskPageGitHubRows({
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-                      {attachedWorkspace ? (
-                        <DropdownMenuItem onSelect={() => handleUseWorkItem(item)}>
-                          <Plus className="size-4" />
-                          {t('auto.components.TaskPage.b6329379ca', 'Start new workspace')}
-                        </DropdownMenuItem>
-                      ) : null}
-                      <DropdownMenuItem onSelect={() => openAppHttpLink(item.url)}>
-                        <ExternalLink className="size-4" />
-                        {t('auto.components.TaskPage.c1d1600362', 'Open in browser')}
-                      </DropdownMenuItem>
+                      {menuItems}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                ) : null}
+                )}
               </div>
             </div>
           )

@@ -86,23 +86,24 @@ export async function resolveRemoteTrackingBase(
   }
 }
 
+/** Whether a base may be a bare branch name, not a commit id, full ref or revision expression. */
+export function canNameRemoteBranch(base: string): boolean {
+  return !base.startsWith('refs/') && !isFullGitObjectId(base) && canQueryRemoteBranchName(base)
+}
+
 /** The remote branch meant by a bare name this clone has no branch, tag or commit for. */
 export async function resolveRemoteOnlyBase(
   repoPath: string,
   branch: string,
   gitOptions: LocalGitExecOptions,
   refresh: (base: RemoteTrackingBase) => Promise<RemoteFetchResult>,
-  fetchOrigin: () => Promise<void>
+  fetchRemote: () => Promise<void>
 ): Promise<RemoteTrackingBase | null> {
-  if (
-    branch.startsWith('refs/') ||
-    isFullGitObjectId(branch) ||
-    !canQueryRemoteBranchName(branch)
-  ) {
+  if (!canNameRemoteBranch(branch)) {
     return null
   }
   // Preserve Git's precedence even for non-commit tags and objects only brought in by fetch.
-  await fetchOrigin()
+  await fetchRemote()
   try {
     await gitExecFileAsync(
       ['rev-parse', '--verify', '--quiet', branch],

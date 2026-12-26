@@ -155,6 +155,12 @@ export const listedHostBotsMeta = (
   key: string
 ): Pick<HostBotsEntry, 'source' | 'installationId' | 'epoch'> | undefined => entries.get(key)
 
+export function setBotHostKeys(key: string, bots: readonly PhoneBot[]): void {
+  for (const bot of bots) {
+    botHostKeys.set(bot, key)
+  }
+}
+
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
@@ -165,9 +171,7 @@ export function publishHostBots(
 ): void {
   pendingEvict.delete(key)
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
-  for (const bot of bots) {
-    botHostKeys.set(bot, key)
-  }
+  setBotHostKeys(key, bots)
   entries.set(key, {
     listedUpdatedAt: Date.now(),
     source,
@@ -242,7 +246,7 @@ export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
 }
 
-/** The listing key this exact bot object was published under; copies have none. */
+/** The listing key for this exact bot object. Copies have none. */
 export function hostKeyOfBot(bot: object): string | undefined {
   return botHostKeys.get(bot)
 }

@@ -3,7 +3,7 @@ import {
   assertBotItemCloseAllowed,
   inspectBotItemCloseGuard
 } from '../../../bots/items/bot-item-close-guard'
-import { assertBotItemCloseForceArgs, linkWords } from '../../../bots/bot-items-input'
+import { assertBotItemCloseForceArgs, linkWords } from '../../../bots/items/bot-items-input'
 import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../bots/items/bot-items-tables'
 import type { RpcContext } from '../core'

@@ -3,27 +3,35 @@ import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import { agentComposerHoldsTextAtCursor } from './agent-composer-unsent-text'
 
-/** Throws when the composer provably holds unsent text, a parked paste's chip included. A screen
+const COMPOSER_OCCUPIED = 'agent_prompt_composer_not_empty'
+
+/** Whether the composer provably holds unsent text, a parked paste's chip included. A screen
  *  that isn't whole and current, or shows no known composer, proves nothing. */
-export function assertAgentComposerEmpty(
-  handle: string,
+export function agentComposerProvablyOccupied(
   state: RuntimeHeadlessTerminal | null,
   ptyOutputSequence: number,
   agent: TerminalAgent | null
-): void {
+): boolean {
   if (
     !state ||
     state.unrepaintedReflowGrid !== undefined ||
     state.outputSequence < ptyOutputSequence ||
     state.emulator.isSynchronizedOutput
   ) {
-    return
+    return false
   }
-  // Why: this refusal has no cap, so a misread draft blocks the dispatch for as long as it shows.
-  if (agentComposerHoldsTextAtCursor(state.emulator.getCursorLineContext(), agent)) {
-    throw new OrchestrationError(
-      'agent_prompt_composer_not_empty',
-      `The agent in terminal ${handle} has unsent text in its input box, so the task was not typed there. Submit or clear that text, or use another terminal, then dispatch again.`
-    )
-  }
+  // Why: this has no cap, so a misread draft blocks the dispatch for as long as it shows.
+  return agentComposerHoldsTextAtCursor(state.emulator.getCursorLineContext(), agent)
+}
+
+export function composerOccupiedRefusal(handle: string): OrchestrationError {
+  return new OrchestrationError(
+    COMPOSER_OCCUPIED,
+    `The agent in terminal ${handle} has unsent text in its input box, so the task was not typed there. Submit or clear that text, or use another terminal, then dispatch again.`
+  )
+}
+
+/** Thrown before a prompt's first write, so nothing was typed. */
+export function isComposerOccupiedRefusal(error: unknown): boolean {
+  return error instanceof OrchestrationError && error.code === COMPOSER_OCCUPIED
 }

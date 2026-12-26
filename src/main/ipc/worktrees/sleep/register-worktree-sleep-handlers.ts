@@ -42,12 +42,16 @@ export function registerWorktreeSleepHandlers(
     return context.runtime.resumeSleptPane(pane, automatic)
   })
   ipc.handle(
-    'worktrees:retireStrandedSleepRecord',
-    (_event, args: { worktreeId?: unknown; paneKey?: unknown } | undefined) => {
-      if (typeof args?.worktreeId !== 'string' || typeof args.paneKey !== 'string') {
+    'worktrees:retireStrandedSleepRecords',
+    (_event, args: { worktreeId?: unknown; paneKeys?: unknown } | undefined) => {
+      if (
+        typeof args?.worktreeId !== 'string' ||
+        !Array.isArray(args.paneKeys) ||
+        !args.paneKeys.every((paneKey): paneKey is string => typeof paneKey === 'string')
+      ) {
         throw new Error('invalid_sleep_record')
       }
-      return context.runtime.retireStrandedSleepRecord(args.worktreeId, args.paneKey)
+      return context.runtime.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
     }
   )
 }
