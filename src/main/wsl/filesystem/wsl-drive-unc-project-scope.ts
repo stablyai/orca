@@ -12,7 +12,10 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import {
+  wslUncDrivePathToWindows,
+  wslUncPathToLinux
+} from '../../../shared/file-access/wsl-paths'
 
 import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
@@ -90,6 +93,19 @@ export function collectWslDriveUncScope(
   for (const repo of state.repos) {
     const target = wslUncDrivePathToWindows(repo.path, distro)
     if (!target) {
+      // Keep an unconvertible `/mnt/<drive>` repo (e.g. `..` climbing above the mount) in
+      // `refused` so overlap checks still protect any separate mappable roots it owns.
+      const linux = wslUncPathToLinux(repo.path, distro)
+      if (linux && /^\/mnt\/[a-zA-Z](\/.*)?$/.test(linux)) {
+        scope.refused.push({
+          kind: 'repo',
+          id: repo.id,
+          reason:
+            getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+              ? 'not-local'
+              : 'not-windows-drive-mount'
+        })
+      }
       continue
     }
     const key = normalizeRuntimePathForComparison(target)
