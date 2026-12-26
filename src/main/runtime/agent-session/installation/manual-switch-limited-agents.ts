@@ -20,6 +20,7 @@ import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-time
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
+import { movePickedPane } from '../../terminal/launch/claude-kept-pane'
 
 type Selection = { provider: limited.SwitchProvider; accountId: string | null }
 type Choice = { switchedAt: number; cutIds?: string[] }
@@ -114,17 +115,21 @@ export function stoppedTerminals(
                 )
               : undefined
           const deps = { isSwitchingEnabled: selected, phaseOf, readHookRow }
-          const move = await paneMover.movePane(provider, terminal, pane, {
-            target,
-            deadline,
-            worker,
-            selected: true,
-            discardUnsentText: moveAll === 'confirmed',
-            canContinue: selected,
-            isCurrent: () =>
-              terminal.paneAccount(pane) === source &&
-              limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
-          })
+          const start = () =>
+            paneMover.movePane(provider, terminal, pane, {
+              target,
+              deadline,
+              worker,
+              selected: true,
+              discardUnsentText: moveAll === 'confirmed',
+              canContinue: selected,
+              isCurrent: () =>
+                terminal.paneAccount(pane) === source &&
+                limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
+            })
+          const move = await (provider === 'claude' && session
+            ? movePickedPane(paneKey, { sessionId: session.id, accountId: target }, start)
+            : start())
           const rebound = dispatch && worker.stopStarted && (await worker.workerBound)
           let failure: Reason = move.moved ? 'stopped' : paneFailure(move.reason)
           if (move.moved && move.followupAccepted) {
