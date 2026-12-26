@@ -304,10 +304,12 @@ export function runAgentCliUpdate(
   }).finally(() => {
     runs.delete(agent)
     // Later checks start their own read, and calls still out read this agent again.
-    checks.delete(agent)
-    for (const call of answering) {
-      if (call.agents.includes(agent)) {
-        call.updated.add(agent)
+    for (const key of openCode(agent) ? (['opencode', 'opencode2'] as const) : [agent]) {
+      checks.delete(key)
+      for (const call of answering) {
+        if (call.agents.includes(key)) {
+          call.updated.add(key)
+        }
       }
     }
     if (!run.auto) {

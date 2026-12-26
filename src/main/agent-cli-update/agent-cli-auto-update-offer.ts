@@ -1,7 +1,9 @@
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
-import { hasLocalVersion, installedVersion as readVersion } from './agent-cli-installed-version'
+import { realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { localHint } from './agent-cli-installed-version'
 import { bindLocal, localTarget, stable, type LocalAgent } from './agent-cli-local-update'
 import { basename } from 'node:path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -59,7 +61,8 @@ export async function agentCliAutoUpdateOffer(
 
 export async function localOffer(
   settings: ReturnType<RuntimeStore['getSettings']>,
-  agent: LocalAgent
+  agent: LocalAgent,
+  ready: () => boolean
 ) {
   if (
     settings.agentCliUpdateMode !== 'auto' ||
@@ -68,28 +71,33 @@ export async function localOffer(
     effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) !== 'auto' ||
     !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
     hasExplicitTuiLaunchCommand(settings, agent) ||
-    (agent === 'codex' && (process.platform !== 'darwin' || process.arch !== 'arm64')) ||
-    !hasLocalVersion(agent)
+    (agent === 'codex' && (process.platform !== 'darwin' || process.arch !== 'arm64'))
   ) {
     return
   }
-  const env = await hostShellEnvironment()
+  const { program, version } = localHint(agent)
   const optOut = agent === 'codex' ? 'DISABLE_UPDATES' : 'OPENCODE_DISABLE_AUTOUPDATE'
-  if (env[optOut] || settings.agentDefaultEnv?.[agent]?.[optOut]) {
-    return
-  }
-  const cli = await findOwnAgentCli(agent, settings)
-  const installedVersion = cli && (await readVersion(agent, cli, 'cached'))
-  if (!cli || !installedVersion || !stable(agent, installedVersion)) {
-    return
-  }
-  const local = await bindLocal(agent, cli).catch(() => null)
-  if (!local || (local.version && local.version !== installedVersion)) {
+  const wrapper = `${homedir()}/.local/lib/node_modules/@openai/codex/bin/codex.js`
+  const expected = agent === 'codex' ? wrapper : program
+  if (
+    settings.agentDefaultEnv?.[agent]?.[optOut] ||
+    (version && !stable(agent, version)) ||
+    (await realpath(program).catch(() => null)) !== expected ||
+    (await hostShellEnvironment(true))[optOut]
+  ) {
     return
   }
   const targetVersion = await localTarget(agent)
-  if (targetVersion && compareAppVersions(targetVersion, installedVersion) > 0) {
-    return { local, cli, installedVersion, targetVersion, settings, channel: 'latest' as const }
+  if (!targetVersion || (version && compareAppVersions(targetVersion, version) <= 0) || !ready()) {
+    return
   }
-  return undefined
+  const cli = await findOwnAgentCli(agent, settings)
+  if (!cli || cli.env[optOut] || (await hostShellEnvironment(true))[optOut]) {
+    return
+  }
+  const local = await bindLocal(agent, cli).catch(() => null)
+  if (!local || (local.version && compareAppVersions(targetVersion, local.version) <= 0)) {
+    return
+  }
+  return { local, cli, targetVersion, settings, channel: 'latest' as const }
 }

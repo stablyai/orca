@@ -16,9 +16,10 @@ const UNREAD_RETRY_MS = 10 * 60_000
 const versionReads = new PrioritySemaphore(3)
 const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
 
-export function hasLocalVersion(agent: LocalAgent) {
+export function localHint(agent: LocalAgent) {
   const bin = agent === 'codex' ? '.local' : '.opencode'
-  return !!versions.get(`${homedir()}/${bin}/bin/${agent}`)?.version
+  const program = `${homedir()}/${bin}/bin/${agent}`
+  return { program, version: versions.get(program)?.version }
 }
 
 /**
@@ -28,7 +29,7 @@ export function hasLocalVersion(agent: LocalAgent) {
 export async function installedVersion(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
-  recheck: boolean | 'fresh' | 'cached' = false,
+  recheck: boolean | 'fresh' = false,
   local?: LocalBinding,
   valid?: () => boolean
 ): Promise<string | null> {
@@ -49,9 +50,6 @@ export async function installedVersion(
   const { parseVersion } = agentCliUpdateDefinition(agent)
   const known = recheck === 'fresh' ? undefined : versions.get(cli.program)
   const unchanged = known?.stamp === stamp
-  if (recheck === 'cached') {
-    return unchanged ? known.version : null
-  }
   if (unchanged && ((known.version && !recheck) || Date.now() - known.at < UNREAD_RETRY_MS)) {
     return known.version
   }
@@ -69,9 +67,10 @@ export async function installedVersion(
   }
   // Hermes' --version can outlast the probe while it checks for updates itself.
   const version = read.version ?? (unchanged ? known.version : null)
-  if (!local || !local.version || local.version === version) {
-    versions.set(cli.program, { stamp, version, at: Date.now() })
+  if (local && ((local.version && local.version !== version) || !(await local.current()))) {
+    return null
   }
+  versions.set(cli.program, { stamp, version, at: Date.now() })
   return version
 }
 

@@ -63,16 +63,18 @@ export async function updateThroughGate(
   }
   try {
     const result = await running
-    if (result.ok || openCode(agent)) {
-      for (const member of family) {
-        member.lastRead = null
-      }
+    if (result.ok) {
+      // The read from before it no longer describes the CLI.
+      gate.lastRead = null
     }
     return result
   } finally {
     for (const member of family) {
       if (member.update === running) {
         member.update = null
+        if (openCode(agent)) {
+          member.lastRead = null
+        }
       }
     }
   }

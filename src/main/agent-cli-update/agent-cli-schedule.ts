@@ -5,6 +5,7 @@ import {
 import type { AgentCliAutoUpdateState } from '../../shared/updater/agent-cli-update-mode'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { consentWrite } from './agent-cli-consent'
+import { localHint } from './agent-cli-installed-version'
 import { cachedTarget } from './agent-cli-auto-update-offer'
 
 type Fence = ReturnType<typeof captureAgentCliPolicy>
@@ -18,9 +19,8 @@ export function createAgentCliSchedule(
     agent?: AgentCliAutoUpdateState['agent']
   ) => Promise<unknown>,
   queued: () => AbortController | undefined,
-  notify: (state: AgentCliAutoUpdateState) => void,
-  start: () => Promise<void>,
-  active: () => AgentCliAutoUpdateState['agent']
+  idle: () => void,
+  start: () => Promise<void>
 ) {
   let current = captureAgentCliPolicy()
   let timer: NodeJS.Timeout | undefined
@@ -34,7 +34,7 @@ export function createAgentCliSchedule(
     if (current !== captureAgentCliPolicy()) {
       current = captureAgentCliPolicy()
       cancel()
-      notify({ agent: active(), status: 'idle' })
+      idle()
     }
     schedule()
   })
@@ -68,7 +68,7 @@ export function createAgentCliSchedule(
           }
         }
         for (const agent of ['codex', 'opencode2'] as const) {
-          if (due === timer && automatic(fence)) {
+          if (due === timer && automatic(fence) && (hourly || localHint(agent).version)) {
             await evaluate(fence, undefined, agent)
           }
         }

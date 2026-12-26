@@ -50,16 +50,8 @@ export function createAgentCliAutoUpdate(
     allowed(fence)
   const queued = () => (started ? undefined : controller)
   let active: AgentCliAutoUpdateState['agent'] = 'claude'
-  const schedule = createAgentCliSchedule(
-    store,
-    automatic,
-    busy,
-    evaluate,
-    queued,
-    notify,
-    recover,
-    () => active
-  )
+  const idle = () => notify({ agent: active, status: 'idle' })
+  const schedule = createAgentCliSchedule(store, automatic, busy, evaluate, queued, idle, recover)
 
   async function autoPlan(fence = captureAgentCliPolicy()) {
     const valid = () => !disposed && automatic(fence) && !busy()
@@ -151,13 +143,16 @@ export function createAgentCliAutoUpdate(
     const { signal } = controller
     try {
       await recover()
-      if (signal.aborted || busy(agent) || !authorized() || (row && row.agent !== 'claude')) {
+      if (signal.aborted || !authorized() || (agent === 'claude' && busy())) {
         return
       }
+      const settings = store.getSettings()
+      const ready = () =>
+        !signal.aborted && authorized() && settings === store.getSettings() && !busy(agent)
       const eligible =
         agent === 'claude'
-          ? await agentCliAutoUpdateOffer(store.getSettings(), !!row)
-          : await localOffer(store.getSettings(), agent)
+          ? await agentCliAutoUpdateOffer(settings, !!row)
+          : await localOffer(settings, agent, ready)
       if (
         !eligible ||
         signal.aborted ||
@@ -169,12 +164,7 @@ export function createAgentCliAutoUpdate(
       const { cli, targetVersion, channel } = eligible
       const local = 'local' in eligible ? eligible.local : undefined
       const install = { root: history.root, program: cli.program, channel }
-      const valid = () =>
-        !signal.aborted &&
-        authorized() &&
-        !busy(agent) &&
-        store.getSettings() === eligible.settings &&
-        (!!local || cachedTarget(channel) === targetVersion)
+      const valid = () => (!!local || cachedTarget(channel) === targetVersion) && ready()
       const attempt = {
         outcome: 'pending' as const,
         highestTargetVersion: targetVersion,
@@ -205,6 +195,7 @@ export function createAgentCliAutoUpdate(
       if (!valid()) {
         return
       }
+      let previousVersion: string | undefined
       let reserved = false
       const result = await runAgentCliUpdate(agent, eligible.settings, {
         local,
@@ -227,6 +218,7 @@ export function createAgentCliAutoUpdate(
           ) {
             return false
           }
+          previousVersion = installedVersion
           reserved = await recordAgentCliAutoUpdateAttempt(install, attempt, retryAt)
           return reserved && valid()
         },
@@ -246,7 +238,7 @@ export function createAgentCliAutoUpdate(
         const terminal: Receipt = { ...row, outcome }
         const code = detail === 'Update failed' ? 'install' : 'verification'
         const failure = result.ok ? undefined : code
-        const info = { previousVersion: eligible.installedVersion, failure } as const
+        const info = previousVersion ? ({ previousVersion, failure } as const) : undefined
         await history.persist(async () => {
           recorded ||= await recordAgentCliAutoUpdateAttempt(install, { ...attempt, outcome })
           return recorded && saveReceipt(terminal, false, undefined, history, info)

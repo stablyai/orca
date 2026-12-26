@@ -35,9 +35,7 @@ function requireLayout(ok: unknown): asserts ok {
   }
 }
 
-async function absent(path: string) {
-  return lstat(path).then(() => false, isDefinitiveAbsence)
-}
+const absent = (path: string) => lstat(path).then(() => false, isDefinitiveAbsence)
 
 async function layout(agent: LocalAgent, cli: OwnAgentCli) {
   const home = homedir()
@@ -128,10 +126,8 @@ async function layout(agent: LocalAgent, cli: OwnAgentCli) {
 
 export async function bindLocal(agent: LocalAgent, cli: OwnAgentCli) {
   const bound = await layout(agent, cli)
-  const current = async () => {
-    const next = await layout(agent, cli)
-    return JSON.stringify(next.stamps) === JSON.stringify(bound.stamps)
-  }
+  const stamp = JSON.stringify(bound.stamps)
+  const current = async () => JSON.stringify((await layout(agent, cli)).stamps) === stamp
   return { ...bound, agent, current }
 }
 
@@ -140,7 +136,6 @@ export type LocalBinding = Awaited<ReturnType<typeof bindLocal>>
 export async function admitLocal(local: LocalBinding, version: string, target: string) {
   return (
     stable(local.agent, version) &&
-    (!local.version || version === local.version) &&
     compareAppVersions(version, target) < 0 &&
     (await localTarget(local.agent)) === target &&
     (await local.current())
@@ -157,19 +152,14 @@ export async function verifyLocal(
   if (result.code !== 0 || result.timedOut || result.stoppedBecause !== null) {
     return { ok: false as const, output: 'Update failed' }
   }
-  if (found?.program === cli.program && found.realPath === cli.realPath) {
-    const next = await bindLocal(local.agent, found)
-    if (next.program === local.program) {
-      const after = await installedVersion(local.agent, found, 'fresh', next)
-      if (
-        after &&
-        stable(local.agent, after) &&
-        (!next.version || next.version === after) &&
-        compareAppVersions(after, target) >= 0
-      ) {
-        return { ok: true as const }
-      }
-    }
+  const failed = { ok: false as const, output: "Couldn't verify update" }
+  if (found?.program !== cli.program || found.realPath !== cli.realPath) {
+    return failed
   }
-  return { ok: false as const, output: "Couldn't verify update" }
+  const next = await bindLocal(local.agent, found)
+  const after =
+    next.program === local.program && (await installedVersion(local.agent, found, 'fresh', next))
+  return after && stable(local.agent, after) && compareAppVersions(after, target) >= 0
+    ? { ok: true as const }
+    : failed
 }
