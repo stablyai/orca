@@ -1,14 +1,5 @@
 import type { TransferListItem, Worker } from 'node:worker_threads'
 
-export class WorkerThreadTimeoutError extends Error {}
-
-export function workerTimeoutError(
-  options: { describeTimeout: (ms: number) => string },
-  ms: number
-): WorkerThreadTimeoutError {
-  return new WorkerThreadTimeoutError(options.describeTimeout(ms))
-}
-
 export type WorkerRequestTransport = Pick<Worker, 'unref' | 'postMessage' | 'terminate'> & {
   on(...args: Parameters<Worker['on']>): unknown
   off(...args: Parameters<Worker['off']>): unknown

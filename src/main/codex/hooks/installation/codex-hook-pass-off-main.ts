@@ -5,7 +5,6 @@ import {
   captureFileObservation
 } from '../../../filesystem/file-content-observation'
 import { runCodexHookPassOnTrustWorker } from '../../trust/project-trust/codex-project-trust-worker-client'
-import { WorkerThreadTimeoutError } from '../../../worker-threads/worker-thread-transport'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { getConfigPath } from '../definitions/codex-hook-definition'
 import type { CodexHookPassEffects } from './codex-hook-install-effects'
@@ -46,15 +45,11 @@ export async function runCodexHookPassEffectsOffMain(
     ) {
       return effects
     }
-    const configRecovered = configPreparation?.run() !== false
-    if (error instanceof WorkerThreadTimeoutError && configRecovered) {
-      return effects
-    }
     // Shared starts still owe one hook refresh after settings recovery.
     try {
       result = await runCodexHookPassOnTrustWorker({
         ...request,
-        configMirror: configRecovered ? null : configMirror,
+        configMirror: configPreparation?.run() === false ? configMirror : null,
         observation: null
       })
     } catch {
