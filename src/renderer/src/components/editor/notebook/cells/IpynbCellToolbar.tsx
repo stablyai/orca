@@ -139,7 +139,7 @@ export function IpynbCellToolbar({
   kind,
   canEdit,
   canDelete,
-  canMoveUp,
+  index,
   canMoveDown,
   onKindChange,
   onInsert,
@@ -149,34 +149,34 @@ export function IpynbCellToolbar({
   kind: IpynbCellKind
   canEdit: boolean
   canDelete: boolean
-  canMoveUp: boolean
+  index: number
   canMoveDown: boolean
-  onKindChange: (kind: IpynbCellKind) => void
-  onInsert: (offset: 0 | 1, kind: IpynbCellKind) => void
-  onMove: (direction: -1 | 1) => void
-  onDelete: () => void
+  onKindChange: (index: number, kind: IpynbCellKind) => void
+  onInsert: (index: number, kind: IpynbCellKind) => void
+  onMove: (index: number, direction: -1 | 1) => void
+  onDelete: (index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="absolute -top-2 right-1 z-10 flex items-center rounded-md border border-border bg-background opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[data-state=open]]:opacity-100">
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.fd8ac707bc', 'Move cell up')}
-        disabled={!canMoveUp}
-        onClick={() => onMove(-1)}
+        disabled={index === 0}
+        onClick={() => onMove(index, -1)}
       >
         <MoveUp />
       </IpynbToolbarButton>
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.27e064e2db', 'Move cell down')}
         disabled={!canMoveDown}
-        onClick={() => onMove(1)}
+        onClick={() => onMove(index, 1)}
       >
         <MoveDown />
       </IpynbToolbarButton>
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.781abd6926', 'Delete cell')}
         disabled={!canDelete}
-        onClick={onDelete}
+        onClick={() => onDelete(index)}
       >
         <Trash2 />
       </IpynbToolbarButton>
@@ -199,19 +199,19 @@ export function IpynbCellToolbar({
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => onInsert(0, 'code')}>
+          <DropdownMenuItem onSelect={() => onInsert(index, 'code')}>
             <ArrowUpToLine />
             {t('auto.components.editor.IpynbViewer.53b839b8a0', 'Insert code cell above')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onInsert(1, 'code')}>
+          <DropdownMenuItem onSelect={() => onInsert(index + 1, 'code')}>
             <ArrowDownToLine />
             {t('auto.components.editor.IpynbViewer.b4208cad7e', 'Insert code cell below')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onInsert(0, 'markdown')}>
+          <DropdownMenuItem onSelect={() => onInsert(index, 'markdown')}>
             <ArrowUpToLine />
             {t('auto.components.editor.IpynbViewer.ffc1ac2699', 'Insert markdown cell above')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onInsert(1, 'markdown')}>
+          <DropdownMenuItem onSelect={() => onInsert(index + 1, 'markdown')}>
             <ArrowDownToLine />
             {t('auto.components.editor.IpynbViewer.b42f6a9547', 'Insert markdown cell below')}
           </DropdownMenuItem>
@@ -227,7 +227,7 @@ export function IpynbCellToolbar({
               }
               const nextKind = CELL_KINDS.find((candidate) => candidate === value)
               if (nextKind) {
-                onKindChange(nextKind)
+                onKindChange(index, nextKind)
               }
             }}
           >

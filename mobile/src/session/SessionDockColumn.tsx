@@ -4,6 +4,8 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import Animated from 'react-native-reanimated'
 import { mobilePrSidebarStylesSheet } from '../source-control/review/pull-request/mobile-pr-sidebar-styles'
 import { useMobileDockResize } from './use-mobile-dock-resize'
+import { ITEMS_DOCK_MIN_WIDTH } from './session-panel-host'
+import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import type { SessionDockPanelContentProps } from './SessionDockPanelContent'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -28,7 +30,10 @@ export function SessionDockColumn({
   onRequestClose
 }: Props) {
   const mobilePrSidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
-  const { widthStyle, resizeGesture } = useMobileDockResize(availableWidth)
+  const { widthStyle, resizeGesture } = useMobileDockResize(
+    availableWidth,
+    activePanel === 'items' ? ITEMS_DOCK_MIN_WIDTH : HOST_DOCK_MIN_WIDTH
+  )
   return (
     <Animated.View style={[mobilePrSidebarStyles.dockColumn, widthStyle]}>
       {/* Dedicated drag handle over the dock's left border — a leaf overlay so the
