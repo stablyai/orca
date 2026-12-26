@@ -65,12 +65,6 @@ export function AutomationDeleteDialog({
       ref={confirmButtonRef}
       variant="destructive"
       size="sm"
-      // The tooltip wrapper hides this button from the footer's own wrapping rules.
-      className={
-        confirmDisabledReason
-          ? 'h-auto min-h-8 max-w-full py-1.5 text-[13px] whitespace-normal [overflow-wrap:anywhere]'
-          : undefined
-      }
       disabled={Boolean(confirmDisabledReason)}
       aria-describedby={confirmDisabledReason ? reasonId : undefined}
       onClick={onConfirm}
@@ -124,7 +118,9 @@ export function AutomationDeleteDialog({
             // A disabled button takes no pointer, so its wrapper shows why.
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="inline-flex max-w-full cursor-not-allowed">{confirm}</span>
+                <span className="inline-flex cursor-not-allowed [&>[data-slot=button]]:text-[13px]">
+                  {confirm}
+                </span>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 {confirmDisabledReason}
