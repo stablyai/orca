@@ -9529,6 +9529,7 @@
           "projectGroupRefreshSuccess_many": "{{count}} projets ajoutés à {{group}}",
           "projectGroupRefreshing": "Actualisation de {{group}}…",
           "refreshProjectGroup": "Actualiser les projets",
+          "collapseAllInProjectGroup": "Tout réduire",
           "hostServerReplaced": "Serveur différent : oubliez-le, puis connectez-vous",
           "hostVmResumeFailed": "Échec de la reprise",
           "hostVmSetupFailed": "Échec de la configuration",

@@ -10313,6 +10313,7 @@
           "projectGroupRefreshSuccess_many": "В {{group}} добавлено проектов: {{count}}",
           "projectGroupRefreshing": "Обновление {{group}}…",
           "refreshProjectGroup": "Обновить проекты",
+          "collapseAllInProjectGroup": "Свернуть всё",
           "hostServerReplaced": "Другой сервер: забудьте его и подключитесь снова",
           "hostVmResumeFailed": "Не удалось возобновить",
           "hostVmSetupFailed": "Не удалось настроить",

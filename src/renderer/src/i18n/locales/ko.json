@@ -8629,6 +8629,7 @@
           "projectGroupRefreshSuccess_other": "{{group}}에 프로젝트 {{count}}개를 추가했습니다",
           "projectGroupRefreshing": "{{group}} 새로고침 중…",
           "refreshProjectGroup": "프로젝트 새로고침",
+          "collapseAllInProjectGroup": "모두 축소",
           "hostServerReplaced": "다른 서버: 삭제 후 연결",
           "hostVmResumeFailed": "재개 실패",
           "hostVmSetupFailed": "설정 실패",

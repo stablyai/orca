@@ -9824,6 +9824,7 @@
           "projectGroupRefreshSuccess_other": "已將 {{count}} 個專案新增至 {{group}}",
           "projectGroupRefreshing": "正在重新整理 {{group}}…",
           "refreshProjectGroup": "重新整理專案",
+          "collapseAllInProjectGroup": "全部收合",
           "hostServerReplaced": "伺服器不同：請先忘記，再連線",
           "hostVmResumeFailed": "恢復失敗",
           "hostVmSetupFailed": "設定失敗",

@@ -15255,6 +15255,7 @@
           "projectGroupRefreshSuccess_other": "Adicionados {{count}} projetos a {{group}}",
           "projectGroupRefreshSuccess_many": "Adicionados {{count}} projetos a {{group}}",
           "refreshProjectGroup": "Atualizar projetos",
+          "collapseAllInProjectGroup": "Recolher Tudo",
           "projectGroupRefreshing": "Atualizando {{group}}…",
           "hostVmResumeFailed": "Falha ao retomar",
           "hostVmSetupFailed": "Falha na configuração",
