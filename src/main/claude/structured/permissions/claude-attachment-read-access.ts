@@ -46,6 +46,13 @@ export async function claimedAttachmentRealPath(
   store: ClaudeAttachmentReadStore
 ): Promise<string | null> {
   try {
+    // By its text first: resolving a path outside the store can contact the network share it names.
+    if (
+      !parseAgentSessionAttachmentStorePath(store.rootDir, filePath) &&
+      !parseAgentSessionAttachmentStorePath(await realpath(store.rootDir), filePath)
+    ) {
+      return null
+    }
     await store.whenWritten(filePath)
     const [realRoot, realFile] = await Promise.all([realpath(store.rootDir), realpath(filePath)])
     const stored = parseAgentSessionAttachmentStorePath(realRoot, realFile)
