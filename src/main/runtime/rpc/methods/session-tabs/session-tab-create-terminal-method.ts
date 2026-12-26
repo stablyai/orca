@@ -23,7 +23,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
       const workspace = await runtime
         .resolveTerminalWorkspaceLaunchScope?.(params.worktree, undefined, { readOnly: true })
         .catch(() => null)
-      await (workspace && runtime.checkFreshTerminalStart
+      await (workspace
         ? runtime.parts.launches.checkFreshTerminalStart(
             workspace,
             params.cwd || workspace.path,
