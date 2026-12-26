@@ -72,7 +72,7 @@ function managedPackageOf(
   if (managedPackage.ownsCommand) {
     return managedPackage
   }
-  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath, Boolean(cli.dshDesktop))
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }
 
@@ -81,7 +81,7 @@ export function updatePlan(
   cli: OwnAgentCli,
   version: string
 ): AgentCliUpdatePlan {
-  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath, Boolean(cli.dshDesktop))
   // A managed package updates through its manager, even for an account that could write the file.
   const managedPackage = managedPackageOf(agent, cli, version)
   if (managedPackage) {
@@ -125,7 +125,10 @@ export async function latestReleaseFor(
   if (!managedPackage) {
     // Grok is asked as its update starts, or another Node on PATH could answer for it.
     const launch = await agentCliUpdaterLaunch(agent, cli)
-    const source = definition.latest(installed, cli.realPath, launch)
+    const source = definition.latest(installed, cli.realPath, {
+      ...launch,
+      ...(cli.dshDesktop ? { desktopBundled: true } : {})
+    })
     const latest = await latestAgentCliRelease(source, afterUpdate)
     // An update that has run is judged by the release itself.
     return latest && !afterUpdate && !(await runsRelease(cli, source, installed, latest))

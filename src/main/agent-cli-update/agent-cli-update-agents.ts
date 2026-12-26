@@ -17,6 +17,7 @@ import {
   type HomebrewDelivery
 } from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
+import { isStandardDshDesktopAppPath } from './dsh-desktop-install'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
@@ -37,9 +38,9 @@ type AgentCliUpdateDefinition = {
     installed: string,
     realPath: string,
     /** The CLI as found: the command its update runs and the environment it runs in. */
-    cli?: { program: string; env: Readonly<Record<string, string>> }
+    cli?: { program: string; env: Readonly<Record<string, string>>; desktopBundled?: boolean }
   ) => AgentCliReleaseSource
-  plan: (installed: string, realPath: string) => AgentCliUpdatePlan
+  plan: (installed: string, realPath: string, desktopBundled?: boolean) => AgentCliUpdatePlan
 }
 
 const npm = (pkg: string): AgentCliReleaseSource => ({ kind: 'npm', package: pkg })
@@ -126,10 +127,8 @@ export function isNpmInstall(realPath: string): boolean {
 
 const DSH_NPM = npm('@deepseek-ai/dsh')
 
-function isDshDesktopAppBinaryPath(realPath: string): boolean {
-  return /\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(
-    realPath.replaceAll('\\', '/')
-  )
+function isDshDesktopInstall(realPath: string, desktopBundled?: boolean): boolean {
+  return Boolean(desktopBundled) || isStandardDshDesktopAppPath(realPath)
 }
 
 function isUnifiedGrokBinary(realPath: string): boolean {
@@ -296,17 +295,17 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
-    latest: (installed, realPath) =>
-      isDshDesktopAppBinaryPath(realPath)
+    latest: (installed, realPath, cli) =>
+      isDshDesktopInstall(realPath, cli?.desktopBundled)
         ? { kind: 'bundled', installed, release: DSH_NPM }
         : DSH_NPM,
-    plan: (_installed, realPath) => {
+    plan: (_installed, realPath, desktopBundled) => {
       const normalized = realPath.replaceAll('\\', '/')
       const owner = homebrewOwner(normalized)
       if (owner?.keg === 'deepseek-harness') {
         return { runnable: false, command: homebrewUpgradeCommand(owner) }
       }
-      if (isDshDesktopAppBinaryPath(normalized)) {
+      if (isDshDesktopInstall(normalized, desktopBundled)) {
         return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
