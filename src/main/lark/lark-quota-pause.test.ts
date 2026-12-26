@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   APP_SCOUT,
