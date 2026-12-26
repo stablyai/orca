@@ -10,6 +10,6 @@ export const SIDEBAR_REPO_ICON_METHODS = [
     // The desktop's own repo icons, as small data URLs.
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RepoIconDataUrlsParams,
-    handler: async ({ ids }, { runtime }) => runtime.repoIconDataUrls.read(ids)
+    handler: async ({ ids }, { runtime }) => runtime.parts.sidebar.repoIconDataUrls.read(ids)
   })
 ]

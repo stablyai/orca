@@ -79,9 +79,11 @@ function createTestContext(
     runtime: {
       acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
       closeFileWatchersForRemoval: async () => {},
-      stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: () => {},
-      parts: { workspaceRemoval: { publishWorktreeRemovalChange: () => {} } },
+      parts: {
+        stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
+      },
       releaseRemovedWorktreeHostSessions: () => {}
     },
     worktreeRemovalsInFlight: new Map(),

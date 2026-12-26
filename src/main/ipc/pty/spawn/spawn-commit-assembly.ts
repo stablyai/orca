@@ -154,7 +154,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     input.preAllocatedHandle &&
     !result.isReattach &&
     !state.stablePaneOwner?.handle &&
-    runtime?.sleptAgents?.isHandleTaken(input.preAllocatedHandle) === false
+    runtime?.parts.resume.sleptAgents.isHandleTaken(input.preAllocatedHandle) === false
   ) {
     // Saving the binding shows the pane, so a reader would issue it a handle that registration replaces.
     // A name already in use waits for the save: a discarded process must not end its Dispatch.
@@ -284,7 +284,9 @@ async function commitAdoptedAgentSession(
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
   if (!state.args.connectionId && state.codexSelectionTarget.runtime !== 'wsl') {
-    runtime?.reconcileHydratedTerminalLimit?.(makePaneKey(surface.tabId, surface.leafId))
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(
+      makePaneKey(surface.tabId, surface.leafId)
+    )
   }
   return {
     kind: 'adopted',
