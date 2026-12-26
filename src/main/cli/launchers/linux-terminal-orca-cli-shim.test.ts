@@ -32,6 +32,7 @@ describe.skipIf(process.platform !== 'linux')('orca command in Linux terminals',
     vi.stubEnv('APPIMAGE', join(root, 'moved-away.AppImage'))
     const shimDir = ensureLinuxTerminalOrcaCliShimDir({
       userDataPath: join(root, 'user-data'),
+      appImageCacheRootPath: join(root, 'cache'),
       resourcesPath: installApp('this app')
     })
     const runOrca = (): string =>
