@@ -85,6 +85,7 @@ export type NativeChatPromptEditorProps = Omit<
   placeholder: string
   /** This chat opens side chats: `/btw ` and `/side ` become the side-chat pill. */
   sideChat?: boolean
+  skillsOnlyAtStart?: boolean
   onChange: (input: NativeChatComposerInput) => void
   onSelect: (input: NativeChatComposerInput) => void
 }

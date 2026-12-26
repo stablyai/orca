@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
@@ -103,6 +104,14 @@ export function useNativeChatPickerCompletion(args: {
       const [text, at] = readLiveDraft(textareaRef, draft, caret)
       const result = applyPickerSuggestion(text, at, item)
       const from = result.caret - result.insertedToken.length - 1
+      // The live caret can move after a leading suggestion rendered.
+      if (
+        item.kind === 'skill' &&
+        getNativeChatAgentProfile(agent)?.skillsOnlyAtStart &&
+        (from !== 0 || !result.insertedToken)
+      ) {
+        return
+      }
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
         textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
       }

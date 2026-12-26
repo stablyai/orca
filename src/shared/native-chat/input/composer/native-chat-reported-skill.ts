@@ -92,6 +92,8 @@ export function skillDirectoryName(skill: Pick<DiscoveredSkill, 'directoryPath'>
   return skill.directoryPath.split(/[\\/]/).findLast(Boolean) ?? ''
 }
 
+export const SKILL_START_ONLY = 'Only at the start of a message.'
+
 export const MCP_SKILL_NOTICES = {
   connecting: 'Connecting… its skills appear once it’s ready.',
   needsSignIn: 'Needs sign-in. Sign in from /mcp to use its skills.',
@@ -102,6 +104,9 @@ export function localizeSkillUnavailableReason(
   reason: string,
   t: (key: string, fallback: string) => string
 ): string {
+  if (reason === SKILL_START_ONLY) {
+    return t('components.native-chat.composer.skillStartOnly', 'Only at the start of a message.')
+  }
   const n = MCP_SKILL_NOTICES
   return reason === n.connecting
     ? t(

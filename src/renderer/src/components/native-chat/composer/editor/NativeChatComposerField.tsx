@@ -89,6 +89,7 @@ export function NativeChatComposerField({
   agent,
   launchPrompt,
   workspaceFooter,
+  skillsOnlyAtStart,
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
@@ -309,6 +310,7 @@ export function NativeChatComposerField({
                 isComposing={imeEnterGesture.isComposing}
                 initialValue={draft}
                 disabled={disabled}
+                skillsOnlyAtStart={skillsOnlyAtStart}
                 sideChat={sideChat}
                 onChange={editorChange}
                 onKeyDownCapture={editorKeyDownCapture}

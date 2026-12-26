@@ -1,6 +1,6 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import { formatNativeChatFileReference } from './agent-image-paste'
-import { skillDirectoryName } from './native-chat-reported-skill'
+import { SKILL_START_ONLY, skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
 import type {
   NativeChatSessionSkill,
@@ -155,6 +155,13 @@ function deriveSlashAutocomplete(
     prefix,
     commandAvailable
   )
+  if (profile?.skillsOnlyAtStart && triggerPosition !== 0) {
+    for (const item of items) {
+      if (item.kind === 'skill') {
+        item.unavailableReason ??= SKILL_START_ONLY
+      }
+    }
+  }
   return {
     mode: 'slash',
     query,

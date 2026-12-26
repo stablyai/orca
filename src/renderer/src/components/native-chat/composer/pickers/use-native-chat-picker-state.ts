@@ -43,6 +43,7 @@ import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal
 
 export type NativeChatPickerState = {
   autocomplete: ComposerAutocomplete
+  skillsOnlyAtStart: boolean
   listboxId: string
   retrySkills: () => void
   classifySend: (draft: string) => NativeChatSendClassification
@@ -303,6 +304,7 @@ export function useNativeChatPickerState(args: {
   )
   return {
     autocomplete,
+    skillsOnlyAtStart: profile?.skillsOnlyAtStart === true,
     listboxId,
     retrySkills: discovery.retry,
     classifySend,
