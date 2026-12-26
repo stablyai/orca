@@ -62,6 +62,7 @@ export async function withBlocker(
 ) {
   await googleSetupRuns().load(botId)
   const saved = googleSetupRuns().get(botId)
+  requireGoogleReadOnlyPhone(context, saved)
   const google = await hostGoogle(
     saved && context.callerScope?.kind !== 'bot-share'
       ? {

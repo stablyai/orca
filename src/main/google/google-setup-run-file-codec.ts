@@ -2,13 +2,35 @@ import { createHash } from 'node:crypto'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { GoogleSetupRunSchema, type GoogleSetupRun } from '#shared/google/google-setup-run'
+import {
+  GOOGLE_SETUP_STEPS,
+  GoogleSetupRunSchema,
+  GoogleSetupStepStateSchema,
+  type GoogleSetupRun
+} from '#shared/google/google-setup-run'
 import { googleChoices } from '#shared/google/google-scopes'
 import { googleSetupAnsweredServices } from '#shared/google/google-setup-card-view'
 import type { GoogleSetupRunMap } from './google-setup-active-runs'
+import { GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE } from './google-setup-rules'
 
 const StoredMarkerSchema = lazyZodSchema(() => z.object({ gmailReadOnly: z.boolean().optional() }))
 const READ_ONLY_COPY = 'services:gmail-readonly:'
+
+function progressSnapshot(run: GoogleSetupRun): string {
+  return [
+    ...GOOGLE_SETUP_STEPS.map((step) => run.steps[step]?.status ?? ''),
+    Number(run.state === 'done'),
+    Number(run.cardCopies?.progress !== undefined),
+    Number(run.cardCopies?.connect !== undefined),
+    Number(run.cardCopies?.connected !== undefined)
+  ].join(',')
+}
+
+function pageFingerprint(run: GoogleSetupRun): string {
+  return createHash('sha256')
+    .update(JSON.stringify(run.browserPageId ?? null))
+    .digest('hex')
+}
 
 function completionProgress(run: GoogleSetupRun): number {
   const connect = run.steps.connect?.status
@@ -19,7 +41,7 @@ function completionProgress(run: GoogleSetupRun): number {
   )
 }
 
-function readOnlyCopyKey(run: GoogleSetupRun, progress?: number): string {
+function readOnlyCopyKey(run: GoogleSetupRun, progress?: number | string): string {
   const choices = googleChoices(run.services ?? [])
     .filter((choice) => choice !== 'gmail-readonly')
     .sort()
@@ -34,11 +56,75 @@ function readOnlyCopyKey(run: GoogleSetupRun, progress?: number): string {
   return READ_ONLY_COPY + createHash('sha256').update(fingerprint).digest('hex')
 }
 
+function progressCopyKey(run: GoogleSetupRun): string {
+  const baseline = `${progressSnapshot(run)}:${pageFingerprint(run)}`
+  return `${readOnlyCopyKey(run, baseline)}:${baseline}`
+}
+
+function progressCopyIsCurrent(run: GoogleSetupRun, key: string, revision: number): boolean {
+  const separator = key.indexOf(':', READ_ONLY_COPY.length)
+  if (separator === -1) {
+    return false
+  }
+  const baseline = key.slice(separator + 1)
+  const [snapshot, page, extra] = baseline.split(':')
+  if (extra !== undefined || !/^[0-9a-f]{64}$/.test(page)) {
+    return false
+  }
+  if (readOnlyCopyKey(run, baseline) !== key.slice(0, separator)) {
+    return false
+  }
+  const fields = snapshot.split(',')
+  if (fields.length !== GOOGLE_SETUP_STEPS.length + 4) {
+    return false
+  }
+  const statuses = fields.slice(0, GOOGLE_SETUP_STEPS.length)
+  if (
+    statuses.some(
+      (status) => status !== '' && !GoogleSetupStepStateSchema.safeParse({ status }).success
+    ) ||
+    fields.slice(GOOGLE_SETUP_STEPS.length).some((value) => value !== '0' && value !== '1')
+  ) {
+    return false
+  }
+
+  let changes = 0
+  const finishedOutsideTimes = new Set<number>()
+  for (const [index, step] of GOOGLE_SETUP_STEPS.entries()) {
+    const current = run.steps[step]
+    if (!current || statuses[index] === current.status) {
+      continue
+    }
+    if (
+      current.status === 'done' &&
+      current.note === GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE &&
+      current.at !== undefined
+    ) {
+      finishedOutsideTimes.add(current.at)
+    } else {
+      changes += 1
+    }
+  }
+  changes += finishedOutsideTimes.size
+  const [done, progress, connect, connected] = fields.slice(GOOGLE_SETUP_STEPS.length)
+  changes += Number(done === '0' && run.state === 'done')
+  changes += Number(progress === '0' && run.cardCopies?.progress !== undefined)
+  changes += Number(connect === '0' && run.cardCopies?.connect !== undefined)
+  changes += Number(connected === '0' && run.cardCopies?.connected !== undefined)
+  changes += Number(page !== pageFingerprint(run))
+  return run.revision >= revision && run.revision - revision <= changes
+}
+
 function readOnlyCopyIsCurrent(run: GoogleSetupRun): boolean {
   const copies = run.cardCopies ?? {}
   const previousRevision = copies[readOnlyCopyKey(run)]
   if (previousRevision === run.revision) {
     return true
+  }
+  for (const [key, revision] of Object.entries(copies)) {
+    if (key.startsWith(READ_ONLY_COPY) && progressCopyIsCurrent(run, key, revision)) {
+      return true
+    }
   }
   const progress = completionProgress(run)
   // A legacy completion can add revisions without changing the saved service choice.
@@ -162,7 +248,7 @@ export function* encodeGoogleSetupRuns(runs: GoogleSetupRunMap): Generator<strin
           // Older hosts retain card copy keys while dropping unknown top-level fields.
           cardCopies: {
             ...run.cardCopies,
-            [readOnlyCopyKey(run, completionProgress(run))]: run.revision
+            [progressCopyKey(run)]: run.revision
           },
           gmailReadOnly: true
         }

@@ -174,6 +174,105 @@ afterEach(async () => {
 })
 
 describe('Google setup credential recovery', () => {
+  const setupCompletionAccounts = async () => {
+    const { GoogleConnect } = await import('../../../google/google-connect')
+    const { saveGoogleAccount } = await import('../../../google/google-credential-store')
+    const client = { clientId: 'old', clientSecret: 'secret' }
+    for (const [email, connectedAt] of [
+      ['forbidden@gmail.com', 1_000],
+      ['allowed@gmail.com', 2_000]
+    ] as const) {
+      await saveGoogleAccount({
+        email,
+        client,
+        refreshToken: `refresh-${email}`,
+        accessToken: 'old-access',
+        expiresAt: 1,
+        grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+        choices: ['gmail-readonly'],
+        status: 'connected',
+        services: [],
+        connectedAt
+      })
+    }
+    state.connector = new GoogleConnect({
+      now: () => 3_000,
+      client: async () => ({ ...client, source: 'imported', savedAt: 1 }),
+      http: async (url, init) =>
+        new Response(
+          String(url).includes('oauth2.googleapis.com/token')
+            ? JSON.stringify({
+                access_token: 'renewed',
+                expires_in: 3600,
+                scope: String(init?.body).includes('forbidden')
+                  ? 'https://www.googleapis.com/auth/gmail.modify'
+                  : 'https://www.googleapis.com/auth/gmail.readonly'
+              })
+            : '{}'
+        )
+    })
+  }
+
+  it.each([true, false])(
+    'completion preserves unrelated credentials with named account %s',
+    async (named) => {
+      await setupCompletionAccounts()
+      const { readGoogleAccount } = await import('../../../google/google-credential-store')
+      const { GOOGLE_SETUP_STEPS } = await import('../../../../shared/google/google-setup-run')
+      BOT.googleAccounts = ['allowed@gmail.com']
+      runs.apply(BOT.id, 'owner', { action: 'start', home: 'owner' })
+      runs.apply(BOT.id, 'bot', {
+        action: 'set',
+        services: ['gmail-readonly'],
+        ...(named ? { account: 'allowed@gmail.com' } : {})
+      })
+      for (const step of GOOGLE_SETUP_STEPS) {
+        runs.apply(BOT.id, 'owner', { action: 'step', step, status: 'done' })
+      }
+      await write.handler({ botToken: 't', change: { action: 'done' } }, context)
+      expect(runs.get(BOT.id)?.state).toBe('done')
+      expect(await readGoogleAccount('allowed@gmail.com')).toMatchObject({
+        status: 'connected',
+        accessToken: 'renewed'
+      })
+      expect((await readGoogleAccount('allowed@gmail.com'))?.services).toContainEqual({
+        service: 'gmail',
+        state: 'ready'
+      })
+      expect(await readGoogleAccount('forbidden@gmail.com')).toMatchObject({
+        status: 'connected',
+        accessToken: 'old-access',
+        refreshToken: 'refresh-forbidden@gmail.com',
+        services: []
+      })
+    }
+  )
+
+  it('does not refresh a forbidden account selected when a bot completes setup', async () => {
+    await setupCompletionAccounts()
+    const { readGoogleAccount } = await import('../../../google/google-credential-store')
+    const { GOOGLE_SETUP_STEPS } = await import('../../../../shared/google/google-setup-run')
+    BOT.googleAccounts = ['allowed@gmail.com']
+    runs.apply(BOT.id, 'owner', { action: 'start', home: 'owner' })
+    runs.apply(BOT.id, 'bot', {
+      action: 'set',
+      services: ['gmail-readonly'],
+      account: 'forbidden@gmail.com'
+    })
+    for (const step of GOOGLE_SETUP_STEPS) {
+      runs.apply(BOT.id, 'owner', { action: 'step', step, status: 'done' })
+    }
+    const result = await write.handler({ botToken: 't', change: { action: 'done' } }, context)
+    expect(result).toMatchObject({ run: { state: 'done' } })
+    expect(runs.get(BOT.id)?.state).toBe('done')
+    expect(await readGoogleAccount('forbidden@gmail.com')).toMatchObject({
+      status: 'connected',
+      accessToken: 'old-access',
+      refreshToken: 'refresh-forbidden@gmail.com',
+      services: []
+    })
+  })
+
   it('repairs only the selected account a bot is allowed to use', async () => {
     const { GoogleConnect } = await import('../../../google/google-connect')
     const { readGoogleAccount, saveGoogleAccount } =
@@ -288,6 +387,64 @@ describe('Google setup credential recovery', () => {
 })
 
 describe('read-only Google setup on older phones', () => {
+  it.each([true, false])(
+    'does not recover credentials or reconcile an unsupported phone run with named account %s',
+    async (named) => {
+      const { GoogleConnect } = await import('../../../google/google-connect')
+      const { readGoogleAccount, saveGoogleAccount } =
+        await import('../../../google/google-credential-store')
+      const client = { clientId: 'old', clientSecret: 'secret' }
+      await saveGoogleAccount({
+        email: 'owner@gmail.com',
+        client,
+        refreshToken: 'refresh',
+        accessToken: 'old-access',
+        expiresAt: 1,
+        grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+        choices: ['gmail-readonly'],
+        status: 'connected',
+        services: [],
+        connectedAt: 1_000
+      })
+      state.connector = new GoogleConnect({
+        now: () => 3_000,
+        client: async () => ({ ...client, source: 'imported', savedAt: 1 }),
+        http: async () =>
+          new Response(JSON.stringify({ access_token: 'renewed', expires_in: 3600 }))
+      })
+      runs.apply(BOT.id, 'owner', { action: 'start', home: 'owner' })
+      runs.apply(BOT.id, 'bot', { action: 'set', services: ['gmail-readonly'] })
+      if (named) {
+        runs.apply(BOT.id, 'bot', { action: 'set', account: 'owner@gmail.com' })
+      }
+      runs.apply(BOT.id, 'owner', { action: 'step', step: 'client', status: 'done' })
+      const before = structuredClone(runs.get(BOT.id))
+      const phone = {
+        ...context,
+        caller: { kind: 'paired-device' as const, deviceId: 'phone' },
+        callerScope: { kind: 'mobile' as const },
+        clientCapabilities: []
+      }
+      await expect(read.handler({ botId: BOT.id }, phone)).rejects.toThrow(
+        'Update Orca on your phone to continue this Google setup.'
+      )
+      expect(await readGoogleAccount('owner@gmail.com')).toMatchObject({
+        accessToken: 'old-access',
+        services: []
+      })
+      expect(runs.get(BOT.id)).toEqual(before)
+      await read.handler(
+        { botId: BOT.id },
+        { ...phone, clientCapabilities: ['google.gmailReadOnly.v1'] }
+      )
+      expect(await readGoogleAccount('owner@gmail.com')).toMatchObject({
+        accessToken: 'renewed',
+        services: [{ service: 'gmail', state: 'ready' }]
+      })
+      expect(runs.get(BOT.id)?.steps.connect?.status).toBe('done')
+    }
+  )
+
   it('refuses an unreadable run before an older phone can act on it', async () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
     runs.apply(BOT.id, 'bot', { action: 'set', services: ['gmail-readonly', 'calendar'] })

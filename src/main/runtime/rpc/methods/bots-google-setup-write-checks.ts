@@ -7,7 +7,8 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../shared/google/google-setup-run'
-import { googleSetupDoneRefusal } from '#shared/google/google-setup-blocker'
+import { googleSetupAccount, googleSetupDoneRefusal } from '#shared/google/google-setup-blocker'
+import { botGoogleAccess, botMayUseGoogleAccount } from '#shared/google/google-bot-accounts'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { hostGoogle, keyMissing } from './bots-google-setup-blocker'
 import { markGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
@@ -133,7 +134,11 @@ export function requireUnchangedRun(
 }
 
 /** A bot's `done` stands only once Google answers for every chosen service. */
-export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<void> {
+export async function refuseUnfinishedDone(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  run: GoogleSetupRun | null
+): Promise<void> {
   if (run?.state !== 'running') {
     return
   }
@@ -141,11 +146,22 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
   if (!connect) {
     throw new InvalidArgumentError("Google isn't available on this computer.")
   }
+  const refreshSelectedAccount = async () => {
+    const saved = run.account ? null : await connect.accounts()
+    const account = run.account || googleSetupAccount(run, saved ?? [])?.email
+    const mayUse = (email: string) => {
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      return !!bot && botMayUseGoogleAccount(botGoogleAccess(bot), email)
+    }
+    if (!account || !mayUse(account)) {
+      return saved ?? connect.accounts()
+    }
+    return connect
+      .checkAccounts((email) => email.toLowerCase() === account.toLowerCase() && mayUse(email))
+      .catch(() => connect.accounts())
+  }
   // A fresh read, so a box ticked on a second sign-in counts; the saved one when Google can't be reached.
-  const [accounts, clientKey] = await Promise.all([
-    connect.checkAccounts().catch(() => connect.accounts()),
-    connect.checkClient()
-  ])
+  const [accounts, clientKey] = await Promise.all([refreshSelectedAccount(), connect.checkClient()])
   const google = { client: await connect.client(), accounts, ...(clientKey ? { clientKey } : {}) }
   const refusal = googleSetupDoneRefusal(markGoogleSetupFinishedOutside(run, google), google)
   if (refusal) {
@@ -170,7 +186,7 @@ export async function checkGoogleSetupWrite(
   if (actor === 'bot') {
     await ownerCardOnRefusal(context.runtime, botId, async () => {
       if (params.change.action === 'done') {
-        await refuseUnfinishedDone(checked)
+        await refuseUnfinishedDone(context.runtime, botId, checked)
       }
       await refuseClientDoneWithoutKey(botId, checked, params.change)
     })

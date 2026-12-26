@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { recoverGoogleSetupCards, writeGoogleSetupCards } from './google-setup-chat-cards'
+import { GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE } from './google-setup-rules'
 import { GoogleSetupRuns } from './google-setup-runs'
 
 const state = vi.hoisted((): { runs: GoogleSetupRuns | null; fail: boolean } => ({
@@ -251,6 +252,102 @@ describe('writing the waiting card again', () => {
     await completed.load()
     expect(completed.get('running')?.services).toEqual(['gmail-readonly', 'calendar'])
     expect(completed.get('running')?.state).toBe('running')
+  })
+
+  it('preserves read-only Gmail through older-host progress and page saves', async () => {
+    const file = join(dir, 'runs.json')
+    await runs.load()
+    for (const bot of [
+      'completion',
+      'all-cards',
+      'all-cards-extra',
+      'batch',
+      'batch-extra',
+      'page',
+      'progress',
+      'extra',
+      'existing',
+      'prior',
+      'stale',
+      'false'
+    ]) {
+      runs.apply(bot, 'owner', { action: 'start' })
+      if (bot === 'batch' || bot === 'batch-extra') {
+        runs.apply(bot, 'owner', {
+          action: 'answer',
+          card: 'services',
+          values: ['gmail-readonly', 'calendar']
+        })
+      } else {
+        runs.apply(bot, 'bot', { action: 'set', services: ['gmail-readonly', 'calendar'] })
+      }
+    }
+    runs.apply('existing', 'bot', { action: 'set', browserPageId: 'old-page' })
+    runs.apply('existing', 'owner', { action: 'step', step: 'client', status: 'active' })
+    const prior = current('prior')
+    runs.stampCards('prior', 'home', [{ botId: 'prior', runId: prior.id, card: 'progress' }])
+    await runs.settled()
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    for (const bot of Object.keys(saved.runs)) {
+      delete saved.runs[bot].gmailReadOnly
+    }
+
+    const completion = saved.runs.completion
+    completion.steps.client = { status: 'done' }
+    completion.steps.connect = { status: 'done' }
+    completion.state = 'done'
+    completion.cardCopies.connected = 0
+    completion.revision += 4
+    for (const bot of ['all-cards', 'all-cards-extra']) {
+      const run = saved.runs[bot]
+      run.cardCopies.progress = 0
+      run.steps.client = { status: 'done' }
+      run.cardCopies.connect = 0
+      run.steps.connect = { status: 'done' }
+      run.state = 'done'
+      run.cardCopies.connected = 0
+      run.revision += bot === 'all-cards' ? 6 : 7
+    }
+    for (const bot of ['batch', 'batch-extra']) {
+      saved.runs[bot].steps.branding = {
+        status: 'done',
+        at: 123,
+        note: GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE
+      }
+      saved.runs[bot].steps.connect = {
+        status: 'done',
+        at: 123,
+        note: GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE
+      }
+      saved.runs[bot].revision += bot === 'batch' ? 1 : 2
+    }
+    saved.runs.page.browserPageId = 'new-page'
+    saved.runs.page.revision += 1
+    saved.runs.progress.cardCopies.progress = 0
+    saved.runs.progress.revision += 1
+    saved.runs.extra.cardCopies.progress = 0
+    saved.runs.extra.revision += 2
+    saved.runs.existing.browserPageId = 'replacement-page'
+    saved.runs.existing.steps.client = { status: 'done' }
+    saved.runs.existing.revision += 2
+    saved.runs.prior.revision += 1
+    saved.runs.stale.id = 'another-run'
+    saved.runs.false.gmailReadOnly = false
+
+    writeFileSync(file, JSON.stringify(saved))
+    const recovered = new GoogleSetupRuns(() => file)
+    await recovered.load()
+    for (const bot of ['completion', 'all-cards', 'batch', 'page', 'progress', 'existing']) {
+      expect(recovered.get(bot)?.services).toEqual(['gmail-readonly', 'calendar'])
+    }
+    expect(recovered.get('completion')?.state).toBe('running')
+    expect(recovered.get('completion')?.steps.connect).toBeUndefined()
+    expect(recovered.get('all-cards-extra')?.services).toEqual(['calendar'])
+    expect(recovered.get('batch-extra')?.services).toEqual(['calendar'])
+    expect(recovered.get('extra')?.services).toEqual(['calendar'])
+    expect(recovered.get('prior')?.services).toEqual(['calendar'])
+    expect(recovered.get('stale')?.services).toEqual(['calendar'])
+    expect(recovered.get('false')?.services).toEqual(['calendar'])
   })
 
   it('recovers CLI read-only choices after an older host finishes setup', async () => {

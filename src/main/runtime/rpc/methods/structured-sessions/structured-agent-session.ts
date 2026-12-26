@@ -20,7 +20,10 @@ import {
 } from './conversation/structured-agent-session-current-requests'
 import { clientSupportsSnapshotCatchUp } from './history/structured-agent-session-history-capability'
 import { projectBackgroundTaskHistory } from './history/structured-agent-session-background-task-capability'
-import { projectTurnItemHistory } from './history/structured-agent-session-turn-item-capability'
+import {
+  prepareGooglePhoneProjection,
+  projectTurnItemHistory
+} from './history/structured-agent-session-turn-item-capability'
 import { defineMethod } from '../../core'
 import { callerListIn } from '../../../session-tabs/person/person-workspace-target'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
@@ -230,6 +233,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
+      await prepareGooglePhoneProjection(ctx)
       const readsCurrentRequests = clientReadsCurrentRequests(ctx)
       const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
       return projectReceiptDeviceHistory(

@@ -16,6 +16,10 @@ import type { RpcContext } from '../../../core'
 type TurnItemReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities' | 'callerScope'>
 const GOOGLE_PHONE_FALLBACK = 'For read-only Gmail, update Orca on your phone.'
 
+export function prepareGooglePhoneProjection(ctx: TurnItemReader): Promise<boolean> | undefined {
+  return isOlderGooglePhone(ctx) ? googleSetupRuns().tryLoad() : undefined
+}
+
 function readsTurnItems(ctx: TurnItemReader): boolean {
   // An in-process caller is this build; only a negotiated client can predate the item.
   return (
