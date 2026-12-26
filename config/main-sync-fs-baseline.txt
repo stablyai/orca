@@ -468,6 +468,7 @@
 1 src/main/wsl/execution/wsl-executable-path.ts
 1 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 1 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
+1 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-saved-state.ts # one-shot startup, only with a journaled move: one stat per folder project inside a moved folder
 3 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 9 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
 2 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts

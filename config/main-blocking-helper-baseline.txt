@@ -1719,7 +1719,7 @@
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
 4 src/main/wsl/execution/wsl-runner.ts
 1 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts # one-shot: a small journal, written on the user's click and read once at startup before the profile loads
-2 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts # one-shot startup, only with a journaled move, before the profile loads
+5 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts # one-shot startup, only with a journaled move, before the profile loads
 3 src/main/wsl/filesystem/saved-state-rekey-commit.ts # moved from wsl-drive-unc-conversion-startup.ts (5 -> 2); one-shot startup before the profile loads
 2 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
