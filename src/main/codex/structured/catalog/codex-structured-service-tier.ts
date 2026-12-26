@@ -19,16 +19,22 @@ import { isFastServiceTier } from '../../../../shared/agent-session/options/mode
 
 export const CODEX_DEFAULT_SERVICE_TIER = 'default'
 
-/** The tier a thread opened with; one that names none reads the user's configured default. */
-export async function openedCodexServiceTier(
+/** The tier and Daybreak config a thread opened with. */
+export async function openedCodexNativeDefaults(
   opened: Pick<CodexOpenedThread, 'serviceTier'>,
-  readConfigured: () => Promise<{ serviceTier?: string | null } | null>
-): Promise<string | undefined> {
-  if (opened.serviceTier !== undefined) {
-    return opened.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER
-  }
+  readConfigured: () => Promise<{ serviceTier?: string | null; daybreak?: boolean } | null>
+): Promise<{ serviceTier?: string; daybreak?: boolean }> {
   const configured = await readConfigured()
-  return configured ? (configured.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER) : undefined
+  const serviceTier =
+    opened.serviceTier !== undefined
+      ? (opened.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER)
+      : configured
+        ? (configured.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER)
+        : undefined
+  return {
+    ...(serviceTier ? { serviceTier } : {}),
+    ...(configured?.daybreak ? { daybreak: true } : {})
+  }
 }
 
 function text(value: unknown): string | null {
@@ -56,6 +62,44 @@ export function readCodexServiceTiers(
     })
   }
   return Array.isArray(row.serviceTiers) || Array.isArray(row.additionalSpeedTiers) ? [] : undefined
+}
+
+function cyberAccessProgramLabel(id: string): string {
+  if (id === 'daybreakBlue') {
+    return 'Daybreak Blue'
+  }
+  if (id === 'daybreakRed') {
+    return 'Daybreak Red'
+  }
+  return id
+}
+
+/** Authorized non-standard cyber access programs from `model/list`; empty means standard-only, absent means unknown. */
+export function readCodexCyberAccessPrograms(
+  row: Record<string, unknown>
+): AgentSessionOptionChoice[] | undefined {
+  if (typeof row.availableAccessPrograms !== 'object' || row.availableAccessPrograms === null) {
+    return undefined
+  }
+  const programs = readRecord(row.availableAccessPrograms)
+  const availability = text(programs.daybreakAvailability)
+  if (availability === 'unavailableForModel' || availability === 'enrollmentRequired') {
+    return []
+  }
+  if (!Array.isArray(programs.cyber)) {
+    return availability ? [] : undefined
+  }
+  const seen = new Set<string>()
+  const choices: AgentSessionOptionChoice[] = []
+  for (const value of programs.cyber) {
+    const id = text(value)
+    if (!id || id === 'standard' || seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+    choices.push({ value: id, label: cyberAccessProgramLabel(id) })
+  }
+  return choices
 }
 
 export function codexFastServiceTier(
@@ -127,20 +171,31 @@ export function projectCodexSessionOptions(
 /** Capture only the immutable capability fields consumed by the message compiler. */
 export function captureCodexMessageCompilerInputs(
   session: Parameters<typeof codexSessionCapabilities>[0] &
-    Partial<Pick<CodexSession, 'appliedTurnInputOptions'>>,
+    Partial<Pick<CodexSession, 'appliedTurnInputOptions' | 'nativeDefaults'>>,
   kickoffModels?: readonly AgentSessionModelOption[]
 ): CodexMessageCompilerInputs {
   const capabilities = codexSessionCapabilities(session)
   const models: readonly AgentSessionModelOption[] =
     kickoffModels?.length && !codexAcquireCatalogListing(session.catalogAccess)?.models.length
-      ? kickoffModels.map(({ id, label, isDefault, efforts, effortsKnown, defaultEffort }) => ({
-          id,
-          label,
-          isDefault,
-          efforts,
-          effortsKnown,
-          defaultEffort
-        }))
+      ? kickoffModels.map(
+          ({
+            id,
+            label,
+            isDefault,
+            efforts,
+            effortsKnown,
+            defaultEffort,
+            cyberAccessPrograms
+          }) => ({
+            id,
+            label,
+            isDefault,
+            efforts,
+            effortsKnown,
+            defaultEffort,
+            ...(cyberAccessPrograms !== undefined ? { cyberAccessPrograms } : {})
+          })
+        )
       : capabilities.models
   const defaults: Record<string, string> = {}
   for (const key of [
@@ -148,6 +203,7 @@ export function captureCodexMessageCompilerInputs(
     'effort',
     'personality',
     'serviceTier',
+    'cyberAccessProgram',
     'interactionMode',
     'fastMode'
   ]) {
@@ -170,11 +226,15 @@ export function captureCodexMessageCompilerInputs(
         ...(codexFastServiceTier(model) === undefined
           ? {}
           : { fastServiceTier: codexFastServiceTier(model) }),
+        ...(model.cyberAccessPrograms === undefined
+          ? {}
+          : { cyberAccessPrograms: model.cyberAccessPrograms.map((choice) => choice.value) }),
         ...(efforts ? { efforts: [...efforts] } : {}),
         ...(model.defaultEffort ? { defaultEffort: model.defaultEffort } : {})
       }
     }),
     listedServiceTiers: [...capabilities.listedServiceTiers],
-    reportedServiceTier: session.reportedOptions?.serviceTier
+    reportedServiceTier: session.reportedOptions?.serviceTier,
+    ...(session.nativeDefaults?.daybreak === true ? { configuredDaybreak: true } : {})
   }
 }

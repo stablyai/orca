@@ -75,6 +75,23 @@ export function serviceTierOption(
   }
 }
 
+/** Standard plus the cyber access programs authorized for the model. */
+export function cyberAccessProgramOption(
+  programs: readonly AgentSessionOptionChoice[]
+): CatalogOption {
+  return {
+    id: 'cyberAccessProgram',
+    label: 'Daybreak',
+    category: 'mode',
+    kind: {
+      type: 'select',
+      choices: [{ value: 'standard', label: 'Standard' }, ...programs],
+      defaultValue: 'standard'
+    },
+    apply: {}
+  }
+}
+
 export function discoveredModel(
   model: AgentSessionOptionsResult['models'][number],
   sessionSupportsFastMode: boolean,
@@ -83,6 +100,9 @@ export function discoveredModel(
   const effort = effortOption(model, agent)
   const serviceTier = model.serviceTiers?.length
     ? serviceTierOption(model.serviceTiers, model.defaultFastMode)
+    : null
+  const cyberAccessProgram = model.cyberAccessPrograms?.length
+    ? cyberAccessProgramOption(model.cyberAccessPrograms)
     : null
   return {
     ...(usesModelSpecificAcpEfforts(agent) && model.effortsKnown === false
@@ -103,7 +123,8 @@ export function discoveredModel(
         ? [serviceTier]
         : sessionSupportsFastMode && model.supportsFastMode === true
           ? [fastModeOption(model.defaultFastMode === true)]
-          : [])
+          : []),
+      ...(cyberAccessProgram ? [cyberAccessProgram] : [])
     ]
   }
 }

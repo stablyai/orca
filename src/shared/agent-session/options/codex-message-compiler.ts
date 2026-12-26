@@ -4,12 +4,17 @@ import {
   effectiveServiceTier,
   STANDARD_SERVICE_TIER
 } from './reconciliation/structured-agent-session-effective-tier'
+import {
+  effectiveCyberAccessProgram,
+  STANDARD_CYBER_ACCESS_PROGRAM
+} from './reconciliation/structured-agent-session-effective-cyber-access-program'
 import { KNOWN_EFFORT_LEVELS, strongestEffortLevelUpTo } from './view/effort-level-order'
 
 export const CODEX_MESSAGE_CONTROL_KEYS = [
   'model',
   'effort',
   'serviceTier',
+  'cyberAccessProgram',
   'personality',
   'interactionMode'
 ] as const
@@ -23,12 +28,16 @@ export type CodexMessageCompilerInputs = {
     id: string
     serviceTiers?: readonly string[]
     fastServiceTier?: string
+    /** Authorized non-standard cyber access programs; empty means standard-only, absent means unknown. */
+    cyberAccessPrograms?: readonly string[]
     /** Absent when the model's efforts are unknown. An empty list keeps the pick too, as in Codex. */
     efforts?: readonly string[]
     defaultEffort?: string
   }[]
   listedServiceTiers: readonly string[]
   reportedServiceTier?: string | null
+  /** True when Codex config enables Daybreak globally, requiring explicit `standard` on models without Daybreak. */
+  configuredDaybreak?: boolean
 }
 
 export type StructuredMessageSteeringInputs =
@@ -99,6 +108,20 @@ export function normalizeCodexMessageOptions(
       options.effort = effort
     }
   }
+  const cyberProgram = options.cyberAccessProgram
+  if (cyberProgram && model?.cyberAccessPrograms !== undefined) {
+    options.cyberAccessProgram = effectiveCyberAccessProgram({
+      program: cyberProgram,
+      modelPrograms: model.cyberAccessPrograms
+    })
+  } else if (
+    cyberProgram === undefined &&
+    input.configuredDaybreak === true &&
+    model?.cyberAccessPrograms !== undefined &&
+    model.cyberAccessPrograms.length === 0
+  ) {
+    options.cyberAccessProgram = STANDARD_CYBER_ACCESS_PROGRAM
+  }
   return options
 }
 
@@ -127,7 +150,14 @@ export function codexMessageInputOptions(
   applied: Readonly<Record<string, string>> = {}
 ): Readonly<Record<string, string>> {
   const next = { ...inherited }
-  for (const key of ['model', 'effort', 'personality', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of [
+    'model',
+    'effort',
+    'personality',
+    'serviceTier',
+    'cyberAccessProgram',
+    'interactionMode'
+  ] as const) {
     if (choices[key] !== undefined) {
       next[key] = choices[key]
     }
@@ -142,8 +172,8 @@ export function codexMessageInputOptions(
   return next
 }
 
-/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode or
- *  the approval mode differs: they decide what the agent may do, so they are never set aside. */
+/** The running turn's own settings, for a message whose sender chose none. Null when Plan mode,
+ *  approval mode, or cyber access program differs: they decide what the agent may do, so they are never set aside. */
 export function codexRunningTurnOptions(
   input: StructuredMessageSteeringInputs,
   options: AgentSessionExecutionOptions | undefined
@@ -152,10 +182,15 @@ export function codexRunningTurnOptions(
     return null
   }
   const { activeInput, defaults } = input.compiler
-  return ((options ?? defaults).interactionMode ?? 'default') ===
-    (activeInput.interactionMode ?? 'default')
-    ? { ...options, ...activeInput }
-    : null
+  const requested = options ?? defaults
+  if (
+    (requested.interactionMode ?? 'default') !== (activeInput.interactionMode ?? 'default') ||
+    (requested.cyberAccessProgram !== undefined &&
+      requested.cyberAccessProgram !== activeInput.cyberAccessProgram)
+  ) {
+    return null
+  }
+  return { ...options, ...activeInput }
 }
 
 export function structuredMessageSteeringOptionsDiffer(
@@ -174,7 +209,9 @@ export function structuredMessageSteeringOptionsDiffer(
     active,
     input.compiler.active
   )
-  return CODEX_MESSAGE_CONTROL_KEYS.some(
-    (key) => active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
+  return CODEX_MESSAGE_CONTROL_KEYS.some((key) =>
+    key === 'cyberAccessProgram'
+      ? next[key] !== undefined && next[key] !== active[key]
+      : active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
   )
 }

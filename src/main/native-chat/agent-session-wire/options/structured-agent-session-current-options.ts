@@ -65,7 +65,11 @@ export function structuredAgentSessionCurrentOptions({
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier
-        : (reported.current.serviceTier ?? selected.current.serviceTier)
+        : (reported.current.serviceTier ?? selected.current.serviceTier),
+    cyberAccessProgram:
+      saved.cyberAccessProgram !== undefined
+        ? selected.current.cyberAccessProgram
+        : (reported.current.cyberAccessProgram ?? selected.current.cyberAccessProgram)
   }
   // Unsaved defaults are shown, never sent: the agent's own config decides what an unpicked chat runs.
   const defaultedBy = (key: 'model' | 'effort') =>
@@ -73,7 +77,14 @@ export function structuredAgentSessionCurrentOptions({
       ? displayDefault !== undefined || selected.current.defaulted?.includes(key) === true
       : reported.current.defaulted?.includes(key) === true
   const acceptedInputSources: AgentSessionAcceptedInputSources = {}
-  for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of [
+    'model',
+    'effort',
+    'fastMode',
+    'serviceTier',
+    'cyberAccessProgram',
+    'interactionMode'
+  ] as const) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
     }

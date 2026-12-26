@@ -25,4 +25,7 @@ export type AgentSessionModelOption = {
   supportsAutoMode?: boolean
   /** Provider tier IDs beyond standard; capable clients replace Fast with one speed choice including default. Absence means unknown. */
   serviceTiers?: AgentSessionOptionChoice[]
+  /** Authorized non-standard cyber access programs (e.g. Daybreak) for this caller and model.
+   *  An empty list means standard-only; absence means unknown. */
+  cyberAccessPrograms?: AgentSessionOptionChoice[]
 }

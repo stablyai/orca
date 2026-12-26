@@ -90,6 +90,11 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
         .map(parseChoice)
         .filter((tier): tier is AgentSessionOptionChoice => tier !== null)
     : undefined
+  const cyberAccessPrograms = Array.isArray(row.cyberAccessPrograms)
+    ? row.cyberAccessPrograms
+        .map(parseChoice)
+        .filter((program): program is AgentSessionOptionChoice => program !== null)
+    : undefined
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
   const resolvedModel = text(row.resolvedModel)
@@ -111,6 +116,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),
     ...(serviceTiers ? { serviceTiers } : {}),
+    ...(cyberAccessPrograms ? { cyberAccessPrograms } : {}),
     ...(Array.isArray(row.chatEfforts)
       ? {
           chatEfforts: row.chatEfforts

@@ -18,7 +18,7 @@ import {
   catalogEffortLevels,
   effectiveAgentEffort
 } from '../reconciliation/structured-agent-session-effective-effort'
-import { effectiveServiceTier } from '../reconciliation/structured-agent-session-effective-tier'
+import { normalizeStructuredOptionValuesUnderControls } from './structured-agent-session-option-controls'
 import { serviceTierOption } from '../model-catalog/structured-agent-session-discovered-model'
 import {
   structuredAgentSessionModelId,
@@ -79,41 +79,6 @@ export function structuredAgentSessionDescribedModel(
   return listedModelDescribing(state.catalog?.models ?? [], state.verifiedModelIds, modelId)
 }
 
-const tierChoices = (option: CatalogOption | undefined): string[] =>
-  option?.id === 'serviceTier' && option.kind.type === 'select'
-    ? option.kind.choices.map((choice) => choice.value)
-    : []
-
-/** Apply host tier rules; older hosts retain their reported Flex behavior. */
-function valuesUnderControls(
-  catalog: AgentSessionOptionCatalog,
-  controls: readonly CatalogOption[],
-  values: Readonly<Record<string, TrackedNativeChatSessionOption>>,
-  olderHost: boolean
-): Readonly<Record<string, TrackedNativeChatSessionOption>> {
-  const tier = values.serviceTier?.value
-  const control = controls.find((option) => option.id === 'serviceTier')
-  if (
-    typeof tier !== 'string' ||
-    !control ||
-    values.serviceTier?.source === 'applied' ||
-    values.model?.source === 'default' ||
-    (olderHost && tier === 'flex')
-  ) {
-    return values
-  }
-  const effective = effectiveServiceTier({
-    tier,
-    modelTiers: tierChoices(control),
-    listedTiers: catalog.models.flatMap((model) => model.options.flatMap(tierChoices)),
-    // The answer's tier is the agent's own report when no listed model offers it.
-    reported: true
-  })
-  return effective === tier
-    ? values
-    : { ...values, serviceTier: { value: effective, source: 'default' } }
-}
-
 export function structuredAgentSessionDrawnValues(
   state: StructuredAgentSessionOptionState
 ): Readonly<Record<string, TrackedNativeChatSessionOption>> {
@@ -168,7 +133,12 @@ function drawnModelControls(state: StructuredAgentSessionOptionState) {
       shown.shown.currentId
     ) !== undefined
   let values = normalises
-    ? valuesUnderControls(catalog, controls, record.values, state.olderHost === true)
+    ? normalizeStructuredOptionValuesUnderControls(
+        catalog,
+        controls,
+        record.values,
+        state.olderHost === true
+      )
     : record.values
   if (record.agent === 'pi' && state.reportedEffort !== undefined) {
     values = { ...values, effort: { value: state.reportedEffort, source: 'reported' } }
@@ -280,7 +250,8 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    capabilitiesOnly &&
+    !['effort', 'serviceTier', 'fastMode', 'cyberAccessProgram'].includes(descriptor.id)
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )
@@ -308,7 +279,7 @@ export function canSetStructuredAgentSessionOption(
     )
   }
   return (
-    (['model', 'effort', 'serviceTier', 'personality'].includes(id) &&
+    (['model', 'effort', 'serviceTier', 'cyberAccessProgram', 'personality'].includes(id) &&
       typeof value === 'string' &&
       value.length > 0) ||
     (id === 'fastMode' && typeof value === 'boolean')

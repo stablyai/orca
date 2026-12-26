@@ -75,6 +75,9 @@ export class AgentModelCatalogInternPool {
       ...model,
       efforts: this.internChoiceList(model.efforts),
       ...(model.serviceTiers ? { serviceTiers: this.internChoiceList(model.serviceTiers) } : {}),
+      ...(model.cyberAccessPrograms
+        ? { cyberAccessPrograms: this.internChoiceList(model.cyberAccessPrograms) }
+        : {}),
       ...(model.chatEfforts ? { chatEfforts: this.internChoiceList(model.chatEfforts) } : {})
     }
     const record = { id: this.nextModelId++, value: normalized }
