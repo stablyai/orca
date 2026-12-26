@@ -4,10 +4,7 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import {
-  fallbackEntryKey,
-  isCurrentFallbackEntry
-} from '#shared/settings/fallback-agent-entries'
+import { fallbackEntryKey, isCurrentFallbackEntry } from '#shared/settings/fallback-agent-entries'
 import { runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import {
   cancelsCut,
