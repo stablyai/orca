@@ -49,7 +49,7 @@ class WorkerDockFeed {
     readonly target: RuntimeClientTarget,
     readonly party: string
   ) {}
-  /** Dates a paired host's rows on this computer's clock. */
+  /** Dates a paired host's run times on this computer's clock; changedAt stays on the host's, because it sorts beside the chat's own rows. */
   private onClientClock(snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
     if (this.target.kind === 'local' || snapshot.hostNow === undefined) {
       return snapshot
@@ -63,17 +63,11 @@ class WorkerDockFeed {
     if (shift === 0) {
       return snapshot
     }
-    const shifted = (at: number | null) => (at === null ? null : at + shift)
     return {
       ...snapshot,
-      identities: snapshot.identities.map((row) => ({
-        ...row,
-        changedAt: shifted(row.changedAt)
-      })),
       rows: snapshot.rows.map((row) => ({
         ...row,
-        changedAt: shifted(row.changedAt),
-        startedAt: shifted(row.startedAt),
+        startedAt: row.startedAt === null ? null : row.startedAt + shift,
         ...(row.progressUpdatedAt === undefined
           ? {}
           : { progressUpdatedAt: row.progressUpdatedAt + shift })
