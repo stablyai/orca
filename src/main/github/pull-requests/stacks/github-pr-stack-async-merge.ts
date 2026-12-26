@@ -206,7 +206,9 @@ export async function mergeGitHubPRStack(args: {
     try {
       const { stdout } = await runStackMergeCommand(['api', `${endpoint}/${uuid}`], {
         ...args.ghOptions,
-        ...githubHostExecOptions(args.repository)
+        ...githubHostExecOptions(args.repository),
+        // Why: the poll loop retries 408/5xx/network errors itself and must stop on the first 429.
+        idempotent: false
       })
       response = parseResponse(stdout)
     } catch (error) {
