@@ -66,8 +66,7 @@
       "appearance": "外观",
       "notifications": "通知",
       "keyboardShortcuts": "键盘快捷键",
-      "privacySecurity": "隐私与安全",
-      "usageAccounts": "用量与账户"
+      "privacySecurity": "隐私与安全"
     },
     "sidebarSections": {
       "title": "侧边栏分区",
@@ -2058,7 +2057,11 @@
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
       "hostUnsupported": "{{host}} 需要更新版本的 Orca 才能分享技能。请更新 {{host}} 上的 Orca。"
     },
+    "orcaAccount": {
+      "optional": "（可选）"
+    },
     "linkedAccounts": {
+      "description": "让共享给你的 bots 能在各项服务上识别你的身份。",
       "unlink": "解除关联",
       "linkAccount": "关联账户",
       "anotherAccount": "其他账户",
@@ -4456,6 +4459,7 @@
         "createWorkspace": "创建工作区"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "拉取请求已添加到合并队列",
         "closeTitle": "关闭 PR #{{number}}？",
         "mergeLabel": "创建合并提交",
         "mergeTitle": "创建合并提交以合并 PR #{{number}}？",
@@ -10699,7 +10703,6 @@
           "hostSetupCheckingCapability": "检查主机能力",
           "cloneFromUrl": "从 URL 克隆",
           "existingFolder": "已有文件夹",
-          "projectRuntimeDescription": "选择此项目运行在 Windows 还是 WSL",
           "nestedHostLabel": "{{value0}} 经由 {{value1}}",
           "externalWorktrees": "外部工作树",
           "externalWorktreesDescription": "覆盖此项目是否显示在 Orca 外部创建的工作树",
@@ -11679,7 +11682,6 @@
             "8a17fd6026": "稳定",
             "a79d266f71": "会话",
             "afbf35be68": "稳定会话",
-            "agentRuntimeDescription": "选择在 Windows 或 WSL 中检测和启动智能体。",
             "runtime": "运行时",
             "agentLocation": "智能体位置",
             "installedAgentsWsl": "WSL 中安装的智能体",
@@ -12893,7 +12895,6 @@
             "883aad2801": "侧边栏和选项卡的项目特定显示详细信息",
             "keepForkUpToDate": "保持 Fork 最新",
             "keepForkUpToDateDescription": "从 upstream 安全地快进此 Fork",
-            "projectRuntimeDescription": "选择此项目运行在 Windows 还是 WSL",
             "githubAccountDescription": "为该项目的 GitHub API 调用绑定密钥环中的 gh 登录",
             "githubAccountKeyword": "GitHub 账户",
             "ghAccount": "gh 账户",
@@ -14567,11 +14568,11 @@
           "reportingDisclosure": "“设备”视图会显示你的 Orca 版本、发布渠道、设备名称、平台、更新状态、Orca 无法安装的必需插件，以及设备上次报告的时间",
           "benefitsTitle": "账户已包含",
           "artifactsTitle": "产物分享",
-          "artifactsDescription": "发布 HTML 和 Markdown 文件，然后在 Orca 中管理所有分享链接",
+          "artifactsDescription": "将 HTML 和 Markdown 文件发布为任何人都能打开的链接",
           "relayTitle": "Orca Relay",
-          "relayDescription": "通过蜂窝网络或任意 Wi-Fi 将 Orca Mobile 连接到此桌面",
+          "relayDescription": "通过任意网络，用手机连接到此桌面",
           "skillsTitle": "技能分享",
-          "skillsDescription": "通过不公开列出的链接共享技能，并在其他设备上安装。",
+          "skillsDescription": "通过链接发送技能，并在其他设备上安装。",
           "keywordAccount": "账户",
           "keywordLogin": "登录",
           "keywordLogout": "退出登录",
@@ -27278,6 +27279,15 @@
     "workspaceChangeNotSaved": "无法保存更改。请重试"
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "已恢复 {{workspace}} 中未保存的文本",
+      "openedIn": "已在 {{target}} 中打开：{{files}}",
+      "show": "显示",
+      "waitingTitle": "{{project}} 中未保存的文本正在等待 {{host}}",
+      "opensWhenBack": "{{host}} 恢复后会自动打开。",
+      "openHere": "在此处打开",
+      "openHereFailed": "部分文件无法在此处打开。文本仍会保留。"
+    },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
       "openAnyway": "仍然打开"
@@ -30525,7 +30535,6 @@
       "moveToHost": "移到主机",
       "removeHost": "移除主机…",
       "distroGone": "{{distro}} 已不再安装，因此移到其主机的项目无法打开。移除该主机即可将它们从 Orca 中移除，或重新安装 {{distro}} 以将它们移到新主机。",
-      "distroReplaced": "你的项目移入后，{{distro}} 已被替换或还原。请将项目移到其主机，或从 Orca 中移除该主机。发行版中的内容不会被删除。",
       "distroReplacedConnectFailed": "无法连接到 {{distro}} 主机：{{error}}",
       "distroReplacedUnreachable": "无法连接到 {{distro}}。请启动它，然后再次选择“移到主机”。",
       "notFoundOne": "在新的 {{distro}} 中找不到 1 个项目：{{names}}",
@@ -35608,7 +35617,6 @@
     "global": {
       "title": "在 Windows 上运行 Windows 驱动器上的新项目",
       "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，智能体可能需要你重新登录。",
-      "unaffected": "现有项目保持当前的运行时。WSL 内（\\\\wsl.localhost）的项目不受影响。",
       "useWindows": "使用 Windows",
       "dontAskAgain": "不再询问",
       "movedWorkspace": "{{name}} 在 {{from}} 中的工作区里的智能体将使用 {{to}} 的配置启动；其终端仍在 {{from}} 中启动。",
