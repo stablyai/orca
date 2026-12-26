@@ -1,8 +1,16 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { withoutProjectsListedElsewhere } from './project-sections/projects-listed-elsewhere'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { WorkspaceStatusDefinition } from '../../../src/shared/worktree/types'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import {
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
+} from '../../../src/shared/repository/repo-host-identity'
+import type { HostRepoCatalogRow } from '../host-screen/host-screen-reply-schema'
 import type {
   WorkspaceGroupBy,
   WorkspaceSortBy
@@ -20,6 +28,17 @@ import { buildFilterRepos, type WorkspaceSectionRepo } from './repositories/work
 import type { WorktreeHostContextOf } from './row-presentation/worktree-host-context-labels'
 import type { MobileLineageStores } from './agent-lineage/mobile-workspace-lineage'
 
+export function indexSearchHiddenAt(repos: readonly HostRepoCatalogRow[]) {
+  const hidden = new Map<HostScopedRepoKey, number>()
+  for (const repo of repos) {
+    if (typeof repo.hiddenAt === 'number') {
+      hidden.set(getRepoHostIdentityForParts(repo.id, getRepoExecutionHostId(repo)), repo.hiddenAt)
+    }
+  }
+  return (repo: SectionRepo, hostId = getRepoExecutionHostId(repo)) =>
+    hidden.get(getRepoHostIdentityForParts(repo.id, hostId))
+}
+
 export function useWorkspaceSections(args: {
   displayWorktrees: Worktree[]
   /** Every row the host has, including those listed elsewhere (a Bots section); defaults to displayWorktrees. */
@@ -32,6 +51,7 @@ export function useWorkspaceSections(args: {
   pinnedIds: Set<string>
   showPinnedInGroups: boolean
   projectCatalog: ProjectSectionCatalog
+  searchRepos: readonly HostRepoCatalogRow[]
   /** Every catalog repo on every host, which is what the desktop's filter lists. */
   filterCatalogRepos: readonly SectionRepo[]
   collapsedGroups: Set<string>
@@ -43,6 +63,7 @@ export function useWorkspaceSections(args: {
 }): {
   sections: Section[]
   rawSections: Section[]
+  searchWithFilters: (filters: FilterState) => Section[]
   uniqueRepos: WorkspaceSectionRepo[]
   repoById: ReadonlyMap<string, SectionRepo>
 } {
@@ -58,6 +79,7 @@ export function useWorkspaceSections(args: {
     pinnedIds,
     showPinnedInGroups,
     projectCatalog,
+    searchRepos,
     filterCatalogRepos,
     collapsedGroups,
     workspaceStatuses,
@@ -75,16 +97,26 @@ export function useWorkspaceSections(args: {
     [projectCatalog.repos, displayWorktrees, t]
   )
 
-  const plan = useMemo(
-    () =>
+  const isSearching = search.trim().length > 0
+  const isSearchPlaceholderHidden = useMemo(() => {
+    if (!isSearching) {
+      return undefined
+    }
+    const hiddenAt = indexSearchHiddenAt(searchRepos)
+    return (repo: SectionRepo) => hiddenAt(repo) !== undefined
+  }, [isSearching, searchRepos])
+
+  const buildPlan = useCallback(
+    (rowFilters: FilterState) =>
       buildMobileWorkspacePlan({
         t,
         worktrees: displayWorktrees,
         sortMode,
-        filters,
+        filters: rowFilters,
         search,
         groupMode,
         pinnedIds,
+        isSearchPlaceholderHidden,
         projectCatalog: withoutProjectsListedElsewhere(
           projectCatalog,
           displayWorktrees,
@@ -101,23 +133,27 @@ export function useWorkspaceSections(args: {
       displayWorktrees,
       allHostRows,
       sortMode,
-      filters,
       search,
       groupMode,
       pinnedIds,
       projectCatalog,
+      isSearchPlaceholderHidden,
       workspaceStatuses,
       showPinnedInGroups,
       t
     ]
   )
 
+  const plan = useMemo(() => buildPlan(filters), [buildPlan, filters])
+  const searchWithFilters = useCallback(
+    (next: FilterState) => buildPlan(next).render(collapsedGroups, hostContextOf),
+    [buildPlan, collapsedGroups, hostContextOf]
+  )
   const rawSections = useMemo(
     () => plan.render(collapsedGroups, hostContextOf),
     [plan, collapsedGroups, hostContextOf]
   )
 
-  const isSearching = search.trim().length > 0
   const sections = useMemo(
     () =>
       isSearching
@@ -129,5 +165,5 @@ export function useWorkspaceSections(args: {
     [rawSections, collapsedGroups, isSearching]
   )
 
-  return { sections, rawSections, uniqueRepos, repoById }
+  return { sections, rawSections, uniqueRepos, repoById, searchWithFilters }
 }

@@ -1348,6 +1348,10 @@
       "hours_other": "{{count}}h",
       "minutes_one": "{{count}}m",
       "minutes_other": "{{count}}m"
+    },
+    "hostWorkspaceListStates": {
+      "hiddenMatches_one": "{{count}} match hidden by filters",
+      "hiddenMatches_other": "{{count}} matches hidden by filters"
     }
   }
 }

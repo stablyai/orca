@@ -6814,6 +6814,11 @@
       "working": "工作中"
     },
     "hostWorkspaceListStates": {
+      "hiddenMatches_one": "有 {{count}} 个匹配项被筛选条件隐藏",
+      "hiddenMatches_other": "有 {{count}} 个匹配项被筛选条件隐藏",
+      "show": "显示",
+      "showMatches": "显示隐藏的匹配项？",
+      "clearToShow": "手机和电脑上隐藏这些匹配项的筛选条件将被清除。",
       "checkHost": "请确认电脑已唤醒且 Orca 正在运行",
       "empty": "暂无工作区",
       "tapPlusToStart": "点按 + 新建一个",

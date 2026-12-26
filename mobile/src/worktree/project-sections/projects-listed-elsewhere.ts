@@ -1,4 +1,6 @@
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { isRepoHidden } from '../../../../src/shared/project/catalog/hidden-projects'
+import type { ProjectGroupSearchScope } from '../workspace-list/workspace-list-search'
 import type { ProjectSectionCatalog } from './project-section-catalog'
 import type { SectionRepo, Worktree } from '../workspace-list/workspace-list-types'
 
@@ -16,6 +18,44 @@ export function withoutProjectsListedElsewhere(
   return elsewhere.size === 0
     ? catalog
     : { ...catalog, repos: catalog.repos.filter((repo) => !elsewhere.has(repo.id)) }
+}
+
+export function projectPlaceholderIds(args: {
+  catalog: ProjectSectionCatalog
+  worktrees: readonly Worktree[]
+  listedFilterIds: readonly string[]
+  search: ProjectGroupSearchScope | null
+  isSearchPlaceholderHidden?: (repo: SectionRepo) => boolean
+  shownRows: readonly Worktree[]
+  shownRepoIdOf: (row: Worktree) => string
+  projectKeyOf: (repoId: string) => string
+  repoMap: Map<string, SectionRepo>
+}): string[] {
+  const { catalog, listedFilterIds, search, isSearchPlaceholderHidden } = args
+  const represented = new Set(args.worktrees.map((w) => w.repoId))
+  const placeholders = withoutUnlistedHostPlaceholders(
+    catalog.repos.filter(
+      (repo) =>
+        !represented.has(repo.id) &&
+        !isRepoHidden(repo) &&
+        !isSearchPlaceholderHidden?.(repo) &&
+        (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
+        (!search ||
+          search.matchesRepoName(repo) ||
+          (repo.projectGroupId != null && search.matchedGroupIds.has(repo.projectGroupId)))
+    ),
+    args.shownRows,
+    args.shownRepoIdOf,
+    catalog.unlistedHostIds,
+    args.projectKeyOf
+  )
+  // Grouping reads by id alone. Keep the matching host's copy for each empty search result.
+  if (isSearchPlaceholderHidden) {
+    for (const repo of placeholders) {
+      args.repoMap.set(repo.id, repo)
+    }
+  }
+  return placeholders.map((repo) => repo.id)
 }
 
 /** An unlisted server's rows list under the phone's own pairing, so its repo may join a project
