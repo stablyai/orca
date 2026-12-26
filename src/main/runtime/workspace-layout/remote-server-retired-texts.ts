@@ -28,6 +28,9 @@ type Drafts = NonNullable<PureClientDesktopOverlay['openFilesWithDrafts']>
 /** Read like a moved text: beside what the saved session holds, and recovered when no tab takes it. */
 const RETIRED_KEY = `${MOVED_KEY_PREFIX}retired`
 
+export const holdsRetiredTexts = (entry: PersistedServerOverlay): boolean =>
+  RETIRED_KEY in entry.byWindow
+
 const addDraft = (
   drafts: Record<string, PersistedOpenFile>,
   tabKey: string,
