@@ -234,6 +234,7 @@ export async function expandAroundLinkedWorktrees(
   literalPaths: readonly string[]
 ): Promise<string[]> {
   const { root, linked, containers } = await readLinkedCheckouts(repoPath)
+  const skipped: string[] = []
   const expand = async (entry: string): Promise<string[]> => {
     const path = join(root, entry)
     const target = await realpath(path).catch(() => path)
@@ -242,13 +243,20 @@ export async function expandAroundLinkedWorktrees(
     }
     // The copier follows a top-level link, so a link to a checkout or its parent is left out too.
     if (linked.has(pathKey(target)) || (await lstat(path)).isSymbolicLink()) {
-      console.warn(`[worktree-include] Skipping "${entry}": it contains another worktree`)
+      skipped.push(entry)
       return []
     }
     const names = await readdir(path)
-    return (await Promise.all(names.map((name) => expand(`${entry}/${name}`)))).flat()
+    const children = await mapWithConcurrency(names, PATH_CONCURRENCY, (name) =>
+      expand(`${entry}/${name}`)
+    )
+    return children.flat()
   }
-  return (await Promise.all(literalPaths.map(expand))).flat().sort()
+  const expanded = await mapWithConcurrency(literalPaths, PATH_CONCURRENCY, expand)
+  if (skipped.length > 0) {
+    console.warn(`[worktree-include] Skipping other worktrees: ${skipped.join(', ')}`)
+  }
+  return expanded.flat().sort()
 }
 
 /** Copying a linked worktree would leave two checkouts claiming one registration. */
