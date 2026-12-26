@@ -3,10 +3,15 @@ import { useState } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import {
+  setShowNativeChatContextLeft,
+  useShowNativeChatContextLeft
+} from '../session/native-chat/preferences/native-chat-context-left'
 import {
   resetNativeChatTextSettings,
   updateNativeChatTextSettings,
@@ -49,6 +54,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const t = useMobileTranslation()
   const router = useRouter()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
+  const showContextLeft = useShowNativeChatContextLeft()
+  const contextLeftLabel = t('settings.nativeChat.showContextLeft', 'Show remaining context')
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
@@ -124,6 +131,25 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             />
           </SettingsSection>
         ) : null}
+
+        <SettingsSection
+          footer={t(
+            'settings.nativeChat.contextLeftDescription',
+            'Appears in the message box near the context limit. Saved on this device.'
+          )}
+        >
+          <ListRow
+            title={contextLeftLabel}
+            wrapTitle
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={contextLeftLabel}
+                value={showContextLeft}
+                onValueChange={setShowNativeChatContextLeft}
+              />
+            }
+          />
+        </SettingsSection>
       </SettingsScreen>
     </GestureHandlerRootView>
   )
