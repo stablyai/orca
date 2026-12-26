@@ -5,6 +5,7 @@
     "./vitest.config.ts",
     "./build-plugins/**/*",
     "./build-plugins/main-chunk-budget.json",
+    // Composite project: list every .mjs/.cjs its files import, directly or not, or tc:node fails with TS6307.
     "./scripts/build-identity/build-source-commit.mjs",
     "./scripts/ci/sharding/ci-shard-assignment.mjs",
     "./scripts/ci/sharding/ci-unit-sequencer.mjs",
@@ -15,6 +16,7 @@
     "./scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs",
     "./scripts/node-server/qualification/node-server-test-paths.mjs",
     "./scripts/release/check-bun-aot-policy.mjs",
+    "./scripts/test-runtime/environment/vitest-git-fixture-config-env.mjs",
     "./scripts/test-runtime/environment/vitest-git-signing-env.mjs",
     "./scripts/test-runtime/execution-policy/vitest-run-filters.mjs",
     "./scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs",
@@ -98,6 +100,8 @@
     "noImplicitAny": true,
     // Build scripts are .mjs; infer their types instead of hand-writing declarations.
     "allowJs": true,
+    // allowJs without this makes type-aware oxlint reject the project: output would overwrite the .mjs.
+    "noEmit": true,
     "composite": true,
     "rewriteRelativeImportExtensions": true,
     "types": ["electron-vite/node"]
