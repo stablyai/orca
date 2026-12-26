@@ -473,13 +473,7 @@ describe('managed hook selection', () => {
     expect(existsSync(join(waitingHomePath, 'hooks.json'))).toBe(false)
   })
 
-  it('removes Orca hooks and keeps user hooks when the settings copy throws with hooks off', async () => {
-    const systemHomePath = join(testHome, '.codex')
-    const runtimeHomePath = join(testHome, 'copy-throws-home')
-    mkdirSync(systemHomePath, { recursive: true })
-    mkdirSync(runtimeHomePath, { recursive: true })
-
-    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "next"\n')
+  function seedDisabledHooks(systemHomePath: string, runtimeHomePath: string) {
     writeFileSync(join(systemHomePath, 'hooks.json'), codexStopHook('echo keep-user'))
     writeFileSync(
       join(runtimeHomePath, 'hooks.json'),
@@ -496,6 +490,16 @@ describe('managed hook selection', () => {
         }
       })
     )
+  }
+
+  it('removes Orca hooks and keeps user hooks when the settings copy throws with hooks off', async () => {
+    const systemHomePath = join(testHome, '.codex')
+    const runtimeHomePath = join(testHome, 'copy-throws-home')
+    mkdirSync(systemHomePath, { recursive: true })
+    mkdirSync(runtimeHomePath, { recursive: true })
+
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "next"\n')
+    seedDisabledHooks(systemHomePath, runtimeHomePath)
 
     let totalCopies = 0
     vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(() => {
@@ -521,14 +525,14 @@ describe('managed hook selection', () => {
     expect(runtimeHooks).toContain('echo keep-user')
   })
 
-  it('makes one main-thread copy across 4 waiting starts when the trust worker fails twice', async () => {
+  it.each([1, 2])('recovers settings and hooks (worker exits: %i)', async (failures) => {
     const systemHomePath = join(testHome, '.codex')
     const runtimeHomePath = join(testHome, 'worker-fails-home')
     mkdirSync(systemHomePath, { recursive: true })
     mkdirSync(runtimeHomePath, { recursive: true })
 
     writeFileSync(join(systemHomePath, 'config.toml'), 'model = "fallback"\n')
-    writeFileSync(join(systemHomePath, 'hooks.json'), JSON.stringify({ hooks: {} }))
+    seedDisabledHooks(systemHomePath, runtimeHomePath)
 
     let totalCopies = 0
     let mainThreadCopies = 0
@@ -543,7 +547,7 @@ describe('managed hook selection', () => {
       }
     )
 
-    failWorkerPasses = 10
+    failWorkerPasses = failures
     const pinnedDeps = {
       getRuntimeHome: () => ({ prepareAccountHistoryForPinnedHome: async () => {} }),
       getSettings: () => hooksOffSettings('settled'),
@@ -555,11 +559,14 @@ describe('managed hook selection', () => {
         prepareCodexPinnedLaunchHome(pinnedDeps, runtimeHomePath, systemHomePath)
       )
     )
-    expect(mainThreadCopies).toBe(1)
+    expect(mainThreadCopies).toBe(failures === 2 ? 1 : 0)
     expect(totalCopies).toBe(1)
     expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(
       'model = "fallback"'
     )
+    const runtimeHooks = readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')
+    expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
+    expect(runtimeHooks).toContain('echo keep-user')
   })
 
   it('reuses unchanged named starts with 0 copies and writes nothing on a failed ownership check', async () => {

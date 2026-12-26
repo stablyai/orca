@@ -29,7 +29,6 @@ export type CodexHookPassRequest =
   | { mode: 'install'; runtimeHomePath: string; hashes: CodexHookHashes }
   | { mode: 'refresh'; runtimeHomePath: string; launch?: boolean }
   | { mode: 'strip'; runtimeHomePath: string; codexHashes: CodexHookHashes[] }
-  /** Recovery after a worker death: only the owed config mirror; the hook pass is never replayed. */
   | { mode: 'mirror'; runtimeHomePath: string }
 
 export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
