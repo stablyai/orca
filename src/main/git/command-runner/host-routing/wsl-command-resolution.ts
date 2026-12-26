@@ -32,7 +32,7 @@ import {
   OFFLINE_GIT_ENV,
   PATHSPEC_MODE_RESET_GIT_ENV
 } from '../git-environment/git-process-env'
-import { wslGitObjectStorePrefix } from './wsl-command-env-prefix'
+import { wslAncestryEnvValue, wslGitCommandPrefix } from './wsl-command-env-prefix'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
   'GIT_OPTIONAL_LOCKS',
@@ -45,25 +45,26 @@ export const WSL_DIRECT_GIT_FORWARDED_ENV: readonly string[] = [
   ...WSL_GIT_ZERO_RESET_ENV_KEYS,
   'GIT_INDEX_FILE',
   ...Object.keys(CHECKPOINT_IDENTITY_GIT_ENV),
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_GRAFT_FILE',
   ...Object.keys(OFFLINE_GIT_ENV)
 ]
 
 const OFFLINE_GIT_ENV_VALUES: Readonly<Record<string, string>> = OFFLINE_GIT_ENV
 
 function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined): string | null {
+  const ancestry = wslAncestryEnvValue(key, env)
+  if (ancestry !== undefined) {
+    return ancestry
+  }
   const value = env?.[key]
-  if (value === undefined) {
-    return null
-  }
-  if (
-    value !== process.env[key] ||
-    // Forward explicit `'0'` resets even when the host matches so WSL guest profiles cannot override them.
-    (value === '0' && WSL_GIT_ZERO_RESET_ENV_KEY_SET.has(key)) ||
-    (Object.hasOwn(OFFLINE_GIT_ENV_VALUES, key) && value === OFFLINE_GIT_ENV_VALUES[key])
-  ) {
-    return value
-  }
-  return null
+  return value !== undefined &&
+    (value !== process.env[key] ||
+      // Forward explicit `'0'` resets even when the host matches so WSL guest profiles cannot override them.
+      (value === '0' && WSL_GIT_ZERO_RESET_ENV_KEY_SET.has(key)) ||
+      (Object.hasOwn(OFFLINE_GIT_ENV_VALUES, key) && value === OFFLINE_GIT_ENV_VALUES[key]))
+    ? value
+    : null
 }
 
 // Forward caller-supplied Git overrides and explicit `'0'` resets into WSL without leaking non-zero host defaults.
@@ -197,7 +198,7 @@ export function resolveCommand(
   // WSL does not inherit unlisted Windows env vars; carry locale and non-interactive pins in the command.
   const localePrefix =
     command === 'git'
-      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitObjectStorePrefix(options.env)}${wslGitEnvPrefix(options.env, options.wslCheckpointIdentity)}`
+      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitCommandPrefix(options.env)}${wslGitEnvPrefix(options.env, options.wslCheckpointIdentity)}`
       : command === 'gh'
         ? `${GH_NON_INTERACTIVE_SHELL_PREFIX}GH_TELEMETRY=${quotePosixShell(options.env?.GH_TELEMETRY ?? 'false')} `
         : ''

@@ -42,6 +42,8 @@ import {
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
+import { checkWorkerCommits } from './worker-required-commits'
+
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = await prepareWorkerStartCard(runtime, callerSession)
@@ -77,10 +79,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -106,6 +107,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const { warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
+  }
+  if (params.requiredCommits) {
+    await checkWorkerCommits(runtime, resolvedWorktree, params.requiredCommits)
   }
   const launch = terminal
     ? {

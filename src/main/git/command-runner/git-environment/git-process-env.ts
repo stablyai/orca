@@ -1,3 +1,4 @@
+import { devNull } from 'node:os'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { gitCredentialPromptGuardEnv } from '../../../../shared/git/commands/git-credential-prompt-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
@@ -25,16 +26,16 @@ export function applyGitEnvRecipe(
   if (recipe.optionalLocksDisabled) {
     next.GIT_OPTIONAL_LOCKS = '0'
   }
-  return next
+  return copyAncestryPin(baseEnv, next)
 }
 
 export function gitOptionalLocksDisabledEnv(
   env: NodeJS.ProcessEnv = process.env
 ): NodeJS.ProcessEnv {
-  return {
+  return copyAncestryPin(env, {
     ...env,
     GIT_OPTIONAL_LOCKS: '0'
-  }
+  })
 }
 
 /** Git 2.45+ skips partial-clone lazy fetches. On any Git an empty allow list names no transport,
@@ -50,7 +51,33 @@ export function offlineGitEnv(
   if (platform === 'win32') {
     addWslEnvKeys(next, Object.keys(OFFLINE_GIT_ENV))
   }
+  return copyAncestryPin(env, next)
+}
+
+const REAL_ANCESTRY_PINNED_ENVS = new WeakSet<NodeJS.ProcessEnv>()
+
+function copyAncestryPin(
+  source: NodeJS.ProcessEnv | undefined,
+  target: NodeJS.ProcessEnv
+): NodeJS.ProcessEnv {
+  if (source && REAL_ANCESTRY_PINNED_ENVS.has(source)) {
+    REAL_ANCESTRY_PINNED_ENVS.add(target)
+  }
+  return target
+}
+
+/** Pin real commit ancestry by disabling replacement refs and grafts for this operation only. */
+export function realAncestryGitEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  emptyGraftFile: string = devNull
+): NodeJS.ProcessEnv {
+  const next = { ...env, GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: emptyGraftFile }
+  REAL_ANCESTRY_PINNED_ENVS.add(next)
   return next
+}
+
+export function isRealAncestryGitEnv(env: NodeJS.ProcessEnv | undefined): boolean {
+  return env !== undefined && REAL_ANCESTRY_PINNED_ENVS.has(env)
 }
 
 /** Checkpoint commits carry an explicit identity; the value must win over a same-valued host env. */
@@ -71,14 +98,18 @@ export const PATHSPEC_MODE_RESET_GIT_ENV = {
 
 /** Base env for every local Git child: English diagnostics for parsers, default pathspec semantics. */
 export function baseGitProcessEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV, ...PATHSPEC_MODE_RESET_GIT_ENV }
+  return copyAncestryPin(env, {
+    ...env,
+    ...UNTRANSLATED_GIT_OUTPUT_ENV,
+    ...PATHSPEC_MODE_RESET_GIT_ENV
+  })
 }
 
 export function promptGuardGitEnv(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(baseGitProcessEnv(env), platform)
+  return copyAncestryPin(env, gitCredentialPromptGuardEnv(baseGitProcessEnv(env), platform))
 }
 
 /** Guard PTYs/hooks without locale pins, which would affect every shell child. */

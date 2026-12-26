@@ -32,6 +32,18 @@ export const WorkerStartParams = lazyZodSchema(() =>
       name: OptionalString,
       repo: OptionalString,
       baseBranch: OptionalString,
+      requiredCommits: z
+        .array(
+          z
+            .string()
+            .regex(
+              /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i,
+              'Expected a full Git object ID for --require-commit'
+            )
+        )
+        .min(1)
+        .max(8)
+        .optional(),
       displayName: OptionalString,
       comment: OptionalString,
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
@@ -59,6 +71,20 @@ export const WorkerStartParams = lazyZodSchema(() =>
       chatLineage: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
+      if (
+        params.requiredCommits &&
+        (params.on !== undefined ||
+          params.terminal !== undefined ||
+          params.worktree === 'new-child' ||
+          params.worktree === 'new-top-level')
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['requiredCommits'],
+          message:
+            '--require-commit needs an existing local Git worktree and a new agent without --on or --terminal'
+        })
+      }
       if (!params.task && !params.spec) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

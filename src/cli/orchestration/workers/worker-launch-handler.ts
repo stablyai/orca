@@ -2,14 +2,18 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
 import {
+  getPresentNonBlankRepeatedStringFlag,
   getOptionalStringFlag,
   getPresentNonBlankStringFlag,
   getPresentStringFlag
 } from '../../arguments/flags'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_REQUIRED_COMMITS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -43,6 +47,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
+    const requiredCommits = getPresentNonBlankRepeatedStringFlag(flags, 'require-commit')
     if (model || effort) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
@@ -86,6 +91,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       worktree: getPresentStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
       repo: getPresentStringFlag(flags, 'repo'),
+      ...(requiredCommits.length ? { requiredCommits } : {}),
       baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
@@ -105,7 +111,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      requiredCommits.length ? checkedWorkerRecipient(params) : undefined
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {
@@ -181,5 +188,32 @@ export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): P
     return result.reason === 'no_owned_resource' ? result.reason : result.state
   } catch (error) {
     return error instanceof RuntimeClientError ? error.code : 'keep_open_failed'
+  }
+}
+
+// A restart can replace the runtime between a standalone status probe and worker-start.
+// Select the request on the connection that will actually carry the mutation.
+function checkedWorkerRecipient(params: unknown): RuntimeCallOptions {
+  return {
+    requestSelection: {
+      separateSocketRefusal:
+        "--require-commit cannot be verified through a paired machine's WSL host. Run worker-start inside that WSL host, or start without --require-commit. No worker was started.",
+      paramsForStatus(status) {
+        if (
+          typeof status === 'object' &&
+          status !== null &&
+          'capabilities' in status &&
+          Array.isArray(status.capabilities) &&
+          status.capabilities.includes(ORCHESTRATION_WORKER_REQUIRED_COMMITS_RUNTIME_CAPABILITY)
+        ) {
+          return params
+        }
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'Update or restart Orca to use --require-commit.',
+          { requestSent: false, effectsApplied: false }
+        )
+      }
+    }
   }
 }
