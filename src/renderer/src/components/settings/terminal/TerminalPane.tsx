@@ -45,6 +45,8 @@ type TerminalPaneProps = {
   pwshAvailable?: boolean
   /** Whether Git for Windows bash.exe is installed on the Windows host the shell controls describe. */
   gitBashAvailable?: boolean
+  /** Whether a WSL distro is installed on the Windows host the shell controls describe. */
+  wslAvailable?: boolean
   /** Whether this computer (on web: the paired server) runs Windows terminals; hides the local POSIX shell control. */
   isLocalWindowsHost?: boolean
   /** Whether the scoped Settings host runs Windows terminals; its launches also use the Windows shell controls. */
@@ -63,6 +65,7 @@ export function TerminalPane({
   setScrollbackMode,
   pwshAvailable,
   gitBashAvailable = false,
+  wslAvailable = false,
   isLocalWindowsHost,
   isWindowsTerminalHost = false
 }: TerminalPaneProps): React.JSX.Element {
@@ -300,6 +303,7 @@ export function TerminalPane({
           settings.terminalWindowsPowerShellImplementation !== 'powershell.exe'
         }
         gitBashAvailable={gitBashAvailable}
+        wslAvailable={wslAvailable}
       />
     ) : null,
     matchesSettingsSearch(searchQuery, getTerminalRenderingSearchEntries()) ? (
