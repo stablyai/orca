@@ -6,6 +6,7 @@ import type { NewTabMenuArrangeable } from '../../../../../shared/new-tab-menu/n
 export const CREATE_ROW_TERMINAL_ID = 'terminal'
 export const CREATE_ROW_MOBILE_EMULATOR_ID = 'mobile-emulator'
 export const CREATE_ROW_CHOOSE_EMULATOR_ID = 'mobile-emulator-device'
+export const CREATE_ROW_CLAUDE_CLOUD_ID = 'claude-cloud-session'
 
 /** One icon in the + menu's create row. */
 export type TabBarCreateRowItem = NewTabMenuArrangeable & {

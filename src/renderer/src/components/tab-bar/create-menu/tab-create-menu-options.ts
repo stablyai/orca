@@ -8,6 +8,7 @@ export type TabCreateMenuOptionKind =
   | 'choose-simulator-device'
   | 'go-to-simulator'
   | 'new-browser'
+  | 'new-claude-cloud-session'
   | 'new-markdown'
   | 'new-simulator'
   | 'new-terminal'
@@ -36,6 +37,7 @@ export type TabCreateMenuOption = {
 }
 
 export type TabCreateMenuOptionsContext = {
+  hasClaudeCloud: boolean
   hasNewBrowser: boolean
   hasNewMarkdown: boolean
   hasOpenMarkdown: boolean
@@ -197,6 +199,19 @@ export function buildTabCreateMenuOptions(
         ]
       })
     }
+  }
+
+  if (context.hasClaudeCloud) {
+    options.push({
+      id: 'new-claude-cloud-session',
+      kind: 'new-claude-cloud-session',
+      label: t('claudeCloud.menu.newSession', 'New Claude Cloud Session…'),
+      keywords: [
+        t('claudeCloud.menu.keyword.cloud', 'cloud'),
+        t('claudeCloud.menu.keyword.resume', 'resume cloud session'),
+        t('claudeCloud.menu.keyword.teleport', 'teleport')
+      ]
+    })
   }
 
   return options

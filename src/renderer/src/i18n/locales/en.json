@@ -36696,5 +36696,26 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "claudeCloud": {
+    "dialog": {
+      "branchNotPushed": "This branch isn't pushed yet, so the cloud session may not have its commits.",
+      "changesNotPushed": "This workspace has changes you haven't pushed. The cloud session won't have them.",
+      "title": "New Claude Cloud Session",
+      "description": "Claude works on the goal in the cloud. A new terminal tab shows the link to follow it.",
+      "goal": "Goal",
+      "goalPlaceholder": "Fix the flaky checkout test and open a pull request",
+      "resume": "Resume a Session Here",
+      "cancel": "Cancel",
+      "start": "Start"
+    },
+    "menu": {
+      "newSession": "New Claude Cloud Session…",
+      "keyword": {
+        "cloud": "cloud",
+        "resume": "resume cloud session",
+        "teleport": "teleport"
+      }
+    }
   }
 }
