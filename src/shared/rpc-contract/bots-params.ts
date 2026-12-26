@@ -21,6 +21,7 @@ import {
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
+import { assertBotMoveFits, type BotMove } from '../bots/moving/bot-move'
 
 export * from './bots-lifecycle-params'
 
@@ -195,6 +196,8 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
+    /** Host-only: a move's step; null when the bot is no longer moving. */
+    move?: BotMove | null
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
 export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
@@ -243,6 +246,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    move,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -250,6 +254,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.projectId
   } else if (projectId !== undefined) {
     next.projectId = projectId
+  }
+  if (move === null) {
+    delete next.move
+  } else if (move) {
+    assertBotMoveFits(move)
+    next.move = move
   }
   if (
     bot.generatedOverMascot &&
