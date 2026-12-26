@@ -218,8 +218,7 @@ describe('paired-server worker Dispatch usage', () => {
   })
 
   it('passes the next Dispatch to the same terminal to the paired server, so its window stops there', async () => {
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
+    const db = openDb()
     const settle = (handle: string, createdAt: number, completedAt: number | null): string => {
       const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `task ${createdAt}` })
       const { id } = createRootDispatch(db, task.id, handle)
