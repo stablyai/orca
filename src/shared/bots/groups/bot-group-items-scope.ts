@@ -9,6 +9,26 @@ import { scopeBotActivityForStatus, type BotOthersWorkScope } from '../sharing/b
 import { CONNECTOR_SOURCE_NAMES } from '../../connectors/external-conversation-link'
 
 export type BotGroupItemsScope = 'group' | 'all'
+const NO_GROUP_CHAT_IDS: readonly string[] = []
+
+/** Chat session IDs to read for a group member in `scope`:
+ *  - `'all'`: `null` (unscoped — all chats on that member's host).
+ *  - `'group'` on the group's host: the group's room, thread, and former session IDs.
+ *  - `'group'` on a paired host: `[]` — paired members have no dedicated group session on their
+ *    host, so returning `[]` keeps unrelated Home Chat items and counts out of group scope instead
+ *    of falling back to an unscoped read. */
+export function botGroupMemberChatIds(
+  scope: BotGroupItemsScope,
+  groupHostId: ExecutionHostId,
+  memberHostId: ExecutionHostId,
+  groupChatIds: readonly string[]
+): readonly string[] | null {
+  if (scope !== 'group') {
+    return null
+  }
+  return memberHostId === groupHostId ? groupChatIds : NO_GROUP_CHAT_IDS
+}
+
 export type BotGroupSourceLabels = { home: string; chatFallback: string; botSettings: string }
 type ScopedItem = Pick<BotItem, 'chat' | 'madeBy'>
 export type BotChatLookup = {
