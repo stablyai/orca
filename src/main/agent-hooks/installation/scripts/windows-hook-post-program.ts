@@ -18,6 +18,7 @@ import { getSharedManagedScriptPath } from './managed-hook-script-path'
 const PROBE_TIMEOUT_MS = 3_000
 const STALE_STAGE_MAX_AGE_MS = 60 * 60_000
 const STAGE_PREFIX = '.post-'
+const STAGE_DIR_PATTERN = /^\.post-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 let placement: Promise<void> | null = null
 
@@ -63,7 +64,7 @@ async function sweepStalePostStageDirs(hooksDir: string): Promise<void> {
   const names = await readdir(hooksDir).catch(() => [])
   const cutoff = Date.now() - STALE_STAGE_MAX_AGE_MS
   for (const name of names) {
-    if (!name.startsWith(STAGE_PREFIX)) {
+    if (!STAGE_DIR_PATTERN.test(name)) {
       continue
     }
     const entryPath = join(hooksDir, name)
@@ -116,6 +117,9 @@ async function runPlacement(isEnabled: () => boolean): Promise<'done' | 'cancell
     } catch {
       reportWindowsClaudeHookHelperProblem('copy_failed', 'post')
       return 'done'
+    }
+    if (!isEnabled()) {
+      return 'cancelled'
     }
     const problem = await probe(staged)
     if (problem) {

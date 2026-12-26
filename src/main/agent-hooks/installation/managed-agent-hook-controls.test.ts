@@ -611,21 +611,19 @@ describe('managed hook selection', () => {
         resetWindowsHookPostProgramForTesting()
         runProcessOverride = rejectRun
         await placeWindowsHookPostProgram()
+        const leftovers = existsSync(hooksDir)
+          ? readdirSync(hooksDir).filter((name) => name.startsWith('.post-'))
+          : []
         expect(existsSync(targetPath)).toBe(false)
-        expect(
-          existsSync(hooksDir)
-            ? readdirSync(hooksDir).filter((name) => name.startsWith('.post-'))
-            : []
-        ).toEqual([])
+        expect(leftovers).toEqual([])
         expect(isWindowsClaudeHookHelperBlocked()).toBe(false)
       }
-      const existingCases: readonly (readonly [Buffer, (typeof ProcessHost)['runProcess']])[] = [
+      for (const [bytes, rejectRun] of [
         [Buffer.from('older-copy'), rejections[0]],
         [candidate, rejections[3]]
-      ]
-      for (const [existingBytes, rejectRun] of existingCases) {
+      ] as const) {
         mkdirSync(dirname(targetPath), { recursive: true })
-        writeFileSync(targetPath, existingBytes)
+        writeFileSync(targetPath, bytes)
         resetWindowsHookPostProgramForTesting()
         runProcessOverride = rejectRun
         await placeWindowsHookPostProgram()
@@ -648,6 +646,9 @@ describe('managed hook selection', () => {
       directCalls += 1
       return processOut({ code: 17 })
     }
+    const unused = () => {
+      throw new Error('unused')
+    }
     setWindowsDiscovery({
       abandoned: () => false,
       runVersion: async () => {
@@ -655,23 +656,19 @@ describe('managed hook selection', () => {
         now += 3_300
         return processOut({ code: 17, timedOut: false })
       },
-      spawnShell: () => {
-        throw new Error('unused')
-      },
-      query: async () => {
-        throw new Error('unused')
-      }
+      spawnShell: unused,
+      query: unused
     })
     resetWindowsHookHelperTelemetryForTesting()
-    setWindowsClaudeHookHelperTelemetry((reason, program) => {
-      events.push({ program, reason })
-    })
+    setWindowsClaudeHookHelperTelemetry((reason, program) => events.push({ program, reason }))
     try {
       await placeWindowsHookPostProgram()
-      expect(workerCalls).toBe(1)
-      expect(directCalls).toBe(0)
-      expect(existsSync(targetPath)).toBe(false)
-      expect(isWindowsClaudeHookHelperBlocked()).toBe(false)
+      expect({
+        workerCalls,
+        directCalls,
+        exists: existsSync(targetPath),
+        blocked: isWindowsClaudeHookHelperBlocked()
+      }).toEqual({ workerCalls: 1, directCalls: 0, exists: false, blocked: false })
 
       recordWindowsClaudeHookHelperProblem('denied')
       expect(isWindowsClaudeHookHelperBlocked()).toBe(true)
@@ -717,30 +714,38 @@ describe('managed hook selection', () => {
     }
   })
 
-  it('skips publishing if hooks turn off before rename, retries later in the same session, and sweeps old .post-* folders', async () => {
+  it('skips publishing if hooks turn off before rename, retries later in the same session, and sweeps old .post-UUID folders only', async () => {
     const candidate = Buffer.from('candidate-v2')
     const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
     const hooksDir = dirname(dirname(targetPath))
-    const staleDir = join(hooksDir, '.post-stale')
-    const freshDir = join(hooksDir, '.post-fresh')
-    mkdirSync(staleDir, { recursive: true })
-    mkdirSync(freshDir, { recursive: true })
+    const staleDir = join(hooksDir, '.post-11111111-1111-4111-8111-111111111111')
+    const unrelatedDir = join(hooksDir, '.post-unrelated')
+    const freshDir = join(hooksDir, '.post-22222222-2222-4222-8222-222222222222')
+    for (const dir of [staleDir, unrelatedDir, freshDir]) {
+      mkdirSync(dir, { recursive: true })
+    }
     const staleMtime = new Date(1_000_000_000_000)
     utimesSync(staleDir, staleMtime, staleMtime)
+    utimesSync(unrelatedDir, staleMtime, staleMtime)
 
     let enabled = true
     let probes = 0
     runProcessOverride = async () => {
-      probes += 1
-      if (probes === 1) {
+      if (++probes === 1) {
         enabled = false
       }
       return processOut({ code: 17 })
     }
     try {
-      await placeWindowsHookPostProgram(() => enabled)
+      // Turning off after staging write completes skips starting the probe and allows retry.
+      let checks = 0
+      await placeWindowsHookPostProgram(() => ++checks < 4)
+      expect(probes).toBe(0)
       expect(existsSync(staleDir)).toBe(false)
-      expect(existsSync(freshDir)).toBe(true)
+      expect(existsSync(unrelatedDir) && existsSync(freshDir)).toBe(true)
+      expect(existsSync(targetPath)).toBe(false)
+
+      await placeWindowsHookPostProgram(() => enabled)
       expect(existsSync(targetPath)).toBe(false)
 
       // Turning hooks back on in the same session starts placement again without a reset.
@@ -752,6 +757,12 @@ describe('managed hook selection', () => {
       restore()
     }
   })
+
+  const FOUND_CODEX_HASHES = {
+    kind: 'hashes' as const,
+    codexVersion: 'codex-cli 0.129.0',
+    hashes: { stop: 'sha256:stop', session_start: 'sha256:start' }
+  }
 
   const startManagedAccount = (home: string) => {
     const settings = { ...allSelected, agentStatusHooksEnabled: true }
@@ -808,11 +819,7 @@ describe('managed hook selection', () => {
 
       // Found Codex with a managed account places the helper on startup repair.
       reconciliation.resetForTesting()
-      answerSpy.mockResolvedValue({
-        kind: 'hashes',
-        codexVersion: 'codex-cli 0.129.0',
-        hashes: { stop: 'sha256:stop', session_start: 'sha256:start' }
-      })
+      answerSpy.mockResolvedValue(FOUND_CODEX_HASHES)
       await startManagedAccount(runtimeHomePath)
       await probed.promise
       await placeWindowsHookPostProgram()
@@ -844,13 +851,8 @@ describe('managed hook selection', () => {
       // Repair settles while both path lookup and Codex answer are still pending.
       await startManagedAccount(runtimeHomePath)
       expect(existsSync(targetPath)).toBe(false)
-
       pathGate.resolve(join(testHome, 'bin', 'codex'))
-      answerGate.resolve({
-        kind: 'hashes',
-        codexVersion: 'codex-cli 0.129.0',
-        hashes: { stop: 'sha256:stop', session_start: 'sha256:start' }
-      })
+      answerGate.resolve(FOUND_CODEX_HASHES)
       await probed.promise
       await placeWindowsHookPostProgram()
       expect(readFileSync(targetPath).equals(candidate)).toBe(true)
