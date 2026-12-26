@@ -1,6 +1,7 @@
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { CARD_ACTIVITY_PARTS } from './card-activity-parts'
 import { CARD_IDENTITY_PARTS } from './card-identity-parts'
+import { CARD_PLUGIN_BADGE_PARTS } from './card-plugin-badge-parts'
 import { CARD_PRIMITIVES } from './card-primitives'
 import type { CardElementRegistry } from './card-template-compiler'
 
@@ -8,5 +9,6 @@ import type { CardElementRegistry } from './card-template-compiler'
 export const WORKSPACE_CARD_ELEMENTS: CardElementRegistry<WorktreeCardController> = {
   ...CARD_PRIMITIVES,
   ...CARD_IDENTITY_PARTS,
-  ...CARD_ACTIVITY_PARTS
+  ...CARD_ACTIVITY_PARTS,
+  ...CARD_PLUGIN_BADGE_PARTS
 }

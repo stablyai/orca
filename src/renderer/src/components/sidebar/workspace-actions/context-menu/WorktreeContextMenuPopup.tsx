@@ -9,6 +9,7 @@ import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
+import { WorktreePluginBadgeMenuItems } from '../../workspace-card/plugin-badges/WorktreePluginBadgeMenuItems'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
 import { WorkspaceVmLifecycleMenuItems } from '../sleep/WorkspaceVmLifecycleMenuItems'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,6 +41,7 @@ import {
 import { AgentRowAwareMenuContent } from './AgentRowMenuItems'
 import type { AgentRowMenuTarget } from './agent-row-menu-target'
 
+/** Renders the workspace context menu popup from the model its container builds. */
 export function WorktreeContextMenuPopup({
   model,
   openedFromAgentRow,
@@ -246,6 +248,11 @@ export function WorktreeContextMenuPopup({
                   <WorktreeRowOpenInSubMenu
                     worktree={worktree}
                     connectionId={repo?.connectionId ?? null}
+                    disabled={isDeleting}
+                  />
+                  <WorktreePluginBadgeMenuItems
+                    worktree={worktree}
+                    repo={repo}
                     disabled={isDeleting}
                   />
                   <WorktreeCopySubMenu model={model} />
