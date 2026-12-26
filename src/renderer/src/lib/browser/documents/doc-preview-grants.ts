@@ -12,6 +12,7 @@ export type DocPreviewGrantHandle = {
   grantId: string
   url: string
   location: DocPreviewGrantLocation
+  requestKey?: string
 }
 
 type CachedDocPreviewGrant = {
@@ -30,16 +31,14 @@ export function docPreviewGrantRequestKey(location: DocPreviewGrantLocation): st
   return JSON.stringify(location)
 }
 
-export function buildDocPreviewGrantRequest(
-  state: AppState,
+export function buildDocPreviewGrantRequestFromOwner(
   worktreeId: string,
-  filePath: string
+  filePath: string,
+  worktreeRoot: string | null,
+  environmentId: string | null
 ): DocPreviewGrantLocation | null {
-  const worktreeRoot = state.getKnownWorktreeById(worktreeId)?.path ?? null
   const worktreeRelativePath = getRelativePathInsideRoot(filePath, worktreeRoot)
   const root = dirname(filePath)
-  // Why: only a server reads remote files; a twin or a bare SSH host names none, so gets no grant.
-  const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   if (!root || !environmentId) {
     return null
   }
@@ -82,11 +81,23 @@ export function buildDocPreviewGrantRequest(
   }
 }
 
+export function buildDocPreviewGrantRequest(
+  state: AppState,
+  worktreeId: string,
+  filePath: string
+): DocPreviewGrantLocation | null {
+  const worktreeRoot = state.getKnownWorktreeById(worktreeId)?.path ?? null
+  // Why: only a server reads remote files; a twin or a bare SSH host names none, so gets no grant.
+  const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+  return buildDocPreviewGrantRequestFromOwner(worktreeId, filePath, worktreeRoot, environmentId)
+}
+
 export function ensureDocPreviewGrant(
   previewId: string,
-  location: DocPreviewGrantLocation
+  location: DocPreviewGrantLocation,
+  options?: { passive?: boolean; requestKey?: string }
 ): Promise<DocPreviewGrantHandle> {
-  const requestKey = docPreviewGrantRequestKey(location)
+  const requestKey = options?.requestKey ?? docPreviewGrantRequestKey(location)
   const existing = grantsByPreviewId.get(previewId)
   if (existing) {
     if (existing.requestKey === requestKey) {
@@ -94,14 +105,16 @@ export function ensureDocPreviewGrant(
     }
     releaseDocPreviewGrant(previewId)
   }
+  const wake =
+    options?.passive === true ? false : hasRecentUserGestureFor(location.owner.environmentId)
   const pending: Promise<DocPreviewGrantHandle> = window.api.docPreview
     .mintGrant({
       ...location,
       browserPageId: previewId,
-      // Why: a preview restored at launch or mounted without a click must not wake an idle host.
-      wake: hasRecentUserGestureFor(location.owner.environmentId)
+      // Why: a preview restored at launch, waited on startup, or auto-recovered must not wake an idle host.
+      wake
     })
-    .then((minted) => ({ ...minted, location }))
+    .then((minted) => ({ ...minted, location, requestKey }))
     .catch((error: unknown) => {
       // Delete only this entry: release/reopen may install a newer grant before rejection, and evicting it would prevent revocation.
       if (grantsByPreviewId.get(previewId)?.pending === pending) {
