@@ -6,6 +6,10 @@ import {
 import { enableZodJitlessForBunAot } from '../../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from '../../desktop-build/orca-runtime-core-dump'
 import { loadBundledSqlite, probeSqlite } from '../../desktop-build/orca-runtime-sqlite'
+import {
+  isInertAntigravityMcpConnectInvocation,
+  serveInertAntigravityMcpConnect
+} from '../../../../src/cli/runtime/inert-antigravity-mcp-connect'
 
 excludeReservedMemoryFromCoreDumps()
 
@@ -28,6 +32,10 @@ async function bootOrcadBunBinary(): Promise<void> {
       process.exit(1)
     }
     if (childName === 'cli') {
+      if (isInertAntigravityMcpConnectInvocation(remainingArgs, process.env)) {
+        await serveInertAntigravityMcpConnect()
+        return
+      }
       try {
         loadBundledSqlite()
       } catch {

@@ -68,6 +68,8 @@ export const orcadNodeRuntimeRelativePath = (
 
 export const ORCAD_NODE_PTY_DIR = 'node_modules/node-pty'
 export const ORCAD_CLI_ENTRY_FILENAME = 'out/cli/index.js'
+/** Full CLI the lightweight `out/cli/index.js` dispatcher loads for every non-inert invocation. */
+export const ORCAD_CLI_FULL_ENTRY_FILENAME = 'out/cli/cli-entry.js'
 export const ORCAD_CLI_PACKAGE_FILENAME = 'out/package.json'
 // Test files and sources stay out; these are every module the runtime path requires.
 export const ORCAD_NODE_PTY_JS_ARTIFACTS = [
@@ -250,6 +252,7 @@ export type OrcadArtifact = {
 
 export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: ORCAD_CLI_ENTRY_FILENAME },
+  { filename: ORCAD_CLI_FULL_ENTRY_FILENAME },
   { filename: ORCAD_CLI_PACKAGE_FILENAME },
   { filename: ORCAD_LAUNCHER_FILENAME },
   { filename: ORCAD_SERVER_ENTRY_FILENAME },

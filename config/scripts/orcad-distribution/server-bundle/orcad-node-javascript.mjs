@@ -13,6 +13,7 @@ import {
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
+  ORCAD_CLI_FULL_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
@@ -64,6 +65,10 @@ export async function buildOrcadNodeJavaScript(outDir) {
   const children = await buildForkedChildren(outDir)
   const result = await buildOrcadEntry(join(outDir, ORCAD_SERVER_ENTRY_FILENAME))
   const cliResult = await buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
+  const cliFullResult = await buildOrcadCli(
+    join(outDir, ORCAD_CLI_FULL_ENTRY_FILENAME),
+    'src/cli/cli-entry.ts'
+  )
   const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
   // Why commit: the stamp keys one serve-supervisor snapshot per build.
   const cliPackage = {
@@ -82,6 +87,7 @@ export async function buildOrcadNodeJavaScript(outDir) {
     launcherResult.metafile,
     result.metafile,
     cliResult.metafile,
+    cliFullResult.metafile,
     children.metafile
   ]
   const electronImporters = collectImporters(

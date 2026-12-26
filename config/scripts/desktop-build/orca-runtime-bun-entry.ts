@@ -6,11 +6,19 @@ import {
 import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from './orca-runtime-core-dump'
 import { probeSqlite, loadBundledSqlite } from './orca-runtime-sqlite'
+import {
+  isInertAntigravityMcpConnectInvocation,
+  serveInertAntigravityMcpConnect
+} from '../../../src/cli/runtime/inert-antigravity-mcp-connect'
 
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
 async function runCli(args: readonly string[]): Promise<void> {
+  if (isInertAntigravityMcpConnectInvocation(args, process.env)) {
+    await serveInertAntigravityMcpConnect()
+    return
+  }
   try {
     loadBundledSqlite()
   } catch {
