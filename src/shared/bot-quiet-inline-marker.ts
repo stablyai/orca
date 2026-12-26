@@ -127,6 +127,32 @@ function insideInlineCode(line: string, limit: number, streamingLine: boolean): 
   return false
 }
 
+// Spaced markers allow arbitrary short suffixes. Only guard the delimiters that
+// could close an earlier span or leave the marker's own formatting unfinished.
+function canStripSpacedDressing(
+  line: string,
+  start: number,
+  lead: number,
+  marker: string,
+  streamingLine: boolean
+): boolean {
+  let remaining = lead
+  for (let i = start + lead + marker.length; i < line.length; i += 1) {
+    const code = line.charCodeAt(i)
+    if (!isDressingCode(code)) {
+      continue
+    }
+    if (remaining === 0) {
+      return line.lastIndexOf(line[i]!, start - 1) === -1
+    }
+    remaining -= 1
+    if (line.charCodeAt(start + remaining) !== code) {
+      return false
+    }
+  }
+  return remaining === 0 || streamingLine
+}
+
 /** Reject glued trailing markers that close an earlier delimiter or leave unbalanced dressing. */
 function isBalancedInlineMarker(token: string, marker: string, streamingLine: boolean): boolean {
   const open = MARKER_DRESSING.exec(token)![0]
@@ -288,6 +314,7 @@ export function trailingInlineMarkerCut(
       if (
         spacedToken[lead] === marker[0] &&
         matchesMarker(spacedToken) &&
+        canStripSpacedDressing(line, tokenStart, lead, marker, streamingLine) &&
         !insideInlineCode(line, wsStart, streamingLine) &&
         !isCodeLine?.()
       ) {
