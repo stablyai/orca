@@ -87,7 +87,10 @@ async function fakeWindowsGit(args: string[]): Promise<string> {
 }
 
 function readMappedWorktreeLinks(commonDir: string): Promise<string[]> {
-  return readWorktreeLinks(commonDir === 'C:\\work\\repo\\.git' ? realGitDir : commonDir)
+  return readWorktreeLinks(
+    scratchDir,
+    commonDir === 'C:\\work\\repo\\.git' ? realGitDir : commonDir
+  )
 }
 
 const expectedBlocker = {

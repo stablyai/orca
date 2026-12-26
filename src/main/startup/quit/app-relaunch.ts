@@ -42,6 +42,7 @@ export type AppRelaunchReason =
   | 'renderer-request'
   | 'windows-administrator'
   | 'wsl-drive-conversion'
+  | 'distro-worktree-move'
 
 export function relaunchApp(
   reason: AppRelaunchReason,

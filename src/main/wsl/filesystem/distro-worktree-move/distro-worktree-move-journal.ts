@@ -1,0 +1,181 @@
+/**
+ * The journal of a project's worktrees moving out of a distro together:
+ * `distro-worktree-moves/<id>.json` beside the profile, written before anything changes. Its own
+ * directory, so an older build ignores it.
+ *
+ * - `prepared`: Git may be anywhere between the folders; all go on or all go back.
+ * - `checked-out`: every new folder holds its branch and files; from here only forward.
+ * - `profile-rewritten`: the profile names the new folders and Git for Windows; other stores follow.
+ * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
+ */
+import { isPlainRecord } from '#shared/validation/plain-record'
+import type { MovedFolder } from '#shared/wsl-move/moved-folder-path'
+import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
+
+const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished'] as const
+
+export type MovingDistroWorktree = {
+  /** Every repo of the project on this Git folder; saved state may name the worktree by any. */
+  repoIds: string[]
+  /** On the Windows drive, like `entry`. */
+  repoPath: string
+  /** The old folder's record, `<commonDir>/worktrees/<name>`. */
+  entry: string
+  /** The old folder as the distro names it. */
+  oldPath: string
+  targetPath: string
+  /** The new folder as the distro names it. */
+  targetInDistro: string
+  /** Ignored files that exist only in the old folder: names, never contents. */
+  onlyInOldFolder: { names: string[]; total: number }
+  /** `refs/heads/…`; null when the worktree had a detached HEAD. */
+  branch: string | null
+  /** What the old folder has checked out, before and after. */
+  commit: string
+  /** Orca had saved data for both folders, so each keeps its own. */
+  keepsSavedState?: true
+}
+
+export type DistroWorktreeMove = {
+  version: 1
+  migrationId: string
+  profileId: string
+  projectId: string
+  distro: string
+  worktrees: MovingDistroWorktree[]
+  /** The project's other checkouts in the distro; saved state keeps naming them where they are. */
+  stayed: string[]
+  /** Folder projects and workspaces that go along, from the re-key; absent when there are none. */
+  followed?: MovedFolder[]
+  phase: (typeof PHASES)[number]
+  /** Old → new ids, from the re-key of the profile; empty before it. */
+  worktreeIds: [string, string][]
+  /** Stores outside the profile that already follow. */
+  rewrittenStores: string[]
+  createdAt: string
+}
+
+const changeListeners = new Set<(userDataPath: string) => void>()
+
+/** Runs after every durable write or removal; returns the unsubscribe. */
+export function onDistroWorktreeMoveJournalChange(
+  listener: (userDataPath: string) => void
+): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
+const journals = createMigrationJournalDirectory({
+  directoryName: 'distro-worktree-moves',
+  maxFileBytes: 1024 * 1024,
+  parse: parseMove,
+  unreadable: (detail) => new Error(`The worktree move journal cannot be read: ${detail}`),
+  onChange: (userDataPath) => changeListeners.forEach((listener) => listener(userDataPath))
+})
+
+export const listDistroWorktreeMoves = journals.list
+/** True when the journal can't be read: the startup pass then says so. */
+export function mayHaveDistroWorktreeMoves(userDataPath: string, profileId: string): boolean {
+  try {
+    return journals
+      .list(userDataPath)
+      .some((move) => move.profileId === profileId && move.phase !== 'finished')
+  } catch {
+    return true
+  }
+}
+export const writeDistroWorktreeMove = journals.write
+export const removeDistroWorktreeMove = journals.remove
+
+/** Git and the profile are done with it: nothing may count its old folders any more. */
+export const isDistroWorktreeMoveSettled = ({ phase }: DistroWorktreeMove): boolean =>
+  phase === 'profile-rewritten' || phase === 'finished'
+
+function parseMove(value: unknown): DistroWorktreeMove {
+  const phase = isPlainRecord(value) && PHASES.find((entry) => entry === value.phase)
+  if (
+    !isPlainRecord(value) ||
+    !phase ||
+    value.version !== 1 ||
+    !isText(value.migrationId) ||
+    !isText(value.profileId) ||
+    !isText(value.projectId) ||
+    !isText(value.distro) ||
+    !Array.isArray(value.worktrees) ||
+    !isTextList(value.stayed) ||
+    !(value.followed === undefined || Array.isArray(value.followed)) ||
+    !isPairList(value.worktreeIds) ||
+    !isTextList(value.rewrittenStores) ||
+    !isText(value.createdAt)
+  ) {
+    throw new Error('distro_worktree_move_malformed')
+  }
+  return {
+    version: 1,
+    migrationId: value.migrationId,
+    profileId: value.profileId,
+    projectId: value.projectId,
+    distro: value.distro,
+    worktrees: value.worktrees.map(parseWorktree),
+    stayed: value.stayed,
+    ...(value.followed === undefined ? {} : { followed: value.followed.map(parseFollowed) }),
+    phase,
+    worktreeIds: value.worktreeIds,
+    rewrittenStores: value.rewrittenStores,
+    createdAt: value.createdAt
+  }
+}
+
+function parseWorktree(value: unknown): MovingDistroWorktree {
+  if (
+    !isPlainRecord(value) ||
+    !isTextList(value.repoIds) ||
+    !isText(value.repoPath) ||
+    !isText(value.entry) ||
+    !isText(value.oldPath) ||
+    !isText(value.targetPath) ||
+    !isText(value.targetInDistro) ||
+    !isPlainRecord(value.onlyInOldFolder) ||
+    !isTextList(value.onlyInOldFolder.names) ||
+    typeof value.onlyInOldFolder.total !== 'number' ||
+    !(value.branch === null || (isText(value.branch) && value.branch.startsWith('refs/heads/'))) ||
+    !isText(value.commit) ||
+    !/^[0-9a-f]{40,64}$/.test(value.commit)
+  ) {
+    throw new Error('distro_worktree_move_malformed')
+  }
+  return {
+    repoIds: value.repoIds,
+    repoPath: value.repoPath,
+    entry: value.entry,
+    oldPath: value.oldPath,
+    targetPath: value.targetPath,
+    targetInDistro: value.targetInDistro,
+    onlyInOldFolder: { names: value.onlyInOldFolder.names, total: value.onlyInOldFolder.total },
+    branch: value.branch,
+    commit: value.commit,
+    ...(value.keepsSavedState === true ? { keepsSavedState: true } : {})
+  }
+}
+
+function parseFollowed(value: unknown): MovedFolder {
+  if (
+    !isPlainRecord(value) ||
+    !isText(value.from) ||
+    !isText(value.to) ||
+    !isText(value.toInDistro) ||
+    !(value.folderWorkspaceId === undefined || isText(value.folderWorkspaceId))
+  ) {
+    throw new Error('distro_worktree_move_malformed')
+  }
+  const { from, to, toInDistro, folderWorkspaceId } = value
+  return { from, to, toInDistro, ...(folderWorkspaceId ? { folderWorkspaceId } : {}) }
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+
+const isTextList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isText)
+
+const isPairList = (value: unknown): value is [string, string][] =>
+  Array.isArray(value) && value.every((pair) => isTextList(pair) && pair.length === 2)
