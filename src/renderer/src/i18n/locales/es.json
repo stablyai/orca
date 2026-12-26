@@ -2900,7 +2900,8 @@
           "pendingRemovalRefused": "El servidor conservó un proyecto que eliminaste mientras estaba sin conexión",
           "removeProjectHostUnreachable": "No se puede acceder a su servidor. Elimínalo ahora de este escritorio y Orca lo eliminará del servidor cuando se vuelva a conectar.",
           "removeProjectLocallyNow": "Eliminar de este escritorio ahora",
-          "removeProjectHostDisconnected": "Su servidor está desconectado. Elimínalo ahora de este escritorio y Orca lo eliminará del servidor cuando te vuelvas a conectar."
+          "removeProjectHostDisconnected": "Su servidor está desconectado. Elimínalo ahora de este escritorio y Orca lo eliminará del servidor cuando te vuelvas a conectar.",
+          "actionNotLoaded": "Inténtalo de nuevo. Si vuelve a fallar, reinicia Orca."
         },
         "settings": {
           "e12dab333b": "No se pudo cambiar de servidor"
