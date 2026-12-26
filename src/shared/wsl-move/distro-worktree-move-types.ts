@@ -117,8 +117,11 @@ export type DistroWorktreeMoveResult =
   | { outcome: 'changed'; worktrees: DistroWorktreeMoveCheck[] }
   /** Git for Windows couldn't take the project over even with these worktrees moved. */
   | { outcome: 'project-blocked'; blockers: WslDriveProjectBlocker[] }
-  /** An agent runs or sleeps there, or a chat is open: it could not go on in another folder. */
-  | { outcome: 'agents-open'; openChats: string[] }
+  /**
+   * An agent runs or sleeps there, or a chat is open: it could not go on in another folder. The
+   * folders say where, since it may be a folder project inside a listed worktree.
+   */
+  | { outcome: 'agents-open'; openChats: string[]; folders: string[] }
   /** Orca saved different data under the old and the new folder. */
   | { outcome: 'saved-data-conflict'; detail: string }
   | { outcome: 'terminals-blocked'; blockers: WslMoveBlocker[] }
