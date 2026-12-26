@@ -12,7 +12,7 @@ export type BotGroupRoomLinks = {
   request: (request: LinkActionRequest) => void
   rootRef: RefObject<HTMLElement | null>
   /** Goes to the post an answer serves. */
-  openQuestion?: (messageId: string) => void
+  openQuestion?: (messageId: string, focus: boolean) => void
 }
 
 /** A member's file paths are relative to that bot's folder; everything else belongs to the room. */

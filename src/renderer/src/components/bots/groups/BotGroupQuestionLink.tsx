@@ -8,7 +8,7 @@ export function BotGroupQuestionLink({
   onOpen
 }: {
   question: NonNullable<BotGroupRoomRow['question']>
-  onOpen: (messageId: string) => void
+  onOpen: (messageId: string, focus: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t('components.native-chat.reply.showOriginal', 'Show the original message')
@@ -17,7 +17,7 @@ export function BotGroupQuestionLink({
       type="button"
       title={question.text}
       aria-label={`${label}: ${question.text}`}
-      onClick={() => onOpen(question.id)}
+      onClick={(event) => onOpen(question.id, event.detail === 0)}
       className="flex max-w-full min-w-0 items-center gap-1 rounded-sm text-xs text-chat-foreground-faint hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Reply aria-hidden className="size-3 shrink-0" />

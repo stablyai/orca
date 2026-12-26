@@ -30,15 +30,12 @@ import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
 type TimelineMessage = BotGroupRoomRow
-type BotGroupReadingAnchor =
-  | { atEnd: true }
-  | { atEnd: false; messageId: string; offsetInRow: number }
+type BotGroupReadingAnchor = { atEnd: true } | { atEnd: false; row: string; offsetInRow: number }
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
 
 /** A line posted again further down is another row, so the reading position does not follow it. */
-const rowKey = (message: TimelineMessage | undefined) =>
-  message && `${message.id}@${message.sequence}`
+const rowKey = ({ id, sequence }: TimelineMessage) => `${id}@${sequence}`
 
 export function BotGroupMessageList({
   messages,
@@ -101,7 +98,10 @@ export function BotGroupMessageList({
     programmaticScrollMarks,
     scrollOffset: virtualizerScrollOffset
   })
-  const getItemKey = useCallback((index: number) => rowKey(messages[index]) ?? index, [messages])
+  const getItemKey = useCallback(
+    (index: number) => (messages[index] ? rowKey(messages[index]) : index),
+    [messages]
+  )
   const estimateSize = useCallback(
     (index: number) => {
       const message = messages[index]
@@ -195,7 +195,7 @@ export function BotGroupMessageList({
         anchor && message
           ? {
               atEnd: false,
-              messageId: message.id,
+              row: rowKey(message),
               offsetInRow: Math.max(0, scrollTop - anchor.start)
             }
           : { atEnd: true }
@@ -228,7 +228,7 @@ export function BotGroupMessageList({
     if (!saved || saved.atEnd) {
       return
     }
-    const index = messages.findIndex((message) => message.id === saved.messageId)
+    const index = messages.findIndex((message) => rowKey(message) === saved.row)
     if (index === -1) {
       return
     }
@@ -237,7 +237,7 @@ export function BotGroupMessageList({
       return
     }
     leaveEnd()
-    restoredAnchorKeyRef.current = rowKey(messages[index]) ?? null
+    restoredAnchorKeyRef.current = saved.row
     const target = Math.max(0, offset[0] + saved.offsetInRow)
     element.scrollTop = target
     programmaticScrollMarks.mark(element.scrollTop)

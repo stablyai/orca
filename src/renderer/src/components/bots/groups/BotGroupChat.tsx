@@ -186,9 +186,9 @@ export function BotGroupChat({
   const { onLinkClick } = surface
   const { scrollRef } = follow
   const openQuestion = useCallback(
-    (messageId: string) =>
+    (messageId: string, focus: boolean) =>
       loadEarlierUntil(() =>
-        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false })
+        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus })
       ),
     [loadEarlierUntil, scrollRef]
   )
