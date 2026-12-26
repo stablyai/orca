@@ -1,5 +1,12 @@
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type { ComposerState, SendSheetState } from '../diff-state/mobile-diff-review-screen-model'
+import type { LineRange } from '../diff-screen/MobileDiffReviewLines'
+import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
+import { placeMobileDiffRange } from '../diff-state/mobile-diff-line-placement'
+import type {
+  ComposerState,
+  ReviewDiffState,
+  SendSheetState
+} from '../diff-state/mobile-diff-review-screen-model'
 
 export type ReviewSheet =
   /** `only` limits the sheet to these notes, e.g. the one just written. */
@@ -8,8 +15,15 @@ export type ReviewSheet =
   | { kind: 'composer'; composer: ComposerState }
   | { kind: 'completion' }
   | { kind: 'files' }
-  /** Lines picked in the diff, inclusive, in the file `itemKey` names, waiting for a note to send or post. */
-  | { kind: 'range'; startLine: number; line: number; itemKey: string }
+  | ReviewRangeSheet
+
+/** Lines picked in the diff, inclusive, in the file `itemKey` names, waiting for a note to send or post. */
+export type ReviewRangeSheet = LineRange & {
+  kind: 'range'
+  itemKey: string
+  /** The diff they were picked in; a reload can move them. */
+  diffLines: readonly MobileDiffLine[]
+}
 
 export type ReviewSheetKind = ReviewSheet['kind']
 
@@ -81,6 +95,24 @@ export function reviewSheetIntents(dispatch: (action: ReviewSheetsAction) => voi
 }
 
 export type ReviewSheetIntents = ReturnType<typeof reviewSheetIntents>
+
+/** The sheet's lines in the diff shown now, as picked while none is loaded; null: pick them again. */
+export function placeReviewRange(
+  sheet: ReviewRangeSheet,
+  diffState: ReviewDiffState
+): LineRange | null {
+  if (
+    diffState.kind === 'idle' ||
+    diffState.kind === 'loading' ||
+    diffState.kind === 'error' ||
+    diffState.itemKey !== sheet.itemKey
+  ) {
+    return sheet
+  }
+  return diffState.kind === 'ready'
+    ? placeMobileDiffRange(sheet, sheet.diffLines, diffState.lines)
+    : null
+}
 
 export function reviewSheetKey(sheet: ReviewSheet): ReviewSheetKind {
   return sheet.kind

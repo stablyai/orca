@@ -50,6 +50,8 @@ export type ReviewDiffState =
       lines: ReviewDiffLine[]
       truncated: boolean
       unstagedDiffContent?: readonly [original: string, modified: string]
+      /** An earlier read's lines, shown until the file's new read lands. */
+      outdated?: true
     }
   | { kind: 'binary'; itemKey: string }
   | { kind: 'image'; itemKey: string; dataUri: string }
