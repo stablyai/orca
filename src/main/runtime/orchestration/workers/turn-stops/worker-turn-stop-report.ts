@@ -21,6 +21,7 @@ import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
   | 'finished'
+  | 'interrupted'
   | 'errored'
   | 'needs-input'
   | 'exited'
@@ -167,7 +168,7 @@ export function isDeliberateRest(
   deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail'>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  if (stop.requestError && !stop.requestError.heldByWaits) {
+  if (stop.reason === 'interrupted' || (stop.requestError && !stop.requestError.heldByWaits)) {
     return false
   }
   if (stop.reason === 'background-wait') {
