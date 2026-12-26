@@ -58,7 +58,7 @@ function literalEnds(segment: string): { prefix: string; suffix: string } {
   let prefix: string | undefined
   let suffix = ''
   // Git accepts both \[ and [[] for a literal opening bracket.
-  for (const [token, escaped, single] of name.matchAll(/\\(.)|\[([*?[\]])\]|./gsu)) {
+  for (const [token, escaped, single] of name.matchAll(/\\(.?)|\[([*?[\]])\]|./gsu)) {
     if (token === '[') {
       // Leave character classes to Git. Only trust literal text after the last possible delimiter.
       return { prefix: prefix ?? suffix, suffix: name.slice(name.search(/[^*?\]\\]*$/)) }

@@ -125,6 +125,7 @@ it('searches an ignored folder named with literal brackets without opening unrel
     'svc-a/[slug]/post.json'
   ])
   expect(await resolveLines('**/[[]slug[]]/*.json')).toEqual(['svc-a/[slug]/post.json'])
+  expect(await resolveLines('**/\\[slug\\]\\/*.json')).toEqual(['svc-a/[slug]/post.json'])
 })
 
 it('copies exactly the ignored paths the patterns name', async () => {
