@@ -129,17 +129,22 @@ it('continues when the closing agent writes the end of its cut turn itself, as C
   expect(await move).toEqual({ outcome: 'continued' })
   expect(await storedTurnEnd(itemId)).toBe('cancellation')
 })
-it('saves the move and lets a chat that owes an answer outside finish it', async () => {
-  const input = await (await busy(false))()
-  const read = vi.fn(async () => [{ deliveryId: 'slack' }])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move only asks whether an unfilled answer exists.
-  vi.spyOn(rig.store, 'connectorReplies').mockReturnValue({ read } as never)
-  expect(await rig.host.moveAccount(input)).toEqual({ outcome: 'assigned' })
-  expect(rig.host.reads.agentRunning(id)).toBe(true)
-  expect(await storedTurnEnd(input.turn!.itemId)).toBe('running')
-  expect(await rig.journal().stopMarks.latest()).toBeNull()
-  expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({ accountId: 'b', launchFence: 1 })
-})
+it.each(['bot', 'later'] as const)(
+  'lets %s work finish and saves the move for the next turn',
+  async (kind) => {
+    const input = await (await busy(false))()
+    if (kind === 'bot') {
+      rig.host.deps.isBotHome = (workspaceId) => workspaceId === input.record.location.workspaceId
+    }
+    const turn = input.turn!
+    const asked = kind === 'bot' ? turn : { ...turn, itemId: 'the turn that ran when asked' }
+    expect(await rig.host.moveAccount({ ...input, turn: asked })).toEqual({ outcome: 'assigned' })
+    expect(rig.host.reads.agentRunning(id)).toBe(true)
+    expect(await storedTurnEnd(turn.itemId)).toBe('running')
+    expect(await rig.journal().stopMarks.latest()).toBeNull()
+    expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({ accountId: 'b', launchFence: 1 })
+  }
+)
 it('saves the move of a stopped chat whose failed start hid how its last run ended', async () => {
   const snapshot = await setup()
   const h = rig.host.collaboratorsForTests()

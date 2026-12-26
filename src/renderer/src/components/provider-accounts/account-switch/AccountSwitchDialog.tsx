@@ -1,7 +1,7 @@
 import { Suspense, useSyncExternalStore } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { claudeAccountMovePromptStore } from '@/lib/provider-accounts/claude-account-switch-prompt'
+import { claudeAccountMovePromptStore } from '@/lib/provider-accounts/claude-account-move-prompt'
 import {
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,

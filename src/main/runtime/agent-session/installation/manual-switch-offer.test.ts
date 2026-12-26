@@ -10,7 +10,10 @@ import { afterEach, assert, expect, it, vi } from 'vitest'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { desktopSelection } from '../../../providers/accounts/host-account-mutation-queue'
-import { rig } from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
+import {
+  rig,
+  startCodexTurn
+} from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
   HOST_TEST_THREAD as threadId,
@@ -31,11 +34,11 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
     assert(a.action === 'offer')
     expect(await answer(a.offerId, 'paired:other')).toEqual({ action: 'none' })
     vi.spyOn(rig.host, 'currentWork').mockRejectedValueOnce(new Error('read failed'))
-    expect((await select(null)).manualSwitchId).toBeUndefined()
     expect(await Promise.all([answer(a.offerId), answer(a.offerId)])).toEqual([
       { action: 'admitted' },
       { action: 'none' }
     ])
+    expect((await select(null)).manualSwitchId).toBeUndefined()
     await vi.waitFor(() =>
       expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({
         accountId: null,
@@ -96,6 +99,8 @@ it('offers what a move left behind when the same account is picked again, and th
     move.mockResolvedValueOnce({ outcome: 'refused', reason: 'worker-changed' })
     const pick = async () => list((await select(null)).manualSwitchId!)
     for (const settled of [1, 2]) {
+      // Closing the question answers nothing, so the next pick asks again.
+      expect(await pick()).toMatchObject({ action: 'offer', count: 1 })
       const offer = await pick()
       expect(offer).toMatchObject({ action: 'offer', count: 1 })
       assert(offer.action === 'offer')
@@ -192,7 +197,7 @@ it('moves all twelve counted chats when the last turn ends while two moves are i
   }
 })
 
-it('asks again if a sleeping chat starts before confirmation', async () => {
+it('lets work that started after the question finish, without asking again', async () => {
   const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
   const { home, select, list, answer } = await fixture()
   try {
@@ -202,20 +207,16 @@ it('asks again if a sleeping chat starts before confirmation', async () => {
     const offer = await list((await select(null)).manualSwitchId!)
     expect(offer).toMatchObject({ action: 'offer', liveCount: 0 })
     assert(offer.action === 'offer')
-    const release = rig.holdNextStart()
-    const sent = rig.send('go')
-    await vi.waitFor(() => expect(rig.starts).toHaveBeenCalledTimes(2))
-    const again = await answer(offer.offerId)
-    release()
-    await vi.waitFor(() => expect(rig.dispatch).toHaveBeenCalled())
-    await rig.settleAccepted(rig.dispatch.mock.calls[0][0].clientMessageId, 'work')
-    await sent.result
-    expect(again).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
-    const asked = expect.objectContaining({ stage: 'asked', offered: 1 })
-    const counted = track.mock.calls.filter(([name]) => name === 'account_session_move')
-    expect(counted.map(([, props]) => props)).toEqual([asked, asked])
-    expect(await answer(offer.offerId)).toEqual({ action: 'none' })
+    await startCodexTurn(await rig.workingSend())
+    expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
+    await vi.waitFor(() =>
+      expect(rig.store.getRecord(id)?.pendingAccountMove?.accountId).toBeNull()
+    )
     expect(rig.host.reads.agentRunning(id)).toBe(true)
+    expect((await rig.host.currentWork(id))?.working()).toBe(true)
+    expect(
+      track.mock.calls.filter(([, props]) => 'stage' in props && props.stage === 'asked')
+    ).toHaveLength(1)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
-import { claudeAccountMovePromptStore as prompts } from './claude-account-switch-prompt'
-import { handleRunningClaudeSessionsAfterSwitch } from './claude-account-switch-sessions'
+import { claudeAccountMovePromptStore as prompts } from './claude-account-move-prompt'
+import { askAboutClaudeSessions } from './claude-account-session-moves'
 
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
@@ -37,7 +38,7 @@ const accounts = (activeAccountId: string): ClaudeRateLimitAccountsState => ({
   activeAccountIdsByRuntime: { host: activeAccountId, wsl: {} }
 })
 const pick = (runtime: 'host' | 'wsl', manualSwitchId?: string) =>
-  handleRunningClaudeSessionsAfterSwitch({
+  askAboutClaudeSessions({
     owner: { kind: 'local' },
     target: runtime === 'wsl' ? { runtime, wslDistro: 'Ubuntu' } : { runtime },
     before: { state: accounts('prev'), accountId: 'prev' },
@@ -102,17 +103,46 @@ it('says once that a move could not be followed when its status is gone', async 
   await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
 })
 
-it('ignores a new question for an older pick', async () => {
-  const late = Promise.withResolvers<never>()
+it.each(['question', 'error'])('ignores a late %s of an older pick', async (late) => {
+  const first = Promise.withResolvers<never>()
   vi.mocked(callRuntimeRpc)
     .mockResolvedValueOnce(partial(offer('one')))
-    .mockReturnValueOnce(late.promise)
+    .mockReturnValueOnce(first.promise)
     .mockResolvedValueOnce(partial({ action: 'none' }))
   await pick('host', 'first')
   prompts.get()!.answer(true)
   await pick('host', 'second')
-  late.resolve(partial(offer('stale')))
+  if (late === 'question') {
+    first.resolve(partial(offer('stale')))
+  } else {
+    first.reject(new Error('gone'))
+  }
   await new Promise((resolve) => setTimeout(resolve))
   expect(prompts.get()).toBeNull()
   expect(toast.warning).not.toHaveBeenCalled()
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('still says what a move left behind when a WSL pick follows it', async () => {
+  vi.mocked(callRuntimeRpc)
+    .mockResolvedValueOnce(partial(offer('one')))
+    .mockResolvedValueOnce(partial({ action: 'admitted' }))
+    .mockResolvedValueOnce(partial({ action: 'progress', done: true, skipped: { stopped: 1 } }))
+  await pick('host', 'switch')
+  prompts.get()!.answer(true)
+  await pick('wsl')
+  await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+})
+
+it('tells a server that this window asks about its sessions', async () => {
+  await selectClaudeProviderAccount(
+    { kind: 'environment', environmentId: 'server' },
+    { accountId: 'a', runtime: 'host' }
+  )
+  expect(callRuntimeRpc).toHaveBeenCalledWith(
+    expect.anything(),
+    'accounts.selectClaude',
+    { accountId: 'a', runningSessions: 'ask', asksToMove: true },
+    expect.anything()
+  )
 })

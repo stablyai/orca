@@ -235,7 +235,7 @@ it('refuses a working move before stopping while update admission is closed', as
 })
 
 it.each(['ordinary', 'continue'] as const)(
-  'only blocks another move while the unanswered %s send still has an owner',
+  'never stops an unanswered %s send that still has an owner',
   async (source) => {
     const snapshot = source === 'ordinary' ? await setup() : await busy(false)
     const input = await snapshot()
@@ -248,7 +248,7 @@ it.each(['ordinary', 'continue'] as const)(
       cancel.abort()
       expect((await move).outcome).toBe('interrupted-unconfirmed')
     }
-    expect((await rig.host.moveAccount(await snapshot())).outcome).toBe('refused')
+    expect((await rig.host.moveAccount(await snapshot())).outcome).toBe('assigned')
     const child = rig.host.collaboratorsForTests().sessions.get(id)!.child!
     await rig.host.handleAdapterEvent({
       type: 'ended',

@@ -27,7 +27,7 @@ import type {
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import * as errors from '@/lib/provider-accounts/provider-account-action-errors'
 import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { askAboutClaudeSessions } from '@/lib/provider-accounts/claude-account-session-moves'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
 
@@ -279,13 +279,13 @@ export function createClaudeAccountActionRunner(
       }
       // A server's report counts even when this view already showed the account it switched to.
       if (switched || runningSessions || manualSwitchId) {
-        void handleRunningClaudeSessionsAfterSwitch({
+        void askAboutClaudeSessions({
           owner: accountOwner,
           target: actionRuntime,
           before: { state: before, accountId: previousActiveAccountId },
           after: { state: next, accountId: nextActiveAccountId },
           manualSwitchId,
-          hostMove: runningSessions
+          ...(runningSessions ? { hostMove: runningSessions } : {})
         }).then((outcome) => {
           if (outcome === 'show-confirmation' && switched) {
             showUpdatedToast()

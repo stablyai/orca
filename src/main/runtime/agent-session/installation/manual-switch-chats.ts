@@ -9,10 +9,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import * as tabs from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import * as prompts from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-queue'
-import {
-  moving,
-  owesOutsideAnswer
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
+import { moving } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import { hostCanStartRecord } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { chatMoveAssignment } from '../../orchestration/workers/turn-stops/chat-worker-move'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
@@ -53,7 +50,10 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       return
     }
     const pending = pendingAccountMove(record)
-    const from = pending && pick.hasAccount(pending.accountId) ? pending.accountId : source
+    const from =
+      !host.moveSession(id)?.child && pending && pick.hasAccount(pending.accountId)
+        ? pending.accountId
+        : source
     if (from === accountId) {
       return
     }
@@ -64,10 +64,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const preview = selected.preview(provider)
   let room: ReturnType<typeof quotaCheck> | undefined
   let sendWait = SEND_WAIT_MS
-  /** Stopped at their limit when asked, though their agent's process still runs. */
-  const atLimit = new Set<string>()
-  /** Finishing an answer first, so the move interrupts nothing. */
-  const owing = new Set<string>()
   const assignment = (id: string) => [owner(id)]
   const movableSession = (id: string) => {
     const record = store.getRecord(id)
@@ -124,7 +120,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))
       if (usable && usable(cut.source, cut.model) && keyFor(id) === key) {
         const cutIds = new Set([cut.cutId])
-        atLimit.add(id)
         return {
           key,
           live: false,
@@ -145,21 +140,16 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       return
     }
     const { record, session, writer } = movable
-    const owes = !!writer && (await owesOutsideAnswer(store, id))
-    if (owes) {
-      owing.add(id)
-    }
     const work = session && (await host.currentWork(id))
     const active = work?.activeTurn()
     const userItemId = active && readAgentJournalTurn(active.item.body)?.userItemId
-    if (
-      !owes &&
-      ((session && !work) || (active && (!userItemId || !writer)) || !!work?.working() !== !!active)
-    ) {
-      return waiting
-    }
+    const bot = host.deps.isBotHome?.(record.location.workspaceId) === true
     const turn =
-      active && userItemId && work
+      work &&
+      active &&
+      userItemId &&
+      !bot &&
+      (!counted || batch.asked?.get(id) === active.item.itemId)
         ? {
             itemId: active.item.itemId,
             turnId: active.turnId,
@@ -168,12 +158,15 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           }
         : undefined
     const queue = session && (await prompts.captureMoveQueue(session.journal))
-    if (!owes && queue && (queue.pending || queue.floor || queue.pauses.length)) {
+    const finishes =
+      writer && (bot || (active ? !turn : !work || work.working() || !!queue?.pending))
+    if (!finishes && queue && (queue.pending || queue.floor || queue.pauses.length)) {
       return queue.pending ? waiting : undefined
     }
     return {
       key,
-      live: !!writer && !owes,
+      live: !!writer && !finishes,
+      turn: turn?.itemId,
       run: async () => {
         if (!open() || keyFor(id) !== key || host.moveSession(id) !== session) {
           return 'changed'
@@ -220,14 +213,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     }
   }
   batch.stayed = (id) => tabs.isUsageLimitChatOpen(store, id) && !!keyFor(id)
-  batch.running = (keys) =>
-    host.startingSessionIds().some((id) => keys.has(id)) ||
-    [...keys.keys()].some(
-      (id) =>
-        host.reads.agentRunning(id) &&
-        !owing.has(id) &&
-        !(atLimit.has(id) && !host.publishedWork(id)?.working)
-    )
 }
 
 export async function quotaCheck(pick: Pick) {
