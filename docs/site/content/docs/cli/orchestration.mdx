@@ -27,6 +27,8 @@ Workers can start helper workers up to the **Nested worker depth** in Settings. 
 
 Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). `--full --json` prints the complete record Orca returned as pretty JSON; `--full` alone prints the longer text receipt. A failed or unconfirmed outcome exits non-zero and writes `error: <code>: <message>` to stderr.
 
+Since v1.4.246, `run-show`, `run-current`, and `run-use` omit `result.run` from concise JSON. Read `result.runId` for the ID. If your script reads `result.run.coordinator_handle`, pass `--full --json`. With these flags, `run-current` returns `null` for `result.run` when no Run is bound. A Run without a coordinator terminal has a `null` handle.
+
 ## Core model
 
 - **Run** — durable namespace and home inbox. Never schedules or places workers.
