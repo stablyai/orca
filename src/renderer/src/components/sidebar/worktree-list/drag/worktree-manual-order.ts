@@ -1,5 +1,8 @@
 import {
+  buildFallbackManualOrderUpdates,
   buildSparseManualOrderUpdates,
+  manualOrderUpdatesPreserveGroupOrders,
+  mergeVisibleGroupOrders,
   type WorktreeManualOrderUpdate
 } from './worktree-manual-order-ranks'
 
@@ -125,44 +128,95 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
   orderedIds: string[]
   updates: Map<string, WorktreeManualOrderUpdate>
 } {
-  const orderedIds: string[] = []
-  let changed = false
-
-  const sourceIds = new Set(
-    args.groups.find((group) => group.key === args.sourceGroupKey)?.worktreeIds
-  )
-  for (const group of args.groups) {
-    const ids =
-      group.key === args.sourceGroupKey
-        ? moveWorktreeIdsWithinGroup(group.worktreeIds, args.draggedIds, args.dropIndex)
-        : [...group.worktreeIds]
-    if (group.key === args.sourceGroupKey && !arraysEqual(ids, group.worktreeIds)) {
-      changed = true
-    }
-    appendWorktreeIds(orderedIds, ids)
-  }
+  const sourceGroup = args.groups.find((group) => group.key === args.sourceGroupKey)
+  const reorderedSourceIds = sourceGroup
+    ? moveWorktreeIdsWithinGroup(sourceGroup.worktreeIds, args.draggedIds, args.dropIndex)
+    : []
+  const changed = sourceGroup ? !arraysEqual(reorderedSourceIds, sourceGroup.worktreeIds) : false
+  const orderedIds = mergeVisibleGroupOrders({
+    groups: args.groups,
+    sourceGroupKey: args.sourceGroupKey,
+    reorderedSourceIds,
+    draggedIds: args.draggedIds
+  })
 
   if (!changed) {
     return { changed, orderedIds, updates: new Map() }
   }
-
-  return {
+  return finalizeGroupManualOrderUpdates({
     changed,
     orderedIds,
-    updates: buildSparseManualOrderUpdates({
-      orderedIds,
-      // Cards dragged along from other groups keep their place, so their ranks stay too.
-      movedIds: args.draggedIds.filter((id) => sourceIds.has(id)),
-      rankByWorktreeId: args.rankByWorktreeId,
-      allWorktreeIds: args.allWorktreeIds,
-      now: args.now
-    })
+    sparseOrder: orderedIds,
+    draggedIds: args.draggedIds,
+    // Cards dragged along from other groups keep their place, so their ranks stay too.
+    movedIds: args.draggedIds.filter((id) => sourceGroup?.worktreeIds.includes(id)),
+    groups: args.groups,
+    sourceGroupKey: args.sourceGroupKey,
+    reorderedSourceIds,
+    preserveGroups: args.groups,
+    preserveOrder: orderedIds,
+    rankByWorktreeId: args.rankByWorktreeId,
+    allWorktreeIds: args.allWorktreeIds,
+    now: args.now
+  })
+}
+
+function finalizeGroupManualOrderUpdates(args: {
+  changed: boolean
+  orderedIds: string[]
+  sparseOrder: readonly string[]
+  draggedIds?: readonly string[]
+  movedIds: readonly string[]
+  groups: readonly WorktreeDragGroup[]
+  sourceGroupKey: string
+  reorderedSourceIds: readonly string[]
+  preserveGroups: readonly { worktreeIds: readonly string[] }[]
+  preserveOrder: readonly string[]
+  rankByWorktreeId?: ReadonlyMap<string, number>
+  allWorktreeIds: readonly string[]
+  now: number
+}): {
+  changed: boolean
+  orderedIds: string[]
+  updates: Map<string, WorktreeManualOrderUpdate>
+} {
+  const fallbackOrder = mergeVisibleGroupOrders({
+    groups: args.groups,
+    sourceGroupKey: args.sourceGroupKey,
+    reorderedSourceIds: args.reorderedSourceIds,
+    draggedIds: args.draggedIds ?? args.movedIds,
+    knownIds: args.allWorktreeIds
+  })
+  const updates = buildSparseManualOrderUpdates({
+    orderedIds: args.sparseOrder,
+    fallbackOrderedIds: fallbackOrder,
+    movedIds: args.movedIds,
+    rankByWorktreeId: args.rankByWorktreeId,
+    allWorktreeIds: args.allWorktreeIds,
+    now: args.now
+  })
+  if (
+    manualOrderUpdatesPreserveGroupOrders(
+      args.preserveGroups,
+      args.preserveOrder,
+      updates,
+      args.rankByWorktreeId
+    )
+  ) {
+    return { changed: args.changed, orderedIds: args.orderedIds, updates }
+  }
+  return {
+    changed: args.changed,
+    orderedIds: args.orderedIds,
+    updates: buildFallbackManualOrderUpdates(fallbackOrder, args.now)
   }
 }
 
 export function buildManualOrderUpdatesForGroupDrop(args: {
   groups: readonly WorktreeDragGroup[]
   targetGroupKey: string
+  /** Recorded drag source. Its occurrence order wins over an earlier duplicate group. */
+  sourceGroupKey?: string
   draggedIds: readonly string[]
   dropIndex: number
   now: number
@@ -179,12 +233,18 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
   }
 
   const orderedDraggedIds: string[] = []
-  for (const group of args.groups) {
-    for (const id of group.worktreeIds) {
+  const considerDraggedIds = (ids: readonly string[]): void => {
+    for (const id of ids) {
       if (draggedSet.has(id) && !orderedDraggedIds.includes(id)) {
         orderedDraggedIds.push(id)
       }
     }
+  }
+  considerDraggedIds(
+    args.groups.find((group) => group.key === args.sourceGroupKey)?.worktreeIds ?? []
+  )
+  for (const group of args.groups) {
+    considerDraggedIds(group.worktreeIds)
   }
   if (orderedDraggedIds.length === 0) {
     return {
@@ -194,7 +254,8 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
     }
   }
 
-  const orderedIds: string[] = []
+  const groupsAfterDrop: WorktreeDragGroup[] = []
+  let reorderedTargetIds: string[] = []
   let changed = false
   for (const group of args.groups) {
     let ids: string[]
@@ -213,6 +274,7 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
         Math.max(0, Math.min(ids.length, boundedDropIndex - removedBeforeDrop)),
         orderedDraggedIds
       )
+      reorderedTargetIds = ids
     } else {
       ids = group.worktreeIds.filter((id) => !draggedSet.has(id))
     }
@@ -220,23 +282,33 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
     if (!arraysEqual(ids, group.worktreeIds)) {
       changed = true
     }
-    appendWorktreeIds(orderedIds, ids)
+    groupsAfterDrop.push({ key: group.key, worktreeIds: ids })
   }
+
+  const orderedIds = mergeVisibleGroupOrders({
+    groups: groupsAfterDrop,
+    sourceGroupKey: args.targetGroupKey,
+    reorderedSourceIds: reorderedTargetIds,
+    draggedIds: orderedDraggedIds
+  })
 
   if (!changed) {
     return { changed, orderedIds, updates: new Map() }
   }
-  return {
+  return finalizeGroupManualOrderUpdates({
     changed,
     orderedIds,
-    updates: buildSparseManualOrderUpdates({
-      orderedIds,
-      movedIds: orderedDraggedIds,
-      rankByWorktreeId: args.rankByWorktreeId,
-      allWorktreeIds: args.allWorktreeIds,
-      now: args.now
-    })
-  }
+    sparseOrder: reorderedTargetIds,
+    movedIds: orderedDraggedIds,
+    groups: groupsAfterDrop,
+    sourceGroupKey: args.targetGroupKey,
+    reorderedSourceIds: reorderedTargetIds,
+    preserveGroups: [{ worktreeIds: reorderedTargetIds }],
+    preserveOrder: reorderedTargetIds,
+    rankByWorktreeId: args.rankByWorktreeId,
+    allWorktreeIds: args.allWorktreeIds,
+    now: args.now
+  })
 }
 
 export function shouldWriteManualOrderForGroupDrop(args: {

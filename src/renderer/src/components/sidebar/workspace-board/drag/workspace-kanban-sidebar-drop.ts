@@ -17,6 +17,7 @@ import {
   shouldWriteManualOrderForGroupDrop,
   type WorktreeDragGroup
 } from '../../worktree-list/drag/worktree-manual-order'
+import { rankUpdatesForStatusDrop } from '../../worktree-list/drag/status-drop-rank-updates'
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktrees/metadata/worktree-meta-update-options'
 import {
   CARD_SELECTOR,
@@ -208,6 +209,7 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
   /** Manual ranks by host identity, as board lanes key their cards. */
   allWorktreeKeys: readonly string[]
   rankByKey: ReadonlyMap<string, number>
+  effectiveRankByKey: ReadonlyMap<string, number>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   sortBy: string
   now: number
@@ -223,18 +225,23 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
     sourceGroupKeys,
     targetGroupKey: args.status
   })
-  const order = writeManualOrder
+  const draggedIds = uniqueDraggedKeys(args.worktreeIds.flatMap(args.rowsFor.status))
+  const order: {
+    changed: boolean
+    orderedIds: readonly string[]
+    updates: Map<string, { manualOrder: number }>
+  } = writeManualOrder
     ? buildManualOrderUpdatesForGroupDrop({
         groups: args.groups,
         targetGroupKey: args.status,
         // Rank only the copies this drop writes, not a same-id twin on another host.
-        draggedIds: uniqueDraggedKeys(args.worktreeIds.flatMap(args.rowsFor.status)),
+        draggedIds,
         dropIndex: args.dropIndex,
         now: args.now,
         rankByWorktreeId: args.rankByKey,
         allWorktreeIds: args.allWorktreeKeys
       })
-    : { changed: false, updates: new Map<string, { manualOrder: number }>() }
+    : { changed: false, orderedIds: [], updates: new Map<string, { manualOrder: number }>() }
 
   return {
     updates: collectDropWrites({
@@ -242,7 +249,14 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
       statusIds: args.worktreeIds,
       status: args.status,
       workspaceStatuses: args.workspaceStatuses,
-      orderUpdatesByKey: order.updates
+      orderUpdatesByKey: rankUpdatesForStatusDrop({
+        orderedIds: order.orderedIds,
+        draggedIds,
+        targetGroupIds: args.groups.find((group) => group.key === args.status)?.worktreeIds ?? [],
+        rankByWorktreeId: args.effectiveRankByKey,
+        now: args.now,
+        updates: order.updates
+      })
     }),
     shouldSwitchToManual: writeManualOrder && order.changed
   }

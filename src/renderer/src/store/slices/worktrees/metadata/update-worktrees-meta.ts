@@ -42,15 +42,18 @@ export function createUpdateWorktreesMeta(
     const folderWorkspaceUpdates: {
       folderWorkspaceId: string
       updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
+      executionHostId?: ExecutionHostId
     }[] = []
     for (const entry of updates) {
       const scope = parseWorkspaceKey(entry.worktreeId)
       if (scope?.type === 'folder') {
         const folderUpdates = getFolderWorkspaceMetaUpdates(entry.updates)
         if (Object.keys(folderUpdates).length > 0) {
+          // Keep the host so same-id folder copies on other hosts are not the ones rewritten.
           folderWorkspaceUpdates.push({
             folderWorkspaceId: scope.folderWorkspaceId,
-            updates: folderUpdates
+            updates: folderUpdates,
+            executionHostId: entry.executionHostId
           })
         }
       } else {
@@ -80,8 +83,8 @@ export function createUpdateWorktreesMeta(
     }
 
     await Promise.all([
-      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates }) =>
-        get().updateFolderWorkspace(folderWorkspaceId, updates)
+      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates, executionHostId }) =>
+        get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
       ),
       ...gitWorktreeUpdates.map(async ({ worktreeId, updates, executionHostId }) => {
         try {

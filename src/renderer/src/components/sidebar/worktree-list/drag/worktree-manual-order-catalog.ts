@@ -11,6 +11,8 @@ import {
 export type WorktreeManualOrderCatalog = {
   orderedKeys: readonly string[]
   rankByKey: ReadonlyMap<string, number>
+  /** Listing rank: durable manualOrder, otherwise the sortOrder fallback. */
+  effectiveRankByKey: ReadonlyMap<string, number>
 }
 
 export function buildWorktreeManualOrderCatalog(args: {
@@ -40,6 +42,7 @@ export function buildWorktreeManualOrderCatalog(args: {
 
   const orderedKeys = [...rowsByKey.keys()]
   const rankByKey = new Map<string, number>()
+  const effectiveRankByKey = new Map<string, number>()
   for (const [key, matches] of rowsByKey) {
     const ranks = matches.map((row) => row.manualOrder)
     const rank = ranks[0]
@@ -50,6 +53,15 @@ export function buildWorktreeManualOrderCatalog(args: {
     ) {
       rankByKey.set(key, rank)
     }
+    const effectiveRanks = matches.map((row) => row.manualOrder ?? row.sortOrder)
+    const effective = effectiveRanks[0]
+    if (
+      typeof effective === 'number' &&
+      Number.isFinite(effective) &&
+      effectiveRanks.every((candidate) => candidate === effective)
+    ) {
+      effectiveRankByKey.set(key, effective)
+    }
   }
-  return { orderedKeys, rankByKey }
+  return { orderedKeys, rankByKey, effectiveRankByKey }
 }

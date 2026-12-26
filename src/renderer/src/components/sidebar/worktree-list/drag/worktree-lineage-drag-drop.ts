@@ -117,7 +117,12 @@ export function getReorderUnnestRows(args: {
     if (!args.sourceGroupIdentities.includes(identity)) {
       return false
     }
-    const parent = args.folderParentOf(identity) ?? args.workspaceParentOf(identity)
-    return parent !== undefined && !args.keepsParent(parent)
+    const folderParent = args.folderParentOf(identity)
+    const parent = folderParent ?? args.workspaceParentOf(identity)
+    if (parent === undefined || args.keepsParent(parent)) {
+      return false
+    }
+    // A flat card keeps its parent when this section does not show that parent.
+    return folderParent !== undefined || args.sourceGroupIdentities.includes(parent)
   })
 }
