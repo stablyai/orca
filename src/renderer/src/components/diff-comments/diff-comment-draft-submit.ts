@@ -1,6 +1,7 @@
 import { useCallback, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { getDiffCommentExcerpt } from './diff-comment-excerpt'
 import {
   snapshotDiffCommentDraft,
   type CarriedDiffCommentDraft,
@@ -239,11 +240,7 @@ export async function runProtectedDiffCommentSubmit(args: {
   lineNumber: number
   startLine?: number
   body: string
-  createComment: (payload: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  createComment: DraftZoneEntry['createComment']
   inFlightSubmissions: Map<object, InFlightDiffCommentSubmission>
   editorDomNode: Element | null
   isCurrentEntry: () => boolean
@@ -280,7 +277,8 @@ export async function runProtectedDiffCommentSubmit(args: {
   syncDraftProtection(editorDomNode)
   let succeeded = false
   try {
-    const result = await createComment({ lineNumber, startLine, body })
+    const selectedText = getDiffCommentExcerpt(entry.baseLines, { lineNumber, startLine })
+    const result = await createComment({ lineNumber, startLine, body, selectedText })
     succeeded = result !== false
     return result
   } finally {
