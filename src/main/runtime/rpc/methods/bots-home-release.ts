@@ -50,6 +50,7 @@ export const WORKTREE_RELEASE_BOT_HOME_METHOD = defineMethod({
   name: 'worktree.releaseBotHome',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorktreeReleaseBotHome,
   handler: ({ botHomeKey, installationId, botId }, { runtime }) =>
     isWorkspaceKey(botHomeKey)
