@@ -19,7 +19,7 @@ function setupCoordinator() {
   const { db, runtime } = harness.setup(false)
   const coordinator = caller(DOCS_CHAT)
   const chat = { runtime, orchestrationCaller: coordinator }
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Review',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
@@ -46,7 +46,7 @@ function setupCoordinator() {
     )
   async function take(id: string) {
     running = true
-    db.markAsRead([id], { kind: 'session', sessionId: DOCS_CHAT })
+    db.inbox.markAsRead([id], { kind: 'session', sessionId: DOCS_CHAT })
     await Promise.resolve()
     await reconciler.settled()
   }
@@ -63,7 +63,7 @@ type Hold = 'threaded' | 'unthreaded' | 'question' | 'none'
 function setup() {
   const { db, runtime, run, harness, reconciler, send, take, endTurn, reply } = setupCoordinator()
   const worker = caller(WORKER)
-  const task = db.createTask({ spec: 'Ship', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, worker.address)
   async function ask(hold: Hold, wait = true) {
     const answer = harness.call(
@@ -71,7 +71,7 @@ function setup() {
       { from: worker.address, question: 'Ship?', wait, timeoutMs: 1000 },
       { runtime, orchestrationCaller: worker }
     )
-    const id = db.getUnreadRunMailbox(run.id)[0]!.id
+    const id = db.runDeliveries.getUnreadRunMailbox(run.id)[0]!.id
     await take(id)
     if (hold !== 'none') {
       const type = hold === 'question' ? 'question' : 'handoff'
@@ -96,7 +96,7 @@ it('keeps ask --wait open for a threaded hold until the reply, but not for the n
 it('releases a held wait when the coordinator is retired', async () => {
   const { db, reconciler, ask } = setup()
   const held = await ask('threaded')
-  expect(db.getQuestion(held.id)?.told).toBeNull()
+  expect(db.questions.getQuestion(held.id)?.told).toBeNull()
   retireCoordinatorChatRuns(db, DOCS_CHAT)
   await Promise.resolve()
   await reconciler.settled()
@@ -114,7 +114,7 @@ it.each([
   [
     'rebound by run-use',
     (db: OrchestrationDb, runId: string) =>
-      db.bindRun({
+      db.runBindings.bindRun({
         runId,
         coordinatorHandle: null,
         coordinatorPaneKey: null,
@@ -124,7 +124,7 @@ it.each([
 ])('releases a held wait when its Run is %s', async (_, rebind) => {
   const { db, run, reconciler, ask } = setup()
   const held = await ask('threaded')
-  expect(db.getQuestion(held.id)?.told).toBeNull()
+  expect(db.questions.getQuestion(held.id)?.told).toBeNull()
   rebind(db, run.id)
   await Promise.resolve()
   await reconciler.settled()

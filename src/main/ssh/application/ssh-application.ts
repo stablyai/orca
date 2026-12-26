@@ -121,7 +121,10 @@ export async function startSshApplication({
 
   await ready
   void retainUnretainedOrcadMigrationSources(getAppEnvironment().getPath('userData'), store)
-  installOrcadMigrationScrollbackRetention(getAppEnvironment().getPath('userData'), store)
+  installOrcadMigrationScrollbackRetention(
+    getAppEnvironment().getPath('userData'),
+    store.parts.orcadSourceExport
+  )
   installManagedOrcadStartStatus()
   return {
     connectionManager: connectionManager!,

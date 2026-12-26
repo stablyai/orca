@@ -5,7 +5,10 @@ import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-termin
 import { installTerminalCapabilityReplyHandlers } from '../../emulation/terminal-capability-replies'
 import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
-import { isPaneReplaying, replayIntoTerminal } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  replayIntoTerminal
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import {
   bindHiddenOutputRestoreDemand,
@@ -67,7 +70,7 @@ function createRevealedPane({ painted = true } = {}) {
     unregisterModelRestoreNeeded: null,
     hiddenRendererStateDirty: false,
     hiddenStartupRendererQueryPending: '',
-    deferredReattachLiveData: null,
+    reattachDeferral: { active: false },
     pendingReplayData: null,
     isHiddenDeliveryGateManagedPty: () => true,
     canUseHiddenOutputSnapshot: () => true,
