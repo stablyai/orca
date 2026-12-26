@@ -18,7 +18,8 @@ const representations = new BoundedMap<string, Representation>({
 })
 const latestReads = new Map<string, object>()
 
-/** Always revalidate: authenticated 304 responses preserve freshness without spending primary quota. */
+/** Always revalidate: authenticated 304 responses preserve freshness without spending primary quota.
+ *  Not for bodies with signed links (rendered HTML, file contents): GitHub's ETag ignores their expiry. */
 export async function revalidateGitHubRestJson(
   repository: GitHubApiRepository,
   endpoint: string,
