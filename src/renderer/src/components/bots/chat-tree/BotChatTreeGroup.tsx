@@ -54,7 +54,13 @@ export function BotChatLine({
     return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
   }
   if (chat.live === 'replying') {
-    return <>{t('bots.chats.replying', 'Replying…')}</>
+    return (
+      <>
+        {chat.waitsOnBackground
+          ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+          : t('bots.chats.replying', 'Replying…')}
+      </>
+    )
   }
   const place = botChatPlace(chat)
   if (stop && chat.live === 'idle') {
@@ -221,7 +227,11 @@ export function BotChatTreeGroup({
   const stop = stopIndex.bySession.get(chat.chatId)
   const status =
     chat.live === 'replying' ? (
-      t('bots.chats.replying', 'Replying…')
+      chat.waitsOnBackground ? (
+        t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+      ) : (
+        t('bots.chats.replying', 'Replying…')
+      )
     ) : chat.live === 'needs-you' ? (
       <span className="text-agent-question-text">{t('bots.chats.waiting', 'Waiting for you')}</span>
     ) : stop ? (
