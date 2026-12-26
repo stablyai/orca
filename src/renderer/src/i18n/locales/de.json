@@ -3961,7 +3961,8 @@
           "pendingRemovalRefused": "Der Server hat ein Projekt beibehalten, das entfernt wurde, während er offline war",
           "removeProjectHostUnreachable": "Der Server ist nicht erreichbar. Das Projekt jetzt von diesem Desktop entfernen; Orca entfernt es vom Server, sobald die Verbindung wiederhergestellt ist.",
           "removeProjectLocallyNow": "Jetzt von diesem Desktop entfernen",
-          "removeProjectHostDisconnected": "Der Server ist getrennt. Das Projekt jetzt von diesem Desktop entfernen; Orca entfernt es vom Server, sobald die Verbindung wiederhergestellt wird."
+          "removeProjectHostDisconnected": "Der Server ist getrennt. Das Projekt jetzt von diesem Desktop entfernen; Orca entfernt es vom Server, sobald die Verbindung wiederhergestellt wird.",
+          "actionNotLoaded": "Erneut versuchen. Falls das nicht hilft, Orca neu starten."
         },
         "settings": {
           "e12dab333b": "Serverwechsel fehlgeschlagen"

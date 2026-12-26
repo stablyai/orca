@@ -2842,7 +2842,8 @@
           "pendingRemovalRefused": "オフライン中に削除したプロジェクトがサーバーに残っています",
           "removeProjectHostUnreachable": "サーバーに接続できません。今すぐこのデスクトップから削除すると、再接続時に Orca がサーバーからも削除します。",
           "removeProjectLocallyNow": "今すぐこのデスクトップから削除",
-          "removeProjectHostDisconnected": "サーバーとの接続が切断されています。今すぐこのデスクトップから削除すると、再接続時に Orca がサーバーからも削除します。"
+          "removeProjectHostDisconnected": "サーバーとの接続が切断されています。今すぐこのデスクトップから削除すると、再接続時に Orca がサーバーからも削除します。",
+          "actionNotLoaded": "もう一度お試しください。それでも失敗する場合は、Orca を再起動してください。"
         },
         "settings": {
           "e12dab333b": "サーバーの切り替えに失敗しました"
