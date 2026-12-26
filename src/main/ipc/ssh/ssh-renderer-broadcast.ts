@@ -47,12 +47,14 @@ export function broadcastSshState(targetId: string, state: SshConnectionState): 
 function withSshRemotePlatform(targetId: string, state: SshConnectionState): SshConnectionState {
   const authority = getSshProviderAuthority(targetId)
   const managedServer = state.managedServer ?? getSshHostServerStatus(targetId)
+  const fence = getSshTargetRegistryStore()?.getTarget(targetId)?.orcadFence
   return {
     ...state,
     targetId,
     providerEpoch: authority.providerEpoch,
     connectionGeneration: authority.connectionGeneration,
-    ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {})
+    ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {}),
+    ...(fence?.sourceChangedAt ? { unmovedProjectsServerId: fence.environmentId } : {})
   }
 }
 
@@ -70,6 +72,10 @@ function withUnshownMovedEdits(status: SshManagedServerStatus): SshManagedServer
 /** Unlinking clears managed status and republishes to invalidate cached worktree scans without reconnecting. */
 export function clearPublishedManagedServer(targetId: string): void {
   clearSshHostServerStatus(targetId)
+  republishSshState(targetId)
+}
+
+export function republishSshState(targetId: string): void {
   const state = connectionManager?.getState(targetId)
   if (state) {
     broadcastSshState(targetId, state)

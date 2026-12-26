@@ -21,6 +21,7 @@ import {
 import { enableMovedOrcadAutomationsForTarget } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
 import { publishResolvedChangedHostStatus } from './runtime-environment-managed-tunnel'
+import { republishSshState } from '../../ssh/ssh-renderer-broadcast'
 import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-queue'
 
 export function registerOrcadDeltaMoveHandlers(
@@ -59,6 +60,9 @@ export function registerOrcadDeltaMoveHandlers(
           ),
         censusHost: censusHostRelayTerminalsFor(target),
         runTargetLifecycle
+      }).catch((error: unknown) => {
+        republishSshState(target.id)
+        throw error
       })
       if (result.outcome === 'moved') {
         // Tunnel repair may have re-paired the server; read its current credentials.
@@ -74,6 +78,9 @@ export function registerOrcadDeltaMoveHandlers(
           return []
         })
         publishResolvedChangedHostStatus(target, environment.id, automationsLeftDisabled)
+      } else {
+        // The mark was off while the move ran; a status sent then hid the projects still here.
+        republishSshState(target.id)
       }
       return result
     }

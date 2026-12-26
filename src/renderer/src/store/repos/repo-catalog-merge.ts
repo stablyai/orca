@@ -15,6 +15,7 @@ import {
   type SshRepoReconciliation
 } from './superseded-ssh-repo-rows'
 
+import { withoutSshReposOnServer } from './converted-ssh-host-rows'
 import { reconcileReadoptedSshWorktreesByRepo } from './readopted-ssh-worktree-rows'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -96,9 +97,12 @@ export function mergeFetchedRepoCatalog(
 
 export function reconcileSupersededSshRepos(
   repos: readonly Repo[],
-  state: Pick<AppState, 'pendingSshRepoReadoptions'>
+  state: Pick<AppState, 'pendingSshRepoReadoptions' | 'serverByUnmovedSshHost'>
 ): SshRepoReconciliation {
-  return reconcileReadoptedSshRepoRows(repos, state.pendingSshRepoReadoptions)
+  return reconcileReadoptedSshRepoRows(
+    withoutSshReposOnServer(repos, state),
+    state.pendingSshRepoReadoptions
+  )
 }
 
 export function filterSetupsForPrunedRepoRows(
