@@ -35,8 +35,7 @@ function inspectFile(path: string): InspectedFile {
   }
 }
 
-function hasUnfinishedOpenCode1Install(configDir: string): boolean {
-  const read = (...names: string[]) => inspectFile(join(configDir, ...names)).contents
+function hasUnfinishedOpenCode1Install(read: (...names: string[]) => string | null): boolean {
   // Managed accounts keep the flat file: only its shell.env hook gives shell commands the host's data folders.
   if (read('.gitignore') !== OPENCODE_1_GITIGNORE || hasManagedOpenCodeAccounts()) {
     return false
@@ -70,7 +69,8 @@ export function writeOpenCodePluginConfig(options: {
     options.installsTuiPlugin &&
     writeOpenCodeTuiPlugin(pluginsDir, options.pluginFileName, source, ownership, managed)
   const paths = openCodeServerPluginPaths(pluginsDir, options.pluginFileName)
-  const flat = inspectFile(paths.flat)
+  const inspect = (...names: string[]) => inspectFile(join(...names))
+  const flat = inspect(paths.flat)
   if (ownership === 'overlay') {
     // A link in an overlay mirrors a user entry, never Orca's file.
     if (flat.isLink || flat.contents !== source) {
@@ -81,7 +81,7 @@ export function writeOpenCodePluginConfig(options: {
   if (flat.isForeign) {
     return
   }
-  const nested = inspectFile(paths.nested)
+  const nested = inspect(paths.nested)
   // OpenCode 1.x waits for an npm install of its plugin package once `plugins/` holds a server file (#30963).
   // It skips subfolders and OpenCode 2 does not, so the file sits in one after an install that did not finish.
   const nest =
@@ -89,7 +89,7 @@ export function writeOpenCodePluginConfig(options: {
     !flat.isLink &&
     !nested.isLink &&
     !nested.isForeign &&
-    hasUnfinishedOpenCode1Install(configDir)
+    hasUnfinishedOpenCode1Install((...names) => inspect(configDir, ...names).contents)
   const [target, previous] = nest ? [nested, flat] : [flat, nested]
   if (target.contents !== source) {
     writeCanonicalOpenCodePluginAtomically(nest ? paths.nested : paths.flat, source)
