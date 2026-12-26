@@ -18,7 +18,8 @@ export type UpstreamTransport = Pick<
   | 'terminateSession'
   | 'close'
   | 'setProtocolVersion'
->
+> &
+  Partial<Pick<StreamableHTTPClientTransport, 'sessionId'>>
 
 export const createHttpTransport = (connection: HttpConnection): UpstreamTransport =>
   new StreamableHTTPClientTransport(new URL(connection.url), {
@@ -46,12 +47,15 @@ export function deadline(ms: number, message: string): { expired: Promise<never>
 
 export async function terminateSessionWithTimeout(
   upstream: UpstreamTransport,
-  timeoutMs: number
+  timeoutMs: number,
+  opening?: Promise<unknown>
 ): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      Promise.resolve()
+      // Without its id the DELETE would be skipped; the answer to the handshake brings it.
+      Promise.resolve(upstream.sessionId ? undefined : opening)
+        .catch(() => {})
         .then(() => upstream.terminateSession())
         .catch(() => {}),
       new Promise<void>((resolve) => {
