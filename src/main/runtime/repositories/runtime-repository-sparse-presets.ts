@@ -24,7 +24,7 @@ export class RuntimeRepositorySparsePresets {
     const store = this.deps.getStore()
     if (
       !store?.parts.sparsePresets?.getSparsePresets ||
-      !store.parts?.sparsePresets?.saveSparsePreset
+      !store.parts.sparsePresets.saveSparsePreset
     ) {
       throw new Error('runtime_unavailable')
     }
