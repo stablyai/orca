@@ -2,6 +2,7 @@
 // preserving durable conversations for the next send.
 
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionTaskQueue } from '../host/structured-agent-session-task-queue'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
@@ -91,6 +92,7 @@ export function structuredAgentSessionChildHasOpenWork(
 export class StructuredAgentSessionIdleSweep {
   private timer: ReturnType<typeof setInterval> | null = null
   private running = false
+  private readonly confirming = new Map<'sweep', Promise<void>>()
 
   constructor(private readonly deps: StructuredAgentSessionIdleSweepDeps) {}
 
@@ -231,7 +233,11 @@ export class StructuredAgentSessionIdleSweep {
     if (!unconfirmed || this.deps.isDisposed()) {
       return
     }
-    const answer = await this.deps.confirmIdle(sessionId)
+    const confirm = () => this.deps.confirmIdle(sessionId)
+    // Each answer can start a process, so chats that fall due together are asked one at a time.
+    const answer = await (release
+      ? confirm()
+      : runKeyedSerializedOperation(this.confirming, 'sweep', confirm))
     if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }

@@ -180,4 +180,17 @@ describe('a schedule due soon, which holds off the idle stop', () => {
     schedules.clear()
     expect(schedules.mayStillFire(NOW)).toBe(false)
   })
+
+  it('may still fire in a resumed agent until it lists its schedules', () => {
+    schedules = new ClaudeLiveSchedules(true)
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    expect(schedules.any).toBe(false)
+    expect(schedules.dueSoon(NOW)).toBe(false)
+    wake(NOW)
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(true)
+    call('toolu_list', 'CronList', {})
+    result('toolu_list', 'No scheduled jobs.', { tool_use_result: { jobs: [] } })
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(false)
+  })
 })
