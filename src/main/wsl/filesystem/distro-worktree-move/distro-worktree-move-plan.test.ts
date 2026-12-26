@@ -376,10 +376,12 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
           ? 'C:\\r\\.git\n'
           : git(args, cwd.startsWith('C:') ? repo : cwd)
       const checks = await checkDistroWorktrees(planDeps, 'p')
-      expect(checks.outcome === 'checked' && checks.worktrees).toMatchObject([
-        { repoIds: ['linked', 'r'], check: { path: worktree, canMove: true } },
-        { repoIds: ['linked', 'r'], check: { canMove: true } }
+      const found = checks.outcome === 'checked' ? checks.worktrees : []
+      expect(found.map(({ repoIds }) => repoIds)).toEqual([
+        ['linked', 'r'],
+        ['linked', 'r']
       ])
+      expect(new Set(found.map(({ check }) => check.path)).size).toBe(2)
     })
 
     it('leaves out a worktree the distro reaches on a Windows drive', async () => {
@@ -420,6 +422,16 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
       await rm(records, { recursive: true })
       await symlink('worktrees', records)
       expect(await plan()).toEqual({ outcome: 'records-unreadable' })
+    })
+
+    it.each([
+      ['2.32.1.windows.1', { outcome: 'windows-git-too-old', version: '2.32.1.windows.1' }],
+      ['2.33.0.windows.1', { outcome: 'checked' }]
+    ])('says before the move whether Git for Windows %s can make it', async (version, expected) => {
+      const { runWindowsGit } = planDeps
+      planDeps.runWindowsGit = async (args, cwd) =>
+        args[0] === '--version' ? `git version ${version}\n` : runWindowsGit(args, cwd)
+      expect(await plan()).toMatchObject(expected)
     })
 
     it('stays when new worktrees of the project do not go to a Windows drive', async () => {

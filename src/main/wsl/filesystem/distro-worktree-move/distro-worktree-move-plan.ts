@@ -15,6 +15,7 @@ import type {
   DistroWorktreeMoveCheck,
   DistroWorktreeMovePlan
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import { gitVersionOlderThan } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   isForeignLink,
@@ -49,6 +50,9 @@ export type DistroWorktreeMovePlanDeps = Pick<
     /** Whether something is there, or Orca still owns the path. */
     isTaken: (repo: Repo, path: string) => Promise<boolean>
   }
+
+/** Added `worktree add --reason`. */
+const WORKTREE_ADD_REASON_MIN = [2, 33] as const
 
 const isDrivePath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path)
 
@@ -173,6 +177,15 @@ export async function checkDistroWorktrees(
     }
     recordedPaths.push(...checks.recordedPaths)
     worktrees.push(...checks.worktrees)
+  }
+  if (worktrees.length > 0) {
+    const version = gitVersionOlderThan(
+      await deps.runWindowsGit(['--version'], repos[0].path),
+      WORKTREE_ADD_REASON_MIN
+    )
+    if (version) {
+      return { outcome: 'windows-git-too-old', version }
+    }
   }
   return { outcome: 'checked', distro, recordedPaths, worktrees }
 }

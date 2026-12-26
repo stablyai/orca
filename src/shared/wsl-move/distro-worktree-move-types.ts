@@ -1,6 +1,6 @@
 /**
  * A C:\ project's worktrees that WSL Git put inside the distro, and whether each could be made
- * again on the Windows drive by Git for Windows. Checked only; nothing is moved. Desktop-only IPC.
+ * again on the Windows drive by Git for Windows; and their move there. Desktop-only IPC.
  */
 
 import type { WslDriveProjectBlocker } from './wsl-drive-project-types'
@@ -82,6 +82,8 @@ export type DistroWorktreeMovePlan =
   /** The distro isn't running, or may not be; it is never started for this. */
   | { outcome: 'distro-stopped' | 'distro-unverifiable'; distro: string }
   | { outcome: 'windows-git-missing' }
+  /** Git for Windows older than 2.33 can't mark a new worktree as the move's own. */
+  | { outcome: 'windows-git-too-old'; version: string }
   /** The project's worktree records couldn't all be read, so nothing is known. */
   | { outcome: 'records-unreadable' }
   /** Not a WSL-runtime project with its repos on a Windows drive. */
