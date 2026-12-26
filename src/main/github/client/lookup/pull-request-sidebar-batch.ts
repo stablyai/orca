@@ -5,6 +5,7 @@ import {
   isDefaultGitHubHost
 } from '../../../../shared/github/repositories/repository-identity-key'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
+import { classifyPRRefreshError } from '../../pull-requests/refresh/pr-refresh-error-classification'
 import type { GhExecOptions } from '../github-exec-scope'
 import {
   parsePullRequestSidebarResponse,
@@ -116,7 +117,11 @@ function requestFirstPage(
       options
     ).then(
       (pages) => pending.forEach((entry, index) => entry.resolve(pages[index])),
-      (error: unknown) => pending.forEach((entry) => entry.reject(error))
+      (error: unknown) => {
+        // GitHub can fail the larger query alone; other failures would only repeat for each PR.
+        const readAlone = ['server_error', 'unknown'].includes(classifyPRRefreshError(error))
+        pending.forEach((entry) => (readAlone ? entry.resolve(undefined) : entry.reject(error)))
+      }
     )
   }
   const timer = setTimeout(flush, group.windowMs)

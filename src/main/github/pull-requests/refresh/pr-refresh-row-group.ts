@@ -1,9 +1,14 @@
 import { PR_BATCH_SIZE } from '../../client/lookup/pull-request-sidebar-batch'
 import type { PRRefreshQueueEntry } from './pr-refresh-queue'
 
-function isAutomaticRowRead(entry: PRRefreshQueueEntry): boolean {
+// The selected row never waits for others.
+function canShareRead(entry: PRRefreshQueueEntry): boolean {
   return (
-    entry.reason === 'visible' && !entry.hosted && !entry.watch && !entry.bypassBackgroundBudget
+    entry.reason === 'visible' &&
+    !entry.candidate.isSelected &&
+    !entry.hosted &&
+    !entry.watch &&
+    !entry.bypassBackgroundBudget
   )
 }
 
@@ -14,7 +19,7 @@ export function rowsToReadTogether(
   ordered: readonly PRRefreshQueueEntry[],
   remainingBudget: number
 ): PRRefreshQueueEntry[] {
-  if (!isAutomaticRowRead(next)) {
+  if (!canShareRead(next)) {
     return [next]
   }
   const { repoPath, connectionId, localGitOptions } = next.candidate
@@ -23,7 +28,7 @@ export function rowsToReadTogether(
     (entry) =>
       entry !== next &&
       entry.dueAt <= now &&
-      isAutomaticRowRead(entry) &&
+      canShareRead(entry) &&
       entry.candidate.repoPath === repoPath &&
       (entry.candidate.connectionId ?? null) === (connectionId ?? null) &&
       entry.candidate.localGitOptions?.wslDistro === localGitOptions?.wslDistro
