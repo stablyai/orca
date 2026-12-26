@@ -7,7 +7,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   encodeTurnFailureResult,
-  PROVIDER_TURN_FAILURE_KIND
+  PROVIDER_TURN_FAILURE_KINDS
 } from '../../db/dispatch-context/dispatch-worker-result'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { workerReportObservation } from '../reports/worker-report-observation'
@@ -38,21 +38,19 @@ const SUBJECT = 'Worker failed on an error'
 class NotSettled extends Error {}
 
 export function endsWorkerAttempt(error: Pick<WorkerRequestError, 'kind'>): boolean {
-  return error.kind === PROVIDER_TURN_FAILURE_KIND
+  return PROVIDER_TURN_FAILURE_KINDS.has(error.kind)
 }
 
 export function turnFailureReportId(dispatchId: string, turnKey: string): string {
   return stopReportId(dispatchId, `turn-failed:${turnKey}`)
 }
 
-export function chatWorkerRemoteAttachment(
-  sessionId: string,
-  db: OrchestrationDb
-): { target: WorkerTurnStopDispatch; worker: string } | null {
+export function chatWorkerRemoteAttachment(sessionId: string, db: OrchestrationDb) {
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const found = worker?.paneKey && db.remoteStops.findActiveRemoteAttachmentForPane(worker.paneKey)
-  return worker && found
-    ? { target: { kind: 'remote', attachment: found }, worker: worker.handle }
+  const attachment =
+    worker?.paneKey && db.remoteStops.findActiveRemoteAttachmentForPane(worker.paneKey)
+  return worker && attachment
+    ? { target: { kind: 'remote' as const, attachment }, worker: worker.handle }
     : null
 }
 
