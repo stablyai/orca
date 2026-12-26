@@ -1,5 +1,9 @@
 import { holdPtyResizesForPaneSubtrees } from './pane-pty-resize-hold'
-import { equalizeSameAxisPaneRun } from './pane-tree-equalization'
+import {
+  equalizePaneSplitSizes,
+  findSameAxisRunRoot,
+  getSplitDirection
+} from './pane-tree-equalization'
 
 export type DividerCallbacks = {
   refitPanesUnder: (el: HTMLElement) => void
@@ -256,10 +260,9 @@ export function attachDividerDrag(
   }
 
   const onDoubleClick = (): void => {
-    // Why: panes nest as a binary tree, so resetting only this divider's two
-    // siblings leaves three side-by-side panes at 50/25/25.
-    const runRoot = divider.parentElement && equalizeSameAxisPaneRun(divider.parentElement)
-    if (!runRoot) {
+    const split = divider.parentElement
+    const runRoot = split && findSameAxisRunRoot(split)
+    if (!runRoot || !equalizePaneSplitSizes(runRoot, getSplitDirection(runRoot))) {
       return
     }
 

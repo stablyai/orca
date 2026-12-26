@@ -33,7 +33,20 @@ function getEqualizeWeight(
   return weight
 }
 
-export function equalizePaneSplitSizes(root: HTMLElement | null): boolean {
+/** The top split of the row or column `split` belongs to; panes nest as a binary tree. */
+export function findSameAxisRunRoot(split: HTMLElement): HTMLElement {
+  const parent = split.parentElement
+  return parent?.classList.contains('pane-split') &&
+    getSplitDirection(parent) === getSplitDirection(split)
+    ? findSameAxisRunRoot(parent)
+    : split
+}
+
+/** With `onlyDirection`, splits on the other axis, and everything inside them, keep their sizes. */
+export function equalizePaneSplitSizes(
+  root: HTMLElement | null,
+  onlyDirection?: 'vertical' | 'horizontal'
+): boolean {
   if (!root) {
     return false
   }
@@ -46,6 +59,9 @@ export function equalizePaneSplitSizes(root: HTMLElement | null): boolean {
     }
 
     const direction = getSplitDirection(el)
+    if (onlyDirection && direction !== onlyDirection) {
+      return
+    }
     const children = findPaneChildren(el)
     if (children.length >= 2) {
       for (const child of children) {
@@ -66,38 +82,4 @@ export function equalizePaneSplitSizes(root: HTMLElement | null): boolean {
 
   visit(root)
   return changed
-}
-
-/**
- * Equalizes every pane along `split`'s axis in the same row or column, however the binary tree
- * nests them; cross-axis splits keep their ratios. Returns the outermost split it resized, or null.
- */
-export function equalizeSameAxisPaneRun(split: HTMLElement): HTMLElement | null {
-  const direction = getSplitDirection(split)
-  let runRoot = split
-  for (
-    let parent = runRoot.parentElement;
-    parent?.classList.contains('pane-split') && getSplitDirection(parent) === direction;
-    parent = parent.parentElement
-  ) {
-    runRoot = parent
-  }
-
-  const weights = new Map<HTMLElement, number>()
-  let changed = false
-  const visit = (el: HTMLElement): void => {
-    for (const child of findPaneChildren(el)) {
-      const nextFlex = `${getEqualizeWeight(child, direction, weights)} 1 0%`
-      if (child.style.flex !== nextFlex) {
-        child.style.flex = nextFlex
-        changed = true
-      }
-      if (child.classList.contains('pane-split') && getSplitDirection(child) === direction) {
-        visit(child)
-      }
-    }
-  }
-
-  visit(runRoot)
-  return changed ? runRoot : null
 }
