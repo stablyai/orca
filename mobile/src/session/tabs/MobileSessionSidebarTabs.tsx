@@ -56,7 +56,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick,
   onStopTabs,
   keepsRunningOnClose,
-  onCurrentLayout
+  currentRowRef
 }: {
   activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
   handleCloseSessionTab: MobileSessionGroups['closeActions']['handleCloseSessionTab']
@@ -69,7 +69,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onStopTabs: (stop: MobileSessionTabStop) => void
   /** Chats whose close only hides the tab (the host's `runsForBot`) skip the stop confirm. */
   keepsRunningOnClose?: (tab: MobileSessionTabSummary['tab']) => boolean
-  onCurrentLayout: (row: HostInstance) => void
+  currentRowRef: (row: HostInstance | null) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -169,7 +169,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         row={row}
         current={row.tab.id === activeSessionTabId}
         onPick={onPick}
-        onCurrentLayout={onCurrentLayout}
+        currentRowRef={currentRowRef}
         closeRows={closeRows}
         t={t}
       />
@@ -204,7 +204,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
               row={row}
               current={row.tab.id === activeSessionTabId}
               onPick={onPick}
-              onCurrentLayout={onCurrentLayout}
+              currentRowRef={currentRowRef}
               iconColor={colors.textMuted}
             />
           ),

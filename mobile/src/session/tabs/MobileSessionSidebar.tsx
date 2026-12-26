@@ -1,6 +1,7 @@
 import type { MobileSessionGroups } from '../mobile-session-groups'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -134,12 +135,14 @@ export function MobileSessionSidebar({
   const createDisabled = createTabBusy || connState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
   const reduceMotion = useReduceMotion()
-  // Opening on a long list shows the current tab: scrolled to a third of the way down, once.
+  // A late workspace name can wrap and shrink the list after its first layout.
   const scrollRef = useRef<ScrollViewInstance>(null)
   const contentRef = useRef<HostInstance>(null)
+  const frame = useRef({ height: 0, covered: 0, offsetY: 0 })
   const scrolledRef = useRef(false)
   const [scrolled, setScrolled] = useState(false)
   const syncScrolled = useCallback((offsetY: number) => {
+    frame.current.offsetY = offsetY
     const next = isSidebarHeaderScrolled(offsetY)
     if (next !== scrolledRef.current) {
       scrolledRef.current = next
@@ -152,30 +155,40 @@ export function MobileSessionSidebar({
     },
     [syncScrolled]
   )
-  const frame = useRef({ height: 0, covered: 0 })
   frame.current.covered = pillBottom + PILL_HEIGHT + spacing.lg
-  const revealed = useRef(false)
+  const currentRow = useRef<HostInstance | null>(null)
+  const manuallyScrolled = useRef(false)
+  const scrolling = useRef(false)
   const revealCurrent = useCallback(
-    (row: HostInstance) => {
-      if (revealed.current) {
+    (row: HostInstance | null, retry = false) => {
+      if (!retry) {
+        if (currentRow.current === row) {
+          return
+        }
+        currentRow.current = row
+        manuallyScrolled.current = false
+      }
+      const canReveal = () =>
+        row === currentRow.current && !manuallyScrolled.current && !scrolling.current
+      if (row === null || frame.current.height <= 0 || !canReveal()) {
         return
       }
-      revealed.current = true
       // A frame later, so the folds above it have their heights.
       requestAnimationFrame(() => {
         const content = contentRef.current
-        if (content === null) {
+        if (content === null || !canReveal()) {
           return
         }
         row.measureLayout(content, (_x, y, _width, height) => {
-          const { height: viewport, covered } = frame.current
+          const { height: viewport, covered, offsetY } = frame.current
           const targetY = computeSidebarRevealScrollY({
             rowY: y,
             rowHeight: height,
             viewportHeight: viewport,
+            offsetY,
             coveredBottom: covered
           })
-          if (targetY === null) {
+          if (targetY === null || !canReveal()) {
             return
           }
           scrollRef.current?.scrollTo({ y: targetY, animated: false })
@@ -185,16 +198,29 @@ export function MobileSessionSidebar({
     },
     [syncScrolled]
   )
+  // React Native Web forwards wheel events without starting a native drag.
+  const onWheel = (event: WheelEvent) => {
+    if (!event.ctrlKey && event.deltaY !== 0) {
+      manuallyScrolled.current = true
+    }
+  }
+  const finishScroll = () => {
+    if (!scrolling.current) {
+      return
+    }
+    scrolling.current = false
+    // A different tab may have become current during the gesture.
+    revealCurrent(currentRow.current, true)
+  }
   return (
-    <View style={styles.panel}>
-      <View
-        style={[
-          styles.header,
-          scrolled && styles.headerScrolled,
-          { paddingTop: insets.top + spacing.md }
-        ]}
+    <View style={[styles.panel, { paddingTop: insets.top }]}>
+      <ScrollView
+        style={[styles.header, scrolled && styles.headerScrolled]}
+        contentContainerStyle={styles.headerContent}
+        alwaysBounceVertical={false}
+        scrollsToTop={false}
       >
-        <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
+        <Text style={styles.titleText} accessibilityRole="header">
           {worktreeName || t('session.header.terminalTitle', 'Terminal')}
         </Text>
         <View style={styles.placeRow}>
@@ -205,12 +231,28 @@ export function MobileSessionSidebar({
             {place}
           </Text>
         </View>
-      </View>
+      </ScrollView>
       <ScrollView
         ref={scrollRef}
+        {...(Platform.OS === 'web' ? { onWheel } : {})}
         onLayout={(event) => {
-          frame.current.height = event.nativeEvent.layout.height
+          const height = event.nativeEvent.layout.height
+          const previous = frame.current.height
+          frame.current.height = height
+          const row = currentRow.current
+          if (row && (previous === 0 || height < previous)) {
+            revealCurrent(row, true)
+          }
         }}
+        onScrollBeginDrag={() => {
+          scrolling.current = true
+          manuallyScrolled.current = true
+        }}
+        onScrollEndDrag={finishScroll}
+        onMomentumScrollBegin={() => {
+          scrolling.current = true
+        }}
+        onMomentumScrollEnd={finishScroll}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[
@@ -232,7 +274,7 @@ export function MobileSessionSidebar({
             onPick={onPick}
             onStopTabs={onStopTabs}
             keepsRunningOnClose={keepsRunningOnClose}
-            onCurrentLayout={revealCurrent}
+            currentRowRef={revealCurrent}
           />
           <MobileSessionOtherWorkspaces
             hostId={hostId}
@@ -286,12 +328,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   content: { paddingLeft: spacing.sm, paddingRight: spacing.xs },
   // A drawer's title, not a page's: 18 pt on the 20 pt rail, with a hairline only once scrolled.
   header: {
+    flexGrow: 0,
+    flexShrink: 0,
+    maxHeight: '40%',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'transparent'
+  },
+  headerContent: {
+    paddingTop: spacing.md,
     paddingLeft: spacing.sm + spacing.md,
     paddingRight: spacing.xs + spacing.sm,
     paddingBottom: spacing.sm,
-    gap: spacing.xxs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'transparent'
+    gap: spacing.xxs
   },
   headerScrolled: { borderBottomColor: colors.separator },
   titleText: { ...type.detailTitle, color: colors.textPrimary },
