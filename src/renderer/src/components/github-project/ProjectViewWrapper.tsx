@@ -143,7 +143,7 @@ function ProjectViewBody({
       backLabel: t('auto.components.github.project.ProjectViewWrapper.1aa7c952b9', 'Project view'),
       onUse: (item: GitHubWorkItem) => {
         rowActions.setDialogRepoItem(null)
-        // Project actions start work immediately, using the row's repository.
+        // Project actions start work immediately; TaskPage’s background creation flow does not apply.
         void launchWorkItemDirect({
           item,
           repoId: dialogItem.workItem.repoId,
