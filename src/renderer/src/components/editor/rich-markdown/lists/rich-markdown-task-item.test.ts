@@ -50,3 +50,14 @@ it('keeps the typed text in a bullet nested under one that starts with a heading
     editor.destroy()
   }
 })
+
+it('keeps a real task below a bullet with a bare checkbox', () => {
+  const editor = createEditor('- [ ]\n- [x] Later')
+  try {
+    const { doc } = editor.state
+    expect(doc.children.map(({ type }) => type.name)).toEqual(['bulletList', 'taskList'])
+    expect(doc.child(1).child(0).attrs.checked).toBe(true)
+  } finally {
+    editor.destroy()
+  }
+})
