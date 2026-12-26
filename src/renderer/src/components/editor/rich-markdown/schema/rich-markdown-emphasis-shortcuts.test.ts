@@ -66,4 +66,7 @@ it('never marks the words between two pairs when an earlier pair stays text', ()
   const starsInCode = '用`a**b`时，请**注意**和**重启**'
   expect(savedAfterTyping(starsInCode)).toBe(starsInCode)
   expect(savedAfterPasting(starsInCode)).toBe(starsInCode)
+  const starsEndCode = '用`变量**`和**重要**的'
+  expect(savedAfterTyping(starsEndCode)).toBe(starsEndCode)
+  expect(savedAfterPasting(starsEndCode)).toBe('用`变量**`和\\*\\*重要\\*\\*的')
 })

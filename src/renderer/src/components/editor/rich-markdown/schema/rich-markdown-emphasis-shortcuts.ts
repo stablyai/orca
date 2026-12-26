@@ -56,7 +56,7 @@ function emphasisAfterCjkRules(
   // Code spans match without a group, so the paste rule steps over them.
   const pasted = new RegExp(`\`+[^\`]*\`+|${source}`, 'gu')
 
-  const input = markInputRule({ find: new RegExp(`${source}(?<!\`.*)$`, 'u'), type })
+  const input = markInputRule({ find: new RegExp(`${source}$(?<!\`.*)`, 'u'), type })
   const paste = markPasteRule({
     find: (block) =>
       block.length > MAX_PASTED_BLOCK_LENGTH
@@ -68,18 +68,14 @@ function emphasisAfterCjkRules(
           })).filter(({ replaceWith }) => replaceWith),
     type
   })
-  // An earlier delimiter that stayed text may own this one, which would mark the words between.
-  const followsLiteralDelimiter = ({
-    state,
-    range
-  }: {
-    state: EditorState
-    range: Range
-  }): boolean => hasLiteralDelimiterBefore(state.doc.resolve(range.from), delimiter)
+  // A delimiter in code is text, and an earlier one that stayed text may own this one.
+  const mayMarkWrongWords = ({ state, range }: { state: EditorState; range: Range }): boolean =>
+    hasLiteralDelimiterBefore(state.doc.resolve(range.from), delimiter) ||
+    state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code)
   return {
     input: new InputRule({
       find: input.find,
-      handler: (props) => (followsLiteralDelimiter(props) ? null : input.handler(props))
+      handler: (props) => (mayMarkWrongWords(props) ? null : input.handler(props))
     }),
     paste: new PasteRule({
       find: paste.find,
@@ -88,7 +84,7 @@ function emphasisAfterCjkRules(
           // Null leaves the whole paste as text.
           return null
         }
-        return followsLiteralDelimiter(props) ? undefined : paste.handler(props)
+        return mayMarkWrongWords(props) ? undefined : paste.handler(props)
       }
     })
   }
