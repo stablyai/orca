@@ -29,15 +29,25 @@ const bumpObs = (k: string, d: number, n = (activePurposes.get(k) ?? 0) + d) =>
 export const mobileMentionReadLimiter = createPairedHostReadLimiter()
 
 export async function readHostBotPurposesRaw(
-  client: RpcClient
+  client: RpcClient,
+  exec?: ExecutionHostId
 ): Promise<ReadonlyMap<string, string>> {
+  const connection =
+    exec && exec !== LOCAL_EXECUTION_HOST_ID ? purposeConnection(client, exec) : undefined
+  const started = connection?.epoch()
   const epoch = hostConnectionEpoch(client)
   const outcome = await botRoster.request(client, { withoutChats: true })
-  if (epoch !== hostConnectionEpoch(client)) {
+  if (epoch !== hostConnectionEpoch(client) || connection?.epoch() !== started) {
     throw new ReadCrossedReconnectError()
   }
   const { bots } = botRoster.interpret(outcome)
-  return new Map(bots.flatMap((bot) => (bot.specialty ? [[bot.id, bot.specialty]] : [])))
+  const data = new Map<string, string>(
+    bots.flatMap((bot) => (bot.specialty ? [[bot.id, bot.specialty]] : []))
+  )
+  if (started !== undefined) {
+    purposeEpochs.set(data, started)
+  }
+  return data
 }
 
 export async function readHostBotPurposes(
@@ -50,20 +60,7 @@ export async function readHostBotPurposes(
   const cid = inp?.clientId
   const k = r && !r.live && t && typeof cid === 'number' ? obsKey(r.hostId, t.exec, cid) : null
   const o = { priority: true, wanted: k ? () => (activePurposes.get(k) ?? 0) > 0 : undefined }
-  const res = await mobileMentionReadLimiter.run(async () => {
-    const exec = t?.exec ?? LOCAL_EXECUTION_HOST_ID
-    if (exec === LOCAL_EXECUTION_HOST_ID) {
-      return readHostBotPurposesRaw(client)
-    }
-    const { epoch } = purposeConnection(client, exec)
-    const started = epoch()
-    const data = await readHostBotPurposesRaw(client)
-    if (epoch() !== started) {
-      throw new ReadCrossedReconnectError()
-    }
-    purposeEpochs.set(data, started)
-    return data
-  }, o)
+  const res = await mobileMentionReadLimiter.run(() => readHostBotPurposesRaw(client, t?.exec), o)
   if (!res) {
     throw new Error('Cancelled')
   }
@@ -116,7 +113,7 @@ export function useBotPurposes(
     bumpObs(key, 1)
     return () => bumpObs(key, -1)
   }, [key])
-  const query = useHostQuery(
+  const { data, refetch } = useHostQuery(
     remote ? remotePurposesQuery : botPurposesQuery,
     { hostId: pairedHostId ?? '', client },
     { exec },
@@ -133,19 +130,21 @@ export function useBotPurposes(
     let last = (cached && purposeEpochs.get(cached)) ?? epoch()
     const refresh = () => {
       const current = epoch()
-      if (current === last || paired.getState() !== 'connected') {
+      if (current === last || client.getState() !== 'connected') {
         return
       }
       last = current
-      void queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
+      void refetch({ cancelRefetch: false })
     }
     refresh()
     const stopFeed = feed?.observe(refresh)
     const stopState = paired.onStateChange(refresh)
+    const stopRoute = client !== paired ? client.onStateChange(refresh) : undefined
     return () => {
+      stopRoute?.()
       stopFeed?.()
       stopState()
     }
-  }, [queryClient, enabled, remote, client, pairedHostId, exec, clientId])
-  return query.data ?? NO_PURPOSES
+  }, [queryClient, refetch, enabled, remote, client, pairedHostId, exec, clientId])
+  return data ?? NO_PURPOSES
 }

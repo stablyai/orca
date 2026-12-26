@@ -1,5 +1,5 @@
 // Guards #85126 against scanning and refreshing every server for one mobile bot change.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { hashKey, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { hostQueryOptions } from '../../query/host-query'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { serverRouteRpcClient } from '../../worktree/execution-hosts/server-route-rpc-client'
@@ -23,8 +24,10 @@ import {
 import {
   botPurposesQuery,
   mobileMentionReadLimiter,
+  readHostBotPurposesRaw,
   useBotPurposes
 } from '../create/use-bot-purposes'
+import { botClientId } from './host-bots-read'
 import {
   BOT_PURPOSES_FAMILY,
   evictUnwatchedHostBots,
@@ -133,7 +136,8 @@ async function watchPurposes(
   io: ReturnType<typeof countIo>,
   size: number,
   watchers = size,
-  route: 'local' | 'routed' | 'scoped' = 'routed'
+  route: 'local' | 'routed' | 'scoped' = 'routed',
+  prefetch = false
 ) {
   let generation = 1
   let connected = true
@@ -170,11 +174,24 @@ async function watchPurposes(
   const stop = feed.subscribe(() => {}, true)
   await feed.read()
   const purposes = new Set<string>()
+  const targetFor = (exec: `runtime:${string}`) =>
+    route === 'scoped'
+      ? scopeRpcClientToExecutionHost(client, exec)
+      : serverRouteRpcClient(client, exec)
+  if (prefetch) {
+    const exec = hosts[0].hostId
+    const target = targetFor(exec)
+    const options = hostQueryOptions(
+      botPurposesQuery,
+      target,
+      'pair',
+      { exec },
+      { clientId: botClientId(target) }
+    )
+    await cache.prefetchQuery({ ...options, queryFn: () => readHostBotPurposesRaw(target, exec) })
+  }
   function Observer({ exec, active }: { active: boolean; exec: `runtime:${string}` }) {
-    const target =
-      route === 'scoped'
-        ? scopeRpcClientToExecutionHost(client, exec)
-        : serverRouteRpcClient(client, exec)
+    const target = targetFor(exec)
     const purpose = useBotPurposes(
       route === 'local' ? client : target,
       'pair',
@@ -204,6 +221,9 @@ async function watchPurposes(
   }
   await advance()
   expect(purposes.size).toBe(watchers)
+  if (prefetch) {
+    expect(reads).toEqual(['runtime:0'])
+  }
   reads.length = 0
   const desktop = client.streams.find((s) => !s.envelope?.executionHost)
   const server =
@@ -356,6 +376,59 @@ const remoteRefreshes = [
   ['scoped', 'returnServer']
 ] as const
 
+it.each(remoteRefreshes)('avoids exact cache scans on %s %s', async (route, event) => {
+  vi.useFakeTimers()
+  const io = countIo()
+  try {
+    await expectIoAtScale(
+      async (size) => {
+        const state = await watchPurposes(io, 10, 1, route)
+        const hash = vi.fn(hashKey)
+        state.cache.setQueryDefaults(['unrelated'], { queryKeyHashFn: hash })
+        for (let i = 0; i < size; i++) {
+          state.cache.setQueryData(['unrelated', i], i)
+        }
+        hash.mockClear()
+        return { ...state, hash }
+      },
+      async (state) => {
+        const scans = vi.spyOn(state.cache.getQueryCache(), 'findAll')
+        state.render([])
+        state.render([state.hosts[0]])
+        await state[event]()
+        expect.soft(state.hash).not.toHaveBeenCalled()
+        expect.soft(scans.mock.calls.filter(([filters]) => filters?.exact)).toHaveLength(0)
+        expect(state.reads).toEqual(['runtime:0'])
+      },
+      { n: 10, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: (state) => state.cleanup() }
+    )
+  } finally {
+    io.restore()
+  }
+})
+
+it('waits for the routed server when the desktop reconnects first', async () => {
+  vi.useFakeTimers()
+  const io = countIo()
+  try {
+    await expectIoAtScale(
+      (size) => watchPurposes(io, size, 1),
+      async ({ hosts, notice, reconnect, reads }) => {
+        hosts[0].relay = 'unavailable'
+        await notice()
+        await reconnect()
+        expect.soft([...reads]).toEqual([])
+        hosts[0].relay = 'ready'
+        await notice()
+        expect.soft(reads).toEqual(['runtime:0'])
+      },
+      { n: 10, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: (state) => state.cleanup() }
+    )
+  } finally {
+    io.restore()
+  }
+})
+
 it.each(remoteRefreshes)(
   'keeps %s descriptions through a pending and failed %s refresh',
   async (route, event) => {
@@ -433,30 +506,32 @@ it.each(['local', 'routed', 'scoped'] as const)(
   }
 )
 
-it.each(remoteRefreshes)(
-  'refreshes a cached %s roster after %s while unmounted',
-  async (route, event) => {
-    vi.useFakeTimers()
-    const io = countIo()
-    const state = await watchPurposes(io, 2, 1, route)
-    const { seen, reads, reply, advance, render, hosts, cleanup } = state
-    try {
-      render([])
-      await state[event]()
-      expect(reads).toEqual([])
-      seen.length = 0
-      reply.specialty = 'Updated'
-      render([hosts[0]])
-      expect.soft(seen).toEqual(['runtime:0'])
-      await advance()
-      expect(reads).toEqual(['runtime:0'])
-      expect(seen.at(-1)).toBe('Updated')
-    } finally {
-      cleanup()
-      io.restore()
+for (const prefetch of [false, true]) {
+  it.each(remoteRefreshes)(
+    `refreshes a ${prefetch ? 'prefetched' : 'cached'} %s roster after %s while unmounted`,
+    async (route, event) => {
+      vi.useFakeTimers()
+      const io = countIo()
+      const state = await watchPurposes(io, 2, 1, route, prefetch)
+      const { seen, reads, reply, advance, render, hosts, cleanup } = state
+      try {
+        render([])
+        await state[event]()
+        expect(reads).toEqual([])
+        seen.length = 0
+        reply.specialty = 'Updated'
+        render([hosts[0]])
+        expect.soft(seen).toEqual(['runtime:0'])
+        await advance()
+        expect(reads).toEqual(['runtime:0'])
+        expect(seen).toEqual(['runtime:0', 'Updated'])
+      } finally {
+        cleanup()
+        io.restore()
+      }
     }
-  }
-)
+  )
+}
 
 it('retries a scoped roster already on the wire when its server returns', async () => {
   vi.useFakeTimers()
