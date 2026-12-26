@@ -4,10 +4,10 @@ import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent
 import type {
   ClaudePermissionHold,
   ClaudePermissionHolds
-} from '../../../../agent-hooks/server/claude-permission-hook-hold'
+} from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
 import type {
-  WorkerApprovalDecision,
+  WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -171,10 +171,14 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     return this.claude.isHeld(approvalId) || this.antigravity.isHeld(approvalId)
   }
 
+  hasOpenApproval(paneKey?: string): boolean {
+    return this.claude.hasOpenApproval(paneKey) || this.antigravity.hasOpenApproval(paneKey)
+  }
+
   answer(input: {
     dispatchId: string
     approvalId: string
-    decision: WorkerApprovalDecision
+    decision: WorkerApprovalAnswerDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     return this.antigravity.isHeld(input.approvalId)

@@ -5,6 +5,8 @@ import type {
 import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { isProgramStatusRow } from '../../../../../../shared/program-status/program-status-row'
 import { useAppStore } from '../../../../store/index'
+import { makePaneKey, parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 
 export type ResourceOwnerUsage = { memory: number }
 
@@ -14,6 +16,8 @@ export type ResourceOwnerSplit = {
   browsers?: ResourceOwnerUsage
   agents: ResourceOwnerUsage
   yourProcesses: ResourceOwnerUsage
+  /** Teammates' terminals and chats on this machine; absent when none runs here. */
+  teammates?: ResourceOwnerUsage
 }
 
 type DaemonSessionFacts = Pick<PtyListedSession, 'id' | 'paneKey' | 'agentOwnership'>
@@ -44,7 +48,10 @@ export function splitSnapshotByOwner(
     orca: { memory: snapshot.app.memory },
     ...(browserMemory > 0 ? { browsers: { memory: browserMemory } } : {}),
     agents,
-    yourProcesses
+    yourProcesses,
+    ...(snapshot.teammates
+      ? { teammates: { memory: snapshot.teammates.reduce((sum, t) => sum + t.memory, 0) } }
+      : {})
   }
 }
 
@@ -71,13 +78,19 @@ export function sharedAgentProcessUsage(
   return memory > 0 ? { cpu: Math.max(0, cpu), memory } : null
 }
 
-/** Panes with a real agent; a finished program's kept result row is not one. */
-export function readAgentPaneKeys(): { has(paneKey: string): boolean } {
+/** Panes with a real agent, not a kept program row; server keys are read as this window mirrors them. */
+export function readAgentPaneKeys(serverKeys = false): { has(paneKey: string): boolean } {
   const statuses = useAppStore.getState().agentStatusByPaneKey
+  const isAgent = (paneKey: string): boolean => {
+    const entry = statuses.get(paneKey)
+    return entry !== undefined && !isProgramStatusRow(entry)
+  }
   return {
     has: (paneKey) => {
-      const entry = statuses.get(paneKey)
-      return entry !== undefined && !isProgramStatusRow(entry)
+      const parsed = serverKeys ? parsePaneKey(paneKey) : null
+      return parsed
+        ? isAgent(makePaneKey(toWebTerminalSurfaceTabId(parsed.tabId), parsed.leafId))
+        : isAgent(paneKey)
     }
   }
 }

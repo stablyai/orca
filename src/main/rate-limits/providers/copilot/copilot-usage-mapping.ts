@@ -28,6 +28,8 @@ const copilotQuotaSnapshotSchema = lazyZodSchema(() =>
 export const copilotUserResponseSchema = lazyZodSchema(() =>
   z.object({
     login: z.string().trim().min(1).optional(),
+    // Why lenient: the SKU only drives the plan label, so an odd value must not fail the parse.
+    access_type_sku: z.string().optional().catch(undefined),
     copilot_plan: z.string().trim().min(1).optional(),
     endpoints: z.object({ api: z.string().trim().min(1).optional() }).optional(),
     quota_reset_date_utc: z.string().trim().min(1).optional(),
@@ -45,7 +47,14 @@ export const copilotUserResponseSchema = lazyZodSchema(() =>
 export type CopilotUserResponse = z.infer<typeof copilotUserResponseSchema>
 type CopilotQuotaSnapshot = z.infer<typeof copilotQuotaSnapshotSchema>
 
-export function formatCopilotPlanType(rawPlan: string | null | undefined): string | null {
+export function formatCopilotPlanType(
+  response: Pick<CopilotUserResponse, 'access_type_sku' | 'copilot_plan'> | null | undefined
+): string | null {
+  // Why: GitHub reports Copilot Free as copilot_plan 'individual' (same as Pro); only the SKU differs.
+  if (response?.access_type_sku === 'free_limited_copilot') {
+    return 'Free'
+  }
+  const rawPlan = response?.copilot_plan
   const normalized = rawPlan?.trim().toLowerCase()
   if (!normalized) {
     return null
@@ -91,6 +100,12 @@ function usedPercentFromSnapshot(snapshot: CopilotQuotaSnapshot | undefined): nu
   if (snapshot.unlimited === true) {
     return 0
   }
+  // Why: a zero entitlement means the plan includes no allowance (e.g. Free premium
+  // requests); percent_remaining 0 there is not "100% used". has_quota is not used
+  // because it is also false for an exhausted quota, which must still read 100%.
+  if (snapshot.entitlement === 0) {
+    return null
+  }
   if (
     typeof snapshot.percent_remaining === 'number' &&
     Number.isFinite(snapshot.percent_remaining)
@@ -110,12 +125,19 @@ function usedPercentFromSnapshot(snapshot: CopilotQuotaSnapshot | undefined): nu
   return null
 }
 
+// Why: premium_interactions carries the org-budget signal for "unlimited" seats, and
+// has_quota false is the only sign that budget ran out (percent_remaining stays 100).
+function aicUsedPercentFromSnapshot(snapshot: CopilotQuotaSnapshot | undefined): number | null {
+  return snapshot?.unlimited === true && snapshot.has_quota === false
+    ? 100
+    : usedPercentFromSnapshot(snapshot)
+}
+
 function toBucket(
   name: string,
-  snapshot: CopilotQuotaSnapshot | undefined,
+  usedPercent: number | null,
   resetsAt: number | null
 ): RateLimitBucket | null {
-  const usedPercent = usedPercentFromSnapshot(snapshot)
   if (usedPercent === null) {
     return null
   }
@@ -140,15 +162,27 @@ export function mapCopilotUserToRateLimits(args: {
   const snapshots = response.quota_snapshots
   const buckets: RateLimitBucket[] = []
 
-  const aic = toBucket(COPILOT_AIC_BUCKET_NAME, snapshots?.premium_interactions, resetsAt)
+  const aic = toBucket(
+    COPILOT_AIC_BUCKET_NAME,
+    aicUsedPercentFromSnapshot(snapshots?.premium_interactions),
+    resetsAt
+  )
   if (aic) {
     buckets.push(aic)
   }
-  const chat = toBucket(COPILOT_CHAT_BUCKET_NAME, snapshots?.chat, resetsAt)
+  const chat = toBucket(
+    COPILOT_CHAT_BUCKET_NAME,
+    usedPercentFromSnapshot(snapshots?.chat),
+    resetsAt
+  )
   if (chat) {
     buckets.push(chat)
   }
-  const completions = toBucket(COPILOT_COMPLETIONS_BUCKET_NAME, snapshots?.completions, resetsAt)
+  const completions = toBucket(
+    COPILOT_COMPLETIONS_BUCKET_NAME,
+    usedPercentFromSnapshot(snapshots?.completions),
+    resetsAt
+  )
   if (completions) {
     buckets.push(completions)
   }
@@ -159,7 +193,7 @@ export function mapCopilotUserToRateLimits(args: {
     weekly: null,
     monthly: null,
     buckets,
-    planType: formatCopilotPlanType(response.copilot_plan),
+    planType: formatCopilotPlanType(response),
     updatedAt: args.updatedAt ?? Date.now(),
     error: buckets.length === 0 ? 'Copilot returned no quota allowance for this account.' : null,
     status: buckets.length === 0 ? 'unavailable' : 'ok',

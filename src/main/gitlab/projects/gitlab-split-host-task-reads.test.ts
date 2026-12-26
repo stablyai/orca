@@ -17,7 +17,6 @@ import {
 import { getWorkItemDetails } from '../work-items/work-item-details'
 import { loadPullRequestLinkedIssue } from '../../source-control/pull-request-linked-issue'
 import { _resetKnownHostsCache } from './gitlab-known-host-probe'
-import { _resetProjectRefCache } from './gitlab-project-ref-resolution'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: vi.fn()
@@ -43,7 +42,6 @@ let calls: string[]
 
 beforeEach(async () => {
   _resetKnownHostsCache()
-  _resetProjectRefCache()
   calls = []
   repoPath = await mkdtemp(join(tmpdir(), 'gitlab-split-host-'))
   execFileSync('git', ['init', '--quiet', repoPath])

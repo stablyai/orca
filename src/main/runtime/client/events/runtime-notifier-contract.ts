@@ -1,5 +1,10 @@
+import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
+import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
+import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
-import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../../shared/bots/core/bot-change-scope'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type {
@@ -7,6 +12,7 @@ import type {
   RuntimeFileOpenPosition
 } from '../../../../shared/file-access/runtime-editor-file-open'
 import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
+import type { AgentHeldForUnsentTextEvent } from '../../../../shared/agent-accounts/usage-limited-switch'
 import type { AntigravityAccountSelectionChange } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AgentLaunchPaneVerdictEvent } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -44,7 +50,17 @@ import type {
   AgentPaneActivityChange
 } from '../../../../shared/agent-status/presentation/agent-list-status'
 
+export type ActivateWorktreeContext = {
+  hostId?: ExecutionHostId
+  allowRuntimeEnvironment?: true
+  fromCreate?: true
+  creatorWindowKey?: string
+}
+
+export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
 export type RuntimeNotifier = {
+  /** CLI hooks a launch in this terminal set up, for the window showing it. */
+  agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
     reason?: 'definition' | 'run' | 'usage'
@@ -66,13 +82,15 @@ export type RuntimeNotifier = {
   peerMailReturned?(): void
   mcpServersChanged?(): void
   workspaceCleanupRunFinished?(run: WorkspaceCleanupRunFinishedEvent['run']): void
+  codexHistorySizeChanged?(): void
   activateWorktree(
     repoId: string,
     worktreeId: string,
     setup?: CreateWorktreeResult['setup'],
     startup?: WorktreeStartupLaunch,
     defaultTabs?: CreateWorktreeResult['defaultTabs'],
-    providesInitialSurface?: boolean
+    providesInitialSurface?: boolean,
+    context?: ActivateWorktreeContext
   ): boolean | void
   createTerminal(
     worktreeId: string,
@@ -122,8 +140,10 @@ export type RuntimeNotifier = {
   ): Promise<AgentLaunchTabPublished>
   /** A launch pane's fate, for the window to keep on its tab or act on. */
   agentLaunchPaneVerdict?(event: AgentLaunchPaneVerdictEvent): void
+  /** A draft main was to paste into a window tab's agent never landed: the window says so. */
+  startupDraftNotPasted?(event: StartupDraftNotPastedEvent): void
   /** A launch's recipe when no reveal carried it, so resume can replay it. */
-  rememberLaunchRecipe?(recipe: PaneLaunchRecipe): void
+  rememberLaunchRecipe?(recipe: PaneLaunchRecipe, worktreeId: string): void
   /** A terminal worker's restart resume now waits on a person beside the cut chats. */
   restartOffersChanged?(): void
   resolveLegacyWorkerTerminalRecovery?(
@@ -135,18 +155,29 @@ export type RuntimeNotifier = {
   splitTerminal(
     tabId: string,
     paneRuntimeId: number,
-    opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'>
+    opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'> & { worktreeId: string }
   ): void
-  /** `recordInteraction: false` marks a title the host applied, not one the user typed. */
-  renameTerminal(tabId: string, title: string | null, options?: { recordInteraction: false }): void
+  /** `recordInteraction: false` marks a title the host applied, not one the user typed. Tab acts
+   *  name their tab's workspace, which the window guard reads (window-relay-guard.ts). */
+  renameTerminal(
+    tabId: string,
+    title: string | null,
+    worktreeId: string,
+    options?: { recordInteraction: false }
+  ): void
   /** False when the window could not be reached; absent on notifiers that predate pane titles. */
-  setPaneTitle?(tabId: string, leafId: string, title: string | null): boolean
+  setPaneTitle?(tabId: string, leafId: string, title: string | null, worktreeId: string): boolean
   focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
-  /** `userInitiated` lets a chat tab move the window to another worktree. */
-  focusEditorTab?(tabId: string, worktreeId: string, options?: { userInitiated: true }): void
-  closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
+  /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
+   *  worktree without showing that worktree. */
+  focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
+  closeSessionTab?(
+    tabId: string,
+    worktreeId: string,
+    options?: { force?: boolean }
+  ): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
   movePaneToNewTab?(
@@ -161,7 +192,7 @@ export type RuntimeNotifier = {
     navigation?: RuntimeNavigationTarget,
     position?: RuntimeFileOpenPosition
   ): void
-  /** Layout-owner builds: shows a tab main already wrote for a file it opened. */
+  /** Shows a tab main already wrote for a file it opened. */
   revealEditorTab?(reveal: RuntimeEditorTabReveal): void
   openDiff?(
     worktreeId: string,
@@ -173,11 +204,12 @@ export type RuntimeNotifier = {
     oldPath?: string
   ): void
   /** Closes the whole tab. */
-  closeTerminal(tabId: string): void
+  closeTerminal(tabId: string, worktreeId: string): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane?(tabId: string, leafId: string): void
+  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string): void
   closeTerminalTab?(
     tabId: string,
+    worktreeId: string,
     options?: { localPtyTeardownOwnedExternally?: boolean; force?: boolean }
   ): Promise<void>
   /** A sleep main runs, for the window to follow; optional as only the real bridge wires it. */
@@ -199,15 +231,30 @@ export type RuntimeNotifier = {
     cols: number,
     rows: number
   ): void
-  // Publish driver/clientId so the lock banner distinguishes mobile actors; boolean lock state loses identity (docs/mobile-presence-lock.md).
+  // Publish driver/clientId so the lock banner distinguishes mobile actors; boolean lock state loses identity.
   terminalDriverChanged(ptyId: string, driver: RuntimeTerminalDriverState): void
   nativeChatLaunchDraftResolved?(
     tabId: string,
-    resolution: { text: string; createdAt: number }
+    resolution: { text: string; createdAt: number },
+    worktreeId: string
   ): void
   browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
   browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void
   clientHostedBrowserRowsChanged?(event: ClientHostedBrowserRowsEvent): void
+  emulatorAutoAttach?(
+    worktreeId: string,
+    info: EmulatorSessionInfo,
+    openTab?: boolean,
+    split?: EmulatorTabSplit
+  ): boolean | void
+  emulatorPaneFocus?(worktreeId: string): boolean | void
+  emulatorSessionEnded?(
+    worktreeId: string,
+    deviceUdid: string,
+    deviceStopped: boolean
+  ): boolean | void
+  /** An account switch left this terminal's agent where it was, to keep the text in its prompt. */
+  agentHeldForUnsentText?(ptyId: string, event: AgentHeldForUnsentTextEvent): void
   /** The CLI, a phone or another client switched an agent's account on this host. */
   accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(
     agent: A,

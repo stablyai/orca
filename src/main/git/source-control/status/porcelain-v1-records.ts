@@ -1,26 +1,33 @@
-/** Rename/copy origins are consumed rather than reported as records. */
 export type PorcelainV1Record = {
   xy: string
   path: string
 }
 
-/** Parse raw NUL paths to avoid quoted-path mismatches; rename/copy records also consume an origin field. */
-export function parsePorcelainV1Records(stdout: string): PorcelainV1Record[] {
+/** A porcelain v1 -z rename or copy has a second NUL field, the original path without a status. */
+export function forEachPorcelainV1Record(
+  stdout: string,
+  visit: (entry: string, originalPath?: string) => void
+): void {
   const fields = stdout.split('\0')
-  const records: PorcelainV1Record[] = []
-
   for (let index = 0; index < fields.length; index++) {
-    const field = fields[index]
-    // Ignore trailing empties and fields too short for XY<space><path>.
-    if (field.length < 4) {
+    const entry = fields[index]
+    if (!entry) {
       continue
     }
-    const xy = field.slice(0, 2)
-    records.push({ xy, path: field.slice(3) })
-    if (xy.includes('R') || xy.includes('C')) {
-      index++
-    }
+    const paired =
+      entry.length >= 4 &&
+      entry[2] === ' ' &&
+      (entry[0] === 'R' || entry[0] === 'C' || entry[1] === 'R' || entry[1] === 'C')
+    visit(entry, paired ? fields[++index] : undefined)
   }
+}
 
+export function parsePorcelainV1Records(stdout: string): PorcelainV1Record[] {
+  const records: PorcelainV1Record[] = []
+  forEachPorcelainV1Record(stdout, (entry) => {
+    if (entry.length >= 4) {
+      records.push({ xy: entry.slice(0, 2), path: entry.slice(3) })
+    }
+  })
   return records
 }

@@ -10,15 +10,22 @@ import { answerWithNoTools } from './mcp-no-tools-server'
 
 export { HttpBridge } from './mcp-http-bridge'
 
+const STDIO_MAX_BUFFER_BYTES = 64 * 1024 * 1024
+
 type CommandConnection = Extract<McpServerConnection, { command: string }>
-export type RunMcpCommand = (connection: CommandConnection, cwd: string) => Promise<number>
+export type RunMcpCommand = (
+  connection: CommandConnection,
+  cwd: string,
+  options?: { normalizeForAntigravity?: boolean }
+) => Promise<number>
 
 /** Bridges until the agent closes stdin (or the command ends); resolves to the exit code. */
 export async function bridgeMcpServer(
   connect: Connect,
   version: string,
   runCommand: RunMcpCommand,
-  cwd = process.cwd()
+  cwd = process.cwd(),
+  options: { normalizeForAntigravity?: boolean } = {}
 ): Promise<number> {
   const connection = await connect()
   if (!connection.on) {
@@ -26,15 +33,26 @@ export async function bridgeMcpServer(
     return 0
   }
   if ('command' in connection) {
-    return await runCommand(connection, cwd)
+    return await runCommand(connection, cwd, options)
   }
-  const bridge = new HttpBridge(new StdioServerTransport(), connection, connect)
+  const bridge = new HttpBridge(
+    new StdioServerTransport(process.stdin, process.stdout, {
+      maxBufferSize: STDIO_MAX_BUFFER_BYTES
+    }),
+    connection,
+    connect,
+    undefined,
+    undefined,
+    options.normalizeForAntigravity === true
+  )
   await bridge.run()
   return 0
 }
 
-async function serveNoTools(version: string): Promise<void> {
-  const stdio = new StdioServerTransport()
+export async function serveNoTools(version: string): Promise<void> {
+  const stdio = new StdioServerTransport(process.stdin, process.stdout, {
+    maxBufferSize: STDIO_MAX_BUFFER_BYTES
+  })
   answerWithNoTools(stdio, version)
   const ended = waitForShutdown()
   await stdio.start()

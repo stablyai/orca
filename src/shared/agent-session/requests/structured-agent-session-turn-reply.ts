@@ -1,20 +1,103 @@
-import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
+import { isAgentSessionReplyBoundaryFrame } from '../journal/agent-session-reply-boundary'
+import { plainReplyText } from '../../native-chat/transcript/folding/native-chat-repeated-bot-answer'
+import { isWordlessProviderFrame } from '../../native-chat/transcript/notices/native-chat-provider-frame-summary'
+import { parseAskFromToolInput } from '../../native-chat/input/native-chat-ask'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
 import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
-import { addressedBotWords, isQuietBotResult } from '../../bot-quiet-result'
+import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 
-/** A message that is only the quiet marker, however dressed: it says nothing to anyone. */
-function quietOnly(said: string): boolean {
-  return isQuietBotResult(said) && addressedBotWords(said) === null
+/** `question`: on a question asked without waiting, its words without the choices. */
+type ReplyPart = { text: string; question?: string }
+
+function questionAskedWithoutWaiting(body: AgentJournalItemBody): string | undefined {
+  if (body.kind !== 'message') {
+    return undefined
+  }
+  for (const block of body.blocks) {
+    const ask =
+      block.type === 'tool-call' ? parseAskFromToolInput(block.name, block.input) : undefined
+    if (ask?.replyAsMessage) {
+      return ask.questions
+        .map(({ question }) => question)
+        .join('\n\n')
+        .trim()
+    }
+  }
+  return undefined
+}
+
+/** The reply as written, less exact copies of a question it holds. */
+function joinReplyParts(parts: readonly ReplyPart[]): string {
+  const asked = new Set<string>()
+  for (const { text, question } of parts) {
+    if (question !== undefined) {
+      asked.add(text).add(question)
+    }
+  }
+  const sent = new Set<string>()
+  return parts
+    .filter(({ text, question }) => {
+      if (question === undefined) {
+        return !asked.has(text)
+      }
+      const repeated = sent.has(text)
+      sent.add(text).add(question)
+      return !repeated
+    })
+    .map(({ text }) => text)
+    .join('\n\n')
+}
+
+function plainReply(item: AgentJournalRenderItem): string | undefined {
+  return item.body.kind === 'message' && !item.shortened && rootAssistantProse(item)
+    ? plainReplyText(item.body.blocks)
+    : undefined
+}
+
+/** A wakeup can repeat a reply word for word; only thinking and undrawn rows may stand beside the
+ *  boundary between the two, as in the transcript fold (`repeatedAfterBoundary`). */
+function repeatedAfterReplyBoundary(
+  items: readonly AgentJournalRenderItem[],
+  index: number,
+  turnItemId: string
+): boolean {
+  const text = plainReply(items[index]!)
+  if (text === undefined) {
+    return false
+  }
+  let crossed = false
+  for (let at = index + 1; at < items.length; at += 1) {
+    const item = items[at]!
+    const { body, turnScope } = item
+    if (body.kind === 'status' && isWordlessProviderFrame(body)) {
+      crossed ||=
+        isRootAgentJournalItem(item) && isAgentSessionReplyBoundaryFrame(body.providerFrame)
+    } else if (body.kind !== 'message' || body.role !== 'reasoning') {
+      return (
+        crossed &&
+        turnScope?.kind === 'turn' &&
+        turnScope.turnItemId === turnItemId &&
+        plainReply(item) === text
+      )
+    }
+  }
+  return false
 }
 
 /** What a turn's end tells the request it answered, in one pass back over its rows. prose: its newest
- *  root prose. botProse: a bot's answer, all its root prose after the root agent's last non-teardown
+ *  root prose (or the recovered step's newest raw prose when a post-boundary wakeup ended quietly).
+ *  botProse: a bot's answer, all its root prose after the root agent's last non-teardown
  *  tool call (text before a call was commentary; a child's calls run beside the answer; completed
  *  trailing background-task teardown calls are transparent) less quiet-only messages; the newest of
- *  those when nothing else was said, so the turn stays quiet.
+ *  those when nothing else was said, so the turn stays quiet. An exact repeat across a reply
+ *  boundary counts once. A question asked without waiting is
+ *  never commentary: it stays in, wherever it was asked.
  *  toolsRan: work inside the turn, a child's included, may have changed something
  *  (journalItemHasSideEffects); readers use it only for a turn with no answer, so once both answers
  *  are found it may stay false. */
@@ -23,12 +106,25 @@ export function structuredAgentSessionTurnReply(
   turnItemId: string
 ): { prose: string; botProse: string; toolsRan: boolean } {
   let prose = ''
-  const answer: string[] = []
+  let stepProse = ''
+  const parts: ReplyPart[] = []
+  let hasAnswer = false
+  let settled = false
   let quiet = ''
   let answered = false
   let seen = false
   let toolsRan = false
   let teardown: TaskTeardownSuffix | undefined
+  const addPart = (said: string, question?: string): void => {
+    parts.push({ text: stripQuietBotMarker(said).trim(), question })
+  }
+  const addQuestion = (item: AgentJournalRenderItem): void => {
+    const question = questionAskedWithoutWaiting(item.body)
+    const said = question === undefined ? '' : rootAssistantProse(item)
+    if (said.trim()) {
+      addPart(said, question)
+    }
+  }
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (item?.turnScope?.kind !== 'turn') {
@@ -42,39 +138,72 @@ export function structuredAgentSessionTurnReply(
       continue
     }
     seen = true
-    toolsRan ||= journalItemHasSideEffects(item.body)
-    // A file edit recorded as a diff ends the commentary before it, like any tool call.
-    if (item.body.kind === 'diff') {
-      answered ||= isRootAgentJournalItem(item)
-    } else if (item.body.kind === 'tool-call') {
-      if (!answered && isRootAgentJournalItem(item)) {
-        const next = answer.length === 0 ? extendTaskTeardown(teardown, item.body) : undefined
+    const { body } = item
+    if (settled) {
+      addQuestion(item)
+      continue
+    }
+    if (!toolsRan) {
+      toolsRan = journalItemHasSideEffects(body)
+    }
+    if (body.kind === 'status') {
+      // A silent wakeup after a reply boundary cannot swallow the earlier reply.
+      if (
+        !hasAnswer &&
+        isRootAgentJournalItem(item) &&
+        isAgentSessionReplyBoundaryFrame(body.providerFrame)
+      ) {
+        answered = false
+        teardown = undefined
+        stepProse = ''
+      }
+      continue
+    }
+    if (answered) {
+      addQuestion(item)
+      if (!prose) {
+        const said = rootAssistantProse(item)
+        if (said.trim()) {
+          prose = said
+        }
+      }
+    } else if (body.kind === 'diff') {
+      // A file edit recorded as a diff ends the commentary before it, like any tool call.
+      answered = isRootAgentJournalItem(item)
+    } else if (body.kind === 'tool-call') {
+      if (isRootAgentJournalItem(item)) {
+        const next = hasAnswer ? undefined : extendTaskTeardown(teardown, body)
         if (next) {
           teardown = next
         } else {
           answered = true
         }
       }
-    } else if (!prose || !answered) {
+    } else {
       const said = rootAssistantProse(item)
       if (said.trim()) {
         prose ||= said
-        if (!answered && quietOnly(said)) {
+        stepProse ||= said
+        if (isQuietBotResult(said)) {
           quiet ||= said
-        } else if (!answered) {
-          if (teardown?.kind === 'lookup') {
-            answered = true
-          } else {
-            // An earlier part's marker goes here; the last part's is the reader's, by its quiet rule.
-            answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
+        } else if (teardown?.kind === 'lookup') {
+          answered = true
+          addQuestion(item)
+        } else {
+          // A later copy skipped as commentary was never sent, so this one still counts.
+          if (!hasAnswer || !repeatedAfterReplyBoundary(items, index, turnItemId)) {
+            addPart(said, questionAskedWithoutWaiting(body))
           }
+          hasAnswer = true
         }
       }
     }
-    // Every answer is known: nothing earlier changes it, and an answered turn's toolsRan is unread.
-    if (answered && prose && (toolsRan || answer.length > 0 || quiet)) {
-      break
-    }
+    // Every answer is known once a real reply or non-quiet side effect is bounded; a quiet wakeup may sit past a reply boundary.
+    settled = answered && Boolean(prose) && (hasAnswer || (toolsRan && !quiet))
   }
-  return { prose, botProse: answer.toReversed().join('\n\n') || quiet, toolsRan }
+  return {
+    prose: hasAnswer ? stepProse : prose,
+    botProse: joinReplyParts(parts.toReversed()) || quiet,
+    toolsRan
+  }
 }

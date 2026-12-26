@@ -12,7 +12,8 @@ import type {
   ItemWaitFacts
 } from '../../../../../shared/automations/item-wait-events'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
-import { openBotSession } from '../bot-session-open'
+import { openBotSession } from '../chats/bot-session-open'
+import { useBotItemLinkOpened } from './bot-item-link-opened'
 
 const NAME_SLOT = '\u0000'
 const NAME = 'font-medium text-foreground/80'
@@ -53,6 +54,7 @@ export function ItemWaitEndedLine({
   ended: ItemWaitEnded
 }): React.JSX.Element {
   const t = useTranslate()
+  const onLinkOpened = useBotItemLinkOpened()
   const text = itemWaitEndedText(ended, NAME_SLOT, t, sayAutomationRun(t))
   const { chatId } = ended
   return (
@@ -64,7 +66,10 @@ export function ItemWaitEndedLine({
           <button
             type="button"
             className="underline underline-offset-2 hover:text-foreground"
-            onClick={() => openBotSession(bot, chatId)}
+            onClick={() => {
+              openBotSession(bot, chatId)
+              onLinkOpened?.()
+            }}
           >
             {t('bots.items.activity.openChat', 'Open chat')}
           </button>

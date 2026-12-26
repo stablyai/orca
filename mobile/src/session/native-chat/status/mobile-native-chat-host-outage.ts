@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../mobile-session-groups'
 import {
   isConnectionOutage,
   verdictDisplayLabel,
@@ -8,11 +9,15 @@ import type { ServerHostDesktopReach } from '../../../worktree/execution-hosts/s
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import { useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { formatOfflineAsOfTime } from '../../../components/host-connection/offline-as-of-time'
-import type { MobileSessionController } from '../../use-mobile-session-controller'
 import type { SupportedUiLocale } from '../../../../../src/shared/i18n/ui-locale'
 
 /** The composer's status line while the chat's host is out, with Reconnect only when redialing can help. */
-export type MobileNativeChatHostOutage = { text: string; onReconnect?: () => void }
+export type MobileNativeChatHostOutage = {
+  text: string
+  onReconnect?: () => void
+  /** Sends still go (held for the host), so the line shows over an open composer too. */
+  holdsSends?: true
+}
 
 /** Name the link that is down: the paired desktop, or the server behind it that the phone cannot start or redial. */
 export function mobileNativeChatHostOutage(
@@ -88,41 +93,49 @@ export function mobileNativeChatHostOutage(
   }
 }
 
+export type MobileNativeChatHostOutageSession = Pick<
+  MobileSessionGroups,
+  'route' | 'connection' | 'nativeChat' | 'presentation'
+>
+
 /** A session chat's outage line, shown only while its composer is locked for a lost link. */
 export function useMobileSessionNativeChatHostOutage(
-  session: Pick<
-    MobileSessionController,
-    | 'hostId'
-    | 'nativeChatOverlayInputLockReason'
-    | 'pairedHostState'
-    | 'connectionVerdict'
-    | 'showConnectionRetry'
-    | 'forceReconnectHost'
-    | 'workspaceServer'
-    | 'lastConnectedAt'
-    | 'nativeChatController'
-  >,
+  {
+    route,
+    connection,
+    nativeChat,
+    presentation
+  }: Pick<MobileSessionGroups, 'route' | 'connection' | 'nativeChat' | 'presentation'>,
   hostName: string,
   t: Translate
 ): MobileNativeChatHostOutage | null {
   const locale = useMobileUiLocale()
-  const { hostId, forceReconnectHost: forceReconnect } = session
-  const savedAt = session.nativeChatController.nativeChatSession.savedAt
-  if (session.nativeChatOverlayInputLockReason !== 'disconnected') {
+  const { hostId } = route
+  const { forceReconnectHost: forceReconnect } = connection
+  const savedAt = nativeChat.nativeChatController.nativeChatSession.savedAt
+  if (nativeChat.nativeChatOverlayInputLockReason !== 'disconnected') {
+    return null
+  }
+  // Hide transient self-healing drops during the calm window; escalated verdicts and auth failures still show at once.
+  if (
+    presentation.presentedConnState === 'connected' &&
+    !isConnectionOutage(presentation.connectionVerdict) &&
+    presentation.connectionVerdict.kind !== 'auth-failed'
+  ) {
     return null
   }
   return mobileNativeChatHostOutage(
     {
-      pairedHostState: session.pairedHostState,
-      pairedVerdict: session.connectionVerdict,
+      pairedHostState: connection.pairedHostState,
+      pairedVerdict: presentation.connectionVerdict,
       hostName,
       reconnect:
-        session.showConnectionRetry && hostId && forceReconnect
+        presentation.showConnectionRetry && hostId && forceReconnect
           ? () => void forceReconnect(hostId)
           : null,
-      neverConnected: session.lastConnectedAt === null,
+      neverConnected: connection.lastConnectedAt === null,
       savedAt: savedAt == null ? null : { at: savedAt, locale },
-      server: session.workspaceServer
+      server: connection.workspaceServer
     },
     t
   )

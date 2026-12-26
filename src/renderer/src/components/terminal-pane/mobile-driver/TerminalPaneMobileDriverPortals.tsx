@@ -5,32 +5,33 @@ import { getDriverForPty } from '../../../lib/pane-manager/mobile-driver-state'
 import { getFitOverrideForPty } from '../../../lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { shouldShowMobileDriverOverlay } from './mobile-driver-overlay-visibility'
 import { shouldChatTakeOverMobileSurface } from '../../native-chat/host-access/native-chat-send-eligibility'
-import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function TerminalPaneMobileDriverPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element | null {
-  const {
-    activePane,
-    chatLeafId,
-    effectiveChatViewMode,
-    isActive,
-    isVisible,
-    managedPanes,
-    paneTransportsRef,
-    restoreAllTerminalFits,
-    restorePaneTerminalFit,
-    searchOpen
-  } = controller
+  tabSurface,
+  paneHost,
+  search,
+  chat,
+  paneActions,
+  activeView
+}: Pick<
+  TerminalPaneGroups,
+  'tabSurface' | 'paneHost' | 'search' | 'chat' | 'paneActions' | 'activeView'
+>): React.JSX.Element | null {
+  const { isActive, isVisible } = tabSurface
+  const { paneTransportsRef } = paneHost
+  const { searchOpen } = search
+  const { chatLeafId, effectiveChatViewMode } = chat
+  const { restoreAllTerminalFits, restorePaneTerminalFit } = paneActions
+  const { activePane, managedPanes } = activeView
   if (!isActive && !isVisible) {
     return null
   }
   return (
     <>
       {managedPanes.map((pane) => {
-        const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId()
+        const transport = paneTransportsRef.current.get(pane.id)
+        const ptyId = transport?.getPtyId()
         if (!ptyId) {
           return null
         }
@@ -46,7 +47,9 @@ export function TerminalPaneMobileDriverPortals({
             fitMode !== 'remote-desktop-fit' ||
             !fitOverride ||
             paneSurface !== 'terminal' ||
-            (searchOpen && activePane?.id === pane.id)
+            (searchOpen && activePane?.id === pane.id) ||
+            // Why: a fresh pane's auto-claim is answered within a round trip; the hold before it is not a peer's.
+            transport?.isViewportClaimInFlight?.()
           ) {
             return null
           }
@@ -56,7 +59,7 @@ export function TerminalPaneMobileDriverPortals({
               pane={pane}
               ownerGrid={fitOverride}
               onFitHere={(grid) => {
-                paneTransportsRef.current.get(pane.id)?.claimViewport?.(grid.cols, grid.rows)
+                transport?.claimViewport?.(grid.cols, grid.rows)
                 pane.terminal.focus()
               }}
             />,

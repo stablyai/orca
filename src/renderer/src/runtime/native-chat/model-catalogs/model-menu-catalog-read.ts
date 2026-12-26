@@ -1,12 +1,16 @@
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
+import { hostModelCatalogAgentGeneration } from './host-model-catalog-snapshots'
 import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model-menu-invalidation'
 
 export type ModelMenuReadScope = {
   target: RuntimeClientTarget
   agent: string
   worktree?: string
+  selectedModel?: string
+  /** Ask the host to re-list past any cached TTL; only set when the host supports relist. */
+  relist?: boolean
 }
 type Request = {
   live: boolean
@@ -28,7 +32,10 @@ export async function readModelMenuCatalog(
     scope.target,
     scope.agent,
     scope.worktree,
+    scope.selectedModel,
+    scope.relist === true,
     modelMenuRequestContext(scope.target),
+    hostModelCatalogAgentGeneration(scope.target, scope.agent),
     waited
   ])
   let request = pending.get(key)
@@ -50,7 +57,9 @@ export async function readModelMenuCatalog(
             {
               agent: scope.agent,
               ...(scope.worktree ? { worktree: scope.worktree } : {}),
-              ...(waited ? { waitForListing: true } : {})
+              ...(scope.selectedModel ? { selectedModel: scope.selectedModel } : {}),
+              ...(waited ? { waitForListing: true } : {}),
+              ...(scope.relist ? { relist: true } : {})
             },
             { beforeSend }
           )
