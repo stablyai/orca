@@ -59,7 +59,9 @@ export async function prepareAutomationSetup(args: {
   }
   let rawRepos: ReturnType<typeof newTabRepoListRead.interpret>
   try {
-    rawRepos = newTabRepoListRead.interpret(await newTabRepoListRead.request(client))
+    rawRepos = newTabRepoListRead.interpret(
+      await newTabRepoListRead.request(client, { deferInlineIcons: true })
+    )
   } catch {
     return current() ? { ...draft, setupDecision: 'skip' } : null
   }

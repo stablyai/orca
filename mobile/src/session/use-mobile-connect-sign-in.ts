@@ -1,11 +1,14 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ConnectSignInPage } from '../bots/connectors/connect-host-trip'
 import { usePhoneConnectTrips } from '../bots/connectors/use-phone-connect-trip'
-import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
+import {
+  useOpenUrlInOrca,
+  type OpenUrlInOrcaController
+} from '../browser/tab-navigation/use-open-url-in-orca'
 import { sessionTabsListRead } from './tabs/mobile-session-tab-read-operations'
 import type { MobileBrowserTab, MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { AuthoritativeBrowserSnapshot } from './tabs/authoritative-browser-snapshot-store'
-import type { MobileSessionController } from './use-mobile-session-controller'
 
 function isMobileBrowserTab(candidate: unknown): candidate is MobileBrowserTab {
   if (!candidate || typeof candidate !== 'object') {
@@ -133,22 +136,24 @@ function isFallbackSupersededBySnapshot(
   )
 }
 
+export type MobileConnectSignInController = Pick<
+  MobileSessionGroups,
+  'route' | 'connection' | 'tabState' | 'tabApplication' | 'tabReconciliation' | 'bot'
+> &
+  OpenUrlInOrcaController
+
 /** Coordinates connector sign-in trips and their browser sign-in sheet for a bot's session host. */
 export function useMobileConnectSignIn(
-  controller: MobileSessionController,
+  controller: MobileConnectSignInController,
   closePanel: () => void
 ) {
-  const {
-    client,
-    hostId,
-    worktreeId,
-    sessionTabs,
-    sessionTabsRef,
-    fetchSessionTabs,
-    openBotPanel,
-    getAuthoritativeBrowserSnapshot,
-    subscribeAuthoritativeBrowserSnapshot
-  } = controller
+  const { client } = controller.connection
+  const { hostId, worktreeId } = controller.route
+  const { sessionTabs, sessionTabsRef } = controller.tabState
+  const { fetchSessionTabs } = controller.tabReconciliation
+  const { openBotPanel } = controller.bot
+  const { getAuthoritativeBrowserSnapshot, subscribeAuthoritativeBrowserSnapshot } =
+    controller.tabApplication
   const openInOrca = useOpenUrlInOrca(controller)
   // A Connect's sign-in shows in a sheet of its own, or as a new tab when the computer closed the trip's.
   const [signInPageId, setSignInPageId] = useState<string | null>(null)

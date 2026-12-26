@@ -27,17 +27,14 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function digestValue(entry: unknown): string {
+export function digestValue(entry: unknown): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
 }
 
 // Digests, not values, so proxy keys in settings are not stored a second time.
-function digestSettings(value: Record<string, unknown>): Record<string, string> {
+export function digestSettings(value: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
 }
 

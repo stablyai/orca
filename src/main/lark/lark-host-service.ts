@@ -10,7 +10,7 @@ import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
   createLarkPlaceNamer,
-  resolveLarkActorName
+  findLarkPersonName
 } from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
@@ -18,8 +18,10 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
+import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
 import { resolveLarkOwnerPlace } from './lark-message-text'
+import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
@@ -70,7 +72,7 @@ export class LarkHostService {
       getBotNameForApp: (appId) => localBotName(appId) ?? 'Orca',
       resolveLocalBotName: localBotName,
       resolveActorName: (appId, openId) =>
-        resolveLarkActorName(appId, openId, {
+        findLarkPersonName(appId, openId, {
           app: this.appsCache.get(appId),
           bots: this.deps.getBots(),
           stateStore: this.stateStore
@@ -92,6 +94,9 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
+      asAsker: (event) => this.bridge.asAsker(event),
+      isMessageGone: (event) =>
+        isLateLarkMessageGone(this.clients.get(event.appId), event, (deps.now ?? Date.now)()),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
@@ -102,10 +107,9 @@ export class LarkHostService {
         replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
-      onPromptAnswer: (prompt, optionId, actorOpenId) =>
-        this.bridge.answerPrompt(prompt, optionId, actorOpenId),
-      onStopRequested: (appId, externalId, openMessageId, turnId) =>
-        this.bridge.cancelConversation(appId, externalId, openMessageId, turnId),
+      onPromptAnswer: (...args) => this.bridge.answerPrompt(...args),
+      onStalePromptTap: (_, ext, id) => openLarkAsyncQuestion(this.deps, ext, id),
+      onStopRequested: (...args) => this.bridge.cancelConversation(...args),
       now: deps.now
     })
     this.wsManager = new LarkWsManager({
@@ -120,7 +124,7 @@ export class LarkHostService {
           }
           this.deps.onStateChanged?.()
         },
-        onMessage: async (event) => this.router.handleMessage(await this.bridge.asAsker(event)),
+        onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) => this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }
@@ -200,7 +204,8 @@ export class LarkHostService {
     }
     const { appId, appSecret, region } = credential
     const baseUrl = this.deps.domainOverride
-    const client = new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
+    const login = { appId, appSecret, region }
+    const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
     this.clearRetryTimer(appId)
     this.appsCache.set(appId, credential)
     this.replies.bind(appId, credential.installationId)
@@ -209,12 +214,7 @@ export class LarkHostService {
     }
     this.clients.set(appId, client)
     this.bridge.startWatching(true)
-    const started = await this.wsManager.connectApp({
-      appId,
-      appSecret,
-      region,
-      domainOverride: baseUrl
-    })
+    const started = await this.wsManager.connectApp({ ...login, domainOverride: baseUrl })
     this.connectAttempts.delete(appId)
     void this.bridge.drainReplies(appId)
     return started

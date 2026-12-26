@@ -25,8 +25,6 @@ import type {
 
 const DEFAULT_BOUNDS_DEBOUNCE_MS = 500
 
-export { type RestoreSecondaryWindowsOptions }
-
 export type AppWindowListCoordinatorOptions = {
   saveDebounceMs?: number
   firstPaintFallbackMs?: number
@@ -136,7 +134,7 @@ export class AppWindowListCoordinator {
   setWindowPayload(
     windowKey: string,
     payload: unknown,
-    options?: { parentWindowKey?: string }
+    options?: { parentWindowKey?: string; kind?: SecondaryAppWindowKind }
   ): void {
     this.metadata.setPayload(windowKey, payload, options)
     if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
@@ -146,6 +144,13 @@ export class AppWindowListCoordinator {
 
   getWindowPayload(windowKey: string): unknown {
     return this.metadata.getPayload(windowKey)
+  }
+
+  /** Serve never initializes the list, so nothing untracks closed windows; drop their metadata here. */
+  forgetUntrackedWindow(windowKey: string): void {
+    if (!boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
+      this.metadata.delete(windowKey)
+    }
   }
 
   registerRestoreFilter(filter: WindowRestoreFilter): () => void {

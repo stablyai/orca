@@ -1,14 +1,15 @@
-// Main starts window-drawn tabs under their IDs after recording them; panes attach (D1b-1). A saved resume keeps the window's spawn (L251).
+// Main starts window-drawn tabs under their IDs after recording them; panes attach. A saved resume keeps the window's spawn.
 
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   CommandOf,
   LayoutApplyReply
 } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowTabCreateReply } from '../../../../../../shared/rpc-contract/terminal/window-tab-start-params'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isSupportedWindowsShellOverride } from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AppState } from '../../../types'
 import { getRemoteConnectionIdForWorktree, worktreeUsesWslPath } from './terminal-workspace-routing'
 import { askMainToStartPane, settlePaneStartOwner } from './pane-start-owner'
@@ -32,8 +33,8 @@ export function windowTabStartsInMain(state: AppState, tab: TerminalTab): boolea
 }
 
 /**
- * A plain tab in a workspace this window is not showing starts at its pane's first mount, as with
- * the switch off, so main only writes it. A startup or window-only cwd rides the one create call.
+ * A plain tab in a workspace this window is not showing starts at its pane's first mount,
+ * so main only writes it. A startup or window-only cwd rides the one create call.
  */
 export function windowTabStartsAtFirstConnect(state: AppState, tab: TerminalTab): boolean {
   return (
@@ -52,7 +53,7 @@ export function tabStartRunsInMain(
 ): boolean {
   return (
     !tab.forceHostRuntime &&
-    // SSH and WSL starts keep the window's spawn and its prompts until L252.
+    // SSH and WSL starts keep the window's spawn and its prompts.
     !getRemoteConnectionIdForWorktree(state, tab.worktreeId) &&
     !worktreeUsesWslPath(state, tab.worktreeId) &&
     (tab.shellOverride === undefined || isSupportedWindowsShellOverride(tab.shellOverride)) &&
@@ -108,7 +109,7 @@ export function createWindowTabInMain(
   const paneKey = makePaneKey(tab.id, leafId)
   const cwd = state.pendingInitialCwdByTabId[tab.id] ?? tab.startupCwd
   const written: LayoutApplyReply = { ok: true, result: { tabId: tab.id, leafId, paneKey } }
-  return callRuntimeRpc<WindowTabCreateReply & { frameSeq?: number }>(
+  return callRuntimeRpc<RpcResultByMethod['terminal.create']>(
     { kind: 'local' },
     'terminal.create',
     {
@@ -138,7 +139,7 @@ export function createWindowTabInMain(
       return { ...written, frameSeq }
     },
     (error: unknown): LayoutApplyReply => {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (message === 'host_not_owned') {
         // Main wrote and started nothing: a twin's paired server may hold it (the window starts it), else it closes.
         return { ok: false, code: 'host_not_owned' }

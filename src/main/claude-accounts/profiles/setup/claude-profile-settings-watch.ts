@@ -1,4 +1,4 @@
-import { watchFileAcrossReplacementAsync } from '../../../ipc/filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
+import { watchFileAcrossReplacementAsync } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
 const INITIAL_RECOVERY_DELAY_MS = 30_000
 const MAX_RECOVERY_DELAY_MS = 5 * 60_000
