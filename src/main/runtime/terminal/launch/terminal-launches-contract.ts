@@ -113,7 +113,6 @@ export const TERMINAL_LAUNCHES_API = [
   'launchAgentTerminal',
   'listMobileSessionTerminalShellChoices',
   'planAgentPaneLaunch',
-  'preparePtyExecutionContext',
   'rememberSavedTerminalLaunchResult',
   'resolveAgentTerminalCreateOptions',
   'splitTerminal',

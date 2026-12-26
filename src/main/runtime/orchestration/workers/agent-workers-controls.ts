@@ -33,7 +33,7 @@ export function createAgentWorkersControls(
     agentExits: new WorkerAgentExits(deps, exits),
     exitConfirmation: new AgentExitConfirmation(deps),
     exitProof: new WorkerTerminalProcessExitProof({
-      getOrchestrationDb: () => deps.orchestration.getOrchestrationDbIfAvailable(),
+      getOrchestrationDb: () => deps.orchestration.openedDb,
       getController: () => deps.ptyHost.ptyController
     }),
     launchers: createLaunchers(deps),
