@@ -27,13 +27,10 @@ import type {
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import * as errors from '@/lib/provider-accounts/provider-account-action-errors'
 import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
-import {
-  announceClaudeSetActiveAgain,
-  announceCodexSetActiveAgain
-} from '@/lib/provider-accounts/set-active-again-toast'
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
+import { announceClaudeSetActiveAgain, announceCodexSetActiveAgain } from './set-active-again-toast'
 
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }

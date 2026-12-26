@@ -3,13 +3,13 @@ import { translate } from '@/i18n/i18n'
 import {
   getProviderAccountActiveIdForView,
   type ProviderAccountRuntimeView
-} from '@/components/provider-accounts/provider-account-visibility'
+} from '../../provider-accounts/provider-account-visibility'
 import { resolveCodexRestartPromptAccountLabel } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../shared/agent-accounts/managed-account-types'
-import { getClaudeAccountLabel } from './claude-account-label'
+} from '../../../../../shared/agent-accounts/managed-account-types'
+import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-label'
 
 /** Confirms selecting the account every lane already used; a real switch has its own notice. */
 function announce<T extends ClaudeRateLimitAccountsState | CodexRateLimitAccountsState>(
