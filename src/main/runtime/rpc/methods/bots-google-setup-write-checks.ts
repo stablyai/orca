@@ -7,12 +7,9 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../shared/google/google-setup-run'
-import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
-import {
-  googleSetupDoneRefusal,
-  googleSetupKeyBlocker
-} from '../../../../shared/google/google-setup-blocker'
+import { googleSetupDoneRefusal } from '#shared/google/google-setup-blocker'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
+import { hostGoogle, keyMissing } from './bots-google-setup-blocker'
 import { markGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
 import {
   GoogleSetupError,
@@ -77,35 +74,6 @@ export function applied(
     }
     throw error
   }
-}
-
-/** This host's saved key and accounts, or null when Google isn't available here. */
-export async function hostGoogle(
-  account?: string
-): Promise<Pick<GoogleStatusView, 'client' | 'accounts' | 'clientKey'> | null> {
-  const connect = await resolveGoogleConnect()
-  if (!connect) {
-    return null
-  }
-  const clientKey = await connect.clientCheck()
-  return {
-    client: await connect.client(),
-    accounts: account
-      ? await connect.accounts({
-          recoverMissingGmail: true,
-          only: (email) => email.toLowerCase() === account.toLowerCase()
-        })
-      : await connect.accounts(),
-    ...(clientKey ? { clientKey } : {})
-  }
-}
-
-/** Whether the setup's key isn't in Orca; no Google here means no key. */
-export function keyMissing(
-  run: GoogleSetupRun,
-  google: Awaited<ReturnType<typeof hostGoogle>>
-): boolean {
-  return !google || googleSetupKeyBlocker(run, google) !== null
 }
 
 /** The bot marks client done only once the key reached Orca, so a missed download shows at once. */

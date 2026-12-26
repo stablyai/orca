@@ -1,6 +1,7 @@
 import { SETUP_HOME_NOT_YOURS } from './bots-setup-home'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import type * as os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSetupRuns } from '../../../google/google-setup-runs'
@@ -8,6 +9,7 @@ import type { GoogleClientView } from '../../../../shared/google/google-client-c
 import type { GoogleAccountView } from '../../../../shared/google/google-connect-types'
 import type { RpcContext } from '../core'
 import type * as ChatCards from '../../../google/google-setup-chat-cards'
+import type { GoogleConnect } from '../../../google/google-connect'
 
 const state = vi.hoisted(
   (): {
@@ -20,6 +22,8 @@ const state = vi.hoisted(
     cards: string[]
     rewritten: string[]
     duringCheck: (() => void) | null
+    connector: GoogleConnect | null
+    home: string
   } => ({
     runs: null,
     offers: 0,
@@ -29,10 +33,19 @@ const state = vi.hoisted(
     accounts: [],
     cards: [],
     rewritten: [],
-    duringCheck: null
+    duringCheck: null,
+    connector: null,
+    home: ''
   })
 )
-const BOT = {
+const BOT: {
+  id: string
+  name: string
+  google: boolean
+  googleAccounts?: string[]
+  chatSessionId: string
+  folderWorkspaceId: string
+} = {
   id: 'bot-1',
   name: 'Ada',
   google: true,
@@ -46,21 +59,27 @@ const OLD_CLIENT: GoogleClientView = {
   savedAt: 1
 }
 
+vi.mock('node:os', async (actual) => ({
+  ...(await actual<typeof os>()),
+  homedir: () => state.home
+}))
 vi.mock('../../../google/google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   googleSetupRuns: () => state.runs
 }))
-vi.mock('../../../google/google-connect-slot', () => ({
-  resolveGoogleConnect: async () => ({
-    client: async () => OLD_CLIENT,
-    accounts: async () => state.accounts,
-    checkAccounts: async () => state.accounts,
-    checkClient: async () => null,
-    clientCheck: async () => {
-      state.duringCheck?.()
-      return null
+vi.mock('../../../google/google-connect-slot', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveGoogleConnect: async () =>
+    state.connector ?? {
+      client: async () => OLD_CLIENT,
+      accounts: async () => state.accounts,
+      checkAccounts: async () => state.accounts,
+      checkClient: async () => null,
+      clientCheck: async () => {
+        state.duringCheck?.()
+        return null
+      }
     }
-  })
 }))
 vi.mock('../../../bots/access/bot-of-caller', () => ({
   BOT_TOKEN_ENDED: 'ended',
@@ -134,6 +153,10 @@ let dir: string
 let runs: GoogleSetupRuns
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-google-setup-start-'))
+  state.home = dir
+  state.connector = null
+  BOT.google = true
+  BOT.googleAccounts = undefined
   runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
   state.runs = runs
   state.offers = 0
@@ -148,6 +171,120 @@ beforeEach(() => {
 afterEach(async () => {
   await runs.settled()
   rmSync(dir, { recursive: true, force: true })
+})
+
+describe('Google setup credential recovery', () => {
+  it('repairs only the selected account a bot is allowed to use', async () => {
+    const { GoogleConnect } = await import('../../../google/google-connect')
+    const { readGoogleAccount, saveGoogleAccount } =
+      await import('../../../google/google-credential-store')
+    const client = { clientId: 'old', clientSecret: 'secret' }
+    for (const [email, connectedAt] of [
+      ['allowed@gmail.com', 1_000],
+      ['forbidden@gmail.com', 2_000]
+    ] as const) {
+      await saveGoogleAccount({
+        email,
+        client,
+        refreshToken: 'refresh',
+        accessToken: 'old-access',
+        expiresAt: 1,
+        grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+        choices: ['gmail-readonly'],
+        status: 'connected',
+        services: [],
+        connectedAt
+      })
+    }
+    state.connector = new GoogleConnect({
+      now: () => 3_000,
+      client: async () => ({ ...client, source: 'imported', savedAt: 1 }),
+      http: async (url) =>
+        new Response(
+          String(url).includes('oauth2.googleapis.com/token')
+            ? JSON.stringify({ access_token: 'renewed', expires_in: 3600 })
+            : '{}'
+        )
+    })
+    BOT.googleAccounts = ['allowed@gmail.com']
+    runs.apply(BOT.id, 'owner', { action: 'start', home: 'owner' })
+    runs.apply(BOT.id, 'bot', { action: 'set', services: ['gmail-readonly'] })
+    await write.handler(
+      { botToken: 't', change: { action: 'set', account: 'forbidden@gmail.com' } },
+      context
+    )
+    await read.handler({ botToken: 't' }, context)
+    await read.handler({ botId: BOT.id }, { ...context, caller: { kind: 'local-cli' } })
+    await read.handler({ botId: BOT.id }, context)
+    expect(await readGoogleAccount('forbidden@gmail.com')).toMatchObject({
+      status: 'connected',
+      accessToken: 'old-access',
+      services: []
+    })
+    expect((await readGoogleAccount('allowed@gmail.com'))?.services).toEqual([])
+
+    BOT.google = false
+    await write.handler(
+      { botToken: 't', change: { action: 'set', account: 'allowed@gmail.com' } },
+      context
+    )
+    expect(await readGoogleAccount('allowed@gmail.com')).toMatchObject({
+      accessToken: 'old-access',
+      services: []
+    })
+
+    BOT.google = true
+    await read.handler({ botToken: 't' }, context)
+    expect(await readGoogleAccount('allowed@gmail.com')).toMatchObject({
+      accessToken: 'renewed',
+      services: [{ service: 'gmail', state: 'ready' }]
+    })
+    expect((await readGoogleAccount('forbidden@gmail.com'))?.services).toEqual([])
+
+    runs.apply(BOT.id, 'owner', { action: 'cancel' })
+    runs.apply(BOT.id, 'owner', { action: 'start', home: { accountId: 'mate' } })
+    runs.apply(BOT.id, 'bot', { action: 'set', services: ['gmail-readonly'] })
+    runs.apply(BOT.id, 'owner', { action: 'step', step: 'client', status: 'done' })
+    const { hostGoogle } = await import('./bots-google-setup-blocker')
+    await hostGoogle()
+    await read.handler({ botToken: 't' }, context)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads these fields for the teammate's Home.
+    const teammate = {
+      ...context,
+      callerScope: { kind: 'bot-share', botId: BOT.id, accountId: 'mate', workspaceTier: true }
+    } as unknown as RpcContext
+    await answer.handler({ botId: BOT.id, card: 'services', values: ['gmail-readonly'] }, teammate)
+    expect(await readGoogleAccount('forbidden@gmail.com')).toMatchObject({
+      accessToken: 'old-access',
+      services: []
+    })
+
+    BOT.google = false
+    const owner = await read.handler({ botId: BOT.id }, { ...context, caller: { kind: 'desktop' } })
+    expect(await readGoogleAccount('forbidden@gmail.com')).toMatchObject({
+      accessToken: 'renewed',
+      services: [{ service: 'gmail', state: 'ready' }]
+    })
+    expect(owner.run?.steps.connect?.status).toBe('done')
+
+    const existing = await readGoogleAccount('forbidden@gmail.com')
+    if (!existing) {
+      throw new Error('Missing saved account')
+    }
+    await saveGoogleAccount({ ...existing, accessToken: 'old-access', expiresAt: 1, services: [] })
+    runs.apply(BOT.id, 'owner', { action: 'cancel' })
+    runs.apply(BOT.id, 'owner', { action: 'start', home: 'owner' })
+    runs.apply(BOT.id, 'bot', { action: 'set', services: ['gmail-readonly'] })
+    runs.apply(BOT.id, 'owner', { action: 'step', step: 'client', status: 'done' })
+    BOT.google = true
+    BOT.googleAccounts = ['forbidden@gmail.com']
+    const bot = await read.handler({ botToken: 't' }, context)
+    expect(await readGoogleAccount('forbidden@gmail.com')).toMatchObject({
+      accessToken: 'renewed',
+      services: [{ service: 'gmail', state: 'ready' }]
+    })
+    expect(bot.run?.steps.connect?.status).toBe('done')
+  })
 })
 
 describe('read-only Google setup on older phones', () => {

@@ -7,15 +7,12 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../shared/google/google-setup-run'
-import { googleSetupBlocker } from '../../../../shared/google/google-setup-blocker'
 import { googleBotAsk } from '../../../../shared/google/google-bot-connect-state'
-import { botTurns } from '../../../bots/runs/bot-automation-sessions'
 import { hostGoogleBotState } from '../../../bots/connectors/bot-google-access'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
-  recoverGoogleSetupCards,
   restoreGoogleSetupCard,
   rewriteGoogleSetupWaitingCard,
   writeGoogleSetupCards
@@ -32,15 +29,13 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { googleSetupKeyRefusedLine } from '../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../google/google-card-reach'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
-import { reconcileGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
 import { offerConnectorCard } from './bots-connector-offer'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { requireGoogleReadOnlyPhone } from '../google-readonly-phone'
+import { withBlocker } from './bots-google-setup-blocker'
 import {
   applied,
   checkGoogleSetupWrite,
-  hostGoogle,
-  keyMissing,
   ownerCardOnRefusal,
   OwnerCardRefusedError,
   savedGoogleSetup,
@@ -125,32 +120,6 @@ export async function answerGoogleSetupCard(
   return run
 }
 
-/** The run with where it's stuck and the owner's buttons, from this host's Google and the bot's turn. */
-export async function withBlocker(context: RpcContext, botId: string, read?: GoogleSetupRun) {
-  await googleSetupRuns().load(botId)
-  const google = await hostGoogle(googleSetupRuns().get(botId)?.account)
-  const chat = chatOf(context.runtime, botId)
-  const current = googleSetupRuns().get(botId)
-  const run = reconcileGoogleSetupFinishedOutside(
-    !read || current?.id === read.id ? current : read,
-    google,
-    chat
-  )
-  recoverGoogleSetupCards(chat, googleSetupRuns().get(botId))
-  requireGoogleReadOnlyPhone(context, run)
-  const blocker = googleSetupBlocker({
-    run,
-    google,
-    botTurnRunning: chat ? botTurns.running(chat) : null,
-    now: Date.now()
-  })
-  // While client is open, so the bot sees a missed download before it marks the step done.
-  const client = run?.steps.client?.status
-  const open = run?.state === 'running' && (client === 'active' || client === 'needs-user')
-  await googleSetupRuns().load(botId)
-  return { run, blocker, keyMissing: open && keyMissing(run, google) }
-}
-
 /** Orca's reading that the key didn't arrive: the owner's card offers recovery, and the bot hears why. */
 export async function recordGoogleSetupKeyMissed(
   runtime: OrcaRuntimeService,
@@ -221,7 +190,10 @@ export const GOOGLE_SETUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: googleSetupParams.GoogleSetupRead,
-    handler: (params, context) => withBlocker(context, whose(params, context).botId)
+    handler: (params, context) => {
+      const { botId, actor } = whose(params, context)
+      return withBlocker(context, botId, actor)
+    }
   }),
   defineMethod({
     name: 'bots.googleSetup.write',
@@ -255,7 +227,7 @@ export const GOOGLE_SETUP_METHODS = [
         // Not the bot's own mistakes, such as a value no card has.
         (error) => error instanceof OwnerCardRefusedError
       )
-      return withBlocker(context, botId, run)
+      return withBlocker(context, botId, actor, run)
     }
   }),
   defineMethod({
@@ -281,7 +253,7 @@ export const GOOGLE_SETUP_METHODS = [
         copy
       )
       // With where it's stuck now, so the card never pairs this run with the last one's buttons.
-      return withBlocker(context, botId, run)
+      return withBlocker(context, botId, actor, run)
     }
   }),
   defineMethod({

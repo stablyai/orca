@@ -9,6 +9,7 @@ import type {
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import { AGENT_SESSION_TURN_ITEM_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { googleSetupCardOf } from '../../../../../../shared/google/google-setup-card'
+import { googleSetupRuns } from '../../../../../google/google-setup-runs'
 import { isOlderGooglePhone } from '../../../google-readonly-phone'
 import type { RpcContext } from '../../../core'
 
@@ -38,9 +39,13 @@ function projectItems(
     }
     if (olderGooglePhone && item.body.kind === 'status' && !item.body.failure) {
       const card = googleSetupCardOf(item.body)
+      const runs = card && googleSetupRuns()
+      const run = card && runs && runs.isLoaded() ? runs.get(card.botId) : null
       if (
         card &&
         card.card !== 'connected' &&
+        run?.id === card.runId &&
+        run.services?.includes('gmail-readonly') &&
         Buffer.byteLength(item.body.text) >= Buffer.byteLength(GOOGLE_PHONE_FALLBACK)
       ) {
         changed = true

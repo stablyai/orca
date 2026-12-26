@@ -119,7 +119,7 @@ export const GOOGLE_METHODS = [
       if (!share) {
         return readGoogleStatus(
           connect,
-          params,
+          params.check ? 'check' : 'recover',
           context.runtime,
           botOfToken(context.runtime, params.botToken, context.pairedDeviceId)
         )
@@ -129,7 +129,7 @@ export const GOOGLE_METHODS = [
         throw new InvalidArgumentError('bot_not_found')
       }
       return share.view(
-        await readGoogleStatus(connect, {}, context.runtime, { kind: 'bot', bot: share.bot })
+        await readGoogleStatus(connect, 'stored', context.runtime, { kind: 'bot', bot: share.bot })
       )
     }
   }),

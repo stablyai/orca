@@ -6,7 +6,8 @@ import { GoogleSetupImportHostKey } from '../../../../shared/rpc-contract/google
 import { importGoogleSetupKeySavedHere } from '../../../google/google-setup-saved-key'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { answerGoogleSetupCard, whose, withBlocker } from './bots-google-setup'
+import { answerGoogleSetupCard, whose } from './bots-google-setup'
+import { withBlocker } from './bots-google-setup-blocker'
 import { requireGoogleSetupRun } from './bots-google-setup-write-checks'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { requireGoogleReadOnlyPhone } from '../google-readonly-phone'
@@ -21,7 +22,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
       if (isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Only your owner imports the key, in Orca.')
       }
-      whose({ botId }, context)
+      const { actor } = whose({ botId }, context)
       const expected = await requireGoogleSetupRun(context, botId, runId)
       requireGoogleReadOnlyPhone(context, googleSetupRuns().get(botId))
       const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
@@ -41,7 +42,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
             file
           )
         : { found: false as const, candidates: [] }
-      return { ...imported, ...(await withBlocker(context, botId)) }
+      return { ...imported, ...(await withBlocker(context, botId, actor)) }
     }
   })
 ]

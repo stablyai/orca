@@ -10,7 +10,16 @@ import type { GoogleSetupRunMap } from './google-setup-active-runs'
 const StoredMarkerSchema = lazyZodSchema(() => z.object({ gmailReadOnly: z.boolean().optional() }))
 const READ_ONLY_COPY = 'services:gmail-readonly:'
 
-function readOnlyCopyKey(run: GoogleSetupRun): string {
+function completionProgress(run: GoogleSetupRun): number {
+  const connect = run.steps.connect?.status
+  return (
+    Number(connect === 'done' || connect === 'skipped') +
+    Number(run.state === 'done') +
+    Number(run.cardCopies?.connected !== undefined)
+  )
+}
+
+function readOnlyCopyKey(run: GoogleSetupRun, progress?: number): string {
   const choices = googleChoices(run.services ?? [])
     .filter((choice) => choice !== 'gmail-readonly')
     .sort()
@@ -19,9 +28,31 @@ function readOnlyCopyKey(run: GoogleSetupRun): string {
     choices,
     answer?.values ?? null,
     answer?.at ?? null,
-    answer?.typed ?? null
+    answer?.typed ?? null,
+    ...(progress === undefined ? [] : [run.id, progress])
   ])
   return READ_ONLY_COPY + createHash('sha256').update(fingerprint).digest('hex')
+}
+
+function readOnlyCopyIsCurrent(run: GoogleSetupRun): boolean {
+  const copies = run.cardCopies ?? {}
+  const previousRevision = copies[readOnlyCopyKey(run)]
+  if (previousRevision === run.revision) {
+    return true
+  }
+  const progress = completionProgress(run)
+  // A legacy completion can add revisions without changing the saved service choice.
+  for (let initial = 0; initial <= 3; initial += 1) {
+    const revision = copies[readOnlyCopyKey(run, initial)]
+    if (
+      revision !== undefined &&
+      run.revision >= revision &&
+      run.revision - revision <= Math.max(0, progress - initial)
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 function parseStoredRun(value: unknown): GoogleSetupRun {
@@ -33,7 +64,7 @@ function parseStoredRun(value: unknown): GoogleSetupRun {
     gmailReadOnly === undefined &&
     !!run.services &&
     !run.services.includes('gmail') &&
-    markers.includes(readOnlyCopyKey(run))
+    readOnlyCopyIsCurrent(run)
   if (markers.length && run.cardCopies) {
     for (const key of markers) {
       delete run.cardCopies[key]
@@ -129,7 +160,10 @@ export function* encodeGoogleSetupRuns(runs: GoogleSetupRunMap): Generator<strin
           ...run,
           services: run.services?.filter((choice) => choice !== 'gmail-readonly'),
           // Older hosts retain card copy keys while dropping unknown top-level fields.
-          cardCopies: { ...run.cardCopies, [readOnlyCopyKey(run)]: run.revision },
+          cardCopies: {
+            ...run.cardCopies,
+            [readOnlyCopyKey(run, completionProgress(run))]: run.revision
+          },
           gmailReadOnly: true
         }
       : run.answers.services?.values.includes('gmail-readonly')

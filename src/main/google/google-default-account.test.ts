@@ -46,6 +46,67 @@ afterEach(() => {
 })
 
 describe('the Google account used without --account', () => {
+  it('lets a teammate view shared Google status without repairing the owner’s credentials', async () => {
+    const { OrcaRuntimeService } = await import('../runtime/orca-runtime')
+    const { RpcDispatcher } = await import('../runtime/rpc/dispatcher')
+    const { GOOGLE_METHODS } = await import('../runtime/rpc/methods/google')
+    const { installGoogleConnect } = await import('./google-connect-slot')
+    const { makeTestBot } = await import('../bots/core/bot.test-fixture')
+    const { partialRuntimeStore } =
+      await import('../runtime/construction/test-context/runtime-store-partial-fixture')
+    const bot = makeTestBot({ id: 'shared-bot', google: true })
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({ getBots: () => [bot] }))
+    const dispatcher = new RpcDispatcher({ runtime, methods: GOOGLE_METHODS })
+    const email = 'reader@gmail.com'
+    await saveGoogleAccount({
+      email,
+      client: { clientId: 'id', clientSecret: 'secret' },
+      refreshToken: 'refresh',
+      accessToken: 'access',
+      expiresAt: 3_600_000,
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      choices: ['gmail-readonly'],
+      status: 'connected',
+      services: [],
+      connectedAt: 1_000
+    })
+    installGoogleConnect(
+      new GoogleConnect({ now: () => 2_000, http: async () => new Response('{}') })
+    )
+    try {
+      for (const check of [false, true]) {
+        const response = await dispatcher.dispatch(
+          { id: 'r', authToken: '', method: 'google.status', params: { check } },
+          {
+            callerScope: {
+              kind: 'bot-share',
+              botId: bot.id,
+              accountId: 'teammate',
+              workspaceTier: true
+            },
+            pairedDeviceId: 'share-device',
+            clientKind: 'runtime',
+            caller: { kind: 'paired-device', deviceId: 'share-device' }
+          }
+        )
+        expect(response.ok).toBe(true)
+        expect((await readGoogleAccount(email))?.services).toEqual([])
+      }
+      const owner = await dispatcher.dispatch({
+        id: 'owner',
+        authToken: '',
+        method: 'google.status',
+        params: {}
+      })
+      expect(owner.ok).toBe(true)
+      expect((await readGoogleAccount(email))?.services).toEqual([
+        { service: 'gmail', state: 'ready' }
+      ])
+    } finally {
+      installGoogleConnect(null)
+    }
+  })
+
   it('restores missing Gmail readiness after an older host saves the account', async () => {
     const email = 'reader@gmail.com'
     const path = join(

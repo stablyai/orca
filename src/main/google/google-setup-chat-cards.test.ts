@@ -199,6 +199,60 @@ describe('writing the waiting card again', () => {
     expect(recovered.get('reader')?.services).toEqual(['calendar'])
   })
 
+  it('does not restore read-only Gmail after an older host changes the service choice', async () => {
+    const file = join(dir, 'runs.json')
+    await runs.load()
+    for (const bot of ['running', 'connected']) {
+      runs.apply(bot, 'owner', { action: 'start' })
+      runs.apply(bot, 'owner', {
+        action: 'answer',
+        card: 'services',
+        values: ['gmail-readonly', 'calendar']
+      })
+    }
+    runs.apply('connected', 'owner', { action: 'step', step: 'connect', status: 'done' })
+    await runs.settled()
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    delete saved.runs.running.gmailReadOnly
+    delete saved.runs.connected.gmailReadOnly
+
+    const unchanged = new GoogleSetupRuns(() => file)
+    writeFileSync(file, JSON.stringify(saved))
+    await unchanged.load()
+    expect(unchanged.get('running')?.services).toEqual(['gmail-readonly', 'calendar'])
+
+    const changed = structuredClone(saved)
+    changed.runs.running.services = ['calendar']
+    changed.runs.running.revision += 1
+    changed.runs.connected.services = ['calendar']
+    changed.runs.connected.revision += 1
+    writeFileSync(file, JSON.stringify(changed))
+    const afterSet = new GoogleSetupRuns(() => file)
+    await afterSet.load()
+    expect(afterSet.get('running')?.services).toEqual(['calendar'])
+    expect(afterSet.get('connected')?.services).toEqual(['calendar'])
+
+    changed.runs.running.steps.connect = { status: 'done' }
+    changed.runs.running.state = 'done'
+    changed.runs.running.cardCopies.connected = 0
+    changed.runs.running.revision += 3
+    writeFileSync(file, JSON.stringify(changed))
+    const afterSetAndCompletion = new GoogleSetupRuns(() => file)
+    await afterSetAndCompletion.load()
+    expect(afterSetAndCompletion.get('running')?.services).toEqual(['calendar'])
+    expect(afterSetAndCompletion.get('running')?.state).toBe('done')
+
+    saved.runs.running.steps.connect = { status: 'done' }
+    saved.runs.running.state = 'done'
+    saved.runs.running.cardCopies.connected = 0
+    saved.runs.running.revision += 3
+    writeFileSync(file, JSON.stringify(saved))
+    const completed = new GoogleSetupRuns(() => file)
+    await completed.load()
+    expect(completed.get('running')?.services).toEqual(['gmail-readonly', 'calendar'])
+    expect(completed.get('running')?.state).toBe('running')
+  })
+
   it('recovers CLI read-only choices after an older host finishes setup', async () => {
     const file = join(dir, 'runs.json')
     await runs.load()
