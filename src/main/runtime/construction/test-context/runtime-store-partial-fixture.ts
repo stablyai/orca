@@ -1,10 +1,12 @@
 import type { RuntimeStore } from '../runtime-store-contract'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { withInMemorySessions, type SessionStoreFake } from './in-memory-session-store-fixture'
 
 type RuntimeSettings = ReturnType<RuntimeStore['getSettings']>
 
-export type PartialRuntimeStore = Partial<Omit<RuntimeStore, 'getSettings'>> & {
+export type PartialRuntimeStore = Partial<Omit<RuntimeStore, 'getSettings' | 'parts'>> & {
+  parts?: SessionStoreFake['parts']
   // Any persisted setting may be stubbed: the store returns all of them, not just the runtime's.
   getSettings?: () => Partial<RuntimeSettings> &
     Partial<Omit<GlobalSettings, keyof RuntimeSettings>>
@@ -16,10 +18,10 @@ function unstubbed(member: string): () => never {
   }
 }
 
-/** A runtime store fake: an unstubbed write or project-catalog call throws instead of passing silently. */
+/** A runtime store fake: sessions live in memory; any other unstubbed write or project-catalog call throws. */
 export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): RuntimeStore {
   const { getSettings, ...members } = overrides
-  return {
+  return withInMemorySessions({
     getRepos: () => [],
     getRepo: () => undefined,
     getAllWorktreeMeta: () => ({}),
@@ -54,7 +56,7 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
       branchPrefixCustom: '',
       ...getSettings?.()
     })
-  }
+  })
 }
 
 /** A persisted folder workspace row as the store returns it. */

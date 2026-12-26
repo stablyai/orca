@@ -52,7 +52,7 @@ export class RestoredChatTabs {
       return [{ ...session, agent: session.agent, sessionId }]
     })
     const changes = restoredChatTabChanges(
-      this.host.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs ?? {},
+      this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {},
       host,
       restored,
       (id) => this.host.localChatTabs.isPresented(id)
