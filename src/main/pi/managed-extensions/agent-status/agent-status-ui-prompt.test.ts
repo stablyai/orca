@@ -54,6 +54,14 @@ describe('Pi UI prompt status', () => {
     }
   )
 
+  it('reports a question asked after the person sent a message that starts with a path', async () => {
+    const { harness, ctx, posted, type } = await busyPiWorker()
+    type('/Users/me/app.log has the error\r')
+    await harness.callHook('input', { source: 'interactive', streamingBehavior: 'steer' }, ctx)
+    await harness.callHook('ui_prompt_start', { reason: 'ui_prompt', kind: 'custom' }, ctx)
+    await vi.waitFor(() => expect(posted().at(-1)?.hook_event_name).toBe('ui_prompt_start'))
+  })
+
   it('reports a question asked by a later agent step after a slash command', async () => {
     const { harness, ctx, posted, type } = await busyPiWorker()
     type('/ps\r')
