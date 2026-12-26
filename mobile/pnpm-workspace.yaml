@@ -13,6 +13,8 @@ minimumReleaseAge: 4320
 
 overrides:
   sprintf-js@<1.1.3: 1.1.3
+  # Older glob versions miss Watch targets with the pinned minimatch.
+  '@bacons/apple-targets>glob': 14.0.6
   # expo-module-scripts@56.x and @expo/* still request glob ^13.0.0; GHSA-qxr8-q827-836c is fixed in 14.0.6.
   'glob@>=13.0.5 <=14.0.5': ^14.0.6
   # @expo/fingerprint and @typescript-eslint/typescript-estree still require minimatch 10.x; GHSA-c859-jr93-m5j4 is fixed in 11.0.8 and GHSA-3924-r96c-gp9w in 11.0.10.
@@ -21,6 +23,16 @@ overrides:
   'css-what@>=2.0.0 <8.1.0': ^8.1.0
   # react-native-svg@15.16.2 depends on css-select@^5.1.0 which requests domutils@^3.0.1; GHSA-67qx-9g9r-35qr and related advisories are fixed in 4.1.0.
   'domutils@>=2.8.0 <4.1.0': ^4.1.0
+
+packageExtensions:
+  '@bacons/apple-targets':
+    dependencies:
+      '@expo/image-utils': '^0.8.17'
+      '@expo/plist': '^0.5.4'
+      chalk: '^4.1.2'
+  '@bacons/xcode':
+    dependencies:
+      '@xmldom/xmldom': '^0.7.13'
 
 patchedDependencies:
   # Native Sitemap lacks a browser location and mounts outside the layout that hides the splash.

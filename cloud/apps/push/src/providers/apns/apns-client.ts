@@ -36,7 +36,8 @@ export function apnsBody(delivery: PushDelivery): string {
         : {
             alert: { title: delivery.title, body: delivery.body },
             ...(delivery.sound === false ? {} : { sound: 'default' }),
-            'thread-id': delivery.hostFingerprint
+            'thread-id': delivery.hostFingerprint,
+            ...(delivery.orca.category ? { category: delivery.orca.category } : {})
           },
     orca: delivery.orca
   })
@@ -59,6 +60,11 @@ export class ApnsClient {
     if (expiration * 1000 <= this.now()) {
       return { status: 'error', reason: 'expired' }
     }
+    // APNs rejects the request at 4096 bytes, so stop before opening the connection.
+    const body = apnsBody(delivery)
+    if (Buffer.byteLength(body) > 4096) {
+      return { status: 'error', reason: 'PayloadTooLarge', retryable: false }
+    }
     let response
     try {
       response = await this.options.transport({
@@ -72,7 +78,7 @@ export class ApnsClient {
           'apns-expiration': String(expiration),
           ...(delivery.orca.kind === 'dismiss' ? {} : { 'apns-collapse-id': delivery.collapseId })
         },
-        body: apnsBody(delivery)
+        body
       })
     } catch (error) {
       return {
