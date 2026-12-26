@@ -20,6 +20,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from '../work/bot-work-types'
+import { LinkedWorkerPhases } from './bot-item-worker-links'
 import type { workspaceReader, BotWorkRuntime } from '../work/bot-work-runtime'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import {
@@ -69,6 +70,7 @@ const prsByUrl = urlIndex<PRInfo>((url) => url.toLowerCase())
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
 export class BotItemLinkJoin {
+  readonly phases = new LinkedWorkerPhases()
   private readonly states: LinkedWorkerStates
   private readonly detail = new OwnerDetailWork()
 
@@ -96,7 +98,10 @@ export class BotItemLinkJoin {
       },
       refs,
       options
-    )
+    ).then((reads) => {
+      for (const [ref, state] of reads) this.phases.observe(ref, state.worker)
+      return reads
+    })
   }
 
   /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
