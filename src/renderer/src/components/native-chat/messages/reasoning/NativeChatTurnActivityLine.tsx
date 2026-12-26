@@ -26,11 +26,8 @@ import {
 import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
 import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { cn } from '@/lib/class-names'
-import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import {
-  NATIVE_CHAT_LIVE_SHIMMER,
+  NativeChatLiveSweep,
   NativeChatTextsAppearingContext,
   NativeChatThinkingLabel
 } from '../../conversation/turns/NativeChatLiveClock'
@@ -263,22 +260,18 @@ export function NativeChatTurnActivityLine({
     return null
   }
   const shimmeringLabel = (
-    <span
-      id={labelId}
-      ref={observeOffscreenAnimation}
-      onAnimationStart={handleShimmerAnimationStart}
-      className={cn('min-w-0 truncate tabular-nums', NATIVE_CHAT_LIVE_SHIMMER)}
-    >
+    <span id={labelId} className="relative min-w-0 truncate tabular-nums text-muted-foreground">
       {thinking ? (
         <>
           {/* Announced once: the visible words change every second. */}
           <span className="sr-only">{label}</span>
-          <span aria-hidden>
-            <NativeChatThinkingLabel />
-          </span>
+          <NativeChatThinkingLabel />
         </>
       ) : (
-        label
+        <>
+          {label}
+          <NativeChatLiveSweep words={label} />
+        </>
       )}
     </span>
   )

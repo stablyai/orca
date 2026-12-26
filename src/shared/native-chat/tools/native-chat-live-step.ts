@@ -9,10 +9,7 @@ import type {
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
 import { deriveNativeChatRowContent } from '../transcript/row-content/native-chat-row-content'
 import { NATIVE_CHAT_STREAMING_ID } from '../transcript/streaming/native-chat-streaming'
-import {
-  describeNativeChatActiveTurnLabel,
-  type NativeChatActiveTurnLabel
-} from '../transcript/turns/native-chat-turn-status'
+import { describeNativeChatActiveTurnLabel } from '../transcript/turns/native-chat-turn-status'
 import { isTimedWaitActivity } from '../transcript/turns/native-chat-turn-activity'
 import { openStatelessCalls, pairToolBlocks } from './native-chat-tool-pairs'
 
@@ -128,7 +125,7 @@ export function nativeChatLiveLineYields(
   if (tail.kind === 'quiet' || (tail.kind === 'reply' && line.thinking)) {
     return false
   }
-  const label: NativeChatActiveTurnLabel = describeNativeChatActiveTurnLabel(line)
+  const label = describeNativeChatActiveTurnLabel(line)
   if (label.source === 'activity') {
     return tail.kind === 'running' || !isTimedWaitActivity(label.text)
   }

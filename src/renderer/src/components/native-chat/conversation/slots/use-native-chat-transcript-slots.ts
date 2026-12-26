@@ -43,23 +43,22 @@ const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 
 export function useNativeChatTranscriptSlots(
   input: Omit<
-    NativeChatTranscriptSlotsInput,
-    'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'
-  > &
-    Omit<Parameters<typeof useNativeChatLiveStep>[1], 'heldUp'> & {
-      /** `messages` as of their last change other than a streaming reply's text, row for row. */
-      structureMessages?: readonly NativeChatMessage[]
-      line: {
-        /** The row drawn under the transcript, if any. */
-        tailRow: 'awaiting-input' | 'activity' | null
-        thinking: boolean
-        stopping?: boolean
-        activityText?: string | null
-        retry?: AgentSessionTurnRetryActivity | null
-        waitingFor?: string | null
-        delivering?: boolean
-      }
+    NativeChatTranscriptSlotsInput & Parameters<typeof useNativeChatLiveStep>[1],
+    'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp'
+  > & {
+    /** `messages` as of their last change other than a streaming reply's text, row for row. */
+    structureMessages?: readonly NativeChatMessage[]
+    line: {
+      /** The row drawn under the transcript, if any. */
+      tailRow: 'awaiting-input' | 'activity' | null
+      thinking: boolean
+      stopping?: boolean
+      activityText?: string | null
+      retry?: AgentSessionTurnRetryActivity | null
+      waitingFor?: string | null
+      delivering?: boolean
     }
+  }
 ) {
   const { line, structureMessages } = input
   const agentName = input.session.agent

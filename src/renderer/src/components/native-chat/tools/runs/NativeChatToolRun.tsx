@@ -16,12 +16,10 @@ import {
 import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { nativeChatRunCallWords, nativeChatToolRunSentence } from './native-chat-tool-run-label'
-import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import {
-  NATIVE_CHAT_LIVE_SHIMMER,
   NativeChatLiveClock,
-  NativeChatLiveStepContext
+  NativeChatLiveStepContext,
+  NativeChatLiveSweep
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
@@ -177,6 +175,8 @@ export function NativeChatToolRun({
           defaultValue_one: '{{count}} tool call'
         })
 
+  const headerWords = (ownWords && found) || ownWords || (runSentence ?? fallbackLabel)
+
   // Standalone rosters/tasks have no tool calls for a header to summarize.
   if (blocks.length === 0) {
     return standaloneRows.length > 0 ? (
@@ -226,9 +226,7 @@ export function NativeChatToolRun({
             ) : null}
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <span
-              ref={running ? observeOffscreenAnimation : undefined}
               dir={ownWords ? 'auto' : undefined}
-              onAnimationStart={running ? handleShimmerAnimationStart : undefined}
               className={cn(
                 'min-w-0 text-sm leading-relaxed transition-colors',
                 (ownWords ? found === null : live) ? 'truncate' : 'whitespace-normal break-words',
@@ -236,11 +234,12 @@ export function NativeChatToolRun({
                 // Leaves the call, failure count and clock their room; the count gives way first.
                 live && callLabel !== null && 'max-w-[max(3rem,100%-10rem)] shrink-0',
                 running
-                  ? NATIVE_CHAT_LIVE_SHIMMER
+                  ? 'relative text-muted-foreground'
                   : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >
-              {(ownWords && found) || ownWords || (runSentence ?? fallbackLabel)}
+              {headerWords}
+              {running ? <NativeChatLiveSweep words={headerWords} /> : null}
             </span>
             <NativeChatToolRunCallCounts
               failed={failedCallCount}
