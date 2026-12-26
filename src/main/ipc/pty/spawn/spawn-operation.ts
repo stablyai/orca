@@ -31,8 +31,10 @@ import {
   forgetRefusedResume,
   resumeSpawnRefusal,
   savedResumeResult
-} from '../host-env/saved-resume-admission'
-import { savedResumeRecord } from '../host-env/saved-resume-record'
+} from '../../../pty/host-env/saved-resume-admission'
+import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
+import { PtyStartMetMoveError } from '../../../pty/host-env/spawn-cwd'
+import { trackPtyStart } from './pty-starts-in-progress'
 
 export function normalizePtySpawnSessionId(sessionId: string | undefined): string | undefined {
   return typeof sessionId === 'string' ? sessionId.trim() || undefined : undefined
@@ -53,6 +55,17 @@ function retirePreparation<State extends PtySpawnOperationState>(
 
 /** One host operation owns preparation, dispatch, settlement and cleanup for every start entry. */
 export async function runPtySpawn<State extends PtySpawnOperationState>(
+  adapter: SpawnAdapter<State>
+): Promise<PtySpawnOutcome> {
+  const endStart = trackPtyStart(adapter.state.args)
+  try {
+    return await runTrackedPtySpawn(adapter)
+  } finally {
+    endStart()
+  }
+}
+
+async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
   adapter: SpawnAdapter<State>
 ): Promise<PtySpawnOutcome> {
   const ctx = adapter.state
@@ -94,22 +107,29 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     ctx.args.paneSpawnOperation = operation
     const runtime = ctx.deps.runtime
     let facts: PtySpawnExecutionFacts
-    try {
-      facts = await dispatchPtySpawn(adapter)
-    } catch (error) {
-      if (!(error instanceof LocalPtyProviderChangedError)) {
-        throw error
+    let providerChanged = false
+    for (;;) {
+      try {
+        facts = await dispatchPtySpawn(adapter)
+        break
+      } catch (error) {
+        const metMove = error instanceof PtyStartMetMoveError
+        if (!metMove && (providerChanged || !(error instanceof LocalPtyProviderChangedError))) {
+          throw error
+        }
+        providerChanged ||= !metMove
       }
       // Keep the pane reservation and agent launch while rebuilding the provider's spawn options.
+      // Preparing again waits for the move that took the workspace, and refuses once it committed.
       cancelRegistration(ctx)
       retirePreparation(adapter)
       adapter.releaseHiddenMark?.()
       ctx.resumeAdmission = null
+      ctx.startAdmission = undefined
       ctx.preparedProvisionalExecutionContext = false
       ctx.deferredStartupPromise = undefined
       await ctx.deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(args.connectionId))
       await prepare()
-      facts = await dispatchPtySpawn(adapter)
     }
     if (!ctx.resumeAdmission) {
       ctx.resumeAdmission = await admitColdRestoreReattach(
