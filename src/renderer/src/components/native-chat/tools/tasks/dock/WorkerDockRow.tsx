@@ -50,6 +50,8 @@ export type WorkerDockRowView = WorkerDockEntry & {
   activity?: string
   /** What it runs on and has used. */
   facts?: string
+  /** Owning member bot name when shown inside a shared bot group chat. */
+  ownerLabel?: string
   /** Work that is over: it never counts beside work still listed as open. */
   ended?: boolean
   /** It ended before the user's latest send. */
@@ -184,9 +186,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const liveTool = useWorkerDockLiveTool(row)
   const doing = row?.activity ?? liveTool
-  const facts =
+  const baseFacts =
     row?.facts ??
     (row?.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
+  const facts = [row?.ownerLabel, baseFacts].filter(Boolean).join(' · ')
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const failure =
     !workflow && !expandedDetail && (row?.state === 'failed' || row?.state === 'unexpected')
@@ -206,7 +209,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     .join(' · ')
   // The label above always has the state, and says when the note was written.
   const lead = row ? workerDockLineLead(row, state, progressNote) : ''
-  const detail = [lead, failure || doing].filter(Boolean).join(' · ')
+  const detail = [row?.ownerLabel, lead, failure || doing].filter(Boolean).join(' · ')
   const details: WorkerDockRowDetails | null =
     row && !expandedDetail && (detail || facts || (workflow && !treeOpen))
       ? {
@@ -299,14 +302,22 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                       {workflowSummary.failed ? (
                         <span className="text-destructive">{workflowSummary.failed}</span>
                       ) : null}
+                      {row?.ownerLabel
+                        ? workflowSummary.failed
+                          ? ` · ${row.ownerLabel}`
+                          : row.ownerLabel
+                        : null}
                       <span className="@max-[24rem]/dock-row:hidden">
-                        {workflowSummary.failed && workflowSummary.visible ? ' · ' : null}
+                        {(workflowSummary.failed || row?.ownerLabel) && workflowSummary.visible
+                          ? ' · '
+                          : null}
                         {workflowSummary.visible}
                       </span>
                     </>
                   ) : failure && lead ? (
                     // Only the state is red; the reason reads as text.
                     <>
+                      {row?.ownerLabel ? `${row.ownerLabel} · ` : null}
                       <span className="text-destructive">{lead}</span> · {failure}
                     </>
                   ) : (

@@ -1,13 +1,11 @@
 import { BotGroupStart } from './BotGroupChatStart'
-import { botTarget, callBotRpc } from '@/lib/bot-hosts'
+import { botTarget } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../../shared/bots/groups/bot-group-mentions'
 import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
-import { toast } from 'sonner'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
@@ -44,11 +42,12 @@ import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
 import { BotGroupMessageList } from './BotGroupMessageList'
-import { botErrorText } from '../core/bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { nativeChatFindQuery } from '../../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
+import { BotGroupWorkerChipHost } from './BotGroupWorkerDock'
+import { useBotGroupStop } from './use-bot-group-stop'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -184,31 +183,7 @@ export function BotGroupChat({
     () => ({ onLinkClick, request: surface.requestLinkActions, rootRef: surface.rootRef }),
     [onLinkClick, surface.requestLinkActions, surface.rootRef]
   )
-  const stop = useCallback(
-    (botId?: string) => {
-      if (!group) {
-        return
-      }
-      void callBotRpc<{ results: { ok: boolean; refusal?: { message: string } }[] }>(
-        group,
-        'bots.groups.stop',
-        { groupId: group.id, botId, threadId }
-      )
-        .then(({ results }) => {
-          for (const result of results) {
-            if (!result.ok) {
-              toast.error(
-                result.refusal?.message ??
-                  translate('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
-              )
-            }
-          }
-        })
-        .catch((error: unknown) => toast.error(botErrorText(error)))
-    },
-    [group, threadId]
-  )
-  const stopAll = useCallback(() => stop(), [stop])
+  const { stop, stopAll } = useBotGroupStop(group, threadId)
   const reply = useCallback(
     (botId: string) => {
       if (!group) {
@@ -278,95 +253,102 @@ export function BotGroupChat({
           <BotGroupChatHeader group={group} title={roomName} />
         ) : null}
         <NativeChatDockTranscript>
-          <NativeChatMentionNamesContext.Provider value={mentionNames}>
-            <NativeChatTranscriptViewport
-              scrollRef={follow.scrollRef}
-              scrollerProps={follow.scrollerProps}
-              toolRunScroll={follow.toolRunScroll}
-              forwardedGesture={follow.forwardedGesture}
-              showJump={follow.showJump}
-              onJump={follow.jumpToLatest}
-              deferToolRunMount
-              memoryKey={`bot-group:${roomId}`}
-              overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
-            >
-              <BotGroupTranscriptOwner
-                context={roomContext}
-                sessionId={null}
-                tabId={tabId}
-                isVisible={isVisible}
+          <BotGroupWorkerChipHost
+            group={group}
+            bots={localBots}
+            sessions={sessions}
+            isVisible={isVisible}
+          >
+            <NativeChatMentionNamesContext.Provider value={mentionNames}>
+              <NativeChatTranscriptViewport
+                scrollRef={follow.scrollRef}
+                scrollerProps={follow.scrollerProps}
+                toolRunScroll={follow.toolRunScroll}
+                forwardedGesture={follow.forwardedGesture}
+                showJump={follow.showJump}
+                onJump={follow.jumpToLatest}
+                deferToolRunMount
+                memoryKey={`bot-group:${roomId}`}
+                overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
               >
-                <NativeChatTranscriptColumn
-                  ref={follow.contentRef}
-                  className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
+                <BotGroupTranscriptOwner
+                  context={roomContext}
+                  sessionId={null}
+                  tabId={tabId}
+                  isVisible={isVisible}
                 >
-                  {data?.hasEarlier ? (
-                    <Button variant="ghost" size="sm" onClick={loadEarlier}>
-                      {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
-                    </Button>
-                  ) : null}
-                  {!data ? (
-                    <p className="text-sm text-chat-foreground-faint">
-                      {t('bots.groups.loadingGroup', 'Loading group…')}
-                    </p>
-                  ) : messages.length === 0 && !pendingRow ? (
-                    <BotGroupStart
-                      room={room}
-                      group={data.group}
-                      bots={localBots}
-                      scope={roomScope}
-                      focus={() => composerRef.current?.focus()}
-                    />
-                  ) : (
-                    <BotGroupMessageList
-                      messages={messages}
-                      hostId={data.group.hostId}
-                      groupId={data.group.id}
-                      threadId={threadId}
-                      tabId={tabId}
-                      isVisible={isVisible}
-                      findActive={
-                        surface.find.isOpen && nativeChatFindQuery(surface.find.query).length > 0
-                      }
-                      scrollRef={follow.scrollRef}
-                      programmaticScrollMarks={follow.programmaticScrollMarks}
-                      isFollowingEnd={follow.isFollowingEnd}
-                      readerAtEnd={follow.readerAtEnd}
-                      leaveEnd={follow.leaveEnd}
-                      showLatest={isFront && latestAsked ? showLatest : null}
-                      ownerRows={ownerRows}
-                      roomContext={roomContext}
-                      fileContexts={fileContexts}
-                      roomLinks={roomLinks}
-                      roomRows={rows}
-                      sessions={sessions}
-                      onStop={stop}
-                      onReply={reply}
-                      scrollMessageToTop={scrollMessageToTop}
-                      unaskedOwnerIds={unaskedOwnerIds}
-                    />
-                  )}
-                  {data && pendingRow ? (
-                    <MessageRow
-                      message={botGroupPendingPostMessage(pendingRow)}
-                      expandSignal={false}
-                      structuredAttachments
-                      runtimeContext={roomContext?.runtimeContext ?? null}
-                      onScrollMessageToTop={scrollMessageToTop}
-                      deliveryNotice={
-                        nativeChatUploadDeliveryNotice({
-                          uploadState: pendingRow.upload,
-                          stalled: pendingRow.stalled,
-                          onRetry: retryPendingPost,
-                          onDismiss: discardPendingPost
-                        }) ?? { sending: true }
-                      }
-                    />
-                  ) : null}
-                </NativeChatTranscriptColumn>
-              </BotGroupTranscriptOwner>
-            </NativeChatTranscriptViewport>
-          </NativeChatMentionNamesContext.Provider>
+                  <NativeChatTranscriptColumn
+                    ref={follow.contentRef}
+                    className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
+                  >
+                    {data?.hasEarlier ? (
+                      <Button variant="ghost" size="sm" onClick={loadEarlier}>
+                        {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
+                      </Button>
+                    ) : null}
+                    {!data ? (
+                      <p className="text-sm text-chat-foreground-faint">
+                        {t('bots.groups.loadingGroup', 'Loading group…')}
+                      </p>
+                    ) : messages.length === 0 && !pendingRow ? (
+                      <BotGroupStart
+                        room={room}
+                        group={data.group}
+                        bots={localBots}
+                        scope={roomScope}
+                        focus={() => composerRef.current?.focus()}
+                      />
+                    ) : (
+                      <BotGroupMessageList
+                        messages={messages}
+                        hostId={data.group.hostId}
+                        groupId={data.group.id}
+                        threadId={threadId}
+                        tabId={tabId}
+                        isVisible={isVisible}
+                        findActive={
+                          surface.find.isOpen && nativeChatFindQuery(surface.find.query).length > 0
+                        }
+                        scrollRef={follow.scrollRef}
+                        programmaticScrollMarks={follow.programmaticScrollMarks}
+                        isFollowingEnd={follow.isFollowingEnd}
+                        readerAtEnd={follow.readerAtEnd}
+                        leaveEnd={follow.leaveEnd}
+                        showLatest={isFront && latestAsked ? showLatest : null}
+                        ownerRows={ownerRows}
+                        roomContext={roomContext}
+                        fileContexts={fileContexts}
+                        roomLinks={roomLinks}
+                        roomRows={rows}
+                        sessions={sessions}
+                        onStop={stop}
+                        onReply={reply}
+                        scrollMessageToTop={scrollMessageToTop}
+                        unaskedOwnerIds={unaskedOwnerIds}
+                      />
+                    )}
+                    {data && pendingRow ? (
+                      <MessageRow
+                        message={botGroupPendingPostMessage(pendingRow)}
+                        expandSignal={false}
+                        structuredAttachments
+                        runtimeContext={roomContext?.runtimeContext ?? null}
+                        onScrollMessageToTop={scrollMessageToTop}
+                        deliveryNotice={
+                          nativeChatUploadDeliveryNotice({
+                            uploadState: pendingRow.upload,
+                            stalled: pendingRow.stalled,
+                            onRetry: retryPendingPost,
+                            onDismiss: discardPendingPost
+                          }) ?? { sending: true }
+                        }
+                      />
+                    ) : null}
+                  </NativeChatTranscriptColumn>
+                </BotGroupTranscriptOwner>
+              </NativeChatTranscriptViewport>
+            </NativeChatMentionNamesContext.Provider>
+          </BotGroupWorkerChipHost>
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
           {group ? (
