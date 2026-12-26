@@ -158,17 +158,32 @@ export async function getRuntimeRecipeContext(
   return { runtime, repoPath: repo.repo.path, recipe }
 }
 
+export type ResolvedRepoRecipe = {
+  recipe: OrcaVmRecipe
+  source: 'repo' | 'plugin'
+  repoHooks: OrcaHooks | null
+}
+
+export async function resolveRecipeWithSourceForRepo(
+  repoPath: string,
+  recipeId: string,
+  pluginRecipes: readonly OrcaVmRecipe[] = []
+): Promise<ResolvedRepoRecipe | null> {
+  const repoHooks = await loadHooksAsync(repoPath)
+  const repoRecipe = (repoHooks?.environmentRecipes ?? []).find((recipe) => recipe.id === recipeId)
+  if (repoRecipe) {
+    return { recipe: repoRecipe, source: 'repo', repoHooks }
+  }
+  const pluginRecipe = pluginRecipes.find((recipe) => recipe.id === recipeId)
+  return pluginRecipe ? { recipe: pluginRecipe, source: 'plugin', repoHooks } : null
+}
+
 export async function resolveRecipeForRepo(
   repoPath: string,
   recipeId: string,
   pluginRecipes: readonly OrcaVmRecipe[] = []
 ): Promise<OrcaVmRecipe | null> {
-  return (
-    combineEphemeralVmRecipes(
-      (await loadHooksAsync(repoPath))?.environmentRecipes ?? [],
-      pluginRecipes
-    ).find((recipe) => recipe.id === recipeId) ?? null
-  )
+  return (await resolveRecipeWithSourceForRepo(repoPath, recipeId, pluginRecipes))?.recipe ?? null
 }
 
 /** Project-owned recipes are authoritative for their repository and shadow
