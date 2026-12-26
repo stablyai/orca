@@ -24,7 +24,8 @@ import type { PluginSources } from '../../../wsl-guest/plugins/installation/plug
 import {
   resolveWslHookRelayBundle,
   runWslInstallProcess,
-  spawnWslRelayProcess
+  spawnWslRelayProcess,
+  type WslRelayLaunchIo
 } from './wsl-hook-relay-launch'
 import { waitForWslRelaySentinel } from './wsl-hook-relay-sentinel'
 import { resolveWslDefaultDistro as resolveSharedWslDefaultDistro } from '../../wsl/discovery/wsl-default-distro'
@@ -36,6 +37,8 @@ import { isWslAgentHookRelayEnabled } from '../../../shared/agent-hook-listener/
 import { wslLocalPtyPresence, type WslLocalPtyPresence } from './wsl-local-pty-presence'
 import { readDaemonWslSessions, type DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
+import { startGuestHelperLaunch } from '../../wsl/guest-program/guest-program-launch'
+import { wslGuestHelpersHost } from '../../wsl/guest-program/wsl-guest-program-host'
 import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
 import { isDesktopProfileTelemetryOwner } from '../../startup/profile-startup/desktop-profile-instance-lock'
 import { isTelemetryEnabled, track } from '../../telemetry/client'
@@ -72,6 +75,7 @@ export type WslHookRelayManagerDeps = {
   spawnRelay: typeof spawnWslRelayProcess
   runInstall: typeof runWslInstallProcess
   waitForSentinel: typeof waitForWslRelaySentinel
+  startGuestHelper?: WslRelayLaunchIo['startGuestHelper']
   ingest: (envelope: Record<string, unknown>, connectionId: string) => void
   beginRelaySession?: (connectionId: string) => void
   receiveClaudeAgentView?: (body: unknown) => unknown
@@ -139,6 +143,7 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
   spawnRelay: spawnWslRelayProcess,
   runInstall: runWslInstallProcess,
   waitForSentinel: waitForWslRelaySentinel,
+  startGuestHelper: (distro) => startGuestHelperLaunch(wslGuestHelpersHost(distro), 'hook-relay'),
   // WSL advertises no run-serving capability; annotate a copy of the received notification.
   ingest: (envelope, connectionId) => {
     const capped = {

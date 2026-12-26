@@ -100,7 +100,7 @@ async function claudeChat(supportsTurnInterrupt = true): Promise<QueuedMessageTe
 
 /** Waits for the queue's next drain step, and any delivery it starts, to finish. */
 function drained(current: QueuedMessageTestRig): Promise<void> {
-  return current.host.wakeQueuedMessages.andDeliver(SESSION)
+  return current.host.queued.refresh.andDeliver(SESSION)
 }
 
 /** The sends handed to the provider that carry `text`. */
