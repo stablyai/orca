@@ -18,7 +18,7 @@ export async function getStagedCommitContext(
   const branchPromise = gitExecFileAsync(['branch', '--show-current'], {
     ...gitOptionsForWorktree(worktreePath, options)
   }).catch(() => ({ stdout: '' }))
-  // Include staged gitlinks even under ignore=all, without expanding child history or file contents.
+  // Submodule ignore settings would hide staged pointers that the commit still records.
   const stagedDiff = ['-c', 'core.quotePath=false', 'diff', '--cached', '--ignore-submodules=dirty']
   const summaryPromise = gitExecFileAsync([...stagedDiff, '--name-status'], {
     ...gitOptionsForWorktree(worktreePath, options),
@@ -34,7 +34,7 @@ export async function getStagedCommitContext(
   let stagedPatch = ''
   try {
     const patchResult = await gitExecFileAsync(
-      [...stagedDiff, '--submodule=short', '--patch', '--minimal', '--no-color', '--no-ext-diff'],
+      [...stagedDiff, '--patch', '--minimal', '--no-color', '--no-ext-diff'],
       {
         ...gitOptionsForWorktree(worktreePath, options),
         maxBuffer: MAX_STAGED_COMMIT_CONTEXT_BYTES
