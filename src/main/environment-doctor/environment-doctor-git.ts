@@ -72,26 +72,24 @@ export async function checkGit(
       })
     ]
   }
-  // The push probe needs only a HEAD, not the ls-remote answer, so both round trips overlap.
-  const [fetch, push] = await Promise.all([
-    git(['ls-remote', '--end-of-options', remote, 'HEAD'], NETWORK_TIMEOUT_MS),
-    git(['rev-parse', '--verify', '--quiet', 'HEAD']).then((head) =>
-      head.code === 0
-        ? git(
-            [
-              'push',
-              '--dry-run',
-              '--no-verify',
-              '--porcelain',
-              '--end-of-options',
-              remote,
-              `HEAD:${PUSH_PROBE_REF}`
-            ],
-            NETWORK_TIMEOUT_MS
-          )
-        : null
-    )
-  ])
+  // Needs only a HEAD, so it overlaps ls-remote; a failed fetch is reported without waiting for it.
+  const pushProbe = git(['rev-parse', '--verify', '--quiet', 'HEAD']).then((head) =>
+    head.code === 0
+      ? git(
+          [
+            'push',
+            '--dry-run',
+            '--no-verify',
+            '--porcelain',
+            '--end-of-options',
+            remote,
+            `HEAD:${PUSH_PROBE_REF}`
+          ],
+          NETWORK_TIMEOUT_MS
+        )
+      : null
+  )
+  const fetch = await git(['ls-remote', '--end-of-options', remote, 'HEAD'], NETWORK_TIMEOUT_MS)
   if (fetch.code !== 0) {
     // A fetch failure already explains why a push would fail.
     return [
@@ -104,6 +102,7 @@ export async function checkGit(
     ]
   }
   const checks = [check('git', 'git.fetch', 'pass', `Remote "${remote}" is reachable.`)]
+  const push = await pushProbe
   if (!push) {
     checks.push(
       check('git', 'git.push', 'warn', 'No commits yet, so push access was not checked.', {
