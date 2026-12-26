@@ -25628,6 +25628,7 @@
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
           "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
+          "wslNotRunning": "{{distro}} n’est pas en cours d’exécution, son état Git n’a donc pas été vérifié.",
           "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible."
         },
         "group": {
@@ -26461,6 +26462,7 @@
           "unpushedCommits": "Commits non poussés",
           "ignoredFiles": "Fichiers ignorés",
           "gitUnknown": "Impossible de lire le statut Git",
+          "wslStopped": "La distribution WSL n’est pas en cours d’exécution",
           "archiveUnavailable": "Archivage indisponible",
           "archiveScript": "Possède un script d'archivage",
           "removing": "Déjà en cours de suppression",

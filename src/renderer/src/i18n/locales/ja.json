@@ -24670,6 +24670,7 @@
           "couldntCheck": "変更を確認できませんでした",
           "unreachableReconnectOnly": "{{host}} に接続できません。削除するには再接続してください。",
           "uncommittedFiles_one": "未コミットのファイル {{count}} 個",
+          "wslNotRunning": "{{distro}} が実行されていないため、Git の状態は確認されていません。",
           "wslStopped": "WSL ディストリビューションを利用できないため、Git の状態を確認できません。"
         },
         "group": {
@@ -25400,6 +25401,7 @@
           "archiveScript": "アーカイブスクリプトあり",
           "archiveUnavailable": "アーカイブを利用できません",
           "gitUnknown": "Git の状態を読み取れませんでした",
+          "wslStopped": "WSL ディストリビューションが実行されていません",
           "ignoredFiles": "Git の無視対象ファイル",
           "noRuleMatched": "一致するルールなし",
           "notRemovable": "メインワークスペースまたはフォルダープロジェクト",

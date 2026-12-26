@@ -26755,6 +26755,7 @@
           "uncommittedFiles_many": "{{count}} незакоммиченных файлов",
           "couldntCheck": "Не удалось проверить изменения",
           "unreachableReconnectOnly": "Сервер {{host}} недоступен. Чтобы удалить, подключитесь снова.",
+          "wslNotRunning": "{{distro}} не запущен, поэтому состояние Git не проверялось.",
           "wslStopped": "Невозможно проверить состояние Git, пока дистрибутив WSL недоступен."
         },
         "group": {
@@ -27484,6 +27485,7 @@
           "unpushedCommits": "Неотправленные коммиты",
           "ignoredFiles": "Игнорируемые файлы",
           "gitUnknown": "Не удалось прочитать статус Git",
+          "wslStopped": "Дистрибутив WSL не запущен",
           "archiveUnavailable": "Архивация недоступна",
           "archiveScript": "Есть скрипт архивации",
           "removing": "Уже удаляется",

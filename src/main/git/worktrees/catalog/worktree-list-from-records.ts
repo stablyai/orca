@@ -14,7 +14,11 @@ import {
   isSparseCheckoutGitDir,
   readGitDirConfigFlag
 } from '../sparse-checkout/worktree-sparse-state'
-import { distroKeptStopped, mayStartStoppedDistro } from './worktree-stopped-distro'
+import {
+  confirmedStoppedDistro,
+  distroKeptStopped,
+  mayStartStoppedDistro
+} from './worktree-stopped-distro'
 import {
   WORKTREE_LIST_TIMEOUT_MS,
   getErrorCode,
@@ -99,16 +103,22 @@ export async function listWorktreesFromRecordsWhileDistroStopped(
 export async function mayWorktreeWorkStartDistro(
   repoPath: string,
   wslDistro?: string
-): Promise<boolean> {
+): Promise<false | 'stopped' | 'unconfirmed'> {
   if (process.platform !== 'win32' || wslDistro || wslGitDistroForPath(repoPath)) {
     return false
   }
   try {
     const directories = await readRecordDirectories(repoPath, {})
     const linked = await readLinkedRecords(directories ?? [])
-    return linked.some((record) => record.blockedIn)
+    const blocked = linked.filter((record) => record.blockedIn)
+    for (const { path } of blocked) {
+      if (await confirmedStoppedDistro(path)) {
+        return 'stopped'
+      }
+    }
+    return blocked.length > 0 && 'unconfirmed'
   } catch {
-    return true
+    return 'unconfirmed'
   }
 }
 

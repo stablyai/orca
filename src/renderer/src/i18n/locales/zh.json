@@ -24577,6 +24577,7 @@
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
           "uncommittedFiles_one": "{{count}} 个未提交的文件",
+          "wslNotRunning": "{{distro}} 未运行，因此未检查其 Git 状态。",
           "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。"
         },
         "group": {
@@ -25388,6 +25389,7 @@
           "unpushedCommits": "未推送的提交",
           "ignoredFiles": "被忽略的文件",
           "gitUnknown": "无法读取 Git 状态",
+          "wslStopped": "WSL 发行版未运行",
           "archiveUnavailable": "无法归档",
           "archiveScript": "有归档脚本",
           "removing": "正在移除中",
