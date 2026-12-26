@@ -1,5 +1,5 @@
 import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
-import { restorePluginFolders } from '../host-env/opencode-config'
+import { restorePluginFolders } from '../../../pty/host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
@@ -35,7 +35,7 @@ import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid
 } from '../delivery/attached-pty-size'
-import { rememberPaneKeyForPty } from './key-state'
+import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
   pendingPtyIdBySerializerGeneration,

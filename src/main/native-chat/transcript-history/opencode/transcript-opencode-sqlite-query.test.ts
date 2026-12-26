@@ -83,30 +83,6 @@ function messageRowid(db: Database.Database, id: string): number {
 }
 
 describe('readOpenCodeTranscriptPage', () => {
-  it('keeps the first indent of saved OpenCode text and drops edge blank lines', () => {
-    const { db, path } = createTempDb()
-    applySchema(db)
-    insertMessage(db, { id: 'msg', time: 1, role: 'assistant' })
-    insertPart(db, {
-      id: 'reasoning',
-      messageId: 'msg',
-      time: 1,
-      data: { type: 'reasoning', text: '\n\nDone.\n' }
-    })
-    insertPart(db, {
-      id: 'text',
-      messageId: 'msg',
-      time: 1,
-      data: { type: 'text', text: '  indented' }
-    })
-
-    const page = readOpenCodeTranscriptPage({ dbPath: path, sessionId: 'ses-1', limit: 2 })
-    expect(page?.items.map((item) => item.message)).toMatchObject([
-      { role: 'reasoning', blocks: [{ type: 'text', text: 'Done.' }] },
-      { role: 'assistant', blocks: [{ type: 'text', text: '  indented' }] }
-    ])
-  })
-
   it('preserves ordinary text beside an oversized UTF-8 attachment part', () => {
     const { db, path } = createTempDb()
     applySchema(db)

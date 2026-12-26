@@ -3,7 +3,7 @@
 import * as z from 'zod'
 import type { AutomationRunEvent } from '../automation-event-triggers'
 import type { WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunTrigger } from './history/automation-run'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -39,6 +39,9 @@ export type AutomationRunMessage = {
   wait?: WaitEnding
   /** A wait its chat's thread made: the run's answer goes to that thread (chat.toConversation). */
   toConversation?: true
+  /** Its answer belongs only to the chat it runs in, so its prompt may share a turn with other input.
+   *  Older hosts drop it and keep the run in a turn of its own. */
+  sharesTurn?: true
   event?: AutomationRunMessageEvent
   /** UTF-16 length of the saved prompt at the head of the sent text. */
   instructionsLength: number
@@ -119,6 +122,7 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     scheduledFor: finite.optional(),
     wait: WaitEndingSchema.optional(),
     toConversation: z.literal(true).optional(),
+    sharesTurn: z.literal(true).optional(),
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
     home: z.string().min(1).max(128).optional()

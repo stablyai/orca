@@ -34,9 +34,13 @@ export type AiVaultScanOptions = {
   /** Per-chat Antigravity session slot parents (`agy-sessions`, plus cross-drive fallback). */
   antigravitySessionSlotsDirs?: readonly string[]
   includeAntigravityIdeSessions?: boolean
+  /** Keep sessions archived in Claude, which a list otherwise leaves out. */
+  includeArchived?: boolean
+  /** Also read chats archived in Codex, which search finds and a list leaves out. */
+  includeArchivedCodex?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
-  /** Cursor Desktop's workspaceStorage; defaults to the macOS location and is unread elsewhere. */
+  /** Cursor Desktop's workspaceStorage; defaults to the platform location on macOS, Windows, and Linux. */
   cursorWorkspaceStorageDir?: string
   /** Native Chat's Cursor sessions and the config folders they run in; resolved by the host process. */
   cursorAcpSessions?: {
@@ -73,6 +77,8 @@ export type AiVaultScanOptions = {
   orcaJournalDbPath?: string
   /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  /** Task folder workspace id -> taskFolderRoot for journal records without a pinned launchDirectory. */
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   limit?: number
   unlimited?: boolean
   limitPerAgent?: number
@@ -125,6 +131,7 @@ export type SessionFileCandidate = {
   codexHome: string | null
   antigravityHistoryPath?: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 }
 
 // Pass-local wrapper; only its original physical candidates may reach parsers or IPC.
@@ -155,6 +162,8 @@ export type SessionFileDiscovery = {
   antigravityConversationIds?: ReadonlySet<string>
   // Isolated slot history path -> (conversationId -> journal cwd) for active journal-backed slots.
   antigravitySlotJournalCwds?: ReadonlyMap<string, ReadonlyMap<string, string>>
+  // Claude sessions archived in every walked root; absent when the walk did not look.
+  archivedSessionIds?: ReadonlySet<string>
   // Declared roots not walked because they resolve to rootDir; rows under them are stale.
   aliasRootDirs?: readonly string[]
 }

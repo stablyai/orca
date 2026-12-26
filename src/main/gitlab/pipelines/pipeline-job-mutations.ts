@@ -10,7 +10,7 @@ import {
   classifyJobLogError,
   isMissingJobLogError
 } from '../requests/glab-error-classification'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -21,6 +21,7 @@ import {
   codeHostFailure,
   classifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Large traces need more than the runner default; the renderer also bounds the call.
 const JOB_TRACE_EXEC_TIMEOUT_MS = 60_000
@@ -87,7 +88,7 @@ export async function getJobTrace(
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/trace`
           ],
           {
-            ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+            ...glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
             timeout: JOB_TRACE_EXEC_TIMEOUT_MS,
             // Why: a failing job's cause sits at the end of its log; keep that tail, not an error.
             allowTruncatedOutput: true
@@ -95,7 +96,7 @@ export async function getJobTrace(
         )
         return { ok: true, trace: stdoutTruncated ? markOmittedTraceHead(stdout) : stdout }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         // Jobs canceled before starting can 404 with no trace; present an empty log.
         if (isMissingJobLogError(msg)) {
           return { ok: true, trace: '' }
@@ -134,7 +135,7 @@ export async function retryJob(
             'POST',
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/retry`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const trimmed = stdout.trim()
         return {
@@ -142,7 +143,7 @@ export async function retryJob(
           ...(trimmed ? { job: mapRetriedPipelineJob(JSON.parse(trimmed), jobId, projectRef) } : {})
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()

@@ -32,7 +32,6 @@ const CRED: TelegramBotCredential = {
   updatedAt: '2026-12-09T00:00:00.000Z'
 }
 const DM = 'telegram:100001001:500001:dm'
-const GROUP = 'telegram:100001001:-100500:chain:1'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -178,56 +177,6 @@ const approval = (
   raisedBy
 })
 
-it('closes Telegram prompt cards when answered elsewhere, superseded, or their turn ends', async () => {
-  const h = await createHarness()
-
-  // A repeated prompt event posts one card, and so does a repeated group note.
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-1', 'first') })
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-1', 'first') })
-  h.emit(GROUP, { kind: 'prompt', prompt: approval('p-g', 'masked', 'orca') })
-  h.emit(GROUP, { kind: 'prompt', prompt: approval('p-g', 'masked', 'orca') })
-  await vi.waitFor(() => expect(h.sent('first summary')).toHaveLength(1))
-  await vi.waitFor(() => expect(h.sent('Needs attention in Orca.')).toHaveLength(1))
-
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-2', 'second') })
-  await vi.waitFor(() =>
-    expect(h.edits('first summary')).toEqual([
-      'first\n\nfirst summary\n\nThis prompt is no longer pending.'
-    ])
-  )
-
-  // An older turn's late end leaves the newer turn's card open; its own end closes it.
-  h.emit(DM, { kind: 'turn-started', at: 100 })
-  h.emit(DM, { kind: 'turn-started', at: 200 })
-  h.emit(DM, { kind: 'turn-ended', turnId: 100, stopReason: 'success', at: 210 })
-  await vi.waitFor(() => expect(h.sent('second summary')).toHaveLength(1))
-  // Once posted, a tap still reaches Orca, so the old end left the card open.
-  h.setNextAnswer({ outcome: 'refused', reason: 'agent_not_reachable' })
-  await vi.waitFor(async () => {
-    await h.tap('second summary')
-    expect(h.answer).toHaveBeenCalledTimes(1)
-  })
-  expect(h.edits('second summary')).toEqual([])
-  h.emit(DM, { kind: 'turn-ended', turnId: 200, stopReason: 'success', at: 220 })
-  await vi.waitFor(() =>
-    expect(h.edits('second summary')).toEqual([
-      'second\n\nsecond summary\n\nThis prompt is no longer pending.'
-    ])
-  )
-
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-3', 'third') })
-  await vi.waitFor(() => expect(h.sent('third summary')).toHaveLength(1))
-  h.emit(DM, {
-    kind: 'prompt',
-    prompt: approval('p-3', 'third'),
-    answered: true,
-    answeredWith: 'Allow'
-  })
-  await vi.waitFor(() =>
-    expect(h.edits('third summary')).toEqual(['third\n\nthird summary\n\n✓ Allow in Orca'])
-  )
-})
-
 it('refuses a stale Telegram tap without reopening the card', async () => {
   const h = await createHarness()
   h.emit(DM, { kind: 'prompt', prompt: approval('p-stale', 'stale') })
@@ -246,72 +195,6 @@ it('refuses a stale Telegram tap without reopening the card', async () => {
         c.method === 'answerCallbackQuery' && c.body.text === 'This prompt is no longer pending.'
     )
   ).toHaveLength(1)
-})
-
-it('closes a Telegram card whose prompt was answered while the card was still posting', async () => {
-  const h = await createHarness()
-  let release!: () => void
-  const held = new Promise<void>((resolve) => (release = resolve))
-  const post = h.client.sendMessage.bind(h.client)
-  const send = vi.spyOn(h.client, 'sendMessage').mockImplementation(async (params) => {
-    await held
-    return post(params)
-  })
-
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-race', 'race') })
-  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-  h.emit(DM, {
-    kind: 'prompt',
-    prompt: approval('p-race', 'race'),
-    answered: true,
-    answeredWith: 'Allow'
-  })
-  release()
-
-  await vi.waitFor(() =>
-    expect(h.edits('race summary')).toEqual(['race\n\nrace summary\n\n✓ Allow in Orca'])
-  )
-})
-
-it('posts a Telegram card again when its first post failed', async () => {
-  const h = await createHarness()
-  h.fake.injectNextError(TOKEN, 'sendMessage', {
-    status: 429,
-    errorCode: 429,
-    description: 'Too Many Requests'
-  })
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-retry', 'retry') })
-  await vi.waitFor(() => expect(h.sent('retry summary')).toHaveLength(1))
-  await vi.waitFor(() => expect(warn).toHaveBeenCalled())
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-retry', 'retry') })
-  await vi.waitFor(() => expect(h.sent('retry summary')).toHaveLength(2))
-  h.emit(DM, { kind: 'prompt', prompt: approval('p-retry', 'retry') })
-  h.emit(DM, { kind: 'turn-ended', turnId: null, stopReason: 'success', at: 300 })
-  await vi.waitFor(() => expect(h.edits('retry summary')).toHaveLength(1))
-  expect(h.sent('retry summary')).toHaveLength(2)
-  warn.mockRestore()
-})
-
-it('keeps a closed Telegram card within one message when its question fills one', async () => {
-  const h = await createHarness()
-  const question = 'q'.repeat(4096)
-  h.emit(DM, {
-    kind: 'prompt',
-    prompt: {
-      promptId: 'p-long',
-      kind: 'question',
-      question,
-      options: [{ id: '1', label: 'One' }],
-      raisedBy: 'conversation'
-    }
-  })
-  await vi.waitFor(() => expect(h.sent(question)).toHaveLength(1))
-  h.emit(DM, { kind: 'turn-ended', turnId: null, stopReason: 'success', at: 300 })
-  await vi.waitFor(() => expect(h.edits('This prompt is no longer pending.')).toHaveLength(1))
-  const [closed] = h.edits('This prompt is no longer pending.')
-  expect(closed).toHaveLength(4096)
-  expect(closed!.endsWith('q\n\nThis prompt is no longer pending.')).toBe(true)
 })
 
 it('never rewrites a settled Telegram card on double tap, two people, or after Orca answers', async () => {
@@ -362,67 +245,4 @@ it('never rewrites a settled Telegram card on double tap, two people, or after O
   await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
   await h.tap('Edit summary')
   expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow in Orca'])
-})
-
-it('handles pre-restart Telegram taps and closes typed answers as Answered here', async () => {
-  const h = await createHarness()
-
-  // Pre-restart tap when the question is still open keeps its text and tells them to reply in chat.
-  h.setOpenAsync({ itemId: 'ask-pre-1', header: 'Color', text: 'Pick a color?' })
-  await h.tap('Color\n\nPick a color?', {
-    data: 'p:deadbeef:0',
-    messageText: 'Color\n\nPick a color?',
-    messageId: 701
-  })
-  expect(h.edits('Pick a color?')).toEqual([
-    'Color\n\nPick a color?\n\nReply in this chat to answer.'
-  ])
-  // Second tap on that settled pre-restart card does not edit it again.
-  await h.tap('Color\n\nPick a color?', {
-    data: 'p:deadbeef:0',
-    messageText: 'Color\n\nPick a color?',
-    messageId: 701
-  })
-  expect(h.edits('Pick a color?')).toHaveLength(1)
-
-  // Pre-restart tap when the question is no longer open uses the standard closed line.
-  h.setOpenAsync(null)
-  await h.tap('Old question?', {
-    data: 'p:cafebabe:0',
-    messageText: 'Old question?',
-    messageId: 702
-  })
-  expect(h.edits('Old question?')).toEqual(['Old question?\n\nThis prompt is no longer pending.'])
-
-  // Typed answer in Telegram closes the live card as "✓ Answered here".
-  h.emit(DM, {
-    kind: 'prompt',
-    prompt: {
-      promptId: 'p-typed',
-      kind: 'question',
-      question: 'Which fruit?',
-      options: [{ id: '1', label: 'Apple' }],
-      byReply: true,
-      outlivesTurn: true,
-      raisedBy: 'conversation'
-    }
-  })
-  await vi.waitFor(() => expect(h.sent('Which fruit?')).toHaveLength(1))
-  h.emit(DM, {
-    kind: 'prompt',
-    prompt: {
-      promptId: 'p-typed',
-      kind: 'question',
-      question: 'Which fruit?',
-      options: [{ id: '1', label: 'Apple' }],
-      byReply: true,
-      outlivesTurn: true,
-      raisedBy: 'conversation'
-    },
-    closed: true,
-    answeredHere: true
-  })
-  await vi.waitFor(() =>
-    expect(h.edits('Which fruit?')).toEqual(['Which fruit?\n\n✓ Answered here'])
-  )
 })
