@@ -160,7 +160,7 @@ it.each([
 ])('keeps the Dispatch of a sleeping worker whose resume never commits: %s', async (_, ends) => {
   const worker = await sleepingWorker()
   const { runtime } = worker
-  const resumed = runtime.sleptAgents.handleForSpawn(PANE_KEY)
+  const resumed = runtime.parts.resume.sleptAgents.handleForSpawn(PANE_KEY)
   expect(resumed).toBe(worker.handle)
   expect(worker.dispatchStatus()).toBe('dispatched')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a commit with a pane binding reads the session and saves the binding, nothing else.
