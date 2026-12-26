@@ -3,7 +3,7 @@ import type {
   TabGroup,
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import {
   buildSplitNode,
@@ -12,23 +12,37 @@ import {
 } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
-import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pickNextActiveTab,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsDropActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'dropUnifiedTab'> {
   return {
     dropUnifiedTab: (tabId, target) => {
       let moved = false
       set((state) => {
-        const foundTab = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-        const foundTarget = findGroupAndWorktree(state.groupsByWorktree, target.groupId)
+        const scope = target.worktreeId
+        const tabs = state.unifiedTabsByWorktree
+        const groups = state.groupsByWorktree
+        const foundTab = findTabAndWorktree(
+          scope === undefined ? tabs : { [scope]: tabs[scope] ?? [] },
+          tabId
+        )
+        const foundTarget = findGroupAndWorktree(
+          scope === undefined ? groups : { [scope]: groups[scope] ?? [] },
+          target.groupId
+        )
         if (!foundTab || !foundTarget || foundTab.worktreeId !== foundTarget.worktreeId) {
           return state
         }
@@ -130,8 +144,10 @@ export function createTabsDropActions(
               ...group,
               activeTabId: tabId,
               tabOrder: targetOrder,
-              recentTabIds: pushRecentTabId(
-                sanitizeRecentTabIds(group.recentTabIds, targetOrder),
+              recentTabIds: recordRecentTabActivation(
+                group.recentTabIds,
+                targetOrder,
+                group.activeTabId,
                 tabId
               )
             }

@@ -16,11 +16,35 @@ import {
 } from '../../../../pty/scrollback/terminal-scrollback-snapshots'
 import { compareKeys } from '../catalog/orcad-source-key-order'
 
+/** The whole move's limit, not one tab's. */
+export const ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT =
+  'more saved terminal history than one move carries: close some terminal tabs'
+
 export type ProjectedOrcadMigrationScrollback = {
   session: WorkspaceSessionState
   snapshots: OrcadMigrationTerminalScrollbackSnapshot[]
   blockedItems: string[]
   leftBehindItems: string[]
+}
+
+type ScrollbackDigest = { sha256: string; byteLength: number }
+
+/**
+ * Digests one check's exports share, so its history is read and hashed once. A saved file may be
+ * rewritten later: an export that is journaled or sent must never be given one.
+ */
+export type OrcadMigrationScrollbackDigests = Map<
+  string,
+  ScrollbackDigest & { buffer?: string; sourceRef?: string }
+>
+
+export type OrcadMigrationScrollbackReading = {
+  /**
+   * A WSL move's panes whose daemon checkpoint travels as a `terminal-history` blob: the host's
+   * daemon restores it, so no renderer snapshot or ref may also paint it.
+   */
+  daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  digests?: OrcadMigrationScrollbackDigests
 }
 
 export function hasDuplicateOrcadMigrationScrollbackDescriptors(
@@ -44,18 +68,23 @@ export function projectOrcadMigrationSessionScrollback(
   storage?: TerminalScrollbackSnapshotStorage,
   /** "Move anyway" can retain untransferable history while moving its pane. */
   leaveBehind = false,
-  /**
-   * A WSL move's panes whose daemon checkpoint travels as a `terminal-history` blob: the host's
-   * daemon restores it, so no renderer snapshot or ref may also paint it.
-   */
-  daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  { daemonHistoryLeaf, digests }: OrcadMigrationScrollbackReading = {}
 ): ProjectedOrcadMigrationScrollback {
-  const projected = structuredClone(session)
+  // Copied without its inline history, which can run to hundreds of megabytes and is dropped below.
+  const projected = structuredClone({
+    ...session,
+    terminalLayoutsByTabId: Object.fromEntries(
+      Object.entries(session.terminalLayoutsByTabId ?? {}).map(
+        ([tabId, { buffersByLeafId: _inline, ...layout }]) => [tabId, layout]
+      )
+    ),
+    localOnlyScrollbackByTabId: undefined
+  })
   const snapshots: OrcadMigrationTerminalScrollbackSnapshot[] = []
   const blockedItems: string[] = []
   const leftBehindItems: string[] = []
   let totalBytes = 0
-  for (const [tabId, layout] of Object.entries(projected.terminalLayoutsByTabId ?? {})) {
+  for (const [tabId, layout] of Object.entries(projected.terminalLayoutsByTabId)) {
     const sourceLayout = session.terminalLayoutsByTabId[tabId]
     const localOnly = session.localOnlyScrollbackByTabId?.[tabId]
     const refs: Record<string, string> = {}
@@ -72,16 +101,18 @@ export function projectOrcadMigrationSessionScrollback(
       const buffer = inlineLeafBuffer(localOnly, sourceLayout.buffersByLeafId, leafId)
       const sourceRef = sourceLayout.scrollbackRefsByLeafId?.[leafId]
       const ref = buffer ? makeTerminalScrollbackSnapshotRef(tabId, leafId) : sourceRef
-      const bytes = buffer
-        ? Buffer.from(buffer, 'utf8')
-        : sourceRef
-          ? readTerminalScrollbackStoredSnapshotSync(sourceRef, storage)
-          : 'absent'
-      if (bytes === 'absent') {
+      const digest = leafScrollbackDigest({ tabId, leafId, buffer, sourceRef }, digests, () =>
+        buffer
+          ? Buffer.from(buffer, 'utf8')
+          : sourceRef
+            ? readTerminalScrollbackStoredSnapshotSync(sourceRef, storage)
+            : 'absent'
+      )
+      if (digest === 'absent') {
         // Nothing was saved, so the pane moves with no history to lose.
         continue
       }
-      if (!ref || !bytes || bytes.length > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
+      if (!ref || !digest) {
         ;(leaveBehind ? leftBehindItems : blockedItems).push(
           `saved terminal history Orca could not read for tab ${tabId}`
         )
@@ -90,22 +121,21 @@ export function projectOrcadMigrationSessionScrollback(
       if (
         leaveBehind &&
         (snapshots.length + 1 > MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS ||
-          totalBytes + bytes.length > MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES)
+          totalBytes + digest.byteLength > MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES)
       ) {
         leftBehindItems.push(`saved terminal history over the move's limit for tab ${tabId}`)
         continue
       }
-      totalBytes += bytes.length
+      totalBytes += digest.byteLength
       refs[leafId] = ref
       snapshots.push({
         tabId,
         leafId,
         ref,
-        sha256: createHash('sha256').update(bytes).digest('hex'),
-        byteLength: bytes.length
+        sha256: digest.sha256,
+        byteLength: digest.byteLength
       })
     }
-    delete layout.buffersByLeafId
     if (Object.keys(refs).length > 0) {
       layout.scrollbackRefsByLeafId = refs
     } else {
@@ -118,12 +148,39 @@ export function projectOrcadMigrationSessionScrollback(
     snapshots.length > MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS ||
     totalBytes > MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
   ) {
-    blockedItems.push('more saved terminal history than one move carries: close some terminal tabs')
+    blockedItems.push(ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT)
   }
   snapshots.sort((left, right) =>
     compareKeys(`${left.tabId}\0${left.leafId}`, `${right.tabId}\0${right.leafId}`)
   )
   return { session: projected, snapshots, blockedItems, leftBehindItems }
+}
+
+/** `'absent'` when nothing was saved; null when it can't be read or is too large. */
+function leafScrollbackDigest(
+  leaf: { tabId: string; leafId: string; buffer?: string; sourceRef?: string },
+  digests: OrcadMigrationScrollbackDigests | undefined,
+  read: () => Buffer | 'absent' | null
+): ScrollbackDigest | 'absent' | null {
+  const { buffer, sourceRef } = leaf
+  const key = `${leaf.tabId}\0${leaf.leafId}`
+  const known = digests?.get(key)
+  if (known && known.buffer === buffer && known.sourceRef === sourceRef) {
+    return known
+  }
+  const bytes = read()
+  if (bytes === 'absent') {
+    return 'absent'
+  }
+  if (!bytes || bytes.length > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
+    return null
+  }
+  const digest = {
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    byteLength: bytes.length
+  }
+  digests?.set(key, { ...digest, buffer, sourceRef })
+  return digest
 }
 
 export function readOrcadMigrationSourceScrollbackChunk(args: {

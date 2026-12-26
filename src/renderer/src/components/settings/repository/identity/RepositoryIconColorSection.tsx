@@ -1,5 +1,6 @@
 import { Pipette, Sparkles } from 'lucide-react'
 import {
+  AUTO_REPO_COLORS,
   DEFAULT_REPO_BADGE_COLOR,
   REPO_COLORS,
   normalizeRepoBadgeColor
@@ -9,7 +10,7 @@ import { ColorPicker } from '../../../ui/color-picker'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
-const AUTO_SWATCH_STOPS = [...REPO_COLORS.slice(1), REPO_COLORS[1]].join(', ')
+const AUTO_SWATCH_STOPS = [...AUTO_REPO_COLORS, AUTO_REPO_COLORS[0]].join(', ')
 
 type RepositoryIconColorSectionProps = {
   badgeColor: string | null | undefined
@@ -28,7 +29,8 @@ export function RepositoryIconColorSection({
 }: RepositoryIconColorSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectedBadgeColor = normalizeRepoBadgeColor(badgeColor) ?? DEFAULT_REPO_BADGE_COLOR
-  const isPresetBadgeColor = REPO_COLORS.some((color) => color === selectedBadgeColor)
+  const selected = (color: string) => color === selectedBadgeColor
+  const isPresetBadgeColor = REPO_COLORS.some(selected)
   const customLabel = isPresetBadgeColor
     ? t('auto.components.settings.RepositoryIconPicker.0e5f0693c1', 'Choose custom repo color')
     : t(
@@ -74,7 +76,7 @@ export function RepositoryIconColorSection({
               onClick={() => onBadgeColorChange(color)}
               aria-label={label}
               title={isAuto ? autoLabel : undefined}
-              aria-pressed={selectedBadgeColor === color}
+              aria-pressed={selected(color)}
               className={cn(
                 'inline-flex items-center justify-center outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 compact ? 'size-6 rounded-md' : 'size-7 rounded-[4px]',
@@ -82,7 +84,7 @@ export function RepositoryIconColorSection({
                   (compact
                     ? null
                     : 'border border-dashed border-muted-foreground/60 text-muted-foreground'),
-                selectedBadgeColor === color
+                selected(color)
                   ? compact
                     ? 'ring-2 ring-foreground/80 ring-offset-1 ring-offset-transparent'
                     : 'ring-2 ring-foreground ring-offset-2 ring-offset-background'

@@ -4,6 +4,7 @@ import { toVisibleTabType } from '../../../../shared/workspace-layout/tab-groups
 import { createFloatingTerminalPanelFocusSelector } from './state/floating-terminal-panel-inputs'
 import { resolveFloatingWorkspaceSurfaceModel } from './workspace/floating-workspace-surface-model'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { isFloatingWorkspaceInSettings } from '../../../../shared/settings/floating-workspace-cohort'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
@@ -45,7 +46,9 @@ export function useFloatingTerminalPanelController({
   const hasVisibleFloatingTabs = surface.kind === 'workspace'
 
   // New profiles never see Floating Workspace in Settings, so an implicit open must not tour it.
-  const tourEligible = useAppStore((state) => isFloatingWorkspaceInSettings(state.settings))
+  const tourEligible = useAppStoreKey('settings', (settings) =>
+    isFloatingWorkspaceInSettings(settings)
+  )
   useContextualTour('floating-workspace', open && tourEligible, 'floating_workspace_visible', {
     recordFeatureInteraction: tourInteractionSnapshot?.recordFeatureInteractionForTour ?? false,
     featureInteractionPersisted: tourInteractionSnapshot?.persisted,
@@ -53,11 +56,11 @@ export function useFloatingTerminalPanelController({
   })
 
   // Subscribe by array reference so unrelated store writes never scan floating tabs, and skip scanning while open.
-  const floatingUnifiedTabs = useAppStore((state) =>
-    open ? undefined : state.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
+  const floatingUnifiedTabs = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
+    open ? undefined : unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   )
-  const floatingTerminalTabs = useAppStore((state) =>
-    open ? undefined : state.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
+  const floatingTerminalTabs = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+    open ? undefined : tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   )
   const hasNonBrowserFloatingTab = useMemo(
     () =>

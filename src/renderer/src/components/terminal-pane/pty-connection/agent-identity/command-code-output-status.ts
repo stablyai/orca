@@ -1,8 +1,19 @@
 import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/agent-status/output/command-code-output-status'
 import { readInFlightCommandCodeTurn } from '../../parking/output-watchers/parked-terminal-command-status'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { CommandCodePaneStatus } from './command-code-pane-status'
 
-export function installCommandCodeOutputStatusDetector(session: ConnectPanePtySession): void {
+export type CommandCodeOutputStatus = {
+  commandCodeOutputStatusDetector: ReturnType<typeof createCommandCodeOutputStatusDetector> | null
+}
+
+type CommandCodeOutputStatusSession = CommandCodeOutputStatus &
+  CommandCodePaneStatus &
+  Pick<ConnectPanePtySession, 'mainSideEffectAuthority' | 'paneStartup' | 'cacheKey'>
+
+export function installCommandCodeOutputStatusDetector(
+  session: CommandCodeOutputStatusSession
+): void {
   // Only byte mode runs Command Code scraping; main facts already drive seed/settle under main authority.
   session.commandCodeOutputStatusDetector = session.mainSideEffectAuthority
     ? null

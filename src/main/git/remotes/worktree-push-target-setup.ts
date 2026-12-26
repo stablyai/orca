@@ -1,14 +1,24 @@
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import {
   findGitRemoteNameByFetchUrl,
   parseGitRemoteFetchUrls
 } from '../../../shared/git/remotes/git-remote-url-index'
+import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
+import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
+import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
+import {
+  remoteHasOrcaProvenance,
+  sameGitHubRemoteUrl,
+  type GitRemoteExec
+} from './worktree-push-target-cleanup'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
 import {
   buildNarrowForkFetchRefspec,
-  ensureRemoteTracksBranchNarrowly
+  ensureRemoteAlsoTracksBranch,
+  ensureRemoteTracksBranchNarrowly,
+  forkFetchExcludesBranch
 } from '../refs/fork-remotes/fork-remote-refspec'
 
 // One remote -v avoids a subprocess per configured remote (#17914).
@@ -52,7 +62,7 @@ export async function remoteAlreadyMatchesUrl(
   remoteUrl: string
 ): Promise<boolean> {
   try {
-    const { stdout } = await execGit(['remote', 'get-url', remoteName], repoPath)
+    const { stdout } = await execGit(['remote', 'get-url', '--', remoteName], repoPath)
     return sameGitHubRemoteUrl(stdout.trim(), remoteUrl)
   } catch {
     return false
@@ -108,6 +118,47 @@ export async function ensureUniqueRemoteName(
   throw new Error(`Could not find an available remote name for ${preferred}.`)
 }
 
+/** A conflict can also come from a different remote, a child ref, or a longer remote name. */
+export async function findTrackedPushTargetRemoteUrl(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  target: GitPushTarget
+): Promise<string | null> {
+  const fetchUrls = parseGitRemoteFetchUrls(await readRemotesVerbose(execGit, repoPath))
+  const targetUrl = target.remoteUrl ?? fetchUrls.get(target.remoteName)
+  if (!targetUrl) {
+    return null
+  }
+  const remotes = new Set(fetchUrls.keys())
+  const refs: string[] = []
+  for (const [name, url] of fetchUrls) {
+    if (!sameGitHubRemoteUrl(url, targetUrl)) {
+      continue
+    }
+    const ref = `refs/remotes/${name}/${target.branchName}`
+    if (resolveConfiguredRemoteBranchName(ref, remotes) === target.branchName) {
+      refs.push(ref)
+    }
+  }
+  const { presentRefs } = await probeExactRefsViaForEachRef((args) => execGit(args, repoPath), refs)
+  return presentRefs.length ? targetUrl : null
+}
+
+// Only Orca-owned remotes may drop existing fetch rules or change tag handling.
+export async function trackReusedForkBranch(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  remoteName: string,
+  branchName: string,
+  createdByKnownWorktree = false
+): Promise<void> {
+  const track =
+    createdByKnownWorktree || (await remoteHasOrcaProvenance(execGit, repoPath, remoteName))
+      ? ensureRemoteTracksBranchNarrowly
+      : ensureRemoteAlsoTracksBranch
+  await track(execGit, repoPath, remoteName, branchName)
+}
+
 export async function prepareWorktreePushTargetWithExec(
   execGit: GitRemoteExec,
   repoPath: string,
@@ -130,8 +181,8 @@ export async function prepareWorktreePushTargetWithExec(
       remoteName = existingRemote
       // Reused Orca remotes retain ownership so removing the final worktree can reclaim them.
       remoteCreated = isRemoteCreatedByKnownWorktree(existingRemote)
-      // Reused remotes may still track every fork branch; keep this branch within the bounded refspec.
-      await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, target.branchName)
+      // The migration sweep may drop a wide rule before this branch is stored, so narrow owned remotes now.
+      await trackReusedForkBranch(execGit, repoPath, remoteName, target.branchName, remoteCreated)
     } else {
       let checkedAuth = false
       const known = await isKnownPushTargetHost(remotesVerbose, remoteUrl, (host) => {
@@ -150,7 +201,7 @@ export async function prepareWorktreePushTargetWithExec(
       )
       // Restrict branches and tags at creation so even transient config cannot import the whole fork.
       await execGit(
-        ['remote', 'add', '-t', target.branchName, '--no-tags', remoteName, target.remoteUrl],
+        ['remote', 'add', '-t', target.branchName, '--no-tags', '--', remoteName, target.remoteUrl],
         repoPath
       )
       remoteAddedHere = true
@@ -161,7 +212,7 @@ export async function prepareWorktreePushTargetWithExec(
         await execGit(['config', `remote.${remoteName}.orca-created`, 'true'], repoPath)
       } catch (error) {
         // Failed provenance setup must roll back or cleanup cannot reclaim the half-configured remote.
-        await execGit(['remote', 'remove', remoteName], repoPath).catch(() => {})
+        await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
         throw error
       }
       remoteCreated = true
@@ -169,14 +220,20 @@ export async function prepareWorktreePushTargetWithExec(
   }
 
   try {
-    await execGit(
-      ['fetch', remoteName, buildNarrowForkFetchRefspec(remoteName, target.branchName)],
-      repoPath
+    await fetchDespiteSubmoduleFailure(
+      [
+        'fetch',
+        '--no-tags',
+        '--end-of-options',
+        remoteName,
+        buildNarrowForkFetchRefspec(remoteName, target.branchName)
+      ],
+      (args) => execGit(args, repoPath)
     )
   } catch (error) {
     // Failed creation has no future removal event; roll back only this call's remote, preserving reused siblings.
     if (remoteAddedHere) {
-      await execGit(['remote', 'remove', remoteName], repoPath).catch(() => {})
+      await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
     }
     throw error
   }
@@ -197,7 +254,12 @@ export async function restoreUpstreamAfterMaterialize(
     return target
   }
   const checkedOutBranch = await resolveCheckedOutBranchName(execGit, worktreePath)
-  if (!checkedOutBranch) {
+  if (
+    !checkedOutBranch ||
+    (target.localBranchName &&
+      canonicalHostedReviewBranchIdentity(checkedOutBranch) !==
+        canonicalHostedReviewBranchIdentity(target.localBranchName))
+  ) {
     return target
   }
   return configureCreatedWorktreePushTargetWithExec(execGit, worktreePath, checkedOutBranch, target)
@@ -209,9 +271,28 @@ export async function configureCreatedWorktreePushTargetWithExec(
   branchName: string,
   target: GitPushTarget
 ): Promise<GitPushTarget> {
-  await execGit(
-    ['branch', '--set-upstream-to', `${target.remoteName}/${target.branchName}`, branchName],
-    worktreePath
-  )
+  try {
+    await execGit(
+      ['branch', `--set-upstream-to=${target.remoteName}/${target.branchName}`, '--', branchName],
+      worktreePath
+    )
+  } catch (error) {
+    if (target.remoteUrl) {
+      // Git refuses an upstream the user's own '^' refspec excludes; fetch and push already name the branch.
+      if (
+        await forkFetchExcludesBranch(execGit, worktreePath, target.remoteName, target.branchName)
+      ) {
+        return target
+      }
+      throw error
+    }
+    // A pull head can exist without a local tracking ref. Push and pull already use the explicit
+    // target, and the first push sets the upstream with --set-upstream.
+    const ref = `refs/remotes/${target.remoteName}/${target.branchName}`
+    const { absentRefs } = await probeExactRefs((args) => execGit(args, worktreePath), [ref])
+    if (absentRefs.length === 0) {
+      throw error
+    }
+  }
   return target
 }

@@ -1,6 +1,6 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
   agentSessionOwners,
@@ -21,12 +21,20 @@ import {
   SavedResumeFreshRefusal,
   suppressSavedResumeLaunch,
   type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
-import { failPtySpawnExecute } from './spawn-execute-failure'
+} from '../../../pty/host-env/saved-resume-admission'
+import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
+import {
+  LocalPtyHostShuttingDownError,
+  LocalPtyProviderChangedError
+} from '../provider/local-startup-promises'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
+import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
@@ -93,20 +101,29 @@ export async function executePtySpawn(
       if (args.signal?.aborted) {
         throw new Error('client_disconnected')
       }
+      if (!args.connectionId && isHostStoppingOrShuttingDown()) {
+        throw new LocalPtyHostShuttingDownError()
+      }
+      // Reject and replan if daemon restart began or swapped out any captured local provider while preflight yielded.
+      if (
+        !args.connectionId &&
+        (settledDaemonRestart() || ctx.provider !== getLocalPtyProvider())
+      ) {
+        throw new LocalPtyProviderChangedError()
+      }
+      if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
+        assertNoMoveMetPtyStart(ctx.deps.store, args, ctx.startAdmission)
+        ctx.validateCodexResumeDispatch?.()
+      }
       facts.beforeProviderSpawn?.()
+      ctx.applyTeamRules?.(ctx.spawnOptions)
     }
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
       await reconcileAgentSessionOwnerListings()
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
-        if (ctx.pendingRegistrationPtyId) {
-          ctx.deps.runtime?.cancelPendingPtyRegistration?.(
-            ctx.pendingRegistrationPtyId,
-            undefined,
-            ctx.pendingRegistrationClaim
-          )
-        }
+        cancelRegistration(ctx)
         ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
           recoveredOwner.ptyId,
           ptyIncarnationById.get(recoveredOwner.ptyId)
@@ -157,8 +174,9 @@ export async function executePtySpawn(
           throw error
         }
         // The claim has unwound; the refused shell must never become its agent owner.
-        await chooseFresh(error.admission)
         suppressSavedResumeLaunch(args, ctx.spawnOptions)
+        await chooseFresh(error.admission)
+        ctx.validateCodexResumeDispatch = undefined
         facts.suppressRefusedLaunch?.()
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure
@@ -187,6 +205,7 @@ export async function executePtySpawn(
         await chooseFresh()
       }
       validateDispatch()
+      ctx.providerSpawnRequested = true
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
         : await ctx.provider.spawn(ctx.spawnOptions)

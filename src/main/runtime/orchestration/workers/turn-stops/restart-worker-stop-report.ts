@@ -29,8 +29,9 @@ export type RestartWorkerStopReportDeps = {
   reportRestingPane: (paneKey: string) => Promise<void>
   /** A start whose turn was never seen begin, or that the restart cut, reported once. */
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
-  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
-  armBackgroundWait?: (dispatchId: string) => void
+  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone.
+   *  Returns the report of a wait whose agent may be gone, for the Dispatch's own visit. */
+  armBackgroundWait?: (dispatchId: string) => (() => Promise<void>) | undefined
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
   /** The open Dispatches could not be listed for that: they are listed and armed again later. */
@@ -46,6 +47,7 @@ export type RestartWorkerStopReportDeps = {
     open: (sessionId: string) => Promise<unknown>
     /** What the worker last said, for the report. */
     lastOutput: (sessionId: string) => string | undefined
+    startRetryResult?: (id: string) => Promise<boolean> | undefined
     offeredCuts: StructuredAgentSessionRestartResume['offeredCuts']
     cutOf: StructuredAgentSessionRestartResume['cutOf']
   } | null
@@ -75,6 +77,9 @@ async function reportCutChat(
   /** The worker's generation before the offers were read. */
   seen: number | undefined
 ): Promise<void> {
+  if (await chats.startRetryResult?.(sessionId)) {
+    return
+  }
   await chats.open(sessionId)
   const cut = await chats.cutOf(sessionId, offered)
   const worker = cut
@@ -216,16 +221,19 @@ export async function reportWorkerStopsAcrossRestart(
   const awaitingDecision = offered && new Set([...offered.keys()].map(root))
   for (const dispatchId of openDispatchIds(db)) {
     // Re-read: an earlier report, a worker's own report or the terminal sweep may have closed it.
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
       continue
     }
-    const state = db.getWorkerDispatch(dispatchId)?.state
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
     // No receipt outlives a restart: a start still undecided is decided now, as its live report would be.
     if (state === 'starting' || state === 'start_unknown') {
       visit(dispatchId, async () => {
-        await deps.reportUnconfirmedStart(dispatchId)
-        armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        try {
+          await deps.reportUnconfirmedStart(dispatchId)
+        } finally {
+          armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        }
       })
       continue
     }
@@ -263,14 +271,20 @@ export async function reportWorkerStopsAcrossRestart(
     if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
-    deps.armBackgroundWait?.(dispatchId)
-    const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+    const reportLostWait = deps.armBackgroundWait?.(dispatchId)
+    const session = db.dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
-      visit(dispatchId, () => {
-        // An escalation that goes out only now promises a continue too.
-        if (!reconsiderWorkerRest(db, dispatchId, deps.reportDeps) && pendingGone) {
-          armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+      visit(dispatchId, async () => {
+        await reportLostWait?.()
+        let sent = false
+        try {
+          sent = reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        } finally {
+          if (!sent && pendingGone) {
+            armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+          }
         }
+        // An escalation that goes out only now promises a continue too.
         deps.armUsageLimitStall?.(dispatchId)
       })
     }

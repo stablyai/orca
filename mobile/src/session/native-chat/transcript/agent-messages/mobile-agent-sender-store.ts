@@ -38,7 +38,6 @@ import {
 export type {
   MobileIndexedTab,
   MobileLiveTabScope,
-  MobileLocatedAgentSender,
   MobileTerminalIdentity
 } from './mobile-agent-sender-index'
 

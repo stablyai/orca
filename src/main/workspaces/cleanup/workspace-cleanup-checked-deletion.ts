@@ -10,9 +10,10 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { PreflightWorktreeLockError } from '../../../shared/worktree/removal/removal'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
@@ -25,14 +26,15 @@ import {
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
+import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
 import {
-  dirtyEditorWorktreeIds,
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { readCleanupSession } from './workspace-cleanup-session-evidence'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -46,6 +48,15 @@ export type RemovalOutcome = Pick<
 class WorkspaceCleanupHold extends Error {
   constructor(readonly keepCause: NonNullable<RemovalOutcome['keepCause']>) {
     super(keepCause)
+  }
+}
+
+function assertNoOrchestrationHold(snapshot: BotOrchestrationSnapshot, worktreeId: string): void {
+  if (snapshot.status === 'unverified') {
+    throw new WorkspaceCleanupHold('bot-storage-unverified')
+  }
+  if (snapshot.status === 'ok' && hasBotOrchestrationHold(snapshot.byWorktreeId.get(worktreeId))) {
+    throw new WorkspaceCleanupHold('bot-work-active')
   }
 }
 
@@ -99,6 +110,8 @@ export async function deleteCheckedWorkspace(args: {
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
   readAutomationIndex: () => BotAutomationIndex
   now: () => number
+  /** Nobody asked for this run: `git worktree remove` looks into every linked folder, so it waits. */
+  unattended?: boolean
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
   const { runtime, store, workspace, recheck, readAutomationIndex, now, signal } = args
@@ -108,6 +121,10 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
+    const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
+    if (held) {
+      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+    }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -124,15 +141,7 @@ export async function deleteCheckedWorkspace(args: {
         orchestrationSnapshot
       })
     const beforeItems = readOrchestration()
-    if (beforeItems.status === 'unverified') {
-      throw new WorkspaceCleanupHold('bot-storage-unverified')
-    }
-    if (
-      beforeItems.status === 'ok' &&
-      hasBotOrchestrationHold(beforeItems.byWorktreeId.get(worktreeId))
-    ) {
-      throw new WorkspaceCleanupHold('bot-work-active')
-    }
+    assertNoOrchestrationHold(beforeItems, worktreeId)
     const itemHost = runtime.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
@@ -155,12 +164,7 @@ export async function deleteCheckedWorkspace(args: {
     }
     // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
     const current = readOrchestration()
-    if (current.status === 'unverified') {
-      throw new WorkspaceCleanupHold('bot-storage-unverified')
-    }
-    if (current.status === 'ok' && hasBotOrchestrationHold(current.byWorktreeId.get(worktreeId))) {
-      throw new WorkspaceCleanupHold('bot-work-active')
-    }
+    assertNoOrchestrationHold(current, worktreeId)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
       runtime.botItems !== itemHost ||
@@ -187,7 +191,7 @@ export async function deleteCheckedWorkspace(args: {
         withCleanupHostBlockers(
           workspace.input,
           evidence.summary,
-          dirtyEditorWorktreeIds(store, runtime).has(worktreeIdentityKey(worktreeId))
+          readCleanupSession(store, runtime, worktreeId)
         ),
         evidence.terminalBlocker,
         workspace.policy,
@@ -196,12 +200,14 @@ export async function deleteCheckedWorkspace(args: {
       if (evaluation.action === 'keep') {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
+      // An open dispatch can keep an idle terminal alive without changing its process evidence.
+      assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
-    // Never forced: Git's own dirty-checkout refusal stays the last guard.
+    // Never forced: Git's dirty-checkout refusal, or removal's own clean recheck for submodule checkouts, stays the last guard.
     // Missing checkouts take stale-registration removal, which intentionally preserves local branches.
     const verifiedMergedBranch = workspace.input.git.missingCheckout
       ? undefined
@@ -214,11 +220,14 @@ export async function deleteCheckedWorkspace(args: {
       ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })
     if (result.replacementCheckoutAtPath) {
-      const error =
-        keptCheckoutCertainty(result) === 'unconfirmed'
-          ? "Couldn't check with Git, so cleanup didn't finish."
-          : 'A replacement checkout appeared at this path, so the workspace was kept.'
-      return { outcome: 'failed', reason: recheck.reason, error }
+      const unconfirmed = keptCheckoutCertainty(result) === 'unconfirmed'
+      const error = unconfirmed
+        ? "Couldn't check with Git, so cleanup didn't finish."
+        : 'A replacement checkout appeared at this path, so the workspace was kept.'
+      return tagCleanupFailure(
+        { outcome: 'failed', reason: recheck.reason, error },
+        unconfirmed ? 'checkout_unconfirmed' : 'replacement_checkout'
+      )
     }
     return {
       outcome: 'removed',
@@ -246,9 +255,15 @@ export async function deleteCheckedWorkspace(args: {
     )
   } catch (error) {
     // A veto must reject the queued command so it does not settle as a completed deletion.
+    if (error instanceof PreflightWorktreeLockError) {
+      return { outcome: 'kept', keepCause: 'locked-by-git', keptOnRecheck: true }
+    }
     if (error instanceof WorkspaceCleanupHold) {
       return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
     }
-    return { outcome: 'failed', error: describeRemovalError(error) }
+    return tagCleanupFailure(
+      { outcome: 'failed', error: describeRemovalError(error) },
+      signal?.aborted ? 'aborted' : 'removal_failed'
+    )
   }
 }

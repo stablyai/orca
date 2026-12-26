@@ -86,9 +86,9 @@ export async function parseAgentSessionFile(
     return parseOrcaJournalSession({
       ...orcaJournal,
       platform,
-      messages,
       signal,
-      folderWorkspacePathsById: candidate.folderWorkspacePathsById
+      folderWorkspacePathsById: candidate.folderWorkspacePathsById,
+      taskFolderRootsByWorkspaceId: candidate.taskFolderRootsByWorkspaceId
     })
   }
   switch (candidate.agent) {

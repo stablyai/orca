@@ -1,598 +1,687 @@
-// Each person on a shared agent's host has their own tab list in its Home; every other workspace has
-// one list, shared. Through the real dispatcher, runtime, chat host and record store.
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
+// One file so these suites load the runtime once instead of once each.
+import { afterEach, expect, it, vi, describe } from 'vitest'
 import {
   physicalReload,
-  savedIds
+  savedIds,
+  root
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
-import { showBotSessionTab } from '../bot-session-tab-show'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
-import { botShareAsker } from './bot-share-chats'
-import { readBotConversationActsFor } from '../bot-conversation-acts-for'
-import { setRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
-import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
+import {
+  openTerminal,
+  startTerminalsOnTheHost,
+  type Rig as TerminalsRig
+} from './teammate-terminals.test-support'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import {
-  All,
   B,
   C,
   O,
   OTHER,
   rig,
-  SCOPE,
   sessions,
   settleTeammateRig,
-  SHARED,
-  stubUserData,
-  Tabs,
-  TEAMMATE
+  TEAMMATE,
+  type Tabs
 } from './teammate-tabs.test-support'
+import { ownerUntouchedBy } from './owner-untouched-by.test-support'
+import { z } from 'zod'
+import { WindowlessChatTabs } from '../../runtime/session-tabs/chat/windowless-chat-tabs'
+import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
+import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
+import {
+  hostPagesOnTheCallersComputer,
+  openPage,
+  ownersSide,
+  servePagesHeadless,
+  type Rig
+} from './teammate-browser-pages.test-support'
+import { closeClientHostedBrowserPagesForWorktree } from '../../runtime/workspaces/removal/worktree-browser-client-page-close'
+import { retainRuntimeBrowserClientPageRecord } from '../../runtime/browser/client-pages/runtime-browser-client-page-release'
+import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../../runtime/browser-host/leases/browser-host-capability-selection'
+import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-protocol'
+import '../../agent-hooks/runtime/hook-status-session-tabs-republish'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
+import { toWireWorkspaces } from './teammate-wire-workspace-values'
+import { randomUUID } from 'node:crypto'
+import { adoptStablePane } from '../../ipc/pty/pane/adopt-stable'
+import { persistFreshPaneBinding } from '../../ipc/pty/pane/fresh-pane-binding'
+import { resolveStablePaneOwner } from '../../ipc/pty/pane/stable-owner'
+import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
+import type { IPtyProvider } from '../../providers/pty/provider-contract'
+import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  answerTeammateViewCall,
+  setTeammateViewHost
+} from '../../ipc/runtime-environments/teammate-view/teammate-view-channel'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
+import {
+  paneSessionPartition,
+  TEAMMATE_HOMES_SESSION_PARTITION as TEAM
+} from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 
-afterEach(settleTeammateRig)
+describe('teammate own tabs', () => {
+  // Each person on a shared agent's host has their own tab list in its Home; every other workspace has
+  // one list, shared. Through the real dispatcher, runtime, chat host and record store.
+  afterEach(settleTeammateRig)
 
-it('leaves the owner’s Home list byte-identical through a teammate’s reveal, create, close and a restore', async () => {
-  const r = await rig()
-  await r.reveal('owner-desk', O)
-  const before = await r.ownerView()
-  const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace)
-  const owner = await probe.ownerState()
-
-  await r.reveal('mate-desk', C)
-  const created = await r.create('mate-desk')
-  await r.reveal('mate-desk', B)
-  await r.closeMine(B)
-  await chatTabCommandsSettled()
-
-  // The held-mail set is host-wide; a newly attached window (the probe's) is sent it whole.
-  const relays = probe.relays.filter((relay) => relay.name !== 'sleepingMailChanged')
-  const ownerAfter = await probe.ownerState()
-  probe.close()
-  expect(relays).toEqual([])
-  expect(ownerAfter).toBe(owner)
-  expect(await r.ownerView()).toBe(before)
-  expect(r.mine().chats).toEqual([C, created])
-  expect(r.mineSaved()).toEqual([C, created])
-  expect(r.host.isSessionTabVisible(created)).toBe(false)
-
-  // A restart: the owner's list comes back as it was, and so does Mate's own.
-  const fresh = await rig({ opened: await physicalReload(r) })
-  expect(await fresh.hostChats()).toEqual([O])
-  expect(savedIds(fresh)).toEqual([O])
-  expect(sessions(await fresh.list('owner-desk'))).toEqual([O])
-  expect(fresh.mine().chats).toEqual([C, created])
-})
-
-it('reopens a reused empty side chat for the owner whose mobile tab was closed', async () => {
-  const r = await rig()
-  const Started = z.object({ sessionId: z.string() })
-  const startSideChat = async () =>
-    Started.parse(
-      await r.call('owner-phone', 'bots.session.start', { botId: TEAMMATE.botId }, 'mobile')
-    ).sessionId
-  const ownerTabs = async () => sessions(await r.list('owner-phone', r.home, undefined, 'mobile'))
-
-  const first = await startSideChat()
-  const tab = (await r.list('owner-phone', r.home, undefined, 'mobile')).tabs.find(
-    (candidate) => candidate.sessionId === first
-  )
-  if (!tab) {
-    throw new Error('the new side chat has no owner tab')
-  }
-  await r.call(
-    'owner-phone',
-    'session.tabs.close',
-    { worktree: r.home, tabId: tab.id, reason: 'user' },
-    'mobile'
-  )
-  expect(await ownerTabs()).not.toContain(first)
-
-  expect(await startSideChat()).toBe(first)
-  expect(await ownerTabs()).toContain(first)
-})
-
-it('never touches a teammate’s list when the owner’s window drops an empty Home', async () => {
-  const r = await rig()
-  await r.reveal('mate-desk', C)
-  await r.reveal('owner-desk', O)
-  const ownersTab = (await r.list('owner-desk')).tabs.find((tab) => tab.sessionId === O)!
-  await r.call('owner-desk', 'session.tabs.close', {
-    worktree: `id:${r.workspace}`,
-    tabId: ownersTab.id,
-    reason: 'user'
-  })
-  expect(await r.hostChats()).toEqual([])
-  // What the window's reconciliation does when it no longer lists the Home (#50219 round 2, 1).
-  r.runtime['notifyMobileSessionTabsRemoved'](r.workspace)
-  await chatTabCommandsSettled()
-
-  expect(r.mine().chats).toEqual([C])
-  expect(r.mineSaved()).toEqual([C])
-})
-
-it('shows a teammate’s two devices one list', async () => {
-  const r = await rig()
-  await r.reveal('mate-desk', B)
-  await r.reveal('mate-phone', C)
-
-  expect(r.mine().chats).toEqual([B, C])
-  // Another teammate of the same agent has their own list, empty.
-  expect(r.mine(OTHER).chats).toEqual([])
-})
-
-it('puts a teammate’s tab in a worker workspace in the one shared list the owner sees', async () => {
-  const r = await rig({ home: 'other' })
-  await r.reveal('mate-desk', C)
-
-  expect(await r.hostChats()).toEqual([C])
-  expect(sessions(await r.list('owner-desk'))).toEqual([C])
-  expect(sessions(await r.list('mate-phone'))).toEqual([C])
-  // The Home is still Mate's own, empty.
-  expect(sessions(await r.list('mate-desk', `id:${r.home}`))).toEqual([])
-})
-
-it('lists a teammate’s Home in listAll and subscribeAll with no host tab there (#50219 round 1, 1)', async () => {
-  const r = await rig()
-  // A windowless host (orca serve) answers the all-workspace census from main's own graph.
-  r.runtime['restoreHeadlessGraphAuthority']()
-  await r.reveal('mate-desk', C)
-
-  expect(r.mine().chats).toEqual([C])
-  const listed = All.parse(await r.call('owner-phone', 'session.tabs.listAll', null))
-  expect(listed.snapshots.filter((s) => s.worktree === r.workspace).map(sessions)).toEqual([])
-})
-
-it('moves a teammate’s list to a new version on each chat it gains (#50219 round 1, 2)', async () => {
-  const r = await rig()
-  await r.reveal('mate-desk', B)
-  const first = r.runtime['mobileSessionTabsByWorktree'].get(r.listOf())!
-
-  await r.reveal('mate-desk', C)
-  const shown = r.runtime['mobileSessionTabsByWorktree'].get(r.listOf())!
-  // A desktop drops a frame that does not outrank the one it holds.
-  expect(shown.publicationEpoch).toBe(first.publicationEpoch)
-  expect(shown.snapshotVersion).toBeGreaterThan(first.snapshotVersion)
-})
-
-it('never closes the owner’s tab from a teammate’s close (#50219 round 1, 3)', async () => {
-  const r = await rig()
-  await r.reveal('owner-desk', O)
-  await r.reveal('mate-desk', C)
-  const owner = await r.subscribe('owner-desk')
-  const seen = owner.length
-  const before = await r.ownerView()
-
-  // An owner's tab is not in a teammate's list to close.
-  await r.closeMine(O)
-  await chatTabCommandsSettled()
-
-  expect(owner.slice(seen)).toEqual([])
-  expect(await r.ownerView()).toBe(before)
-  expect(r.mine().chats).toEqual([C])
-})
-
-it('refuses a teammate’s lifecycle close naming another teammate’s own workspace', async () => {
-  const r = await rig()
-  startTerminalsOnTheHost(r)
-  const others = await openTerminal(r, 'other-desk')
-  await chatTabCommandsSettled()
-  const otherK = personWorkspaceKey({
-    folderWorkspaceId: r.workspace.slice('folder:'.length),
-    ...OTHER
-  })
-  const before = JSON.stringify(await r.list('other-desk'))
-
-  const close = await r.send('mate-desk', 'session.tabs.closeLifecycle', {
-    worktree: `id:${otherK}`,
-    tabId: others.id,
-    reason: 'cleanup',
-    publicationEpoch: (await r.list('other-desk')).publicationEpoch,
-    terminal: others.terminal
-  })
-  await chatTabCommandsSettled()
-
-  expect(close).toMatchObject({ ok: false, error: { code: 'forbidden' } })
-  expect(JSON.stringify(await r.list('other-desk'))).toBe(before)
-})
-
-it('never returns to a closed tab when it opens again, after a restart too (#50219 round 1, 4; round 2, 2)', async () => {
-  const r = await rig()
-  await r.reveal('mate-desk', B)
-  await r.reveal('mate-desk', C)
-  await r.closeMine(C)
-  expect(r.mine().chats).toEqual([B])
-  expect(r.mineSaved()).toEqual([B])
-
-  const fresh = await rig({ opened: await physicalReload(r) })
-  expect(fresh.mine().chats).toEqual([B])
-  await fresh.reveal('mate-desk', C)
-  expect(fresh.mine().chats).toEqual([B, C])
-})
-
-it('lists a teammate’s chats in the owner’s chat list under their name; the owner opening one changes only the owner’s list', async () => {
-  const r = await rig()
-  // Their New chat acts for them, so it lists under their name once it holds a turn; an empty chat
-  // lists for no one (the seeded C stands in for one that has talked).
-  // The new chat's agent home is made under the app's data folder: the test's own.
-  stubUserData()
-  const started = z
-    .object({ sessionId: z.string() })
-    .parse(await r.call('mate-desk', 'bots.session.start', { botId: TEAMMATE.botId }))
-  expect(readBotConversationActsFor(r.runtime, started.sessionId)?.actsFor).toEqual([
-    botShareAsker(SHARED, SCOPE)
-  ])
-  const Tree = z.object({
-    chats: z.array(z.looseObject({ chatId: z.string(), person: z.unknown().optional() }))
-  })
-  const tree = Tree.parse(await r.call('owner-desk', 'bots.chatTree', { botId: TEAMMATE.botId }))
-  expect(tree.chats.find((chat) => chat.chatId === C)?.person).toEqual({
-    accountId: TEAMMATE.accountId,
-    name: 'Mate'
-  })
-  await r.reveal('mate-desk', C)
-  // Their tab lists; who sends as which pane is the workspace's, and the owner's open adds C's.
-  const mates = async () => JSON.stringify([r.mine(), r.mineSaved()])
-  const before = await mates()
-
-  await r.reveal('owner-desk', C)
-  expect(await r.hostChats()).toEqual([C])
-  expect(sessions(await r.list('owner-phone'))).toEqual([C])
-  expect(await mates()).toBe(before)
-})
-
-it('shows a chat a teammate closed as their last tab again when it reopens', async () => {
-  const r = await rig()
-  await r.reveal('mate-desk', C)
-  expect(r.mine().chats).toEqual([C])
-  await r.closeMine(C)
-  expect(r.mine().chats).toEqual([])
-  await r.reveal('mate-desk', C)
-
-  expect(r.mine().chats).toEqual([C])
-  expect(r.mineSaved()).toEqual([C])
-})
-
-it('moves a teammate’s list to a new version when a chat in it is renamed', async () => {
-  const r = await rig()
-  await r.reveal('mate-desk', C)
-  const list = () => r.runtime['mobileSessionTabsByWorktree'].get(r.listOf())!
-  const before = list()
-
-  await r.host.deps.store.setUserConversationName(C, 'Sprint Plan', 'rename')
-  // Where the rename lands: the chat's tabs retitle.
-  r.runtime.refreshStructuredConversationTabTitle(r.workspace, C)
-
-  // A desktop drops a frame that does not outrank the one it holds.
-  const after = list()
-  expect(after.publicationEpoch).toBe(before.publicationEpoch)
-  expect(after.snapshotVersion).toBeGreaterThan(before.snapshotVersion)
-  expect(after.tabs.map((tab) => tab.title)).toEqual(['Sprint Plan'])
-})
-
-it('closes only a teammate’s own tab when they close a chat in their Home', async () => {
-  const r = await rig()
-  await r.reveal('owner-desk', C)
-  await r.reveal('mate-desk', C)
-  const before = await r.ownerView()
-
-  await r.call('mate-desk', 'agentSession.close', { sessionId: C })
-  await chatTabCommandsSettled()
-
-  expect(r.mine().chats).toEqual([])
-  expect(r.mineSaved()).toEqual([])
-  expect(await r.hostChats()).toEqual([C])
-  expect(await r.ownerView()).toBe(before)
-})
-
-it('never opens a tab in the host’s window for a teammate’s terminal with no workspace', async () => {
-  const r = await rig()
-  const requested: string[] = []
-  setRuntimeDesktopSurface({
-    showNotification: () => false,
-    hasWindow: () => true,
-    hasLiveRenderer: () => true,
-    sendToWindow: () => true,
-    requestRenderer: (_windowId, request) => {
-      requested.push(request.channel)
-      return Promise.reject(new Error('the window is not part of this test'))
-    }
-  })
-  try {
-    r.runtime.attachWindow(1)
-    r.runtime['graphStatus'] = 'ready'
-    expect(await r.send('mate-desk', 'terminal.create', {})).toMatchObject({ ok: false })
-    expect(requested).toEqual([])
-    // The owner's devices still reach it, so the refusal is the teammate's alone.
-    await r.send('owner-desk', 'terminal.create', {})
-    expect(requested).toEqual(['terminal:requestTabCreate'])
-  } finally {
-    setRuntimeDesktopSurface(null)
-  }
-})
-
-it('shows a teammate’s chat the agent publishes during its turn in their list, never the owner’s', async () => {
-  const r = await rig()
-  const bot = r.runtime.bots.list()[0]!
-  // The agent's own publish (a turn's, a request's): no one called, so the chat's stamp decides.
-  await showBotSessionTab(r.runtime, bot, C)
-  await chatTabCommandsSettled()
-
-  expect(r.mine().chats).toEqual([C])
-  expect(await r.hostChats()).toEqual([])
-  // The owner's own chat goes to the owner's list.
-  await showBotSessionTab(r.runtime, bot, O)
-  expect(await r.hostChats()).toEqual([O])
-  expect(r.mine().chats).toEqual([C])
-})
-
-it('publishes an owner’s turn after a teammate’s call to the owner’s list alone', async () => {
-  const r = await rig()
-  const bot = r.runtime.bots.list()[0]!
-  // Work a teammate's call starts that runs later (a provider child, a host timer): the owner's
-  // chat's turn publishes from it.
-  let later: Promise<void> | undefined
-  const ensure = r.runtime.ensureStructuredAgentSessionHost.bind(r.runtime)
-  vi.spyOn(r.runtime, 'ensureStructuredAgentSessionHost').mockImplementationOnce(async () => {
-    later = new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() =>
-      showBotSessionTab(r.runtime, bot, O)
-    )
-    return ensure()
-  })
-  stubUserData()
-  await r.call('mate-desk', 'bots.session.start', { botId: TEAMMATE.botId })
-  await later
-  await chatTabCommandsSettled()
-
-  expect(await r.hostChats()).toEqual([O])
-  expect(r.mine().chats).not.toContain(O)
-})
-
-it('restores the owner’s Home on a cold start a teammate’s first call begins, beside their own list', async () => {
-  const r = await rig()
-  await r.reveal('owner-desk', O)
-  await r.reveal('mate-desk', C)
-
-  const fresh = await rig({ opened: await physicalReload(r, { restore: false }) })
-  // The teammate's list is the first call after the restart: it starts the host's restore.
-  await fresh.list('mate-desk')
-  expect(fresh.mine().chats).toEqual([C])
-  expect(await fresh.hostChats()).toEqual([O])
-  expect(sessions(await fresh.list('owner-desk'))).toEqual([O])
-})
-
-it('leaves the owner’s list as it was when a teammate starts a new Home Chat', async () => {
-  const r = await rig()
-  const Opened = z.object({ sessionId: z.string() })
-  stubUserData()
-  const home = Opened.parse(
-    await r.call('mate-desk', 'bots.chat.open', { botId: TEAMMATE.botId })
-  ).sessionId
-  // The owner opens the teammate's Home Chat in the owner's own list.
-  await r.reveal('owner-desk', home)
-  await r.reveal('mate-desk', home)
-  expect(r.mine().chats).toContain(home)
-  const before = await r.list('owner-desk')
-
-  const reset = Opened.parse(
-    await r.call('mate-desk', 'bots.chat.reset', { botId: TEAMMATE.botId })
-  ).sessionId
-  await chatTabCommandsSettled()
-
-  expect(reset).not.toBe(home)
-  expect(sessions(await r.list('owner-desk'))).toEqual(sessions(before))
-  expect(await r.hostChats()).toEqual([home])
-  expect(r.mine().chats).not.toContain(home)
-})
-
-it('renames a teammate’s terminal in a worker workspace through the host window, as for anyone', async () => {
-  const r = await rig({ home: 'other' })
-  const renamed: string[] = []
-  r.runtime.setNotifier({
-    worktreesChanged: vi.fn(),
-    reposChanged: vi.fn(),
-    activateWorktree: vi.fn(),
-    createTerminal: vi.fn(),
-    splitTerminal: vi.fn(),
-    renameTerminal: (tabId) => void renamed.push(tabId),
-    focusTerminal: vi.fn(),
-    closeTerminal: vi.fn(),
-    terminalFitOverrideChanged: vi.fn(),
-    terminalDriverChanged: vi.fn()
-  })
-  // A live terminal the window has not published a tab row for yet.
-  const tabId = '33333333-3333-4333-8333-333333333333'
-  r.runtime.registerPty('pty-worker', r.workspace, null, {
-    tabId,
-    leafId: '44444444-4444-4444-8444-444444444444',
-    terminalHandle: 'term_worker'
-  })
-  try {
-    await r.call('mate-desk', 'terminal.rename', { terminal: 'term_worker', title: 'Build' })
-    expect(renamed).toEqual([tabId])
-  } finally {
-    await r.runtime.onPtyExit('pty-worker', 0)
-    r.runtime.setNotifier(null)
-  }
-})
-
-it('closes a deleted chat’s tab in every person’s list, on every device', async () => {
-  const r = await rig()
-  // The teammate's chat, open in their list and in the owner's.
-  await r.reveal('mate-desk', C)
-  await r.reveal('owner-desk', C)
-  await r.reveal('owner-desk', O)
-  expect(r.mine().chats).toEqual([C])
-  expect(await r.hostChats()).toEqual([C, O])
-
-  expect(await r.call('owner-desk', 'agentSession.delete', { sessionId: C })).toMatchObject({
-    outcome: 'deleted'
-  })
-  await chatTabCommandsSettled()
-
-  for (const device of ['owner-desk', 'owner-phone']) {
-    expect(sessions(await r.list(device)), device).not.toContain(C)
-  }
-  expect(await r.hostChats()).toEqual([O])
-  expect(r.mine().chats).toEqual([])
-  expect(r.mineSaved()).toEqual([])
-})
-
-// A teammate's devices read their own workspace through the wire boundary.
-describe('a teammate’s devices, once their reads come from their own workspace', () => {
-  it('shows a teammate’s two devices one list, each with its own focus', async () => {
-    const r = await rig()
-    await r.reveal('mate-desk', B)
-    await r.reveal('mate-phone', C)
-    await r.activate('mate-desk', C)
-    await r.activate('mate-phone', B)
-
-    const desk = await r.list('mate-desk')
-    const phone = await r.list('mate-phone')
-    expect(sessions(desk)).toEqual([B, C])
-    expect(sessions(phone)).toEqual([B, C])
-    expect(desk.activeTabId).toBe(`agent-session:${C}`)
-    expect(phone.activeTabId).toBe(`agent-session:${B}`)
-    // Another teammate of the same agent has their own list: their Home alone.
-    expect(sessions(await r.list('other-desk'))).toEqual([r.homeOf(OTHER)])
-  })
-
-  it('lists a teammate’s Home in listAll and subscribeAll with no host tab there (#50219 round 1, 1)', async () => {
-    const r = await rig()
-    // A windowless host (orca serve) answers the all-workspace census from main's own graph.
-    r.runtime['restoreHeadlessGraphAuthority']()
-    await r.reveal('mate-desk', C)
-
-    const listed = All.parse(await r.call('mate-phone', 'session.tabs.listAll', null))
-    expect(listed.snapshots.filter((s) => s.worktree === r.workspace).map(sessions)).toEqual([[C]])
-    const census = await r.subscribe('mate-phone', true)
-    expect(census.filter((s) => s.worktree === r.workspace).map(sessions)).toEqual([[C]])
-  })
-
-  it('updates a teammate’s other device live, past its first empty frame (#50219 round 1, 2)', async () => {
-    const r = await rig()
-    const phone = await r.subscribe('mate-phone')
-    const first = phone[0]!
-    expect(sessions(first)).toEqual([])
-
-    await r.reveal('mate-desk', C)
-    await vi.waitFor(() => expect(phone.some((frame) => sessions(frame).includes(C))).toBe(true))
-    const shown = phone.find((frame) => sessions(frame).includes(C))!
-    // A desktop drops a frame that does not outrank the one it holds.
-    expect(shown.publicationEpoch).toBe(first.publicationEpoch)
-    expect(shown.snapshotVersion).toBeGreaterThan(first.snapshotVersion)
-  })
-
-  it('answers a teammate’s activate with their own list, never the owner’s (#50219 round 1, 3)', async () => {
+  it('leaves the owner’s Home list byte-identical through a teammate’s reveal, create, close and a restore', async () => {
     const r = await rig()
     await r.reveal('owner-desk', O)
-    await r.reveal('mate-desk', C)
-    const owner = await r.subscribe('owner-desk')
-    const seen = owner.length
+    const before = await r.ownerView()
+    const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace)
+    const owner = await probe.ownerState()
 
-    // No navigation named: a teammate's own list is activated on their device alone (round 2, 3).
-    const reply = Tabs.parse(
-      await r.call('mate-desk', 'session.tabs.activate', {
-        worktree: `id:${r.workspace}`,
-        tabId: `agent-session:${C}`
-      })
-    )
-    expect(sessions(reply)).toEqual([C])
-    expect(reply.activeTabId).toBe(`agent-session:${C}`)
+    await r.reveal('mate-desk', C)
+    const created = await r.create('mate-desk')
+    await r.reveal('mate-desk', B)
+    await r.closeMine(B)
     await chatTabCommandsSettled()
-    expect(owner.slice(seen)).toEqual([])
-    // An owner's tab is not in a teammate's list to activate or close.
-    for (const method of ['session.tabs.activate', 'session.tabs.close']) {
-      const refused = await r.send('mate-desk', method, {
-        worktree: `id:${r.workspace}`,
-        tabId: `agent-session:${O}`,
-        reason: 'user'
-      })
-      expect(refused.ok).toBe(false)
-    }
-    expect(await r.hostChats()).toEqual([O])
+
+    // The held-mail set is host-wide; a newly attached window (the probe's) is sent it whole.
+    const relays = probe.relays.filter((relay) => relay.name !== 'sleepingMailChanged')
+    const ownerAfter = await probe.ownerState()
+    probe.close()
+    expect(relays).toEqual([])
+    expect(ownerAfter).toBe(owner)
+    expect(await r.ownerView()).toBe(before)
+    expect(r.mine().chats).toEqual([C, created])
+    expect(r.mineSaved()).toEqual([C, created])
+    expect(r.host.isSessionTabVisible(created)).toBe(false)
+
+    // A restart: the owner's list comes back as it was, and so does Mate's own.
+    const fresh = await rig({ opened: await physicalReload(r) })
+    expect(await fresh.hostChats()).toEqual([O])
+    expect(savedIds(fresh)).toEqual([O])
+    expect(sessions(await fresh.list('owner-desk'))).toEqual([O])
+    expect(fresh.mine().chats).toEqual([C, created])
   })
 
-  // A device's pick after its tab reopens across a restart: the chat open's own choice (piece D).
+  it('refuses a teammate’s lifecycle close naming another teammate’s own workspace', async () => {
+    const r = await rig()
+    startTerminalsOnTheHost(r)
+    const others = await openTerminal(r, 'other-desk')
+    await chatTabCommandsSettled()
+    const otherK = personWorkspaceKey({
+      folderWorkspaceId: r.workspace.slice('folder:'.length),
+      ...OTHER
+    })
+    const before = JSON.stringify(await r.list('other-desk'))
+
+    const close = await r.send('mate-desk', 'session.tabs.closeLifecycle', {
+      worktree: `id:${otherK}`,
+      tabId: others.id,
+      reason: 'cleanup',
+      publicationEpoch: (await r.list('other-desk')).publicationEpoch,
+      terminal: others.terminal
+    })
+    await chatTabCommandsSettled()
+
+    expect(close).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+    expect(JSON.stringify(await r.list('other-desk'))).toBe(before)
+  })
+
   it('never returns to a closed tab when it opens again, after a restart too (#50219 round 1, 4; round 2, 2)', async () => {
     const r = await rig()
     await r.reveal('mate-desk', B)
     await r.reveal('mate-desk', C)
-    await r.activate('mate-desk', C)
-    await r.activate('mate-phone', C)
-    // The phone is away (not listening) while the desk closes its pick.
-    await r.close('mate-desk', C)
-    expect((await r.list('mate-desk')).activeTabId).toBe(`agent-session:${B}`)
+    await r.closeMine(C)
+    expect(r.mine().chats).toEqual([B])
+    expect(r.mineSaved()).toEqual([B])
 
     const fresh = await rig({ opened: await physicalReload(r) })
+    expect(fresh.mine().chats).toEqual([B])
     await fresh.reveal('mate-desk', C)
-    expect(sessions(await fresh.list('mate-phone'))).toEqual([B, C])
-    expect((await fresh.list('mate-phone')).activeTabId).toBe(`agent-session:${B}`)
-    expect((await fresh.list('mate-desk')).activeTabId).toBe(`agent-session:${B}`)
+    expect(fresh.mine().chats).toEqual([B, C])
   })
 
-  it('shows a chat a teammate closed as their last tab again on their offline device when it reopens', async () => {
-    const r = await rig()
-    await r.reveal('mate-desk', C)
-    expect(sessions(await r.list('mate-phone'))).toEqual([C])
-    // The phone is away while the desk closes the Home's only tab, then opens the chat again.
-    await r.close('mate-desk', C)
-    await r.reveal('mate-desk', C)
-
-    expect(sessions(await r.list('mate-phone'))).toEqual([C])
-  })
-
-  it('activates a bot link only on the chat it names, in a teammate’s own list', async () => {
-    const r = await rig()
-    await r.reveal('mate-desk', B)
-    await r.reveal('mate-desk', C)
-    const link = (sessionId: string) => ({
-      botId: TEAMMATE.botId,
-      conversation: { source: 'slack', externalId: 'thread-1' },
-      leadSessionId: sessionId,
-      sessionId,
-      worktreeId: r.workspace
-    })
-    const activate = (botLinkTarget: unknown) =>
-      r.send('mate-desk', 'session.tabs.activate', {
-        worktree: `id:${r.workspace}`,
-        tabId: `agent-session:${C}`,
-        navigation: 'caller',
-        botLinkTarget
-      })
-    const before = (await r.list('mate-desk')).activeTabId
-
-    // The link names B, the tab is C: the check reads the tab's own chat, so it refuses.
-    expect(await activate(link(B))).toMatchObject({
-      ok: false,
-      error: { message: 'bot_link_target_changed' }
-    })
-    expect((await r.list('mate-desk')).activeTabId).toBe(before)
-    expect(await r.hostChats()).toEqual([])
-
-    // The link names C, the chat its thread leads in the Home: it opens in their own list.
-    const seam = { linkedChat: () => ({ sessionId: C, worktreeId: r.workspace }) }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link check reads only linkedChat.
-    vi.spyOn(r.runtime, 'getExternalConversationSeam').mockReturnValue(seam as never)
-    expect(await activate(link(C))).toMatchObject({ ok: true })
-    expect((await r.list('mate-desk')).activeTabId).toBe(`agent-session:${C}`)
-  })
-
-  it('answers a teammate’s close with no reason from their own list, never republishing the owner’s', async () => {
+  it('restores the owner’s Home on a cold start a teammate’s first call begins, beside their own list', async () => {
     const r = await rig()
     await r.reveal('owner-desk', O)
     await r.reveal('mate-desk', C)
-    const owner = await r.subscribe('owner-desk')
-    const seen = owner.length
 
-    const reply = await r.call('mate-desk', 'session.tabs.close', {
-      worktree: `id:${r.workspace}`,
-      tabId: `agent-session:${C}`
+    const fresh = await rig({ opened: await physicalReload(r, { restore: false }) })
+    // The teammate's list is the first call after the restart: it starts the host's restore.
+    await fresh.list('mate-desk')
+    expect(fresh.mine().chats).toEqual([C])
+    expect(await fresh.hostChats()).toEqual([O])
+    expect(sessions(await fresh.list('owner-desk'))).toEqual([O])
+  })
+})
+
+describe('teammate chat tabs', () => {
+  // A teammate's chat tabs live in their own workspace in a shared agent's Home: each open, close and
+  // rename there leaves the owner's window, chat tabs and the chat's host tab row as they were, and a
+  afterEach(settleTeammateRig)
+
+  it('restores a teammate’s chats into their own list after a restart, never into the owner’s', async () => {
+    const r = await rig()
+    await r.reveal('owner-desk', O)
+    await r.reveal('mate-desk', C)
+    await r.reveal('mate-desk', B)
+
+    const fresh = await rig({ opened: await physicalReload(r) })
+
+    expect(fresh.mine().chats).toEqual([C, B])
+    expect(await fresh.hostChats()).toEqual([O])
+    expect([B, C].filter((id) => fresh.host.isSessionTabVisible(id))).toEqual([])
+  })
+
+  it('closes a deleted chat in a teammate’s list, the owner’s list left as it was', async () => {
+    const r = await rig()
+    await r.reveal('owner-desk', O)
+    await r.reveal('mate-desk', C)
+    await r.reveal('mate-desk', B)
+
+    await ownerUntouchedBy(
+      r,
+      async () => {
+        expect(await r.call('mate-desk', 'agentSession.delete', { sessionId: C })).toMatchObject({
+          outcome: 'deleted'
+        })
+      },
+      { ends: true }
+    )
+
+    expect(r.mine().chats).toEqual([B])
+    expect(r.mineSaved()).toEqual([B])
+  })
+
+  it('keeps a chat closed when its save lands after the restore, as under a main-owned layout', async () => {
+    const r = await rig()
+    await r.reveal('mate-desk', C)
+    await r.reveal('mate-desk', B)
+    const fresh = await rig({ opened: await physicalReload(r, { restore: false }) })
+    // Saves land later, in order, as main's layout queue applies them.
+    const save = WindowlessChatTabs.prototype.change
+    const held: (() => Promise<void>)[] = []
+    vi.spyOn(WindowlessChatTabs.prototype, 'change').mockImplementation(function (
+      this: WindowlessChatTabs,
+      ...args
+    ) {
+      return new Promise<void>((resolve) => held.push(() => save.apply(this, args).then(resolve)))
     })
-    await chatTabCommandsSettled()
 
-    expect(reply).toMatchObject({ refused: true, refusalReason: 'missing-intent' })
-    expect(owner.slice(seen)).toEqual([])
-    expect(sessions(await r.list('mate-desk'))).toEqual([C])
+    const closing = fresh.call('mate-desk', 'agentSession.close', { sessionId: C })
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    await fresh.runtime.restoreStructuredAgentSessionTabs()
+    expect(fresh.mine().chats).toEqual([B])
+    for (const land of held.splice(0)) {
+      await land()
+    }
+    await closing
+
+    expect(fresh.mine().chats).toEqual([B])
+    expect(fresh.mineSaved()).toEqual([B])
+  })
+})
+
+describe('teammate own surfaces', () => {
+  // A teammate's terminals, pages and files in a shared agent's Home are their own list's: each runs or
+  // reads on the host, and nothing of the owner's (lists, versions, picks, the window's page) moves.
+  // Through the real dispatcher, runtime, browser registry and record store; the host's PTY daemon and
+  // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+  afterEach(async () => {
+    setRuntimeBrowserCommandsFactory(null)
+    await settleTeammateRig()
+  })
+  const tabIds = (tabs: Tabs) => tabs.tabs.map((tab) => tab.id)
+
+  it('never brings back a teammate’s page closed while their computer was away', async () => {
+    servePagesHeadless()
+    const r = await rig()
+    hostPagesOnTheCallersComputer(r)
+    const worktree = `id:${r.workspace}`
+    await openPage(r, 'owner-desk')
+    const matesPage = await openPage(r, 'mate-desk')
+    const page = getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)!
+    // Their computer goes away, and they close the page from their phone.
+    retainRuntimeBrowserClientPageRecord(r.runtime, matesPage, page.placement)
+    await r.call('mate-phone', 'session.tabs.close', { worktree, tabId: matesPage, reason: 'user' })
+    await chatTabCommandsSettled()
+    const ownersFrames = await r.subscribe('owner-phone')
+    const before = await ownersSide(r)
+    const framesBefore = ownersFrames.length
+
+    // It returns after a host restart still showing the page, as the host before the restart made it.
+    const replies = r.stream('mate-desk', 'browser.clientHost.attach', {
+      authorityRuntimeId: r.runtime.getRuntimeId(),
+      browserHostClientId: 'mate-desk-host',
+      hostCapabilities: [
+        BROWSER_HOST_WEBVIEW_CAPABILITY,
+        BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY
+      ],
+      pageCommandProtocolVersion: 1,
+      pageInventoryProtocolVersion: 1,
+      pageReconciliationProtocolVersion: 1,
+      pageInventory: [
+        {
+          authorityRuntimeId: 'host-before-restart',
+          authorityEpoch: 'epoch-before-restart',
+          browserHostClientId: 'mate-desk-host',
+          browserHostGeneration: 1,
+          browserPageId: matesPage,
+          pageHostGeneration: 1,
+          browserProfileId: page.browserProfileId,
+          executionHostKey: page.executionHostKey,
+          state: 'active',
+          currentUrl: 'https://example.com/',
+          workspaceId: r.workspace
+        }
+      ]
+    })
+    await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0))
+    await chatTabCommandsSettled()
+    expect(await ownersSide(r)).toBe(before)
+    expect(ownersFrames.length).toBe(framesBefore)
+    expect(getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)).toBeUndefined()
+    expect(tabIds(await r.list('mate-phone'))).toEqual([])
+  })
+
+  it('never adopts a teammate’s terminal into the host’s saved layout', async () => {
+    const r = await rig()
+    startTerminalsOnTheHost(r)
+    // The host's live terminals, as its controller lists them.
+    r.runtime.parts.ptyHost.ptyController = {
+      ...r.runtime.parts.ptyHost.ptyController!,
+      listProcesses: async () => []
+    }
+    const matesTerminal = await openTerminal(r, 'mate-desk')
+    await chatTabCommandsSettled()
+    const before = await ownersSide(r)
+    const savedBefore = JSON.stringify(
+      r.runtime.parts.sessions.getWorkspaceSessionForWorktree(r.workspace)
+    )
+    const pty = r.runtime.parts.records.ptysById.get(matesTerminal.ptyId)!
+    const [tabId, leafId] = matesTerminal.id.split('::')
+    const adopt = {
+      worktree: `id:${r.workspace}`,
+      expectedTopologyRevision: r.runtime.parts.records.getTerminalTopologyRevision(r.workspace),
+      claims: [
+        {
+          terminal: matesTerminal.terminal,
+          ptyId: matesTerminal.ptyId,
+          incarnationId: pty.incarnationId ?? 'unknown',
+          tabId: tabId!,
+          leafId: leafId!
+        }
+      ]
+    }
+    // Mate's computer may not write the host's layout; an older owner window may not take Mate's terminal.
+    expect(await r.send('mate-desk', 'terminal.adoptOrphans', adopt)).toMatchObject({
+      ok: false,
+      error: { code: 'not_found' }
+    })
+    expect(await r.send('owner-desk', 'terminal.adoptOrphans', adopt)).toMatchObject({
+      ok: false,
+      error: { message: 'terminal_orphan_owner_mismatch' }
+    })
+    expect(
+      JSON.stringify(r.runtime.parts.sessions.getWorkspaceSessionForWorktree(r.workspace))
+    ).toBe(savedBefore)
+    expect(await ownersSide(r)).toBe(before)
+  })
+
+  /** The teammate's computer returns still showing `page`, as `placedBy` (a host before a restart, or
+   *  this one) placed it. */
+  function returnWithPage(
+    r: Rig,
+    page: { browserPageId: string; browserProfileId: string },
+    state: 'active' | 'outcomeUnknown',
+    placedBy = 'host-before-restart'
+  ) {
+    return r.stream('mate-desk', 'browser.clientHost.attach', {
+      authorityRuntimeId: r.runtime.getRuntimeId(),
+      browserHostClientId: 'mate-desk-host',
+      hostCapabilities: [
+        BROWSER_HOST_WEBVIEW_CAPABILITY,
+        BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY
+      ],
+      pageCommandProtocolVersion: 1,
+      pageInventoryProtocolVersion: 1,
+      pageReconciliationProtocolVersion: 1,
+      pageInventory: [
+        {
+          authorityRuntimeId: placedBy,
+          authorityEpoch: 'epoch-before',
+          browserHostClientId: 'mate-desk-host',
+          browserHostGeneration: 1,
+          browserPageId: page.browserPageId,
+          pageHostGeneration: 1,
+          browserProfileId: page.browserProfileId,
+          executionHostKey: 'execution-before',
+          state,
+          currentUrl: 'https://example.com/',
+          workspaceId: r.workspace
+        }
+      ]
+    })
+  }
+
+  const HostCommand = z.object({
+    result: z.looseObject({
+      type: z.literal('command'),
+      commandId: z.string(),
+      command: z.looseObject({})
+    })
+  })
+  const answered = new Set<string>()
+  /** The returning computer does each page command the host sends it. */
+  async function answerEveryCommand(r: Rig, replies: readonly unknown[]): Promise<void> {
+    for (const reply of replies) {
+      const parsed = HostCommand.safeParse(reply)
+      if (!parsed.success || answered.has(parsed.data.result.commandId)) {
+        continue
+      }
+      answered.add(parsed.data.result.commandId)
+      const { type: _type, command: _command, ...authority } = parsed.data.result
+      const { url } = z.object({ url: z.string().optional() }).parse(parsed.data.result.command)
+      await r.call('mate-desk', 'browser.clientHost.commandResult', {
+        ...authority,
+        // A navigate answers with the URL it reached.
+        result: { status: 'completed', ...(url ? { value: url } : {}) }
+      })
+    }
+  }
+
+  // A page restored at startup is adopted even when its computer never confirmed the create, as
+  // the owner's are; one known only to their saved list needs the computer to show it.
+  it.each([
+    ['restored at startup', true, 'outcomeUnknown'],
+    ['still only in their saved list', false, 'active']
+  ] as const)(
+    'adopts a teammate’s page their returning computer still shows, %s, into their own workspace alone',
+    async (_case, rehydrated, state) => {
+      servePagesHeadless()
+      const r = await rig()
+      hostPagesOnTheCallersComputer(r)
+      const ownersPage = await openPage(r, 'owner-desk')
+      const matesPage = await openPage(r, 'mate-desk')
+      const page = getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)!
+      retainRuntimeBrowserClientPageRecord(r.runtime, matesPage, page.placement)
+      await chatTabCommandsSettled()
+      const fresh = await rig({ opened: await physicalReload(r) })
+      if (rehydrated) {
+        fresh.runtime.rehydrateClientHostedBrowserPages()
+      }
+      const K = personWorkspaceKey({
+        folderWorkspaceId: fresh.workspace.slice('folder:'.length),
+        ...TEAMMATE
+      })
+      const pages = getRuntimeBrowserPageRegistry(fresh.runtime)
+      // Every read of a Home whose restored pages are unreconciled re-stores the host's list at a new
+      // version, so versions are left out; the rest is byte for byte.
+      const owners = async () =>
+        (await ownersSide(fresh)).replace(/\\*"snapshotVersion\\*":\d+/g, '')
+      const before = await owners()
+
+      const replies = returnWithPage(fresh, page, state)
+      await vi.waitFor(async () => {
+        await answerEveryCommand(fresh, replies)
+        expect(pages.getPage(matesPage)?.placement).toMatchObject({
+          kind: 'client',
+          browserHostClientId: 'mate-desk-host'
+        })
+      })
+      await chatTabCommandsSettled()
+      expect(pages.getPage(matesPage)?.workspaceId).toBe(K)
+      expect(pages.getPage(matesPage)?.url).toBe('https://example.com/')
+      expect(await owners()).toBe(before)
+      expect(pages.pagesOf(fresh.workspace).map((p) => p.browserPageId)).toEqual(
+        rehydrated ? [ownersPage] : []
+      )
+      expect(tabIds(await fresh.list('mate-phone'))).toEqual([matesPage])
+    }
+  )
+
+  it('closes a teammate’s pages with the Home they were opened in when it is removed', async () => {
+    servePagesHeadless()
+    const r = await rig()
+    hostPagesOnTheCallersComputer(r)
+    const K = personWorkspaceKey({
+      folderWorkspaceId: r.workspace.slice('folder:'.length),
+      ...TEAMMATE
+    })
+    const pages = getRuntimeBrowserPageRegistry(r.runtime)
+    await openPage(r, 'owner-desk')
+    await openPage(r, 'mate-desk')
+    await chatTabCommandsSettled()
+    expect(pages.pagesOf(K)).toHaveLength(1)
+
+    closeClientHostedBrowserPagesForWorktree(r.runtime, r.workspace)
+    await chatTabCommandsSettled()
+    // Nothing is left for a reused path to bring back, in either list.
+    expect(pages.everyPage()).toEqual([])
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs ?? []).toEqual([])
+  })
+})
+
+describe('teammate wire workspaces', () => {
+  // A teammate's own workspace goes out as its Home only where an answer names a workspace: an id field
+  // or a map keyed by workspace. Free text that happens to spell a person key goes out as written.
+  afterEach(async () => {
+    setPluginHookRunner(null)
+    await settleTeammateRig()
+  })
+
+  const K = personWorkspaceKey({ folderWorkspaceId: 'home-folder', ...TEAMMATE })
+  const HOME = 'folder:home-folder'
+
+  it('reads a teammate a file whose content is exactly a person key as it is written', async () => {
+    const r = await rig()
+    const theirs = personWorkspaceKey({
+      folderWorkspaceId: r.workspace.slice('folder:'.length),
+      ...TEAMMATE
+    })
+    await writeFile(join(root, 'key.txt'), theirs)
+
+    const read = await r.call('mate-desk', 'files.read', {
+      worktree: `id:${r.workspace}`,
+      relativePath: 'key.txt'
+    })
+
+    expect(read).toMatchObject({ content: theirs, byteLength: Buffer.byteLength(theirs) })
+  })
+
+  it('maps workspace-id fields and workspace-keyed maps, and no other string or key', () => {
+    const reply = {
+      worktreeId: K,
+      worktree: K,
+      homeWorkspaceId: K,
+      worktreeIds: [K],
+      tabsByWorktree: { [K]: [{ title: K }] },
+      unifiedTabs: { [K]: [] },
+      content: K,
+      name: K,
+      labels: { [K]: K },
+      ptyId: `${K}@@serve-1`
+    }
+
+    expect(toWireWorkspaces(reply)).toEqual({
+      worktreeId: HOME,
+      worktree: HOME,
+      homeWorkspaceId: HOME,
+      worktreeIds: [HOME],
+      tabsByWorktree: { [HOME]: [{ title: K }] },
+      unifiedTabs: { [HOME]: [] },
+      content: K,
+      name: K,
+      labels: { [K]: K },
+      ptyId: `${K}@@serve-1`
+    })
+    const untouched = { content: K, rows: [{ name: K }] }
+    expect(toWireWorkspaces(untouched)).toBe(untouched)
+  })
+})
+
+describe('teammate terminal restart adoption', () => {
+  // A teammate's saved terminal in a shared agent's Home is adopted again after the host restarts, from the
+  // owner's teammate view and from the teammate's own paired client, while its process still runs. Through
+  // the real dispatcher, runtime, record store and stable-pane adoption; the host's PTY daemon is the only
+  // stand-in.
+  withTeamSharingOn()
+
+  const priorProvider = getLocalPtyProvider()
+  afterEach(async () => {
+    setTeammateViewHost(null)
+    setLocalPtyProvider(priorProvider)
+    await settleTeammateRig()
+  })
+
+  /** The host after a restart: the daemon still runs every terminal it ran before, and each pane is
+   *  adopted as the desktop adopts it. Returns the ids each new process was started under. */
+  function restartedHost(r: TerminalsRig, daemonSessions: ReadonlyMap<string, string>): string[] {
+    const started: string[] = []
+    startTerminalsOnTheHost(r)
+    const controller = r.runtime.parts.ptyHost.ptyController!
+    r.runtime.setPtyController({
+      ...controller,
+      spawn: async (args) => {
+        const spawned = await controller.spawn!(args)
+        started.push(spawned.id)
+        return spawned
+      },
+      adoptStablePane: (args) => adoptStablePane(r.runtime, r.profile, args)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption only attaches by id.
+    setLocalPtyProvider({
+      spawn: async (options: { sessionId?: string; attachOnly?: boolean }) => {
+        const incarnationId = options.sessionId && daemonSessions.get(options.sessionId)
+        if (!options.attachOnly || !incarnationId) {
+          throw new Error(`unexpected spawn: ${JSON.stringify(options)}`)
+        }
+        return { id: options.sessionId, incarnationId, isReattach: true }
+      }
+    } as unknown as IPtyProvider)
+    return started
+  }
+
+  const savedLeaf = (r: TerminalsRig, tabId: string, partition?: string) =>
+    r.profile.getWorkspaceSession(partition).terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId
+
+  const tabIds = (tabs: { tabs: { id: string }[] }) => tabs.tabs.map((tab) => tab.id)
+
+  const Activated = z.looseObject({ ok: z.literal(true) })
+
+  it.each(['paired client', 'owner view'] as const)(
+    'adopts a teammate’s saved terminal after a host restart, from the %s',
+    async (from) => {
+      const r = await rig()
+      startTerminalsOnTheHost(r)
+      const owners = await openTerminal(r, 'owner-desk')
+      const mates = await openTerminal(r, 'mate-desk')
+      await chatTabCommandsSettled()
+      const K = personWorkspaceKey({
+        folderWorkspaceId: r.home.slice('folder:'.length),
+        ...TEAMMATE
+      })
+      const [matesTab, matesLeaf] = mates.id.split('::')
+      const [ownersTab, ownersLeaf] = owners.id.split('::')
+      const daemon = new Map([
+        [mates.ptyId, randomUUID()],
+        [owners.ptyId, randomUUID()]
+      ])
+      // Old data: each binding saved by the unchanged spawn save, as builds before this fix saved it.
+      for (const [worktreeId, tabId, leafId, ptyId] of [
+        [K, matesTab, matesLeaf, mates.ptyId],
+        [r.home, ownersTab, ownersLeaf, owners.ptyId]
+      ]) {
+        const binding = {
+          worktreeId: worktreeId!,
+          tabId: tabId!,
+          leafId: leafId!,
+          ptyId: ptyId!,
+          incarnationId: daemon.get(ptyId!)
+        }
+        expect(
+          await persistFreshPaneBinding(r.profile, binding, null, {
+            ptyId: ptyId!,
+            incarnationIds: []
+          })
+        ).toBe(true)
+      }
+      // The teammate's in their partition, the owner's in `local`.
+      expect(Object.values(savedLeaf(r, matesTab!, TEAM) ?? {})).toEqual([mates.ptyId])
+      expect(savedLeaf(r, matesTab!)).toBeUndefined()
+      expect(Object.values(savedLeaf(r, ownersTab!) ?? {})).toEqual([owners.ptyId])
+      const ownersListBefore = tabIds(await r.list('owner-desk', `id:${r.home}`))
+
+      const fresh = await rig({ opened: await physicalReload(r) })
+      const started = restartedHost(fresh, daemon)
+      expect(fresh.runtime.parts.records.ptysById.get(mates.ptyId)).toBeUndefined()
+
+      if (from === 'paired client') {
+        await fresh.call('mate-desk', 'session.tabs.activate', {
+          worktree: `id:${fresh.home}`,
+          tabId: mates.id
+        })
+      } else {
+        setTeammateViewHost({
+          runtime: fresh.runtime,
+          dispatcher: new RpcDispatcher({ runtime: fresh.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+        })
+        const answer = await answerTeammateViewCall(
+          {
+            selector: `teammate-view:${K}`,
+            method: 'session.tabs.activate',
+            params: { worktree: `id:${K}`, tabId: mates.id }
+          },
+          true
+        )
+        expect(Activated.safeParse(answer).success, JSON.stringify(answer)).toBe(true)
+      }
+      await chatTabCommandsSettled()
+
+      // The process that ran before the restart, not a new one.
+      expect(fresh.runtime.parts.records.ptysById.get(mates.ptyId)).toMatchObject({
+        worktreeId: K,
+        connected: true
+      })
+      expect(started).toEqual([])
+      expect(Object.values(savedLeaf(fresh, matesTab!, TEAM) ?? {})).toEqual([mates.ptyId])
+      expect(savedLeaf(fresh, matesTab!)).toBeUndefined()
+      // Its live process alone names its owner, as a cleared saved binding leaves it.
+      expect(
+        resolveStablePaneOwner(
+          fresh.runtime,
+          undefined,
+          makePaneKey(matesTab!, matesLeaf!),
+          K,
+          null
+        )
+      ).toMatchObject({ ptyId: mates.ptyId })
+
+      // The owner's own terminal adopts as before, and their list is untouched.
+      await fresh.call('owner-desk', 'session.tabs.activate', {
+        worktree: `id:${fresh.home}`,
+        tabId: owners.id
+      })
+      await chatTabCommandsSettled()
+      expect(fresh.runtime.parts.records.ptysById.get(owners.ptyId)).toMatchObject({
+        worktreeId: fresh.home,
+        connected: true
+      })
+      expect(started).toEqual([])
+      expect(Object.values(savedLeaf(fresh, ownersTab!) ?? {})).toEqual([owners.ptyId])
+      expect(tabIds(await fresh.list('owner-desk', `id:${fresh.home}`))).toEqual(ownersListBefore)
+    }
+  )
+
+  it('keeps every other pane in the partition it was read from before, local or SSH', () => {
+    for (const worktreeId of ['folder:f1', 'repo-1::/w', 'person:not-a-key']) {
+      for (const connectionId of [null, undefined, '', 'conn-1']) {
+        expect(paneSessionPartition(worktreeId, connectionId)).toBe(
+          connectionId ? toSshExecutionHostId(connectionId) : undefined
+        )
+      }
+    }
+    expect(
+      paneSessionPartition(personWorkspaceKey({ folderWorkspaceId: 'f1', ...TEAMMATE }), 'conn-1')
+    ).toBe(TEAM)
   })
 })

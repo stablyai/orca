@@ -57,7 +57,9 @@ export const parseEdgeControl: ControlFlagParse<EdgeControlFlags> = (body) => {
   const named = body !== null && typeof body === 'object' && 'flags' in body ? body.flags : {}
   const ignoredKeys =
     named !== null && typeof named === 'object'
-      ? Object.keys(named).filter((key) => !KNOWN_FLAG_KEYS.has(key)).sort()
+      ? Object.keys(named)
+          .filter((key) => !KNOWN_FLAG_KEYS.has(key))
+          .sort()
       : []
   const { mode, rolloutPermille, leaveCeilingPermille } = parsed.data.flags
   return {

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
-import { getWorkspaceReferenceLinearWorkspaceId } from '../review/workspace-reference-details'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
+import { getWorkspaceReferenceLinearWorkspaceId } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
-import { useAppStore } from '@/store'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import {
@@ -15,6 +15,10 @@ import {
   getWorktreeCardReviewCacheKeys,
   resolveWorktreeCardReview
 } from '../review/worktree-card-review-resolution'
+import {
+  getCardReviewReferenceRequest,
+  pickCurrentCardReview
+} from '../review/worktree-card-current-review'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,12 +28,11 @@ type Foundation = ReturnType<typeof useWorktreeCardFoundation>
 export function useWorktreeCardReviewDetails({
   worktree,
   repo,
-  settings,
   hasProjectGroups,
   cardProps,
   newCardStyle
 }: Pick<WorktreeCardProps, 'worktree' | 'repo'> &
-  Pick<Foundation, 'settings' | 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
+  Pick<Foundation, 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
   const t = useTranslate()
   const gitIdentityDisplay = getWorktreeGitIdentityDisplay(worktree)
   const detachedHeadDisplay = gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
@@ -53,18 +56,15 @@ export function useWorktreeCardReviewDetails({
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)
     : isFolder
-  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(
-    worktree,
-    repo,
-    settings
-  )
+  // An owned repo scopes both caches even when local. Focused-server fallback is for missing owners.
+  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)
   const issueCacheKey =
     repo && worktree.linkedIssue
       ? getIssueCacheKey(
           repo.path,
           repo.id,
           worktree.linkedIssue,
-          settings,
+          null,
           repo.connectionId,
           repo.executionHostId,
           true,
@@ -93,19 +93,37 @@ export function useWorktreeCardReviewDetails({
       : `${linearWorkspaceId}::${worktree.linkedLinearIssue}`
     : ''
 
-  // Subscribe to ONLY the specific cache entry, not entire review/issue caches.
-  const hostedReviewEntry = useAppStore((s) =>
-    hostedReviewCacheKey ? s.hostedReviewCache[hostedReviewCacheKey] : undefined
+  // Subscribe to ONLY the specific cache key when linked, avoiding subscriptions on unlinked cards.
+  const hostedReviewEntry = useAppStoreKeyWhen(
+    Boolean(hostedReviewCacheKey),
+    'hostedReviewCache',
+    (cache) => cache[hostedReviewCacheKey],
+    undefined
   )
-  const prCacheEntry = useAppStore((s) => (prCacheKey ? s.prCache?.[prCacheKey] : undefined))
-  const issueEntry = useAppStore((s) => (issueCacheKey ? s.issueCache[issueCacheKey] : undefined))
-  const linearIssueEntry = useAppStore((s) =>
-    linearIssueCacheKey ? s.linearIssueCache[linearIssueCacheKey] : undefined
+  const prCacheEntry = useAppStoreKeyWhen(
+    Boolean(prCacheKey),
+    'prCache',
+    (cache) => cache?.[prCacheKey],
+    undefined
   )
-  const linearIssueFallbackEntry = useAppStore((s) =>
-    !linearSourceContext && worktree.linkedLinearIssue
-      ? s.linearIssueCache[worktree.linkedLinearIssue]
-      : undefined
+  const issueEntry = useAppStoreKeyWhen(
+    Boolean(issueCacheKey),
+    'issueCache',
+    (cache) => cache[issueCacheKey],
+    undefined
+  )
+  const linearIssueEntry = useAppStoreKeyWhen(
+    Boolean(linearIssueCacheKey),
+    'linearIssueCache',
+    (cache) => cache[linearIssueCacheKey],
+    undefined
+  )
+  const linkedLinearIssue = worktree.linkedLinearIssue
+  const linearIssueFallbackEntry = useAppStoreKeyWhen(
+    !linearSourceContext && Boolean(linkedLinearIssue),
+    'linearIssueCache',
+    (cache) => (linkedLinearIssue ? cache[linkedLinearIssue] : undefined),
+    undefined
   )
 
   const {
@@ -115,8 +133,23 @@ export function useWorktreeCardReviewDetails({
     linkedAzureDevOpsPR,
     linkedGiteaPR,
     cachedBranchFallbackGitHubPRNumber,
-    prDisplay
+    prDisplay: branchPrDisplay,
+    prDisplayFetchedAt
   } = resolveWorktreeCardReview(worktree, hostedReviewEntry, prCacheEntry, t)
+  const linkedReviewRequest = getCardReviewReferenceRequest(worktree, repo, branchPrDisplay)
+  const linkedReviewKey = linkedReviewRequest?.key ?? ''
+  const linkedReviewEntry = useAppStoreKeyWhen(
+    Boolean(linkedReviewKey),
+    'hostedReviewCache',
+    (cache) => cache[linkedReviewKey],
+    undefined
+  )
+  const prDisplay = pickCurrentCardReview(
+    branchPrDisplay,
+    prDisplayFetchedAt,
+    linkedReviewRequest,
+    linkedReviewEntry
+  )
 
   return {
     detachedHeadDisplay,

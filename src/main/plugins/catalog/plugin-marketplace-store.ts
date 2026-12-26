@@ -12,6 +12,7 @@ import {
   type PluginMarketplace,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
 export const PLUGIN_MARKETPLACE_SOURCE_LIMIT = 64
@@ -226,9 +227,7 @@ export class PluginMarketplaceStore {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return null
       }
-      throw new Error(
-        `marketplace snapshot is invalid: ${error instanceof Error ? error.message : String(error)}`
-      )
+      throw new Error(`marketplace snapshot is invalid: ${errorMessage(error)}`)
     }
   }
 
@@ -253,9 +252,7 @@ export class PluginMarketplaceStore {
         this.sources = []
         return
       }
-      throw new Error(
-        `marketplace sources are invalid: ${error instanceof Error ? error.message : String(error)}`
-      )
+      throw new Error(`marketplace sources are invalid: ${errorMessage(error)}`)
     }
   }
 
@@ -308,8 +305,7 @@ async function writeAtomicJson(
   options?: { compact?: boolean }
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  const text = options?.compact
-    ? `${JSON.stringify(value)}\n`
-    : `${JSON.stringify(value, null, 2)}\n`
+  // Appending a newline makes V8 flatten a second multi-megabyte snapshot string on write.
+  const text = options?.compact ? JSON.stringify(value) : `${JSON.stringify(value, null, 2)}\n`
   await writePluginFileAtomically(path, text)
 }

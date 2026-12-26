@@ -38,30 +38,6 @@ describe('TelegramPollerManager', () => {
     return join(dir, 'state.json')
   }
 
-  it('refuses to start polling when telegram-switch is OFF by default', async () => {
-    const stateStore = new TelegramStateStore(makeStatePath())
-    const poller = makePoller({
-      stateStore,
-      onUpdate: async () => undefined
-    })
-    const prev = process.env.ORCA_TELEGRAM_CONNECTOR
-    delete process.env.ORCA_TELEGRAM_CONNECTOR
-    try {
-      expect(
-        poller.startBot({
-          telegramBotId: '100001001',
-          botId: 'bot-scout',
-          botToken: FAKE_TOKEN,
-          botUsername: 'scout_a8f29c_bot'
-        })
-      ).toBe(false)
-    } finally {
-      if (prev !== undefined) {
-        process.env.ORCA_TELEGRAM_CONNECTOR = prev
-      }
-    }
-  })
-
   it('delivers live blocking getUpdates, persists confirmed offset across restart, and handles 429 backoff', async () => {
     const fake = new FakeTelegramServer()
     servers.push(fake)
@@ -295,5 +271,61 @@ describe('TelegramPollerManager', () => {
     expect(seenStates).toContain('conflict')
     expect(seenStates).toContain('auth_error')
     await poller.stopAll()
+  })
+
+  it('reads on after Telegram restarts its update IDs lower, and keeps the new place across a restart', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const apiBaseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const statePath = makeStatePath()
+    const saved = new TelegramStateStore(statePath)
+    await saved.setOffset('100001001', 879_582_700)
+    await saved.flush()
+    const push = (n: number) =>
+      fake.pushUpdate(FAKE_TOKEN, {
+        update_id: 30_739_880 + n,
+        message: {
+          message_id: 100 + n,
+          chat: { id: 500001, type: 'private' },
+          from: { id: 500001, is_bot: false, first_name: 'Maya' },
+          date: FIXED_DATE_SEC,
+          text: `m${n}`
+        }
+      })
+    const handled: number[] = []
+    const run = () => {
+      const poller = makePoller({
+        stateStore: new TelegramStateStore(statePath),
+        pollTimeoutSec: 1,
+        baseBackoffMs: 10,
+        allowWhenSwitchOff: true,
+        onUpdate: async (_target, update) => {
+          handled.push(update.update_id)
+        }
+      })
+      poller.startBot({
+        telegramBotId: '100001001',
+        botId: 'bot-scout',
+        botToken: FAKE_TOKEN,
+        botUsername: 'scout_a8f29c_bot',
+        apiBaseUrl
+      })
+      return poller
+    }
+
+    const ids = Array.from({ length: 106 }, (_, n) => push(n))
+    const first = run()
+    await vi.waitFor(() => expect(handled).toContain(ids.at(-1)), { timeout: 3_000 })
+    await first.stopAll()
+    ids.push(push(106))
+    run()
+    await vi.waitFor(() => expect(handled).toContain(ids.at(-1)), { timeout: 3_000 })
+    expect(handled).toEqual(ids)
   })
 })

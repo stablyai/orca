@@ -20,12 +20,17 @@ import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-
 import { translate } from '@/i18n/i18n'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   getGitDiffEncodingOptions,
   gitDiffEncodingKey
 } from '../../../../../shared/git/diff/git-diff-encoding'
 import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  observeExternalReadError as noteExtErr,
+  observeExternalReadSuccess as noteExtOk
+} from './editor-external-read-telemetry'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -213,6 +218,7 @@ export function useEditorPanelDiffContentLoader({
               ...prev,
               [file.id]: { ...result, encodingKey }
             }))
+            noteExtOk('diff', options, useAppStore.getState(), file.id, result, file.filePath)
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
             if (
               file.diffSource === 'unstaged' &&
@@ -222,23 +228,31 @@ export function useEditorPanelDiffContentLoader({
               stampCleanTabDiskBaseline(
                 file.id,
                 { content: result.modifiedContent, isBinary: false },
-                result.modifiedUtf8DiskSignature
+                result.modifiedHasUtf16Bom ? undefined : result.modifiedUtf8DiskSignature
               )
             }
           } catch (err) {
             if (!isCurrentRead()) {
               return
             }
+            const liveState = useAppStore.getState()
+            noteExtErr('diff', options, liveState, file.id, err, undefined, file.filePath)
+            const hasDraft = liveState.editorDrafts[file.id] !== undefined
             setDiffContents((prev) => {
+              const shown = prev[file.id]
+              // An unsaved edit keeps the diff it was typed in; the error would replace its original side.
+              if (hasDraft && shown && !shown.loadError) {
+                return prev
+              }
               // A poll's reload refused for a stopped WSL distro keeps the diff already shown.
-              if (prev[file.id] && isWslDistroNotRunningRefusal(err)) {
+              if (shown && isWslDistroNotRunningRefusal(err)) {
                 return prev
               }
               const message = translate(
                 'auto.components.editor.EditorPanel.diffLoadError',
                 'Error loading diff: {{error}}',
                 {
-                  error: String(err)
+                  error: readIpcErrorDetail(err) ?? String(err)
                 }
               )
               return {

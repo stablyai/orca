@@ -1,6 +1,6 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { ManagedServerUpdateDeps } from './managed-server-update-check'
-import { autoUpdateManagedOrcadEnvironment } from '../../managed-server/lifecycle/orcad-managed-auto-update'
+import { linuxServerSelection } from '../../runtime/linux-server-selection'
 import { requireManagedOrcadTargetStore } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
   orcadUpdateFailedThisLaunch,
@@ -11,12 +11,28 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
   const registry = requireManagedOrcadTargetStore()
   const appVersion = getAppEnvironment().getVersion()
   return {
-    autoUpdate: async (environmentId, options) =>
-      await autoUpdateManagedOrcadEnvironment(userDataPath, {
+    // Only managed orcad hosts update; keep the deploy/install stack out of eager main.
+    autoUpdate: async (environmentId, options) => {
+      const { autoUpdateManagedOrcadEnvironment } =
+        await import('../../managed-server/lifecycle/orcad-managed-auto-update')
+      const outcome = await autoUpdateManagedOrcadEnvironment(userDataPath, {
         environmentId,
         appVersion,
         ...options
-      }),
+      })
+      const selection = linuxServerSelection()
+      if (selection === 'leave') {
+        const { removeAllBunLinuxServers } =
+          await import('../../orcad/bun-linux-server/bun-linux-server-delivery')
+        await removeAllBunLinuxServers().catch(() => {})
+      }
+      if (selection === 'on') {
+        const { prepareBunServerInBackground } =
+          await import('../../managed-server/lifecycle/orcad-bun-background-install')
+        prepareBunServerInBackground(userDataPath, environmentId)
+      }
+      return outcome
+    },
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {
       const failure = (registry.getTarget(target.id) ?? target).managedServerUpdateFailure

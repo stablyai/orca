@@ -2,7 +2,7 @@ import {
   agentMenuContextKeys,
   createAgentMenuTerminalPendingSelector,
   useAgentMenuLaunchFacts
-} from './agent-menu-launch-facts'
+} from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
   useAppViewExternalStore,
@@ -11,7 +11,10 @@ import {
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
 import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import type {
+  AgentMenuRowsTarget,
+  NewTabAgentMenuModel
+} from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 import { useMemo } from 'react'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -60,8 +63,6 @@ export function useNewTabAgentMenuRows(
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
 
-export type { AgentMenuObservationOptions }
-
 export function useAgentMenuObservation(
   target: string | AgentMenuRowsTarget | null,
   open: boolean,
@@ -85,7 +86,8 @@ export function useAgentMenuObservation(
     detectionTarget,
     unresolvedTarget,
     open: viewActive && open,
-    terminalOffered: options?.terminalOffered === true
+    terminalOffered: options?.terminalOffered === true,
+    revalidateStaleInventory: options?.revalidateStaleInventory !== false
   })
   useHostStructuredAgentsVersion()
   const localCapabilities = useAppViewExternalStore(
@@ -214,6 +216,7 @@ export function useAgentMenuObservation(
       unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),
     hostChatAnswer: answerFor,
     offerAgentSetup: options?.offerAgentSetup,
+    includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
   const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)

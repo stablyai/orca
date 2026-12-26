@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
@@ -8,11 +9,16 @@ import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/
 
 const NO_TURN_CHOICES: ReadonlyMap<string, boolean> = new Map()
 
+/** A transcript's expanded turns, with the reader's choices kept with its chat tab so a released view
+ *  returns with them. With the keep-expanded setting on, finished turns the reader did not close are open. */
 export function useNativeChatExpandedTurns(
   transcriptKey: string,
-  completed: Readonly<Record<string, NativeChatTurnStatus>>,
-  expandByDefault: boolean
-): [ReadonlySet<string>, (turnKey: string) => void] {
+  completed: Readonly<Record<string, NativeChatTurnStatus>>
+): [ReadonlySet<string>, (turnKey: string) => void, (turnKey: string | undefined) => boolean] {
+  const expandByDefault = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatExpandFinishedTurns === true
+  )
   const [choices, setChoices] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
     NO_TURN_CHOICES,
@@ -43,5 +49,15 @@ export function useNativeChatExpandedTurns(
       }),
     [completed, expandByDefault, setChoices]
   )
-  return [expanded, toggle]
+  const expand = useCallback(
+    (turnKey: string | undefined) => {
+      if (turnKey === undefined) {
+        return false
+      }
+      setChoices((current) => chooseNativeChatExpanded(current, turnKey, true))
+      return true
+    },
+    [setChoices]
+  )
+  return [expanded, toggle, expand]
 }

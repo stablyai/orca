@@ -8,7 +8,11 @@ import {
   readChatWorkerPrompt
 } from '../../../../orchestration/workers/approvals/chat-worker-approval-prompt'
 import { workerApprovalPayload } from '../../../../orchestration/workers/approvals/worker-approval'
-import { closedApproval } from '../../../../../../shared/orchestration/approvals/worker-approval-payload'
+import {
+  closedApproval,
+  type WorkerApprovalAnswerDecision,
+  type WorkerApprovalDecision
+} from '../../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { closeReportedApproval } from '../../../../orchestration/workers/approvals/worker-approval-report'
 import {
   reportWorkerApprovalClosed,
@@ -20,15 +24,26 @@ import type {
   DispatchContextRow,
   MessageRow
 } from '../../../../orchestration/db/orchestration-records'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
+import {
+  runBoundToCoordinator,
+  sessionCallerOf
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { activeCreatorDispatch } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import type { RpcContext } from '../../../core'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
-import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  parseOrcaSessionAddress
+} from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 export type WorkerApprovalAnswerReceipt = {
   approvalId: string
   dispatchId: string
-  decision: 'allow' | 'deny'
+  decision: WorkerApprovalAnswerDecision
   /** The worker's own label for the option Orca picked. */
   option: string
   /** The agent's answer could not carry the reason, so Orca queued it on the original dispatch. */
@@ -68,7 +83,7 @@ export async function answerWorkerApproval(
 ): Promise<WorkerApprovalAnswerReceipt> {
   const { runtime } = ctx
   const db = runtime.getOrchestrationDb()
-  const dispatch = db.getDispatchContextById(params.dispatch)
+  const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
   const worker = dispatch?.assignee_handle
   if (!dispatch || !worker || dispatch.status !== 'dispatched') {
     throw new OrchestrationError(
@@ -78,6 +93,13 @@ export async function answerWorkerApproval(
     )
   }
   const notify = (handle: string, type: string): void => runtime.notifyMessageArrived(handle, type)
+  const selfAnswered = isReportMailboxCaller(
+    db,
+    dispatch,
+    params.from,
+    ctx.orchestrationCaller,
+    access
+  )
   const custody = structuredMailboxCustody(`dispatch:${dispatch.id}`, db)
   // Orca can't tell whether this is a chat worker: answering or closing either way could be wrong.
   if (custody === 'unverifiable' && !runtime.terminalWorkerApprovals.isHeld(params.prompt)) {
@@ -87,6 +109,7 @@ export async function answerWorkerApproval(
       { effectsApplied: false }
     )
   }
+  const outcomeDecision: WorkerApprovalDecision = params.decision === 'deny' ? 'deny' : 'allow'
   // A chat worker's prompt is its journal item; a terminal worker's is its waiting hook, if any.
   if (typeof custody !== 'object') {
     const answered = await runtime.terminalWorkerApprovals.answer({
@@ -122,9 +145,10 @@ export async function answerWorkerApproval(
       dispatch,
       {
         from: worker,
+        selfAnswered,
         approval: closedApproval(answered.approval, {
           by: access.answeredBy,
-          decision: params.decision,
+          decision: outcomeDecision,
           reason: reasonDelivered || access.answeredBy === 'coordinator' ? access.reason : null,
           reasonDelivered
         })
@@ -135,7 +159,7 @@ export async function answerWorkerApproval(
       approvalId: params.prompt,
       dispatchId: dispatch.id,
       decision: params.decision,
-      option: answered.optionLabel ?? (params.decision === 'allow' ? 'Allow' : 'Deny'),
+      option: answered.optionLabel ?? (outcomeDecision === 'deny' ? 'Deny' : 'Allow'),
       reasonMessageId: reasonMessage?.id ?? null
     }
   }
@@ -173,6 +197,7 @@ export async function answerWorkerApproval(
     dispatch,
     {
       from: worker,
+      selfAnswered,
       approval: workerApprovalPayload({
         approvalId: params.prompt,
         item: answered.prompt.body,
@@ -183,7 +208,8 @@ export async function answerWorkerApproval(
         },
         outcome: {
           by: access.answeredBy,
-          decision: params.decision,
+          decision: outcomeDecision,
+          ...(params.decision === 'allowForSession' ? { forSession: true as const } : {}),
           reason: access.answeredBy === 'coordinator' ? access.reason : null,
           reasonDelivered: false
         }
@@ -219,17 +245,17 @@ function mailApprovalReason(
     return null
   }
   const db = runtime.getOrchestrationDb()
-  const allowed = params.decision === 'allow'
+  const allowed = params.decision !== 'deny'
   // Answering the prompt may let the worker report before the answer returns.
-  if (allowed && db.getDispatchContextById(dispatch.id)?.status !== 'dispatched') {
+  if (allowed && db.dispatches.getDispatchContextById(dispatch.id)?.status !== 'dispatched') {
     return null
   }
   const id = allowed
     ? allowReasonMailId(dispatch.id, params.prompt)
     : stopReportId(dispatch.id, `approval:${params.prompt}:reason`)
   const message =
-    db.getMessageById(id) ??
-    db.insertMessage({
+    db.inbox.getMessageById(id) ??
+    db.messages.insertMessage({
       id,
       from:
         params.from ??
@@ -243,4 +269,52 @@ function mailApprovalReason(
     })
   runtime.notifyMessageArrived(message.to_handle, message.type)
   return message
+}
+
+/** True only when the answering caller owns the mailbox that receives this approval's close note. */
+function isReportMailboxCaller(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  from: string | undefined,
+  orchestrationCaller: RpcContext['orchestrationCaller'],
+  access: WorkerApprovalAccess
+): boolean {
+  if (access.answeredBy !== 'coordinator' || orchestrationCaller?.kind === 'peer') {
+    return false
+  }
+  const sessionCaller = sessionCallerOf(orchestrationCaller)
+  const creator = activeCreatorDispatch(db, dispatch)
+  if (creator) {
+    if (sessionCaller) {
+      return (
+        creator.assignee_handle === sessionCaller.address ||
+        (sessionCaller.terminalHandle !== null &&
+          creator.assignee_handle === sessionCaller.terminalHandle) ||
+        (sessionCaller.paneKey !== null &&
+          creator.assignee_pane_key !== null &&
+          isEquivalentPaneKey(creator.assignee_pane_key, sessionCaller.paneKey))
+      )
+    }
+    return from !== undefined && creator.assignee_handle === from
+  }
+  const run = db.runs.getRun(dispatch.run_id)
+  if (!run || run.legacy === 1) {
+    return false
+  }
+  if (sessionCaller) {
+    return (
+      runBoundToCoordinator(run, sessionCaller) ||
+      run.coordinator_handle === sessionCaller.address ||
+      (sessionCaller.terminalHandle !== null &&
+        run.coordinator_handle === sessionCaller.terminalHandle)
+    )
+  }
+  if (!from) {
+    return false
+  }
+  const fromSession = parseOrcaSessionAddress(from)
+  return (
+    (fromSession !== null && currentRunCoordinatorOrcaSessionId(run) === fromSession) ||
+    run.coordinator_handle === from
+  )
 }

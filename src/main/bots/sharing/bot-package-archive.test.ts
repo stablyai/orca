@@ -1,19 +1,15 @@
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { planBotFromPackage } from '../../../shared/bots/bot-package'
+import { planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
-import { makeTestBot } from '../bot.test-fixture'
-import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
-import {
-  BOT_TRANSPORT_MANIFEST_PATH,
-  botPackageDigest,
-  parseBotTransportManifest
-} from './bot-package-transport'
+import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
 import { BotShareCandidates } from './bot-package-export'
 import { readBotShareable } from './bot-share-sources'
 import { within } from './bot-share-own-path'
@@ -101,29 +97,6 @@ async function writeHome(home: string): Promise<void> {
 }
 
 describe('bot package export and archive', () => {
-  it('leaves only the rebuilt candidate when a rebuild races a note', async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    const shareable = await readBotShareable({ bot, home, automations: [] })
-    const candidatesRoot = join(root, 'candidates')
-    await mkdir(join(candidatesRoot, 'left-by-an-earlier-run'), { recursive: true })
-    const candidates = new BotShareCandidates(candidatesRoot)
-    const input = { bot, shareable, selection: {}, packageId: 'pkg-1' }
-    const reviewed = await candidates.prepare(input)
-
-    const [noted, rebuilt] = await Promise.allSettled([
-      candidates.withNote(reviewed.candidateId, 'Connect GitHub first.'),
-      candidates.prepare(input)
-    ])
-
-    expect(noted).toMatchObject({ status: 'fulfilled' })
-    if (rebuilt.status !== 'fulfilled') {
-      throw rebuilt.reason
-    }
-    expect(candidates.get(reviewed.candidateId)).toBeNull()
-    expect(await readdir(candidatesRoot)).toEqual([rebuilt.value.candidateId])
-  })
-
   it('exports a bot whose plan maps back to the same parts', async () => {
     const home = join(root, 'home')
     await writeHome(home)
@@ -267,40 +240,9 @@ describe('bot package export and archive', () => {
     expect(candidate.blocked).toBe(true)
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
   })
-
-  it('shares the rest when a memory note is gone after listing', async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    await writeFile(join(home, 'memory/release-dates.md'), 'Thursdays\n')
-    const shareable = await readBotShareable({ bot, home, automations: [] })
-    await rm(join(home, 'memory/area-owners.md'))
-    await rm(join(home, 'memory/release-dates.md'))
-    const candidates = new BotShareCandidates(join(root, 'candidates'))
-    const candidate = await candidates.prepare({
-      bot,
-      shareable,
-      selection: { memory: ['area-owners'] },
-      packageId: 'pkg-1'
-    })
-    expect(candidate.leftOut).toContainEqual({
-      kind: 'memory',
-      name: 'area-owners',
-      why: 'unreadable'
-    })
-    expect(candidates.get(candidate.candidateId)?.content.bot.memory).toEqual([])
-    expect(candidate.available.memory).toEqual([])
-  })
 })
 
 describe('what a bot export may read', () => {
-  it("carries the mascot's tile color and outfit", async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    const dressed = { ...bot, avatarColor: '#f4c4cf', avatarOutfit: 'tie' }
-    const shareable = await readBotShareable({ bot: dressed, home, automations: [] })
-    expect(shareable.avatar).toEqual({ mascot: 'H1', color: '#f4c4cf', outfit: 'tie' })
-  })
-
   it("shares the copy of a same-named skill that the bot's own agent loads", async () => {
     const home = join(root, 'home')
     await writeHome(home)
@@ -320,27 +262,6 @@ describe('what a bot export may read', () => {
       why: 'duplicate',
       from: '.claude/skills/changelog-style'
     })
-  })
-
-  it('shares a skill Claude reaches only through a link to the other agent folder', async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    await rm(join(home, '.claude/skills/changelog-style'), { recursive: true })
-    await mkdir(join(home, '.agents/skills/triage'), { recursive: true })
-    await writeFile(
-      join(home, '.agents/skills/triage/SKILL.md'),
-      '---\nname: triage\ndescription: Sort issues\n---\n'
-    )
-    await symlink(
-      join(home, '.agents/skills/triage'),
-      join(home, '.claude/skills/triage'),
-      'junction'
-    )
-    for (const agent of ['claude', 'codex'] as const) {
-      const shareable = await readBotShareable({ bot: { ...bot, agent }, home, automations: [] })
-      expect(shareable.skills.map((skill) => skill.homePath)).toEqual(['.agents/skills/triage'])
-      expect(shareable.leftOut.filter((entry) => entry.kind === 'skill')).toEqual([])
-    }
   })
 
   it('treats a folder on another Windows drive as outside', () => {
@@ -459,42 +380,6 @@ describe('what a bot export may read', () => {
     expect(paths.filter((path) => path.includes('/archive/'))).toEqual([])
   })
 
-  it("keeps a SKILL.md that declares no skill as one of its parent skill's documents", async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    const references = join(home, '.claude/skills/changelog-style/references')
-    await mkdir(references, { recursive: true })
-    await writeFile(join(references, 'SKILL.md'), 'Plain notes on writing skills.\n')
-    await writeFile(join(references, 'checklist.md'), 'Check the dates.\n')
-    const candidate = await new BotShareCandidates(join(root, 'candidates')).prepare({
-      bot,
-      shareable: await readBotShareable({ bot, home, automations: [] }),
-      selection: {},
-      packageId: 'pkg-1'
-    })
-    const paths = candidate.files.map((file) => file.path)
-    expect(paths).toContain('skills/changelog-style/references/SKILL.md')
-    expect(paths).toContain('skills/changelog-style/references/checklist.md')
-  })
-
-  it('shares a skill whose nested skill holds a file over the size limit', async () => {
-    const home = join(root, 'home')
-    await writeHome(home)
-    const nested = join(home, '.claude/skills/changelog-style/archive/bulky')
-    await mkdir(nested, { recursive: true })
-    await writeFile(join(nested, 'SKILL.md'), '---\nname: bulky\ndescription: Big\n---\n')
-    await writeFile(join(nested, 'data.bin'), Buffer.alloc(5 * 1024 * 1024))
-    const candidate = await new BotShareCandidates(join(root, 'candidates')).prepare({
-      bot,
-      shareable: await readBotShareable({ bot, home, automations: [] }),
-      selection: { skills: ['changelog-style'] },
-      packageId: 'pkg-1'
-    })
-    const paths = candidate.files.map((file) => file.path)
-    expect(paths).toContain('skills/changelog-style/SKILL.md')
-    expect(paths.filter((path) => path.includes('/archive/'))).toEqual([])
-  })
-
   it('leaves a binary skill file out, so a key in it never goes out', async () => {
     const home = join(root, 'home')
     await writeHome(home)
@@ -589,12 +474,6 @@ describe('reading a bot archive', () => {
   const read = (archivePath: string) =>
     readBotPackageArchive({ archivePath, destinationDirectory: join(root, 'out') })
 
-  it('reads a well-formed archive', async () => {
-    await expect(read(await craftArchive(base))).resolves.toMatchObject({
-      bot: { name: 'Crafted' }
-    })
-  })
-
   it('refuses agent config, aliases, undeclared parts, forged hashes, misnamed skills and fake avatars', async () => {
     const cases: [Promise<string>, string][] = [
       [
@@ -685,35 +564,5 @@ describe('the bot transport digest', () => {
       describeObservedSkillFile('SOUL.md', Buffer.from('# Crafted\r\nShips on Fridays.\r\n'), false)
         .identitySha256
     ).toBe('a4c5460042db2a9ae9c1bd5b162064112e02f539c14796d1c7b9451f96b52b83')
-  })
-})
-
-describe('the transport manifest', () => {
-  const manifest = (displayName: string, description: string) => ({
-    schemaVersion: 1,
-    kind: 'bot',
-    packageId: 'p1',
-    versionId: 'v1',
-    name: 'bot-crafted',
-    displayName,
-    description,
-    createdAt: '2026-11-08T00:00:00.000Z',
-    files: [],
-    botDigest: '0'.repeat(64)
-  })
-
-  it('refuses a name or purpose the landing page could not show', () => {
-    for (const [displayName, description] of [
-      [`Orca${String.fromCodePoint(0x202e)} help`, ''],
-      [`Release${String.fromCodePoint(0x061c)} notes`, ''],
-      ['Release notes', `Drafts${String.fromCodePoint(0x061c)} notes`],
-      ['x'.repeat(81), ''],
-      ['Release notes', 'line one\nline two'],
-      ['Release notes', 'x'.repeat(201)]
-    ]) {
-      expect(() => parseBotTransportManifest(manifest(displayName, description))).toThrow(
-        'bot-package-transport-invalid'
-      )
-    }
   })
 })

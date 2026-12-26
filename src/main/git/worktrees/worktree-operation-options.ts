@@ -22,15 +22,26 @@ export type GitWorktreeExecOptions = {
   wslDistro?: string
   signal?: AbortSignal
   timeout?: number
+  backgroundBranchProof?: boolean
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
   spawnOnWorkerThread?: boolean
+  /** Background listings only: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
+  keepDistrosStopped?: boolean
   canStart?: () => boolean
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
 }
 
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
+  discardSubmoduleWork?: boolean
+}
+
+/** Exact base ref and commit the create's availability probe verified for `baseBranch`. */
+export type VerifiedWorktreeBase = {
+  baseBranch: string
+  effectiveBase: string
+  effectiveBaseOid: string
 }
 
 export type AddWorktreeOptions = GitWorktreeExecOptions & {
@@ -47,6 +58,8 @@ export type AddWorktreeOptions = GitWorktreeExecOptions & {
     branch: string
     ref: string
   }
+  /** Reused instead of re-probing when it was verified for the same base and no tracking base applies. */
+  verifiedBase?: VerifiedWorktreeBase
 }
 
 export type VerifiedMergedBranchHead = {
