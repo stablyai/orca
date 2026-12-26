@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -43,6 +44,8 @@ export class ClaudeAccountService {
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
   /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
   private selectionRevision = 0
+  private listingSequence = 0
+  private appliedListing = 0
   /** A select or remove is running, so the saved selection may not have taken effect yet. */
   private selectionPending = false
   /** A check found the selection pending and stood down; whatever settles it rechecks. */
@@ -97,15 +100,25 @@ export class ClaudeAccountService {
   }
 
   listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    if (!mode) {
+      this.appliedListing = ++this.listingSequence
+    }
     return this.selection.list(mode)
   }
 
   async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
-    const logins = await readListingLogins(
-      this.runtimeAuth.router,
-      this.store.getSettings().claudeManagedAccounts
-    )
-    return this.withSystemDefaultSignInStatus(this.selection.list(logins))
+    for (;;) {
+      const listing = ++this.listingSequence
+      const accounts = this.store.getSettings().claudeManagedAccounts
+      const logins = await readListingLogins(this.runtimeAuth.router, accounts)
+      // Summaries can persist metadata. A newer full list supersedes this read even when it wrote nothing.
+      const current = this.store.getSettings().claudeManagedAccounts
+      if (listing < this.appliedListing || !isDeepStrictEqual(accounts, current)) {
+        continue
+      }
+      this.appliedListing = listing
+      return this.withSystemDefaultSignInStatus(this.selection.list(logins))
+    }
   }
 
   readonly withSystemDefaultSignInStatus = (
