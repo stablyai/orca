@@ -31,6 +31,14 @@ export function wslMoveBrowserLoginsNotCarried(reason: string, t: Translate = tr
       )
 }
 
+/** The preview's note for phones another computer connects; it can't show them this one's WSL hosts. */
+export function wslMoveRelayedPhonesCopy(t: Translate = translate): string {
+  return t(
+    'wslMove.preview.relayedPhones',
+    'Phones connected through another computer won’t see these projects after the move.'
+  )
+}
+
 export function wslMoveRefusalMessage(
   refusal: WslMoveRefusal,
   distro: string,
@@ -159,6 +167,18 @@ export function wslMoveRefusalMessage(
             'Move cancelled. Nothing was moved. Paused terminals start again when you open them.'
           )
         : t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
+    case 'wsl_move_distro_replaced':
+      return t(
+        'wslMove.refusal.distroReplaced',
+        '{{distro}} was replaced, restored or imported again since Orca last used it, so nothing was moved. To go on with it as it is now, choose Move to host on the {{distro}} host in Settings.',
+        { distro }
+      )
+    case 'wsl_move_distro_unverified':
+      return t(
+        'wslMove.refusal.distroUnverified',
+        "Orca couldn't check with Windows whether {{distro}} is still the same distro, so nothing was moved. Try again.",
+        { distro }
+      )
     case 'wsl_move_finished_earlier_move':
       return t(
         'wslMove.refusal.finishedEarlierMove',

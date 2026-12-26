@@ -60,7 +60,7 @@ export function createRendererRecoveryReloadWatchdog(
     timer.unref?.()
   }
 
-  const armMacCheck = (check: () => void, ms: number): void => {
+  const armExitCheck = (check: () => void, ms: number): void => {
     timer = setTimeout(check, ms)
     timer.unref?.()
   }
@@ -75,8 +75,8 @@ export function createRendererRecoveryReloadWatchdog(
       return
     }
     // A restart or queued recovery may release the window after the load deadline.
-    if (reload.macRecovery && hasMacRecoveryOwner() && !isRecoveryTargetGone()) {
-      armMacCheck(() => onBudgetExpired(reload), policy.MAC_RECOVERY_RECHECK_MS)
+    if (reload.exitRecovery && hasRecoveryOwner() && !isRecoveryTargetGone()) {
+      armExitCheck(() => onBudgetExpired(reload), policy.RECOVERY_RECHECK_MS)
       return
     }
     fail(reload)
@@ -92,9 +92,7 @@ export function createRendererRecoveryReloadWatchdog(
       progressedSinceArm: false,
       superseded: false
     }
-    if (trigger === 'automatic' && policy.deferredCommittedLoad(latest)) {
-      reload.macRecovery = 'followup'
-    }
+    policy.inheritCommittedWait(reload, latest, trigger)
     inFlight = reload
     latest = reload
     documentLanded = false
@@ -173,7 +171,7 @@ export function createRendererRecoveryReloadWatchdog(
   }
 
   const isClosing = (): boolean => isWindowClosing() || opts?.getIsQuitting?.() === true
-  const hasMacRecoveryOwner = (): boolean =>
+  const hasRecoveryOwner = (): boolean =>
     isClosing() || isRecoveryPending() || opts?.isRendererRecoveryHeld?.() === true
   const isRecoveryTargetGone = (): boolean =>
     mainWindow.isDestroyed() || rendererWebContents.isDestroyed() || isSystemSessionEnding()
@@ -198,19 +196,19 @@ export function createRendererRecoveryReloadWatchdog(
   const retryBlank = ({ attempt, details, recentRecoveryCount }: RecoveryReload): void =>
     start({ attempt: attempt + 1, details, recentRecoveryCount }, 'automatic')
 
-  const waitForMacRecovery = (reload: RecoveryReload): void => {
-    reload.macRecovery = policy.macWaitState(reload)
+  const waitForExitRecovery = (reload: RecoveryReload): void => {
+    reload.exitRecovery = policy.exitWaitState(reload)
     rendererWebContents.on('did-start-navigation', onRetryNavigation)
     const check = (): void => {
       if (latest !== reload || isRecoveryTargetGone() || prompt) {
         clearTimer()
         return
       }
-      if (hasMacRecoveryOwner()) {
-        armMacCheck(check, policy.MAC_RECOVERY_RECHECK_MS)
+      if (hasRecoveryOwner()) {
+        armExitCheck(check, policy.RECOVERY_RECHECK_MS)
         return
       }
-      if (reload.macRecovery === 'retry') {
+      if (reload.exitRecovery === 'retry') {
         if (canRetryLaunch()) {
           clearTimer()
           retryBlank(reload)
@@ -219,17 +217,23 @@ export function createRendererRecoveryReloadWatchdog(
         // A manual reload can veto the retry, then expire without starting navigation.
         const remaining = policy.remainingMacVetoTime(reload, timeoutMs())
         if (remaining > 0) {
-          armMacCheck(check, Math.min(remaining, policy.MAC_RECOVERY_RECHECK_MS))
+          armExitCheck(check, Math.min(remaining, policy.RECOVERY_RECHECK_MS))
           return
         }
       }
       clearTimer()
       escalate(reload, 'reload-stalled')
     }
-    armMacCheck(
-      check,
-      Math.min(policy.MAC_RENDERER_EXIT_GRACE_MS, Math.max(0, reload.capAt - Date.now()))
-    )
+    const withinBudget = (ms: number): number =>
+      Math.min(ms, Math.max(0, reload.capAt - Date.now()))
+    const allowExitDispatch = (): void =>
+      armExitCheck(check, withinBudget(policy.RENDERER_EXIT_GRACE_MS))
+    if (process.platform === 'darwin') {
+      allowExitDispatch()
+    } else {
+      // After a main thread stall an expired timer can run ahead of the queued renderer exit.
+      armExitCheck(allowExitDispatch, withinBudget(policy.COMMITTED_EXIT_WAIT_MS))
+    }
   }
 
   const fail = (reload: RecoveryReload, errorCode?: string): void => {
@@ -248,23 +252,23 @@ export function createRendererRecoveryReloadWatchdog(
     })
     // An error page can cancel queued recovery even after a replacement times out.
     if (
-      reload.macRecovery &&
+      reload.exitRecovery &&
       !prompt &&
-      (reload.macRecovery !== 'followup' || hasMacRecoveryOwner())
+      (reload.exitRecovery !== 'followup' || hasRecoveryOwner())
     ) {
-      waitForMacRecovery(reload)
+      waitForExitRecovery(reload)
       return
     }
     if (retryBlocked(reload)) {
       return
     }
-    if (policy.shouldWaitForMacExit(reload, errorCode, rendererWebContents)) {
+    if (policy.shouldWaitForRendererExit(reload, errorCode, rendererWebContents)) {
       if (policy.canRetryBlank(reload)) {
         // A native replacement inherits the blank retry's PTY protection and deadline.
         opts?.onBeforeRecoveryReload?.(rendererWebContentsId, 'pending-retry')
         reload.capAt = Date.now() + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR
       }
-      waitForMacRecovery(reload)
+      waitForExitRecovery(reload)
       return
     }
     // Restart only loads with no document; preserve progress until the user chooses Reload.
@@ -328,10 +332,10 @@ export function createRendererRecoveryReloadWatchdog(
       if (inFlight) {
         inFlight.capAt = Date.now() + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR
         armTimer(inFlight)
-      } else if (latest?.macRecovery && latest.macRecovery !== 'followup' && timer) {
+      } else if (latest?.exitRecovery && latest.exitRecovery !== 'followup' && timer) {
         clearTimer()
         latest.capAt = Date.now() + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR
-        waitForMacRecovery(latest)
+        waitForExitRecovery(latest)
       }
     },
     clear: () => {

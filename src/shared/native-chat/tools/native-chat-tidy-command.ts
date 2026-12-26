@@ -15,10 +15,12 @@ const CD_PATH = /(?:[^\s;&|\\"']|"[^"]*"|'[^']*'|\\\S|\\ (?![\s;&|]))+(?:\\(?=\s
   .source
 const LEADING_CD = new RegExp(`^\\s*cd[ \\t]+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;|\\n)\\s*`)
 const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
+// Joins lines continued with a backslash; a path's own trailing backslash has no space before it.
+export const LINE_CONTINUATION = /[ \t]\\\r?\n[ \t]*/g
 
 // A whole setup line only. Keep substitutions, redirects and other executable syntax in view.
 const PLAIN_ASSIGNMENT_LINE =
-  /^(?:export[ \t]+)?[A-Za-z_]\w*=(?:[\w./:$@%+~-]*|"[\w./:$@%+~ -]*"|'[^'\r\n]*')[ \t]*\r?\n\s*/
+  /^(?:export[ \t]+)?[A-Za-z_]\w*=(?:[\w./:$@%+~-]*|"[\w./:$@%+~ -]*"|'[^'\r\n]*')[ \t]*(?:\r?\n\s*|$)/
 
 // A comment, or `set` with nothing but plain options, on its way to the real command.
 const SETUP_LINE =
@@ -74,10 +76,13 @@ function withoutLeadingAssignment(text: string): string {
 // Remainders with no runnable command word (blank, trailing clip ellipsis, bare operators, or comment only).
 const NO_COMMAND_WORD = /^(?:[…&;|\s]*(?:#.*)?)?$/
 
-/** A command cut to what it runs: no leading setup lines, `cd … &&` or variable assignments, and its first line only. */
+/** A command cut to what it runs: no leading setup lines, `cd … &&` or variable assignments, and its first line only, continuations joined. */
 export function nativeChatTidyCommand(command: string): string {
   const script = command.trim()
-  const firstLine = (withoutLeadingSetup(script) || script).split('\n', 1)[0]!.trim()
+  const firstLine = (withoutLeadingSetup(script) || script)
+    .replace(LINE_CONTINUATION, ' ')
+    .split('\n', 1)[0]!
+    .trim()
   let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text

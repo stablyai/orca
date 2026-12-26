@@ -31,7 +31,15 @@ export const BUN_AOT_STAGED_HELPERS = [
   'terminal-daemon',
   'linux-daemon-v3',
   'macos-daemon-v3',
-  'windows-daemon-v3'
+  'windows-daemon-v3',
+  // The server on SSH Linux hosts, whatever the desktop's own platform.
+  'linux-server',
+  // That server's terminals, once it runs on Bun itself.
+  'linux-server-daemon',
+  // The program that runs hook and browser relays in WSL distros.
+  'guest-helpers',
+  // Not a Bun helper: xterm's faster parser for terminals that Node runs.
+  'node-terminal-fast-path'
 ] as const
 
 export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
@@ -42,7 +50,11 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'terminal-daemon',
   'linux-daemon-v3',
   'macos-daemon-v3',
-  'windows-daemon-v3'
+  'windows-daemon-v3',
+  'linux-server',
+  'linux-server-daemon',
+  'guest-helpers',
+  'node-terminal-fast-path'
 ])
 
 export type BunAotStagedHelperPolicy = {

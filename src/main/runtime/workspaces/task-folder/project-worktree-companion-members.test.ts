@@ -143,6 +143,79 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(() => git(webPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
     expect(() => git(docsPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
   })
+
+  // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
+  it('undoes a companion whose post-checkout hook fails, so the same name works next time', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const [webPath, apiPath, docsPath] = ['web', 'api', 'docs'].map((name) => path.join(root, name))
+    await Promise.all([initRepo(webPath, {}), initRepo(apiPath, {}), initRepo(docsPath, {})])
+    const hookPath = path.join(apiPath, '.git', 'hooks', 'post-checkout')
+    await fs.mkdir(path.dirname(hookPath), { recursive: true })
+    await fs.writeFile(hookPath, '#!/bin/sh\necho "hook failed" >&2\nexit 1\n', { mode: 0o755 })
+    const taskRoot = path.join(root, 'task')
+    const anchorCheckout = path.join(taskRoot, 'web')
+    git(webPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
+    const materialize = () =>
+      materializeCompanionMembersForWorktree({
+        plan: {
+          projectId: 'proj',
+          anchor: member('web', webPath),
+          companions: [member('docs', docsPath), member('api', apiPath)]
+        },
+        taskRootPath: taskRoot,
+        anchorCheckoutPath: anchorCheckout,
+        branchName: 'feat/x'
+      })
+
+    await expect(materialize()).rejects.toThrow(/hook failed/)
+
+    expect(await fs.readdir(taskRoot)).toEqual(['web'])
+    for (const repoPath of [apiPath, docsPath]) {
+      expect(git(repoPath, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
+      expect(git(repoPath, 'branch', '--format=%(refname:short)')).toBe('main')
+    }
+    await fs.rm(hookPath)
+    await expect(materialize()).resolves.toMatchObject({ members: { length: 3 } })
+  }, 30_000)
+
+  // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
+  it('keeps a branch that another process creates between the check and the add', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const [apiPath, upstreamPath, webPath] = ['api', 'web-upstream', 'web'].map((name) =>
+      path.join(root, name)
+    )
+    await Promise.all([initRepo(apiPath, {}), initRepo(upstreamPath, {})])
+    git(root, 'clone', upstreamPath, webPath)
+    // The base refresh runs after the branch check and before the add; its remote side makes the branch.
+    const racer = path.join(root, 'racer.sh').replaceAll('\\', '/')
+    await fs.writeFile(
+      racer,
+      `git -C "${webPath.replaceAll('\\', '/')}" branch --no-track feat/x refs/remotes/origin/main\nexit 1\n`
+    )
+    git(webPath, 'config', 'remote.origin.uploadpack', `sh "${racer}"`)
+    const taskRoot = path.join(root, 'task')
+    const anchorCheckout = path.join(taskRoot, 'api')
+    git(apiPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
+
+    await expect(
+      materializeCompanionMembersForWorktree({
+        plan: {
+          projectId: 'proj',
+          anchor: member('api', apiPath),
+          companions: [{ ...member('web', webPath), defaultBaseBranch: 'main' }]
+        },
+        taskRootPath: taskRoot,
+        anchorCheckoutPath: anchorCheckout,
+        branchName: 'feat/x',
+        refreshRemoteBase: true
+      })
+      // Git's own refusal, not Orca's earlier check.
+    ).rejects.toThrow(/a branch named 'feat\/x' already exists/)
+
+    expect(git(webPath, 'branch', '--list', '--format=%(refname:short)', 'feat/x')).toBe('feat/x')
+  }, 30_000)
 })
 
 describe('cleanupCompanionMembersForWorktree', () => {

@@ -14,9 +14,9 @@ import {
   allLiveWindowsHaveSettled,
   applyCacheCommitToPartitionStores,
   DeferredDowngradeCoordinator,
-  disposePartitionStores,
-  handBackOnDowngrade
+  disposePartitionStores
 } from './remote-server-pure-client-downgrade'
+import { handBackOnDowngrade, removeOverlayTexts } from './remote-server-downgrade-hand-back'
 import { readLastSeenSessionOf } from './remote-server-last-seen-read'
 import {
   RemoteServerLastSeenStore,
@@ -259,7 +259,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   private applyPureClientDowngrade(environmentId: string): void {
-    const handedBack = handBackOnDowngrade({
+    const handedBack = handBackOnDowngrade(this.overlay, {
       environmentId,
       handBack: this.readLastSeenSessionResult(toRuntimeExecutionHostId(environmentId)),
       hasSaved: this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null,
@@ -291,7 +291,7 @@ export class RemoteServerPureClientPartitions {
     if (keeps === 'texts') {
       handBackRetiredTexts(envId, this.overlay, this.hooks)
     } else if (keeps === 'nothing') {
-      this.overlay.remove(envId)
+      removeOverlayTexts(this.overlay, envId, markVerifiedNonPure === true)
     }
     if (markVerifiedNonPure === true) {
       this.verifiedNonPureEnvs.add(envId)
@@ -318,10 +318,11 @@ export class RemoteServerPureClientPartitions {
       if (!this.handoverSettledEnvs.has(envId) || this.verifiedNonPureEnvs.has(envId)) {
         return
       }
+      this.ensureOverlayMigrated(envId, storedSession)
+      // After the saved texts are in: one whose workspace this list leaves out is marked too.
       if (liveSnapshot) {
         this.overlay.noteListed(envId, this.lastSeen.update(envId, liveSnapshot))
       }
-      this.ensureOverlayMigrated(envId, storedSession)
     })
     if (added) {
       this.notifyExclusion(envId)

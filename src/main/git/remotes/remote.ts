@@ -24,6 +24,7 @@ import {
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
 import { validateGitPushTarget } from './push-target-validation'
+import { refreshUnmappedBranch, unmappedBranchPushConfigArgs } from './unmapped-remote-branch'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
@@ -89,21 +90,25 @@ export async function gitPush(
         ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
         : '--force-with-lease'
       : null
+    const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
+    const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
     const args = [
+      ...(await unmappedBranchPushConfigArgs(runGit, worktreePath, remoteName, refspec)),
       'push',
       ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
       '--set-upstream',
       '--end-of-options',
-      ...(resolution.kind === 'target'
-        ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
+      remoteName,
+      refspec
     ]
     await runGit(args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
-    statusReadLeaseOwner.invalidate()
     invalidateGitUpstreamStatusReads()
+    // Git status never names an upstream the clone does not fetch, so a cached "unpublished" would outlive the push.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
+    statusReadLeaseOwner.invalidate()
   }
 }
 
@@ -131,14 +136,18 @@ async function runGitFetch(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () =>
-          gitWithDanglingCheckpointRefRecovery(worktreePath, options, targetArgs).then(
-            () => undefined
-          )
+        async (refspecs = []) => {
+          const args = prune ? [...targetArgs, ...refspecs] : targetArgs
+          await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+        }
       )
+      if (prune) {
+        await refreshUnmappedBranch(worktreePath, options, target, { prune })
+      }
       return
     }
     await gitWithDanglingCheckpointRefRecovery(worktreePath, options, fetchArgs)
+    await refreshUnmappedBranch(worktreePath, options, undefined, { prune })
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
@@ -167,6 +176,9 @@ async function gitPullWithArgs(
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
+    if (!afterFetch) {
+      await refreshUnmappedBranch(worktreePath, options, target)
+    }
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
     if (
