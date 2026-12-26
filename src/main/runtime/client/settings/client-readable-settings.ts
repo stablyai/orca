@@ -4,7 +4,7 @@ import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
+import { normalizeVisibleTaskProviders } from '../../../../shared/work-items/task-providers'
 
 type ClientReadableSetting<K extends keyof GlobalSettings> = {
   /** What clients receive for the saved value, which can be missing or damaged. */
@@ -32,9 +32,9 @@ const CLIENT_READABLE_SETTINGS = {
   // Phones size their terminal scrollback and word selection the way this desktop's terminals do.
   terminalScrollbackRows: { read: normalizeDesktopTerminalScrollbackRows },
   terminalWordSeparator: { read: (saved) => saved ?? TERMINAL_DEFAULT_WORD_SEPARATOR },
-  defaultTaskSource: { read: (saved) => saved ?? 'github' },
+  defaultTaskSource: { read: (saved) => (saved === 'lark' ? 'github' : (saved ?? 'github')) },
   defaultTaskViewPreset: { read: (saved) => saved ?? 'issues' },
-  visibleTaskProviders: { read: (saved) => saved ?? [...TASK_PROVIDERS] },
+  visibleTaskProviders: { read: (saved) => normalizeVisibleTaskProviders(saved) },
   defaultRepoSelection: { read: (saved) => saved ?? null },
   // Persisted settings can violate the paired client's string-array contract.
   defaultLinearTeamSelection: {

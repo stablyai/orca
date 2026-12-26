@@ -1,6 +1,7 @@
 import React from 'react'
 import { Github, Gitlab, LayoutGrid, List } from 'lucide-react'
 
+import { LarkIcon } from '@/components/icons/LarkIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
@@ -17,7 +18,7 @@ import {
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import type { GitLabMRInvolvement } from '../../../../shared/gitlab/gitlab-types'
 import type { GitHubPRStateChip, GitHubPRWhoChip } from './github/listing/task-page-pr-chips'
-import type { TaskProvider } from '../../../../shared/work-items/task-providers'
+import type { DesktopTaskProvider } from '../../../../shared/work-items/task-providers'
 import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 
@@ -33,7 +34,7 @@ export type TaskQueryPreset = {
 export type GitHubTaskKind = 'issues' | 'prs'
 
 export type SourceOption = {
-  id: TaskProvider
+  id: DesktopTaskProvider
   label: string
   Icon: (props: { className?: string }) => React.JSX.Element
   disabled?: boolean
@@ -137,6 +138,11 @@ export const getSourceOptions = createLocalizedCatalog((): SourceOption[] => [
     id: 'jira',
     label: translate('auto.components.TaskPage.9cd11ba218', 'Jira'),
     Icon: ({ className }) => <JiraIcon className={className} />
+  },
+  {
+    id: 'lark',
+    label: translate('larkTasks.provider', 'Lark'),
+    Icon: LarkIcon
   }
 ])
 

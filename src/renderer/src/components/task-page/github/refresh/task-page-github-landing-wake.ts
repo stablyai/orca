@@ -1,9 +1,9 @@
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TaskProvider } from '../../../../../../shared/work-items/task-providers'
+import type { DesktopTaskProvider } from '../../../../../../shared/work-items/task-providers'
 
 /** Spends an entry into GitHub, or into a source the page hides and so shows GitHub instead. */
-export function spendGitHubLandingEntry(visibleTaskProviders: readonly TaskProvider[]) {
+export function spendGitHubLandingEntry(visibleTaskProviders: readonly DesktopTaskProvider[]) {
   return useAppStore.getState().consumeTaskOpenAct('github', visibleTaskProviders)
 }
 
@@ -22,7 +22,7 @@ export function taskPageGitHubLandingWake(
   },
   query: string,
   userRefresh: boolean,
-  openedSource: TaskProvider | null
+  openedSource: DesktopTaskProvider | null
 ): { intent: string; wake: { wakeWslDistro?: true } } {
   const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
   // An entry the user made opens the list; a launch restore or a source flap shows it as it stands.

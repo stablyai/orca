@@ -47,6 +47,9 @@ export function useTaskPageSourceDisplay(
   const taskSourceContextSummary = useMemo(() => {
     const providerLabel =
       sourceOptions.find((source) => source.id === taskSource)?.label ?? taskSource
+    if (taskSource === 'lark') {
+      return { label: providerLabel, title: providerLabel }
+    }
     if (taskSource === 'github' && githubMode === 'project') {
       return getGitHubProjectSourceSummary({
         providerLabel,

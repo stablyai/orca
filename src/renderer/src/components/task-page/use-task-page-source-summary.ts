@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
-import type { TaskProvider } from '../../../../shared/work-items/task-providers'
+import type { DesktopTaskProvider } from '../../../../shared/work-items/task-providers'
 import type {
   TaskSourceAvailabilityNotice,
   TaskSourceHostAvailability
@@ -48,10 +48,10 @@ export function useTaskPageSourceSummary(
     accountBackedTaskSourceHostAvailability
   } = groups.sourceHosts
   const taskSourceAvailabilityNoticeByProvider = useMemo<
-    Partial<Record<TaskProvider, TaskSourceAvailabilityNotice>>
+    Partial<Record<DesktopTaskProvider, TaskSourceAvailabilityNotice>>
   >(() => {
     const availabilityForContexts = (
-      provider: Extract<TaskProvider, 'github' | 'gitlab'>,
+      provider: Extract<DesktopTaskProvider, 'github' | 'gitlab'>,
       contexts: readonly TaskSourceContext[]
     ): TaskSourceHostAvailability[] => [
       ...contexts.flatMap((context) => {
@@ -74,7 +74,7 @@ export function useTaskPageSourceSummary(
       accountBackedTaskSourceHostId
     )
     const accountAvailability = accountHostAvailability ? [accountHostAvailability] : []
-    const labelFor = (provider: TaskProvider): string =>
+    const labelFor = (provider: DesktopTaskProvider): string =>
       sourceOptions.find((source) => source.id === provider)?.label ?? provider
     const noticeFor = (args: AvailabilityNoticeArgs): TaskSourceAvailabilityNotice | undefined =>
       recomputeOn([languageRevision], () => getTaskSourceAvailabilityNotice(args)) ?? undefined
