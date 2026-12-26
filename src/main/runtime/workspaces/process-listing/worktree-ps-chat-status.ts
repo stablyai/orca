@@ -8,7 +8,7 @@ export function worktreePsChatStatus(host: StructuredAgentSessionHost | null) {
   }
   return (id: string, workspaceId: string): AgentSessionSleepFields | undefined => {
     const summary = host.readStatusSummary(id)
-    if (summary || host.hasSession(id) || host.agentRunning(id)) {
+    if (summary || host.hasSession(id) || host.reads.agentRunning(id)) {
       return summary
     }
     // A closed chat loses its published status before its saved tab necessarily disappears.

@@ -1,5 +1,5 @@
 import { DESKTOP_READ_WINDOW } from '../native-chat/transcript-watching/transcript-watch-contract'
-import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
+import type { IpcMainEvent, WebContents } from 'electron'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
   NativeChatMessage,
@@ -15,7 +15,7 @@ import type {
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
-import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from './lazy-ipc-group'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import type { GrokTranscriptLookup } from '../../shared/native-chat/grok-transcript-lookup'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
@@ -267,7 +267,17 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
   }
 }
 
-export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
+export function teardownAllSubscriptions(): void {
+  for (const senderId of new Set([
+    ...senderLifetimes.keys(),
+    ...pendingSubscriptions.keys(),
+    ...liveSubscriptions.keys()
+  ])) {
+    teardownAllForSender(senderId)
+  }
+}
+
+export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar): void {
   ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
     readSession(args)
   )

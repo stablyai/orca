@@ -57,21 +57,55 @@ const REVIEW = child(
     ])
   }
 )
-const openTrees = async (frame: HTMLElement) => {
-  for (const row of frame.querySelectorAll<HTMLElement>(
-    '[data-worker-dock-open][aria-expanded="false"]'
-  )) {
+const openTrees = async (frame: HTMLElement, selector: string) => {
+  for (const row of frame.querySelectorAll<HTMLElement>(selector)) {
     row.click()
   }
   await new Promise((resolve) => setTimeout(resolve, 400))
 }
-const tree = (views: AgentChildWorkView[], width = 620) =>
+const tree = (
+  views: AgentChildWorkView[],
+  width = 620,
+  selector = '[data-worker-dock-open][aria-expanded="false"]'
+) =>
   defineFixture({
     width,
     render: () => workerDockFixturePane(<Dock views={views} open />),
-    interact: openTrees
+    interact: (frame) => openTrees(frame, selector)
   })
 export const fanOut = tree([REVIEW])
 export const running620 = tree([AUDIT])
 export const failures = tree([FAILED_RUN, AUDIT])
 export const narrow = tree([AUDIT], 340)
+
+const complete = child('wf-samples', 'workflow', 'Prepare samples', ago(600), {
+  membership: 'settled',
+  state: 'done',
+  outcome: 'succeeded',
+  settledAt: ago(420),
+  stoppable: false,
+  workflow: workflow([['Prepare', FAN_OUT.map((label) => ({ label, state: 'done' }))]])
+})
+const stopped = child('wf-export', 'workflow', 'Review the sample export', ago(180), {
+  membership: 'settled',
+  state: 'done',
+  outcome: 'cancelled',
+  settledAt: ago(120),
+  stoppable: false,
+  workflow: workflow([
+    ['Audit', ['Layout', 'Links', 'Images'].map((label) => ({ label, state: 'running' }))],
+    ['Verify', []]
+  ])
+})
+const subagent = child('summary', 'agent', 'Summarize samples', ago(360), {
+  membership: 'settled',
+  state: 'done',
+  outcome: 'succeeded',
+  settledAt: ago(240),
+  stoppable: false
+})
+
+const openStopped = '[data-worker-dock-open*="wf-export"][aria-expanded="false"]'
+export const stoppedAfterSuccess = tree([complete, stopped], 560, openStopped)
+export const stoppedWithSubagent = tree([complete, subagent, stopped], 340, openStopped)
+export const newerSubagent = tree([complete, stopped, { ...subagent, settledAt: ago(60) }])
