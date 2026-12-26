@@ -123,9 +123,6 @@ export class DnrExtensionRules {
       return
     }
     this.savedUnread = false
-    for (const ruleset of this.manifestRulesets) {
-      this.detachStatic(ruleset)
-    }
     await this.restore(saved)
   }
 
@@ -166,15 +163,18 @@ export class DnrExtensionRules {
     this.host.changed()
   }
 
-  // Load time skips what does not fit, as Chrome ignores rulesets past the limits.
+  // Load time skips what does not fit, as Chrome ignores rulesets past the limits. Rulesets already
+  // on stay on until every wanted one is, so requests are filtered all along.
   private async enableStaticWithinLimits(wanted: DnrManifestRuleset[]): Promise<void> {
+    const enabled = new Set<string>()
     let rules = 0
     let regexRules = 0
     for (const ruleset of wanted.slice(
       0,
       DNR_API_CONSTANTS.MAX_NUMBER_OF_ENABLED_STATIC_RULESETS
     )) {
-      const built = await acquireDnrStaticRuleset(this.extension, ruleset)
+      const active = this.enabledStatic.get(ruleset.id)
+      const built = active ?? (await acquireDnrStaticRuleset(this.extension, ruleset))
       if (this.unloaded) {
         releaseDnrStaticRuleset(this.extension, ruleset.id)
         return
@@ -184,12 +184,20 @@ export class DnrExtensionRules {
         rules + built.ruleCount <= this.host.staticRuleLimit(this.extension.id) &&
         regexRules + built.regexRuleCount <= DNR_API_CONSTANTS.MAX_NUMBER_OF_REGEX_RULES
       if (!fits) {
-        releaseDnrStaticRuleset(this.extension, ruleset.id)
+        if (!active) {
+          releaseDnrStaticRuleset(this.extension, ruleset.id)
+        }
         continue
       }
+      enabled.add(ruleset.id)
       rules += built.ruleCount
       regexRules += built.regexRuleCount
       this.attachStatic(ruleset, built)
+    }
+    for (const ruleset of this.manifestRulesets) {
+      if (!enabled.has(ruleset.id)) {
+        this.detachStatic(ruleset)
+      }
     }
     this.host.changed()
   }
@@ -386,9 +394,12 @@ export class DnrExtensionRules {
     if (this.savedUnread && !this.readSaved()) {
       throw new DnrApiError(DNR_ERRORS.internal)
     }
-    this.displayActionCountAsBadgeText = display
     updateBrowserExtensionDnrState(this.host.profileId, this.extension, {
       displayActionCountAsBadgeText: display
     })
+    this.displayActionCountAsBadgeText = display
+    if (this.savedUnread) {
+      void this.enqueue(() => undefined).catch(() => undefined)
+    }
   }
 }
