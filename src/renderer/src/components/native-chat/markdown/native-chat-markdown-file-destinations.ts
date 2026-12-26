@@ -119,7 +119,7 @@ function fileRewrite(url: string | undefined): FileRewrite | null {
   const route = url && SCHEME_PREFIX_PATTERN.test(url) ? routeNativeChatHref(url) : null
   return route?.kind === 'file'
     ? {
-        link: createNativeChatFileHref(formatFileLinkLocation(route)),
+        link: createNativeChatFileHref(formatFileLinkLocation(route), 'location', route.anchor),
         image: createNativeChatFileHref(route.pathText, 'literal')
       }
     : null

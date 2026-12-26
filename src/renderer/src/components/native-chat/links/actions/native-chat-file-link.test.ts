@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extractTerminalFileLinks } from '../../../../../../shared/terminal/links/terminal-links'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { resolveFileLinkPath } from '@/components/terminal-pane/links/files/terminal-file-link-target'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 
@@ -66,5 +67,44 @@ describe('resolveNativeChatFileLink', () => {
         runtimeEnvironmentId: null
       })
     ).toMatchObject({ absolutePath, line })
+  })
+
+  it('keeps a Markdown heading through the chat rewrite and tells it from a line location', () => {
+    const links = [
+      './한글%20%23draft.md#%EC%98%88%EC%82%B0',
+      'file:///repo/plan.md#budget',
+      'plan%23budget.md',
+      'src/a.ts#budget',
+      'plan.md#l2-cache',
+      'plan.md#l2-3-cache',
+      'plan.md#l10%2D20-notes',
+      'plan.md#L10-L%32%30',
+      'plan.md#L10C5-L20C3',
+      'plan.md#L10-L20,L30-L40',
+      'plan.md#L10.'
+    ].map((url) => {
+      const link = { type: 'link', url, children: [{ type: 'text', value: 'a' }] }
+      linkNativeChatFilePaths({ type: 'paragraph', children: [link] }, () => true)
+      return resolveNativeChatFileLink(link.url, {
+        worktreeId: 'w',
+        worktreePath: '/repo',
+        runtimeEnvironmentId: null
+      })
+    })
+    const top = { line: null, column: null }
+    expect(links).toEqual([
+      // An encoded `#` stays in the filename; the heading stays percent-encoded for the editor.
+      { ...top, absolutePath: '/repo/한글 #draft.md', anchor: '%EC%98%88%EC%82%B0' },
+      { ...top, absolutePath: '/repo/plan.md', anchor: 'budget' },
+      { ...top, absolutePath: '/repo/plan#budget.md' },
+      { ...top, absolutePath: '/repo/src/a.ts' },
+      { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-cache' },
+      { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-3-cache' },
+      { ...top, absolutePath: '/repo/plan.md', anchor: 'l10%2D20-notes' },
+      { absolutePath: '/repo/plan.md', line: 10, column: null },
+      { absolutePath: '/repo/plan.md', line: 10, column: 5 },
+      { absolutePath: '/repo/plan.md', line: 10, column: null },
+      { absolutePath: '/repo/plan.md', line: 10, column: null }
+    ])
   })
 })

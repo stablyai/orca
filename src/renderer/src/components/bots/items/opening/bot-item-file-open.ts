@@ -110,7 +110,7 @@ export function createBotItemOwnerRoute(
   bot: RoutableBotHome,
   confined: boolean
 ): NonNullable<TerminalFileOpenDeps['openInOwnerWindow']> {
-  return ({ filePath, line, column, destination }) => {
+  return ({ filePath, line, column, markdownAnchor, destination }) => {
     // A tab window can share a workspace owned by another window.
     if (isCurrentTabWindowWorkspace(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
       return false
@@ -123,6 +123,7 @@ export function createBotItemOwnerRoute(
       kind: 'file',
       path: filePath,
       ...position,
+      ...(markdownAnchor ? { markdownAnchor } : {}),
       confined,
       ...(destination ? { destination } : {})
     }
@@ -267,6 +268,7 @@ export function openRoutedBotItemFile(
     }
     openDetectedFilePath(link.absolutePath, line, column, {
       ...nativeChatFileOpenDeps(link, fileLinkContext),
+      markdownAnchor: target.markdownAnchor,
       ...destination
     })
     return
@@ -282,6 +284,7 @@ export function openRoutedBotItemFile(
   }
   openDetectedFilePath(resolved.filePath, line, column, {
     ...botItemFileDeps(target.path, resolved, context),
+    markdownAnchor: target.markdownAnchor,
     ...destination
   })
 }

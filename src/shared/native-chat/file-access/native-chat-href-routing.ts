@@ -16,6 +16,8 @@ export type NativeChatHrefRoute =
       pathText: string
       line: number | null
       column: number | null
+      /** A Markdown file's heading fragment as written, still percent-encoded. */
+      anchor?: string
       pathKind?: 'literal'
     }
   | { kind: 'none' }
@@ -25,15 +27,21 @@ const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/
 export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
+const MARKDOWN_PATH_PATTERN = /\.mdx?$/i
+/** A line location that no slug text follows: `#L2-L5`, `#L2-L5,L9`; `#l2-cache` and `#l2-3-cache` are headings. */
+const LINE_LOCATION_FRAGMENT_PATTERN =
+  /^(?:L|line-?)\d+(?:C\d+)?(?:[-:,](?:L|line-?)?\d+(?:C\d+)?)?(?![\p{L}\p{M}\p{N}_-])/iu
 
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(
   pathText: string,
-  pathKind: 'location' | 'literal' = 'location'
+  pathKind: 'location' | 'literal' = 'location',
+  anchor?: string
 ): string {
   const prefix =
     pathKind === 'literal' ? NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX : NATIVE_CHAT_FILE_HREF_PREFIX
-  return `${prefix}${encodeWellFormedURIComponent(pathText)}`
+  const href = `${prefix}${encodeWellFormedURIComponent(pathText)}`
+  return anchor ? `${href}#${encodeWellFormedURIComponent(anchor)}` : href
 }
 
 function decodeNativeChatFileHref(
@@ -78,9 +86,18 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
-  const fragment = parseNativeChatLineFragment(hash)
+  const isMarkdown = MARKDOWN_PATH_PATTERN.test(pathText)
+  const isHeading =
+    isMarkdown && !LINE_LOCATION_FRAGMENT_PATTERN.test(decodeURIComponentOrOriginal(hash))
+  const fragment = isHeading ? null : parseNativeChatLineFragment(hash)
   if (!fragment) {
-    return { kind: 'file', pathText, line: null, column: null }
+    return {
+      kind: 'file',
+      pathText,
+      line: null,
+      column: null,
+      ...(isMarkdown && hash ? { anchor: hash } : {})
+    }
   }
   return {
     kind: 'file',
@@ -101,10 +118,18 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
       : { kind: 'none' }
   }
   let isLiteralFileLocation = false
+  let anchor: string | undefined
   for (let depth = 0; depth < MAX_NATIVE_CHAT_FILE_HREF_DECODES; depth += 1) {
-    const encodedFileHref = decodeNativeChatFileHref(trimmed)
+    // The wrapped path is encoded, so a later raw `#` can only start its heading.
+    const anchorIndex = trimmed.indexOf('#', 1)
+    const encodedFileHref = decodeNativeChatFileHref(
+      anchorIndex === -1 ? trimmed : trimmed.slice(0, anchorIndex)
+    )
     if (!encodedFileHref) {
       break
+    }
+    if (anchorIndex !== -1) {
+      anchor = decodeURIComponentOrOriginal(trimmed.slice(anchorIndex + 1))
     }
     trimmed = encodedFileHref.trim()
     isLiteralFileLocation = true
@@ -114,7 +139,13 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   }
   if (isLiteralFileLocation) {
     // Why: `#`, `?` and `%XX` are legal filename characters, not URL syntax, in wrapped text.
-    return { kind: 'file', pathText: trimmed, line: null, column: null }
+    return {
+      kind: 'file',
+      pathText: trimmed,
+      line: null,
+      column: null,
+      ...(anchor ? { anchor } : {})
+    }
   }
   if (trimmed.startsWith('#')) {
     return { kind: 'none' }

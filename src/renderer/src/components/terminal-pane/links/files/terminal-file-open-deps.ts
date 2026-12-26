@@ -41,6 +41,8 @@ export type TerminalFileOpenDeps = {
   /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
   relativeLinkCwd?: string | null
   hostFileOnly?: boolean
+  /** Heading to reveal when the path opens in a rendered Markdown editor. */
+  markdownAnchor?: string
   /** Reports a path that could not be verified before opening; skipped once a later open supersedes it. */
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
@@ -68,13 +70,14 @@ type OwnerWindowFileOpen = {
   filePath: string
   line: number | null
   column: number | null
+  markdownAnchor?: string
   destination?: ExplicitFileOpenDestination
 }
 
 /** Hands an Orca-surface open to deps.openInOwnerWindow, keeping where it would have opened here. */
 export function routeFileOpenToOwnerWindow(
   deps: TerminalFileOpenDeps,
-  open: Omit<OwnerWindowFileOpen, 'destination'> & {
+  open: Omit<OwnerWindowFileOpen, 'destination' | 'markdownAnchor'> & {
     worktreeId: string
     pageDestination: HttpLinkDestination | null
     isCurrentRequest: () => boolean
@@ -90,6 +93,7 @@ export function routeFileOpenToOwnerWindow(
     filePath: open.filePath,
     line: open.line,
     column: open.column,
+    ...(deps.markdownAnchor ? { markdownAnchor: deps.markdownAnchor } : {}),
     ...(destination ? { destination } : {})
   })
 }

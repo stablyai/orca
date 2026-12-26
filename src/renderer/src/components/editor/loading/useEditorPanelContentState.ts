@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
 import type {
@@ -57,6 +57,27 @@ export function useEditorPanelContentState({
   const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>(() =>
     seedCachedDiffContents(openFiles)
   )
+  // Why: a reopened file's reload starts in an effect, after children render the text it replaces.
+  const fileReloadKey = activeFile?.fileContentReloadNonce
+    ? JSON.stringify([activeFile.id, activeFile.filePath, activeFile.fileContentReloadNonce])
+    : null
+  const [superseded, setSuperseded] = useState<{ key: string | null; content?: FileContent }>({
+    key: null
+  })
+  if (superseded.key !== fileReloadKey) {
+    const reloads = activeFile && fileReloadKey !== null && !activeFile.isDirty
+    setSuperseded({
+      key: fileReloadKey,
+      content: reloads ? fileContents[activeFile.id] : undefined
+    })
+  }
+  const activeFileId = activeFile?.id
+  const shownFileContents = useMemo(() => {
+    const shown = activeFileId ? fileContents[activeFileId] : undefined
+    return activeFileId && shown && shown === superseded.content && !shown.isStale
+      ? { ...fileContents, [activeFileId]: { ...shown, isStale: true } }
+      : fileContents
+  }, [activeFileId, fileContents, superseded.content])
   const diffContentsRef = useRef(diffContents)
   const fileContentsRef = useRef(fileContents)
   const fileLoadRetryAttemptsRef = useRef<Record<string, number>>({})
@@ -269,5 +290,5 @@ export function useEditorPanelContentState({
     setDiffContents
   )
 
-  return { fileContents, diffContents, reloadContent }
+  return { fileContents: shownFileContents, diffContents, reloadContent }
 }

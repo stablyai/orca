@@ -55,6 +55,8 @@ export type BotOpenFileTarget = {
   readonly path: string
   readonly line?: number
   readonly column?: number
+  /** A Markdown heading as the link wrote it, still percent-encoded. */
+  readonly markdownAnchor?: string
   readonly confined: boolean
   readonly destination?: 'editor' | 'orca-browser'
 }
@@ -69,6 +71,7 @@ export type BotOpenRequest = {
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
+const MAX_MARKDOWN_ANCHOR_LENGTH = 4096
 
 // POSIX, drive or UNC absolute, with something past the root; no control characters.
 function isOpenableAbsolutePath(value: unknown): value is string {
@@ -80,8 +83,17 @@ function isOpenableAbsolutePath(value: unknown): value is string {
   )
 }
 
+function isMarkdownAnchorFor(path: string, value: unknown): value is string {
+  return (
+    isNonEmptyString(value) &&
+    value.length <= MAX_MARKDOWN_ANCHOR_LENGTH &&
+    !/\p{Cc}/u.test(value) &&
+    /\.mdx?$/i.test(path)
+  )
+}
+
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
-  const { path, line, column, confined, destination } = raw
+  const { path, line, column, markdownAnchor, confined, destination } = raw
   if (
     !isOpenableAbsolutePath(path) ||
     typeof confined !== 'boolean' ||
@@ -96,6 +108,8 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
     path,
     ...(line !== undefined ? { line } : {}),
     ...(column !== undefined ? { column } : {}),
+    // Dropped, not refused: the file is still worth opening without its heading.
+    ...(isMarkdownAnchorFor(path, markdownAnchor) ? { markdownAnchor } : {}),
     confined,
     ...(destination !== undefined ? { destination } : {})
   }
