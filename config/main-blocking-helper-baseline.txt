@@ -1451,9 +1451,8 @@
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
-1 src/main/runtime/rpc/methods/orchestration/worker/stop/awaiting-worker-stop.ts
-5 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
-3 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-archive.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/worker-approval-answer.ts
 4 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
