@@ -59,14 +59,13 @@ export function stampBotLinkOwners(
   }
 }
 
-/** The accounts this bot's links were made under; null stands for a link with no recorded owner. */
+/** The accounts this bot's Orca Cloud links were made under; null stands for one with no recorded owner.
+ * Telegram and Feishu/Lark links are left out: they run on this host and need no account. */
 export function botLinkOwners(bot: Bot): (string | null)[] {
   return [
     ...botSlackApps(bot),
     ...botLinearWorkspaces(bot),
     ...botDiscordServers(bot),
-    ...botTelegramBots(bot),
-    ...botLarkApps(bot),
     ...(bot.github ? [bot.github] : [])
   ].map((link) => link.ownerUserId ?? null)
 }

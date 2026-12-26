@@ -9,6 +9,8 @@ import type { ActiveOrcaProfileState } from '../profile-index-store'
 import { refreshOrcaCloudCapabilities } from '../cloud-auth/profile-cloud-client'
 import type * as ProfileCloudClient from '../cloud-auth/profile-cloud-client'
 import type * as ArtifactCloudCleanup from '../cloud-auth/profile-artifact-cloud-cleanup'
+import { botAccountSwitchBlocker } from '../../bots/chats/bot-account-switch-blocker'
+import { BotSchema } from '#shared/bot-types'
 
 const { client, cleanup } = vi.hoisted(() => ({
   client: {
@@ -451,6 +453,84 @@ describe('commitExchangedCloudSession', () => {
     })
     await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
       status: 'committed'
+    })
+  })
+
+  describe('with an assistant connected to other apps', () => {
+    const owned = { ownerUserId: 'user-a' }
+    const telegram = { telegramBotId: '1000000001', botUsername: 'sample_helper_bot' }
+    const lark = { appId: 'cli_sample_app', region: 'feishu' }
+    const slack = { appId: 'A0SAMPLE', teamId: 'T0SAMPLE' }
+    const discord = { guildId: '100000000000000001', guildName: 'Sample server' }
+    const linear = { workspaceId: 'sample-workspace', workspaceName: 'Sample workspace' }
+    const refused = {
+      status: 'refused',
+      error: "Remove these bots' connectors or move the bots first: Sample helper."
+    }
+
+    function signInWith(links: object, userId: string) {
+      const bot = BotSchema.parse({
+        id: 'sample-helper',
+        name: 'Sample helper',
+        hostId: 'local',
+        folder: 'sample-helper',
+        folderWorkspaceId: 'folder:sample-helper',
+        agent: 'claude',
+        avatar: null,
+        paused: false,
+        notifications: { needsPermission: true, taskComplete: false, couldNotFinish: true },
+        members: [],
+        slack: null,
+        createdAt: 1,
+        updatedAt: 1,
+        ...links
+      })
+      const blocker = botAccountSwitchBlocker({
+        bots: () => ({ list: () => [bot] }),
+        profileId: () => profileId
+      })
+      return commit(exchangeFor(userId, `${userId}-new`), {
+        mayCommit: ({ nextUserId, currentUserId }) => blocker.refusal(nextUserId, currentUserId)
+      })
+    }
+
+    it.each([
+      ['Telegram', { telegramBots: [telegram] }],
+      ['Feishu/Lark', { larkApps: [lark] }]
+    ])('lets a first sign-in through when %s was connected signed out', async (_app, links) => {
+      await signOutCurrentOrcaProfile(userDataPath)
+
+      await expect(signInWith(links, 'user-b')).resolves.toMatchObject({ status: 'committed' })
+      expect(linkedUserId()).toBe('user-b')
+    })
+
+    it.each([
+      ['Telegram', { telegramBots: [{ ...telegram, ...owned }] }],
+      ['Feishu/Lark', { larkApps: [{ ...lark, ...owned }] }]
+    ])('lets another account in when %s was connected under this one', async (_app, links) => {
+      await expect(signInWith(links, 'user-b')).resolves.toMatchObject({ status: 'committed' })
+      expect(linkedUserId()).toBe('user-b')
+    })
+
+    it.each([
+      ['Slack', { slackApps: [slack] }, { slackApps: [{ ...slack, ...owned }] }],
+      ['Discord', { discordServers: [discord] }, { discordServers: [{ ...discord, ...owned }] }],
+      ['Linear', { linearWorkspaces: [linear] }, { linearWorkspaces: [{ ...linear, ...owned }] }],
+      ['GitHub', { github: {} }, { github: owned }],
+      [
+        'Slack beside Telegram',
+        { slackApps: [slack], telegramBots: [telegram] },
+        { slackApps: [{ ...slack, ...owned }], telegramBots: [{ ...telegram, ...owned }] }
+      ]
+    ])('still refuses another account over %s', async (_app, unowned, ownedLinks) => {
+      await expect(signInWith(unowned, 'user-b')).resolves.toEqual(refused)
+      await expect(signInWith(ownedLinks, 'user-b')).resolves.toEqual(refused)
+      expect(linkedUserId()).toBe('user-a')
+
+      await signOutCurrentOrcaProfile(userDataPath)
+      await expect(signInWith(unowned, 'user-a')).resolves.toEqual(refused)
+      await expect(signInWith(ownedLinks, 'user-b')).resolves.toEqual(refused)
+      await expect(signInWith(ownedLinks, 'user-a')).resolves.toMatchObject({ status: 'committed' })
     })
   })
 
