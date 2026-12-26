@@ -38,6 +38,7 @@ export class ClaudeResetGrantUse {
       return { outcome: 'staleOffer' }
     }
     const generation = this.deps.claude.generation
+    const source = this.deps.claude.readingSource
     const controller = cycles.begin()
     this.deps.claude.resetInFlight = true
     try {
@@ -59,10 +60,19 @@ export class ClaudeResetGrantUse {
         resolveAuthPreparation: () => this.deps.claude.authResolver?.(host),
         getCurrentReading: currentReading,
         getNetworkProxySettings: networkProxySettings,
-        refreshClaude: () =>
-          isStopped()
+        refreshClaude: (redeemed) => {
+          if (
+            redeemed &&
+            source &&
+            source === this.deps.claude.readingSource &&
+            generation === this.deps.claude.generation
+          ) {
+            this.deps.claude.readingSource = { ...source, redeemedAt: Date.now() }
+          }
+          return isStopped()
             ? Promise.resolve()
-            : queue.fetchClaude({ force: true, explicit: true, allowDisabled: true }),
+            : queue.fetchClaude({ force: true, explicit: true, allowDisabled: true })
+        },
         invalidateChargedAccountCache: () => {
           inactiveClaude.discardRunningReads()
           const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })

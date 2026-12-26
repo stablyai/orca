@@ -141,27 +141,27 @@ export class RpcDispatcher {
       return
     }
     const { method, request, params, caller } = admission
+    const signals = [options?.signal, options?.connectionSignal]
     const featureWait = rpcMethodFeatureWait(
       resolveOrcadFeatureRequirement(method.requires, params),
-      [options?.signal, options?.connectionSignal]
+      signals
     )
-    if (featureWait) {
-      try {
+    try {
+      if (featureWait) {
         await featureWait
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
+      }
+      if (!isStreamingMethod(method)) {
+        const trace = { scope: 'remote-server', method: request.method, params, signals } as const
+        const response = await traceTrackedRpcCall(trace, async () => {
+          const invocation = this.invokeUnary({ method, request, params, caller }, options)
+          const result = await trackOrchestrationRequest(request.method, invocation)
+          return successResponse(request.id, meta, result)
+        })
+        reply(response)
         return
       }
-    }
-
-    if (!isStreamingMethod(method)) {
-      try {
-        const invocation = this.invokeUnary({ method, request, params, caller }, options)
-        const result = await trackOrchestrationRequest(request.method, invocation)
-        reply(successResponse(request.id, meta, result))
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
-      }
+    } catch (error) {
+      reply(mapDispatcherError(request, meta, error))
       return
     }
 

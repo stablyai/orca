@@ -32,8 +32,8 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   isPotentialBotSummary
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 
 const [DAY, NOW, INST] = [86_400_000, 1_800_000_000_000, 'inst-local']
@@ -213,10 +213,14 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
   const runtime = {
     readStoreInstallationId: async () => a.instId ?? INST,
-    getWorktreePs: async () => ({
-      truncated: false,
-      worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
-    }),
+    parts: {
+      overview: {
+        getWorktreePs: async () => ({
+          truncated: false,
+          worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
+        })
+      }
+    },
     getExistingOrchestrationDb: () => a.db ?? null,
     ...(a.botItems ? { botItems: a.botItems } : {}),
     ...(hostPRCache ? { hostPRCache } : {})
