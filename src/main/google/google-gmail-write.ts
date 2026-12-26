@@ -24,6 +24,7 @@ import { randomBytes } from 'node:crypto'
 import { splitAddresses } from '../../shared/google/email-address-list'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import { buildMimeMessage } from './gmail-mime-message'
+import { resolveGmailSender } from './google-gmail-sender'
 
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 
@@ -85,6 +86,7 @@ export async function saveGmailDraft(
       'A draft keeps what it answers or forwards; pass --draft with only the changes.'
     )
   }
+  const from = args.from === undefined ? undefined : await resolveGmailSender(api, args.from)
   const existing = draftId
     ? await api.find(
         'gmail',
@@ -114,7 +116,7 @@ export async function saveGmailDraft(
       `Attachments come to ${formatMegabytes(bytes)}; a draft from Orca takes up to ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}. Share a Drive link instead.`
     )
   }
-  const mime = { ...composed.mime, attachments }
+  const mime = { ...composed.mime, ...(from === undefined ? {} : { from }), attachments }
   const metadata = {
     ...(draftId ? { id: draftId } : {}),
     message: composed.threadId ? { threadId: composed.threadId } : {}
@@ -131,6 +133,7 @@ export async function saveGmailDraft(
   )
   return {
     account: api.email,
+    from: mime.from ?? header(saved.message, 'From'),
     ref: `gmail:draft:${saved.id}`,
     messageRef: `gmail:msg:${saved.message.id}`,
     threadRef: `gmail:thread:${saved.message.threadId}`,
@@ -173,6 +176,7 @@ export async function sendGmailDraft(api: GoogleApi, ref: string): Promise<Gmail
   )
   return {
     account: api.email,
+    from: header(draft.message, 'From'),
     messageRef: `gmail:msg:${sent.id}`,
     threadRef: `gmail:thread:${sent.threadId}`,
     to,

@@ -22,6 +22,7 @@ import { splitAddresses } from '../../shared/google/email-address-list'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 
 export type GmailDraftArgs = {
+  from?: string
   to: string[]
   cc: string[]
   bcc: string[]
@@ -198,6 +199,7 @@ export async function composeRevision(
     kind: inReplyTo ? 'reply' : 'new',
     threadId: existing.threadId,
     mime: {
+      ...(header(existing, 'From') ? { from: header(existing, 'From') } : {}),
       to: args.to.length > 0 ? args.to : splitAddresses(header(existing, 'To')),
       cc: args.cc.length > 0 ? args.cc : splitAddresses(header(existing, 'Cc')),
       bcc: args.bcc.length > 0 ? args.bcc : splitAddresses(header(existing, 'Bcc')),
