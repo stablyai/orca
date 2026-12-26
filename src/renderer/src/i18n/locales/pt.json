@@ -30867,7 +30867,7 @@
       "sharedAutomationBlocked": "Este projeto compartilha uma automação com outro projeto e o Orca ainda não consegue mover parte dos dados salvos de ambos. Por isso, os dois ficam neste computador.",
       "savedStateClash": "Os dados salvos deste projeto entram em conflito com os de outro projeto nesta movimentação, por isso ele fica neste computador.",
       "outsideWorkspaceTabsMore": "Há abas abertas em pastas que esta distro não consegue acessar ({{paths}} e mais {{more}}). Monte as unidades dessas pastas no WSL ou feche os terminais, os arquivos e as abas do navegador nesses espaços de trabalho. Depois, escolha Verificar novamente. Os chats podem ficar abertos.",
-      "outsideWorkspaceTabs": "Há abas abertas em uma pasta que esta distro não consegue acessar ({{paths}}). Monte a unidade dessa pasta no WSL ou feche os terminais, os arquivos e as abas do navegador nessa pasta. Depois, escolha Verificar novamente. Os chats podem ficar abertos.",
+      "outsideWorkspaceTabs": "Há abas abertas em locais que esta distro não consegue acessar ({{paths}}). Para cada pasta indicada, monte a unidade correspondente no WSL ou feche os terminais, os arquivos e as abas do navegador dessa pasta. Depois, escolha Verificar novamente. Os chats podem ficar abertos.",
       "windowsDrive": "A pasta dele está em uma unidade do Windows, então ele fica neste computador.",
       "mixedLocations": "Algumas das pastas dele estão fora desta distro, então ele fica neste computador.",
       "notLocal": "Ele já é executado em outro host.",
