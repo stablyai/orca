@@ -4,6 +4,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
 import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
+import { cloudChatProvider, isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { NATIVE_CHAT_EMPTY_STATE_COPY } from '../../../../../shared/native-chat/native-chat-empty-state'
 import type { NativeChatSession } from '../../../../../shared/native-chat/native-chat-types'
@@ -159,11 +160,18 @@ function emptyStateCopy(
           NATIVE_CHAT_EMPTY_STATE_COPY.empty.title,
           { value0: agentName }
         ),
-        subtitle: t(
-          'components.native-chat.state.empty.subtitle',
-          NATIVE_CHAT_EMPTY_STATE_COPY.empty.subtitle,
-          { value0: agentName }
-        )
+        subtitle:
+          agent && isCloudChatAgent(agent) && !cloudChatProvider(agent).returnsChanges
+            ? t(
+                'components.native-chat.state.empty.readOnlySubtitle',
+                NATIVE_CHAT_EMPTY_STATE_COPY.empty.readOnlySubtitle,
+                { value0: agentName }
+              )
+            : t(
+                'components.native-chat.state.empty.subtitle',
+                NATIVE_CHAT_EMPTY_STATE_COPY.empty.subtitle,
+                { value0: agentName }
+              )
       }
     }
   }

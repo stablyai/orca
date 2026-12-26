@@ -1294,6 +1294,9 @@
 1 src/main/runtime/orchestration/workers/approvals/chat-worker-approval-watch.ts
 2 src/main/runtime/orchestration/workers/approvals/terminal-approval-orphans.ts
 1 src/main/runtime/orchestration/workers/approvals/terminal-helper-approval-hold.ts
+1 src/main/runtime/orchestration/workers/cloud/cloud-worker-admission.ts # the --cloud gate: only on a worker-start --cloud
+1 src/main/runtime/orchestration/workers/cloud/cloud-worker-restart.ts # one-shot at startup: lists open Dispatches
+2 src/main/runtime/orchestration/workers/cloud/cloud-worker-settlement.ts # once per ended cloud worker turn, through the same writes as any worker report
 3 src/main/runtime/orchestration/workers/identity/worker-identity.ts
 1 src/main/runtime/orchestration/workers/launch/worker-runtime.ts
 1 src/main/runtime/orchestration/workers/launch/worker-start-card.ts
@@ -1322,7 +1325,7 @@
 3 src/main/runtime/orchestration/workers/turn-stops/held-mail-notice-report.ts
 1 src/main/runtime/orchestration/workers/turn-stops/reported-failed-lead-fence.ts
 16 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts
-3 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-reporter.ts
+4 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-reporter.ts # +1: cloud workers left unsettled by the last run, once at startup
 8 src/main/runtime/orchestration/workers/turn-stops/terminal-worker-turn-stops.ts
 3 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start-reporter.ts
 5 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start.ts
@@ -1437,6 +1440,7 @@
 2 src/main/runtime/rpc/methods/orchestration/worker/release/worker-release-proven-exit.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/session-workers-method.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/start/admission/worker-start-authority.ts
+1 src/main/runtime/rpc/methods/orchestration/worker/start/cloud/cloud-worker-start.ts # the --cloud gate: only on a worker-start --cloud
 3 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start-dispatch.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-start-agent-placement.ts

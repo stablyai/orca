@@ -35,6 +35,7 @@ import * as agentStart from '../startup/structured-agent-session-agent-start'
 import { joinClosingStructuredAgentSessionChild } from '../termination/structured-agent-session-child-close'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import type { AgentSessionCloudWorkers } from '#shared/agent-session/lifecycle/records/agent-session-person-choices'
 import type { AgentSessionRewindParams } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { rewindStructuredAgentSession } from '../rewind/structured-agent-session-rewind'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -240,8 +241,15 @@ export function structuredAgentSessionMutationDelegates(
         if (!next || (previous && compareAgentJournalItems(previous, next) >= 0)) {
           return
         }
-        await deps.store.skipAsyncQuestions(sessionId, itemId)
+        await deps.store.setPersonChoice(sessionId, { kind: 'skip-async-questions', itemId })
         publishStatus(sessionId)
+      })
+    },
+    setCloudWorkers: async (sessionId: string, value: AgentSessionCloudWorkers): Promise<void> => {
+      await context().conversation(sessionId)
+      return context().serialize(sessionId, async () => {
+        await context().deps.store.setPersonChoice(sessionId, { kind: 'cloud-workers', value })
+        context().publishStatus(sessionId)
       })
     },
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>

@@ -73,6 +73,7 @@ type WorkerStarted = {
   /** What this start launched; the only kind known for a worker on another host. */
   agent?: AgentType | null
   followUp?: AgentJournalAgentStartItem['followUp']
+  cloud?: AgentJournalAgentStartItem['cloud']
 }
 
 /** A remote worker's start, addressed by its Dispatch: the only address this host knows. */
@@ -137,7 +138,8 @@ export async function prepareWorkerStartCard(
           args.dispatchId
         ),
         task: args.task,
-        ...(args.followUp ? { followUp: args.followUp } : {})
+        ...(args.followUp ? { followUp: args.followUp } : {}),
+        ...(args.cloud ? { cloud: args.cloud } : {})
       }))
     }
     if (groups) {

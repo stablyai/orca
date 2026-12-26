@@ -335,6 +335,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   agentHandoff?: true
   /** On a worker's creation fact: a message continued a finished worker, in its reopened conversation or a fresh one. */
   agentFollowUp?: 'reopened' | 'fresh'
+  /** On a worker's creation fact: it runs in this vendor's cloud, for this reason. */
+  agentStartCloud?: { why: string; where: string }
   /** Accepted but not yet handed to the agent: drawn after everything the agent has done. */
   queued?: true
   /** Client-only terminal echo placement relative to the current streaming reply. */

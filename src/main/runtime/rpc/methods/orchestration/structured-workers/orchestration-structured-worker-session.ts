@@ -14,6 +14,7 @@ import {
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { CloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -131,6 +132,8 @@ export async function createStructuredWorkerSession(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
+  /** The chat's own provider when it runs in the agent's cloud; the worker stays named by `agent`. */
+  cloudAgent?: CloudChatAgent
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
@@ -173,7 +176,7 @@ export async function createStructuredWorkerSession(args: {
         payloadFingerprint: ''
       },
       worktree: `id:${args.worktreeId}`,
-      agent: args.agent,
+      agent: args.cloudAgent ?? args.agent,
       person: args.person,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),

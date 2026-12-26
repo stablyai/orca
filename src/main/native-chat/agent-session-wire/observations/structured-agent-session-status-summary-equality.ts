@@ -42,6 +42,7 @@ const PLAIN_FIELDS = [
   'compacting',
   'awaitsAnswer',
   'asyncQuestionsSkippedThrough',
+  'cloudWorkers',
   'attentionAsksOnlyQuestions'
 ] as const satisfies readonly (keyof AgentSessionStatusSummary)[]
 

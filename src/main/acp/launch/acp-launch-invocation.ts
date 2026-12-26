@@ -6,6 +6,7 @@ import type {
   StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { agentWithLocalSettings } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
@@ -32,7 +33,6 @@ import {
 } from '../../../shared/shell/launch/environment-overlay'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpVisualsLaunchFields &
@@ -142,7 +142,11 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function acpLaunchSettingsKey(agent: TuiAgent, settings?: AcpLaunchSettings): string {
+export function acpLaunchSettingsKey(
+  specAgent: AcpLaunchSpec['agent'],
+  settings?: AcpLaunchSettings
+): string {
+  const agent = agentWithLocalSettings(specAgent)
   const cmd = settings?.agentCmdOverrides?.[agent]?.trim() ?? ''
   const env = Object.entries(settings?.agentDefaultEnv?.[agent] ?? {}).sort(([a], [b]) =>
     a.localeCompare(b)

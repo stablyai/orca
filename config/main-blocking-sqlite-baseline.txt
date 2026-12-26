@@ -317,6 +317,7 @@
 2 src/main/runtime/orchestration/terminal-authority/release/worker-terminal-boot-exit-proof.ts
 10 src/main/runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody.ts
 2 src/main/runtime/orchestration/workers/approvals/worker-approval-report.ts
+2 src/main/runtime/orchestration/workers/cloud/cloud-worker-slots.ts # one short count, only on a worker-start --cloud; it must share the event-loop turn of the Dispatch insert
 2 src/main/runtime/orchestration/workers/lifecycle/chat-assignee.ts
 4 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts
 2 src/main/runtime/orchestration/workers/lifecycle/external-worker-terminal-exit.ts

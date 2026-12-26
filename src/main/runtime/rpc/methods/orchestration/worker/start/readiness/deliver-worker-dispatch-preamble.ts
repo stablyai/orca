@@ -14,6 +14,8 @@ import {
   buildDispatchPreamble,
   type PreambleParams
 } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import { cloudWorkerOf } from '../../../../../../orchestration/workers/cloud/cloud-worker'
+import { buildCloudWorkerBrief } from '../../../../../../orchestration/workers/cloud/cloud-worker-brief'
 import {
   buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
@@ -70,6 +72,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   structuredTurnStart?: WorkerTurnStartObservation
 }> {
   const { runtime, structuredSession, terminalHandle } = args
+  const cloud = structuredSession ? cloudWorkerOf(args.db, args.dispatchId) : null
   // A reused structured worker is a chat too, though its handle is not an Orca session ID.
   const chat = structuredSession
     ? null
@@ -78,7 +81,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
-  const preamble = buildDispatchPreamble({
+  const localPreamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -99,6 +102,8 @@ export async function deliverWorkerDispatchPreamble(args: {
     unreadMail:
       args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
+  // A cloud worker has no Orca CLI, so none of the commands the local preamble teaches.
+  const preamble = cloud ? buildCloudWorkerBrief(cloud, args.taskSpec) : localPreamble
   if (chat) {
     const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (!dispatch) {

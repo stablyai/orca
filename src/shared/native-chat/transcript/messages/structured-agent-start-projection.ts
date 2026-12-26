@@ -8,6 +8,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSender
 } from '../../../agent-session/journal/agent-session-message-source'
+import { cloudChatProvider, isCloudChatAgent } from '../../../agent-launch/cloud/cloud-chat-agent'
 import type { NativeChatMessage } from '../../native-chat-types'
 import { projectStructuredItemToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 
@@ -32,6 +33,9 @@ export function projectStructuredAgentStartItem(
     ...(body.kind === 'agent-start' && body.followUp
       ? { agentFollowUp: body.followUp.reopened ? ('reopened' as const) : ('fresh' as const) }
       : {}),
+    ...(body.kind === 'agent-start' && body.cloud
+      ? { agentStartCloud: { ...body.cloud, where: cloudLabel(body.worker.agent) } }
+      : {}),
     ...(body.kind === 'agent-handoff' ? { agentHandoff: true as const } : {}),
     from: readAgentMessageSource({
       kind: 'agent',
@@ -39,6 +43,11 @@ export function projectStructuredAgentStartItem(
       orchestration: null
     })
   }
+}
+
+/** A cloud this build doesn't know still says it is one. */
+function cloudLabel(agent: string | null | undefined): string {
+  return agent && isCloudChatAgent(agent) ? cloudChatProvider(agent).label : 'Cloud'
 }
 
 // Earlier bot builds kept the started agent beside the worker, not on it.

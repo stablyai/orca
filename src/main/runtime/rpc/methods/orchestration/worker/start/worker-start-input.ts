@@ -1,3 +1,4 @@
+import type { RpcContext } from '../../../../core'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -14,6 +15,15 @@ import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+
+export type WorkerStartContext = Pick<
+  RpcContext,
+  | 'runtime'
+  | 'orchestrationMutation'
+  | 'callerScope'
+  | 'orchestrationCompatibilityEvidence'
+  | 'orchestrationCaller'
+>
 
 export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   /** Set internally when `model`/`effort` were defaulted from `--retry-of` or a follow-up, never supplied by callers. */

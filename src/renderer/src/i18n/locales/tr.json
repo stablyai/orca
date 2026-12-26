@@ -11591,7 +11591,11 @@
           "coordinatorApprovalsDescriptionOnHost": "Koordinatörler {{host}} üzerindeki işçilerin isteklerini gerekçe sunarak onaylayabilir. Siz de izin verebilir veya reddedebilirsiniz. İlk yanıt geçerlidir.",
           "coordinatorApprovalsKeywordApprove": "onayla",
           "coordinatorApprovalsKeywordPermission": "izin",
-          "8a94078d05": "Ajan Orkestrasyonu"
+          "8a94078d05": "Ajan Orkestrasyonu",
+          "cloudWorkersTitle": "Ajanların bulut worker'ları başlatmasına izin ver",
+          "cloudWorkersDescription": "Claude ve Codex sohbetleri uzun veya ağır görevleri sağlayıcılarının bulutuna gönderebilir; sohbet başına aynı anda en fazla iki görev çalışır. Bu, planınızın limitlerinden kullanır ve Claude'un bulutu kendiliğinden bir dal gönderip pull request açabilir. Her sohbetin Yerel/Bulut menüsünde kendi anahtarı vardır.",
+          "cloudWorkersKeywordCloud": "bulut",
+          "cloudWorkersKeywordDelegate": "devret"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Ajanların Orca üzerinden bağlamı devretmesini ve işi koordine etmesini sağlar.",
@@ -23909,7 +23913,8 @@
         },
         "empty": {
           "title": "{{value0}} ile bir sohbet başlatın",
-          "subtitle": "{{value0}} ajanından kodu incelemesini, çıktıyı açıklamasını veya bir değişiklik yapmasını isteyin."
+          "subtitle": "{{value0}} ajanından kodu incelemesini, çıktıyı açıklamasını veya bir değişiklik yapmasını isteyin.",
+          "readOnlySubtitle": "{{value0}} ajanından kodu incelemesini veya çıktıyı açıklamasını isteyin."
         }
       },
       "stop": "Ajanı durdur",
@@ -24180,7 +24185,8 @@
           "reopened": "Yeniden açıldı",
           "followedUp": "Takip",
           "handedOff": "Devredildi",
-          "task": "Görev"
+          "task": "Görev",
+          "startedInCloud": "{{cloud}} içinde başlatıldı"
         },
         "unnamedRecipient": "bir ajan",
         "recipientName": "{{name}}",
@@ -24409,6 +24415,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca, çalışanın durduğunu doğrulayamadı.",
+        "stillRunningInCloud": "Görev {{cloud}} içinde hâlâ çalışıyor olabilir. Orca onu orada durduramaz.",
+        "openCloudSession": "Oturumu aç",
         "stopHelperUnconfirmed": "Orca, {{agent}} yardımcılarından birinin durduğunu doğrulayamadı."
       },
       "connectorAsker": {
@@ -25567,6 +25575,20 @@
         "phaseTitle": "Aşama {{index}}",
         "phasePosition": "Aşama {{position}}/{{phases}}",
         "notListed": "{{count}} tanesi daha listelenmiyor"
+      },
+      "runLocation": {
+        "title": "Bu sohbetin çalıştığı yer",
+        "local": "Yerel",
+        "cloud": "Bulut",
+        "localDescription": "Bu çalışma alanındaki dosyalarla çalışır",
+        "cloudPushesDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Sormadan bir dal gönderip pull request açabilir.",
+        "cloudChangesStayDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Yaptığı dosya değişiklikleri orada kalır.",
+        "moveFailed": "Bu sohbetin çalıştığı yer değiştirilemedi. Tekrar deneyin."
+      },
+      "cloudWorkers": {
+        "updateFailed": "Bu sohbetin bulut worker ayarı değiştirilemedi. Tekrar deneyin.",
+        "title": "Bulut worker'ları",
+        "description": "Bu ajan uzun veya ağır görevleri {{agent}} bulutuna gönderip burada çalışmaya devam edebilir."
       }
     },
     "tab": {

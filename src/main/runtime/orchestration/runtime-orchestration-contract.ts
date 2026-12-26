@@ -55,6 +55,8 @@ export type RuntimeOrchestration = {
   ): RuntimeAgentOrchestrationDependencies
   /** This machine's own setting: it runs the worker, so it decides whether an agent may allow its prompts. */
   coordinatorApprovalsEnabled(): boolean
+  /** This machine's default for chats whose own cloud worker switch nobody has touched. */
+  cloudWorkersEnabled(workspaceId: string): boolean
   /** Does nothing on a host without agent hooks. */
   retireHookAuthority: NonNullable<RuntimeInputs['retireAgentHookCompatibilityAuthority']>
   restoredAuthorityOf(ptyId: string): RestoredOrchestrationAuthorityReceipt | undefined
@@ -157,6 +159,7 @@ export type RuntimeOrchestrationDeps = {
 export const RUNTIME_ORCHESTRATION_API = [
   'allowOrchestrationDbConversion',
   'callOrchestrationWorkerServer',
+  'cloudWorkersEnabled',
   'coordinatorApprovalsEnabled',
   'ensureOrchestrationFederationRelay',
   'getExistingOrchestrationDb',

@@ -253,6 +253,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   orchestrationWorkerAutoReleaseEnabled?: boolean
   /** Coordinator agents may allow workers' permission prompts on this machine; absent means off. Not in any agent-writable settings RPC. */
   orchestrationCoordinatorApprovalsEnabled?: boolean
+  /** Agents in chats on this machine may start workers in their provider's cloud; absent means off. Not in any agent-writable settings RPC. */
+  orchestrationCloudWorkersEnabled?: boolean
   /** Only toggles the sidebar shortcut; Artifacts stay reachable from Settings. */
   showArtifactsButton?: boolean
   /** Controls the shortcut when the Skills page is available. */

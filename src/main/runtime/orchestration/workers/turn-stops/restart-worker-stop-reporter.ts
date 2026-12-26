@@ -17,6 +17,7 @@ import {
   reportDismissedCutWorkers,
   reportWorkerStopsAcrossRestart
 } from './restart-worker-stop-report'
+import { reportCloudWorkersAcrossRestart } from '../cloud/cloud-worker-restart'
 import { reconsiderRestAfterWait } from './worker-presence-report'
 import type { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import type { TerminalWorkerRestartResume } from '../restart-resume/terminal-worker-restart-resume'
@@ -142,6 +143,7 @@ export class RestartWorkerStopReporter {
         resuming: (dispatchId) => this.host.getRestartResume().isResumingThisStart(dispatchId),
         chats: host ? workerRestartChats(host, automatic, cutByLastRun, lineageRoot) : null
       })
+      await reportCloudWorkersAcrossRestart(db, this.host.reportDeps)
     } catch (error: unknown) {
       console.warn('[orchestration] reporting workers stopped across a restart failed', error)
     }

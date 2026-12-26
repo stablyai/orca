@@ -1,5 +1,6 @@
 /** Decode stored Claude/Codex typed handles and legacy leases without changing what older builds can read. */
 
+import { isAgentSessionCloudWorkers } from './agent-session-person-choices'
 import {
   leaseCarriesLegacyHandoffValues,
   normalizeLegacyHandoffLease,
@@ -104,6 +105,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     botContextKeys: rawContextKeys,
     pastConversations: _savedInOwnRows,
     asyncQuestionsSkippedThrough: skipped,
+    cloudWorkers,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
   }: typeof record & { pendingProviderSwitch?: unknown } = record
@@ -124,6 +126,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(botContextKeys ? { botContextKeys } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
+      ...(isAgentSessionCloudWorkers(cloudWorkers) ? { cloudWorkers } : {}),
       providerHandleChain,
       lease: { ...lease, deathEvidence: decodeDeathEvidence(lease.deathEvidence) }
     },

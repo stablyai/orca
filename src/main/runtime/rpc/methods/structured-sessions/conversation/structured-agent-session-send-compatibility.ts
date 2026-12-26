@@ -8,6 +8,7 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import type { RpcContext } from '../../../core'
 import {
+  refuseAgentCloudChat,
   requireStructuredAgentAudience,
   requireStructuredSessionHost,
   structuredSendCallerFor
@@ -36,6 +37,7 @@ export async function sendStructuredAgentSessionForClient(
   // A pick names the agent the chat will run next, so this client must be able to use it.
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
+    refuseAgentCloudChat(context, params.targetSelection.agent)
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)

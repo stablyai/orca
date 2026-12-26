@@ -42,6 +42,7 @@ const PLAIN_NODE_ENTRY_NAMES: readonly string[] = [
   'stt-worker',
   'utility-worker-host-entry',
   'session-scanner-service-entry',
+  'cloud-chat-bridge-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',
   'orcad/orcad-local-serve-selection-entry',

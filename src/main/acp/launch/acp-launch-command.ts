@@ -3,6 +3,7 @@
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
+import { agentWithLocalSettings } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -63,6 +64,7 @@ export async function resolveAcpLaunchCommand(
     operation?: { signal?: AbortSignal }
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
+  const agent = agentWithLocalSettings(spec.agent)
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -75,14 +77,14 @@ export async function resolveAcpLaunchCommand(
     withCommandSettingArgs(
       spec,
       await resolveStructuredAgentCommandAsync(
-        spec.agent,
+        agent,
         settings,
         { pathEnv: searchPath, homePath, ...(installDirAllowed ? { installDirAllowed } : {}) },
         stock
       )
     )
   const { managedRuntime } = spec
-  const explicit = hasExplicitTuiLaunchCommand(settings, spec.agent)
+  const explicit = hasExplicitTuiLaunchCommand(settings, agent)
   if (!managedRuntime || explicit) {
     // A Command setting names the user's own program; only the stock name has namesakes.
     return spec.refusedVersionIsAnotherProgram && !explicit
@@ -235,7 +237,7 @@ export async function acpHostBackendInput(
   let commandResolutionError: Error | undefined
   const explicitCommand =
     !backend.spec.ignoreAgentCommandSetting &&
-    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+    hasExplicitTuiLaunchCommand(settings, agentWithLocalSettings(backend.spec.agent))
   if (explicitCommand) {
     try {
       const resolved = await resolveAcpLaunchCommand(backend.spec, env, {

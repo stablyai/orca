@@ -11497,7 +11497,11 @@
           "coordinatorApprovalsDescriptionOnHost": "Coordenadores podem aprovar solicitações de workers em {{host}} com um motivo. Você ainda pode permitir ou negar. A primeira resposta vale.",
           "coordinatorApprovalsKeywordApprove": "aprovar",
           "coordinatorApprovalsKeywordPermission": "permissão",
-          "8a94078d05": "Orquestração de Agentes"
+          "8a94078d05": "Orquestração de Agentes",
+          "cloudWorkersTitle": "Permitir que agentes iniciem workers na nuvem",
+          "cloudWorkersDescription": "Os chats do Claude e do Codex podem enviar tarefas longas ou pesadas para a nuvem do provedor, duas por vez em cada chat. Isso consome os limites do seu plano, e a nuvem do Claude pode enviar um branch e abrir um pull request por conta própria. Cada chat tem seu próprio controle no menu Local/Nuvem.",
+          "cloudWorkersKeywordCloud": "nuvem",
+          "cloudWorkersKeywordDelegate": "delegar"
         },
         "RuntimeAccessGrantList": {
           "6f6d5188ed": "Revogar {{value0}}",
@@ -24905,7 +24909,8 @@
         },
         "empty": {
           "title": "Inicie um chat com {{value0}}",
-          "subtitle": "Peça a {{value0}} para inspecionar código, explicar a saída ou fazer uma alteração."
+          "subtitle": "Peça a {{value0}} para inspecionar código, explicar a saída ou fazer uma alteração.",
+          "readOnlySubtitle": "Peça a {{value0}} para inspecionar código ou explicar a saída."
         }
       },
       "stop": "Parar o agente",
@@ -25452,7 +25457,8 @@
           "reopened": "Reaberto",
           "followedUp": "Acompanhamento",
           "handedOff": "Repassado",
-          "task": "Tarefa"
+          "task": "Tarefa",
+          "startedInCloud": "Iniciado no {{cloud}}"
         },
         "goToAgent": "Vá para o agente",
         "unnamedRecipient": "um agente",
@@ -26305,6 +26311,8 @@
       },
       "workers": {
         "stopUnconfirmed": "O Orca não conseguiu confirmar se o worker parou.",
+        "stillRunningInCloud": "A tarefa ainda pode estar em execução no {{cloud}}. O Orca não consegue pará-la lá.",
+        "openCloudSession": "Abrir sessão",
         "stopHelperUnconfirmed": "O Orca não conseguiu confirmar se um auxiliar que {{agent}} usava parou."
       },
       "connectorAsker": {
@@ -26865,6 +26873,20 @@
         "phaseTitle": "Fase {{index}}",
         "phasePosition": "Fase {{position}}/{{phases}}",
         "notListed": "Mais {{count}} não listados"
+      },
+      "runLocation": {
+        "title": "Onde este chat é executado",
+        "local": "Local",
+        "cloud": "Nuvem",
+        "localDescription": "Trabalha com os arquivos deste workspace",
+        "cloudPushesDescription": "É executado na nuvem do {{agent}} com uma cópia do seu repositório do GitHub. Ele pode enviar um branch e abrir um pull request sem perguntar.",
+        "cloudChangesStayDescription": "É executado na nuvem do {{agent}} com uma cópia do seu repositório do GitHub. As alterações que ele faz nos arquivos ficam lá.",
+        "moveFailed": "Não foi possível mudar onde este chat é executado. Tente novamente."
+      },
+      "cloudWorkers": {
+        "updateFailed": "Não foi possível alterar os workers na nuvem deste chat. Tente novamente.",
+        "title": "Workers na nuvem",
+        "description": "Este agente pode enviar tarefas longas ou pesadas para a nuvem do {{agent}} e continuar trabalhando aqui."
       }
     },
     "tab": {

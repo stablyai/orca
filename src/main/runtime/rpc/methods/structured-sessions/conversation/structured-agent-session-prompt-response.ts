@@ -4,6 +4,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../co
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
 import {
+  refuseAgentCloudChat,
   requireStructuredAgentAudience,
   requireStructuredSessionHost as requireSessionHost,
   structuredCallerFor as callerFor
@@ -79,6 +80,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
       const host = requireSessionHost(ctx, params.envelope.sessionId)
       if (params.targetSelection !== null && isAgentSessionProviderSwitchReleased()) {
         requireStructuredAgentAudience(ctx, params.targetSelection.agent)
+        refuseAgentCloudChat(ctx, params.targetSelection.agent)
       }
       return host.mutations.setTargetSelection(callerFor(ctx), params)
     }

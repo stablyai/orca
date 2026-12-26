@@ -1,6 +1,7 @@
 import type { AgentType } from '../contracts/agent-status-types'
 import type { TerminalAgent } from '../identity/terminal-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { isCloudChatAgent, agentWithLocalSettings } from '../../agent-launch/cloud/cloud-chat-agent'
 
 const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   claude: true,
@@ -62,6 +63,9 @@ export function agentTypeToIconAgent(
   }
   if (agentType === 'dsb') {
     return 'dsb'
+  }
+  if (isCloudChatAgent(agentType)) {
+    return agentWithLocalSettings(agentType)
   }
   return isTuiAgent(agentType) && Object.hasOwn(ICONABLE_AGENT_TYPES, agentType) ? agentType : null
 }

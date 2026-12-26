@@ -32,6 +32,8 @@ export type WorkerStopReceipt = {
   close?: unknown
   /** How a stop settled without a proven exit, such as a start it cancelled. */
   reason?: string
+  /** The worker is stopped here, but its cloud session can't be told to stop. */
+  stillRunning?: { where: string; url: string | null }
   lastError?: string | null
   warning?: string
   helpers?: HelperStopOutcome[]

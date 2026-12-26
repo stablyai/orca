@@ -2,6 +2,7 @@ import { relayWorkerMail } from './worker-stop-report-relay'
 import { boundProgressNote } from '../../../rpc/methods/orchestration/messaging/worker-status-note'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { isCloudWorkerDispatch } from '../cloud/cloud-worker'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import {
@@ -65,6 +66,10 @@ export function reportWorkerModelWait(
     (target.kind === 'local' && !isOpen(db, dispatchId))
   ) {
     return false
+  }
+  // A cloud's replies come in batches, often far apart, so only the two-hour notice is news.
+  if ((quietTool || notice.kind === 'waiting') && isCloudWorkerDispatch(db, dispatchId)) {
+    return true
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
   const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
