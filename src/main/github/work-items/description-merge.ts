@@ -69,7 +69,13 @@ async function lineEdits(from: string[], to: string[]): Promise<LineEdit[] | nul
   // A static import would make every pull request refresh load the chunk where diff lives.
   const { diffArrays } = await import('diff')
   await yieldToEventLoop()
-  const parts = diffArrays(from, to, { maxEditLength: MAX_CHANGED_LINES })
+  const baseLast = from.at(-1)
+  // Trailing spaces alone at the end of the text are no edit of its last line.
+  const compared =
+    baseLast !== undefined && to.at(-1)?.trimEnd() === baseLast.trimEnd()
+      ? to.with(-1, baseLast)
+      : to
+  const parts = diffArrays(from, compared, { maxEditLength: MAX_CHANGED_LINES })
   if (!parts) {
     return null
   }
@@ -130,12 +136,11 @@ function withoutMovedLines(from: string[], kept: LineEdit[], overridden: LineEdi
 
 // GitHub's web form saves CRLF, and editors differ in the last line break.
 function comparableLines(text: string): string[] {
-  const lfText = toLf(text)
-  let end = lfText.length
-  while (lfText[end - 1] === '\n') {
-    end -= 1
+  const lines = toLf(text).split('\n')
+  while (lines.at(-1)?.trim() === '') {
+    lines.pop()
   }
-  return end === 0 ? [] : lfText.slice(0, end).split('\n')
+  return lines
 }
 
 /** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins.
@@ -209,9 +214,9 @@ export async function mergeDescriptionEdit(
   }: { body: string; baseBody: string } & GitHubDescriptionEdit,
   current: string
 ): Promise<string | null> {
-  const currentText = comparableLines(current).join('\n')
+  const currentText = toLf(current).trimEnd()
   const known = [baseBody, body, ...unconfirmedBodies]
-  if (known.some((text) => comparableLines(text).join('\n') === currentText)) {
+  if (known.some((text) => toLf(text).trimEnd() === currentText)) {
     return body
   }
   let startingText: string | null = null

@@ -112,6 +112,20 @@ describe('saving a description others edited meanwhile', () => {
       saved: 'Steps\nEnd  \n'
     },
     {
+      name: 'keeps the Markdown line break of a line that becomes our last one',
+      base: 'A\nB  \nC',
+      theirs: 'A\nB  \nC\nD',
+      mine: 'A\nB  ',
+      saved: 'A\nB  \nD'
+    },
+    {
+      name: 'keeps their change of the last line when we only add spaces to its end',
+      base: 'Intro\n- [ ] total',
+      theirs: 'Intro\n- [x] total',
+      mine: 'Intro 2\n- [ ] total ',
+      saved: 'Intro 2\n- [x] total'
+    },
+    {
       name: 'keeps a line they moved in one place when we edit it',
       base: '- [ ] a\n- [ ] b\n- [ ] c',
       theirs: '- [ ] b\n- [ ] c\n- [ ] a',
