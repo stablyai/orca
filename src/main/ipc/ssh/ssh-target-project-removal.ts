@@ -17,7 +17,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { isRuntimeOwnedSshTarget } from '../../ssh/targets/ssh-target-runtime-ownership'
-import { currentRuntime, persistedStore } from './ssh-ipc-context'
+import { currentRuntime, persistedStore } from '../../ssh/application/ssh-application-context'
 
 export type ConfirmedSshProjects = {
   projectIds: string[]

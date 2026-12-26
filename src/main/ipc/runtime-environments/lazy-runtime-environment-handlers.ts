@@ -6,7 +6,7 @@ import {
 } from '../../runtime/hosts/management/managed-server-actions-registry'
 import { registerManagedHostAgentHookStatusReader } from '../../runtime/hosts/management/managed-host-agent-hook-status-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
-import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
+import { clearPublishedManagedServer } from '../../ssh/application/ssh-renderer-broadcast'
 
 export type LazyRuntimeEnvironmentHandlersOptions = {
   store: Store
@@ -21,8 +21,8 @@ function createLazyManagedServerActions(
   const load = (): Promise<ManagedServerActions> => {
     if (!cached) {
       cached = Promise.all([
-        import('./managed-orcad/managed-orcad-actions'),
-        import('./managed-orcad/runtime-environment-managed-tunnel')
+        import('../../runtime/environments/managed-orcad/managed-orcad-actions'),
+        import('../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel')
       ])
         .then(([{ createManagedOrcadActions }, { clearManagedServerNotes }]) =>
           createManagedOrcadActions({
@@ -144,7 +144,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
   registerManagedServerActions(createLazyManagedServerActions(options))
   registerManagedHostAgentHookStatusReader(async () => {
     const { readManagedHostAgentHookStatuses } =
-      await import('./managed-orcad/managed-host-agent-hook-status')
+      await import('../../runtime/environments/managed-orcad/managed-host-agent-hook-status')
     return readManagedHostAgentHookStatuses(getUserDataPath)
   })
   registerLazyIpcHandleGroup(
@@ -162,7 +162,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
       const [{ registerOrcadRuntimeMaintenanceHandlers }, { clearManagedServerNotes }] =
         await Promise.all([
           import('./managed-orcad/orcad-runtime-maintenance-handlers'),
-          import('./managed-orcad/runtime-environment-managed-tunnel')
+          import('../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel')
         ])
       registerOrcadRuntimeMaintenanceHandlers(
         {
