@@ -103,14 +103,15 @@ describe('binary custom editor saves', () => {
 
   it('saves and guards the next save on a plain-HTTP page, which has no crypto.subtle', async () => {
     vi.stubGlobal('crypto', {})
-    setEditorBytesDraft('book', edited)
+    const large = new Uint8Array(600_000).map((_, index) => index % 251)
+    setEditorBytesDraft('book', { bytes: large, fileType: 'xlsx' })
     writeRuntimeFileBytes.mockResolvedValue({ ok: true })
     await expect(save()).resolves.toBe('written')
     expect(state.openFiles[0].isDirty).toBe(false)
     setEditorBytesDraft('book', { bytes: new Uint8Array([3]), fileType: 'xlsx' })
     await save()
     expect(writeRuntimeFileBytes.mock.calls[1][4]).toEqual({
-      expectedSha256: hex(edited.bytes),
+      expectedSha256: hex(large),
       allowMissing: true
     })
   })
