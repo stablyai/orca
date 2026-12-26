@@ -16,7 +16,7 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
-import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
+import { sendRememberedWrite } from '../../transport/rpc/remembered-write'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
@@ -291,14 +291,9 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         triggerError()
         reportProjectRowError(
           row,
-          isWriteUnconfirmed(err)
-            ? translate(
-                'tasks.commentSend.unconfirmed',
-                'Not confirmed. Check the thread before sending again.'
-              )
-            : err instanceof Error
-              ? err.message
-              : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
         )
       } finally {
         setProjectMutating(false)
