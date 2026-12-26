@@ -28,7 +28,7 @@ import {
   PaletteHostBadgeChip
 } from './worktree-jump-palette-row-content'
 import { useFilterHiddenCopy } from '@/components/sidebar/filter-hidden-badge'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,

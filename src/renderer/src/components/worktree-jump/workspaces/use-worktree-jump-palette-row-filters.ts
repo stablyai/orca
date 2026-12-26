@@ -6,15 +6,15 @@ import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktre
 import {
   NO_WORKSPACE_ROW_FILTERS,
   partitionWorkspaceRowsByFilters
-} from '../../../../../shared/workspace-view/workspace-row-filters'
-import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
+} from '#shared/workspace-view/workspace-row-filters'
+import { resolveVisibleWorkspaceHostIds } from '#shared/workspace-view/workspace-host-visibility'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
-} from '../../../../../shared/workspace-view/workspace-creator-visibility'
-import type { HiddenProjects } from '../../../../../shared/project/catalog/hidden-projects'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/workspace-view/workspace-creator-visibility'
+import type { HiddenProjects } from '#shared/project/catalog/hidden-projects'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeJumpPaletteWorktreesInput } from './worktree-jump-palette-worktrees-input'
 
 type PaletteRowFilterInput = Pick<

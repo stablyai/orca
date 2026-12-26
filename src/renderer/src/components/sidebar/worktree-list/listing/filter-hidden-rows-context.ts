@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 
 const NO_HIDDEN_ROWS: ReadonlySet<string> = new Set()
 

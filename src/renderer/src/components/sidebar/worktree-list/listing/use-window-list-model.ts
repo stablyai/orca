@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
-import { unionSets } from '../../../../../../shared/collections/set-union'
+import { unionSets } from '#shared/collections/set-union'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterReposForProjectWindow,
