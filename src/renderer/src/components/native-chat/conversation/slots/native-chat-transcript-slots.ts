@@ -174,7 +174,7 @@ export function buildNativeChatTranscript(
     automationTurns,
     actingTurns,
     workingRows,
-    hidden: quiet.rows
+    quietRows: { hidden: quiet.rows, leaving: leaving.rows }
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
   const trailingRunIndex = messages.findLastIndex(

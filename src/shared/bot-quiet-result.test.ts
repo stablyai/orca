@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
+import { isQuietBotResult, quietBotAnswer, quietBotAnswerBlocks } from './bot-quiet-result'
 
 it('reads a message as only the marker however the model dressed it', () => {
   for (const text of ['NO_REPLY', '\n\nNO_REPLY\n', '**NO_REPLY.**', '`NO_REPLY`!']) {
@@ -94,4 +94,18 @@ it.each([
       inActingTurn: false
     })
   ).toEqual({ words: expected, quiet: false, nothingToReport: false })
+})
+
+it.each([
+  ['**', ''],
+  ['NO_', ''],
+  ['NO_REPLY', ''],
+  ['NO_REPLY\nNO_', ''],
+  ['NO,', 'NO,'],
+  ['Done.\n\nNO_REPLY', 'Done.\n\nNO_REPLY']
+])('holds back only a possible whole marker while any chat streams (%j)', (input, expected) => {
+  const row = { botAnswer: false, streaming: true, inAutomationTurn: false, inActingTurn: false }
+  expect(quietBotAnswer(input, row).words).toBe(expected)
+  const { blocks } = quietBotAnswerBlocks([{ type: 'text', text: input }], row)
+  expect(blocks).toEqual(expected ? [{ type: 'text', text: expected }] : [])
 })

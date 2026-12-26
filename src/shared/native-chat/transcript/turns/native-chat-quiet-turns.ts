@@ -283,7 +283,7 @@ function deriveDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
 
 const markerOnlyRows = new WeakMap<NativeChatMessage, boolean>()
 
-function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
+export function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
   let markerOnly = markerOnlyRows.get(message)
   if (markerOnly === undefined) {
     markerOnly = deriveDrawsOnlyQuietMarker(message)

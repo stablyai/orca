@@ -169,12 +169,25 @@ export function quietBotSaysNothingToReport(
   return !row.inAutomationTurn && !row.inActingTurn
 }
 
+/** Whether a streaming reply may still end as only the marker. Its first characters rule out an
+ *  ordinary reply, so a long one costs no scan of its text. */
+function mayBecomeQuiet(words: string): boolean {
+  const start = words.trimStart().replace(MARKER_DRESSING, '').slice(0, BOT_QUIET_MARKER.length)
+  return (
+    !start || (BOT_QUIET_MARKER.startsWith(start) && !withoutTrailingMarker(words, true).trim())
+  )
+}
+
 /** A bot chat's answer never draws its marker; only a settled turn that said and did nothing reads
  *  "Nothing to report", and not under the automation row that opened it. */
 export function quietBotAnswer(
   words: string,
   row: QuietBotAnswerRow
 ): { quiet: boolean; words: string; nothingToReport: boolean } {
+  // Any chat hides a silent turn once it settles, so what may be its marker never draws first.
+  if (row.streaming && mayBecomeQuiet(words)) {
+    return { quiet: false, words: '', nothingToReport: false }
+  }
   if (!row.botAnswer) {
     return { quiet: false, words, nothingToReport: false }
   }
@@ -221,7 +234,7 @@ export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
-  if (!row.botAnswer) {
+  if (!row.botAnswer && !row.streaming) {
     return { blocks, nothingToReport: false }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
@@ -231,6 +244,17 @@ export function quietBotAnswerBlocks(
     return { blocks, nothingToReport: false }
   }
   const lastText = blocks.findLastIndex(hasText)
+  if (!row.botAnswer) {
+    const held = blocks.every((block, index) =>
+      index === lastText
+        ? isTextBlock(block) && mayBecomeQuiet(block.text)
+        : !hasText(block) || hasMarker(block)
+    )
+    return {
+      blocks: held ? blocks.filter((block) => !hasText(block)) : blocks,
+      nothingToReport: false
+    }
+  }
   const multiple = firstText !== lastText
   const first =
     multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(isBotProseBlock) : firstText
