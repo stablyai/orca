@@ -176,3 +176,59 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
   expect(store.pendingReplyIntents(0)).toEqual([])
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
 })
+
+it('posts a steered mailFollowUp reply at the room bottom when its opener was an earlier owner post', async () => {
+  const { groups, store, groupId, append } = room()
+  const root = append('original')
+  store.append({
+    id: 'later',
+    groupId,
+    author: { kind: 'owner' },
+    text: 'Later question',
+    createdAt: 10,
+    turns: []
+  })
+  store.append({
+    id: 'mail:report',
+    groupId,
+    rootRequestId: root.id,
+    rootSequence: root.sequence,
+    author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
+    text: `${TURN.botName} followed up`,
+    createdAt: 15,
+    mailFollowUp: true,
+    turns: [
+      {
+        ...TURN,
+        operationId: 'report',
+        mailbox: true,
+        reply: null,
+        openerKeepsTurn: true
+      }
+    ]
+  })
+  const base = snapshot('original', 'success', say('Steered worker reflection'))
+  const steeredSnapshot = {
+    ...base,
+    submissions: [
+      ...base.submissions,
+      {
+        clientMessageId: 'report',
+        fence: 1,
+        payloadFingerprint: 'report',
+        dispatchState: 'accepted' as const,
+        providerItemId: null,
+        reason: null,
+        submittedAt: 14,
+        resolvedAt: 15,
+        answeredInTurn: { turnItemId: base.items[0]!.itemId, via: 'steer' as const }
+      }
+    ]
+  }
+  journal.mockResolvedValueOnce({ snapshot: steeredSnapshot })
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  expect(store.message('mail:report')?.turns[0].reply).toBe('Steered worker reflection')
+  expect(store.message('mail:report')?.turns[0].openerKeepsTurn).toBeUndefined()
+  expect(store.roomReplies.latestBotGroupReplyId(groupId, undefined)).toBeGreaterThan(0)
+  expect(store.listing()[0].latest?.text).toBe('Steered worker reflection')
+})

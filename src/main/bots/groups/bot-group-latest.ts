@@ -26,6 +26,7 @@ import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { postWokenGroupReply } from './bot-group-woken-reply'
+import { postResolvedGroupReply, resolveReplyPlacement } from './bot-group-steered-followup'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
@@ -252,17 +253,14 @@ async function settleReply(
   // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
-  const anchor =
-    finished && message.mailFollowUp
-      ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, isCurrent)
-      : undefined
-  if (!isCurrent()) {
+  const args = [groups, message, snapshot, ended.itemId, sessionId, at, reply, isCurrent] as const
+  const resolved = finished
+    ? await resolveReplyPlacement(...args)
+    : { steeredFollowUp: null, place: null, current: true }
+  if (!resolved.current) {
     return
   }
-  const place =
-    anchor === undefined
-      ? null
-      : { after: Math.max(message.sequence, anchor), reply: at, tie: reply }
+  const { steeredFollowUp, place } = resolved
   const nextReply = finished?.text ?? null
   let changed = false
   groups.store.transaction(() => {
@@ -291,9 +289,11 @@ async function settleReply(
         candidate.operationId === operationId ? nextTurn : candidate
       )
     }
-    if (place && !groups.store.roomReplies.postBotGroupReply(updated, place, finished?.text)) {
+    const wake = postResolvedGroupReply(groups, steeredFollowUp, updated, place, finished, ended)
+    if (wake === 'abort') {
       return
     }
+    changed ||= wake === 'changed'
     if (
       currentTurn.reply !== nextTurn.reply ||
       currentTurn.outcome !== nextTurn.outcome ||
