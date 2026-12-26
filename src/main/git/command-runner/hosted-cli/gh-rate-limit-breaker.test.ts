@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   _resetGhRateLimitBreaker,
   classifyGhRateLimitBucket,
+  explicitGhApiEndpointHostname,
   getGhRateLimitBlockedUntilMs,
   ghRateLimitRoute,
   ghRateLimitScopeKey,
@@ -90,5 +91,26 @@ describe('gh-rate-limit-breaker account scope codec and isolation', () => {
         'query=mutation { closeIssue(input: {}) { clientMutationId } }'
       ])
     ).toBe(false)
+
+    expect(explicitGhApiEndpointHostname(['api', 'https://api.github.com/search/issues'])).toBe(
+      'github.com'
+    )
+    expect(explicitGhApiEndpointHostname(['api', 'https://api.acme.ghe.com/search/issues'])).toBe(
+      'acme.ghe.com'
+    )
+    expect(
+      explicitGhApiEndpointHostname(['api', 'https://ghe.example.com/api/v3/search/issues'])
+    ).toBe('ghe.example.com')
+
+    const now = 1_000_000
+    const gheScope = ghRateLimitScopeKey(
+      'native',
+      explicitGhApiEndpointHostname(['api', 'https://ghe.example.com/api/v3/search/issues']) ??
+        'github.com'
+    )
+    const githubScope = ghRateLimitScopeKey('native', 'github.com')
+    recordGhPrimaryRateLimit('search', now + 60_000, gheScope, 'search/*')
+    expect(getGhRateLimitBlockedUntilMs('search', now, gheScope, 'search/*')).toBe(now + 60_000)
+    expect(getGhRateLimitBlockedUntilMs('search', now, githubScope, 'search/*')).toBeNull()
   })
 })

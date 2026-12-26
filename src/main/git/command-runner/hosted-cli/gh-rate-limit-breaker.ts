@@ -136,6 +136,33 @@ const GH_GRAPHQL_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
   ['repo', new Set(['view'])]
 ])
 
+/** Host targeted by an absolute HTTP(S) `gh api` endpoint URL, normalized to its GitHub host. */
+export function explicitGhApiEndpointHostname(args: readonly string[]): string | undefined {
+  if (args[0] !== 'api') {
+    return undefined
+  }
+  const endpoint = findGhApiEndpoint(args)
+  if (!endpoint || !/^https?:\/\//i.test(endpoint)) {
+    return undefined
+  }
+  try {
+    const parsed = new URL(endpoint)
+    const hostname = parsed.hostname.toLowerCase()
+    if (!hostname) {
+      return undefined
+    }
+    if (hostname === 'api.github.com') {
+      return 'github.com'
+    }
+    if (hostname.startsWith('api.') && hostname.endsWith('.ghe.com')) {
+      return hostname.slice('api.'.length)
+    }
+    return parsed.host.toLowerCase()
+  } catch {
+    return undefined
+  }
+}
+
 /** Strip origin and GHES `/api/v3` or `/api/graphql` prefixes from a `gh api` endpoint. */
 export function normalizeGhApiEndpointPath(endpoint: string): string {
   let path = endpoint

@@ -1,6 +1,7 @@
 import {
   classifyGhRateLimitBucket,
   createGhRateLimitBlockedError,
+  explicitGhApiEndpointHostname,
   getGhRateLimitBlockedUntilMs,
   ghRateLimitRoute,
   ghRateLimitScopeKey,
@@ -79,6 +80,7 @@ function ghRateLimitScope(
   // Explicit argv hosts determine the actual request and therefore its breaker scope.
   const host =
     explicitGhHostname(args) ??
+    explicitGhApiEndpointHostname(args) ??
     options.host ??
     explicitGhRepoHostname(args) ??
     options.env?.GH_HOST ??
