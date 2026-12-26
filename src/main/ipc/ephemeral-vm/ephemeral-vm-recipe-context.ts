@@ -178,14 +178,6 @@ export async function resolveRecipeWithSourceForRepo(
   return pluginRecipe ? { recipe: pluginRecipe, source: 'plugin', repoHooks } : null
 }
 
-export async function resolveRecipeForRepo(
-  repoPath: string,
-  recipeId: string,
-  pluginRecipes: readonly OrcaVmRecipe[] = []
-): Promise<OrcaVmRecipe | null> {
-  return (await resolveRecipeWithSourceForRepo(repoPath, recipeId, pluginRecipes))?.recipe ?? null
-}
-
 /** Project-owned recipes are authoritative for their repository and shadow
  * same-id global plugin recipes without disabling the rest of the pack. */
 export function combineEphemeralVmRecipes(
