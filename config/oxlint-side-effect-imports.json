@@ -1,0 +1,46 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["import"],
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "perf": "off",
+    "style": "off",
+    "restriction": "off",
+    "nursery": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/src/{cli,main,packages,preload,renderer,shared,wsl-guest}/**"],
+      "excludeFiles": [
+        "**/*.{test,spec}.*",
+        "**/*fixture*",
+        "**/*test-{support,harness}*",
+        "**/{testing,test-support,__tests__}/**"
+      ],
+      "rules": {
+        "import/no-unassigned-import": [
+          "error",
+          {
+            "allow": [
+              "**/*.css",
+              "**/terminal-styles",
+              "**/i18n/i18n",
+              "**/monaco-setup",
+              "**/keyboard-input-modality",
+              "**/react-commit-cascade-observer",
+              "**/react-devtools-commit-hook-shim",
+              "**/workspace-emoji-shortcode-dataset-eager",
+              "**/packaged-cli-interpreter",
+              "**/mcp-host-list-epoch-sync",
+              "**/orchestration-db",
+              "**/github/api/rate-limit"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "ignorePatterns": ["**/node_modules", "**/dist", "**/out"]
+}

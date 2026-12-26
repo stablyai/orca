@@ -7,7 +7,7 @@ import { DIRECTOR_NON_STATUS_LABELS, DIRECTOR_SQL, SQL, thresholds } from '../sr
 let pass = 0
 let fail = 0
 const check = (name: string, ok: boolean, detail = '') => {
-  ok ? pass++ : fail++
+  if (ok) { pass++ } else { fail++ }
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${detail}`)
 }
 
@@ -50,6 +50,11 @@ r = await run({ db_p95_ms: 450 }, {})
 check('database p95 450 ms fires', r.fired.some((f) => f.includes('database')), r.fired.join())
 r = await run({ refuse_busy: 120 }, {})
 check('4429/4503 at 6% fires', r.fired.some((f) => f.includes('busy-refusals')), r.fired.join())
+r = await run({ refuse_control_4409: 100 }, {})
+check('routine desktop 4409s stay quiet', r.fired.length === 0, r.fired.join())
+r = await run({ refuse_control_4409: 600 }, {})
+check('a flood of desktop 4409s fires', r.fired.length === 1 && r.fired[0].startsWith('FIRING stale-epoch-refusals'), r.fired.join())
+check('the 4409 count reads desktops only', SQL('d', 15, 0).includes("blob2 = 'control:4409') AS refuse_control_4409"))
 r = await run({ control_close: 4000 }, {})
 check('mass drop fires', r.fired.some((f) => f.includes('mass-drop')), r.fired.join())
 check('held count reads only hold grants', SQL('d', 15, 0).includes("blob1 = 'auth_expired_held' AND blob2 = 'held'"))
@@ -79,7 +84,7 @@ check('director 401/4xx/5xx/config/elsewhere/unassigned are counted', [
 // ...) or a director context's record(...)) is either a status or listed as not one, so a new label
 // cannot silently inflate a path's request count. The front door director records its own metric.
 const srcDir = new URL('../src/', import.meta.url)
-const literals = readdirSync(srcDir).flatMap((f) => {
+const literals = readdirSync(srcDir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).flatMap((f) => {
   const text = readFileSync(new URL(f, srcDir), 'utf8')
   const pattern = f === 'front-door-director.ts' ? /'director', 1, '([a-z_]+:[a-z_0-9]+)'/g : /(?:'director', 1, |record\()'([a-z_]+:[a-z_0-9]+)'/g
   return [...text.matchAll(pattern)].map((m) => m[1])

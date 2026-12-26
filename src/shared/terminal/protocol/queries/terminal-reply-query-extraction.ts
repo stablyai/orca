@@ -87,13 +87,48 @@ export function extractHiddenStartupRendererQueryData(
       }
     }
 
-    {
-      offset = candidateIndex + 1
-      continue
-    }
+    offset = candidateIndex + 1
   }
 
   return { statelessQueryData, statefulQueryData, oscColorQueryData, pending: '' }
+}
+
+// Must match every query classified below, whole; near misses stay unmatched so a flood of them is never parsed one by one.
+const RENDERER_QUERY_CANDIDATE =
+  // oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
+  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|[56]n|>q|1[46]t|\?[^\x18\x1a\x1b@-~]*\$p)|\x1b\]1[01];\?(?:;\?)?(?:\x07|\x1b\\)/g
+
+/** Queries in complete data, grouped like extractHiddenStartupRendererQueryData; parses only regex candidates and stops at `maxChars`, so bulk output costs at most one pass. */
+export function extractCompleteRendererQueryData(data: string, maxChars: number): string {
+  if (maxChars <= 0 || !data.includes('\x1b')) {
+    return ''
+  }
+  let statelessQueryData = ''
+  let statefulQueryData = ''
+  let oscColorQueryData = ''
+  RENDERER_QUERY_CANDIDATE.lastIndex = 0
+  for (
+    let match = RENDERER_QUERY_CANDIDATE.exec(data);
+    match &&
+    statelessQueryData.length + statefulQueryData.length + oscColorQueryData.length < maxChars;
+    match = RENDERER_QUERY_CANDIDATE.exec(data)
+  ) {
+    const sequence = match[0]
+    if (sequence[1] === '[') {
+      if (isStatelessRendererReplyCsiQuery(sequence)) {
+        statelessQueryData += sequence
+      } else if (isStatefulRendererReplyCsiQuery(sequence)) {
+        statefulQueryData += sequence
+      }
+      continue
+    }
+    const query = parseTerminalOscColorQuery(data, match.index)
+    if (query.kind === 'match') {
+      oscColorQueryData += data.slice(match.index, query.endIndex)
+      RENDERER_QUERY_CANDIDATE.lastIndex = query.endIndex
+    }
+  }
+  return (statelessQueryData + statefulQueryData + oscColorQueryData).slice(0, maxChars)
 }
 
 export function containsCsiRendererQuery(data: string): boolean {

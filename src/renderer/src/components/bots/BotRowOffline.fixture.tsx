@@ -5,8 +5,8 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
-import { BotRow } from './BotRow'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
+import { BotRow } from './sidebar/rows/BotRow'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/sidebar/bot-sidebar-view'
 
 const DOWN_HOST: ExecutionHostId = 'runtime:down'
 

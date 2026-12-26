@@ -220,16 +220,19 @@ export async function reportWorkerStopsAcrossRestart(
   const awaitingDecision = offered && new Set([...offered.keys()].map(root))
   for (const dispatchId of openDispatchIds(db)) {
     // Re-read: an earlier report, a worker's own report or the terminal sweep may have closed it.
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
       continue
     }
-    const state = db.getWorkerDispatch(dispatchId)?.state
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
     // No receipt outlives a restart: a start still undecided is decided now, as its live report would be.
     if (state === 'starting' || state === 'start_unknown') {
       visit(dispatchId, async () => {
-        await deps.reportUnconfirmedStart(dispatchId)
-        armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        try {
+          await deps.reportUnconfirmedStart(dispatchId)
+        } finally {
+          armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        }
       })
       continue
     }
@@ -268,13 +271,18 @@ export async function reportWorkerStopsAcrossRestart(
       recordUndecidedGoneWorker(db, dispatchId)
     }
     deps.armBackgroundWait?.(dispatchId)
-    const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+    const session = db.dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
       visit(dispatchId, () => {
-        // An escalation that goes out only now promises a continue too.
-        if (!reconsiderWorkerRest(db, dispatchId, deps.reportDeps) && pendingGone) {
-          armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        let sent = false
+        try {
+          sent = reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        } finally {
+          if (!sent && pendingGone) {
+            armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+          }
         }
+        // An escalation that goes out only now promises a continue too.
         deps.armUsageLimitStall?.(dispatchId)
       })
     }

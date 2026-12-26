@@ -54,7 +54,7 @@ export function useRemoteBrowserPageSiteDisplaySource({
         // Rejecting, not null, keeps readers on the value they last had.
         throw new Error('The remote page is not ready.')
       }
-      return callRuntimeRpc<BrowserPageSiteDisplay | null>(
+      return callRuntimeRpc(
         target,
         method,
         { worktree: runtimeWorktree, page, ...params },

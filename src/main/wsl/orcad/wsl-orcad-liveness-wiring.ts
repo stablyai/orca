@@ -1,4 +1,4 @@
-/** C7 supplies visible demand; these production probes serve the WSL liveness supervisor. */
+/** The WSL host service supplies visible demand; these production probes serve the WSL liveness supervisor. */
 import {
   probeThenWatchWslOrcadBridges,
   type WslOrcadBridgeActivity
@@ -74,7 +74,7 @@ export function createWslOrcadLivenessSupervisor(options: {
     requireRunning: async (distro) =>
       requireConfirmedRunning(await readSettledConfirmedRunningWslDistros(distro), distro),
     assertStillRunning: assertBackgroundStillRunning,
-    // Liveness is background work: the holder may re-spawn only into a distro that runs (E9).
+    // Liveness is background work: the holder may re-spawn only into a distro that runs.
     ensureHolder: (distro) =>
       options.holder.ensureHeld(distro, {
         requireRunning: async () =>

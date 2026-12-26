@@ -6,10 +6,11 @@ import {
   resolveEffectiveGitUpstream,
   type GitCommandRunner
 } from '../../../../shared/git/remotes/git-effective-upstream'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type GitExec = GitCommandRunner
 
-export type BranchUpstreamProbe =
+type BranchUpstreamProbe =
   | { outcome: 'has-upstream' }
   | { outcome: 'no-upstream' }
   | { outcome: 'probe-failed'; message: string }
@@ -26,7 +27,7 @@ export async function probeBranchUpstream(exec: GitExec): Promise<BranchUpstream
     // Probe failures prove neither presence nor absence; keep renaming retryable and scrub UI diagnostics.
     return {
       outcome: 'probe-failed',
-      message: stripCredentialsFromMessage(error instanceof Error ? error.message : String(error))
+      message: stripCredentialsFromMessage(errorMessage(error))
     }
   }
 }
@@ -92,8 +93,4 @@ export async function resolveUniqueBranchName(
     }
   }
   return null
-}
-
-export async function renameCurrentBranch(exec: GitExec, newBranch: string): Promise<void> {
-  await exec(['branch', '-m', '--', newBranch])
 }

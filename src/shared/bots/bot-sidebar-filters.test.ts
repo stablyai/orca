@@ -6,12 +6,12 @@ import {
   normalizeBotSidebarView,
   withoutPoppedOutBots,
   type BotSidebarEntryActivity
-} from './bot-sidebar-view'
+} from './sidebar/bot-sidebar-view'
 import {
   botSidebarHostOptions,
   filterBotSidebarEntriesByHost,
   shouldShowBotHostFilter
-} from './bot-sidebar-host-filter'
+} from './sidebar/bot-sidebar-host-filter'
 import { BotSidebarViewParam } from '../rpc-contract/client-ui/client-ui-bot-params'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
@@ -76,6 +76,7 @@ describe('Bot options saved and relayed values', () => {
       ...old,
       hideSleepingBots: false,
       hideSharedBots: false,
+      workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay,
       hidePoppedOutBots: false,
       compactRows: false,
       hideBotChats: true
@@ -99,6 +100,7 @@ describe('Bot options saved and relayed values', () => {
     }
     expect(normalizeBotSidebarView(compact)).toEqual({
       ...compact,
+      workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay,
       hidePoppedOutBots: false,
       hideBotChats: true
     })
@@ -114,6 +116,7 @@ describe('Bot options saved and relayed values', () => {
       hidePausedBots: false,
       hideSleepingBots: true,
       hideSharedBots: false,
+      workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay,
       hidePoppedOutBots: false,
       hideSleepingWorkers: true,
       compactRows: false,
@@ -121,12 +124,16 @@ describe('Bot options saved and relayed values', () => {
     })
     expect(normalizeBotSidebarView({ ...compact, compactRows: 'yes' })).toEqual({
       ...compact,
+      workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay,
       hidePoppedOutBots: false,
       compactRows: false,
       hideBotChats: true
     })
     const optedOut = { ...compact, hidePoppedOutBots: true, hideBotChats: false }
-    expect(normalizeBotSidebarView(BotSidebarViewParam.parse(optedOut))).toEqual(optedOut)
+    expect(normalizeBotSidebarView(BotSidebarViewParam.parse(optedOut))).toEqual({
+      ...optedOut,
+      workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay
+    })
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {

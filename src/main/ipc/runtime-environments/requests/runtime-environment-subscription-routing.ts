@@ -26,6 +26,7 @@ import {
   shouldRouteSubscriptionBySupport,
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'
+import { pairedDesktopInstanceId } from '../connections/paired-desktop-instance-id'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
@@ -164,8 +165,9 @@ export async function subscribeRuntimeEnvironment(
             timeoutMs: effectiveTimeoutMs,
             callbacks: callbacksWithMarkUsed,
             // A stream opens on its own (a reconnect, a feed) unless a person's act marked it wake:
-            // its machine must not wake the host for it once Orca stopped it idle (E9).
+            // its machine must not wake the host for it once Orca stopped it idle.
             idlePassive: preparation?.background === true || preparation?.wake !== true,
+            personAsked: preparation?.background !== true && preparation?.personAsked === true,
             signal
           }
         )
@@ -183,10 +185,17 @@ export async function subscribeRuntimeEnvironment(
           background: preparation?.background === true
         })
       }
+      const transportParams =
+        (method === 'terminal.multiplex' || method === 'terminal.subscribe') &&
+        rawParams !== null &&
+        typeof rawParams === 'object' &&
+        !Array.isArray(rawParams)
+          ? { ...rawParams, clientInstanceId: await pairedDesktopInstanceId(userDataPath) }
+          : rawParams
       return await subscribeRemoteRuntimeTransport(
         pairedConnection,
         method,
-        rawParams,
+        transportParams,
         effectiveTimeoutMs,
         callbacksWithMarkUsed,
         {

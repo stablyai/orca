@@ -1,7 +1,8 @@
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/sidebar/bot-sidebar-view'
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '../../lib/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   getVisibleWorktreeShortcutTargets,
@@ -13,7 +14,10 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { useAppStore } from '@/store'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
-import { botChatFoldKey, type BotChatTreeRead } from '../../../../shared/bots/bot-chat-tree'
+import {
+  botChatFoldKey,
+  type BotChatTreeRead
+} from '../../../../shared/bots/chat-tree/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
@@ -27,7 +31,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { SidebarBotsSection } from './SidebarBotsSection'
+import { SidebarBotsSection } from './sidebar/SidebarBotsSection'
 
 const mockedBots: Bot[] = []
 let mockedChatTree: BotChatTreeRead = { chats: [], workspaceChats: {} }
@@ -170,6 +174,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
         sortBy: 'manual',
         hidePausedBots: false,
         hideSleepingBots: false,
+        workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay,
         hideSleepingWorkers: true,
         hideSharedBots: false,
         hidePoppedOutBots: false
@@ -319,6 +324,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
         sortBy: 'manual',
         hidePausedBots: false,
         hideSleepingBots: false,
+        workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay,
         hideSleepingWorkers: true,
         hideSharedBots: false,
         hidePoppedOutBots: false
@@ -498,6 +504,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
         sortBy: 'manual',
         hidePausedBots: false,
         hideSleepingBots: false,
+        workerDisplay: DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay,
         hideSleepingWorkers: true,
         hideSharedBots: false,
         hidePoppedOutBots: false

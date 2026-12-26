@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { useBotCollapseAll } from './use-bot-collapse-all'
+import { useBotCollapseAll } from './sidebar/use-bot-collapse-all'
 
 it('preserves bot folds while compact hidden mode removes the bulk control', () => {
   Object.defineProperty(window, 'api', {

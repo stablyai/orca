@@ -88,7 +88,3 @@ export function observeDaemonRustPtyHostLaunch(
     // Telemetry is best-effort; a dropped event must not fail a terminal spawn.
   }
 }
-
-export function resetObservedDaemonRustPtyHostLaunchesForTest(): void {
-  observedAttemptByNonce.clear()
-}

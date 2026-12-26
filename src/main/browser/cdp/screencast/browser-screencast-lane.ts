@@ -4,6 +4,7 @@ import {
   type GuestSessionCdpSender
 } from '../input/guest-frame-input-sessions'
 import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastFrameHandler } from './browser-screencast-cdp-events'
 import { createBrowserScreencastFramePacer } from './browser-screencast-frame-pacer'
@@ -62,6 +63,7 @@ export function createBrowserScreencastLane(
   deps: BrowserScreencastLaneDeps
 ): BrowserScreencastLaneController {
   const { webContents, dbg, cdpSessionId, options, enqueue } = deps
+  const releasePinchZoom = holdBrowserPinchZoom(webContents)
   let stopping = false
   let closed = false
   const stopRequested = new AbortController()
@@ -147,6 +149,7 @@ export function createBrowserScreencastLane(
       return
     }
     closed = true
+    releasePinchZoom()
     motionQuality.dispose()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
