@@ -136,6 +136,20 @@ export function getProxyBypassRulesFromEnvironment(
   return ''
 }
 
+function ipv4CidrCoversLoopback(rule: string): boolean {
+  const cidr = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(rule)
+  if (!cidr || Number(cidr[2]) > 32) {
+    return false
+  }
+  const octets = cidr[1]!.split('.')
+  if (octets.some((part) => Number(part) > 255 || String(Number(part)) !== part)) {
+    return false
+  }
+  const address = octets.reduce((value, part) => value * 256 + Number(part), 0)
+  const size = 2 ** (32 - Number(cidr[2]))
+  return Math.floor(address / size) === Math.floor(0x7f000001 / size)
+}
+
 export function buildConfiguredProxyEnv(
   settings: NetworkProxySettings | null | undefined
 ): Record<string, string> {
@@ -153,7 +167,20 @@ export function buildConfiguredProxyEnv(
   }
   const bypassRules = normalizeProxyBypassRules(settings?.httpProxyBypassRules)
   // Explicit proxy settings must not inherit shell NO_PROXY; only the configured bypass field controls child-process exclusions.
-  const noProxy = bypassRules ? bypassRules.replaceAll(';', ',') : ''
+  const rules = bypassRules.split(';')
+  // Node ignores CIDRs and some versions require brackets around IPv6 literals.
+  if (!rules.some((rule) => rule.toLowerCase() === '<-loopback>')) {
+    if (!rules.includes('127.0.0.1') && rules.some(ipv4CidrCoversLoopback)) {
+      rules.push('127.0.0.1')
+    }
+    const hasIpv6Loopback = rules.some(
+      (rule) => rule === '::1' || /^(?:::1|\[::1\]|(?:0{1,4}:){7}0{0,3}1)\/128$/.test(rule)
+    )
+    if (hasIpv6Loopback && !rules.includes('[::1]')) {
+      rules.push('[::1]')
+    }
+  }
+  const noProxy = rules.join(',')
   env.NO_PROXY = noProxy
   env.no_proxy = noProxy
   return env
