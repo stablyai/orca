@@ -10,7 +10,10 @@ import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { launchProcessSpecOnWindowsWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
-import { isWorkerLossError } from '../../worker-thread-child-process/worker-thread-child-process'
+import {
+  canSpawnOnWorkerThread,
+  isWorkerLossError
+} from '../../worker-thread-child-process/worker-thread-child-process'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -41,7 +44,7 @@ export type SshResolvedConfig = {
 
 const SSH_G_TIMEOUT_MS = 5000
 /** Windows launches queue on one worker, and an antivirus scan can hold a single one for over 20 s. */
-const SSH_G_START_TIMEOUT_MS = 60_000
+const SSH_G_WORKER_TIMEOUT_MS = 60_000
 
 /** Win32-OpenSSH can stall after writing to a synchronous stderr pipe, seen when Orca runs under an sshd session (#61551); POSIX keeps 'pipe' for the worker launcher. */
 export const SSH_G_STDIO: StdioOptions =
@@ -248,12 +251,18 @@ export async function runSshG(
 
 /** Every connection attempt runs this probe, and CreateProcessW blocks its calling thread. POSIX already launches off main. */
 async function runProbeOnWindowsWorker(probe: ProcessSpec): Promise<ProcessResult> {
+  if (!canSpawnOnWorkerThread()) {
+    return runProcess(probe)
+  }
   try {
     return await runProcess({
       ...probe,
-      startTimeoutMs: SSH_G_START_TIMEOUT_MS,
+      timeoutMs: SSH_G_WORKER_TIMEOUT_MS,
       launch: (spec, outputCapture) =>
-        launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture)
+        launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture, {
+          runTimeoutMs: SSH_G_TIMEOUT_MS,
+          boundOutputAfterExit: true
+        })
     })
   } catch (error) {
     if (!isWorkerLossError(error)) {

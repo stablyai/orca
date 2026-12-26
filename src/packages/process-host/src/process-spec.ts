@@ -12,8 +12,6 @@ export type ProcessSpec = {
   cwd?: string
   env?: NodeJS.ProcessEnv
   timeoutMs?: number | null
-  /** Limit for a `launch` to start the child, which then gets the full `timeoutMs`. Without it, `timeoutMs` covers both. */
-  startTimeoutMs?: number
   /** Written to stdin then closed. Omit to leave stdin empty and closed. */
   input?: string | Uint8Array
   /** Cap on captured stdout/stderr; output past it is discarded. */
