@@ -13,8 +13,7 @@ import { workerAgentFallbackHandOff } from './worker-agent-fallback-handoff'
  *  held workers' usage-limit stalls, and moving a worker on to its fallback agents. */
 export function hostWorkerTurnStopDeps(
   deps: () => WorkerTurnStopReportDeps,
-  /** The runtime these deps report for; only ever an OrcaRuntimeService. */
-  runtime: object
+  runtime: OrcaRuntimeService
 ): Pick<
   WorkerTurnStopReportDeps,
   | 'chatWaitsOnBackground'
@@ -45,9 +44,7 @@ export function hostWorkerTurnStopDeps(
           : Math.max(sleep, commandEnd)
     },
     usageLimitStall: usageLimitStallTimers(deps),
-    agentFallback: (...args) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime's abstract bases are only ever instantiated as OrcaRuntimeService, their sole concrete subclass.
-      workerAgentFallbackHandOff(runtime as OrcaRuntimeService)(...args)
+    agentFallback: (...args) => workerAgentFallbackHandOff(runtime)(...args)
   }
 }
 
