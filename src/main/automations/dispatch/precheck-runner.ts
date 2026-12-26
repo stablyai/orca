@@ -258,6 +258,7 @@ function runSshChannelPrecheck(args: {
     }
     const timeout = setTimeout(() => {
       timedOut = true
+      settle(null, `Precheck timed out after ${precheck.timeoutSeconds}s.`)
       channel.close()
     }, timeoutMs)
 
@@ -273,7 +274,7 @@ function runSshChannelPrecheck(args: {
       if (typeof code === 'number') {
         exitCode = code
       }
-      settle(exitCode, timedOut ? `Precheck timed out after ${precheck.timeoutSeconds}s.` : null)
+      settle(exitCode, null)
     })
     if (signal?.aborted) {
       onAbort()
