@@ -1,13 +1,23 @@
 // Orca restarts itself with an unsaved file open (#83364, #84070): does the old process go, does one new Orca come up and stay, is anything asked.
 // A dev build ends when its parent ends; without a parent pid that watch is off, so the restarted Orca can live.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 const { log, js, sleep } = q, J = (value, n = 1500) => JSON.stringify(value)?.slice(0, n)
 export function noParent() {
   const file = join(q.tmp, 'no-parent.cjs').replace(/\\/g, '/')
   writeFileSync(file, `if (process.versions.electron && !process.argv.some((a) => a.startsWith('--type='))) Object.defineProperty(process, 'ppid', { get: () => 0 })\n`)
+  // a process left over from the old Orca can hold its debug port, so the restarted Orca gets the port two further on
+  const main = join(q.root, 'out/main/index.js'), text = readFileSync(main, 'utf8'), strict = /^['"]use strict['"];?/.exec(text)?.[0] ?? ''
+  if (!text.includes('qa-second-port')) writeFileSync(main, `${strict}/*qa-second-port*/;(()=>{try{const f=require('fs');if(f.existsSync(${JSON.stringify(SECOND)}))require('electron').app.commandLine.appendSwitch('remote-debugging-port',f.readFileSync(${JSON.stringify(SECOND)},'utf8'))}catch(e){console.log('qa-second-port '+e)}})();` + text.slice(strict.length))
   return { NODE_OPTIONS: `--require=${file}` }
+}
+const SECOND = join(q.tmp, 'second-port')
+/** who holds the debug ports, and what the new windows say when the main process asks them, without any debug port */
+async function ports(first) {
+  log('debug ports: ' + q.ps(`Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | ? { $_.LocalPort -in ${first},${first + 1},${first + 2} } | % { $p=Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"; "$($_.LocalPort) held by $($_.OwningProcess) $($p.Name) from $($p.CreationDate)" }`))
+  log('processes older than the restart: ' + q.ps(`Get-CimInstance Win32_Process | ? { $_.Name -match '^(wsl|wslhost|wslrelay|electron|node|bun|conhost|OpenConsole)' } | % { $l="$($_.CommandLine)"; "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CreationDate.ToString('HH:mm:ss')) " + $l.Substring(0,[Math]::Min(170,$l.Length)) }`))
+  log('windows asked by the main process: ' + J(await within(q.mainJs(`return Promise.all(require('electron').BrowserWindow.getAllWindows().map(w=>Promise.race([w.webContents.executeJavaScript("[document.title,document.readyState,document.body.innerText.slice(0,200),!!window.__store]"),new Promise(r=>setTimeout(()=>r('no answer in 6 s'),6000))])))`), 9000)))
 }
 const within = (work, ms) => Promise.race([work.catch(() => null), sleep(ms).then(() => null)])
 const owner = () => within(q.mainJs(`return [process.pid,process.ppid,Math.round(process.uptime()),require('electron').BrowserWindow.getAllWindows().length]`), 4000)
@@ -42,6 +52,7 @@ export async function toSecondWindow() {
 export async function watchRestart({ title, ask, phase, mark, done }) {
   const was = Number(readFileSync(join(q.tmp, 'app.pid'), 'utf8')), first = await owner(); log(`old Orca ${was}, its main process says [pid, ppid, uptime, windows] ${J(first)}`)
   if (first?.[0] !== was || first[1] !== 0) throw new Error('SETUP: the parent pid is not hidden')
+  const first1 = q.CDP; writeFileSync(SECOND, String(first1 + 2))
   const answer = await ask(), t = Date.now(), at = {}, seen = [], asked = new Set(); let fresh = null, shown = false
   const note = (key) => { at[key] ??= Date.now() - t }
   while (Date.now() - t < 150000) {
@@ -52,10 +63,10 @@ export async function watchRestart({ title, ask, phase, mark, done }) {
       for (const [key, list] of Array.isArray(said) ? said : []) for (const text of Array.isArray(list) ? list : []) asked.add(`${key}: ${text}`)
       if (Date.now() - t > 10000 && !shown) { shown = true; await q.openAfterQuit(10) }
       if (asked.size && Date.now() - t > 40000) break
-    } else if (!fresh) { q.dropFocus(); const who = await owner(); if (who && who[0] !== was && who[3]) { fresh = who; note('up') } } else if (at.done !== undefined) break
+    } else if (!fresh) { q.dropFocus(); const who = await owner(); if (who && who[0] !== was && who[3]) { fresh = who; note('up'); q.usePort(first1 + 2); rmSync(SECOND, { force: true }) } } else if (at.done !== undefined) break
     await sleep(250)
   }
-  let stays = null; if (fresh) { for (let i = 0; i < 8; i++) { await sleep(3000); const w = await owner(); log(`new Orca, ${Date.now() - t} ms: ${J(w)}`); if (!w) { await lookInside(fresh[0]); break } } const again = await owner(); stays = again?.[0] === fresh[0] && Array.isArray(await within(js('return [document.title]'), 8000)) }
+  let stays = null; if (fresh) { for (let i = 0; i < 8; i++) { await sleep(3000); const w = await owner(); log(`new Orca, ${Date.now() - t} ms: ${J(w)}`); if (!w) { await lookInside(fresh[0]); break } } await ports(first1); const again = await owner(); stays = again?.[0] === fresh[0] && Array.isArray(await within(js('return [document.title]'), 8000)) }
   const said = [...asked].filter((text) => /save|unsaved/i.test(text)); await q.shot(`${title}-end`.replace(/\W+/g, '-')).catch(() => '')
   log(`${title}: answer ${J(answer)}; ms after it ${J(at)}; journal ${J(seen)}; new Orca ${J(fresh)}; dialogs ${J([...asked], 3000)}`)
   return { answer, fresh, said, checks: { 'no question about unsaved files': !said.length, 'the old Orca ends': at.gone !== undefined, 'the old Orca is gone before the journal goes on': at.left !== undefined && at.aliveThen === false, 'a new Orca comes up by itself': !!fresh, 'it stays and its page answers': stays === true, 'the journal is finished without help': at.done !== undefined } }

@@ -54,6 +54,7 @@ export async function startApp(tag = 'a', extra = {}) {
 // focus emulation lives as long as the CDP session that asked for it, so that session stays open
 let kept = null
 export async function pageFocus(on) { kept ??= await page(); const r = await kept.send('Emulation.setFocusEmulationEnabled', { enabled: on }); return `page focus ${on ? 'on' : 'off'}${r.error ? ' ' + JSON.stringify(r.error) : ''}, hasFocus ${await js('return document.hasFocus()')}` }
+export const usePort = (p) => { dropFocus(); CDP = p }
 export const dropFocus = () => { kept?.close(); kept = null }
 // a hidden window never has focus, and then a hidden editor keeps receiving the typing; every start gives the page focus unless a case opts out
 let wanted = true
