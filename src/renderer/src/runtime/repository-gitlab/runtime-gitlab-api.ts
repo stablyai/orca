@@ -6,7 +6,9 @@ import {
   GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY,
   GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
-  GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+  GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY,
+  GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE
 } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
@@ -15,6 +17,7 @@ import {
   type WebGitLabRuntimeMethod
 } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import { mapRepoPathArg } from '../source-control/forge/runtime-repo-selector-params'
+import { translate } from '@/i18n/i18n'
 
 export type GitLabApi = NonNullable<PreloadApi['gl']>
 
@@ -131,7 +134,26 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
           return { ok: false, error: GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE }
         }
       }
-      return route(GITLAB_WEB_RPC_METHODS.updateMR, args)
+      if (!args.updates.approval) {
+        return route(GITLAB_WEB_RPC_METHODS.updateMR, args)
+      }
+      try {
+        // An older runtime drops `approval` and still reports success.
+        return await transport.call(GITLAB_WEB_RPC_METHODS.updateMR, mapRepoPathArg(args), {
+          requiredCapability: GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY
+        })
+      } catch (error) {
+        if (!(error instanceof RuntimeCapabilityMissingError)) {
+          throw error
+        }
+        return {
+          ok: false,
+          error: translate(
+            'codeHost.errors.gitlab.approvalUpdateRequired',
+            GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE
+          )
+        }
+      }
     },
     updateMRReviewers: (args) => route(GITLAB_WEB_RPC_METHODS.updateMRReviewers, args),
     addMRComment: (args) => route(GITLAB_WEB_RPC_METHODS.addMRComment, args),

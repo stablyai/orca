@@ -19038,6 +19038,13 @@
             "createDraft": "Create Draft {{value0}}",
             "generate": "Generate title and description",
             "stop": "Stop generating title and description"
+          },
+          "GitLabApprovalAction": {
+            "progress": "{{given}} of {{required}} approvals",
+            "approved": "Approved",
+            "approve": "Approve",
+            "revoke": "Revoke approval",
+            "failed": "Failed to update approval"
           }
         }
       },
@@ -31879,7 +31886,8 @@
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
-        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again."
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
+        "approvalUpdateRequired": "Approving a merge request requires a newer Orca server. Update the server and try again."
       }
     },
     "startPoint": {
