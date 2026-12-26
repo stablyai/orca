@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SlugRepo } from './github-repo-target-params'
-import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { OptionalPlainString, OptionalString, requiredString } from '../rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 
 export const SlugAssignableUsers = lazyZodSchema(() =>
@@ -87,7 +87,8 @@ export const SlugPullRequestUpdate = lazyZodSchema(() =>
     updates: z.object({
       state: z.enum(['open', 'closed']).optional(),
       title: OptionalString,
-      body: OptionalString,
+      // Plain, not OptionalString: an empty body is a cleared description, not an absent one.
+      body: OptionalPlainString,
       baseBody: z.string().optional(),
       unconfirmedBodies: z.array(z.string()).optional()
     })
