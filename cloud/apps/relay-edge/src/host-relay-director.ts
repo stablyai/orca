@@ -51,8 +51,12 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     const takeBack = director?.takeBack ?? false
     const updatedAt = this.store.assignmentUpdatedAt()
     const servedUrls = [director?.edgeUrl, director?.frontDoorUrl].filter((url): url is string => typeof url === 'string')
-    const connected = this.activeControl() !== null
-    const plan = planDirectorAssign({ current, handedUrl, servedUrls, connected, frozen: this.store.frozen(), cellId, ask, takeBack, updatedAt, now: Date.now() })
+    // A silent control does not count: a computer that lost power and restarted must be able to take
+    // its country's URL, as the recorded one may be blocked where it is now.
+    const now = Date.now()
+    const live = this.activeControl()
+    const connected = live !== null && now - Math.max(this.lastSeen(live.ws, live.a), live.a.activeAt ?? 0) <= this.config.silenceTimeoutMs
+    const plan = planDirectorAssign({ current, handedUrl, servedUrls, connected, frozen: this.store.frozen(), cellId, ask, takeBack, updatedAt, now })
     if (plan.outcome !== 'assign') {
       if (plan.outcome === 'elsewhere') { metric(this.env, 'director', 1, 'assign:elsewhere') }
       return { outcome: plan.outcome }

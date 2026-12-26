@@ -86,6 +86,37 @@ describe('host control handshake', () => {
     expect(await ask(EDGE_URL, false)).toEqual({ outcome: 'assigned', cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
   })
 
+  it.each(['', 'client-keepalive-v1'])('a control silent past the timeout does not hold the URL of a restarted host (capabilities %j)', async (caps) => {
+    const h = setup(DIRECTOR_VARS)
+    const ask = (cellUrl: string) => h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl, switchable: false })
+    await ask(EDGE_URL)
+    await h.activate(1, caps)
+    const start = Date.now()
+    const silence = (Reflect.get(h.relay, 'config') as { silenceTimeoutMs: number }).silenceTimeoutMs
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      clock.mockReturnValue(start + silence - 1_000)
+      expect(await ask(FRONT_DOOR_URL)).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
+      clock.mockReturnValue(start + silence + 1_000)
+      expect(await ask(FRONT_DOOR_URL)).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('a host bumped before the sticky rule is not bumped again while connected, and its next reconnect heals it', async () => {
+    const h = setup(DIRECTOR_VARS)
+    const ask = (cellUrl: string, switchable?: boolean) => h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl, switchable })
+    await ask(EDGE_URL)
+    await h.activate(1)
+    // An older Worker's ask (no switchable) bumped it under the live control.
+    expect(await ask(FRONT_DOOR_URL)).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    expect(await ask(EDGE_URL, false)).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    const { assignmentEpoch } = (await ask(FRONT_DOOR_URL, true)) as { assignmentEpoch: number }
+    expect(assignmentEpoch).toBe(2)
+    expect((await h.activate(assignmentEpoch)).attachment?.phase).toBe('active')
+  })
+
   it('a replaced control whose peer never answers the close is not the seat phones are sent to', async () => {
     const h = setup()
     const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
