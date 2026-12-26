@@ -45,6 +45,11 @@ list and no `--prune`:
 | [`render-path-translate`](ratchets/renderer-state/check-render-path-translate-ratchet.mjs)               | `translate()` or `getIntlLocale()` during render                                                         |
 | [`ts-nocheck`](ratchets/source-budget/check-ts-nocheck-ratchet.mjs)                                      | the `@ts-nocheck` header                                                                                 |
 
+## Compared with the base
+
+[`main-folder-cycle`](process-boundaries/check-main-folder-cycle-ratchet.mjs) has no list: it fails when a change raises
+the number of `src/main` folder pairs that import each other, types included.
+
 ## Lists
 
 Each list is `config/<list>-baseline.txt`.
