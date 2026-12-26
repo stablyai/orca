@@ -37,6 +37,7 @@ export type ClaudePane = {
   pty: RuntimePtyWorktreeRecord
   paneKey: string
   session: AgentProviderSessionMetadata | null
+  cannotFollow?: true
 }
 
 export type ClaudePaneRestart = ClaudePane & {

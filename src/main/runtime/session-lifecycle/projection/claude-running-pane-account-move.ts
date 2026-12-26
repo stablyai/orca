@@ -150,6 +150,7 @@ export class ClaudeRunningPaneMoves {
         running !== true ||
         !pane.session ||
         !folder ||
+        pane.cannotFollow ||
         this.panes.isAgentTeamsLead(pane.pty.ptyId) ||
         (holders.get(pane.session.id) ?? 0) > 1 ||
         // A restart would refuse it: counted here, so the switch's toast says it stayed behind.
@@ -231,7 +232,12 @@ export class ClaudeRunningPaneMoves {
     if (!row && !session && pty.launchAgent !== 'claude' && pty.foregroundAgent !== 'claude') {
       return null
     }
-    return { pty, paneKey: `${pty.worktreeId}\0${recorded}`, session: session ?? null }
+    return {
+      pty,
+      paneKey: `${pty.worktreeId}\0${recorded}`,
+      session: session ?? null,
+      ...(row?.executionHost === 'shared' ? { cannotFollow: true } : {})
+    }
   }
 
   private async restartPanes(panes: readonly ClaudePaneRestart[]): Promise<void> {

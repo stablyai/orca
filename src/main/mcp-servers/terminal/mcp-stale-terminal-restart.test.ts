@@ -503,4 +503,87 @@ describe('stale MCP terminal counting and restart safety', () => {
       cleanup()
     }
   })
+
+  it('leaves a shared Claude pane alone on stale MCP restart while restarting an ordinary Claude pane and a shared Codex pane once', async () => {
+    const transcriptDir = tempDir('mcp-stale-shared-')
+    const makeTranscript = (name: string): string => {
+      const path = join(transcriptDir, `${name}.jsonl`)
+      writeFileSync(path, '{}\n')
+      return path
+    }
+    const sharedClaudeLeaf = '66666666-6666-4666-8666-666666666601'
+    const ownClaudeLeaf = '66666666-6666-4666-8666-666666666602'
+    const sharedCodexLeaf = '66666666-6666-4666-8666-666666666603'
+    const sharedClaudeSession = {
+      key: 'session_id' as const,
+      id: 's-shared-claude',
+      transcriptPath: makeTranscript('shared-claude')
+    }
+    const { runtime, stopped, cleanup } = setupRuntime({
+      panes: [
+        {
+          ptyId: 'pty-shared-claude',
+          leafId: sharedClaudeLeaf,
+          rows: [
+            makeRow(`${TAB}:${sharedClaudeLeaf}`, {
+              state: 'done',
+              executionHost: 'shared',
+              providerSession: sharedClaudeSession
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-own-claude',
+          leafId: ownClaudeLeaf,
+          rows: [
+            makeRow(`${TAB}:${ownClaudeLeaf}`, {
+              state: 'done',
+              providerSession: {
+                key: 'session_id',
+                id: 's-own-claude',
+                transcriptPath: makeTranscript('own-claude')
+              }
+            })
+          ]
+        },
+        {
+          ptyId: 'pty-shared-codex',
+          leafId: sharedCodexLeaf,
+          agent: 'codex',
+          rows: [
+            makeRow(`${TAB}:${sharedCodexLeaf}`, {
+              agentType: 'codex',
+              state: 'done',
+              executionHost: 'shared',
+              providerSession: {
+                key: 'session_id',
+                id: 's-shared-codex',
+                transcriptPath: makeTranscript('shared-codex')
+              }
+            })
+          ]
+        }
+      ]
+    })
+    try {
+      expect(await runtime.mcpStaleTerminals.count()).toEqual({
+        count: 3,
+        restartable: 2,
+        busy: 0
+      })
+      expect(await runtime.mcpStaleTerminals.restartIdle()).toEqual({
+        restarted: 2,
+        skipped: 1
+      })
+      expect([...stopped].sort()).toEqual(['pty-own-claude', 'pty-shared-codex'])
+      expect(
+        await runtime.parts.restarts.restartAgentPaneInPlace('pty-shared-claude', {
+          agent: 'claude',
+          providerSession: sharedClaudeSession
+        })
+      ).toEqual({ ok: false, reason: 'shared_session' })
+    } finally {
+      cleanup()
+    }
+  })
 })

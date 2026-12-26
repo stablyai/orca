@@ -26,7 +26,11 @@ import { claudeTerminalPaneAccount } from './claude-terminal-pane-account'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 
-type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
+type PaneRecord = {
+  pty: RuntimePtyWorktreeRecord
+  session: AgentProviderSessionMetadata | null
+  cannotFollow?: true
+}
 type RestartedClaudeEntry = {
   session: AgentProviderSessionMetadata
   accountId: string | null | undefined
@@ -119,7 +123,7 @@ export function createClaudeAutomaticTerminalAdapter(
     pty: pane.pty,
     paneKey,
     session: pane.session,
-    ...(!pane.session || isTeam(pane.pty.ptyId) ? { cannotFollow: true } : {})
+    ...(!pane.session || pane.cannotFollow || isTeam(pane.pty.ptyId) ? { cannotFollow: true } : {})
   })
   return {
     agents: ['claude'],
