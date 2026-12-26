@@ -135,6 +135,12 @@ export class LocalhostWorktreeLabelProxy {
     // Downstream errors must release upstream work rather than leak requests or crash main.
     request.on('error', () => proxyRequest.destroy())
     response.on('error', () => proxyRequest.destroy())
+    // A disconnected browser emits only 'close', which also follows a finished response.
+    response.on('close', () => {
+      if (!response.writableFinished) {
+        proxyRequest.destroy()
+      }
+    })
 
     proxyRequest.on('response', (proxyResponse) => {
       proxyResponse.on('error', () => response.destroy())
