@@ -22,12 +22,14 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
-import { botTargetChatTitle } from './automation-bot-runs-in-chat'
+import { AutomationBotRunsInField } from './AutomationBotRunsInField'
 
 type AutomationBotTargetFieldsProps = {
   attempted?: boolean
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'slack' | 'linear'> | null
+  /** The chat its runs continue as saved, when editing one. */
+  savedChat?: AutomationBotTarget['chat']
+  bot: Pick<Bot, 'id' | 'hostId' | 'name' | 'slack' | 'linear'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** This computer's Orca Cloud binds an event's run to its thread. */
@@ -37,12 +39,11 @@ type AutomationBotTargetFieldsProps = {
   onChange: (target: AutomationBotTarget) => void
 }
 
-const RUNS_IN_SAVED_CHAT = 'saved-chat'
-
 /** Where a bot automation's runs happen and where their results go. */
 export function AutomationBotTargetFields({
   attempted,
   target,
+  savedChat,
   bot,
   hasEventThread,
   threadReplies,
@@ -57,41 +58,16 @@ export function AutomationBotTargetFields({
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const placeField = useFieldError(attempted ? botTargetError(target) : null)
   const reactId = useId()
-  const runsInLabel = t('automations.botTarget.runsIn', 'Runs in')
   const resultsToLabel = t('automations.botTarget.resultsTo', 'Send results to')
   return (
     <div className="flex flex-col gap-4">
-      <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={runsInLabel}>
-        <Select
-          value={target.chat ? RUNS_IN_SAVED_CHAT : target.runsIn}
-          onValueChange={(next: AutomationBotTarget['runsIn'] | typeof RUNS_IN_SAVED_CHAT) => {
-            if (next !== RUNS_IN_SAVED_CHAT) {
-              // A run in a chat stays on that chat's agent, so its own agent goes.
-              const { agentSetup, ...rest } = target
-              onChange({
-                ...rest,
-                runsIn: next,
-                chat: undefined,
-                ...(next === 'new' && agentSetup ? { agentSetup } : {})
-              })
-            }
-          }}
-        >
-          <SelectTrigger aria-label={runsInLabel} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
-            <SelectItem value="new">
-              {t('automations.botTarget.runsInNew', 'A new conversation each time')}
-            </SelectItem>
-            <SelectItem value="chat">{chatLabel}</SelectItem>
-            {/* A chat named with --runs-in chat:<id>; only the CLI picks one, so it is offered only once saved. */}
-            {target.chat ? (
-              <SelectItem value={RUNS_IN_SAVED_CHAT}>{botTargetChatTitle(target.chat)}</SelectItem>
-            ) : null}
-          </SelectContent>
-        </Select>
-      </Field>
+      <AutomationBotRunsInField
+        target={target}
+        savedChat={savedChat}
+        bot={bot}
+        chatLabel={chatLabel}
+        onChange={onChange}
+      />
       {agentField}
       <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={resultsToLabel}>
         <Select
