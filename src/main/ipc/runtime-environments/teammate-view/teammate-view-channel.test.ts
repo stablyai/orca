@@ -42,6 +42,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
 import { botMessageTypist } from '../../../bots/turns/bot-typed-in-orca'
+import { ownerDeviceViewCaller } from '../../../bots/team-share/teammate-view-caller'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -320,6 +321,16 @@ it('stamps what the owner types in a teammate’s workspace as his own', () => {
 
   expect(typedBy).toEqual({ by: 'host' })
   expect(botMessageTypist(SHARED, typedBy)).toBe('owner')
+  // His paired device's view keeps its device, so it never reads as typed at this computer.
+  const agent = { ...SHARED, id: TEAMMATE.botId, folderWorkspaceId: randomUUID() }
+  const viewer = ownerDeviceViewCaller('owner-laptop', TEAMMATE, [agent])!
+  const fromDevice = typedByOf({
+    caller: { kind: 'paired-device', deviceId: viewer.pairedDeviceId },
+    callerScope: viewer.callerScope,
+    runtime: {}
+  })
+  expect(fromDevice).toEqual({ by: 'device', deviceId: 'owner-laptop', own: true })
+  expect(botMessageTypist(SHARED, fromDevice)).toBe('owner')
   // Their own device still types as them.
   expect(typedByOf({ ...view, callerScope: { kind: 'bot-share', ...TEAMMATE } })).toEqual({
     by: 'device',
