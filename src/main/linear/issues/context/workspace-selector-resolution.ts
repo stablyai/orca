@@ -49,7 +49,7 @@ export function resolveWorkspaceSelector(
 export function assertResolvedIssueMatchesOrganization(
   selectors: { organizationUrlKey?: string | null },
   issue: Pick<LinearIssue, 'identifier' | 'url'>,
-  workspace: Pick<LinearWorkspace, 'organizationName' | 'organizationUrlKey'>
+  workspace: Pick<LinearWorkspace, 'organizationUrlKey'>
 ): void {
   const workspaceOrgKey = workspace.organizationUrlKey?.trim()
   if (
@@ -64,11 +64,7 @@ export function assertResolvedIssueMatchesOrganization(
       issue
     )
   ) {
-    throw linearError('linear_invalid_workspace', 'The issue URL and --workspace do not match.', {
-      nextSteps: [
-        `Use an issue URL from ${workspace.organizationName} or pass --workspace for ${selectors.organizationUrlKey}.`
-      ]
-    })
+    throw linearError('linear_invalid_workspace', 'The issue URL and --workspace do not match.')
   }
 }
 
