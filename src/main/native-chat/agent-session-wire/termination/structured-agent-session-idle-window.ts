@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionIdleSweepDeps } from './structured-agent-session-idle-sweep'
 
 /** What the host passes in; the sweep supplies the rest. */
@@ -28,4 +29,16 @@ export function chatIdleWindow(
       ? (reads.backgroundIdleMs?.(sessionId) ?? null)
       : null
   return background === null ? general : Math.min(general ?? background, background)
+}
+
+/** Open with no tab here, nor in a teammate's own workspace, which the host's tab table never records. */
+export function chatHasNoTab(
+  { store, teammateListsChat }: Pick<StructuredAgentSessionHostDeps, 'store' | 'teammateListsChat'>,
+  sessionId: string
+): boolean {
+  const workspaceId = store.getConversation(sessionId)?.location.workspaceId
+  return (
+    store.isSessionInBackground(sessionId) &&
+    !(workspaceId && teammateListsChat?.(sessionId, workspaceId))
+  )
 }

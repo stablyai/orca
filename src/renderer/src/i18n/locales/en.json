@@ -26126,7 +26126,7 @@
         "usageLimitContinueUpdateFailed": "Couldn't update the setting on {{host}}.",
         "usageLimitContinueForcedBySwitching": "Always on while Switch accounts automatically is on.",
         "idleStopTitle": "Stop idle agents after",
-        "idleStopCopy": "Free memory until your next message restarts the agent. Choose Never for agents that work between turns.",
+        "idleStopCopy": "Free memory until your next message restarts the agent. For agents that work between turns, choose Never here and in the background setting below.",
         "idleStopSearchIdle": "idle",
         "idleStopSearchTimeout": "timeout",
         "idleStopSearchKeepAlive": "keep alive",

@@ -47,7 +47,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.idleStopTitle', 'Stop idle agents after'),
     description: translate(
       'components.settings.nativeChat.idleStopCopy',
-      'Free memory until your next message restarts the agent. Choose Never for agents that work between turns.'
+      'Free memory until your next message restarts the agent. For agents that work between turns, choose Never here and in the background setting below.'
     ),
     keywords: searchKeywords([
       ['components.settings.nativeChat.idleStopSearchIdle', 'idle'],
