@@ -1,4 +1,8 @@
-import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
+import {
+  CodexAppServerTimeoutError,
+  isCodexAppServerRequestError,
+  isCodexAppServerUnsupportedError
+} from '../../app-server/codex-app-server-request-error'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { isCodexHistoricalReplay, isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
@@ -50,7 +54,7 @@ export function openCodexVoice(
   if (session.voice) {
     session.voice.retryStop()
     throw new Error(
-      'Codex voice is unavailable for this chat. The previous call may need to close first.'
+      'Codex voice is unavailable for this chat. Retry after the previous call closes, or restart the Codex provider connection.'
     )
   }
   let stopped = false
@@ -58,6 +62,7 @@ export function openCodexVoice(
   let stopPending = false
   let stopInFlight = false
   let closedDuringStop = false
+  let stopOutcomeUnknown = false
   const voice = {
     get active() {
       return !stopped
@@ -70,7 +75,7 @@ export function openCodexVoice(
     },
     close() {
       if (session.voice === voice) {
-        if (stopInFlight && !connection.closed && !session.ended) {
+        if ((stopInFlight || stopOutcomeUnknown) && !connection.closed && !session.ended) {
           closedDuringStop = true
           return
         }
@@ -96,7 +101,7 @@ export function openCodexVoice(
     }
   }
   function requestStop(): void {
-    if (stopPending || session.voice !== voice) {
+    if (stopPending || stopOutcomeUnknown || session.voice !== voice) {
       return
     }
     stopPending = true
@@ -104,7 +109,7 @@ export function openCodexVoice(
       stopPending = false
       stopInFlight = false
     }
-    // One bounded stop per explicit attempt; do not overlap a previous stop or release on refusal.
+    // Retry only after a definite response; a timed-out thread-wide request may still run.
     void start
       .then(async () => {
         if (session.voice !== voice || connection.closed) {
@@ -120,12 +125,27 @@ export function openCodexVoice(
         stopInFlight = true
         await connection.request('thread/realtime/stop', { threadId }, { timeoutMs: 5000 })
       })
-      .then(() => {
-        finish()
-        if (closedDuringStop) {
-          voice.close()
+      .then(
+        () => {
+          finish()
+          if (closedDuringStop) {
+            voice.close()
+          }
+        },
+        (error: unknown) => {
+          if (
+            stopInFlight &&
+            !isCodexAppServerRequestError(error) &&
+            !isCodexAppServerUnsupportedError(error)
+          ) {
+            stopOutcomeUnknown = true
+          }
+          finish()
+          if (closedDuringStop && !stopOutcomeUnknown) {
+            voice.close()
+          }
         }
-      }, finish)
+      )
   }
   const start = connection
     .request(

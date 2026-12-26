@@ -104,7 +104,7 @@ export function CodexVoice({
         : state === 'error'
           ? t(
               'components.native-chat.voice.error',
-              'Voice ended. Check microphone access and Codex voice availability.'
+              'Voice ended. Check microphone access and retry. If the previous call will not close, restart the Codex provider connection when work is idle.'
             )
           : state === 'connecting'
             ? t('components.native-chat.voice.connecting', 'Connecting to Codex…')

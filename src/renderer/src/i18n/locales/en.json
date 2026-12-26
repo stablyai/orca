@@ -24547,7 +24547,7 @@
         "blocked": "Your team has disabled cloud voice.",
         "dictating": "End dictation first.",
         "offline": "Connect this Codex chat first.",
-        "error": "Voice ended. Check microphone access and Codex voice availability.",
+        "error": "Voice ended. Check microphone access and retry. If the previous call will not close, restart the Codex provider connection when work is idle.",
         "connecting": "Connecting to Codex…",
         "live": "Codex voice · Mic on",
         "notice": "Codex voice sends your audio to OpenAI.",
