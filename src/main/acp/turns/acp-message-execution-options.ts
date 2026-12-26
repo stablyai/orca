@@ -214,8 +214,31 @@ export async function prepareAcpMessageOptions(
       }
     }
   }
+  if (session.spec.dialect.requiresExactSelection) {
+    assertExactSelection(session, options, leavesOutRefusedEffort)
+  }
   assertAcpConfirmedModel(session, options.model)
   return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+}
+
+function assertExactSelection(
+  session: AcpStructuredSession,
+  requested: AgentSessionExecutionOptions,
+  leavesOutRefusedEffort: boolean
+): void {
+  const current = session.options.currentValues()
+  for (const key of ['model', 'effort'] as const) {
+    const value = requested[key]
+    if (value === undefined || (key === 'effort' && leavesOutRefusedEffort)) {
+      continue
+    }
+    if (current[key] !== value) {
+      session.options.invalidateInput(key)
+      throw modelConfirmationRejected(
+        `the chat could not confirm ${key} ${value}. Choose another ${key} and send again`
+      )
+    }
+  }
 }
 
 /** Only a model Orca's fresh catalog lists may be missing from this process's own list. */

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { KIRO_UNCONFIRMED_EFFORTS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-kiro'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { labelFromModelId } from '../../shared/agent-session/options/model-catalog/model-id-label'
@@ -8,13 +9,6 @@ export const KIRO_MODEL_LISTING_ARGS = ['chat', '--list-models', '--format', 'js
 
 // Auto picks the model per prompt and reports no effort.
 const KIRO_AUTO_MODEL = 'auto'
-const KIRO_UNCONFIRMED_EFFORTS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'xhigh', label: 'Extra high' },
-  { value: 'max', label: 'Max' }
-]
 
 const listingSchema = lazyZodSchema(() =>
   z.looseObject({

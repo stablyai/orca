@@ -349,7 +349,7 @@ export class AcpStructuredOptions {
   currentModel = (): string | undefined => this.currentValues().model
 
   // Only the running values, so config notifications don't project the whole catalog again.
-  private currentValues = (): Readonly<Record<string, string | undefined>> =>
+  currentValues = (): Readonly<Record<string, string | undefined>> =>
     menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
   private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
