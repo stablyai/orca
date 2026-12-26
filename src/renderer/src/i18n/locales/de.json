@@ -12172,7 +12172,7 @@
           "dbceaa8840": "Einstellungen suchen",
           "60f8a673a7": "Zur App zurückkehren",
           "6503182299": "Checkliste für den Einstieg",
-          "82db1b7de4": "Einrichtungscheckliste, {{value0}} von {{value1}} erledigt. Einrichtungsanleitung anzeigen.",
+          "82db1b7de4": "Checkliste für den Einstieg, {{value0}} von {{value1}} erledigt. Einrichtungsanleitung anzeigen.",
           "df38d612b7": "Noch keine Projekte hinzugefügt.",
           "progressComplete": "{{value0}}/{{value1}} abgeschlossen"
         },
@@ -12254,7 +12254,7 @@
           "755c6a1a0d": "Bestätigen",
           "a7bcf206b1": "Wird gelöscht",
           "ba9ad2d4cd": "Aktualisierungsdatum unbekannt",
-          "568d7e1e49": "Aktualisiert {{value0}}",
+          "568d7e1e49": "Aktualisiert am {{value0}}",
           "d7b3f0bdc3": "{{value0}} Verzeichnisse",
           "9d3c087fc0": "1 Verzeichnis",
           "8deb7024ab": "Sparse-Vorlagen werden geladen…",
@@ -12559,7 +12559,7 @@
           "target_aria": "Designmodus des Terminals",
           "target_dark": "Dunkel",
           "target_light": "Hell",
-          "match_dark_mode": "An dunklen Modus angleichen",
+          "match_dark_mode": "Dunklen Modus übernehmen",
           "light_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im hellen Modus.",
           "dark_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im dunklen Modus.",
           "3ebb499929": "Vorschau des dunklen Modus",
@@ -12624,10 +12624,10 @@
           "8abdab9f7c": "Jetzt neu starten",
           "907131d741": "Wird neu gestartet…",
           "605a35d600": "Wird vom Terminal-Renderer noch nicht angewendet — xterm.js hat keine Farboption für fetten Text. Ein gespeicherter Wert bleibt erhalten.",
-          "color_overrides_dark_description": "Einzelne Farben des dunklen Terminal-Themes anpassen.",
-          "color_overrides_light_description": "Einzelne Farben des hellen Terminal-Themes anpassen.",
-          "reset_dark_color_overrides": "Farbanpassungen des dunklen Themes zurücksetzen",
-          "reset_light_color_overrides": "Farbanpassungen des hellen Themes zurücksetzen",
+          "color_overrides_dark_description": "Einzelne Farben des dunklen Terminal-Designs anpassen.",
+          "color_overrides_light_description": "Einzelne Farben des hellen Terminal-Designs anpassen.",
+          "reset_dark_color_overrides": "Farbanpassungen des dunklen Designs zurücksetzen",
+          "reset_light_color_overrides": "Farbanpassungen des hellen Designs zurücksetzen",
           "44c6f429e9": "Vertikaler Innenabstand",
           "8a4b23b3c4": "Helles Blau",
           "2e5ea3f11b": "Helles Weiß",
@@ -14874,10 +14874,10 @@
           "wsl": "WSL",
           "loadingWsl": "WSL wird geladen",
           "selectDistro": "Distribution auswählen",
-          "windowsDescription": "Windows verwenden, sofern ein Projekt keine andere Laufzeit festlegt.",
+          "windowsDescription": "Windows verwenden, sofern ein Projekt keine andere Laufzeitumgebung festlegt.",
           "wslUnavailable": "WSL ist auf diesem Computer nicht verfügbar.",
           "distroRequired": "Eine WSL-Distribution auswählen, bevor Projekte WSL übernehmen können.",
-          "wslDescription": "{{value0}} in WSL verwenden, sofern ein Projekt keine andere Laufzeit festlegt."
+          "wslDescription": "{{value0}} in WSL verwenden, sofern ein Projekt keine andere Laufzeitumgebung festlegt."
         },
         "MobileEmulatorSdkStatus": {
           "027cbf668a": "Android SDK",
@@ -24322,7 +24322,7 @@
         "set": "Ziel",
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
-        "limited": "Ziel eingeschränkt",
+        "limited": "Ziel: Limit erreicht",
         "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
@@ -24452,7 +24452,7 @@
         "sendAll": "Alle senden",
         "switchesTo": "Wechselt zu {{agent}}"
       },
-      "thought": "Gedanke",
+      "thought": "Nachgedacht",
       "thoughtForDuration": "{{duration}} nachgedacht",
       "explicitChatWsl": "Chat ist in WSL nicht verfügbar. Den Agenten stattdessen in einem Terminal öffnen.",
       "explicitChatWslAddHost": "Chat ist in einem unter Windows geöffneten WSL-Ordner nicht verfügbar. Die Distribution als WSL-Host hinzufügen (Projekt hinzufügen → Remote-Host hinzufügen → WSL-Distribution hinzufügen), um dort zu chatten, oder den Agenten in einem Terminal öffnen.",
@@ -24877,14 +24877,14 @@
         "retry": "Erneut versuchen",
         "resetFailed": "Die Codex-Limits konnten nicht zurückgesetzt werden. Erneut versuchen.",
         "confirmReset": "Für {{account}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
-        "sharedAccount": "Aktuell geteiltes Konto",
+        "sharedAccount": "Aktuelles geteiltes Konto",
         "outcome": {
           "reset": "Die Codex-Limits wurden zurückgesetzt.",
           "nothingToReset": "Derzeit gibt es nichts zurückzusetzen.",
           "noCredit": "Für dieses Konto ist kein Codex-Credit zum Zurücksetzen mehr übrig.",
           "alreadyRedeemed": "Dieser Credit zum Zurücksetzen wurde bereits verwendet."
         },
-        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "noQuota": "Für dieses Konto sind keine Kontingentdaten verfügbar.",
         "claudeAccount": "Claude-Konto",
         "googleAccount": "Gespeichertes Google-Konto",
         "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
@@ -25215,7 +25215,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung an {{computer}}"
+        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25245,7 +25245,7 @@
         "stopping": "Wird gestoppt…",
         "clear": "Entfernen",
         "endedNoDetails": "Keine Fehlerdetails verfügbar.",
-        "endedSavingNoChat": "Speichert noch. Gleich erneut.",
+        "endedSavingNoChat": "Wird noch gespeichert. Versuche es gleich erneut.",
         "endedFinishedNoChat": "Lauf beendet; kein Chat da.",
         "showMore": "Mehr anzeigen",
         "showLess": "Weniger anzeigen",
@@ -25427,7 +25427,7 @@
         "statusCanContinueNowAutoScheduled": "{{agent}} kann jetzt fortfahren. Die automatische Fortsetzung ist geplant. Öffne zum Abbrechen „Weitere Aktionen“.",
         "statusAccountOutOfQuotaAuto": "Das Kontingent für {{account}} ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Das Kontingent für dieses Konto ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
-        "continueAutomatically": "Automatisch fortfahren",
+        "continueAutomatically": "Automatisch fortsetzen",
         "switchingAutomatically": "Konten werden automatisch gewechselt",
         "continuesAt": "Fortsetzung: {{time}}",
         "switchAccountsAutomatically": "Konten automatisch wechseln",
@@ -25435,9 +25435,9 @@
         "resumeOnResetAt": "Bei Zurücksetzung der Nutzung fortsetzen ({{time}})"
       },
       "usageLimitAutoContinue": {
-        "cancelFailed": "Das automatische Fortsetzen konnte nicht abgebrochen werden. Erneut versuchen.",
+        "cancelFailed": "Das automatische Fortsetzen konnte nicht abgebrochen werden. Versuche es erneut.",
         "scheduled": "Automatische Fortsetzung dieses Chats durch Orca: {{time}}.",
-        "resumeFailed": "Automatisches Fortfahren konnte nicht wieder aktiviert werden. Erneut versuchen."
+        "resumeFailed": "Das automatische Fortsetzen konnte nicht wieder aktiviert werden. Versuche es erneut."
       },
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
@@ -30457,7 +30457,7 @@
     "confirm": "Git for Windows verwenden",
     "blocker": {
       "notWsl": "Dieses Projekt führt Git bereits unter Windows aus.",
-      "repair": "Behebe zuerst die WSL-Laufzeit dieses Projekts: Seine Distribution fehlt oder WSL ist nicht verfügbar.",
+      "repair": "Behebe zuerst das Problem mit der WSL-Laufzeitumgebung dieses Projekts: Die WSL-Distribution fehlt oder WSL ist nicht verfügbar.",
       "notWindowsDrive": "Ein Ordner dieses Projekts liegt nicht auf einem Windows-Laufwerk.",
       "gitMissing": "Git for Windows ist nicht installiert. Installiere es von git-scm.com und versuche es dann erneut.",
       "wslWorktrees": "WSL-Git hat diese Arbeitsbereiche erstellt. Git for Windows kann sie nicht lesen: {{paths}}. Wähle „Reparieren“, um sie auf Windows-Pfade umzustellen. Danach kann git in WSL-Terminals sie nicht mehr verwenden, genau wie bei Arbeitsbereichen, die Git for Windows erstellt hat. Alternativ kannst du die Arbeitsbereiche entfernen oder das Projekt weiterhin mit WSL-Git nutzen.",
