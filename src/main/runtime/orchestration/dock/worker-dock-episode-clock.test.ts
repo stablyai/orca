@@ -210,4 +210,42 @@ describe('worker dock episode clock', () => {
     refreshWorkerDockActivity(db, party, runtime)
     expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: base })
   })
+
+  it('keeps the first-observed turn date when a repeated turn marker follows on an older working state', () => {
+    const base = 1794657600000
+    vi.useFakeTimers({ now: base, toFake: ['Date'] })
+    const id = readyWorker('term_agy_late', 'pane_agy_late', 'incarnation_agy_late')
+    const firstObservedAt = base + 5 * 60_000
+    vi.setSystemTime(firstObservedAt)
+    let status: AgentStatusIpcPayload = {
+      paneKey: 'pane_agy_late',
+      state: 'working',
+      prompt: 'Investigate main bug',
+      connectionId: null,
+      receivedAt: firstObservedAt,
+      stateStartedAt: base,
+      turnStartedAt: firstObservedAt
+    }
+    const runtime: Parameters<typeof refreshWorkerDockActivity>[2] = {
+      readAgentStatusOfPanes: () => [status],
+      readObservedAgentStatusPaneIdentityFn: () => ({
+        kind: 'observed',
+        dispatchId: id,
+        terminalHandle: 'term_agy_late',
+        processIncarnation: 'incarnation_agy_late'
+      }),
+      getAgentStatusTerminalHandleForPaneKey: () => 'term_agy_late',
+      getTerminalProcessIncarnation: () => 'incarnation_agy_late'
+    }
+    refreshWorkerDockActivity(db, party, runtime)
+    expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: firstObservedAt })
+
+    // The dock first saw this still-working row after a turn boundary, so it dated the episode from
+    // turnStartedAt while stateStartedAt stayed older. A later PreInvocation keeps that date.
+    const repeatedAt = base + 6 * 60_000
+    vi.setSystemTime(repeatedAt)
+    status = { ...status, receivedAt: repeatedAt, turnStartedAt: repeatedAt }
+    refreshWorkerDockActivity(db, party, runtime)
+    expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: firstObservedAt })
+  })
 })

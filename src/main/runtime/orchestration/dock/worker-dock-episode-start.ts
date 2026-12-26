@@ -9,10 +9,16 @@ export type EpisodePrevious = {
   state: string
   changedAt: number
   episodeStart?: number | null
+  episodeRawStart?: number | null
 }
 
 const finiteTimestamp = (value: number | undefined): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+
+/** The raw working-state start the episode was dated against, before any turn marker. */
+export function statusRawEpisodeStart(status: AgentStatusIpcPayload | undefined): number | null {
+  return status ? finiteTimestamp(status.stateStartedAt) : null
+}
 
 /** Dates the episode from its evidence start; only structured rows date a monitoring mode change. */
 export function statusEpisodeStart(
@@ -24,13 +30,14 @@ export function statusEpisodeStart(
     const rawStart = finiteTimestamp(status.stateStartedAt)
     if (!wait) {
       // Some providers announce another turn inside one continuous working state (e.g. Antigravity
-      // PreInvocation). That keeps the working-state start rather than restarting the dock episode.
+      // PreInvocation). An unchanged raw working-state start keeps the episode clock already
+      // chosen for this row, even when that clock came from a turn marker on first observation.
       if (
         previous?.state === 'running' &&
         rawStart !== null &&
-        previous.episodeStart === rawStart
+        previous.episodeRawStart === rawStart
       ) {
-        return rawStart
+        return previous.episodeStart ?? rawStart
       }
       return finiteTimestamp(status.turnStartedAt) ?? rawStart
     }

@@ -16,7 +16,11 @@ import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/work
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
-import { statusEpisodeChangedAt, statusEpisodeStart } from './worker-dock-episode-start'
+import {
+  statusEpisodeChangedAt,
+  statusEpisodeStart,
+  statusRawEpisodeStart
+} from './worker-dock-episode-start'
 
 export type WorkerDockActivity = {
   episode: string
@@ -24,6 +28,8 @@ export type WorkerDockActivity = {
   changedAt: number
   /** The status timestamp that dated this episode, when the row carried one. */
   episodeStart?: number | null
+  /** The raw working-state start this episode was dated against, when the row carried one. */
+  episodeRawStart?: number | null
   /** The pane a fresh status was read from. */
   paneKey?: string
   /** Clean idle eviction; still ages out of the dock like an unverified row. */
@@ -241,6 +247,7 @@ export function deriveActivity(
           (db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'))
     const kept = previous?.get(id)
     const episodeStart = fresh && status ? statusEpisodeStart(status, backgroundWait, kept) : null
+    const episodeRawStart = fresh ? statusRawEpisodeStart(status) : null
     const episode = fresh ? JSON.stringify([row.process_incarnation, episodeStart, state]) : state
     const paneKey = fresh && pane ? pane : undefined
     if (kept?.episode === episode && kept.paneKey === paneKey) {
@@ -254,6 +261,7 @@ export function deriveActivity(
             ? kept.changedAt
             : statusEpisodeChangedAt(status, episodeStart, now, kept),
         episodeStart,
+        episodeRawStart,
         ...(paneKey ? { paneKey } : {}),
         ...(evictedIdle ? { exited: true } : {})
       })
