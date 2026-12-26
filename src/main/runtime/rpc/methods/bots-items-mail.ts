@@ -41,7 +41,7 @@ import {
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteQuestionEdge } from '../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { botChatTakingMail } from './bots-chats'
+import { botChatTakingMail } from './bots-chat-reach'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
@@ -185,7 +185,10 @@ export async function sendBotItemMail(
   for (const question of answeredChatQuestions(owed.changes)) {
     try {
       await runtime.ensureStructuredAgentSessionHost()
-      await getStructuredAgentSessionHost()?.skipAsyncQuestions(question.sessionId, question.itemId)
+      await getStructuredAgentSessionHost()?.mutations.skipAsyncQuestions(
+        question.sessionId,
+        question.itemId
+      )
     } catch (error) {
       console.warn('[bots] could not settle an answered chat question', error)
     }

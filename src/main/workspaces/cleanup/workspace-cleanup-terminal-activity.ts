@@ -1,4 +1,3 @@
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { inspectPtyProviderProcess } from '../../providers/pty/process-inspection'
 import { worktreePtyOwnership } from '../../providers/pty/worktree-ownership'
@@ -16,6 +15,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import { summaryHostId } from './workspace-cleanup-folder-membership'
 import type { WorkspaceCleanupBlocker } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorkspaceOverviewPart } from '../../runtime/workspaces/process-listing/workspace-overview-part'
 
 export type WorkspaceCleanupTerminalActivity = 'idle' | 'running' | 'unknown'
 
@@ -183,13 +183,14 @@ export type WorkspaceCleanupRemovalEvidence = {
  * minutes old by then, and a turn that started since leaves the process tree unchanged. Null when the
  * row can't be read, so nothing can prove the workspace idle. */
 export async function readWorkspaceCleanupRemovalEvidence(
-  runtime: WorkspaceCleanupTerminalRuntime & Pick<OrcaRuntimeService, 'getWorktreePs'>,
+  runtime: WorkspaceCleanupTerminalRuntime,
+  overview: Pick<WorkspaceOverviewPart, 'getWorktreePs'>,
   worktreeId: string
 ): Promise<WorkspaceCleanupRemovalEvidence | null> {
   const inspection = await inspectWorkspaceCleanupTerminals(runtime, worktreeId)
   // Read after the inspections, closest to the answer. Scoped to one worktree, so the default page holds
   // its row on every host; cleanup removes this host's.
-  const ps = await runtime.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {
+  const ps = await overview.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {
     console.warn('[workspace-cleanup] worktree.ps unreadable; keeping workspace', error)
     return null
   })
