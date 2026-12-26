@@ -24209,6 +24209,7 @@
         "startFailed": "Impossible de démarrer {{distro}}. Vérifiez-le dans Paramètres → Serveurs Orca distants.",
         "unverifiable": "Orca n'a pas pu vérifier si {{distro}} est en cours d'exécution",
         "startToSend": "Démarrez {{distro}} pour envoyer.",
+        "startToLoad": "Démarrer {{distro}} pour charger",
         "startDistro": "Démarrer {{distro}}"
       },
       "interruptedContinue": {
