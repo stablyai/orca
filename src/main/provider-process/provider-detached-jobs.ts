@@ -7,7 +7,7 @@ const READ_TIMEOUT_MS = 5_000
 /** The helper's EXIT_USAGE. */
 const PROVIDER_EXEC_USAGE_EXIT = 64
 
-/** `running` holds off an automatic close; `unknown` (a failed read) asks again later. */
+/** `running` holds off an automatic close; `unknown` (a failed read, or an agent whose jobs can't be told) asks again later. */
 export type ProviderDetachedJobs = 'none' | 'running' | 'unknown'
 
 /** Whether stopping this agent would end a job its tools left running on its own (nohup, setsid). */

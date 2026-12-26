@@ -583,7 +583,8 @@ static int carries_tree_tag(pid_t pid, const char *tag) {
         } else if (length >= sizeof XPC_APP_SERVICE_ENTRY - 1 &&
                    memcmp(p, XPC_APP_SERVICE_ENTRY, sizeof XPC_APP_SERVICE_ENTRY - 1) == 0 &&
                    (own_service == NULL ||
-                    strcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service) != 0)) {
+                    length != sizeof XPC_SERVICE_ENTRY - 1 + strlen(own_service) ||
+                    memcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service, strlen(own_service)) != 0)) {
             return 0;
         }
     }
@@ -1567,7 +1568,8 @@ static long long row_age(const struct proc_row *row) {
     return age > 0 ? age : 0;
 }
 
-// While the CLI lives its parent is the wrapper that started it. 1 it is, 0 it isn't, -1 unreadable.
+// A CLI's parent is the wrapper until either exits; an inherited tag alone doesn't prove one.
+// 1 it is, 0 it isn't, -1 unreadable.
 static int started_by_wrapper(const struct proc_row *cli) {
     int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, cli->ppid};
     struct kinfo_proc parent;
