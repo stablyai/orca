@@ -23,6 +23,9 @@ import {
   isRepoPackRepackActive,
   verifyGitDirMatchesCommonDir
 } from './repo-pack-repack-store'
+import { refreshPackIndexUnderHeldLock } from './repo-pack-index-held-lock'
+import { recheckSwappedPackIndex } from './repo-pack-index-swap'
+import { dropBrokenPackIndex, recoverAbandonedPackIndexSwap } from './repo-pack-index-swap-recovery'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
@@ -100,7 +103,14 @@ export async function maintainRepoPackIndex(
     admissionTier: 'background' as const
   }
   const gitOptions = { ...routeOptions, signal }
+  // Held-lock swaps run only here, so only these stores can need the repairs.
+  const canRepairSwap = !args.wslDistro && process.platform !== 'win32'
   try {
+    if (canRepairSwap) {
+      // Both run even with the option off or few packs left, so neither can strand a clone.
+      await recoverAbandonedPackIndexSwap(args.commonDir)
+      await recheckSwappedPackIndex(args.commonDir, () => hasActiveMaintenanceLock(args.commonDir))
+    }
     if (
       !args.forceRepair &&
       !pendingPromisorMidxRepairs.has(packIndexCacheKey(args.commonDir, args.wslDistro)) &&
@@ -152,6 +162,10 @@ export async function maintainRepoPackIndex(
     }
     const paths = isWindowsAbsolutePathLike(commonDir) ? win32 : posix
     const directory = paths.join(commonDir, 'objects', 'pack')
+    // Git refuses to rewrite an index that names a deleted pack, so every later write would fail.
+    if (canRepairSwap && (await dropBrokenPackIndex(directory).catch(() => false))) {
+      span.setAttribute('git.pack_index_dropped_broken', true)
+    }
     const stamp = await readRepoPackDirectoryStamp(directory)
     if (!stamp) {
       return outcome('below_threshold')
@@ -166,12 +180,7 @@ export async function maintainRepoPackIndex(
     ) {
       return outcome('unchanged')
     }
-    if (
-      signal.aborted ||
-      !args.canWrite() ||
-      isRepoPackRepackActive(commonDir) ||
-      (await hasActiveMaintenanceLock(commonDir))
-    ) {
+    if (signal.aborted || !args.canWrite() || isRepoPackRepackActive(commonDir)) {
       return outcome('deferred')
     }
     const probe = await probeRepoPackIndexDirectoryCached(
@@ -181,12 +190,7 @@ export async function maintainRepoPackIndex(
       signal
     )
     span.setAttribute('git.pack_index_pack_count_floor', probe.packCountFloor)
-    if (
-      signal.aborted ||
-      !args.canWrite() ||
-      isRepoPackRepackActive(commonDir) ||
-      (await hasActiveMaintenanceLock(commonDir))
-    ) {
+    if (signal.aborted || !args.canWrite() || isRepoPackRepackActive(commonDir)) {
       return outcome('deferred')
     }
     if (probe.timedOut) {
@@ -198,6 +202,20 @@ export async function maintainRepoPackIndex(
     }
     if (!needsPromisorRepair && probe.packCountFloor < PACK_INDEX_THRESHOLD) {
       return outcome('below_threshold')
+    }
+    if (await hasActiveMaintenanceLock(commonDir)) {
+      span.setAttribute('git.pack_index_lock_held', true)
+      return outcome(
+        await refreshPackIndexUnderHeldLock({
+          repoPath: args.repoPath,
+          commonDir,
+          isWsl: Boolean(args.wslDistro),
+          hasPackBitmap: probe.hasPackBitmap,
+          env: offlineEnv,
+          signal,
+          canWrite: () => args.canWrite() && !isRepoPackRepackActive(commonDir)
+        })
+      )
     }
     const startedAt = Date.now()
     // Git 2.20+: writes lookup metadata atomically without rewriting or deleting packs.

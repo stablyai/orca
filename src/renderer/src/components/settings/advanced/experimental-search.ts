@@ -166,6 +166,22 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.shallowCloneRepack.kw.maintenance', 'maintenance'],
           ['settings.experimental.shallowCloneRepack.kw.disk', 'disk']
         ])
+      },
+      packIndexDuringMaintenance: {
+        title: translate(
+          'settings.experimental.packIndexDuringMaintenance.title',
+          'Keep Git fast during long cleanups'
+        ),
+        description: translate(
+          'settings.experimental.packIndexDuringMaintenance.description',
+          'When Git’s own cleanup runs for a long time in a large clone, keep its pack index up to date so commands stay fast. macOS and Linux only. Needs Git 2.56 or later.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.packIndexDuringMaintenance.kw.git', 'git'],
+          ['settings.experimental.packIndexDuringMaintenance.kw.maintenance', 'maintenance'],
+          ['settings.experimental.packIndexDuringMaintenance.kw.slow', 'slow']
+        ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )

@@ -3526,6 +3526,15 @@
           "disk": "disk"
         }
       },
+      "packIndexDuringMaintenance": {
+        "title": "Keep Git fast during long cleanups",
+        "description": "When Git’s own cleanup runs for a long time in a large clone, keep its pack index up to date so commands stay fast. macOS and Linux only. Needs Git 2.56 or later.",
+        "kw": {
+          "git": "git",
+          "maintenance": "maintenance",
+          "slow": "slow"
+        }
+      },
       "macTerminalHostIdentity": {
         "title": "Keep local network access in terminals",
         "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",

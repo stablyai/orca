@@ -156,6 +156,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalSlackQuestionCards?: boolean
     /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
     experimentalShallowCloneRepack?: boolean
+    /** Experimental: refresh the pack index while Git's own maintenance runs. Host-owned; default off. */
+    experimentalPackIndexDuringMaintenance?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting &

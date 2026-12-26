@@ -71,7 +71,9 @@ export function installBackendWorktreeWatchers(
     getWorkingAgentCount: () => lease.countEligible(),
     getActiveAgentWorktreeIds: () => lease.listActiveMaintenanceWorktreeIds(),
     getRepoPathById: (id) => store.getRepo(id)?.path,
-    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
+    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true,
+    isPackIndexDuringMaintenanceEnabled: () =>
+      store.getSettings().experimentalPackIndexDuringMaintenance === true
   })
   const onVisibility = (_event: unknown, payload: unknown): void => {
     if (disposed) {
