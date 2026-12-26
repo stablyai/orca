@@ -10,7 +10,7 @@ import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structu
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */

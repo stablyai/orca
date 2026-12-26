@@ -1,6 +1,6 @@
 // The model side of a fallback move: where the chat ran, and keeping the model it moved to.
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { fallbackEntryTarget } from '../../../../shared/settings/fallback-agent-entries'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { fallbackEntryTarget } from '#shared/settings/fallback-agent-entries'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type {
   UsageLimitFallbackEntry,

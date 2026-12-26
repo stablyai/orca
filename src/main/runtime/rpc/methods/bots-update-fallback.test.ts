@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
-import { applyBotUpdates, type BotHostUpdates } from '../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { SCOPE } from '../../../bots/team-share/teammate-tabs.test-support'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'

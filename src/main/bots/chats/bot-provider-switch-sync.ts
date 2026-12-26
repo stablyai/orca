@@ -11,7 +11,7 @@ import { botLaunchFromChoices, BotLaunchSchema } from '../../../shared/bots/chat
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { SharedFallbackAgentsSettings } from '../../../shared/settings/shared-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '#shared/settings/shared-fallback-agents'
 import type {
   ProviderSwitchSource,
   ProviderSwitchedHook

@@ -1,14 +1,14 @@
 // What the bot's fallback picker sends: the same bots.update fields `orca bot set --fallback` sends.
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   type BotFallbackEntry,
   type BotFallbackMode,
   botFallbackFields,
   botOwnFallbackEntries,
   effectiveBotFallbackEntries
-} from '../../../../../shared/bots/bot-fallback-agents'
-import type { SharedFallbackAgentsSettings } from '../../../../../shared/settings/shared-fallback-agents'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/bots/bot-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '#shared/settings/shared-fallback-agents'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 
 type FallbackUpdate = Pick<
   BotUpdateParams['updates'],

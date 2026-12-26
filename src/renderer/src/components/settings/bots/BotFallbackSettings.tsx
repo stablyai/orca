@@ -17,15 +17,15 @@ import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { botTarget } from '@/lib/bot-hosts'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botLastFallbackSides } from '../../../../../shared/bots/bot-last-fallback-sides'
+import type { Bot } from '#shared/bot-types'
+import { botLastFallbackSides } from '#shared/bots/bot-last-fallback-sides'
 import {
   type BotFallbackMode,
   botFallbackMode,
   botOwnFallbackEntries,
   effectiveBotFallbackEntries
-} from '../../../../../shared/bots/bot-fallback-agents'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/bots/bot-fallback-agents'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { botFallbackModeUpdate, botOwnFallbackUpdate } from './bot-fallback-mode-edit'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
