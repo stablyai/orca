@@ -122,6 +122,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mailPayloadDisplayText(json.message.payload)).toBe(
       `\`\`\`\n${JSON.stringify(forged)}\n\`\`\``
     )
+    expect(mailPayloadDisplayText(json.message.payload.slice(0, -1))).toBeNull()
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.

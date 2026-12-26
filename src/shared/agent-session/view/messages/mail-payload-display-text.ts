@@ -11,7 +11,8 @@ function payloadForPeople(payload: string): string | null {
     }
     return typeof senderPayload === 'string' ? senderPayload : JSON.stringify(senderPayload)
   } catch {
-    return payload
+    // Cut short on a shortened chat row.
+    return null
   }
 }
 
