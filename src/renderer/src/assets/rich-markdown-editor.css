@@ -7,6 +7,7 @@
   flex: 1;
   flex-direction: column;
   background: var(--editor-surface);
+  container-type: inline-size;
 }
 
 .rich-markdown-editor-layout {
