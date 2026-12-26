@@ -33,7 +33,7 @@ it('shows the prompt of an incoming Codex delegation without making it a user me
     blocks: [
       {
         type: 'text',
-        text: 'Task delegated from Codex thread 5b67ecb0-de30-40f2-9cbf-88512268266e.\n\nReview the parser for < and &lt;.\nReport the cases.'
+        text: 'Review the parser for < and &lt;.\nReport the cases.'
       }
     ]
   })

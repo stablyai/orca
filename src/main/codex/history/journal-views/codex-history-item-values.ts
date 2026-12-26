@@ -36,18 +36,10 @@ import {
 import {
   HISTORY_ASSOCIATION,
   HISTORY_ITEM_TIMINGS,
+  copyKnown,
   historyToolOutputText,
   CODEX_OUTPUT_PREFIX
 } from './codex-history-source-facts'
-
-function copyKnown(
-  source: Record<string, unknown>,
-  keys: readonly string[]
-): Record<string, unknown> {
-  return Object.fromEntries(
-    keys.filter((key) => source[key] != null).map((key) => [key, source[key]])
-  )
-}
 
 /** Canonical spellings use the same semantic readers as the live pure projection. */
 export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null {
