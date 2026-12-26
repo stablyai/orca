@@ -188,7 +188,7 @@ export function applyJournalDomainItem(
     kind: 'item',
     itemId: rawId,
     revision,
-    body: stampToolCallTiming(input.body, previous?.body, savedAt, !options.recovered),
+    body: stampToolCallTiming(input.body, previous?.body, savedAt, options),
     ...journalRowBase(epoch, sequence, options.fence, options.observedAt ?? savedAt),
     ownerFence: Number(stored?.owner_fence ?? options.ownerFence ?? options.fence),
     ...(options.executionOwner !== undefined ? { executionOwner: options.executionOwner } : {}),

@@ -1,3 +1,4 @@
+import { toolCallTimingReserveBytes } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { JournalRetainedOutput } from '../agent-session-journal/writing/journal-writer-step'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -18,9 +19,10 @@ export function writeMcpAppRow(
   retainedOutput?: JournalRetainedOutput
 ): void | (() => void) {
   if (sink.tryReviseResolvedItemAndPublish) {
-    // Resolving a kept attachment can restore the saved snapshot marker.
+    // Resolving a kept attachment or missing-app withdrawal can restore saved host timing and snapshot marker.
     const bytes =
       estimateStructuredAgentSessionItemBytes(identity, body) +
+      toolCallTimingReserveBytes(body) +
       (kind === 'codex-kept-tool' ? 32 : 0)
     sink.tryReviseResolvedItemAndPublish(
       bytes + (retainedOutput?.bytes ?? 0),

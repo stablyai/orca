@@ -1,3 +1,9 @@
+import { AGENT_JOURNAL_TOOL_TIMING_BYTES } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import type { AgentJournalMcpApp } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { hasAppData, mcpAppReferenceBytes } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
+import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
+import { appResourceUri, type CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
+import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexHelperToolDrop, CodexHelperToolWrite, KeptToolWrite } from './codex-kept-tool'
 import { isCommand, matchesOldCall, type KeptCallComparison } from './codex-kept-tool-comparison'
 import * as cut from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
@@ -68,7 +74,7 @@ export function writeKeptSnapshotItem(
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
   turnId: string | null,
-  options: AgentJournalRowAttribution,
+  options: AgentJournalRowAttribution & { observedAt?: number; liveToolTiming?: boolean },
   revision?: number
 ) {
   return (
@@ -78,6 +84,55 @@ export function writeKeptSnapshotItem(
       options
     ) ?? CODEX_JOURNAL_ADMITTED
   )
+}
+
+export function reviseKeptSnapshotTool(
+  revise: NonNullable<StructuredAgentSessionEventSink['tryReviseResolvedItemAndPublish']>,
+  params: {
+    threadId: string
+    turnId: string
+    helperSnapshot: true | 'capture' | 'recover' | 'running'
+    identity: AgentJournalItemIdentity
+    body: AgentJournalToolCallItem
+    item: CodexThreadItem
+    attribution: AgentJournalRowAttribution & { observedAt?: number; liveToolTiming?: boolean }
+    mcpApps?: CodexMcpAppCapture
+    attach: (mcpApp: AgentJournalMcpApp, retainedOutput?: JournalRetainedOutput) => void
+  }
+) {
+  const { threadId, turnId, helperSnapshot, identity, body, item, attribution, mcpApps, attach } =
+    params
+  if (helperSnapshot !== true && item.type !== 'commandExecution' && item.arguments === undefined) {
+    body.input = undefined
+  }
+  const baseBytes = estimateStructuredAgentSessionItemBytes(identity, body)
+  const reserveBytes = baseBytes + AGENT_JOURNAL_TOOL_TIMING_BYTES
+  const options = { ...attribution, lifecycle: true as const }
+  const withdraw = (app: AgentJournalMcpApp, extra: number) =>
+    revise(reserveBytes + extra + 32, { kind: 'missing-mcp-app', identity, app }, options)
+  const onOutcome = mcpApps?.afterSnapshot(threadId, turnId, item, baseBytes, attach, withdraw)
+  const request = {
+    kind: 'codex-kept-tool' as const,
+    identity,
+    body,
+    hasArguments: item.arguments !== undefined,
+    guarded: helperSnapshot === true ? undefined : helperSnapshot,
+    appData: !!onOutcome && hasAppData(item.result),
+    capture: !!onOutcome && (appResourceUri(item) || true)
+  }
+  const extraBytes =
+    item.type === 'mcpToolCall' && body.output ? mcpAppReferenceBytes(body.mcpIdentity) : 4 * 1024
+  return revise(reserveBytes + extraBytes, request, options, (result) => {
+    // Reserve retained text on demand. A worst-case reservation can reject the whole replay.
+    const held = result.retainedOutput
+    if (held && result.kind === 'dropped' && !result.reason) {
+      const retry = { ...request, retainedRevision: held.revision }
+      if (revise(held.bytes, retry, options, onOutcome).accepted) {
+        return
+      }
+    }
+    onOutcome?.(result)
+  })
 }
 
 export function snapshotBody(

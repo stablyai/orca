@@ -71,7 +71,7 @@ export function resolveCodexHelperTool(
   if (!row || saved?.kind !== 'tool-call') {
     return incoming.mcpApp || item.guarded === 'capture'
       ? { kind: 'dropped' }
-      : writeSnapshot(item, incoming, reservedBytes)
+      : mergeWithinReservation({ item, reservedBytes }, snapshotBody(item, incoming))
   }
   if (
     item.guarded &&
@@ -101,7 +101,7 @@ export function resolveCodexHelperTool(
     saved.state === 'running' ||
     saved.endedAs
   ) {
-    return writeSnapshot(item, incoming, reservedBytes)
+    return mergeWithinReservation(write, snapshotBody(item, incoming))
   }
   const result = compareKeptResult(saved, incoming, call, () => readLegacyPreview(write))
   const settled = settleKeptOutput(write, call, result)
@@ -115,20 +115,13 @@ export function resolveCodexHelperTool(
     return updated
   }
   if (result.sameCommand && result.finalizes && (owner || result.provisional)) {
-    return writeSnapshot(item, incoming, reservedBytes)
+    return mergeWithinReservation(write, snapshotBody(item, incoming))
   }
   if (supersedesStreamingFailure(saved, incoming, result.shorter)) {
-    return { kind: 'resolved', item }
+    const body = keepAgentJournalToolTiming(incoming, saved)
+    return { kind: 'resolved', item: { ...item, body } }
   }
   return dropKeptTool(write, call, result, turnKey)
-}
-
-function writeSnapshot(
-  item: CodexHelperToolWrite,
-  incoming: AgentJournalToolCallItem,
-  reservedBytes: number
-): timeline.JournalTimelineItemResult {
-  return mergeWithinReservation({ item, reservedBytes }, snapshotBody(item, incoming))
 }
 
 function readSavedCall({ view, itemId }: KeptToolWrite): AgentJournalToolCallItem | undefined {
@@ -217,7 +210,7 @@ function settleKeptOutput(
     return { kind: 'dropped' }
   }
   if (preview && after && prior.output && !cut.matchesSavedPrefix(prior.output, after.head)) {
-    return writeSnapshot(item, incoming, write.reservedBytes)
+    return mergeWithinReservation(write, snapshotBody(item, incoming))
   }
   return mergeWithinReservation(write, {
     ...prior,
