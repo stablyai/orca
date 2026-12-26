@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ClaudeManagedAccount } from '../../shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
@@ -12,9 +12,9 @@ import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-ca
 import type { WslSpec } from '../wsl/execution/wsl-runner'
 import { ClaudeRuntimeAuthService } from './runtime-auth-service'
 
-const wsl = vi.hoisted(() => ({
-  /** Null: `wsl --list --running` fails. */
-  running: [] as string[] | null,
+/** `running` null: `wsl --list --running` fails. */
+const wsl = vi.hoisted((): { running: string[] | null; home: string; run: Mock } => ({
+  running: [],
   home: '',
   run: vi.fn()
 }))

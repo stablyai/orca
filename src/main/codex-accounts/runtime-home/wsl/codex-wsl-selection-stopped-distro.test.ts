@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type * as DistroCatalog from '../../../wsl/discovery/distro-catalog'
 import { createSettings } from '../runtime-home-settings-test-fixtures'
@@ -9,7 +9,7 @@ import {
   testState
 } from '../runtime-home-service-test-harness'
 
-const wsl = vi.hoisted(() => ({ running: [] as string[], run: vi.fn() }))
+const wsl = vi.hoisted((): { running: string[]; run: Mock } => ({ running: [], run: vi.fn() }))
 vi.mock(import('node:os'), async (importOriginal) => ({
   ...(await importOriginal()),
   homedir: () => testState.fakeHomeDir
