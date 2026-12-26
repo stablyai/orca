@@ -6315,6 +6315,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "Ouverture de {{agent}} dans le terminal",
+            "queueInChat": "Mettez des messages en file d'attente en attendant.",
+            "switchToChat": "Passer au chat",
             "dabd226118": "Ignorer",
             "34dd5ee38b": "Réessayer",
             "ed2a664f8b": "Impossible de créer le worktree",
@@ -7613,6 +7616,7 @@
             "earlierReading": "Relevé antérieur du {{time}}",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
             "resetsIn": "Réinitialisation dans {{duration}}",
+            "resetAt": "Réinitialisé : {{time}}",
             "refreshProvider": "Actualiser l’utilisation de {{provider}}",
             "refreshing": "Actualisation…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -7799,6 +7803,7 @@
             "accounts": "Comptes"
           },
           "InlineUsageBars": {
+            "resetAt": "réinitialisé : {{time}}",
             "resetsIn": "réinitialisation dans {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -21675,7 +21680,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "L’hôte d’exécution enregistré ne correspond plus à cette configuration du projet.",
-          "projectSetupNotReady": "La configuration du projet sur l'hôte d'automatisation sélectionné est {{setupState}}."
+          "projectSetupNotReady": "La configuration du projet sur l'hôte d'automatisation sélectionné est {{setupState}}.",
+          "missingProject": "Le projet cible n’est plus disponible.",
+          "missingWorkspace": "L’espace de travail cible n’est plus disponible.",
+          "connectSshHost": "Connectez-vous à cet hôte SSH avant une exécution manuelle.",
+          "sshHostConnecting": "La connexion à cet hôte SSH est toujours en cours.",
+          "checkingRemoteServer": "Vérification du serveur distant sélectionné avant l’exécution manuelle.",
+          "reconnectRemoteServer": "Reconnectez-vous à ce serveur distant avant une exécution manuelle.",
+          "remoteServerNotReady": "Le serveur distant sélectionné n’est pas encore prêt à exécuter des automatisations."
         },
         "launchSettings": {
           "needsFreshSession": "Les paramètres de lancement de l’agent nécessitent une nouvelle session à chaque exécution."
@@ -27234,6 +27246,8 @@
     "title": "Agents",
     "total": "{{count}} au total",
     "close": "Fermer le tableau de bord",
+    "overWorkspace": "Par-dessus votre espace de travail",
+    "escClose": "Fermer",
     "settings": {
       "showIdle": "Afficher les agents inactifs",
       "showIdleCopy": "Inclure les agents restés silencieux pendant 30 minutes sans signaler leur achèvement. Masqués par défaut."

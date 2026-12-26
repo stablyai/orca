@@ -1450,6 +1450,8 @@
     "title": "Agentes",
     "total": "{{count}} no total",
     "close": "Fechar painel",
+    "overWorkspace": "Sobreposto ao seu espaço de trabalho",
+    "escClose": "Fechar",
     "settings": {
       "showIdle": "Mostrar agentes inativos",
       "showIdleCopy": "Inclui agentes que ficaram inativos por 30 minutos sem relatar conclusão. Ocultos por padrão."
@@ -6741,6 +6743,7 @@
             "earlierReading": "Leitura anterior de {{time}}",
             "modelWeeklyLimit": "Limite semanal do {{model}}: {{usage}}",
             "resetsIn": "Redefinição em {{duration}}",
+            "resetAt": "Redefinido: {{time}}",
             "refreshProvider": "Atualizar uso de {{provider}}",
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6935,6 +6938,7 @@
             "accounts": "Contas"
           },
           "InlineUsageBars": {
+            "resetAt": "redefinido: {{time}}",
             "resetsIn": "redefinição em {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -18655,7 +18659,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "O host de execução salvo não corresponde mais a esta configuração do projeto.",
-          "projectSetupNotReady": "A configuração do projeto no host de automação selecionado está {{setupState}}."
+          "projectSetupNotReady": "A configuração do projeto no host de automação selecionado está {{setupState}}.",
+          "missingProject": "O projeto de destino não está mais disponível.",
+          "missingWorkspace": "O espaço de trabalho de destino não está mais disponível.",
+          "connectSshHost": "Conecte-se a este host SSH antes de executar manualmente.",
+          "sshHostConnecting": "Este host SSH ainda está se conectando.",
+          "checkingRemoteServer": "Verificando o servidor remoto selecionado antes da execução manual.",
+          "reconnectRemoteServer": "Reconecte-se a este servidor remoto antes de executar manualmente.",
+          "remoteServerNotReady": "O servidor remoto selecionado ainda não está pronto para executar automações."
         },
         "launchSettings": {
           "needsFreshSession": "As configurações de inicialização do agente exigem uma nova sessão a cada execução."
@@ -23541,6 +23552,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "Abrindo {{agent}} no terminal",
+            "queueInChat": "Coloque mensagens na fila enquanto espera.",
+            "switchToChat": "Mudar para chat",
             "dabd226118": "Descartar",
             "34dd5ee38b": "Tentar novamente",
             "ed2a664f8b": "Não foi possível criar a worktree",
