@@ -1,13 +1,13 @@
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { claudeLaunchAccountId } from '#shared/agent-accounts/claude/claude-pane-account-folder'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ClaudeAccountSelectResult,
   ClaudeHostRunningSessionsMove
-} from '../../../../shared/agent-accounts/managed-account-types'
-import type { SessionMoveReply } from '../../../../shared/agent-accounts/usage-limited-switch'
+} from '#shared/agent-accounts/managed-account-types'
+import type { SessionMoveReply } from '#shared/agent-accounts/usage-limited-switch'
 import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
   announceHostAccountMove,

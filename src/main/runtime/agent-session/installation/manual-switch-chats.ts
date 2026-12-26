@@ -1,12 +1,12 @@
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS as startWait } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS } from '../../../../shared/agent-session/lifecycle/resume/agent-session-restart-continue-timeout'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS } from '#shared/agent-session/lifecycle/resume/agent-session-restart-continue-timeout'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { randomUUID } from 'node:crypto'
-import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import * as tabs from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import * as prompts from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-queue'
 import { moving } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
@@ -181,7 +181,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           signal: host.moveSignal(),
           current: open,
           operationId: createStructuredAgentSessionOperationId(randomUUID),
-          beginChatWorkerMove: runtime.beginChatWorkerMove,
+          beginChatWorkerMove: runtime.parts.chatHost.beginChatWorkerMove,
           hasActiveWorkerDispatch:
             host.deps.hasActiveWorkerDispatch ?? (() => !!runtime.parts.orchestration.openedDb),
           facts: {
