@@ -1,20 +1,21 @@
 import type { AppState } from '@/store/types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../../shared/worktree/id'
+} from '../../../../../shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { buildValidWorktreeIdsForSessionHydration } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../shared/worktree/id'
 import {
   awaitsListing,
   isOfferedInNotice
 } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { collectMovedInRuntimeWorkspaces } from '@/runtime/window-ownership/window-ownership-move-in-detection'
+import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -23,9 +24,9 @@ import {
   currentWindowKey,
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { siblingOfGoneWorkspace } from './gone-workspace-drafts'
+import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
@@ -78,12 +79,8 @@ export function strandedDraftWorkspace(
       return 'wait'
     }
     const sibling = siblingOfGoneWorkspace(state, worktreeId, draftHostId)
-    const siblingHost = parseExecutionHostId(sibling?.executionHostId)
     // Its text would stay unseen until that server is back.
-    return sibling &&
-      (siblingHost?.kind !== 'runtime' || isRuntimeConnected(state, siblingHost.environmentId))
-      ? sibling
-      : 'active'
+    return sibling && isReachable(state, sibling.executionHostId) ? sibling : 'active'
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)
@@ -91,10 +88,37 @@ export function strandedDraftWorkspace(
   if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
     return 'wait'
   }
+  // The server's layout can still bring the file's own tab, with this text.
+  if (host.kind === 'runtime' && awaitsServerFrames(state, host.environmentId, worktreeId)) {
+    return 'wait'
+  }
   // Its window recovers it; main refuses a tab from this one.
   return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
+}
+
+/** Where a notice's Reopen tries a gone workspace's text, in turn; never a server it would have to start. */
+export function reopenPlaces(
+  state: AppState,
+  { worktreeId, runtimeEnvironmentId }: PersistedOpenFile
+): ReturnType<typeof recoveredDraftPlace>[] {
+  const environmentId = runtimeEnvironmentId?.trim()
+  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
+  const sibling = siblingOfGoneWorkspace(state, worktreeId, hostId)
+  const activeHostId =
+    state.activeWorkspaceExecutionHostId ??
+    (state.activeWorktreeId
+      ? getResolvedExecutionHostIdForWorktree(state, state.activeWorktreeId)
+      : undefined)
+  return [
+    ...(sibling && isReachable(state, sibling.executionHostId) ? [sibling] : []),
+    ...(state.activeWorktreeId &&
+    state.activeWorktreeId !== sibling?.worktreeId &&
+    isReachable(state, activeHostId)
+      ? (['active'] as const)
+      : [])
+  ].map((place) => recoveredDraftPlace(state, worktreeId, place))
 }
 
 function isArchivedWorkspace(state: AppState, worktreeId: string): boolean {
@@ -120,6 +144,11 @@ function serverListsConfirmAbsence(
     (repoId !== undefined && !findIndexedRepoOwnerForHost(state.repos, repoId, hostId)) ||
     workspaceCatalogConfirmsAbsence(state, worktreeId, hostId)
   )
+}
+
+function isReachable(state: AppState, hostId: ExecutionHostId | null | undefined): boolean {
+  const host = parseExecutionHostId(hostId)
+  return host?.kind !== 'runtime' || isRuntimeConnected(state, host.environmentId)
 }
 
 function isRuntimeConnected(state: AppState, environmentId: string): boolean {
