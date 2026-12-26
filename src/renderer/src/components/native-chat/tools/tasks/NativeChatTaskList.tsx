@@ -5,9 +5,11 @@ import {
   CircleMinus,
   CircleX,
   ChevronRight,
-  ListChecks
+  ListChecks,
+  X
 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -147,48 +149,67 @@ export function NativeChatTaskList({
   list,
   previous,
   presentation = 'inline',
-  disclosureKey
+  disclosureKey,
+  onDismiss
 }: {
   list: TaskList
   previous?: TaskList
   presentation?: 'inline' | 'composer'
   /** Identity the full list's open state is remembered under while its row is unmounted. */
   disclosureKey?: string
+  /** Hides this snapshot from the composer tray; the inline history keeps it. */
+  onDismiss?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const fullList = useNativeChatDisclosure(disclosureKey, false)
   const completed = nativeChatCompletedTaskCount(list)
   if (presentation === 'composer') {
+    const dismissLabel = t('components.native-chat.notices.dismiss', 'Dismiss')
     return (
       <div
         data-composer-tray-row=""
         className="transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
       >
         <Collapsible>
-          <CollapsibleTrigger asChild>
-            <button
-              type="button"
-              className="group group/timeline-row flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <ListChecks aria-hidden className="size-4 shrink-0" />
-              <span className="flex-1 font-medium">
-                {t('components.native-chat.taskList.title', 'Tasks')}
-              </span>
-              <span
-                className="tabular-nums"
-                aria-label={taskProgressLabel(completed, list.tasks.length, t)}
+          <div className="flex items-center">
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="group group/timeline-row flex min-w-0 flex-1 items-center gap-1.5 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                {completed}/{list.tasks.length}
-              </span>
-              <ChevronRight
-                aria-hidden
-                className={cn(
-                  'size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none',
-                  NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS
-                )}
-              />
-            </button>
-          </CollapsibleTrigger>
+                <ListChecks aria-hidden className="size-4 shrink-0" />
+                <span className="flex-1 font-medium">
+                  {t('components.native-chat.taskList.title', 'Tasks')}
+                </span>
+                <span
+                  className="tabular-nums"
+                  aria-label={taskProgressLabel(completed, list.tasks.length, t)}
+                >
+                  {completed}/{list.tasks.length}
+                </span>
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    'size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none',
+                    NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS
+                  )}
+                />
+              </button>
+            </CollapsibleTrigger>
+            {onDismiss ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="mr-1.5 shrink-0"
+                aria-label={dismissLabel}
+                title={dismissLabel}
+                onClick={onDismiss}
+              >
+                <X />
+              </Button>
+            ) : null}
+          </div>
           <CollapsibleContent animation="height">
             <div className="max-h-40 overflow-y-auto px-3 pb-2 text-xs text-muted-foreground scrollbar-sleek">
               <NativeChatChecklist list={list} />

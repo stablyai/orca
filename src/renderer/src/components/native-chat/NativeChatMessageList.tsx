@@ -417,6 +417,7 @@ export function NativeChatMessageList({
             messages={turnRows.structureMessages ?? turnRows.messages}
             turnKeys={turnRows.turnKeys}
             inline={scope.inSheet}
+            scopeKey={transcriptKey}
           />
           {scope.footer}
         </div>

@@ -15,7 +15,7 @@ export function nativeChatTaskListFromCall(
   return callSnapshots.get(call) ?? null
 }
 
-type DockEntry = { list: NativeChatTaskList; running: boolean }
+type DockEntry = { list: NativeChatTaskList; running: boolean; id: string }
 const snapshots = new WeakMap<NativeChatMessage, DockEntry[] | null>()
 
 function messageSnapshots(message: NativeChatMessage): DockEntry[] | null {
@@ -25,14 +25,20 @@ function messageSnapshots(message: NativeChatMessage): DockEntry[] | null {
   }
   let entries: DockEntry[] | null = null
   if (message.role === 'assistant') {
-    for (const { call, result } of pairToolBlocks(message.blocks)) {
+    const pairs = pairToolBlocks(message.blocks)
+    for (let index = 0; index < pairs.length; index++) {
+      const { call, result } = pairs[index]!
       if (!call || call.state === 'failed' || result?.isError) {
         continue
       }
       const list = nativeChatTaskListFromCall(call)
       if (list) {
         entries ??= []
-        entries.push({ list, running: call.state === 'running' })
+        entries.push({
+          list,
+          running: call.state === 'running',
+          id: `${message.id}:${call.callId ?? index}`
+        })
       }
     }
   }
@@ -66,7 +72,7 @@ function opensLaterTurn(
   return turnKeys === undefined || turnKeys[index] === message.id
 }
 
-type Snapshot = { list: NativeChatTaskList; afterLaterTurn: boolean }
+type Snapshot = { list: NativeChatTaskList; afterLaterTurn: boolean; id: string }
 
 function newestSnapshot(
   messages: readonly NativeChatMessage[],
@@ -91,7 +97,7 @@ function newestSnapshot(
       continue
     }
     for (let i = entries.length - 1; i >= 0; i--) {
-      const { list, running } = entries[i]!
+      const { list, running, id } = entries[i]!
       if (list.planId && removed.has(list.planId)) {
         continue
       }
@@ -99,10 +105,23 @@ function newestSnapshot(
       if (running && list.tasks.length === 0) {
         continue
       }
-      return list.tasks.length > 0 ? { list, afterLaterTurn } : null
+      return list.tasks.length > 0 ? { list, afterLaterTurn, id } : null
     }
   }
   return null
+}
+
+export type NativeChatDockedTaskListSnapshot = { id: string; list: NativeChatTaskList }
+
+/** The docked snapshot and the provider call that produced it, so a reader can dismiss just that one. */
+export function nativeChatDockedTaskListSnapshot(
+  messages: readonly NativeChatMessage[],
+  turnKeys?: readonly (string | undefined)[]
+): NativeChatDockedTaskListSnapshot | null {
+  const snapshot = newestSnapshot(messages, turnKeys)
+  return snapshot && !(snapshot.afterLaterTurn && finished(snapshot.list))
+    ? { id: snapshot.id, list: snapshot.list }
+    : null
 }
 
 /** The plan docked above the composer: the latest snapshot, gone once emptied or removed, and a
@@ -112,8 +131,7 @@ export function nativeChatDockedTaskList(
   messages: readonly NativeChatMessage[],
   turnKeys?: readonly (string | undefined)[]
 ): NativeChatTaskList | null {
-  const snapshot = newestSnapshot(messages, turnKeys)
-  return snapshot && !(snapshot.afterLaterTurn && finished(snapshot.list)) ? snapshot.list : null
+  return nativeChatDockedTaskListSnapshot(messages, turnKeys)?.list ?? null
 }
 
 /** A finished plan depends on whether a later row opened a new turn or steered the current one. */
