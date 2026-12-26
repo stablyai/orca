@@ -6,7 +6,7 @@ import { WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY } from '../../shared
 import type { WorkspacePortHostScanResult } from '../../shared/workspace/ports/workspace-ports'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { printResult } from '../output/command-result-output'
 import { formatPortsScan } from './ports-format'
@@ -105,7 +105,7 @@ async function resolvePortsTarget(
   options: { needsWorktreePath: boolean }
 ): Promise<PortsTarget> {
   const { flags, cwd, client } = ctx
-  const explicit = getOptionalStringFlag(flags, 'worktree')
+  const explicit = getPresentStringFlag(flags, 'worktree')
   const selector =
     !explicit || explicit === 'active' || explicit === 'current'
       ? await resolveCurrentWorktreeSelector(cwd, client, 'ports')
