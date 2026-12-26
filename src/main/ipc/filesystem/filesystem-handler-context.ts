@@ -3,12 +3,11 @@ import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
-import type { DownloadDestinationVersion } from './downloads/filesystem-download-promotion'
 
 export type DownloadSession = {
   destinationPath: string
   tempPath: string
-  destinationVersion: DownloadDestinationVersion | null
+  destinationVersion: string | null
   handle: FileHandle
   cleanupTimer: ReturnType<typeof setTimeout>
   disposeRendererLifetime: () => void

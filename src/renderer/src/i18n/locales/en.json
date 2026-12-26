@@ -30712,11 +30712,6 @@
       "pickAppIcon": "Choose app icon",
       "appIconImage": "App icon image"
     },
-    "download": {
-      "destinationChanged": "The destination changed during the download. Try again.",
-      "backupRetained": "Could not restore the previous file. Check the backup at {{path}}. {{reason}}",
-      "backupChanged": "Download saved. The previous file may have changed. Check the backup at {{path}}."
-    },
     "pet": {
       "openOrca": "Open Orca",
       "moveInside": "Move back into Orca",
