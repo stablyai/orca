@@ -80,6 +80,7 @@ export const CHAT_TABS_API = [
   'projectStructuredAgentSessionTab',
   'projectVisibleStructuredAgentSessionTabs',
   'publishStructuredAgentSessionTab',
+  'readChatTabFrame',
   'refreshStructuredConversationTabTitle',
   'removeCapturedStructuredSessionSavedTabs',
   'resolveLocalStructuredSessionSnapshotDestination',

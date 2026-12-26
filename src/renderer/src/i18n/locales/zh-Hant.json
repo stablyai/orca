@@ -16893,7 +16893,8 @@
           "agentStatusChanged": "代理程式狀態變更時",
           "detail": "會在背景執行程式碼",
           "workspaceChanged": "切換工作區或其終端機變更時",
-          "editorTypographyChanged": "編輯器字型或縮放比例變更時"
+          "editorTypographyChanged": "編輯器字型或縮放比例變更時",
+          "liveChatsChanged": "已開啟的聊天發生變化時"
         },
         "PluginChips": {
           "updateNeedsReview": "更新需要審查",
