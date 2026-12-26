@@ -11,11 +11,11 @@ import { useLastBrowserAgentPageId } from '@/lib/browser/agent-activity/browser-
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
-} from '../../media/visuals/native-chat-visual-owner'
+} from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   findStructuredAgentSessionReadOwner,
   subscribeStructuredReadOwner
-} from '../../session/structured/read/structured-agent-session-read-owner-registry'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import {
   nativeChatToolCategory,
   nativeChatToolRunCategory

@@ -14,7 +14,7 @@ import { BotToolsSection } from '../../settings/bots/BotToolsSection'
 import { botFolderDisplay } from '../core/bot-presentation'
 import { BotComputerPage } from './BotComputerPage'
 import { BotMemoryTopicFiles } from './BotMemoryTopicFiles'
-import type { BotSettingsPlace } from './bot-settings-place'
+import type { BotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotSharingPage } from './BotSharingPage'
 import { BotWhoCanAskPage } from './BotWhoCanAskPage'
 
