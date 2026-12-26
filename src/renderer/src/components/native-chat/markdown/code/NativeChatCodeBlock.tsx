@@ -103,7 +103,7 @@ export function NativeChatCodeBlock({
         data-native-chat-code-content
         hidden={sourceHidden}
         className={cn(
-          'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
+          'scrollbar-sleek m-0 max-w-full font-mono text-chat-code leading-[1.625] text-chat-code-foreground',
           wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
           htmlDocument
@@ -112,7 +112,7 @@ export function NativeChatCodeBlock({
                 foundUnderPreview ? 'border-t border-chat-code-border pt-3' : 'pt-0.5'
               )
             : language
-              ? 'px-3.5 pt-0.5 pb-3'
+              ? 'px-3 pt-0.5 pb-3'
               : 'mr-17 p-3 pr-1.5'
         )}
       >
