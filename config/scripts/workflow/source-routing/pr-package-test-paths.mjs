@@ -156,6 +156,7 @@ export const LINUX_PACKAGE_PREFIXES = [
   'src/main/startup/quit/',
   'src/main/startup/serve-launch/',
   'src/main/server/',
+  'src/main/system/linux-rttime-limit.ts',
   'src/main/updater/linux-package/',
   'src/shared/remote-runtime/serve-supervisor/'
 ]

@@ -1,8 +1,11 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
+import { localBranchExists } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   hasGitCompanion,
-  resolveProjectPrimaryMembersForWorktree
+  resolveProjectPrimaryMembersForWorktree,
+  type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
@@ -75,6 +78,33 @@ export function createRuntimeLocalManagedWorktree<T>(args: RuntimeLocalWorktreeC
   return worktreeCreateGit
     .run(() => performRuntimeLocalWorktreeCreate(args, pathClaim))
     .finally(pathClaim.release)
+}
+
+/** Rollback keeps a branch it cannot prove unused, such as one a hook committed to. */
+async function createEffectMayRemain(args: {
+  repoPath: string
+  worktreePath: string
+  branchName: string
+  checkoutExistingBranch: boolean
+  gitOptions: LocalGitExecOptions
+  companions: ProjectMultiMemberWorktreePlan['companions'] | undefined
+}): Promise<boolean> {
+  const mayExist = (repoPath: string, gitOptions: LocalGitExecOptions): Promise<boolean> =>
+    localBranchExists(repoPath, args.branchName, gitOptions).catch(() => true)
+  // Opening a branch has no rollback, and a hook's own text can read as a refused add.
+  const primaryMayRemain = args.checkoutExistingBranch
+    ? runtimePathExists(args.worktreePath).catch(() => true)
+    : mayExist(args.repoPath, args.gitOptions)
+  if (await primaryMayRemain) {
+    return true
+  }
+  for (const { kind, sourcePath } of args.companions ?? []) {
+    const wslDistro = parseWslUncPath(sourcePath)?.distro
+    if (kind === 'git' && (await mayExist(sourcePath, wslDistro ? { wslDistro } : {}))) {
+      return true
+    }
+  }
+  return false
 }
 
 async function performRuntimeLocalWorktreeCreate<T>(
@@ -290,6 +320,19 @@ async function performRuntimeLocalWorktreeCreate<T>(
         (await runtimePathExists(candidate.worktreePath).catch(() => true)))
     ) {
       request.onUnregisteredCheckoutLeft(composeWorktreeId(repo.id, candidate.worktreePath))
+    } else if (
+      !registered &&
+      request.onUnregisteredBranchLeft &&
+      (await createEffectMayRemain({
+        repoPath: repo.path,
+        worktreePath: candidate.worktreePath,
+        branchName: candidate.branchName,
+        checkoutExistingBranch: candidate.checkoutExistingBranch,
+        gitOptions: worktreeGitOptions,
+        companions: checkoutAdded ? multiMemberPlan?.companions : undefined
+      }))
+    ) {
+      request.onUnregisteredBranchLeft()
     }
     throw error
   } finally {

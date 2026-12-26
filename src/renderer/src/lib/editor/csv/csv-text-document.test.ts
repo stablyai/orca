@@ -37,6 +37,18 @@ describe('CSV text mutations', () => {
       ['Coffee', '2,75']
     ])
   })
+  it('keeps untouched decimal commas in their cells when a data edit would change the detected delimiter', () => {
+    const document = parseCsvTextDocument('\ufeffPrice, EUR;Item\r\n1,50;Tea\r\n2;Coffee\r\n', ';')
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 2, column: 0, value: '2,75' }]
+    })
+    expect(result).toBe('\ufeffPrice, EUR;Item\r\n1,50;Tea\r\n"2,75";Coffee\r\n')
+    expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows.slice(1)).toEqual([
+      ['1,50', 'Tea'],
+      ['2,75', 'Coffee']
+    ])
+  })
   it('quotes a remaining ambiguous column so reopening Auto does not split its values', () => {
     const document = parseCsvTextDocument('name;label,other\na;b,x', ',')
     const result = mutateCsvTextDocument(document, { kind: 'delete-columns', columns: [1] })
